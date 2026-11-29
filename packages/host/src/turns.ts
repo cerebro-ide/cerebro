@@ -164,6 +164,15 @@ export class TurnRecorder {
     return end;
   }
 
+  /**
+   * Keeps every turn under way, as the host stops: its agent stops with it, cutting the turn short
+   * as an interrupt does. Then once every snapshot is taken (or has failed).
+   */
+  async endAll(): Promise<void> {
+    await Promise.allSettled([...this.starts.keys()].map((key) => this.ended(key)));
+    await this.settled();
+  }
+
   /** Once the snapshots under way, in every worktree, are taken (or have failed). */
   async settled(): Promise<void> {
     await Promise.all(this.queues.values());

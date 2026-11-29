@@ -1782,10 +1782,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   });
   return async () => {
     // What's under way is finished first: the saves' records and the turns' snapshots, made after
-    // their answers. Within a limit, so a git that hangs doesn't keep the host running.
+    // their answers, and the turns the agents are in, kept as they're cut short. Within a limit,
+    // so a git that hangs doesn't keep the host running.
     let late: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
-      Promise.all([saves, turns.settled()]),
+      Promise.all([saves, turns.endAll()]),
       new Promise((resolve) => (late = setTimeout(resolve, STOP_WITHIN))),
     ]);
     clearTimeout(late);

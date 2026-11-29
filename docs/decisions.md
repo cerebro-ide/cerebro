@@ -6567,7 +6567,9 @@ changed, in a tool window of its own (the Commit tool window's, until 2026-11-03
   Source, Refresh, Expand All and Collapse All act on whichever of the two has the keyboard. Its
   name and place are Claude's, open to change. It was in the Commit window, under the uncommitted
   changes, before.
-- **Not yet:** a turn that's under way when the app quits is lost. (The plan's "since the session
+- **A turn under way when the app quits is kept** (added 2026-11-29), as a turn cut short by an
+  interrupt is: the host, stopping, snapshots each one before it ends the agents' terminals, within
+  the same limit as its other work. Claude's choice, open to change. (The plan's "since the session
   started" and per-commit views were dropped on 2026-11-03: see "Phase 1 is WebStorm's
   functionality".)
 
