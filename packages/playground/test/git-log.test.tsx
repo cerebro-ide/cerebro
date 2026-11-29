@@ -365,10 +365,11 @@ describe('the Log', () => {
     list.style.flex = 'none';
     list.style.width = '340px';
     await expect.poll(() => width(first(), 'subject')).toBeGreaterThan(40);
-    // Narrower still, the subject has none and the author and the date give way, in proportion, as
-    // IntelliJ's columns (Swing's JTable.doLayout): the row stays inside the list.
+    // Narrower still, the subject keeps 15 pixels and the author and the date give way, in
+    // proportion, as IntelliJ's columns (Swing's JTable.doLayout): the row stays inside the list.
     list.style.width = '120px';
     await expect.poll(() => width(first(), 'author')).toBeLessThan(author);
+    expect(width(first(), 'subject')).toBe(15);
     expect(first().getBoundingClientRect().right).toBeLessThanOrEqual(
       list.getBoundingClientRect().right,
     );
