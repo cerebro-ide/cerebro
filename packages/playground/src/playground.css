@@ -1514,8 +1514,10 @@ body,
 }
 
 /*
- * The rest of the row, as IntelliJ's Commit column, none of it when the others are too wide; cut
- * at its edge, as a cell is, so refs not yet fitted to it don't widen the tree.
+ * The rest of the row, as IntelliJ's Commit column: at least Swing's least column width, 15 pixels,
+ * when the others are too wide (VcsLogGraphTable's updateDynamicColumnsWidth gives it what they
+ * leave, and it sets no least width of its own). Cut at its edge, as a cell is, so refs not yet
+ * fitted to it don't widen the tree.
  */
 .playground-log__subject {
   display: flex;
@@ -1523,7 +1525,7 @@ body,
   flex: 1 1 0;
   align-items: center;
   gap: 8px;
-  min-width: 0;
+  min-width: 15px;
 }
 
 .playground-log__message {
