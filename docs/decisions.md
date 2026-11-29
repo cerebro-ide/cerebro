@@ -1553,8 +1553,14 @@ Replace in Files, Rollback, an agent's edits) can be compared with and taken bac
   puts each of them back as it was then (a file added since is deleted; a renamed one is back under
   its name then), recorded as one Revert. The files are a list above the diff, where IntelliJ shows
   a tree beside it (Claude's choice, open to change).
-- **Not yet:** a selection's history (IntelliJ's Show History for Selection); a file's versions
-  across a rename; Revert for a whole record; files git ignores, and folders that
+- **Through the file's renames** (added 2026-11-29): a file's versions go on before it was
+  renamed, each read under its name then (`git log --follow` of the records, which are one line of
+  commits, so `--follow`'s dropping of merges loses nothing; on a folder it lists what it would
+  without, measured). Revert to such a version puts the file back under its name then, and the file
+  under its name now as it was then (gone, unless another file had that name), as a folder's
+  Revert does. Claude's choice, open to change.
+- **Not yet:** a selection's history (IntelliJ's Show History for Selection); Revert for a whole
+  record; files git ignores, and folders that
   aren't git repositories; a limit on how long records are kept (IntelliJ: 5 working days, a
   claim); one record for a Replace in Files across many files (each file's save is one).
 ## Saving: one save at a time (2026-11-03)

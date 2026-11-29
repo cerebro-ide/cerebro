@@ -211,6 +211,29 @@ describe('Local History', () => {
     expect(read(repo, 'srcs.txt')).toBe('not under src');
   });
 
+  it('lists a file’s versions through its renames, each under its name then, and reverts one', async () => {
+    const repo = repository('renamed');
+    const first = (await record(repo, '', git)) as string;
+    writeFileSync(join(repo, 'a.txt'), 'a2');
+    await record(repo, 'Edited', git);
+    renameSync(join(repo, 'a.txt'), join(repo, 'c.txt'));
+    await record(repo, 'Renamed', git);
+    writeFileSync(join(repo, 'c.txt'), 'c3');
+    await record(repo, 'Edited again', git);
+    const versions = await fileHistory(repo, 'c.txt', git);
+    expect(versions.map((v) => [v.label, v.name])).toEqual([
+      ['Edited again', undefined],
+      ['Renamed', undefined],
+      ['Edited', 'a.txt'],
+      ['', 'a.txt'],
+    ]);
+    expect(await textIn(repo, (versions[2] as { commit: string }).commit, 'a.txt', git)).toBe('a2');
+    // Back as it was then: under its name then.
+    await revert(repo, 'c.txt', first, git);
+    expect(read(repo, 'a.txt')).toBe('a1');
+    expect(existsSync(join(repo, 'c.txt'))).toBe(false);
+  });
+
   it('records one after another, when asked at once', async () => {
     const repo = repository('queue');
     writeFileSync(join(repo, 'a.txt'), 'x');
