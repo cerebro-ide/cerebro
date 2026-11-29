@@ -3997,6 +3997,10 @@ trees take several rows, and `ui-tree` took one.
   `ChangesListViewDiffableSelectionUtil`; Rollback rolls back their tracked files; Shelve Changes
   starts from them; Space puts them all in the commit unless they all are, then takes them out. A
   row's checkbox stays its own.
+- **Agent Changes' Show Diff** (changed 2026-11-29) goes through the selected files of the first
+  one's turn: a diff window shows one range, its chain being of paths, so another turn's files
+  showed against the first's range (found 2026-11-29). Through several turns, each file against
+  its own turn, needs the chain to carry each file's range (backlog).
 - **The Project view's Delete takes them all,** without what's inside another of them (IntelliJ's
   `PsiTreeUtil.filterAncestors`), asked in DeleteUtil's words: "Delete 2 files and 1 directory?",
   with the warning for directories ("in the selected directory(s)"), files counted first (Claude's

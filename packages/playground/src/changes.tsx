@@ -599,9 +599,13 @@ function filesUnder(item: Item, changes: Changes): Extract<Item, { kind: 'change
   return children.flatMap((child) => filesUnder(child, changes));
 }
 
-/** The selected files Show Diff goes through: all but ignored ones. */
+/**
+ * The selected files Show Diff goes through: all but ignored ones; in Agent Changes, the first
+ * one's turn's, as a diff window shows one range (its chain is of paths).
+ */
 function diffable(changes: Changes, view: View): Extract<Item, { kind: 'change' }>[] {
-  return selectedFiles(changes, view).filter((item) => item.change.status !== 'ignored');
+  const files = selectedFiles(changes, view).filter((item) => item.change.status !== 'ignored');
+  return files.filter((item) => item.turn === files[0]?.turn);
 }
 
 /** What rollback acts on: the uncommitted, tracked files the selection stands for. */
