@@ -820,7 +820,17 @@ describe('ignored files and rolling back', () => {
     expect(
       ((await ui.request('history.file', { path: dir, file: 'a.txt' })) as Version[])[0]?.label,
     ).toBe('Revert');
+    // A folder's, the worktree's top: its files changed since a version, and reverting them all.
+    writeFileSync(file, 'again');
+    await ui.request('history.record', { path: dir });
+    expect(
+      await ui.request('history.folderChanges', { path: dir, folder: '', commit: first.commit }),
+    ).toEqual([{ path: 'a.txt', status: 'modified' }]);
+    await ui.request('history.revertFolder', { path: dir, folder: '', commit: first.commit });
+    expect(readFileSync(file, 'utf8')).toBe('first');
     for (const [method, params] of [
+      ['history.folderChanges', { path: dir, commit: first.commit }],
+      ['history.revertFolder', { path: dir, folder: 1, commit: first.commit }],
       ['history.text', { path: dir, file: 'a.txt', commit: 'HEAD' }],
       ['history.revert', { path: dir, file: 'a.txt', commit: '--help' }],
       ['history.label', { path: dir }],

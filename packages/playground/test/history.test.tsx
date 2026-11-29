@@ -3,7 +3,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { useProjects, workspace } from '../src/environments.js';
 import { setupHistory } from '../src/history.js';
+import { projectTarget } from '../src/project.js';
 import { answer, closeAll, dialog, dialogText, FakeHost, press, project } from './fakes.js';
+
+vi.mock('../src/project.js', { spy: true });
 
 /** The file's versions, the latest first, and their texts. */
 const REVISIONS = [
@@ -37,6 +40,15 @@ const host = new FakeHost({
     if (failing === 'history.revert') throw new Error('locked');
     return null;
   },
+  // A folder's files changed since a version: none since the latest.
+  'history.folderChanges': ({ commit }: { commit: string }) =>
+    commit === 'c2'
+      ? []
+      : [
+          { path: 'lib/y.ts', from: 'src/y.ts', status: 'renamed' },
+          { path: 'src/a.ts', status: 'modified' },
+        ],
+  'history.revertFolder': () => null,
   'history.label': () => {
     if (failing === 'history.label') throw new Error('full');
     return null;
@@ -67,6 +79,7 @@ afterEach(async () => {
   failing = undefined;
   recorded = () => Promise.resolve();
   activeTab = '/r/src/a.ts';
+  vi.mocked(projectTarget).mockReturnValue(undefined);
   useProjects([project('/r', host)]);
   vi.restoreAllMocks();
 });
@@ -145,6 +158,60 @@ describe('Local History', () => {
     );
     await press('Close');
     expect(host.params('history.revert')).toEqual([]);
+  });
+
+  it('shows a Project view folder’s versions, its files changed since each, and reverts them all', async () => {
+    vi.mocked(projectTarget).mockReturnValue({ path: '/r/src', name: 'src', kind: 'directory' });
+    expect(commands.isEnabled('history.show')).toBe(true);
+    commands.execute('history.show');
+    await dialog();
+    expect(document.querySelector('.cerebro-dialog__title')?.textContent).toContain(
+      'Local History: src',
+    );
+    expect(host.params('history.file')).toEqual([{ path: '/r', file: 'src' }]);
+    const files = () =>
+      [...document.querySelectorAll('.playground-history__change')].map((f) => f.textContent);
+    expect(await dialogText()).toContain('No changes since');
+    await userEvent.click(revision('c1'));
+    await expect.poll(files).toEqual(['src/y.ts → lib/y.ts', 'src/a.ts']);
+    expect(host.params('history.folderChanges')).toEqual([
+      { path: '/r', folder: 'src', commit: 'c2' },
+      { path: '/r', folder: 'src', commit: 'c1' },
+    ]);
+    // The first is compared: a renamed file read under its name then.
+    await expect.poll(diff).toEqual(['one', 'three']);
+    expect(host.params('history.text').at(-1)).toEqual({
+      path: '/r',
+      file: 'src/y.ts',
+      commit: 'c1',
+    });
+    expect(host.params('fs.read').at(-1)).toEqual({ path: '/r/lib/y.ts' });
+    await userEvent.click(
+      document.querySelector('.playground-history__change[data-path="src/a.ts"]') as HTMLElement,
+    );
+    await expect.poll(() => host.params('fs.read').at(-1)).toEqual({ path: '/r/src/a.ts' });
+    await press('Revert');
+    await expect
+      .poll(() => host.params('history.revertFolder'))
+      .toEqual([{ path: '/r', folder: 'src', commit: 'c1' }]);
+  });
+
+  it('shows the worktree’s top as a folder, and not a group’s node or a folder elsewhere', async () => {
+    vi.mocked(projectTarget).mockReturnValue({ path: '/r', name: 'r', kind: 'directory' });
+    commands.execute('history.show');
+    await dialog();
+    expect(document.querySelector('.cerebro-dialog__title')?.textContent).toContain(
+      'Local History: r',
+    );
+    // As git names the top.
+    expect(host.params('history.file')).toEqual([{ path: '/r', file: '.' }]);
+    await press('Close');
+    vi.mocked(projectTarget).mockReturnValue({ path: '/r/g', name: 'g', kind: 'group' });
+    expect(commands.isEnabled('history.show')).toBe(false);
+    vi.mocked(projectTarget).mockReturnValue({ path: '/else/src', name: 'src', kind: 'directory' });
+    expect(commands.isEnabled('history.show')).toBe(false);
+    vi.mocked(projectTarget).mockReturnValue(null);
+    expect(commands.isEnabled('history.show')).toBe(false);
   });
 
   it('says there’s no history yet, and compares a deleted file, or a version unread, as empty', async () => {

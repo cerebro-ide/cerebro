@@ -14,10 +14,12 @@ import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './a
 import { listTurns, TurnRecorder } from './turns.js';
 import {
   fileHistory,
+  folderChanges,
   record as recordHistory,
   recordSave,
   recording,
   revert,
+  revertFolder,
   textIn,
 } from './history.js';
 import {
@@ -295,6 +297,14 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       throw new ResponseError(ErrorCodes.InvalidParams, `${key} must be a non-empty string`);
     }
     return value;
+  };
+  /** A folder in the worktree, `/`-separated; its top is "". */
+  const folderOf = (params: unknown): string => {
+    const folder = (params as Record<string, unknown> | null)?.['folder'];
+    if (typeof folder !== 'string') {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'folder must be a path');
+    }
+    return folder;
   };
   connection.onRequest('git.worktrees', (params) => listWorktrees(repoOf(params), git));
   // A folder's entries; those git ignores say so, for the Project tree to show them dimmed.
@@ -1677,6 +1687,20 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const commit = named(params, 'commit', COMMIT);
     await saves;
     await recording(worktree, 'Revert', git, () => revert(worktree, file, commit, git));
+    return null;
+  });
+  // A folder's: its files changed since a record, and reverting them all to it.
+  connection.onRequest('history.folderChanges', async (params) => {
+    const worktree = text(params, 'path');
+    await saves;
+    return folderChanges(worktree, folderOf(params), named(params, 'commit', COMMIT), git);
+  });
+  connection.onRequest('history.revertFolder', async (params) => {
+    const worktree = text(params, 'path');
+    const folder = folderOf(params);
+    const commit = named(params, 'commit', COMMIT);
+    await saves;
+    await recording(worktree, 'Revert', git, () => revertFolder(worktree, folder, commit, git));
     return null;
   });
   connection.onRequest('git.dropStash', (params) =>

@@ -102,7 +102,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Reformat Code (2026-11-04)](#reformat-code-2026-11-04): the file, or the selection, formatted by its language server on Ctrl+Alt+L, undone as one, with IntelliJ's hint of the lines changed; JSON, CSS and HTML by Cerebro's server; each keymap's keys
 - [File Structure (2026-11-04)](#file-structure-2026-11-04): the file's symbols in a popup on Ctrl+F12, as a tree, narrowed as one types; bash's flat symbols nested by the host; JSON, CSS and HTML's from Cerebro's server; each keymap's keys
 - [Rename (2026-11-04)](#rename-2026-11-04): in place on Shift+F6, as IntelliJ's; the servers' edits in every file, saved; Next and Previous Highlighted Error in the keymaps
-- [Local History (2026-11-03)](#local-history-2026-11-03): IntelliJ's Show History, Revert and Put Label; records kept as a chain of worktree snapshots
+- [Local History (2026-11-03)](#local-history-2026-11-03): IntelliJ's Show History (a file's or a folder's), Revert and Put Label; records kept as a chain of worktree snapshots
 - [Saving: one save at a time (2026-11-03)](#saving-one-save-at-a-time-2026-11-03): saves run one after another; a file's read while it's saved isn't a change on disk; on Windows, a save waits for git to let go of the file
 - [The shelf and the stash (2026-11-03)](#the-shelf-and-the-stash-2026-11-03): IntelliJ's Shelve and Unshelve, git's stash; Shelf and Stash tabs in the Commit window; the Git menu; Create Patch from the shelf (2026-11-13)
 - [Committing from the Commit tool window (2026-11-02)](#committing-from-the-commit-tool-window-2026-11-02): checkboxes, Amend, the message, `git commit --only`; a file edited listed at once, saved as it's committed (changed 2026-11-11)
@@ -1546,8 +1546,15 @@ Replace in Files, Rollback, an agent's edits) can be compared with and taken bac
 - **Saving, fixed underneath:** the File Cache Conflicts seen while saving are decision "Saving:
   one save at a time". Recording made saves slower, and so the race likelier, until saves were
   recorded after they're answered.
-- **Not yet:** a folder's history, and a selection's (IntelliJ's Show History for Selection); a
-  file's versions across a rename; Revert for a whole record; files git ignores, and folders that
+- **A folder's history** (added 2026-11-29), as IntelliJ's directory history: Show History on a
+  Project view folder (or the worktree's top) lists the records its files changed in; under the
+  one selected, the folder's files changed since it, to the files as they are (a file renamed into
+  or out of it listed once, as renamed), the one selected compared with the file as it is. Revert
+  puts each of them back as it was then (a file added since is deleted; a renamed one is back under
+  its name then), recorded as one Revert. The files are a list above the diff, where IntelliJ shows
+  a tree beside it (Claude's choice, open to change).
+- **Not yet:** a selection's history (IntelliJ's Show History for Selection); a file's versions
+  across a rename; Revert for a whole record; files git ignores, and folders that
   aren't git repositories; a limit on how long records are kept (IntelliJ: 5 working days, a
   claim); one record for a Replace in Files across many files (each file's save is one).
 ## Saving: one save at a time (2026-11-03)
