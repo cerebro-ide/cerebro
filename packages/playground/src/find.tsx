@@ -247,6 +247,31 @@ export function Preview(props: { at: Place }) {
 }
 
 /** A line found's first match, as a place. */
+/**
+ * Find in Files' "Open results in new tab", as IntelliJ's (`FindSettings.isShowResultsInSeparateView`,
+ * off at first): kept in the browser's storage, for every repository.
+ */
+const NEW_TAB_KEY = 'cerebro.find.newTab';
+const newTab = signal(readNewTab());
+
+/** Open results in new tab as kept; off where it can't be read. */
+export function readNewTab(): boolean {
+  try {
+    return localStorage.getItem(NEW_TAB_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function setNewTab(on: boolean): void {
+  newTab.set(on);
+  try {
+    localStorage.setItem(NEW_TAB_KEY, String(on));
+  } catch {
+    // Not kept: it still applies until the page is reloaded.
+  }
+}
+
 export function placeOf(match: TextMatch): Place {
   const [from, to] = match.ranges[0] ?? [0, 0];
   return { path: match.path, line: match.line, column: from, end: to };
@@ -255,8 +280,8 @@ export function placeOf(match: TextMatch): Place {
 export interface FindOptions {
   /** Opens a file at a line. */
   open: (at: { path: string; line: number; column: number }) => void;
-  /** Shows the lines found in the Find window: Open in Find Window. */
-  showOccurrences: (occurrences: Occurrences) => void;
+  /** Shows the lines found in the Find window: Open in Find Window; in a tab of its own, if asked. */
+  showOccurrences: (occurrences: Occurrences, newTab: boolean) => void;
   /** The active file: Directory starts at its folder. */
   file?: string | undefined;
   /**
@@ -463,12 +488,17 @@ export async function findInFiles(options: FindOptions): Promise<void> {
     const where =
       asked.path === worktree ? 'Project' : `Directory ${asked.path.slice(worktree.length + 1)}`;
     const masks = asked.masks.length > 0 ? ` with mask '${asked.masks.join(', ')}'` : '';
-    options.showOccurrences({
-      worktree,
-      title: `Occurrences of '${asked.query}' in ${where}${masks}`,
-      matches: result.matches,
-      limited: result.limited,
-    });
+    options.showOccurrences(
+      {
+        worktree,
+        // IntelliJ's tab text and title (`FindInProjectUtil.setupViewPresentation`).
+        tab: `Occurrences of '${asked.query}'`,
+        title: `Occurrences of '${asked.query}' in ${where}${masks}`,
+        matches: result.matches,
+        limited: result.limited,
+      },
+      newTab.get(),
+    );
   };
   /** The popup's own keys, wherever the focus is in it: Replace All, and Open in Find Window. */
   const shortcut = (event: KeyboardEvent) => {
@@ -635,6 +665,20 @@ export async function findInFiles(options: FindOptions): Promise<void> {
             ) : null
           }
           <span class="playground-find__spacer" />
+          <label class="playground-find__new-tab">
+            <input
+              type="checkbox"
+              checked={newTab.peek()}
+              on:mousedown={(event) => {
+                // Keeps the focus in the search field.
+                event.preventDefault();
+              }}
+              on:change={(event) => {
+                setNewTab((event.currentTarget as HTMLInputElement).checked);
+              }}
+            />
+            Open results in new tab
+          </label>
           {button('Open in Find Window', () => void openInWindow())}
         </div>
       </div>

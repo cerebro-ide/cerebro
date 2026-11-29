@@ -184,6 +184,6 @@ it('opens what’s found in the Find window, as a tree, and a line from there', 
     .poll(() => page().locator('.cerebro-statusbar').textContent())
     .toContain('src/shape.ts');
   await expect
-    .poll(() => page().locator('.cm-activeLine:visible').textContent())
+    .poll(() => page().locator('.cerebro-editor-group .cm-activeLine:visible').textContent())
     .toBe('export class Shape {}');
 });

@@ -1,9 +1,21 @@
 import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { workspace } from '../src/environments.js';
-import { FindView, occurrencesTree, showOccurrences } from '../src/find-window.js';
+import { useProjects } from '../src/environments.js';
+import {
+  closeSearch,
+  FIND_TAB_MENU,
+  FindTabs,
+  FindView,
+  occurrencesTree,
+  preview,
+  readPreview,
+  setupFindWindow,
+  showOccurrences,
+} from '../src/find-window.js';
+import { FakeHost, project } from './fakes.js';
 import type { TextMatch } from '../src/find.js';
 import { setupOccurrences } from '../src/occurrences.js';
 
@@ -30,8 +42,15 @@ const MATCHES: TextMatch[] = [
 const opened: { path: string; line: number; column: number }[] = [];
 let dispose: (() => void) | undefined;
 
+const host = new FakeHost({
+  'fs.read': ({ path }: { path: string }) => ({ text: `text of ${path}\n` }),
+});
+
 beforeAll(() => {
+  useProjects([project('/r', host)]);
   workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+  // The tree alone, until a test asks for the preview.
+  if (preview.on()) preview.toggle();
 });
 
 afterEach(() => {
@@ -86,13 +105,14 @@ describe('the Find window', () => {
   });
 
   it('shows the active worktree’s last search, every folder open, each line’s matches bold', async () => {
-    showOccurrences({ worktree: '/r', title: 'first', matches: [], limited: false });
+    showOccurrences({ worktree: '/r', tab: 't', title: 'first', matches: [], limited: false });
     mount();
     expect(document.querySelector('.playground-occurrences__title')?.textContent).toBe(
       'first0 matches in 0 files',
     );
     showOccurrences({
       worktree: '/r',
+      tab: 't',
       title: "Occurrences of 'shape' in Project",
       matches: MATCHES,
       limited: true,
@@ -119,12 +139,13 @@ describe('the Find window', () => {
     // A match inside the one before isn't bold again.
     expect(bold('line:/r/src/b.ts:1')).toEqual(['shape']);
     // Another worktree's search isn't this one's.
-    showOccurrences({ worktree: '/other', title: 'other', matches: [], limited: false });
+    showOccurrences({ worktree: '/other', tab: 't', title: 'other', matches: [], limited: false });
     expect(document.querySelector('.playground-occurrences__title')?.textContent).toContain(
       "Occurrences of 'shape'",
     );
     showOccurrences({
       worktree: '/r',
+      tab: 't',
       title: 'one',
       matches: [match('/r/a.ts', 0, 'a', [[0, 1]])],
       limited: false,
@@ -135,7 +156,7 @@ describe('the Find window', () => {
   });
 
   it('opens a line’s file at its first match, by double click or Enter', async () => {
-    showOccurrences({ worktree: '/r', title: 't', matches: MATCHES, limited: false });
+    showOccurrences({ worktree: '/r', tab: 't', title: 't', matches: MATCHES, limited: false });
     mount();
     await expect.poll(() => row('line:/r/src/a.ts:3')).not.toBeNull();
     await userEvent.dblClick(row('line:/r/src/a.ts:3'));
@@ -157,7 +178,7 @@ describe('the Find window', () => {
     // The page as the Find tool window.
     document.body.classList.add('cerebro-tool-window');
     document.body.dataset.id = 'find';
-    showOccurrences({ worktree: '/r', title: 't', matches: MATCHES, limited: false });
+    showOccurrences({ worktree: '/r', tab: 't', title: 't', matches: MATCHES, limited: false });
     mount();
     await expect.poll(() => row('file:/r/README.md')).not.toBeNull();
     await userEvent.click(row('file:/r/README.md'));
@@ -171,5 +192,145 @@ describe('the Find window', () => {
     ]);
     document.body.classList.remove('cerebro-tool-window');
     delete document.body.dataset.id;
+  });
+});
+
+describe('the Find window’s tabs', () => {
+  const services = { commands: new CommandRegistry(), menus: new MenuRegistry() };
+  const menus: { menu: string; tab: unknown }[] = [];
+  beforeAll(() => {
+    setupFindWindow(services);
+  });
+
+  afterEach(() => {
+    menus.length = 0;
+    // None left for the next.
+    for (const tab of tabs()) tab.querySelector<HTMLElement>('[aria-label^="Close"]')?.click();
+  });
+
+  function mountTabs(): void {
+    const handle = render(
+      () => [
+        <FindTabs
+          contextMenu={(_event, tab) => {
+            menus.push({ menu: FIND_TAB_MENU, tab });
+          }}
+        />,
+        <FindView open={(at) => void opened.push(at)} />,
+      ],
+      document.body,
+    );
+    dispose = () => {
+      handle.dispose();
+    };
+  }
+  const tabs = () => [...document.querySelectorAll<HTMLElement>('.cerebro-tool-tab')];
+  const names = () => tabs().map((tab) => tab.textContent);
+  const selected = () =>
+    tabs()
+      .filter((tab) => tab.getAttribute('aria-selected') === 'true')
+      .map((tab) => tab.textContent);
+  const search = (name: string, newTab = false) => {
+    showOccurrences(
+      { worktree: '/r', tab: name, title: name, matches: [], limited: false },
+      newTab,
+    );
+  };
+  const context = () => menus.at(-1)?.tab;
+
+  it('are a search each: a new one in the selected one’s place, unless pinned or asked in a new tab', async () => {
+    search('one');
+    mountTabs();
+    expect(names()).toEqual(['one']);
+    search('two');
+    await expect.poll(names).toEqual(['two']);
+    search('three', true);
+    await expect.poll(names).toEqual(['two', 'three']);
+    expect(selected()).toEqual(['three']);
+    // Pinned, from its menu: kept, with a pin, and the next in a tab after it.
+    tabs()[1]?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    expect(services.commands.get('find.pinTab')?.checked?.(context())).toBe(false);
+    services.commands.execute('find.pinTab', context());
+    expect(services.commands.get('find.pinTab')?.checked?.(context())).toBe(true);
+    await expect.poll(() => tabs()[1]?.querySelector('svg')).not.toBeNull();
+    search('four');
+    await expect.poll(names).toEqual(['two', 'three', 'four']);
+    // Another selected, unpinned: the next takes its place.
+    await userEvent.click(tabs()[0]?.querySelector('.cerebro-tool-tab__title') as HTMLElement);
+    expect(document.querySelector('.playground-occurrences__title')?.textContent).toContain('two');
+    search('five');
+    await expect.poll(names).toEqual(['five', 'three', 'four']);
+    // Unpinned again.
+    // A tab gone: neither pinned nor pinnable.
+    services.commands.execute('find.pinTab', { worktree: '/r', id: -1 });
+    expect(services.commands.get('find.pinTab')?.checked?.({ worktree: '/r', id: -1 })).toBe(false);
+    tabs()[1]?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    services.commands.execute('find.pinTab', context());
+    expect(services.commands.get('find.pinTab')?.checked?.(context())).toBe(false);
+    expect(services.commands.isEnabled('find.pinTab')).toBe(false);
+    expect(services.commands.get('find.pinTab')?.checked?.(undefined)).toBe(false);
+  });
+
+  it('close: the one after the selected is selected, else the one before; none left, nothing searched', async () => {
+    search('a', true);
+    search('b', true);
+    search('c', true);
+    mountTabs();
+    await userEvent.click(tabs()[1]?.querySelector('.cerebro-tool-tab__title') as HTMLElement);
+    tabs()[1]?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    expect(
+      services.menus.entries(FIND_TAB_MENU).flatMap((e) => ('command' in e ? [e.command] : [])),
+    ).toEqual(['find.closeTab', 'find.pinTab']);
+    services.commands.execute('find.closeTab', context());
+    await expect.poll(names).toEqual(['a', 'c']);
+    expect(selected()).toEqual(['c']);
+    // The last: the one before.
+    services.commands.execute('find.closeTab', { worktree: '/r', id: -1 });
+    tabs()[1]?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    services.commands.execute('find.closeTab', context());
+    await expect.poll(names).toEqual(['a']);
+    expect(selected()).toEqual(['a']);
+    expect(services.commands.isEnabled('find.closeTab')).toBe(false);
+    // Another tab than the selected: the selected stays.
+    search('b', true);
+    await expect.poll(names).toEqual(['a', 'b']);
+    tabs()[0]?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    closeSearch(context() as { worktree: string; id: number });
+    await expect.poll(names).toEqual(['b']);
+    expect(selected()).toEqual(['b']);
+    await userEvent.click(tabs()[0]?.querySelector('[aria-label^="Close"]') as HTMLElement);
+    await expect.poll(names).toEqual([]);
+    expect(document.body.textContent).toBe('Nothing searched');
+  });
+
+  it('show the selected line’s file beside the tree, with Preview Source on; kept as toggled', async () => {
+    showOccurrences({ worktree: '/r', tab: 't', title: 't', matches: MATCHES, limited: false });
+    mountTabs();
+    expect(document.querySelector('.playground-occurrences__preview')).toBeNull();
+    services.commands.execute('find.preview');
+    expect(services.commands.get('find.preview')?.checked?.(undefined)).toBe(true);
+    expect(localStorage.getItem('cerebro.find.preview')).toBe('true');
+    await expect
+      .poll(() => document.querySelector('.playground-occurrences__preview')?.textContent)
+      .toBe('Select a line to preview it');
+    await userEvent.click(row('line:/r/src/a.ts:3'));
+    await expect
+      .poll(
+        () =>
+          document
+            .querySelector('.playground-occurrences__preview .cerebro-editor-code')
+            ?.shadowRoot?.querySelector('.cm-content')?.textContent,
+      )
+      .toContain('text of /r/src/a.ts');
+    services.commands.execute('find.preview');
+    expect(localStorage.getItem('cerebro.find.preview')).toBe('false');
+    await expect.poll(() => document.querySelector('.playground-occurrences__preview')).toBeNull();
+    localStorage.removeItem('cerebro.find.preview');
+    // Where the storage can't be read: on, as IntelliJ's at first.
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('denied');
+    });
+    expect(readPreview()).toBe(true);
+    vi.restoreAllMocks();
   });
 });

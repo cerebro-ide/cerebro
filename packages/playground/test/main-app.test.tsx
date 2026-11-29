@@ -610,6 +610,16 @@ describe('Find in Files', () => {
     await expect
       .poll(() => document.querySelector('.cerebro-tool-window[data-id="find"]')?.textContent)
       .toContain('const');
+    // Its search's tab in its header, and Preview Source.
+    const window = document.querySelector('.cerebro-tool-window[data-id="find"]') as HTMLElement;
+    expect(window.querySelector('.cerebro-tool-tab')?.textContent).toBe("Occurrences of 'const'");
+    expect(window.querySelector('[aria-label="Preview Source"]')).not.toBeNull();
+    // Its menu: Close Tab, then Pin Tab.
+    await userEvent.click(window.querySelector('.cerebro-tool-tab__title') as HTMLElement, {
+      button: 'right',
+    });
+    expect(await menuItems()).toEqual(['Close Tab', 'Pin Tab']);
+    await userEvent.keyboard('{Escape}');
     // Replace in Files, from Search Everywhere's actions: the window's there already.
     await userEvent.keyboard('{Shift}{Shift}');
     await popupItems();

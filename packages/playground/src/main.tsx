@@ -173,7 +173,14 @@ import {
 } from './documents.js';
 import { resolveConflict } from './conflict.js';
 import { findInFiles } from './find.js';
-import { FindView, showOccurrences, type Occurrences } from './find-window.js';
+import {
+  FIND_TAB_MENU,
+  FindTabs,
+  FindView,
+  setupFindWindow,
+  showOccurrences,
+  type Occurrences,
+} from './find-window.js';
 import {
   bookmarkAt,
   bookmarkMarks,
@@ -621,11 +628,12 @@ await addPlugins(plugins, [notesPlugin, prettierPlugin]);
 
 // Find in Files and Replace in Files, through the host: Edit → Find, as IntelliJ's. What's found
 // can go to the Find tool window, which appears the first time, as IntelliJ's.
-const inFindWindow = (occurrences: Occurrences) => {
+setupFindWindow(services);
+const inFindWindow = (occurrences: Occurrences, newTab: boolean) => {
   if (!layout.toolWindows.windows.has('find')) {
     layout.toolWindows.register({ id: 'find', title: 'Find', anchor: 'bottom', icon: 'search' });
   }
-  showOccurrences(occurrences);
+  showOccurrences(occurrences, newTab);
   layout.toolWindows.show('find');
 };
 // From the Project view while it has the focus, they search the folder selected, or the file's.
@@ -2427,7 +2435,17 @@ render(
         />
       )}
       tabs={(id) =>
-        id === 'terminal' ? <TerminalTabs /> : id === 'commit' ? <CommitTabs /> : null
+        id === 'terminal' ? (
+          <TerminalTabs />
+        ) : id === 'commit' ? (
+          <CommitTabs />
+        ) : id === 'find' ? (
+          <FindTabs
+            contextMenu={(event, tab) => {
+              openContextMenu(services, FIND_TAB_MENU, event, tab);
+            }}
+          />
+        ) : null
       }
       actions={(id) =>
         id === 'project'
@@ -2439,12 +2457,20 @@ render(
               />,
               menuButton('Options', 'project/options', 'more'),
             ]
-          : id === 'structure'
+          : id === 'find'
             ? [
-                menuButton('View Options', STRUCTURE_VIEW, 'groupBy'),
-                menuButton('Options', STRUCTURE_OPTIONS, 'more'),
+                <ToolbarButton
+                  commands={services.commands}
+                  command="find.preview"
+                  icon={icon('previewDetails')}
+                />,
               ]
-            : null
+            : id === 'structure'
+              ? [
+                  menuButton('View Options', STRUCTURE_VIEW, 'groupBy'),
+                  menuButton('Options', STRUCTURE_OPTIONS, 'more'),
+                ]
+              : null
       }
       shortcut={(id) => shortcutOf(`view.tool.${id}`)}
     />
