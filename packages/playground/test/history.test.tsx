@@ -160,6 +160,14 @@ describe('Local History', () => {
     expect(host.params('history.revert')).toEqual([]);
   });
 
+  it('reads a version from before a rename under the file’s name then', async () => {
+    revisions = [{ ...REVISIONS[1], name: 'old/a.ts' } as (typeof REVISIONS)[0]];
+    commands.execute('history.show');
+    await dialog();
+    await expect.poll(diff).toEqual(['one', 'three']);
+    expect(host.params('history.text')).toEqual([{ path: '/r', file: 'old/a.ts', commit: 'c1' }]);
+  });
+
   it('shows a Project view folder’s versions, its files changed since each, and reverts them all', async () => {
     vi.mocked(projectTarget).mockReturnValue({ path: '/r/src', name: 'src', kind: 'directory' });
     expect(commands.isEnabled('history.show')).toBe(true);

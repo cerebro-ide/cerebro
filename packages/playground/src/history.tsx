@@ -24,6 +24,8 @@ interface Revision {
   time: number;
   label: string;
   put: boolean;
+  /** The file's name then, where it's been renamed since. */
+  name?: string;
 }
 
 /** How often changes made outside Cerebro are recorded, while the window has the focus. */
@@ -276,7 +278,7 @@ async function showHistory(services: MenuServices, target: HistoryFile): Promise
                 services={services}
                 worktree={worktree}
                 path={path}
-                read={() => textOf(path, revision)}
+                read={() => textOf(revision.name ?? path, revision)}
                 now={() => current as Promise<string>}
               />
             );
