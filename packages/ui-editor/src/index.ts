@@ -84,7 +84,9 @@ export {
   IGNORE_POLICIES,
   type HighlightPolicy,
   type IgnorePolicy,
+  lineChange,
   translateLine,
+  type LineChange,
   previousBlock,
   type Block,
   type LineRange,
@@ -109,6 +111,7 @@ export {
 export { MARKS_AFTER, type AskMarks, type Mark, type MarkerKind } from './markers.js';
 export {
   ANNOTATIONS_AFTER,
+  HOVER_AFTER,
   type AskAnnotation,
   type LineAnnotation,
   type TextAnnotation,

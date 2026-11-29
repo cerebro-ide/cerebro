@@ -98,7 +98,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Fetch and Pull (2026-11-10)](#fetch-and-pull-2026-11-10): Git → Fetch, every remote with --prune; Git → Pull…, IntelliJ's dialog (the remote, its branch, Modify options), merged, or rebased as Update Project with --rebase; at conflicts, the Conflicts dialog, then the merge committed; Git → Branches… and New Branch…
 - [Branches (2026-11-10)](#branches-2026-11-10): IntelliJ's branches popup from the toolbar's branch selector: New Branch…, the local and remote branches, each with its menu: Checkout (Open Worktree for one checked out in another), New Branch from it, Rebase onto it, Merge it, Rename, Delete (with Restore and Delete Tracked Branch; a remote branch's too); Checkout Tag or Revision…; the tags, with Checkout, Merge and Delete; Recent first; from Git → Branches… too (changed 2026-11-13)
 - [Committing a merge, and the Git menu's merge and rebase actions (2026-11-09)](#committing-a-merge-and-the-git-menus-merge-and-rebase-actions-2026-11-09): the Commit window commits a merge as IntelliJ's, with git's message; Git → Commit Merge, Abort Merge, and the Rebase menu (Abort, Continue, Skip Commit), shown while under way
-- [Annotate with Git Blame (2026-11-09)](#annotate-with-git-blame-2026-11-09): who last changed each line and when, in a column of the gutter before the line numbers, as IntelliJ's; from the gutter's menu and Git → Current File; its menu's Close Annotations, Show Diff, View (columns, Colors, Names), Copy Revision Number, Annotate Revision, Annotate Previous Revision and Options; a click shows the commit in the Log
+- [Annotate with Git Blame (2026-11-09)](#annotate-with-git-blame-2026-11-09): who last changed each line and when, in a column of the gutter before the line numbers, as IntelliJ's; from the gutter's menu and Git → Current File; its menu's Close Annotations, Show Diff, View (columns, Colors, Names, Show Diff On Hover), Copy Revision Number, Annotate Revision, Annotate Previous Revision and Options; a click shows the commit in the Log
 - [Reformat Code (2026-11-04)](#reformat-code-2026-11-04): the file, or the selection, formatted by its language server on Ctrl+Alt+L, undone as one, with IntelliJ's hint of the lines changed; JSON, CSS and HTML by Cerebro's server; each keymap's keys
 - [File Structure (2026-11-04)](#file-structure-2026-11-04): the file's symbols in a popup on Ctrl+F12, as a tree, narrowed as one types; bash's flat symbols nested by the host; JSON, CSS and HTML's from Cerebro's server; each keymap's keys
 - [Rename (2026-11-04)](#rename-2026-11-04): in place on Shift+F6, as IntelliJ's; the servers' edits in every file, saved; Next and Previous Highlighted Error in the keymaps
@@ -5017,9 +5017,7 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   opens. Diffs shown before the setting changed to Always are then listed too. Claude's choice,
   open to change.
 - **Not yet:** the rest of Settings → Tools → Diff & Merge (the merge's import statements and
-  gutter markers: decision "Merge conflicts");
-  several files
-  selected as the list; a fold's description (IntelliJ's breadcrumbs of where it is); the gear's
+  gutter markers: decision "Merge conflicts"); a fold's description (IntelliJ's breadcrumbs of where it is); the gear's
   highlighting level and breadcrumbs; Ignore formatting and
   language-specific changes (they need the language's formatter and parser).
 
@@ -5429,8 +5427,17 @@ operations): the second of the three. Words, layout and colours from IntelliJ's 
   read. In the menu after Annotate Previous Revision, before Options, after a separator: IntelliJ
   puts its extensions' actions there (`addActionsFromExtensions`), and that the Log's comes before
   Git's Options (the platform's extensions before a plugin's) is a claim.
-- **Not yet:** Show Diff On Hover. (The editor's context menu's Git submenu: decision "The
-  editor's Git submenu".)
+- **Show Diff On Hover** (added 2026-11-29), as IntelliJ's (`AnnotateDiffOnHoverToggleAction`,
+  `InlineDiffFromAnnotation`, `DefaultLineModificationDetailsProvider`, read from its source): the
+  pointer resting 100 ms on a line's annotation shows on the line how it changed in its commit,
+  the line as it was then (git blame's number for it there) against the file in the commit before:
+  all of it in the inserted colour where it was new (or blank, or the file was added), else in the
+  lighter modified colour with its changed words in their own, as the diff viewer marks them.
+  Moving off the annotation, leaving the gutter or an edit takes it off. In View, after a separator
+  and Names, on by default, kept with the view. Where the line has changed since (blamed ignoring
+  whitespace), IntelliJ moves the words onto it approximately; here only the line is marked
+  (Claude's choice, open to change). A file that can't be read shows nothing (IntelliJ logs it).
+- (The editor's context menu's Git submenu: decision "The editor's Git submenu".)
 
 ## Committing a merge, and the Git menu's merge and rebase actions (2026-11-09)
 

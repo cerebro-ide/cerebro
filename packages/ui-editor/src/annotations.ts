@@ -2,16 +2,21 @@
 // from its source): columns of text by each line, before the line numbers as its new UI has them,
 // each as wide as its widest text and 5px more, in the UI's font, over each line's background. What
 // they say is given (who last changed each line, in the app): asked as the editor opens, and again
-// once an edit has settled, of the text as it is.
+// once an edit has settled, of the text as it is. Hovering one shows, on its line, how the line
+// changed then, as IntelliJ's Show Diff On Hover (`InlineDiffFromAnnotation`).
 
 import { RangeSet, StateEffect, StateField, type Extension, type Range } from '@codemirror/state';
 import {
+  Decoration,
+  EditorView,
   gutter,
   GutterMarker,
   ViewPlugin,
-  type EditorView,
+  type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
+import type { LineChange } from './compare.js';
+import { diffTheme } from './diff-theme.js';
 
 /** A line's annotation: its columns' texts, in order. */
 export interface LineAnnotation {
@@ -31,6 +36,8 @@ export interface TextAnnotation {
   menu: (line: number, event: MouseEvent) => void;
   /** A line's annotation clicked, as IntelliJ's (the commit, in the Log, for a blame). */
   click: (line: number) => void;
+  /** How a line changed, shown on it while its annotation is hovered; none, nothing. */
+  hover?: (line: number) => Promise<LineChange | undefined>;
 }
 
 /** Asks for a text's annotations; nothing when there's no answer. */
@@ -38,6 +45,9 @@ export type AskAnnotation = (text: string) => Promise<TextAnnotation | undefined
 
 /** How long after an edit they're asked for again, in ms (as the gutter markers are). */
 export const ANNOTATIONS_AFTER = 500;
+
+/** How long the pointer rests on an annotation before its line's change is asked for: IntelliJ's. */
+export const HOVER_AFTER = 100;
 
 /** The gap after each column, in px: IntelliJ's GAP_BETWEEN_ANNOTATIONS. */
 const GAP = 5;
@@ -115,6 +125,93 @@ const shownField = StateField.define<Shown | undefined>({
   },
 });
 
+const setHover = StateEffect.define<DecorationSet>();
+
+/** The hovered annotation's line's change, as the diff viewer marks one; gone with an edit. */
+const hoverField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update: (value, tr) =>
+    tr.effects.reduce(
+      (v, e) => (e.is(setHover) ? e.value : v),
+      tr.docChanged ? Decoration.none : value,
+    ),
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+/**
+ * A line's change, marked: all of it in its kind's colour where it all changed alike; else in
+ * the lighter colour, its changed text in the full one, where the line is as it was then (IntelliJ
+ * moves the changes onto a line changed since, approximately: they're left out here).
+ */
+function marked(view: EditorView, line: number, change: LineChange): DecorationSet {
+  const { from, text } = view.state.doc.line(line + 1);
+  const [only] = change.parts;
+  if (change.parts.length === 1 && only?.from === 0 && only.to === change.text.length) {
+    return Decoration.set(
+      Decoration.line({ class: `cm-diff-line cm-diff-${only.kind}` }).range(from),
+    );
+  }
+  const marks = text === change.text ? change.parts.filter((part) => part.from < part.to) : [];
+  return Decoration.set([
+    Decoration.line({ class: 'cm-diff-line cm-diff-modified cm-diff-words' }).range(from),
+    ...marks.map((part) =>
+      Decoration.mark({ class: `cm-diff-word-${part.kind}` }).range(
+        from + part.from,
+        from + part.to,
+      ),
+    ),
+  ]);
+}
+
+/** The annotation hovered: its line, and the question about it under way. */
+class Hovered {
+  line: number | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(private readonly view: EditorView) {}
+
+  /** The pointer's on `line`'s annotation, or none: its change shown once it rests. */
+  at(line: number | undefined): void {
+    if (line === this.line) return;
+    this.clear();
+    const hover = this.view.state.field(shownField)?.annotation.hover;
+    if (line === undefined || !hover) return;
+    this.line = line;
+    const { doc } = this.view.state;
+    this.timer = setTimeout(() => {
+      void hover(line).then((change) => {
+        // Moved on, or edited, since.
+        if (this.line !== line || this.view.state.doc !== doc || !change) return;
+        this.view.dispatch({ effects: setHover.of(marked(this.view, line, change)) });
+      });
+    }, HOVER_AFTER);
+  }
+
+  clear(): void {
+    clearTimeout(this.timer);
+    this.line = undefined;
+    if (this.view.state.field(hoverField).size > 0) {
+      this.view.dispatch({ effects: setHover.of(Decoration.none) });
+    }
+  }
+}
+
+const hovering = ViewPlugin.define((view) => {
+  const hovered = new Hovered(view);
+  return {
+    hovered,
+    update(update: ViewUpdate) {
+      // An edit takes the change off (the field's), and the question asked on.
+      if (update.docChanged) hovered.line = undefined;
+    },
+    destroy() {
+      hovered.line = undefined;
+    },
+  };
+});
+
+const hoveredIn = (view: EditorView) => (view.plugin(hovering) as { hovered: Hovered }).hovered;
+
 /** What keeps the gutter as wide as the columns shown. */
 const spacerOf = (shown: Shown | undefined) =>
   new LineMarker(-1, { texts: [] }, shown?.widths ?? [], () => '');
@@ -166,6 +263,9 @@ export function textAnnotations(ask: AskAnnotation, after = ANNOTATIONS_AFTER): 
   return [
     shownField,
     asker,
+    hoverField,
+    hovering,
+    diffTheme,
     gutter({
       class: 'cerebro-annotations',
       markers: (view) => view.state.field(shownField)?.markers ?? RangeSet.empty,
@@ -184,6 +284,14 @@ export function textAnnotations(ask: AskAnnotation, after = ANNOTATIONS_AFTER): 
           event.preventDefault();
           (view.state.field(shownField) as Shown).annotation.menu(line, event as MouseEvent);
           return true;
+        },
+        mousemove(view, block) {
+          hoveredIn(view).at(lineAt(view, block.from));
+          return false;
+        },
+        mouseleave(view) {
+          hoveredIn(view).clear();
+          return false;
         },
         // The main button, as IntelliJ acts on a click (`UIUtil.isActionClick`).
         click(view, block, event) {

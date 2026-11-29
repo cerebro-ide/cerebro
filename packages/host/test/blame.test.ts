@@ -110,6 +110,15 @@ describe('blame, with real git', () => {
       ...bob(6),
     ]);
     expect(await by({ ignoreWhitespace: true, movements: 'across' })).toEqual(ada(12));
+    // Each line's number in its commit's file: the moved lines' where they were.
+    const within = await blame(repo, 'm.txt', { text }, git, {
+      ignoreWhitespace: true,
+      movements: 'within',
+    });
+    expect(within.origins).toEqual([3, 4, 5, 0, 1, 2, 6, 7, 8, 9, 10, 11]);
+    // A line changed since: none.
+    const edited = await blame(repo, 'm.txt', { text: `new\n${text}` }, git);
+    expect(edited.origins[0]).toBeNull();
   });
 
   it('blames the file as it was at a commit, as Annotate Revision does', async () => {
@@ -151,6 +160,10 @@ describe('blame, with real git', () => {
     writeFileSync(join(repo, 'empty.txt'), '');
     run({}, 'add', '.');
     commitAs('Ada', 3, 'Empty');
-    expect(await blame(repo, 'empty.txt', { text: '' }, git)).toEqual({ lines: [], commits: [] });
+    expect(await blame(repo, 'empty.txt', { text: '' }, git)).toEqual({
+      lines: [],
+      origins: [],
+      commits: [],
+    });
   });
 });

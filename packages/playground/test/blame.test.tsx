@@ -1,6 +1,7 @@
 import { CommandRegistry, Keymap, MenuRegistry, displayText } from '@cerebro-ide/commands';
 import { visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TextAnnotation } from '@cerebro-ide/ui-editor';
 import {
   annotationFor,
   formatPrettyDate,
@@ -51,6 +52,7 @@ const cy = {
 };
 const BLAME: Blame = {
   lines: [ada.hash, null, bob.hash, cy.hash, ada.hash],
+  origins: [0, null, 1, 0, 2],
   commits: [ada, bob, cy],
 };
 
@@ -61,6 +63,7 @@ const VIEW: AnnotationView = {
   ignoreWhitespace: true,
   movements: 'none',
   commitDate: false,
+  diffOnHover: true,
 };
 
 describe('names, as IntelliJ shortens them', () => {
@@ -217,7 +220,7 @@ describe('a blame, as the gutter shows it', () => {
     ]);
     const hidden = present(BLAME, { ...VIEW, colors: 'none' }, menu, NOW);
     expect(hidden.lines.some((l) => l?.background !== undefined)).toBe(false);
-    const one = present({ lines: [ada.hash], commits: [ada] }, VIEW, menu, NOW);
+    const one = present({ lines: [ada.hash], origins: [0], commits: [ada] }, VIEW, menu, NOW);
     expect(one.lines[0]?.background).toBeUndefined();
   });
 
@@ -261,6 +264,7 @@ describe('the view', () => {
         ignoreWhitespace: false,
         movements: 'far',
         commitDate: 1,
+        diffOnHover: false,
       }),
     );
     expect(readView()).toEqual({
@@ -268,6 +272,7 @@ describe('the view', () => {
       aspects: { revision: true, date: true, author: true },
       colors: 'author',
       ignoreWhitespace: false,
+      diffOnHover: false,
     });
     localStorage.setItem('cerebro.annotate.view', '{');
     expect(readView()).toEqual(VIEW);
@@ -275,7 +280,18 @@ describe('the view', () => {
 });
 
 describe('Annotate with Git Blame', () => {
-  const host = new FakeHost({ 'git.blame': () => BLAME });
+  /** Each file's text at a commit: ada's a.ts and the commit before's; none of cy's. */
+  const FILES: Record<string, string | undefined> = {
+    [`${ada.hash}:a.ts`]: 'const a = 2;\nb\nadded();\n',
+    [`${bob.hash}:a.ts`]: 'const a = 1;\nb\n',
+  };
+  const host = new FakeHost({
+    'git.blame': () => BLAME,
+    'git.fileAt': ({ hash, file }: { hash: string; file: string }) => {
+      const text = FILES[`${hash}:${file}`];
+      return text === undefined ? null : { text };
+    },
+  });
   const open = vi.fn();
   const showInLog = vi.fn();
   const showHistory = vi.fn();
@@ -402,6 +418,8 @@ describe('Annotate with Git Blame', () => {
       '-',
       'Colors',
       'Names',
+      '-',
+      'Show Diff On Hover',
     ]);
     expect(labels('editor/annotation/colors')).toEqual(['Author', 'Order', 'Hide']);
     expect(labels('editor/annotation/names')).toEqual([
@@ -416,6 +434,50 @@ describe('Annotate with Git Blame', () => {
     expect(write).toHaveBeenCalledWith(bob.hash);
     annotate('annotate.close')?.run({ file: '/r/a.ts', hash: bob.hash });
     expect(annotationFor('/r/a.ts')).toBeUndefined();
+  });
+
+  it('says how a hovered line changed in its commit, as IntelliJ’s Show Diff On Hover; until turned off', async () => {
+    annotate('vcs.annotate')?.run({ file: '/r/a.ts' });
+    const shown = (await annotationFor('/r/a.ts')?.('the text')) as TextAnnotation;
+    const hover = shown.hover as NonNullable<TextAnnotation['hover']>;
+    // Ada's first line, against the commit before: its words; her third, all new.
+    expect(await hover(0)).toEqual({
+      text: 'const a = 2;',
+      parts: [{ from: 10, to: 11, kind: 'modified' }],
+    });
+    expect(await hover(4)).toEqual({
+      text: 'added();',
+      parts: [{ from: 0, to: 8, kind: 'inserted' }],
+    });
+    // Each file read once.
+    expect(host.params('git.fileAt')).toEqual([
+      { path: '/r', hash: ada.hash, file: 'a.ts' },
+      { path: '/r', hash: bob.hash, file: 'a.ts' },
+    ]);
+    // Bob's commit added the file: all of the line new.
+    expect(await hover(2)).toEqual({ text: 'b', parts: [{ from: 0, to: 1, kind: 'inserted' }] });
+    // A line changed since; a commit whose file can't be read (cy's, under its name then): nothing.
+    expect(await hover(1)).toBeUndefined();
+    expect(await hover(3)).toBeUndefined();
+    expect(host.params('git.fileAt').at(-1)).toEqual({
+      path: '/r',
+      hash: cy.hash,
+      file: 'old/a.ts',
+    });
+    // A file that can't be read: nothing either.
+    const request = host.request.bind(host);
+    vi.spyOn(host, 'request').mockImplementation((method, params) =>
+      method === 'git.fileAt' ? Promise.reject(new Error('gone')) : request(method, params),
+    );
+    const failing = (await annotationFor('/r/a.ts')?.('the text')) as TextAnnotation;
+    expect(await failing.hover?.(0)).toBeUndefined();
+    vi.restoreAllMocks();
+    annotate('annotate.diffOnHover')?.run(undefined);
+    expect(annotate('annotate.diffOnHover')?.checked?.(undefined)).toBe(false);
+    const off = (await annotationFor('/r/a.ts')?.('the text')) as TextAnnotation;
+    expect(await off.hover?.(0)).toBeUndefined();
+    annotate('annotate.diffOnHover')?.run(undefined);
+    expect(annotate('annotate.diffOnHover')?.checked?.(undefined)).toBe(true);
   });
 
   it('shows a line’s commit in the Log on a click, the file as it was named then selected', async () => {

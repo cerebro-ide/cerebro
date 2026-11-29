@@ -1474,7 +1474,7 @@ describe('the Project view’s menu', () => {
   it('annotates the file it’s opened on from its Git submenu, in the file’s editor', async () => {
     const hash = 'b'.repeat(40);
     const commit = { hash, author: 'Grace Hopper', email: 'g@x.org', time: 0, message: 'Second' };
-    answers.set('git.blame', { lines: [hash, hash], commits: [commit] });
+    answers.set('git.blame', { lines: [hash, hash], origins: [0, 1], commits: [commit] });
     answers.set('fs.list', [
       { path: '/r/lib', name: 'lib', kind: 'directory' },
       { path: '/r/e.ts', name: 'e.ts', kind: 'file' },
@@ -2536,7 +2536,7 @@ describe('Annotate with Git Blame', () => {
   it('shows who last changed each line from the gutter’s menu, with its own menu on them', async () => {
     const hash = 'a'.repeat(40);
     const commit = { hash, author: 'Ada Lovelace', email: 'ada@x.org', time: 0, message: 'First' };
-    answers.set('git.blame', { lines: [hash, null], commits: [commit] });
+    answers.set('git.blame', { lines: [hash, null], origins: [0, null], commits: [commit] });
     env().editor.open({ id: '/r/src/blamed.ts', title: 'blamed.ts' });
     await expect.poll(() => code()?.textContent).toContain('// /r/src/blamed.ts');
     const number = editorRoot()?.querySelector(

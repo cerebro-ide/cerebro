@@ -38,7 +38,8 @@ import {
 } from '@codemirror/view';
 import { onCleanup } from '@cerebro-ide/jsx';
 import { effect, signal, untracked } from '@cerebro-ide/reactive';
-import { gutterObstacle, highlight, scroller, selection, theme, variable } from './editor.js';
+import { gutterObstacle, highlight, scroller, selection, theme } from './editor.js';
+import { diffTheme } from './diff-theme.js';
 import {
   compare,
   kindOf,
@@ -285,34 +286,6 @@ const spacers = StateField.define<DecorationSet>({
   update: (value, tr) =>
     tr.effects.reduce((v, e) => (e.is(setSpacers) ? e.value : v), value.map(tr.changes)),
   provide: (field) => EditorView.decorations.from(field),
-});
-
-/** The ignored colour of a modified change's lines: IntelliJ mixes its colour 40% into the text's. */
-const lighter = (kind: Kind) =>
-  `color-mix(in srgb, ${variable(`diff-${kind}`)} 40%, ${variable('background')})`;
-
-type StyleSpec = Parameters<typeof EditorView.theme>[0][string];
-
-/** The changes' colours, from the theme's variables. */
-export const diffTheme = EditorView.theme({
-  ...Object.fromEntries<StyleSpec>(
-    (['inserted', 'deleted', 'modified'] as const).flatMap((kind): [string, StyleSpec][] => [
-      [`.cm-diff-${kind}`, { backgroundColor: variable(`diff-${kind}`) }],
-      [`.cm-diff-${kind}.cm-diff-words`, { backgroundColor: lighter(kind) }],
-      [`.cm-diff-word-${kind}`, { backgroundColor: variable(`diff-${kind}`) }],
-      [`.cm-gutterElement.cm-diff-gutter-${kind}`, { backgroundColor: variable(`diff-${kind}`) }],
-      // Where a change has no lines on this side: a line in its colour where they'd be.
-      [`.cm-diff-before-${kind}`, { boxShadow: `inset 0 1px 0 ${variable(`diff-${kind}`)}` }],
-      [`.cm-diff-after-${kind}`, { boxShadow: `inset 0 -1px 0 ${variable(`diff-${kind}`)}` }],
-    ]),
-  ),
-  '.cm-diff-fold': { backgroundColor: variable('diff-separator'), cursor: 'pointer' },
-  ...Object.fromEntries(
-    (['inserted', 'deleted'] as const).map((kind) => [
-      `.cm-diff-spacer-${kind}`,
-      { backgroundColor: `color-mix(in srgb, ${variable(`diff-${kind}`)} 78%, transparent)` },
-    ]),
-  ),
 });
 
 /** The panes and the divider, as a constructable sheet: the page allows no style element. */

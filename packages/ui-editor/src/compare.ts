@@ -221,6 +221,50 @@ export function translateLine(before: string, after: string, line: number): numb
   return result;
 }
 
+/** How a line changed in a commit: its text then, and what changed in it, by offsets in it. */
+export interface LineChange {
+  text: string;
+  parts: readonly { from: number; to: number; kind: Kind }[];
+}
+
+/**
+ * How line `line` of `after` changed from `before` (null: the file was added), as IntelliJ shows
+ * it on hovering the line's annotation (`DefaultLineModificationDetailsProvider.createDetailsFor`):
+ * all of it inserted where it's new, or blank; else its words changed. Undefined where it didn't
+ * change.
+ */
+export function lineChange(
+  before: string | null,
+  after: string,
+  line: number,
+): LineChange | undefined {
+  const text = (lines: string) => Text.of(lines.split(/\r\n?|\n/));
+  const doc = text(after);
+  if (line >= doc.lines) return undefined;
+  const { from, length } = doc.line(line + 1);
+  const content = doc.line(line + 1).text;
+  const whole = (kind: Kind): LineChange => ({
+    text: content,
+    parts: [{ from: 0, to: length, kind }],
+  });
+  if (before === null || content.trim() === '') return whole('inserted');
+  const change = compare(text(before), doc, 'none', 'words').find(
+    (c) => c.start2 <= line && line < c.end2,
+  );
+  if (!change) return undefined;
+  if (change.start1 === change.end1) return whole('inserted');
+  // The line's place in the change's text, on the right. A modified change's words are compared.
+  const start = from - doc.line(change.start2 + 1).from;
+  const parts = (change.parts as readonly Part[])
+    .filter((part) => part.toB >= start && part.fromB <= start + length)
+    .map((part) => ({
+      from: Math.max(0, part.fromB - start),
+      to: Math.min(length, part.toB - start),
+      kind: kindOf(part.toA > part.fromA, part.toB > part.fromB),
+    }));
+  return { text: content, parts };
+}
+
 /** Lines of a file, from 0, `end` excluded: IntelliJ's `Block`. */
 export interface Block {
   start: number;
