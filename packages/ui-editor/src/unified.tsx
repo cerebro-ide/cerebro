@@ -26,7 +26,6 @@ import { compare, type Change, type LineRange } from './compare.js';
 import {
   CONTEXT,
   diffs,
-  diffTheme,
   Fold,
   foldedLines,
   unfoldedAt,
@@ -37,6 +36,7 @@ import {
   type DiffEditorProps,
 } from './diff.js';
 import { gutterObstacle, highlight, scroller, selection, theme } from './editor.js';
+import { diffTheme } from './diff-theme.js';
 import { appearance } from './appearance.js';
 import { changesTo } from './document.js';
 import { languageFor } from './languages.js';

@@ -1,6 +1,13 @@
 import { Text } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
-import { compare, kindOf, previousBlock, translateLine, type Change } from '../src/compare.js';
+import {
+  compare,
+  kindOf,
+  lineChange,
+  previousBlock,
+  translateLine,
+  type Change,
+} from '../src/compare.js';
 
 const text = (lines: readonly string[]) => Text.of([...lines]);
 const run = (
@@ -186,6 +193,39 @@ describe('a block followed back to an earlier version, as IntelliJ’s Block', (
     expect(previousBlock('a\nX\nY\nd', 'a\nP\nd', { start: 2, end: 2 })).toEqual({
       start: 2,
       end: 2,
+    });
+  });
+});
+
+describe('lineChange', () => {
+  const before = 'const a = 1;\nkeep();\nold();\n';
+  const after = 'const a = 2;\nkeep();\nold();\nadded();\n\n';
+  it('gives a line’s words changed in a commit', () => {
+    expect(lineChange(before, after, 0)).toEqual({
+      text: 'const a = 2;',
+      parts: [{ from: 10, to: 11, kind: 'modified' }],
+    });
+  });
+
+  it('gives all of a line added, or blank, or in a file added, as inserted', () => {
+    const whole = (text: string) => ({
+      text,
+      parts: [{ from: 0, to: text.length, kind: 'inserted' }],
+    });
+    expect(lineChange(before, after, 3)).toEqual(whole('added();'));
+    expect(lineChange(before, after, 4)).toEqual(whole(''));
+    expect(lineChange(null, after, 1)).toEqual(whole('keep();'));
+  });
+
+  it('gives nothing for a line unchanged, or past the end', () => {
+    expect(lineChange(before, after, 1)).toBeUndefined();
+    expect(lineChange(before, after, 9)).toBeUndefined();
+  });
+
+  it('gives the words changed in one line of several changed together', () => {
+    expect(lineChange('a b c\nd e f', 'a B c\nd e F', 1)).toEqual({
+      text: 'd e F',
+      parts: [{ from: 4, to: 5, kind: 'modified' }],
     });
   });
 });

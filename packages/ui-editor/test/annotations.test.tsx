@@ -7,6 +7,7 @@ import { userEvent } from 'vitest/browser';
 import {
   ANNOTATIONS_AFTER,
   CodeEditor,
+  HOVER_AFTER,
   EditorDocument,
   type AskAnnotation,
   type CodeEditorProps,
@@ -253,6 +254,108 @@ describe('text annotations', () => {
     gutter.dispatchEvent(at(annotated[0] as HTMLElement, 1));
     gutter.dispatchEvent(at(number, 0));
     expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it('show how a hovered annotation’s line changed, on it, once the pointer rests', async () => {
+    const hover = vi.fn((line: number) =>
+      Promise.resolve(
+        line === 0
+          ? { text: 'let a = 1;', parts: [{ from: 8, to: 9, kind: 'modified' as const }] }
+          : { text: 'c', parts: [{ from: 0, to: 1, kind: 'inserted' as const }] },
+      ),
+    );
+    const root = mount({
+      document: new EditorDocument('let a = 1;\nb\nc\n'),
+      annotate: () => () =>
+        Promise.resolve(
+          annotation({
+            hover,
+            lines: [{ texts: ['A'] }, null, { texts: ['B'] }],
+          }),
+        ),
+    });
+    await expect.poll(() => drawn(root)).toHaveLength(2);
+    const gutter = root.querySelector('.cerebro-annotations') as HTMLElement;
+    const [first, third] = [...root.querySelectorAll<HTMLElement>('.cerebro-annotation')].filter(
+      (a) => a.textContent !== '',
+    ) as [HTMLElement, HTMLElement];
+    const move = (element: HTMLElement) => {
+      gutter.dispatchEvent(
+        new MouseEvent('mousemove', {
+          bubbles: true,
+          clientX: gutter.getBoundingClientRect().left + 2,
+          clientY: element.getBoundingClientRect().top + 2,
+        }),
+      );
+    };
+    const lines = () =>
+      [...root.querySelectorAll('.cm-line')].map((l) => [
+        l.className.replace('cm-line', '').trim(),
+      ]);
+    const words = () =>
+      [...root.querySelectorAll('.cm-diff-word-modified')].map((w) => w.textContent);
+    move(first);
+    // Not until it rests, asked once.
+    expect(hover).not.toHaveBeenCalled();
+    await expect.poll(words).toEqual(['1']);
+    move(first);
+    expect(hover).toHaveBeenCalledTimes(1);
+    expect(lines()[0]?.[0]).toContain('cm-diff-modified cm-diff-words');
+    // Another line's: all of it inserted, the first's gone.
+    move(third);
+    await expect.poll(() => lines()[2]?.[0]).toContain('cm-diff-inserted');
+    expect(words()).toEqual([]);
+    // Leaving the gutter takes it off; so does an edit.
+    gutter.dispatchEvent(new MouseEvent('mouseleave'));
+    await expect.poll(() => root.querySelectorAll('.cm-diff-line').length).toBe(0);
+    move(third);
+    await expect.poll(() => root.querySelectorAll('.cm-diff-line').length).toBe(1);
+    await userEvent.click(root.querySelector('.cm-line') as HTMLElement);
+    await userEvent.keyboard('{End}x');
+    await expect.poll(() => root.querySelectorAll('.cm-diff-line').length).toBe(0);
+  });
+
+  it('leave a line’s change unshown where the pointer moved on, or none, or the line changed since', async () => {
+    let answer: (change: undefined) => void = () => undefined;
+    const hover = vi.fn((line: number) =>
+      line === 0
+        ? new Promise<undefined>((resolve) => (answer = resolve))
+        : Promise.resolve({ text: 'was', parts: [{ from: 0, to: 1, kind: 'modified' as const }] }),
+    );
+    const root = mount({
+      text: 'a\nb\nc\n',
+      annotate: () => () =>
+        Promise.resolve(annotation({ hover, lines: [{ texts: ['A'] }, null, { texts: ['B'] }] })),
+    });
+    await expect.poll(() => drawn(root)).toHaveLength(2);
+    const gutter = root.querySelector('.cerebro-annotations') as HTMLElement;
+    const at = (n: number) =>
+      [...root.querySelectorAll<HTMLElement>('.cerebro-annotation')].filter(
+        (a) => a.textContent !== '',
+      )[n] as HTMLElement;
+    const move = (element: HTMLElement) => {
+      gutter.dispatchEvent(
+        new MouseEvent('mousemove', {
+          bubbles: true,
+          clientX: gutter.getBoundingClientRect().left + 2,
+          clientY: element.getBoundingClientRect().top + 2,
+        }),
+      );
+    };
+    move(at(0));
+    await expect.poll(() => hover.mock.calls.length).toBe(1);
+    // Moved onto line 2's place, which has none, before the answer: nothing shown, then or after.
+    const number = [
+      ...root.querySelectorAll<HTMLElement>('.cm-lineNumbers .cm-gutterElement'),
+    ].find((e) => e.textContent === '2') as HTMLElement;
+    move(number);
+    answer(undefined);
+    await wait(HOVER_AFTER + 50);
+    expect(root.querySelectorAll('.cm-diff-line')).toHaveLength(0);
+    // A line changed since it was: the line marked, its words not.
+    move(at(1));
+    await expect.poll(() => root.querySelectorAll('.cm-diff-words').length).toBe(1);
+    expect(root.querySelectorAll('.cm-diff-word-modified')).toHaveLength(0);
   });
 
   it('leave the text focused when pressed, as the line numbers do, not the scroller', async () => {

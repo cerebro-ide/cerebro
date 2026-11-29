@@ -1201,7 +1201,7 @@ describe('ignored files and rolling back', () => {
     const { ui } = connect(git);
     expect(
       await ui.request('git.blame', { path: '/w', file: 'a.txt', contents: 'edited' }),
-    ).toEqual({ lines: [], commits: [] });
+    ).toEqual({ lines: [], origins: [], commits: [] });
     expect(git.mock.calls[0]?.[3]).toBe('edited');
     // IntelliJ's defaults: whitespace ignored, no movements looked for; else as asked.
     expect(git.mock.calls[0]?.[1]).toContain('-w');

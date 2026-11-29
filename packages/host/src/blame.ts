@@ -37,6 +37,8 @@ export const MOVEMENTS = ['none', 'within', 'across'] as const;
 export interface Blame {
   /** Each line's commit, by its hash; null for a line changed since the last commit. */
   lines: (string | null)[];
+  /** Each line's number in its commit's file, from 0: what Show Diff On Hover compares. */
+  origins: (number | null)[];
   /** The commits, newest first. */
   commits: BlameCommit[];
 }
@@ -48,8 +50,13 @@ const UNCOMMITTED = /^0+$/;
 export function parseBlame(
   porcelain: string,
   path: string,
-): { lines: (string | null)[]; commits: Map<string, Omit<BlameCommit, 'message'>> } {
+): {
+  lines: (string | null)[];
+  origins: (number | null)[];
+  commits: Map<string, Omit<BlameCommit, 'message'>>;
+} {
   const lines: (string | null)[] = [];
+  const origins: (number | null)[] = [];
   const commits = new Map<string, Omit<BlameCommit, 'message'>>();
   let current: Omit<BlameCommit, 'message'> | undefined;
   for (const line of porcelain.split('\n')) {
@@ -57,12 +64,13 @@ export function parseBlame(
       // The line itself: after its header.
       continue;
     }
-    const header = /^([0-9a-f]{40,64}) \d+ (\d+)/.exec(line);
+    const header = /^([0-9a-f]{40,64}) (\d+) (\d+)/.exec(line);
     if (header) {
       const hash = header[1] as string;
-      const number = Number(header[2]) - 1;
+      const number = Number(header[3]) - 1;
       const committed = !UNCOMMITTED.test(hash);
       lines[number] = committed ? hash : null;
+      origins[number] = committed ? Number(header[2]) - 1 : null;
       current = commits.get(hash);
       if (!current && committed) {
         current = { hash, author: '', email: '', time: 0, committed: 0 };
@@ -85,7 +93,7 @@ export function parseBlame(
       current.previous = { hash: value.slice(0, at), path: value.slice(at + 1) };
     }
   }
-  return { lines, commits };
+  return { lines, origins, commits };
 }
 
 /** What's blamed: a file's text, as the editor has it, or the file at a revision. */
@@ -120,7 +128,7 @@ export async function blame(
     undefined,
     'text' in blamed ? blamed.text : undefined,
   );
-  const { lines, commits } = parseBlame(output, path);
+  const { lines, origins, commits } = parseBlame(output, path);
   const messages = new Map<string, string>();
   if (commits.size > 0) {
     const log = await run(worktree, [
@@ -136,6 +144,7 @@ export async function blame(
   }
   return {
     lines,
+    origins,
     commits: [...commits.values()]
       .map((commit) => ({ ...commit, message: messages.get(commit.hash) as string }))
       .sort((a, b) => b.time - a.time),

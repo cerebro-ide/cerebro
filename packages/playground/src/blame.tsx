@@ -7,11 +7,13 @@
 // `AnnotateToggleAction`'s): Close Annotations, Show Diff, View (the columns, their colours, how
 // names show), Copy Revision Number, Annotate Revision and Annotate Previous Revision
 // (`AnnotateRevisionActionBase`), and Options (`GitToggleAnnotationOptionsActionProvider`). A
-// click on one shows its commit in the Log (`GitFileAnnotation.showAffectedPaths`). The view and the
-// options are kept in the browser's storage.
+// click on one shows its commit in the Log (`GitFileAnnotation.showAffectedPaths`); hovering one
+// shows on its line how the line changed in that commit (View → Show Diff On Hover,
+// `InlineDiffFromAnnotation`). The view and the options are kept in the browser's storage.
 
 import { effect, ObservableMap, signal } from '@cerebro-ide/reactive';
 import {
+  lineChange,
   translateLine,
   type AskAnnotation,
   type LineAnnotation,
@@ -30,6 +32,8 @@ import { stateOf } from './repository-state.js';
 /** The host's `git.blame`. */
 export interface Blame {
   lines: (string | null)[];
+  /** Each line's number in its commit's file. */
+  origins: (number | null)[];
   commits: BlameCommit[];
 }
 
@@ -85,6 +89,8 @@ export interface AnnotationView {
   movements: Movements;
   /** Options: the committer's date in the Date column, not the author's. */
   commitDate: boolean;
+  /** View: how a line changed, shown on it as its annotation is hovered. */
+  diffOnHover: boolean;
 }
 
 /**
@@ -98,6 +104,7 @@ const DEFAULT_VIEW: AnnotationView = {
   ignoreWhitespace: true,
   movements: 'none',
   commitDate: false,
+  diffOnHover: true,
 };
 
 const VIEW_KEY = 'cerebro.annotate.view';
@@ -126,6 +133,7 @@ export function readView(): AnnotationView {
         ? (stored.movements as Movements)
         : DEFAULT_VIEW.movements,
       commitDate: flag(stored.commitDate, DEFAULT_VIEW.commitDate),
+      diffOnHover: flag(stored.diffOnHover, DEFAULT_VIEW.diffOnHover),
     };
   } catch {
     return DEFAULT_VIEW;
@@ -261,7 +269,7 @@ export function tooltipOf(commit: BlameCommit): string {
 export function present(
   blame: Blame,
   shown: AnnotationView,
-  actions: Pick<TextAnnotation, 'menu' | 'click'>,
+  actions: Pick<TextAnnotation, 'menu' | 'click' | 'hover'>,
   now = Date.now(),
 ): TextAnnotation {
   const commits = new Map(blame.commits.map((c) => [c.hash, c]));
@@ -368,7 +376,37 @@ export function annotationFor(file: string): AskAnnotation | undefined {
           annotated: target,
         };
       };
+      // A file's text at a commit, read once: null where it isn't text.
+      const texts = new Map<string, Promise<string | null>>();
+      const textAt = (hash: string, path: string) => {
+        const key = `${hash}:${path}`;
+        let read = texts.get(key);
+        if (!read) {
+          read = (
+            host?.request('git.fileAt', { path: target.worktree, hash, file: path }) as Promise<{
+              text?: string;
+            } | null>
+          ).then(
+            (file) => file?.text ?? null,
+            // Unread: nothing shown, as IntelliJ's, which logs it.
+            () => null,
+          );
+          texts.set(key, read);
+        }
+        return read;
+      };
       return present(blame, shown, {
+        // As IntelliJ's: the line in its commit's file, against the file in the commit before.
+        hover: async (line) => {
+          const origin = blame.origins[line];
+          if (!view.peek().diffOnHover || origin === null || origin === undefined) return undefined;
+          const { commit, path } = context(line);
+          const [after, before] = await Promise.all([
+            textAt(commit.hash, path),
+            commit.previous ? textAt(commit.previous.hash, commit.previous.path) : null,
+          ]);
+          return after === null ? undefined : lineChange(before, after, origin);
+        },
         menu: (line, event) => {
           openContextMenu(menuServices as MenuServices, 'editor/annotation', event, context(line));
         },
@@ -642,6 +680,15 @@ export function setupBlame(services: MenuServices, setup: BlameSetup): void {
       },
     });
   }
+  // IntelliJ's `AnnotateDiffOnHoverToggleAction`: on by default.
+  commands.register({
+    id: 'annotate.diffOnHover',
+    label: 'Show Diff On Hover',
+    checked: () => view.get().diffOnHover,
+    run: () => {
+      setView({ diffOnHover: !view.peek().diffOnHover });
+    },
+  });
 
   // The gutter's menu, Annotate first, as IntelliJ's; Git → Current File, after Uncommitted Changes.
   menus.contribute({ menu: 'editor/gutter', item: { command: 'vcs.annotate' }, group: 'a' });
@@ -700,6 +747,12 @@ export function setupBlame(services: MenuServices, setup: BlameSetup): void {
     menu: 'editor/annotation/view',
     item: { submenu: 'editor/annotation/names', label: 'Names' },
     group: 'b',
+  });
+  // After a separator, as IntelliJ's `AnnotateActionGroup`.
+  menus.contribute({
+    menu: 'editor/annotation/view',
+    item: { command: 'annotate.diffOnHover' },
+    group: 'c',
   });
   for (const [id] of COLORS) {
     menus.contribute({

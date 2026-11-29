@@ -92,6 +92,7 @@ import { movingToPage, scrollingBy, scrollingToCenter } from './scroll.js';
 import { expandingWord, expandingWordBackward, expansion } from './expand-word.js';
 import { extendingSelection, selectionSteps, shrinkingSelection } from './extend-selection.js';
 import { textAnnotations, type AskAnnotation } from './annotations.js';
+import { variable } from './variable.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { goToProblem, problemHighlights, type AskProblems } from './problems.js';
 import { definitionLinks, usageHighlights, type AskDefinition, type AskUsages } from './usages.js';
@@ -556,7 +557,7 @@ function wordAt(view: EditorView, pos: number): string | undefined {
   return range ? view.state.sliceDoc(range.from, range.to) : undefined;
 }
 
-export const variable = (name: string) => `var(--cerebro-${name})`;
+export { variable };
 
 /** The editor's look, from the theme's variables. */
 export const theme = EditorView.theme({
