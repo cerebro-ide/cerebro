@@ -91,6 +91,8 @@ const host = new FakeHost({
     { ref: 'refs/remotes/origin/HEAD', current: false },
     { ref: 'refs/remotes/origin/main', current: false },
   ],
+  // A file's names through its renames: only its own, here.
+  'git.fileNames': ({ path }: { path: string }) => [path],
   'git.log': ({ filter }: { filter: { paths: string[] } }) => {
     fails('git.log');
     const commit = (hash: string, subject: string, body: string) => ({
@@ -760,7 +762,7 @@ describe('Git → Current File → Show History for Selection', () => {
       .poll(() => host.params('git.log').at(-1))
       .toMatchObject({
         worktree: wt,
-        filter: { paths: ['src/main/app.ts'] },
+        filter: { paths: ['src/main/app.ts'], follow: true },
       });
   });
 
