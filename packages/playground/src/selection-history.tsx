@@ -75,13 +75,19 @@ export async function showSelectionHistory(
     onlyChanged.get() ? changedRevisions(revisions.get(), blocks.get()) : revisions.get();
 
   const load = async () => {
+    // Through the file's renames, as IntelliJ's file history: its names, the latest first.
+    const names = (await host.request('git.fileNames', {
+      worktree,
+      revision: 'HEAD',
+      path,
+    })) as string[];
     const commits: LogCommit[] = [];
     for (let skip = 0; ; skip += PAGE) {
       const page = (await host.request('git.log', {
         worktree,
         skip,
         max: PAGE,
-        filter: { paths: [path] },
+        filter: { paths: [path], follow: true },
       })) as LogCommit[];
       commits.push(...page);
       if (page.length < PAGE) break;
@@ -89,6 +95,11 @@ export async function showSelectionHistory(
     revisions.set([undefined, ...commits]);
     let text = of.text;
     let block: Block = { start: of.first, end: of.last + 1 };
+    let name = 0;
+    const fileAt = (hash: string) =>
+      host.request('git.fileAt', { path: worktree, hash, file: names[name] }) as Promise<{
+        text?: string;
+      } | null>;
     for (const commit of commits) {
       // Gone: not in the earlier ones either, which aren't read (`createBlock`).
       if (block.start === block.end) {
@@ -96,11 +107,12 @@ export async function showSelectionHistory(
         continue;
       }
       loading.set(commit);
-      const read = (await host.request('git.fileAt', {
-        path: worktree,
-        hash: commit.hash,
-        file: path,
-      })) as { text?: string } | null;
+      let read = await fileAt(commit.hash);
+      // Not there under this name: before the commit that renamed it, under the one before.
+      while (read === null && name < names.length - 1) {
+        name += 1;
+        read = await fileAt(commit.hash);
+      }
       const before = read?.text ?? '';
       block = read === null ? { start: 0, end: 0 } : previousBlock(text, before, block);
       blocks.set([

@@ -4281,10 +4281,12 @@ its source).
   - The unified diff numbers the lines from 1.
   - Up and Down move the selection; a row is selected alone (IntelliJ's table takes a range, and
     compares its ends).
-- **Not yet:** following renames (the file's commits are its path's); the rows' menu (Compare,
-  Compare with Local, …) and the details beside the message (IntelliJ's git shows the commit's);
-  IntelliJ's selections of a method or class (`VcsSelectionProvider`, which WebStorm's JavaScript
-  doesn't give, a claim).
+- **Through the file's renames** (added 2026-11-29), as Show History: each commit's version read
+  under the name it had then (the host's `git.fileNames`, the latest first: a name that isn't in a
+  commit gives way to the one before it).
+- **Not yet:** the rows' menu (Compare, Compare with Local, …) and the details beside the message
+  (IntelliJ's git shows the commit's); IntelliJ's selections of a method or class
+  (`VcsSelectionProvider`, which WebStorm's JavaScript doesn't give, a claim).
 
 ## Git → Current File → Compare with Revision (2026-11-12)
 
@@ -4300,10 +4302,12 @@ decision's Not yet.
 - **Its sides' titles,** as IntelliJ's `DiffActionExecutor`: the commit's hash (shortened, as
   Cerebro's other diffs) and "Local". IntelliJ's says "Local (hash)" when the file has no local
   changes; Cerebro's doesn't.
-- **Claims and differences:** the commits are the Log's Paths filter's, the first thousand; IntelliJ's
-  file history follows renames, and Cerebro's doesn't yet.
-- **Not yet:** following renames; the popup's tree for VCSs with branches in their history (not
-  git's).
+- **Claims and differences:** the commits are the Log's Paths filter's, the first thousand,
+  through the file's renames (added 2026-11-29; decision "Git → Current File → Show History").
+  A commit's side under an old name is found by git's rename detection (the host's `git.diff`
+  lists the changes since the commit with `-M`, read from its code), where IntelliJ's knows the
+  name from the history: a file changed past git's similarity threshold shows as added.
+- **Not yet:** the popup's tree for VCSs with branches in their history (not git's).
 
 ## Git → Current File → Compare with Branch or Tag (2026-11-12)
 
