@@ -2079,10 +2079,12 @@ describe('the Project view’s menu', () => {
     await closeAll();
     await history('/r/d.ts');
     await userEvent.click(menuItem('Show History'));
-    await expect.poll(() => asked).toEqual([
-      { path: '/r', file: 'lib' },
-      { path: '/r', file: 'd.ts' },
-    ]);
+    await expect
+      .poll(() => asked)
+      .toEqual([
+        { path: '/r', file: 'lib' },
+        { path: '/r', file: 'd.ts' },
+      ]);
     answers.delete('history.file');
     await closeAll();
     if (!shown) await userEvent.click(stripe('project'));
