@@ -178,11 +178,13 @@ export { baseNames, markersOf, type Marker, type MarkerKind } from './markers.js
 export { filesByRipgrep, folderFiles, notARepository } from './folder-files.js';
 export {
   fileHistory,
+  folderChanges,
   HISTORY,
   record,
   recordSave,
   recording,
   revert,
+  revertFolder,
   textIn,
   type Revision,
 } from './history.js';

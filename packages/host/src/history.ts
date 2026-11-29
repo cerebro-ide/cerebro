@@ -10,7 +10,7 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rm } from 'node:fs/promises';
-import type { Git } from './git.js';
+import { listChangesBetween, type Change, type Git } from './git.js';
 import { IDENTITY, snapshot } from './turns.js';
 
 /** The worktree's latest record; each after the one before it. */
@@ -254,4 +254,39 @@ export async function revert(
     return;
   }
   await run(worktree, ['restore', `--source=${commit}`, '--worktree', '--', path], LITERAL);
+}
+
+/** Whether `path` is `folder` or under it; the worktree's top is "". */
+const under = (path: string, folder: string) =>
+  folder === '' || path === folder || path.startsWith(`${folder}/`);
+
+/**
+ * A folder's files changed since a record, to the latest (made first, so it's the files as they
+ * are): IntelliJ's directory history lists them under the version selected. A file renamed into or
+ * out of it is listed once, as renamed.
+ */
+export async function folderChanges(
+  worktree: string,
+  folder: string,
+  commit: string,
+  run: Git,
+): Promise<Change[]> {
+  const last = (await latest(worktree, run)) as string;
+  return (await listChangesBetween(worktree, commit, last, run)).filter(
+    (change) =>
+      under(change.path, folder) || (change.from !== undefined && under(change.from, folder)),
+  );
+}
+
+/** Puts a folder's files back as they were in a record: each changed since, as Revert puts a file. */
+export async function revertFolder(
+  worktree: string,
+  folder: string,
+  commit: string,
+  run: Git,
+): Promise<void> {
+  for (const change of await folderChanges(worktree, folder, commit, run)) {
+    await revert(worktree, change.path, commit, run);
+    if (change.from !== undefined) await revert(worktree, change.from, commit, run);
+  }
 }

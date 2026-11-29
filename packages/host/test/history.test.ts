@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -13,12 +14,14 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   fileHistory,
+  folderChanges,
   git,
   HISTORY,
   record,
   recordSave,
   recording,
   revert,
+  revertFolder,
   textIn,
 } from '../src/index.js';
 
@@ -172,6 +175,40 @@ describe('Local History', () => {
     expect(read(repo, 'a.txt')).toBe('a1');
     await revert(repo, 'new.txt', before, git);
     expect(existsSync(join(repo, 'new.txt'))).toBe(false);
+  });
+
+  it('lists a folder’s versions and its files changed since one, and reverts them all', async () => {
+    const repo = repository('folder');
+    mkdirSync(join(repo, 'src'));
+    writeFileSync(join(repo, 'src/x.ts'), 'x1');
+    writeFileSync(join(repo, 'src/y.ts'), 'y1');
+    const before = (await record(repo, '', git)) as string;
+    // Changed under it, added, renamed out of it; and outside it.
+    writeFileSync(join(repo, 'src/x.ts'), 'x2');
+    writeFileSync(join(repo, 'src/new.ts'), 'new');
+    mkdirSync(join(repo, 'lib'));
+    renameSync(join(repo, 'src/y.ts'), join(repo, 'lib/y.ts'));
+    writeFileSync(join(repo, 'a.txt'), 'a2');
+    writeFileSync(join(repo, 'srcs.txt'), 'not under src');
+    await record(repo, 'Agent', git);
+    // Its versions: the records its files changed in.
+    expect((await fileHistory(repo, 'src', git)).map((r) => r.label)).toEqual(['Agent', '']);
+    expect(await folderChanges(repo, 'src', before, git)).toEqual([
+      { path: 'lib/y.ts', from: 'src/y.ts', status: 'renamed' },
+      { path: 'src/new.ts', status: 'added' },
+      { path: 'src/x.ts', status: 'modified' },
+    ]);
+    // The worktree's top: every file; its versions as git names it.
+    expect(await folderChanges(repo, '', before, git)).toHaveLength(5);
+    expect(await fileHistory(repo, '.', git)).toHaveLength(2);
+    await revertFolder(repo, 'src', before, git);
+    expect(read(repo, 'src/x.ts')).toBe('x1');
+    expect(read(repo, 'src/y.ts')).toBe('y1');
+    expect(existsSync(join(repo, 'lib/y.ts'))).toBe(false);
+    expect(existsSync(join(repo, 'src/new.ts'))).toBe(false);
+    // Outside it, as they were.
+    expect(read(repo, 'a.txt')).toBe('a2');
+    expect(read(repo, 'srcs.txt')).toBe('not under src');
   });
 
   it('records one after another, when asked at once', async () => {
