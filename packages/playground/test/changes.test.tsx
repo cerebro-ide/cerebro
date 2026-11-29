@@ -2012,6 +2012,30 @@ describe('the Agent Changes window', () => {
     await expect.poll(empty).toBe('No turns yet');
   });
 
+  it('shows the diffs of several files selected through the first one’s turn: a window shows one range', async () => {
+    git.turns = TURNS;
+    git.turnFiles = {
+      'b..c': [
+        { path: 'a.ts', status: 'modified' },
+        { path: 'b.ts', status: 'modified' },
+      ],
+      'a..b': [{ path: 'c.ts', status: 'added' }],
+    };
+    mount(AgentChangesView);
+    await expect.poll(rows).toHaveLength(2);
+    await userEvent.dblClick(row('turn:t2'));
+    await userEvent.dblClick(row('turn:t1'));
+    await expect.poll(rows).toHaveLength(5);
+    await userEvent.click(row('turn:t2:a.ts'));
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(row('turn:t1:c.ts'));
+    await userEvent.keyboard('{/Shift}');
+    commands.execute('changes.showDiff', FROM_AGENT);
+    expect(opened.at(-1)).toEqual(diffTab('a.ts', { from: 'b', to: 'c' }));
+    // Not c.ts, the earlier turn's: its diff isn't of b..c.
+    expect(chains.at(-1)).toEqual(['a.ts', 'b.ts']);
+  });
+
   it('lists each turn, the latest first, with the files it changed, read once', async () => {
     git.turns = TURNS;
     git.turnFiles = {

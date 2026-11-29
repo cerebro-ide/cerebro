@@ -101,8 +101,14 @@ measured). It's a special case for one server, so it's proposed before it's done
 
 Ido approved it (2026-11-23); `ui-tree` takes several rows, and the Commit window's Show Diff,
 Rollback, Shelve and Space and the Project view's Delete take them all (decision "Several rows
-selected in a tree"). Left: Copy, Cut, Paste and Move in the Project view; Show Diff and Rollback
-in Agent Changes; the Log's, the shelf's and the other trees' actions.
+selected in a tree"). Left: Copy, Cut, Paste and Move in the Project view; Rollback in Agent
+Changes; the Log's, the shelf's and the other trees' actions.
+
+Agent Changes' Show Diff with files of several turns selected goes through the first one's turn's
+alone (2026-11-29): the diff window's chain is a list of paths, all shown against one range.
+Through every turn's needs each entry to carry its range: the chain is typed as paths in about 15
+places (the Log, the shelf, branches, Compare Branches, the app's IPC), so it's proposed first, as
+a reshaping (CLAUDE.md).
 
 ### The Log's graph laid out as IntelliJ's (proposed: a reshaping, for Ido's word)
 
