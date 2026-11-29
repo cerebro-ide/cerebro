@@ -480,12 +480,37 @@ describe('changes', () => {
       { skip: 0, max: 1, filter: { after: 1.5 } },
       { skip: 0, max: 1, filter: { before: '1' } },
       { skip: 0, max: 1, filter: { noMerges: 'yes' } },
+      { skip: 0, max: 1, filter: { paths: ['a'], follow: 'yes' } },
       { skip: 0, max: 1, graph: 'bek' },
     ]) {
       await expect(ui.request('git.log', { worktree: '/w', ...bad })).rejects.toMatchObject({
         code: ErrorCodes.InvalidParams,
       });
     }
+  });
+
+  it('gives a file’s names through its renames, from a revision', async () => {
+    // b.txt's one commit renamed it from a.txt, which has none before it.
+    const { ui, git } = connect(
+      vi.fn((_cwd: string, args: readonly string[]) =>
+        Promise.resolve(
+          args[0] !== 'log'
+            ? 'R100\ta.txt\tb.txt\n'
+            : args.includes(':(literal)b.txt')
+              ? 'c1\n'
+              : '',
+        ),
+      ),
+    );
+    expect(
+      await ui.request('git.fileNames', { worktree: '/w', revision: 'main', path: 'b.txt' }),
+    ).toEqual(['b.txt', 'a.txt']);
+    expect(git).toHaveBeenCalledWith(
+      '/w',
+      ['log', '--format=%H', '--end-of-options', 'main', '--', ':(literal)b.txt'],
+      undefined,
+      undefined,
+    );
   });
 
   it('lists the authors, and who commits', async () => {

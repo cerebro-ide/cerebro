@@ -622,6 +622,8 @@ export interface LogFilter {
   paths?: readonly string[];
   /** No merge commits: IntelliJ's No Merges (a parent filter, in its Graph Options). */
   noMerges?: boolean;
+  /** The one file in `paths` followed through its renames (`followed`): Show History's. */
+  follow?: boolean;
 }
 
 /** An author exactly, as an extended regular expression: IntelliJ's UserNameRegex. */
@@ -651,7 +653,55 @@ function filterOptions(filter: LogFilter): string[] {
 }
 
 /** The pathspecs after `--`: the paths as they're named, not as patterns. */
-const pathspecs = (filter: LogFilter) => (filter.paths ?? []).map((path) => `:(literal)${path}`);
+const literal = (path: string) => `:(literal)${path}`;
+const pathspecs = (filter: LogFilter) => (filter.paths ?? []).map(literal);
+
+/**
+ * The name a file had before a commit renamed it, from `git show --name-status` of that file alone:
+ * its one line, `R<score>`, the old name and the new.
+ */
+function renamedFrom(shown: string): string | undefined {
+  const [status = '', before] = shown.trim().split('\t');
+  return status.startsWith('R') ? before : undefined;
+}
+
+/**
+ * A file's names, the latest first, and the commits that change it under each, through its
+ * renames, as IntelliJ's file history finds them (`GitFileHistory`, read from its source; not
+ * `git log --follow`, which drops merges): the commits of `revs` that change `path`; if the oldest
+ * of them renamed it (`git show -M --follow`), those before that commit that change its old name;
+ * and so on. The old name's own later history, another file's, isn't taken.
+ */
+export async function followed(
+  worktree: string,
+  revs: readonly string[],
+  path: string,
+  run: Git = git,
+): Promise<{ names: string[]; hashes: Set<string> }> {
+  const names: string[] = [];
+  const hashes = new Set<string>();
+  let from = revs;
+  let name: string | undefined = path;
+  // Each step reads commits older than every one of the name before it (`git log` of a name reads
+  // all of that name's), so it ends.
+  while (name !== undefined) {
+    names.push(name);
+    const found = (await readLog(worktree, ['--format=%H', ...from, '--', literal(name)], run))
+      .split('\n')
+      .filter(Boolean);
+    for (const hash of found) hashes.add(hash);
+    const oldest = found.at(-1);
+    if (oldest === undefined) break;
+    const shown = await run(
+      worktree,
+      ['show', '-M', '--follow', '--name-status', '--format=', oldest, '--', name],
+      { GIT_LITERAL_PATHSPECS: '1' },
+    );
+    name = renamedFrom(shown);
+    from = [`${oldest}^@`];
+  }
+  return { names, hashes };
+}
 
 /** The hashes a filter's text is, as IntelliJ reads it: 7 to 64 hex digits each; else none. */
 export function hashesIn(text: string): string[] | undefined {
@@ -735,17 +785,26 @@ async function filtered(
   // No author is known by the names asked for: none of the commits are theirs.
   if (filter.authors?.length === 0) return [];
   const revs = revisions(branches);
+  const file = filter.follow && filter.paths?.length === 1 ? filter.paths[0] : undefined;
+  const history = file === undefined ? undefined : await followed(worktree, revs, file, run);
   const commits = parseLog(
     await readLog(
       worktree,
-      [...details(graph), ...filterOptions(filter), ...revs, '--', ...pathspecs(filter)],
+      [
+        ...details(graph),
+        ...filterOptions(filter),
+        ...revs,
+        '--',
+        ...(history ? history.names.map(literal) : pathspecs(filter)),
+      ],
       run,
       undefined,
       // The authors as written in the commits, as IntelliJ asks for them: not as a mailmap has them.
       filter.authors ? ['-c', 'log.mailmap=false'] : [],
     ),
   );
-  return rewriteParents(commits, await ancestry(worktree, revs, run, graph));
+  const kept = history ? commits.filter((commit) => history.hashes.has(commit.hash)) : commits;
+  return rewriteParents(kept, await ancestry(worktree, revs, run, graph));
 }
 
 /**

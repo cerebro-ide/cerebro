@@ -141,6 +141,7 @@ import {
   push,
   tracking,
   exclusiveAuthors,
+  followed,
   listAuthors,
   log,
   rollback,
@@ -199,13 +200,14 @@ export interface HostOptions {
 
 /** Whether a request's `filter` is a log filter: its text, authors and dates, as given. */
 function isLogFilter(filter: Partial<Record<keyof LogFilter, unknown>>): boolean {
-  const { text, authors, after, before, paths, noMerges } = filter as {
+  const { text, authors, after, before, paths, noMerges, follow } = filter as {
     text?: Partial<Record<keyof TextFilter, unknown>>;
     authors?: unknown;
     after?: unknown;
     before?: unknown;
     paths?: unknown;
     noMerges?: unknown;
+    follow?: unknown;
   };
   const time = (value: unknown) => value === undefined || Number.isInteger(value);
   const strings = (value: unknown) =>
@@ -221,7 +223,8 @@ function isLogFilter(filter: Partial<Record<keyof LogFilter, unknown>>): boolean
     time(after) &&
     time(before) &&
     strings(paths) &&
-    (noMerges === undefined || typeof noMerges === 'boolean')
+    (noMerges === undefined || typeof noMerges === 'boolean') &&
+    (follow === undefined || typeof follow === 'boolean')
   );
 }
 
@@ -677,6 +680,18 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       filter as LogFilter | undefined,
       graph,
     );
+  });
+  // A file's names through its renames, the latest first, from a revision: Show History's, whose
+  // Show Only Affected Changes keeps to them.
+  connection.onRequest('git.fileNames', async (params) => {
+    const revision = text(params, 'revision');
+    const { names } = await followed(
+      text(params, 'worktree'),
+      ['--end-of-options', revision],
+      text(params, 'path'),
+      git,
+    );
+    return names;
   });
   // The User filter's choices: the commits' authors, and who "me" is.
   connection.onRequest('git.authors', (params) => listAuthors(text(params, 'worktree'), git));
