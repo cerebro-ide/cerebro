@@ -118,7 +118,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Islands Dark and Islands Light (2026-10-27)](#islands-dark-and-islands-light-2026-10-27): the light theme measured; chosen in Settings, or synced with the OS
 - [Ready-made keymaps (2026-10-27)](#ready-made-keymaps-2026-10-27): IntelliJ's and VS Code's, for Windows and Linux and for macOS, chosen in Settings; IntelliJ's others (Eclipse, Emacs, NetBeans, Sublime Text, Visual Studio…) from its files
 - [Search Everywhere (2026-10-27)](#search-everywhere-2026-10-27): double Shift; tabs for All, Classes, Files, Symbols, Actions and Text, as IntelliJ's
-- [Search (2026-10-26)](#search-2026-10-26): Find in Files over ripgrep; Find and Replace in a file, as IntelliJ's; the search and replace history (changed 2026-11-13)
+- [Search (2026-10-26)](#search-2026-10-26): Find in Files over ripgrep; Find and Replace in a file, as IntelliJ's; the search and replace history (changed 2026-11-13); the Find window's tabs and Preview Source (2026-11-29)
 - [Editing and saving (2026-10-26)](#editing-and-saving-2026-10-26): documents that outlive tabs, keeping their place; saving on its own, as IntelliJ; conflicts with the disk asked about; deleted files' tabs closed; the Edit menu, Undo named
 - [Opening a project (2026-10-26)](#opening-a-project-2026-10-26): projects as tabs in a window, a host per project; the Welcome window
 - [A basic IDE before git and agent management (2026-10-26)](#a-basic-ide-before-git-and-agent-management-2026-10-26): open, edit, search, navigate, language servers first
@@ -6260,8 +6260,20 @@ after IntelliJ, open to change.
   - The tree has a node per folder (its whole path, flattened), then per file, then per line, each
     with how many matches it holds, all open.
   - Double click or Enter on a line opens it there.
-  - It shows the active worktree's last search: a new one replaces it. IntelliJ keeps each in a
-    tab.
+  - **Its tabs** (added 2026-11-29), as IntelliJ's (`UsageViewContentManagerImpl.addContent`,
+    `FindInProjectUtil.setupViewPresentation`, `FindPopupPanel`, read from their source): each
+    search is a tab in the window's header, named as IntelliJ's ("Occurrences of 'shape'"), with
+    a close button. A new search takes the selected tab's place, unless it's pinned (Pin Tab, on
+    the tab's menu, after Close Tab: a pin by its name) or Find in Files' "Open results in new
+    tab" is ticked (off at first, kept in the browser's storage for every repository); then it's
+    a tab after the rest. Closing the selected tab selects the one after it, else the one before.
+    Each worktree has its own. The checkbox has no mnemonic (IntelliJ's Alt+B): Claude's choice,
+    open to change.
+  - **Preview Source** (added 2026-11-29), as IntelliJ's (`PreviewUsageAction`, on at first,
+    `UsageViewSettings.isPreviewUsages`): the selected line's file beside the tree, half each, at
+    the line, as Find in Files' preview shows it. Toggled by a button in the window's header,
+    kept in the browser's storage; IntelliJ's is in the window's toolbar (Claude's choice, open to
+    change).
 - **Preserve case** (added 2026-11-01): a toggle inside the Replace field, in the editor's bar and
   in Replace in Files, with IntelliJ's icon and its mnemonic, Alt+E. Each replacement takes the case
   of the text it replaces, word by word: a port of IntelliJ's `PreserveCaseUtil.applyCase` (its
@@ -6299,8 +6311,8 @@ after IntelliJ, open to change.
     10,000 characters; without a selection, its find bar's search and replacement while the bar
     is open. **Claude's, open to change:** a selection over several lines isn't taken, since the
     search is within lines (IntelliJ's searches over several).
-- **Not yet:** the Find window's tabs (a search each), its preview, and IntelliJ's Group By
-  options; Replace All undone as one step across files; the selection escaped for Regex
+- **Not yet:** the Find window's Group By options, and its tabs' other menu items (Close Other
+  Tabs, Close All Tabs); Replace All undone as one step across files; the selection escaped for Regex
   (IntelliJ's, when Regex is on as the popup opens: ours always opens with it off).
 
 ## Editing and saving (2026-10-26)

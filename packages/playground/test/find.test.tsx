@@ -11,6 +11,7 @@ import {
   folderOf,
   masksOf,
   placeOf,
+  readNewTab,
   replaceHistory,
   replaceLines,
   searchHistory,
@@ -102,6 +103,8 @@ const host = new FakeHost({
 
 const opened: { path: string; line: number; column: number }[] = [];
 const shown: Occurrences[] = [];
+/** Whether each was asked for in a tab of its own. */
+const newTabs: boolean[] = [];
 
 beforeAll(() => {
   useProjects([project('/r', host)]);
@@ -119,6 +122,7 @@ afterEach(async () => {
   await closeAll();
   opened.length = 0;
   shown.length = 0;
+  newTabs.length = 0;
   failing = undefined;
   holding = false;
   host.asked.length = 0;
@@ -148,7 +152,10 @@ async function find(
 ): Promise<{ done: Promise<void> }> {
   const done = findInFiles({
     open: (at) => void opened.push(at),
-    showOccurrences: (o) => void shown.push(o),
+    showOccurrences: (o, newTab) => {
+      shown.push(o);
+      newTabs.push(newTab);
+    },
     file,
     folder,
     replacing,
@@ -398,6 +405,7 @@ describe('Find in Files', () => {
     expect(shown).toHaveLength(1);
     expect(shown[0]).toMatchObject({
       worktree: '/r',
+      tab: "Occurrences of 'alpha'",
       title: "Occurrences of 'alpha' in Project",
       limited: false,
     });
@@ -409,7 +417,33 @@ describe('Find in Files', () => {
     const field = input('.playground-find__mask-field');
     await userEvent.clear(field);
     await userEvent.type(field, '*.ts, !*.test.ts');
+    // Open results in new tab: off at first, kept as ticked.
+    const newTab = q('.playground-find__new-tab input') as HTMLInputElement;
+    expect(newTab.checked).toBe(false);
+    await userEvent.click(newTab);
+    expect(localStorage.getItem('cerebro.find.newTab')).toBe('true');
     await userEvent.click(button('Open in Find Window'));
+    expect(newTabs).toEqual([false, true]);
+    expect(readNewTab()).toBe(true);
+    // Unticked: kept so.
+    await find('alpha');
+    await userEvent.click(q('.playground-find__new-tab input'));
+    expect(localStorage.getItem('cerebro.find.newTab')).toBe('false');
+    await userEvent.keyboard('{Escape}');
+    localStorage.removeItem('cerebro.find.newTab');
+    // Where the storage can't be read, or keep it: off, and still ticked until reloaded.
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('denied');
+    });
+    expect(readNewTab()).toBe(false);
+    vi.restoreAllMocks();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    await find('alpha');
+    await userEvent.click(q('.playground-find__new-tab input'));
+    await userEvent.keyboard('{Escape}');
+    vi.restoreAllMocks();
     expect(shown[1]?.title).toBe(
       "Occurrences of 'alpha' in Directory src with mask '*.ts, !*.test.ts'",
     );

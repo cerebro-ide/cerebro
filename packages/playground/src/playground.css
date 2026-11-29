@@ -847,6 +847,15 @@ body,
   flex: 1;
 }
 
+/* Open results in new tab, before Open in Find Window, as IntelliJ's. */
+.playground-find__new-tab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 12px;
+  white-space: nowrap;
+}
+
 /* In Project | Directory, as IntelliJ's tabs under the field. */
 .playground-find__scope {
   height: 24px;
@@ -941,6 +950,26 @@ body,
   display: flex;
   flex-direction: column;
   height: 100%;
+}
+
+/* The tree, and the selected line's file beside it (Preview Source), half each, as IntelliJ's. */
+.playground-occurrences__body {
+  display: flex;
+  flex: auto;
+  min-height: 0;
+}
+
+.playground-occurrences__tree {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.playground-occurrences__preview {
+  flex: 1;
+  min-width: 0;
+  border-left: 1px solid var(--cerebro-separator);
 }
 
 .playground-occurrences__title {

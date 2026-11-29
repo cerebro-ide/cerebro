@@ -58,6 +58,8 @@ const PATHS: Record<string, string> = {
   // A window with a pane on its right: IntelliJ's PreviewDetails, the Problems window's Open
   // Editor Preview (a claim: not IntelliJ's drawing).
   previewDetails: 'M2.5 3.5h11v9h-11zM9 3.5v9M10.5 6h1.5M10.5 8h1.5',
+  // A pin, slanted: a pinned tab's (IntelliJ's PinTab; a claim: not its drawing).
+  pin: 'M9.5 2.5l4 4-2 .5-2.5 2.5.5 2.5-1 1-3-3-3.5 3.5M6.5 9.5l-3-3 1-1 2.5.5 2.5-2.5z',
   layoutPreview: 'M2.5 3.5h11v9h-11zM4.5 10.5l2.5-3 2 2 1.5-1.5 1.5 2.5',
   // A search field's clear button.
   clear: 'M5 5l6 6M11 5l-6 6',
