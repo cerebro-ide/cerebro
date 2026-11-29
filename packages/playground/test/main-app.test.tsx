@@ -2055,7 +2055,7 @@ describe('the Project view’s menu', () => {
     answers.delete('fs.list');
   });
 
-  it('shows the Local History of the file it’s opened on; not yet a folder’s', async () => {
+  it('shows the Local History of the file or the folder it’s opened on', async () => {
     answers.set('fs.list', [
       { path: '/r/lib', name: 'lib', kind: 'directory' },
       { path: '/r/d.ts', name: 'd.ts', kind: 'file' },
@@ -2068,17 +2068,23 @@ describe('the Project view’s menu', () => {
       await userEvent.hover(menuItem('Local History'));
       await expect.poll(() => document.querySelectorAll('.cerebro-menu').length).toBe(2);
     };
-    await history('/r/lib');
-    expect(menuItem('Show History').getAttribute('aria-disabled')).toBe('true');
-    await closeAll();
-    await history('/r/d.ts');
     const asked: unknown[] = [];
     answers.set('history.file', (params: unknown) => {
       asked.push(params);
       return [];
     });
+    await history('/r/lib');
     await userEvent.click(menuItem('Show History'));
-    await expect.poll(() => asked).toEqual([{ path: '/r', file: 'd.ts' }]);
+    await expect.poll(() => asked).toEqual([{ path: '/r', file: 'lib' }]);
+    await closeAll();
+    await history('/r/d.ts');
+    await userEvent.click(menuItem('Show History'));
+    await expect
+      .poll(() => asked)
+      .toEqual([
+        { path: '/r', file: 'lib' },
+        { path: '/r', file: 'd.ts' },
+      ]);
     answers.delete('history.file');
     await closeAll();
     if (!shown) await userEvent.click(stripe('project'));
