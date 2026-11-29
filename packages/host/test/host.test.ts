@@ -2603,6 +2603,33 @@ describe('terminals', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it('keeps a turn under way when it stops: its agent stops with it', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-stop-')));
+    execFileSync('git', ['init', '-q', dir]);
+    writeFileSync(join(dir, 'a.txt'), 'before');
+    const spawn = vi.fn(() => fake().pty);
+    const input = new PassThrough();
+    const output = new PassThrough();
+    output.setEncoding('utf8');
+    const { stop } = serve(input, output, { repo: dir, git: runGit, pty: spawn, hookCommand: 'h' });
+    const answered = new Promise((resolve) => output.once('data', resolve));
+    input.write(
+      `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'terminal.open', params: { key: 'claude:a', cwd: dir, agent: true } })}\n`,
+    );
+    await answered;
+    const socket = (spawn.mock.calls[0] as unknown as [string, string[], { env: Env }])[2].env[
+      'CEREBRO_HOOK_SOCKET'
+    ] as string;
+    await sendHook(socket, { key: 'claude:a', event: 'UserPromptSubmit', input: { prompt: 'p' } });
+    writeFileSync(join(dir, 'a.txt'), 'half way');
+    // No Stop: the app quits as it works.
+    input.end();
+    await stop();
+    const turns = await listTurns(dir, runGit);
+    expect(turns.map((turn) => turn.prompt)).toEqual(['p']);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it('lists the commits for an interactive rebase, and rebases with the list it’s given', async () => {
     const git = vi.fn<Git>((_cwd, args) => {
       if (args[0] === 'rev-list') return Promise.resolve('abc1234 0123abc\n');

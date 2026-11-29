@@ -153,6 +153,28 @@ describe('turns', () => {
     expect(second.start).toBe(first.end);
   });
 
+  it('keep the turns under way when the host stops, as cut short; others’ snapshots finished', async () => {
+    const repo = repository('stopping');
+    const other = repository('stopping-other');
+    let time = 1000;
+    const recorder = new TurnRecorder(git, () => time);
+    await recorder.started('claude', repo, 'under way');
+    await recorder.started('another', other, 'done before');
+    writeFileSync(join(repo, 'half.txt'), 'half done');
+    time = 2000;
+    await recorder.ended('another');
+    await recorder.endAll();
+    const [turn] = await listTurns(repo, git);
+    expect(turn?.prompt).toBe('under way');
+    expect(await listChangesBetween(repo, turn?.start as string, turn?.end as string)).toEqual([
+      { path: 'half.txt', status: 'added' },
+    ]);
+    expect(await listTurns(other, git)).toHaveLength(1);
+    // Kept once: nothing's under way after.
+    await recorder.endAll();
+    expect(await listTurns(repo, git)).toHaveLength(1);
+  });
+
   it('go on after a snapshot fails, and are kept however soon they end', async () => {
     const recorder = new TurnRecorder(git);
     const outside = join(root, 'not-a-repository');
