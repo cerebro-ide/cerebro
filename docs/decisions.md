@@ -80,7 +80,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
 - [Mouse shortcuts in the keymaps (2026-11-16)](#mouse-shortcuts-in-the-keymaps-2026-11-16): IntelliJ's in each ready-made keymap (Ctrl+click, Ctrl+Alt+click, Back on the mouse's button), run as its dispatcher runs them; Add Mouse Shortcut on the Keymap page; the editor's caret put where they're pressed
 - [The editor's actions as commands (2026-11-16)](#the-editors-actions-as-commands-2026-11-16): each a command named as IntelliJ's, on where the focused editor has it, for Find Action, the Keymap page and IntelliJ's menus (Code, Refactor); its keys still the editor's, stopping there once run
-- [Git → Current File → Show History (2026-11-12)](#git--current-file--show-history-2026-11-12): the editor's file's commits on HEAD in the Log, as IntelliJ's file history; the Log's other filters cleared
+- [Git → Current File → Show History (2026-11-12)](#git--current-file--show-history-2026-11-12): the editor's file's commits on HEAD in the Log, as IntelliJ's file history, through its renames (2026-11-29); the Log's other filters cleared
 - [Git → Current File → Show History for Selection (2026-11-16)](#git--current-file--show-history-for-selection-2026-11-16): the editor's selected lines followed back through the file's commits, in IntelliJ's dialog
 - [Git → Current File → Compare with Revision (2026-11-12)](#git--current-file--compare-with-revision-2026-11-12): the editor's file as it is against one of its commits, chosen in IntelliJ's File Revisions popup, its commit message below
 - [Git → Current File → Compare with Branch or Tag (2026-11-12)](#git--current-file--compare-with-branch-or-tag-2026-11-12): the editor's file as it is against a branch or a tag chosen in IntelliJ's Select Branch to Compare popup; the not-in-branch error in IntelliJ's words; a Project view folder's files that differ, in the Changes tool window
@@ -4244,8 +4244,15 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
   IntelliJ opens a tab of its own for a file's history, "History: a.ts", built on the Log
   (`FileHistoryUi`); here the one Log shows it (Claude's choice, open to change, as View Commits':
   a second Log is a tab beside it, not here yet).
-- **Not yet:** following renames, as IntelliJ's does (`FileHistory`); its own tab, with its toolbar
-  (Show All Branches, a revision's diff beside the list); its icon (IntelliJ's `Vcs.History`).
+- **Through the file's renames** (added 2026-11-29), as IntelliJ's file history
+  (`GitFileHistory`, read from its source; not `git log --follow`, which drops merges): the
+  commits that change the file; if the oldest renamed it (`git show -M --follow --name-status`),
+  those before it that change its old name; and so on. The Log's filter follows its one path
+  (`follow`), and Show Only Affected Changes keeps to the file's names (the host's
+  `git.fileNames`). Another Paths filter, View Commits, or a folder's history isn't followed, as
+  IntelliJ follows a file's history only.
+- **Not yet:** its own tab, with its toolbar (Show All Branches, a revision's diff beside the
+  list); its icon (IntelliJ's `Vcs.History`).
 
 ## Git → Current File → Show History for Selection (2026-11-16)
 

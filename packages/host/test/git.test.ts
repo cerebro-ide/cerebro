@@ -32,6 +32,7 @@ import {
   hashesIn,
   exclusiveAuthors,
   listAuthors,
+  followed,
   log,
   type LogCommit,
   type LogFilter,
@@ -710,6 +711,48 @@ describe('with real git', () => {
     // The graph joins what's shown: the side's change comes after b.
     const commits = await log(tree, 0, 10, git, undefined, { paths: ['src'] });
     expect(commits[0]?.parents).toEqual([commits[1]?.hash]);
+  });
+
+  it('follows a file through its renames, as IntelliJ’s file history: not the old name’s own', async () => {
+    const tree = join(root, 'follow');
+    execFileSync('git', ['init', '-q', '-b', 'main', tree]);
+    const as = (...args: string[]) =>
+      run(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args);
+    const write = (file: string, text: string, message: string) => {
+      writeFileSync(join(tree, file), `${text}\n`);
+      run(tree, 'add', '.');
+      as('commit', '-qm', message);
+    };
+    write('a.txt', 'one\ntwo\nthree', 'made as a');
+    write('other.txt', 'other', 'another file');
+    write('a.txt', 'one\ntwo\nthree\nfour', 'a changed');
+    as('mv', 'a.txt', 'b.txt');
+    as('commit', '-qm', 'a renamed b');
+    write('b.txt', 'one\ntwo\nthree\nfour\nfive', 'b changed');
+    as('mv', 'b.txt', 'c.txt');
+    as('commit', '-qm', 'b renamed c');
+    // A new a.txt, another file under the old name.
+    write('a.txt', 'new', 'a new a');
+    const subjects = async (filter: LogFilter) =>
+      (await log(tree, 0, 10, git, ['HEAD'], filter)).map((commit) => commit.subject);
+    expect(await subjects({ paths: ['c.txt'], follow: true })).toEqual([
+      'b renamed c',
+      'b changed',
+      'a renamed b',
+      'a changed',
+      'made as a',
+    ]);
+    // Not followed, its present name's alone.
+    expect(await subjects({ paths: ['c.txt'] })).toEqual(['b renamed c']);
+    // A file never renamed, followed: its own.
+    expect(await subjects({ paths: ['other.txt'], follow: true })).toEqual(['another file']);
+    // Its names, the latest first.
+    expect((await followed(tree, ['HEAD'], 'c.txt')).names).toEqual(['c.txt', 'b.txt', 'a.txt']);
+    // A path no commit changes: none.
+    expect(await followed(tree, ['HEAD'], 'none.txt')).toEqual({
+      names: ['none.txt'],
+      hashes: new Set(),
+    });
   });
 
   it('joins a filtered log’s commits to their nearest ancestors shown, through merges', () => {

@@ -202,6 +202,8 @@ export interface LogFilter {
   before?: number;
   noMerges?: boolean;
   paths?: readonly string[];
+  /** The one file in `paths` followed through its renames: Show History's. */
+  follow?: boolean;
 }
 
 /** The authors, and who "me" is: the host's `git.authors`. */
@@ -232,6 +234,11 @@ export class Log {
   readonly period = signal<Period | undefined>(undefined);
   /** The Paths filter's files and folders, from the repository's top; any, if none. */
   readonly paths = signal<readonly string[] | undefined>(undefined);
+  /**
+   * The Paths filter's one file's names through its renames, the latest first, while it's followed
+   * as IntelliJ's file history follows it (Show History); undefined while it isn't.
+   */
+  readonly followed = signal<readonly string[] | undefined>(undefined);
   /** Graph Options' No Merges, a filter as IntelliJ's (its parent filter): off to start with. */
   readonly noMerges = signal(false);
   /** How the graph is laid out, Graph Options' other choice: kept, as IntelliJ's. */
@@ -289,6 +296,7 @@ export class Log {
     Object.assign(filter, this.period.peek());
     const paths = this.paths.peek();
     if (paths) filter.paths = paths;
+    if (this.followed.peek()) filter.follow = true;
     if (this.noMerges.peek()) filter.noMerges = true;
     return Object.keys(filter).length === 0 ? undefined : filter;
   }
@@ -385,14 +393,24 @@ export class Log {
    * Commits, whose tab has only the range and the Log's Paths filter, so the others are cleared.
    */
   showRange(range: HashRange): Promise<void> {
+    this.followed.set(undefined);
     return this.showOnly(`${range.start}..${range.end}`, this.paths.peek());
   }
 
   /**
-   * Shows the commits of HEAD that change `path`: IntelliJ's file history, whose other branches are
-   * off to start with (`FileHistoryUiProperties`' `isShowOtherBranches`).
+   * Shows the commits of HEAD that change `path`, a file's through its renames: IntelliJ's file
+   * history, whose other branches are off to start with (`FileHistoryUiProperties`'
+   * `isShowOtherBranches`). A folder's (ending in "/") aren't followed, as IntelliJ's aren't.
    */
-  showHistory(path: string, revision = 'HEAD'): Promise<void> {
+  async showHistory(path: string, revision = 'HEAD'): Promise<void> {
+    const names = path.endsWith('/')
+      ? undefined
+      : ((await this.host.request('git.fileNames', {
+          worktree: this.worktree,
+          revision,
+          path,
+        })) as string[]);
+    this.followed.set(names);
     return this.showOnly(revision, [path]);
   }
 
@@ -410,6 +428,7 @@ export class Log {
   /** Shows the commits that change these paths alone, or every commit (undefined). */
   filterPaths(paths: readonly string[] | undefined): Promise<void> {
     this.paths.set(paths);
+    this.followed.set(undefined);
     return this.refilter();
   }
 
@@ -450,8 +469,17 @@ export class Log {
     this.users.set(undefined);
     this.period.set(undefined);
     this.paths.set(undefined);
+    this.followed.set(undefined);
     this.noMerges.set(false);
     return this.refilter();
+  }
+
+  /**
+   * The paths a commit's changes are kept to under Show Only Affected Changes: a followed file's
+   * names, else the Paths filter's; none, if none. Read reactively.
+   */
+  affected(): readonly string[] | undefined {
+    return this.followed.get() ?? this.paths.get();
   }
 
   /**
@@ -1342,7 +1370,7 @@ export function CommitPane(props: {
         label={`${commit.subject} changes`}
         open={props.open}
         selected={log.file.peek()?.hash === hash ? log.file.peek()?.path : undefined}
-        affected={() => log.paths.get()}
+        affected={() => log.affected()}
         message={messageOf(commit)}
       />,
       <div class="playground-log__details cerebro-selectable">
@@ -1373,7 +1401,7 @@ export function commitContext(
   const head = log.commits
     .peek()
     .find((c) => c.refs.some((r) => r === 'HEAD' || r.startsWith('HEAD -> ')));
-  const paths = log.paths.peek();
+  const paths = untracked(() => log.affected());
   return {
     commit,
     worktree: log.worktree,

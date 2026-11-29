@@ -19,6 +19,7 @@ export {
   listBranches,
   recentCheckouts,
   exclusiveAuthors,
+  followed,
   listAuthors,
   hashesIn,
   log,
