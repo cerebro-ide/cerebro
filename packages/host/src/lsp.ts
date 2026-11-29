@@ -17,7 +17,16 @@ import { Connection, ErrorCodes, ResponseError } from '@cerebro-ide/protocol';
 import { frame, FrameReader } from './framing.js';
 import { serverFor, servers, type ServerSpec } from '@cerebro-ide/servers';
 import { filesUnder } from './files.js';
-import { markersOf, type DocumentSymbol, type Marker } from './markers.js';
+import {
+  markersOf,
+  subtypesOf,
+  supertypesOf,
+  typeAtPlace,
+  type Ask,
+  type DocumentSymbol,
+  type Marker,
+  type TypeItem,
+} from './markers.js';
 
 /** A place in a file, zero-based, its path with `/` on every OS. */
 export interface Located {
@@ -1634,19 +1643,20 @@ export class LanguageServers {
   }
 
   /**
-   * A file's gutter markers: what its types and members implement or override, and what implements
-   * or overrides them. Other files are read from disk, or as the server has them when open.
+   * What the markers and the Type Hierarchy are worked out from: the server of a file, and the
+   * files it asks about, read from disk, or as the server has them when open (`file` as given).
+   * None without a server.
    */
-  async markers(worktree: string, file: OpenFile): Promise<Marker[] | null> {
-    const found = this.serverFor(worktree, file.path);
-    if (!found) return null;
+  #typesAsk(worktree: string, path: string, file?: OpenFile): Ask | undefined {
+    const found = this.serverFor(worktree, path);
+    if (!found) return undefined;
     const { server } = found;
     /** A file as the server has it, or as it is on disk, opened in the server. */
     const known = async (
       path: string,
     ): Promise<{ file: OpenFile; languageId: string } | undefined> => {
       const languageId = serverFor(path, this.specs)?.languageId ?? found.languageId;
-      if (path === file.path) return { file, languageId };
+      if (path === file?.path) return { file, languageId };
       const open = server.opened(path);
       if (open) return { file: open, languageId };
       try {
@@ -1655,28 +1665,65 @@ export class LanguageServers {
         return undefined;
       }
     };
-    // Asked only about places in files already read.
+    // A place in a file that can't be read fails the answer.
     const at = async (place: Located, question: 'definitions' | 'implementations') => {
       const k = (await known(place.path)) as { file: OpenFile; languageId: string };
       return server[question](k.file, k.languageId, place);
     };
+    return {
+      symbols: async (path) => {
+        const k = await known(path);
+        return k ? server.symbols(k.file, k.languageId) : [];
+      },
+      definitions: (place) => at(place, 'definitions'),
+      implementations: (place) => at(place, 'implementations'),
+      text: async (path) => (await known(path))?.file.text,
+    };
+  }
+
+  /** An answer worked out from a server's answers, given up on after `patience`, or if it fails. */
+  async #worked<T>(
+    ask: Ask | undefined,
+    working: (ask: Ask) => Promise<T>,
+    patience = this.options.markersPatience ?? MARKERS_PATIENCE,
+  ): Promise<T | null> {
+    if (!ask) return null;
     try {
-      const answer = await within(
-        markersOf(file.path, {
-          symbols: async (path) => {
-            const k = await known(path);
-            return k ? server.symbols(k.file, k.languageId) : [];
-          },
-          definitions: (place) => at(place, 'definitions'),
-          implementations: (place) => at(place, 'implementations'),
-          text: async (path) => (await known(path))?.file.text,
-        }),
-        this.options.markersPatience ?? MARKERS_PATIENCE,
-      );
-      return answer ?? null;
+      return (await within(working(ask), patience)) ?? null;
     } catch {
       return null;
     }
+  }
+
+  /**
+   * A file's gutter markers: what its types and members implement or override, and what implements
+   * or overrides them. Other files are read from disk, or as the server has them when open.
+   */
+  markers(worktree: string, file: OpenFile): Promise<Marker[] | null> {
+    return this.#worked(this.#typesAsk(worktree, file.path, file), (ask) =>
+      markersOf(file.path, ask),
+    );
+  }
+
+  /**
+   * The type a Type Hierarchy is of, at a place in a file as the editor has it: the one named
+   * there, else the one it's in; none outside one. Null without a server, or in time.
+   */
+  prepareTypes(worktree: string, file: OpenFile, at: Located): Promise<TypeItem[] | null> {
+    return this.#worked(this.#typesAsk(worktree, file.path, file), async (ask) => {
+      const type = await typeAtPlace({ ...at, path: file.path }, ask);
+      return type ? [type] : [];
+    });
+  }
+
+  /** A type's supertypes, the type at a place in a file as on disk; null without a server. */
+  supertypes(worktree: string, at: Located): Promise<TypeItem[] | null> {
+    return this.#worked(this.#typesAsk(worktree, at.path), (ask) => supertypesOf(at, ask));
+  }
+
+  /** A type's direct subtypes, the type at a place in a file as on disk; null without a server. */
+  subtypes(worktree: string, at: Located): Promise<TypeItem[] | null> {
+    return this.#worked(this.#typesAsk(worktree, at.path), (ask) => subtypesOf(at, ask));
   }
 
   /** Stops them all. */

@@ -139,6 +139,9 @@ describe('language servers', () => {
       rename: vi.fn(() => Promise.resolve(null)),
       willRename: vi.fn(() => Promise.resolve(null)),
       completionEdits: vi.fn(() => Promise.resolve([])),
+      prepareTypes: vi.fn(() => Promise.resolve([])),
+      supertypes: vi.fn(() => Promise.resolve(null)),
+      subtypes: vi.fn(() => Promise.resolve([])),
       dispose: vi.fn(() => Promise.resolve()),
     };
     const { ui, stop } = connect(undefined, undefined, servers as unknown as LanguageServers);
@@ -193,6 +196,23 @@ describe('language servers', () => {
       { path: '', line: 2, column: 1 },
     );
     expect(await ui.request('lsp.markers', file)).toEqual([]);
+    expect(await ui.request('lsp.prepareTypes', { ...file, line: 1, column: 7 })).toEqual([]);
+    expect(servers.prepareTypes).toHaveBeenCalledWith(
+      '/w',
+      { path: '/w/b.ts', text: 'x' },
+      { path: '', line: 1, column: 7 },
+    );
+    const type = { worktree: '/w', path: '/w/a.ts', line: 3, column: 6 };
+    expect(await ui.request('lsp.supertypes', type)).toBeNull();
+    expect(servers.supertypes).toHaveBeenCalledWith('/w', { path: '/w/a.ts', line: 3, column: 6 });
+    expect(await ui.request('lsp.subtypes', type)).toEqual([]);
+    expect(servers.subtypes).toHaveBeenCalledWith('/w', { path: '/w/a.ts', line: 3, column: 6 });
+    await expect(ui.request('lsp.subtypes', { ...type, line: 'x' })).rejects.toMatchObject({
+      code: ErrorCodes.InvalidParams,
+    });
+    await expect(ui.request('lsp.supertypes', { ...type, path: 1 })).rejects.toMatchObject({
+      code: ErrorCodes.InvalidParams,
+    });
     expect(await ui.request('lsp.structure', file)).toBeNull();
     expect(await ui.request('lsp.organizeImports', file)).toEqual([]);
     expect(servers.organizeImports).toHaveBeenCalledWith('/w', { path: '/w/b.ts', text: 'x' });

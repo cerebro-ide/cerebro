@@ -1763,6 +1763,66 @@ describe('basedpyright, for Python', () => {
   }, 60_000);
 });
 
+describe('the type hierarchy, from TypeScript’s server and basedpyright', () => {
+  it('goes up to the bases a type names, and down to the types that name it', async () => {
+    const { mkdirSync } = await import('node:fs');
+    const ts = `${root}/tsh`;
+    mkdirSync(ts, { recursive: true });
+    writeFileSync(join(ts, 'tsconfig.json'), '{}');
+    const base = [
+      'export interface Shape { area(): number }',
+      'export class Base implements Shape { area() { return 0; } }',
+      '',
+    ].join('\n');
+    writeFileSync(join(ts, 'base.ts'), base);
+    const square = [
+      "import { Base } from './base';",
+      'export class Square extends Base {}',
+      'export class Small extends Square {}',
+      '',
+    ].join('\n');
+    writeFileSync(join(ts, 'square.ts'), square);
+    const py = `${root}/pyh`;
+    mkdirSync(py, { recursive: true });
+    const shapes =
+      'class Base:\n    pass\n\nclass Square(Base):\n    pass\n\nclass Small(Square):\n    pass\n';
+    writeFileSync(join(py, 'shapes.py'), shapes);
+    const servers = pool(undefined, { patience: 60_000, markersPatience: 60_000 });
+    const type = (
+      name: string,
+      kind: 'class' | 'interface',
+      path: string,
+      line: number,
+      column: number,
+    ) => ({
+      name,
+      kind,
+      path,
+      line,
+      column,
+    });
+    const Shape = type('Shape', 'interface', `${ts}/base.ts`, 0, 17);
+    const Base = type('Base', 'class', `${ts}/base.ts`, 1, 13);
+    const Square = type('Square', 'class', `${ts}/square.ts`, 1, 13);
+    const Small = type('Small', 'class', `${ts}/square.ts`, 2, 13);
+    // At Base's name in Square's header, and inside Small.
+    const squareFile = { path: `${ts}/square.ts`, text: square };
+    expect(await servers.prepareTypes(ts, squareFile, at(1, 30))).toEqual([Base]);
+    expect(await servers.prepareTypes(ts, squareFile, at(2, 35))).toEqual([Small]);
+    // None at a place no type's in: the import.
+    expect(await servers.prepareTypes(ts, squareFile, at(0, 0))).toEqual([]);
+    // Both servers give every subtype, however deep: only the direct ones are kept.
+    expect(await servers.subtypes(ts, Shape)).toEqual([Base]);
+    expect(await servers.subtypes(ts, Base)).toEqual([Square]);
+    expect(await servers.supertypes(ts, Small)).toEqual([Square]);
+    expect(await servers.supertypes(ts, Base)).toEqual([Shape]);
+    const PyBase = type('Base', 'class', `${py}/shapes.py`, 0, 6);
+    const PySquare = type('Square', 'class', `${py}/shapes.py`, 3, 6);
+    expect(await servers.subtypes(py, PyBase)).toEqual([PySquare]);
+    expect(await servers.supertypes(py, PySquare)).toEqual([PyBase]);
+  });
+});
+
 describe('gutter markers, from basedpyright', () => {
   it('marks what a method overrides, and what overrides it', async () => {
     const project = `${root}/pym`;
@@ -2056,6 +2116,28 @@ describe('LanguageServers', () => {
     expect(await servers.markers(root, { path: `${root}/a.txt`, text: '' })).toBeNull();
     expect(await pool([fake('fails')]).markers(root, a)).toBeNull();
     expect(await pool([fake('silent')], { markersPatience: 50 }).markers(root, a)).toBeNull();
+  });
+
+  it('works a type hierarchy out with files read from disk', async () => {
+    const a = { path: `${root}/a.fake`, text: 'class A extends B {\n  run() {}\n}\n' };
+    writeFileSync(a.path, a.text);
+    writeFileSync(`${root}/b.fake`, 'class B {\n  run() {}\n}\n');
+    const servers = pool([fake('symbols')]);
+    const B = { name: 'B', kind: 'class', path: `${root}/b.fake`, line: 0, column: 6 };
+    // The type named at the caret; its file as the editor has it, the others from disk.
+    expect(await servers.prepareTypes(root, a, { path: '', line: 0, column: 16 })).toEqual([B]);
+    expect(await servers.supertypes(root, { path: a.path, line: 0, column: 6 })).toEqual([B]);
+    // The server finds no implementations.
+    expect(await servers.subtypes(root, { path: B.path, line: 0, column: 6 })).toEqual([]);
+    // Nothing for a language without a server; none known in a file that can't be read.
+    expect(
+      await servers.prepareTypes(root, { path: `${root}/a.txt`, text: '' }, at(0, 0)),
+    ).toBeNull();
+    expect(await servers.subtypes(root, { path: `${root}/gone.fake`, line: 0, column: 0 })).toEqual(
+      [],
+    );
+    rmSync(a.path);
+    rmSync(`${root}/b.fake`);
   });
 
   it('names the symbol declared at each of several definitions, from its file’s symbols', async () => {

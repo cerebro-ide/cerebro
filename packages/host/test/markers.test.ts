@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { baseNames, markersOf, type DocumentSymbol, type Place } from '../src/markers.js';
+import {
+  baseNames,
+  markersOf,
+  subtypesOf,
+  supertypesOf,
+  typeAtPlace,
+  type DocumentSymbol,
+  type Place,
+} from '../src/markers.js';
 
 const CLASS = 5;
 const INTERFACE = 11;
@@ -259,5 +267,100 @@ describe('gutter markers', () => {
       { line: 0, kind: 'overridden', name: 'A', targets: [place('b', 0, 6)], owners: [] },
       { line: 9, kind: 'overridden', name: 'run', targets: [place('b', 1, 2)], owners: [] },
     ]);
+  });
+});
+
+describe('the type hierarchy', () => {
+  // Base implements Shape and Named (Named twice); Square extends Base; Small extends Square; Shape
+  // is in a file of its own, with Inner nested in Outer.
+  const spanning = (s: DocumentSymbol, endLine: number, from = 0): DocumentSymbol => ({
+    ...s,
+    range: {
+      start: { line: s.range.start.line, character: from },
+      end: { line: endLine, character: 40 },
+    },
+  });
+  const files = {
+    shape: {
+      text: 'interface Shape {}\ninterface Named {}\nclass Outer {\n  x = class Inner {\n  }\n}\n',
+      symbols: [
+        spanning(symbol('Shape', INTERFACE, 0, 10), 0),
+        spanning(symbol('Named', INTERFACE, 1, 10), 1),
+        spanning(symbol('Outer', CLASS, 2, 6, [spanning(symbol('Inner', CLASS, 3, 12), 4, 6)]), 5),
+      ],
+    },
+    base: {
+      text: 'class Base implements Shape, Named, Named {}\n',
+      symbols: [symbol('Base', CLASS, 0, 6)],
+    },
+    square: {
+      text: 'class Square extends Base {}\nclass Small extends Square {}\nconst o = {};\n',
+      symbols: [symbol('Square', CLASS, 0, 6), symbol('Small', CLASS, 1, 6)],
+    },
+  };
+  const definitions = {
+    'base:0:22': [place('shape', 0, 10)],
+    'base:0:29': [place('shape', 1, 10)],
+    'base:0:36': [place('shape', 1, 10)],
+    'square:0:21': [place('base', 0, 6)],
+    'square:1:20': [place('square', 0, 6)],
+    // A name that's a type's, and one that isn't.
+    'square:0:22': [place('base', 0, 6)],
+    'square:2:6': [place('square', 2, 6)],
+  };
+  const implementations = {
+    // Every subtype, however deep, and itself (as the servers answer); a place that's no type.
+    'shape:0:10': [place('base', 0, 6), place('square', 0, 6), place('square', 1, 6)],
+    'base:0:6': [
+      place('base', 0, 6),
+      place('square', 0, 6),
+      place('square', 1, 6),
+      place('square', 2, 6),
+    ],
+  };
+  const ask = fake(files, definitions, implementations);
+  const item = (name: string, kind: 'class' | 'interface', at: Place) => ({ name, kind, ...at });
+
+  it('is of the type named at a place, else the innermost it’s in; none outside one', async () => {
+    expect(await typeAtPlace(place('square', 0, 22), ask)).toEqual(
+      item('Base', 'class', place('base', 0, 6)),
+    );
+    expect(await typeAtPlace(place('shape', 3, 20), ask)).toEqual(
+      item('Inner', 'class', place('shape', 3, 12)),
+    );
+    expect(await typeAtPlace(place('shape', 5, 0), ask)).toEqual(
+      item('Outer', 'class', place('shape', 2, 6)),
+    );
+    expect(await typeAtPlace(place('shape', 0, 3), ask)).toEqual(
+      item('Shape', 'interface', place('shape', 0, 10)),
+    );
+    // Before a nested one on its line: the one it's in.
+    expect(await typeAtPlace(place('shape', 3, 2), ask)).toEqual(
+      item('Outer', 'class', place('shape', 2, 6)),
+    );
+    // After them all, and a name that isn't a type's.
+    expect(await typeAtPlace(place('shape', 6, 0), ask)).toBeUndefined();
+    expect(await typeAtPlace(place('square', 2, 6), ask)).toBeUndefined();
+  });
+
+  it('goes up to the types a type’s header names, each once', async () => {
+    expect(await supertypesOf(place('base', 0, 6), ask)).toEqual([
+      item('Shape', 'interface', place('shape', 0, 10)),
+      item('Named', 'interface', place('shape', 1, 10)),
+    ]);
+    expect(await supertypesOf(place('shape', 0, 10), ask)).toEqual([]);
+    // No type there.
+    expect(await supertypesOf(place('square', 2, 6), ask)).toEqual([]);
+  });
+
+  it('goes down to the types that name it in their header, not theirs', async () => {
+    expect(await subtypesOf(place('shape', 0, 10), ask)).toEqual([
+      item('Base', 'class', place('base', 0, 6)),
+    ]);
+    expect(await subtypesOf(place('base', 0, 6), ask)).toEqual([
+      item('Square', 'class', place('square', 0, 6)),
+    ]);
+    // Nothing found.
+    expect(await subtypesOf(place('square', 1, 6), ask)).toEqual([]);
   });
 });
