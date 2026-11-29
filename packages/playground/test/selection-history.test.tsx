@@ -25,13 +25,18 @@ const TEXTS: Record<string, string | null> = {
 };
 let commits = COMMITS;
 let failing: string | undefined;
+/** The file's names through its renames, the latest first; and the one each commit has it as. */
+let names = ['src/a.ts'];
+let nameAt: Record<string, string> = {};
 const host = new FakeHost({
   'git.log': ({ skip }: { skip: number }) => {
     if (failing === 'git.log') throw new Error('not a repository');
     return skip === 0 ? commits : [];
   },
-  'git.fileAt': ({ hash }: { hash: string }) => {
+  'git.fileNames': () => names,
+  'git.fileAt': ({ hash, file }: { hash: string; file: string }) => {
     if (failing === 'git.fileAt') throw new Error('bad object');
+    if (file !== (nameAt[hash] ?? 'src/a.ts')) return null;
     const text = TEXTS[hash];
     return text === null || text === undefined ? null : { text };
   },
@@ -53,6 +58,8 @@ afterEach(async () => {
   host.asked.length = 0;
   commits = COMMITS;
   failing = undefined;
+  names = ['src/a.ts'];
+  nameAt = {};
 });
 
 const rows = () =>
@@ -129,10 +136,32 @@ describe('History for Selection', () => {
     await expect.poll(diff).toEqual(['', 'A\nB']);
     expect(message()).toBe('Second\n\nWhy');
     expect(host.params('git.log')).toEqual([
-      { worktree: '/r', skip: 0, max: 500, filter: { paths: ['src/a.ts'] } },
+      { worktree: '/r', skip: 0, max: 500, filter: { paths: ['src/a.ts'], follow: true } },
+    ]);
+    expect(host.params('git.fileNames')).toEqual([
+      { worktree: '/r', revision: 'HEAD', path: 'src/a.ts' },
     ]);
     // c1 isn't read: the lines were gone already.
     expect(host.params('git.fileAt')).toHaveLength(3);
+  });
+
+  it('follows the file through its renames, as IntelliJ’s file history: each commit under its name', async () => {
+    // c3 renamed old/a.ts to src/a.ts: c2 has it under its old name.
+    names = ['src/a.ts', 'old/a.ts'];
+    nameAt = { [COMMITS[1]?.hash as string]: 'old/a.ts' };
+    open();
+    await expect.poll(status).toBe('');
+    expect(rows()).toEqual([
+      ['Local Changes', '', '', ''],
+      ['22222222', formatCommitDate(1000), 'Author 2', 'Second'],
+    ]);
+    // c2 not under its new name, so under its old; c1 under its old at once.
+    expect(
+      host.params('git.fileAt').map((p) => {
+        const { hash, file } = p as { hash: string; file: string };
+        return `${hash.slice(0, 1)} ${file}`;
+      }),
+    ).toEqual(['3 src/a.ts', '2 src/a.ts', '2 old/a.ts', '1 old/a.ts']);
   });
 
   it('shows every commit without Changes only, kept for the next time; keys move the selection', async () => {

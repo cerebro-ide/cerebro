@@ -91,6 +91,8 @@ const host = new FakeHost({
     { ref: 'refs/remotes/origin/HEAD', current: false },
     { ref: 'refs/remotes/origin/main', current: false },
   ],
+  // A file's names through its renames: only its own, here.
+  'git.fileNames': ({ path }: { path: string }) => [path],
   'git.log': ({ filter }: { filter: { paths: string[] } }) => {
     fails('git.log');
     const commit = (hash: string, subject: string, body: string) => ({
@@ -648,6 +650,14 @@ describe('Git → Current File → Compare with Revision…', () => {
     commands.execute(id);
     expect(await popupItems()).toEqual(['b'.repeat(40), 'a'.repeat(40)]);
     expect(document.querySelector('.playground-popup__title')?.textContent).toBe('File Revisions');
+    // Its commits through its renames, as IntelliJ's file history; the diff finds an old name by
+    // git's rename detection (the host's `git.diff`).
+    expect(host.params('git.log').at(-1)).toEqual({
+      worktree: wt,
+      skip: 0,
+      max: 1000,
+      filter: { paths: ['src/main/app.ts'], follow: true },
+    });
     // The highlighted one's message below.
     const message = () => document.querySelector('.playground-revisions__text')?.textContent;
     await expect.poll(message).toBe('Second\n\nWhy it changed');
@@ -752,7 +762,7 @@ describe('Git → Current File → Show History for Selection', () => {
       .poll(() => host.params('git.log').at(-1))
       .toMatchObject({
         worktree: wt,
-        filter: { paths: ['src/main/app.ts'] },
+        filter: { paths: ['src/main/app.ts'], follow: true },
       });
   });
 

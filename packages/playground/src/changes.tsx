@@ -912,12 +912,6 @@ async function pickRef(host: Host, worktree: string): Promise<string | undefined
 }
 
 /**
- * IntelliJ's popup for Compare with Revision (`CompareWithSelectedRevisionAction.showListPopup`,
- * read in its source): "File Revisions", the file's commits newest first, each its hash, date and
- * author, searchable by them; the highlighted one's commit message below. The first thousand, as
- * the Log's Paths filter finds them: renames aren't followed, as IntelliJ's file history's are.
- */
-/**
  * A file's current revision in IntelliJ's words (`VcsBundle`'s `current.version.text`): its name,
  * then the commit's hash, author, date (`formatPrettyDateTime`) and message.
  */
@@ -972,12 +966,18 @@ function showCentred(content: Node): void {
   document.body.append(popup);
 }
 
+/**
+ * IntelliJ's popup for Compare with Revision (`CompareWithSelectedRevisionAction.showListPopup`,
+ * read in its source): "File Revisions", the file's commits newest first, each its hash, date and
+ * author, searchable by them; the highlighted one's commit message below. The first thousand, as
+ * the Log's Paths filter finds them, through the file's renames as IntelliJ's file history.
+ */
 async function pickRevision(host: Host, worktree: string, path: string) {
   const commits = (await host.request('git.log', {
     worktree,
     skip: 0,
     max: 1000,
-    filter: { paths: [path] },
+    filter: { paths: [path], follow: true },
   })) as LogCommit[];
   type Choice = PickerItem & { commit: LogCommit };
   const items: Choice[] = commits.map((commit) => ({
