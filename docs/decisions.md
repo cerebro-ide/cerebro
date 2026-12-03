@@ -6651,8 +6651,13 @@ done, and its session resumes after the app restarts.
   error) and `SessionEnd` done too (2026-11-15).
 - **A hook runs the host's own entry point** (`main.js hook <name>`, as Node in Electron), which
   sends the hook's input over a local socket (a named pipe on Windows) to the host that started the
-  agent, with the agent's key from its environment. It never fails the agent: a host that's gone is
-  ignored. The command is for a POSIX shell; Windows isn't handled yet (nor is `claude` there).
+  agent, with the agent's key from its environment, and waits until the host is done with it. It
+  never fails the agent: a host that's gone is ignored. The message is a line, which the host
+  answers by ending the connection, as askpass's question (one `line-socket.ts` for both, changed
+  2026-12-03): the client used to end its side and wait for the host's, but on Windows a named pipe
+  closed for writing is closed both ways, and the client went on before the host was done (measured
+  on Windows: back after 60 ms, the host's 500 ms done after; with the line, back after it, ten
+  times of ten). The command is for a POSIX shell; Windows isn't handled yet (nor is `claude` there).
 - **Shown** as a dot on the environment tabs (pulsing while working) and in the status bar for the
   active worktree; clicking the status bar item opens the Claude tool window. Colours not measured.
 - **Resuming:** the session's id from the hooks is kept per worktree (in the page's storage), and

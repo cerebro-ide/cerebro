@@ -11,13 +11,18 @@ import {
   type AgentStatus,
 } from '../src/index.js';
 
-/** Sends raw text to the socket, as a client that isn't the hook client would. */
+/**
+ * Sends a line of raw text to the socket, as a client that isn't the hook client would, its side
+ * left open (as a named pipe on Windows can't be closed one way), until the host ends it.
+ */
 const sendRaw = (path: string, text: string) =>
   new Promise<void>((resolve) => {
     const socket = createConnection(path, () => {
-      socket.end(text);
+      socket.write(`${text}\n`);
     });
-    socket.on('close', () => {
+    socket.resume();
+    socket.on('end', () => {
+      socket.end();
       resolve();
     });
   });
@@ -51,6 +56,31 @@ describe('agents’ hooks', () => {
       },
       { key: 'claude:/w', state: 'done', sessionId: undefined, event: 'Stop' },
     ]);
+    server.close();
+  });
+
+  it('answers a hook sent as a line once done with it, the client’s side left open', async () => {
+    // On Windows a named pipe closed for writing is closed both ways, so the host can't wait for
+    // the client's end (measured: the hook client went on 60 ms in, the host done at 570 ms).
+    const path = socketPath();
+    let done = false;
+    const server = listenForHooks(path, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      done = true;
+    });
+    // In two pieces, as a pipe may give it.
+    await new Promise<void>((resolve) => {
+      const socket = createConnection(path, () => {
+        socket.write('{"key":"k","event":');
+        setTimeout(() => socket.write('"Stop","input":{}}\n'), 20);
+      });
+      socket.resume();
+      socket.on('end', () => {
+        socket.end();
+        resolve();
+      });
+    });
+    expect(done).toBe(true);
     server.close();
   });
 

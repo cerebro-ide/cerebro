@@ -3,10 +3,10 @@
 // and tells the host, over a local socket, which agent did what. The host turns that into a state
 // for the UI: working on a turn, waiting for the user (a permission prompt, say), or done with it.
 
-import { rmSync } from 'node:fs';
-import { createConnection, createServer, type Server } from 'node:net';
+import { createConnection, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { listenForLines } from './line-socket.js';
 
 export type AgentState = 'working' | 'waiting' | 'done';
 
@@ -62,34 +62,24 @@ export function hookSettings(command: string): string {
 }
 
 /**
- * Listens for hook messages on `path`; a message for an unknown hook, or garbled, is ignored. The
- * hook client waits until `notify` is done with its message, so the agent goes on after it.
+ * Listens for hook messages on `path`, each a line; a message for an unknown hook, or garbled, is
+ * ignored. The hook client waits until `notify` is done with its message, so the agent goes on after
+ * it.
  */
 export function listenForHooks(
   path: string,
   notify: (status: AgentStatus) => void | Promise<void>,
   platform: NodeJS.Platform = process.platform,
 ): Server {
-  // Half open: the client has sent all of its message, and waits for the end of the reply.
-  const server = createServer({ allowHalfOpen: true }, (socket) => {
-    let text = '';
-    socket.setEncoding('utf8');
-    socket.on('data', (chunk: string) => {
-      text += chunk;
-    });
-    socket.on('end', () => {
-      void handle(text).finally(() => socket.end());
-    });
-  });
   const handle = async (text: string) => {
     let message: HookMessage;
     try {
       message = JSON.parse(text) as HookMessage;
     } catch {
-      return;
+      return '';
     }
     const state = HOOK_STATES[message.event];
-    if (state === undefined || typeof message.key !== 'string') return;
+    if (state === undefined || typeof message.key !== 'string') return '';
     const { session_id: id, prompt } = message.input;
     await notify({
       key: message.key,
@@ -98,25 +88,23 @@ export function listenForHooks(
       event: message.event,
       ...(typeof prompt === 'string' ? { prompt } : {}),
     });
+    return '';
   };
-  // A socket file left by a host that crashed would stop the server listening. (Windows' named
-  // pipes go with their process.)
-  if (platform !== 'win32') rmSync(path, { force: true });
-  server.listen(path);
-  // The host lives as long as its connection to the UI, not for the socket.
-  server.unref();
-  return server;
+  return listenForLines(path, handle, platform);
 }
 
 /**
- * The hook client: sends a hook's message to the host at `path`, and waits for the host to be done
- * with it. Never fails, so a host that's gone can't hold up the agent: it resolves either way.
+ * The hook client: sends a hook's message to the host at `path`, as a line, and waits for the host
+ * to end the connection, done with it. Never fails, so a host that's gone can't hold up the agent:
+ * it resolves either way.
  */
 export function sendHook(path: string, message: HookMessage): Promise<void> {
   return new Promise((resolve) => {
     const socket = createConnection(path, () => {
-      socket.end(JSON.stringify(message));
+      socket.write(`${JSON.stringify(message)}\n`);
     });
+    // Its end read, so the connection closes.
+    socket.resume();
     socket.on('close', () => {
       resolve();
     });
