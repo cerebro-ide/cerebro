@@ -1051,6 +1051,17 @@ describe('navigation in the editor', () => {
     expect(document.querySelector('.playground-occurrences__title')?.textContent).toBe(
       'Callers of b()',
     );
+    // Type Hierarchy, on Ctrl+H, in the same window: the class at the caret.
+    answers.set('lsp.prepareTypes', [
+      { name: 'Square', kind: 'class', path: '/r/src/c.ts', line: 1, column: 6 },
+    ]);
+    answers.set('lsp.supertypes', []);
+    answers.set('lsp.subtypes', []);
+    await onA();
+    await userEvent.keyboard('{Control>}h{/Control}');
+    await expect
+      .poll(() => document.querySelector('.playground-occurrences__title')?.textContent)
+      .toBe('Class Square');
     // Quick Definition: the declaration's lines in a popup; Edit Source opens it.
     await closeAll();
     answers.set('lsp.definitionSpans', [{ ...b, first: 0, last: 0 }]);

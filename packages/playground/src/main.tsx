@@ -203,7 +203,7 @@ import {
   type BookmarkPlace,
   type LineBookmark,
 } from './bookmarks.js';
-import { HierarchyView, setupCallHierarchy, showHierarchy } from './call-hierarchy.js';
+import { HierarchyView, setupCallHierarchy, showHierarchy } from './hierarchy.js';
 import { setupOccurrences } from './occurrences.js';
 import {
   closeProject,
@@ -818,34 +818,46 @@ services.menus.contribute({
   item: { command: 'navigate.fileStructure' },
   group: 'b',
 });
-// Call Hierarchy, as IntelliJ's: the Hierarchy tool window, which appears the first time, on the
-// right (a claim: where IntelliJ's opens), shows what calls the function or method at the caret.
-services.commands.register({
-  id: 'navigate.callHierarchy',
-  label: 'Call Hierarch&y',
-  enabled: () => navigation.available() && activeFile() !== undefined,
-  run: async () => {
-    const asked = await atCaret();
-    const hierarchy = asked && (await navigation.callHierarchy(asked));
-    if (!hierarchy) return;
-    if (!layout.toolWindows.windows.has('hierarchy')) {
-      layout.toolWindows.register({
-        id: 'hierarchy',
-        title: 'Hierarchy',
-        anchor: 'right',
-        icon: 'hierarchy',
-      });
-    }
-    showHierarchy(hierarchy);
-    layout.toolWindows.show('hierarchy');
-  },
-});
-services.keymap.bindDefault('Ctrl+Alt+H', 'navigate.callHierarchy');
-services.menus.contribute({
-  menu: 'main/navigate',
-  item: { command: 'navigate.callHierarchy' },
-  group: 'b',
-});
+// Type Hierarchy and Call Hierarchy, as IntelliJ's, in its order: the Hierarchy tool window, which
+// appears the first time, on the right (a claim: where IntelliJ's opens), shows the class or
+// interface at the caret, or what calls the function or method there.
+for (const [id, label, key, asking] of [
+  [
+    'navigate.typeHierarchy',
+    'Type &Hierarchy',
+    'Ctrl+H',
+    (asked: Asked) => navigation.typeHierarchy(asked),
+  ],
+  [
+    'navigate.callHierarchy',
+    'Call Hierarch&y',
+    'Ctrl+Alt+H',
+    (asked: Asked) => navigation.callHierarchy(asked),
+  ],
+] as const) {
+  services.commands.register({
+    id,
+    label,
+    enabled: () => navigation.available() && activeFile() !== undefined,
+    run: async () => {
+      const asked = await atCaret();
+      const hierarchy = asked && (await asking(asked));
+      if (!hierarchy) return;
+      if (!layout.toolWindows.windows.has('hierarchy')) {
+        layout.toolWindows.register({
+          id: 'hierarchy',
+          title: 'Hierarchy',
+          anchor: 'right',
+          icon: 'hierarchy',
+        });
+      }
+      showHierarchy(hierarchy);
+      layout.toolWindows.show('hierarchy');
+    },
+  });
+  services.keymap.bindDefault(key, id);
+  services.menus.contribute({ menu: 'main/navigate', item: { command: id }, group: 'b' });
+}
 // What the bookmarks' commands act on, as IntelliJ's `contextBookmark`: the gutter's line, from its
 // menu (`LOGICAL_LINE_AT_CURSOR`), none in an editor that doesn't say (a repository version's); a
 // tab's file, from its menu, none for a tab of no file of its own (a diff's); the file or folder

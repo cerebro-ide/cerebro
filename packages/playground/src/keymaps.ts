@@ -122,6 +122,7 @@ export const INTELLIJ: KeymapPreset = {
     'navigate.goToLine': ['Ctrl+G'],
     'navigate.fileStructure': ['Ctrl+F12'],
     'navigate.callHierarchy': ['Ctrl+Alt+H'],
+    'navigate.typeHierarchy': ['Ctrl+H'],
     'view.recentFiles': ['Ctrl+E'],
     'view.recentLocations': ['Ctrl+Shift+E'],
     'view.switcher': ['Ctrl+Tab', 'Ctrl+Shift+Tab'],
@@ -305,6 +306,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'navigate.goToLine': ['Meta+L'],
     'navigate.fileStructure': ['Meta+F12'],
     'navigate.callHierarchy': ['Ctrl+Alt+H'],
+    'navigate.typeHierarchy': ['Ctrl+H'],
     'view.recentFiles': ['Meta+E'],
     'view.recentLocations': ['Meta+Shift+E'],
     'view.switcher': ['Ctrl+Tab', 'Ctrl+Shift+Tab'],
@@ -496,6 +498,8 @@ const VSCODE_WINDOWS: KeymapPreset = {
   name: 'VS Code',
   parent: INTELLIJ,
   bindings: {
+    // Type Hierarchy, as its keymap file has it.
+    'navigate.typeHierarchy': [],
     // Copy Line Down, VS Code's nearest.
     'edit.duplicate': ['Alt+Shift+Down'],
     // Ctrl+T is its Go to Symbol in Workspace, and it has no Update Project (Cerebro's choice).
@@ -597,6 +601,8 @@ export const VSCODE_MAC: KeymapPreset = {
   name: 'VS Code (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    // Type Hierarchy, as its keymap file has it.
+    'navigate.typeHierarchy': [],
     // Copy Line Down, VS Code's nearest.
     'edit.duplicate': ['Alt+Shift+Down'],
     'vcs.update': [],
@@ -703,6 +709,8 @@ export const ECLIPSE: KeymapPreset = {
   name: 'Eclipse',
   parent: INTELLIJ,
   bindings: {
+    // Type Hierarchy, as its keymap file has it.
+    'navigate.typeHierarchy': ['F4'],
     'navigate.nextOccurrence': [],
     'navigate.previousOccurrence': [],
     'edit.duplicate': [],
@@ -777,6 +785,8 @@ export const ECLIPSE_MAC: KeymapPreset = {
   name: 'Eclipse (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    // Type Hierarchy, as its keymap file has it.
+    'navigate.typeHierarchy': ['F4'],
     [EDITOR_ACTIONS.codeBlockEnd]: ['Ctrl+]', 'Ctrl+Shift+P'],
     'navigate.nextOccurrence': [],
     'navigate.previousOccurrence': [],
@@ -933,6 +943,7 @@ export const INTELLIJ_CLASSIC: KeymapPreset = {
     [EDITOR_ACTIONS.methodDown]: ['Ctrl+Down'],
     [EDITOR_ACTIONS.methodUp]: ['Ctrl+Up'],
     'navigate.callHierarchy': ['Ctrl+Alt+H'],
+    'navigate.typeHierarchy': ['Ctrl+H'],
     // Its file keeps Ctrl for these, where the swap would make them Cmd.
     'bookmarks.toggle.0': ['Ctrl+Shift+0'],
     'bookmarks.toggle.1': ['Ctrl+Shift+1'],
@@ -979,6 +990,7 @@ export const MACOS_SYSTEM: KeymapPreset = {
     [EDITOR_ACTIONS.previousProblem]: ['Ctrl+Shift+<', 'Shift+F2'],
     'navigate.fileStructure': ['Meta+Shift+7', 'Meta+F12'],
     'navigate.callHierarchy': ['Ctrl+Shift+H'],
+    'navigate.typeHierarchy': ['Ctrl+Alt+H'],
     [EDITOR_ACTIONS.foldAll]: ['Alt+Shift+_'],
     [EDITOR_ACTIONS.unfoldAll]: ['Alt+Shift++'],
     [EDITOR_ACTIONS.splitLine]: ['Ctrl+O', 'Ctrl+Enter'],
@@ -1001,6 +1013,8 @@ export const NETBEANS: KeymapPreset = {
   name: 'NetBeans',
   parent: INTELLIJ,
   bindings: {
+    // Type Hierarchy, as its keymap file has it.
+    'navigate.typeHierarchy': ['Alt+Shift+F12'],
     'edit.duplicate': ['Ctrl+D', 'Ctrl+Shift+Down', 'Ctrl+Shift+Up'],
     'diff.nextFile': ['Ctrl+Alt+PageDown'],
     'diff.previousFile': ['Ctrl+Alt+PageUp'],
@@ -1081,6 +1095,8 @@ export const SUBLIME: KeymapPreset = {
   name: 'Sublime Text',
   parent: INTELLIJ,
   bindings: {
+    // Type Hierarchy, as its keymap file has it.
+    'navigate.typeHierarchy': [],
     // Its file's carets: Ctrl+D, Alt+F3, Ctrl+click adds one, Ctrl+middle drag a rectangle.
     [EDITOR_ACTIONS.selectNextOccurrence]: ['Ctrl+D'],
     [EDITOR_ACTIONS.selectAllOccurrences]: ['Alt+F3'],
@@ -1158,6 +1174,8 @@ export const SUBLIME_MAC: KeymapPreset = {
   name: 'Sublime Text (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    // Type Hierarchy, as its keymap file has it.
+    'navigate.typeHierarchy': [],
     // Its file's carets: Cmd+D, Cmd+click adds one, Cmd+Alt or Cmd+middle drag a rectangle.
     [EDITOR_ACTIONS.selectNextOccurrence]: ['Meta+D'],
     [EDITOR_ACTIONS.cloneCaretAbove]: ['Ctrl+Shift+Up'],
@@ -1230,6 +1248,8 @@ export const VISUAL_STUDIO: KeymapPreset = {
   name: 'Visual Studio',
   parent: INTELLIJ,
   bindings: {
+    // Type Hierarchy, as its keymap file has it.
+    'navigate.typeHierarchy': ['Ctrl+E H', 'Ctrl+E Ctrl+H'],
     [EDITOR_ACTIONS.codeBlockStart]: ['Alt+Shift+{'],
     [EDITOR_ACTIONS.codeBlockEnd]: [],
     [EDITOR_ACTIONS.codeBlockStartWithSelection]: ['Ctrl+Alt+Shift+{'],
@@ -1314,6 +1334,8 @@ export const VISUAL_STUDIO_MAC: KeymapPreset = {
   name: 'Visual Studio (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    // Type Hierarchy, as its keymap file has it.
+    'navigate.typeHierarchy': ['Meta+E H', 'Meta+E Meta+H'],
     'vcs.update': ['Meta+Alt+W'],
     'symbol.goTo': ['Meta+Alt+Shift+T'],
     'class.goTo': [],

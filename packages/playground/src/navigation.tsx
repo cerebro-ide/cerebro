@@ -43,7 +43,7 @@ import {
   saveAll,
   type FileEdits,
 } from './documents.js';
-import type { Call, Hierarchy } from './call-hierarchy.js';
+import type { Call, Hierarchy } from './hierarchy.js';
 import { active, currentHost, hostFor, workspace } from './environments.js';
 import { icon, symbolIcon } from './icons.js';
 import { openStructure, type FileSymbol } from './structure.js';
@@ -64,6 +64,26 @@ type Choice = PickerItem & { at: Located };
  * `fromTargetData`: a reference goes to what it refers to; a declaration, referring to nothing
  * else, to its usages). Each starts at the word's start, on the caret's line.
  */
+/** A class or interface, as the host's type hierarchy gives it. */
+interface TypeItem {
+  name: string;
+  kind: 'class' | 'interface';
+  path: string;
+  line: number;
+  column: number;
+}
+
+/** A type as a hierarchy's node, its file's name beside it (Claude's choice, open to change). */
+const typeCall = (type: TypeItem): Call => ({
+  name: type.name,
+  kind: type.kind,
+  detail: type.path.split('/').at(-1) as string,
+  path: type.path,
+  at: { line: type.line, column: type.column },
+  calls: [],
+  item: undefined,
+});
+
 function declaredAt(places: readonly Located[], name: string, asked: Asked | undefined): boolean {
   return (
     asked !== undefined &&
@@ -476,10 +496,37 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       const [root] = (await ask<Call[]>('lsp.prepareCalls', asked)) ?? [];
       if (!env || !root) return null;
       return {
+        of: 'calls',
         worktree: env.id,
         root,
         callers: (call) => ask<Call[]>('lsp.incomingCalls', { path: call.path, item: call.item }),
         callees: (call) => ask<Call[]>('lsp.outgoingCalls', { path: call.path, item: call.item }),
+      };
+    },
+
+    /**
+     * Type Hierarchy: the class or interface at a place (named there, or the one it's in), from its
+     * file's language server, and how to ask for its supertypes and subtypes; none without a server,
+     * or outside a type.
+     */
+    async typeHierarchy(asked: Asked): Promise<Hierarchy | null> {
+      const env = active();
+      const [root] = (await ask<TypeItem[]>('lsp.prepareTypes', asked)) ?? [];
+      if (!env || !root) return null;
+      const types = (request: string) => async (type: Call) => {
+        const found = await ask<TypeItem[]>(request, {
+          path: type.path,
+          line: type.at.line,
+          column: type.at.column,
+        });
+        return found && found.map(typeCall);
+      };
+      return {
+        of: 'types',
+        worktree: env.id,
+        root: typeCall(root),
+        supertypes: types('lsp.supertypes'),
+        subtypes: types('lsp.subtypes'),
       };
     },
 

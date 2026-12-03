@@ -67,7 +67,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Comment with Line Comment and Block Comment (2026-11-13)](#comment-with-line-comment-and-block-comment-2026-11-13): IntelliJ's `CommentByLineComment` and `CommentByBlockComment` on Ctrl+/ and Ctrl+Shift+/, in place of CodeMirror's own keys; each keymap's keys
 - [Move Line Up and Down (2026-11-13)](#move-line-up-and-down-2026-11-13): IntelliJ's `MoveLineUp` and `MoveLineDown` on Alt+Shift+Up and Down; each keymap's keys; Delete Line on Ctrl+Y; Start New Line, Move Caret to Matching Brace, Extend and Shrink Selection, Join Lines, Toggle Case, Scroll Up and Down, Cyclic Expand Word, Start New Line Before Current, Split Line, Scroll to Center, Page Top and Bottom, Move Caret to Code Block Start and End, Increase and Decrease Font Size, Move Statement Up and Down (JSON's, YAML's and HTML's too)
 - [Bookmarks (2026-11-14)](#bookmarks-2026-11-14): IntelliJ's line bookmarks, Toggle Bookmark on F11, in the gutter and the Bookmarks tool window, kept per worktree
-- [Call Hierarchy (2026-11-14)](#call-hierarchy-2026-11-14): IntelliJ's `CallHierarchy` on Ctrl+Alt+H, the callers of the function at the caret in the Hierarchy tool window
+- [Call Hierarchy (2026-11-14)](#call-hierarchy-2026-11-14): IntelliJ's `CallHierarchy` on Ctrl+Alt+H, the callers of the function at the caret in the Hierarchy tool window; Type Hierarchy on Ctrl+H (2026-12-03)
 - [Quick Definition (2026-11-14)](#quick-definition-2026-11-14): IntelliJ's `QuickImplementations` on Ctrl+Shift+I, a popup of the declaration's lines
 - [Go to Implementation and Go to Type Declaration (2026-11-14)](#go-to-implementation-and-go-to-type-declaration-2026-11-14): IntelliJ's `GotoImplementation` and `GotoTypeDeclaration` on Ctrl+Alt+B and Ctrl+Shift+B, from the language servers
 - [Go to Super Method (2026-11-14)](#go-to-super-method-2026-11-14): IntelliJ's `GotoSuperMethod` on Ctrl+U, where the gutter's up marker goes
@@ -3774,11 +3774,35 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
     (`setAutoScrollMode` alone). Collapse All. Both toggles off to start with
     (`HierarchyBrowserManager`'s state), kept in the browser's storage.
   - Its icons are Claude's drawings (not IntelliJ's), open to change.
-- **Not yet:** the scope (all, project, tests); Expand All (a function that calls itself would
-  expand forever, and how IntelliJ stops at a recursive call for JavaScript isn't in its open
-  source); Pin, Export to Text File, Close, and its tabs, one per hierarchy; Type Hierarchy and
-  Method Hierarchy; a hint when there's nothing to show (IntelliJ's), and the call sites
-  highlighted in the editor once opened.
+- **Type Hierarchy** (added 2026-12-03), as IntelliJ's `TypeHierarchy` (`TypeHierarchyBrowserBase`,
+  `ViewClassHierarchyAction` and the others, IdeBundle's words, read from its source), in the same
+  window, the last hierarchy of either kind shown:
+  - **Its views,** first on its toolbar, then Alphabetically and the rest as above: Class Hierarchy,
+    "Class {name}", the superclasses from the top down to the type, open, it selected, and its
+    subtypes under it (Java's `TypeHierarchyTreeStructure`; JavaScript's isn't in the open source,
+    a claim that it's the same); Supertypes Hierarchy, "Supertypes of {name}", what it extends or
+    implements, and so on up; Subtypes Hierarchy, "Subtypes of {name}", what extends or implements
+    it, and so on down. An interface opens on its subtypes, Class Hierarchy disabled
+    (`BaseOnThisTypeAction.correctViewType`). Superclasses are followed 8 up (a claim), and stop at
+    one met again (a broken project's cycle). Each type has its file's name beside it, dimmed
+    (Claude's choice). The views' icons are Claude's drawings.
+  - **Worked out as the gutter markers are** (`packages/host/src/markers.ts`), since neither
+    TypeScript 7's server nor basedpyright offers LSP's type hierarchy (measured, see the Gutter
+    markers entry): the type is the one named at the caret, else the innermost one it's in; its
+    supertypes, the types its header names; its subtypes, those of the server's implementations
+    whose header names it. Both servers give every subtype, however deep, and the type itself
+    (measured with a class and an interface on each; tested with both servers).
+  - **In the Navigate menu,** before Call Hierarchy, as "Type &Hierarchy" (ActionsBundle: `Type
+    _Hierarchy`). **Its keys,** from IntelliJ's keymap files: Ctrl+H (IntelliJ's, on macOS too,
+    and Emacs'), F4 (Eclipse's), Alt+Shift+F12 (NetBeans'), Ctrl+E H and Ctrl+E Ctrl+H (Visual
+    Studio's; Cmd on macOS), Ctrl+Alt+H (macOS System Shortcuts'); none in VS Code's and Sublime
+    Text's files, which unbind it.
+- **Not yet:** the scope (all, project, tests: Cerebro has no named scopes or test roots, and what
+  WebStorm counts as a test file isn't in IntelliJ's open source, so it waits for Ido); Expand All
+  (a function that calls itself would expand forever, and how IntelliJ stops at a recursive call
+  for JavaScript isn't in its open source); Pin, Export to Text File, Close, and its tabs, one per
+  hierarchy; Method Hierarchy; the type hierarchy's Base on This Type; a hint when there's nothing
+  to show (IntelliJ's), and the call sites highlighted in the editor once opened.
 
 ## Quick Definition (2026-11-14)
 

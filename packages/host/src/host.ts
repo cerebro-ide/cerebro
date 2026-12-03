@@ -490,6 +490,17 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('lsp.markers', (params) =>
     servers.markers(text(params, 'worktree'), fileOf(params)),
   );
+  connection.onRequest('lsp.prepareTypes', (params) =>
+    servers.prepareTypes(text(params, 'worktree'), fileOf(params), placeOf(params)),
+  );
+  for (const [request, of] of [
+    ['lsp.supertypes', 'supertypes'],
+    ['lsp.subtypes', 'subtypes'],
+  ] as const) {
+    connection.onRequest(request, (params) =>
+      servers[of](text(params, 'worktree'), { ...placeOf(params), path: text(params, 'path') }),
+    );
+  }
   connection.onRequest('git.files', (params) => folderFiles(text(params, 'path'), git, options.rg));
   /** A file's text or bytes; binary (for text) and oversized files are refused with the reason. */
   const refusing = async <T>(reading: Promise<T>): Promise<T> => {

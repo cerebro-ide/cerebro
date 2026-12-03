@@ -21,6 +21,11 @@ const PATHS: Record<string, string> = {
   // and Callee Methods Hierarchy's (a claim: not IntelliJ's drawing).
   callers: 'M5.5 10h5v3.5h-5zM8 10V2.5M5.5 5L8 2.5 10.5 5',
   callees: 'M5.5 2.5h5V6h-5zM8 6v7.5M5.5 11L8 13.5l2.5-2.5',
+  // Type Hierarchy's views (Claude's drawings, not IntelliJ's): a chain down to the type; the
+  // types above one; the types below one.
+  classHierarchy: 'M6 1.5h4v3H6zM6 6.5h4v3H6zM6 11.5h4v3H6zM8 4.5v2M8 9.5v2',
+  supertypes: 'M5.5 10.5h5v3h-5zM2.5 2.5h4v3h-4zM9.5 2.5h4v3h-4zM8 10.5V8M4.5 5.5V8h7V5.5',
+  subtypes: 'M5.5 2.5h5v3h-5zM2.5 10.5h4v3h-4zM9.5 10.5h4v3h-4zM8 5.5V8M4.5 10.5V8h7v2.5',
   // Lines growing shorter beside an arrow down: IntelliJ's ObjectBrowser.Sorted, Sort
   // Alphabetically's (a claim: not IntelliJ's drawing).
   sorted: 'M2.5 4h6M2.5 8h4.5M2.5 12h3M12 3v10M9.5 10.5L12 13l2.5-2.5',

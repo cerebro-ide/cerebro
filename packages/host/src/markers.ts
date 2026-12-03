@@ -1,5 +1,5 @@
-// IntelliJ's gutter markers for a file's types and their members, worked out from what language
-// servers offer: neither TypeScript 7's server nor basedpyright offers the type hierarchy request
+// IntelliJ's gutter markers for a file's types and their members, and its Type Hierarchy, worked out
+// from what language servers offer: neither TypeScript 7's server nor basedpyright offers the type hierarchy request
 // (measured: neither lists `typeHierarchyProvider`), but both answer `documentSymbol` and
 // `implementation` (measured).
 //
@@ -9,6 +9,9 @@
 //   `implements`, or in Python's parentheses), each found by going to its definition; a member of
 //   the nearest base with the member's name is the one it implements or overrides. By name, as
 //   both languages override.
+// - **Type Hierarchy:** a type's supertypes are its bases, as above; its subtypes, those of its
+//   implementations whose bases include it (both servers give every subtype, however deep, and the
+//   type itself: measured).
 
 /** A place in a file, zero-based, its path with `/`. */
 export interface Place {
@@ -121,12 +124,14 @@ export function baseNames(text: string, type: Place, name: string): Place[] {
   return found;
 }
 
-/** The markers for a file's types and members. */
-export async function markersOf(path: string, ask: Ask): Promise<Marker[]> {
-  const symbols = await ask.symbols(path);
-  const text = await ask.text(path);
-  const types = typesIn(symbols);
-  const texts = new Map<string, Promise<string | undefined>>([[path, Promise.resolve(text)]]);
+/** What's known of files' types while answering: each file's text and symbols read once. */
+function typesKnown(
+  ask: Ask,
+  known?: { path: string; symbols: DocumentSymbol[]; text: string | undefined },
+) {
+  const texts = new Map<string, Promise<string | undefined>>(
+    known ? [[known.path, Promise.resolve(known.text)]] : [],
+  );
   const textOf = (file: string) => {
     let known = texts.get(file);
     if (!known) {
@@ -135,7 +140,9 @@ export async function markersOf(path: string, ask: Ask): Promise<Marker[]> {
     }
     return known;
   };
-  const symbolsOf = new Map<string, Promise<DocumentSymbol[]>>([[path, Promise.resolve(symbols)]]);
+  const symbolsOf = new Map<string, Promise<DocumentSymbol[]>>(
+    known ? [[known.path, Promise.resolve(known.symbols)]] : [],
+  );
   const typesOf = async (file: string) => {
     let known = symbolsOf.get(file);
     if (!known) {
@@ -158,6 +165,75 @@ export async function markersOf(path: string, ask: Ask): Promise<Marker[]> {
     const bases = await Promise.all(defined.flat().map(typeAt));
     return bases.filter((b): b is Type => b !== undefined);
   };
+  return { textOf, typesOf, typeAt, basesOf };
+}
+
+/** A class or interface in a type hierarchy: its name, and where it is. */
+export interface TypeItem extends Place {
+  name: string;
+  kind: 'class' | 'interface';
+}
+
+const itemOf = (type: Type): TypeItem => ({
+  name: type.symbol.name,
+  kind: type.symbol.kind === INTERFACE ? 'interface' : 'class',
+  ...placeOf(type.path, type.symbol),
+});
+
+/** Types once each, by where they are (a base named twice). */
+const once = (types: Type[]): TypeItem[] => {
+  const items = new Map(
+    types.map((t) => [`${t.path}:${String(t.symbol.selectionRange.start.line)}`, t]),
+  );
+  return [...items.values()].map(itemOf);
+};
+
+/**
+ * The type a Type Hierarchy is of, from a place in a file: the type named there (as in a base's
+ * name), else the innermost type it's in; none outside one.
+ */
+export async function typeAtPlace(at: Place, ask: Ask): Promise<TypeItem | undefined> {
+  const { typesOf, typeAt } = typesKnown(ask);
+  const named = await Promise.all((await ask.definitions(at).catch(() => [])).map(typeAt));
+  const type = named.find((t) => t !== undefined);
+  if (type) return itemOf(type);
+  const inside = (await typesOf(at.path)).filter((t) => {
+    const { start, end } = t.range;
+    const after = at.line > start.line || (at.line === start.line && at.column >= start.character);
+    const before = at.line < end.line || (at.line === end.line && at.column <= end.character);
+    return after && before;
+  });
+  // Nested ones come after the one they're in.
+  const innermost = inside.at(-1);
+  return innermost && itemOf({ path: at.path, symbol: innermost });
+}
+
+/** A type's supertypes: the types its header names. */
+export async function supertypesOf(at: Place, ask: Ask): Promise<TypeItem[]> {
+  const { typeAt, basesOf } = typesKnown(ask);
+  const type = await typeAt(at);
+  return type ? once(await basesOf(type)) : [];
+}
+
+/** A type's subtypes: the types that name it in their header. */
+export async function subtypesOf(at: Place, ask: Ask): Promise<TypeItem[]> {
+  const { typeAt, basesOf } = typesKnown(ask);
+  const found = (await ask.implementations(at).catch(() => [])).filter((t) => !same(t, at));
+  const types = (await Promise.all(found.map(typeAt))).filter((t): t is Type => t !== undefined);
+  const direct = await Promise.all(
+    types.map(async (t) =>
+      (await basesOf(t)).some((b) => same(placeOf(b.path, b.symbol), at)) ? [t] : [],
+    ),
+  );
+  return once(direct.flat());
+}
+
+/** The markers for a file's types and members. */
+export async function markersOf(path: string, ask: Ask): Promise<Marker[]> {
+  const symbols = await ask.symbols(path);
+  const text = await ask.text(path);
+  const types = typesIn(symbols);
+  const { textOf, typesOf, basesOf } = typesKnown(ask, { path, symbols, text });
 
   /** The type a place is in, or is: what a marker's tooltip names. */
   const ownerOf = async (at: Place): Promise<string | undefined> => {

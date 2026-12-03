@@ -174,7 +174,16 @@ export {
   type Run,
   type TextEdit,
 } from './lsp.js';
-export { baseNames, markersOf, type Marker, type MarkerKind } from './markers.js';
+export {
+  baseNames,
+  markersOf,
+  subtypesOf,
+  supertypesOf,
+  typeAtPlace,
+  type Marker,
+  type MarkerKind,
+  type TypeItem,
+} from './markers.js';
 export { filesByRipgrep, folderFiles, notARepository } from './folder-files.js';
 export {
   fileHistory,

@@ -13,6 +13,11 @@
 // Navigate with Single Click (selecting a node opens it, the focus left in the tree) and Collapse
 // All. Sorting and Navigate with Single Click are off to start with (`HierarchyBrowserManager`'s
 // state) and kept in the browser's storage.
+// Type Hierarchy, as IntelliJ's `TypeHierarchy` (Ctrl+H; `TypeHierarchyBrowserBase`, read from its
+// source), in the same window: its Class Hierarchy view, "Class {name}", shows the superclasses
+// from the top down to the type, open, and its subtypes under it; Supertypes Hierarchy, what it
+// extends or implements, and so on up; Subtypes Hierarchy, what extends or implements it, and so on
+// down. An interface opens on its subtypes, its Class Hierarchy disabled, as IntelliJ's.
 
 import { signal, untracked } from '@cerebro-ide/reactive';
 import { effect } from '@cerebro-ide/reactive';
@@ -52,27 +57,44 @@ export interface Call {
 export type AskCalls = (call: Call) => Promise<readonly Call[] | null>;
 
 /** A call hierarchy shown: its worktree, and the function or method it's of. */
-export interface Hierarchy {
+export interface CallHierarchy {
+  of: 'calls';
   worktree: string;
   root: Call;
   callers: AskCalls;
   callees: AskCalls;
 }
 
+/** A type hierarchy shown: its worktree, and the class or interface it's of (a `Call` with no calls). */
+export interface TypeHierarchy {
+  of: 'types';
+  worktree: string;
+  root: Call;
+  supertypes: AskCalls;
+  subtypes: AskCalls;
+}
+
+export type Hierarchy = CallHierarchy | TypeHierarchy;
+
 /** Which way the tree goes: IntelliJ's view types. */
-type Kind = 'callers' | 'callees';
+type Kind = 'callers' | 'callees' | 'class' | 'supertypes' | 'subtypes';
+
+/** How far up Class Hierarchy follows the superclasses (a claim: deeper ones are rare). */
+const DEPTH = 8;
 
 interface Node {
   key: string;
   call: Call;
   /** Where the call is: the file it's in, and the place. */
   site: Position & { path: string };
+  /** In Class Hierarchy, a superclass's one child: the next one down. */
+  next?: Node;
 }
 
 /** The last one shown, by worktree. */
 const shown = signal<ReadonlyMap<string, Hierarchy>>(new Map());
 
-/** Shows a call hierarchy in the Hierarchy window, in place of the worktree's last one. */
+/** Shows a hierarchy in the Hierarchy window, in place of the worktree's last one. */
 export function showHierarchy(hierarchy: Hierarchy): void {
   shown.set(new Map([...shown.peek(), [hierarchy.worktree, hierarchy]]));
 }
@@ -114,7 +136,13 @@ const kinds = new WeakMap<Hierarchy, ReturnType<typeof signal<Kind>>>();
 const kindOf = (hierarchy: Hierarchy) => {
   let kind = kinds.get(hierarchy);
   if (!kind) {
-    kind = signal<Kind>('callers');
+    kind = signal<Kind>(
+      hierarchy.of === 'calls'
+        ? 'callers'
+        : hierarchy.root.kind === 'interface'
+          ? 'subtypes'
+          : 'class',
+    );
     kinds.set(hierarchy, kind);
   }
   return kind;
@@ -127,15 +155,22 @@ export function setupCallHierarchy(services: MenuServices): void {
     const env = active();
     return env && shown.get().get(env.id);
   };
-  for (const [id, label, kind] of [
-    ['hierarchy.callers', 'Caller Methods Hierarchy', 'callers'],
-    ['hierarchy.callees', 'Callee Methods Hierarchy', 'callees'],
+  for (const [id, label, kind, of] of [
+    ['hierarchy.callers', 'Caller Methods Hierarchy', 'callers', 'calls'],
+    ['hierarchy.callees', 'Callee Methods Hierarchy', 'callees', 'calls'],
+    ['hierarchy.class', 'Class Hierarchy', 'class', 'types'],
+    ['hierarchy.supertypes', 'Supertypes Hierarchy', 'supertypes', 'types'],
+    ['hierarchy.subtypes', 'Subtypes Hierarchy', 'subtypes', 'types'],
   ] as const) {
     commands.register({
       id,
       label,
       icon: kind,
-      enabled: () => showing() !== undefined,
+      // An interface has no Class Hierarchy (IntelliJ's `ViewClassHierarchyAction`).
+      enabled: () => {
+        const hierarchy = showing();
+        return hierarchy?.of === of && !(kind === 'class' && hierarchy.root.kind === 'interface');
+      },
       checked: () => shownTree.get()?.kind === kind,
       run: () => {
         kindOf(showing() as Hierarchy).set(kind);
@@ -181,7 +216,7 @@ const named = (call: Call) =>
     ? `${call.name}()`
     : call.name;
 
-/** The active worktree's last call hierarchy, as a tree; `open` opens a place in a file. */
+/** The active worktree's last hierarchy, as a tree; `open` opens a place in a file. */
 export function HierarchyView(props: {
   services: MenuServices;
   open: (at: Position & { path: string }, focus: boolean) => void;
@@ -202,16 +237,65 @@ export function HierarchyView(props: {
   );
 }
 
+/** Each hierarchy's own buttons, then the ones they share. */
+const VIEWS = {
+  calls: [
+    ['hierarchy.callers', 'callers'],
+    ['hierarchy.callees', 'callees'],
+  ],
+  types: [
+    ['hierarchy.class', 'classHierarchy'],
+    ['hierarchy.supertypes', 'supertypes'],
+    ['hierarchy.subtypes', 'subtypes'],
+  ],
+} as const;
+
 const TOOLBAR = [
-  ['hierarchy.callers', 'callers'],
-  ['hierarchy.callees', 'callees'],
   ['hierarchy.sortAlphabetically', 'sorted'],
   ['hierarchy.refresh', 'refresh'],
   ['hierarchy.autoscrollToSource', 'autoscroll'],
   ['hierarchy.collapseAll', 'collapseAll'],
 ] as const;
 
-/** The toolbar, then the tree under its title: the root expanded, as IntelliJ's opens. */
+/** What a hierarchy's view asks for under a node. */
+function askerOf(hierarchy: Hierarchy, kind: Kind): AskCalls {
+  if (hierarchy.of === 'calls') return kind === 'callees' ? hierarchy.callees : hierarchy.callers;
+  return kind === 'supertypes' ? hierarchy.supertypes : hierarchy.subtypes;
+}
+
+const placeKey = (call: Call) => `${call.path}:${String(call.at.line)}:${String(call.at.column)}`;
+
+/** A type's superclasses, from the top down, then the type: what it extends that's a class. */
+async function chainOf(root: Call, supertypes: AskCalls): Promise<Call[]> {
+  const chain = [root];
+  const seen = new Set([placeKey(root)]);
+  for (let depth = 0; depth < DEPTH; depth++) {
+    const above = ((await supertypes(chain[0] as Call)) ?? []).find((t) => t.kind === 'class');
+    // None, or a cycle (a broken project).
+    if (!above || seen.has(placeKey(above))) break;
+    seen.add(placeKey(above));
+    chain.unshift(above);
+  }
+  return chain;
+}
+
+/** The title over the tree, as IntelliJ's names its content (IdeBundle's `title.hierarchy.*`). */
+function titleOf(kind: Kind, root: Call): string {
+  const name = named(root);
+  if (kind === 'class') return `Class ${name}`;
+  const of = {
+    callers: 'Callers',
+    callees: 'Callees',
+    supertypes: 'Supertypes',
+    subtypes: 'Subtypes',
+  };
+  return `${of[kind]} of ${name}`;
+}
+
+/**
+ * The toolbar, then the tree under its title: the root expanded, as IntelliJ's opens; in Class
+ * Hierarchy, the superclasses above it expanded down to it, and it selected.
+ */
 function Calls(props: {
   hierarchy: Hierarchy;
   kind: Kind;
@@ -219,11 +303,32 @@ function Calls(props: {
   open: (at: Position & { path: string }, focus: boolean) => void;
 }) {
   const { root } = props.hierarchy;
-  const ask = props.hierarchy[props.kind];
-  const top: Node = { key: '0', call: root, site: { path: root.path, ...root.at } };
+  const ask = askerOf(props.hierarchy, props.kind);
+  const nodeOf = (key: string, call: Call): Node => ({
+    key,
+    call,
+    site: { path: call.path, ...call.at },
+  });
+  const top = async (): Promise<Node> => {
+    if (props.kind !== 'class') return nodeOf('0', root);
+    const chain = await chainOf(root, (props.hierarchy as TypeHierarchy).supertypes);
+    const nodes = chain.map((call, depth) => nodeOf('0' + '/0'.repeat(depth), call));
+    nodes.forEach((node, depth) => {
+      const next = nodes[depth + 1];
+      if (next) node.next = next;
+      model.expand(node);
+    });
+    model.select((nodes.at(-1) as Node).key);
+    return nodes[0] as Node;
+  };
   const model = new TreeModel<Node>({
     children: async (node) => {
-      if (node === undefined) return [top];
+      if (node === undefined) {
+        const first = await top();
+        model.expand(first);
+        return [first];
+      }
+      if (node.next) return [node.next];
       const found = (await ask(node.call)) ?? [];
       const nodes = found.map((call, index) => ({
         key: `${node.key}/${String(index)}`,
@@ -241,7 +346,6 @@ function Calls(props: {
     key: (node) => node.key,
     isLeaf: () => false,
   });
-  model.expand(top);
   shownTree.set({ kind: props.kind, model });
   // Sorted otherwise: read again, what's expanded and selected kept.
   let sorting = alphabetical.peek();
@@ -283,10 +387,10 @@ function Calls(props: {
     // A tree goes before the next one's made.
     shownTree.set(undefined);
   });
-  const title = `${props.kind === 'callers' ? 'Callers' : 'Callees'} of ${named(root)}`;
+  const title = titleOf(props.kind, root);
   return [
     <div class="playground-changes__toolbar" role="toolbar" aria-label="Hierarchy">
-      {TOOLBAR.map(([command, name]) => (
+      {[...VIEWS[props.hierarchy.of], ...TOOLBAR].map(([command, name]) => (
         <ToolbarButton commands={props.services.commands} command={command} icon={icon(name)} />
       ))}
     </div>,
