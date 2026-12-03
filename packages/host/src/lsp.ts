@@ -17,6 +17,7 @@ import { Connection, ErrorCodes, ResponseError } from '@cerebro-ide/protocol';
 import { frame, FrameReader } from './framing.js';
 import { serverFor, servers, type ServerSpec } from '@cerebro-ide/servers';
 import { filesUnder } from './files.js';
+import { definitionsOf, type AskDefinitions, type Definition } from './code-vision.js';
 import {
   markersOf,
   subtypesOf,
@@ -1682,9 +1683,9 @@ export class LanguageServers {
   }
 
   /** An answer worked out from a server's answers, given up on after `patience`, or if it fails. */
-  async #worked<T>(
-    ask: Ask | undefined,
-    working: (ask: Ask) => Promise<T>,
+  async #worked<A, T>(
+    ask: A | undefined,
+    working: (ask: A) => Promise<T>,
     patience = this.options.markersPatience ?? MARKERS_PATIENCE,
   ): Promise<T | null> {
     if (!ask) return null;
@@ -1714,6 +1715,19 @@ export class LanguageServers {
       const type = await typeAtPlace({ ...at, path: file.path }, ask);
       return type ? [type] : [];
     });
+  }
+
+  /**
+   * A file's definitions, as the editor has it, and how many usages each has: code vision's. Null
+   * without a server, or in time.
+   */
+  codeVision(worktree: string, file: OpenFile): Promise<Definition[] | null> {
+    const found = this.serverFor(worktree, file.path);
+    const ask: AskDefinitions | undefined = found && {
+      symbols: () => found.server.symbols(file, found.languageId),
+      usages: (at) => found.server.usages(file, found.languageId, { ...at, path: file.path }),
+    };
+    return this.#worked(ask, definitionsOf);
   }
 
   /** A type's supertypes, the type at a place in a file as on disk; null without a server. */

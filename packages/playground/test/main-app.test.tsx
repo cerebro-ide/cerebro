@@ -933,6 +933,38 @@ describe('navigation in the editor', () => {
     await userEvent.keyboard('{ArrowLeft}'.repeat(6));
   };
 
+  it('shows code vision over a definition: its usages found, or its file annotated, on a click', async () => {
+    closeTabs();
+    const hash = 'c'.repeat(40);
+    const commit = { hash, author: 'Ann', email: 'a@x.org', time: 0, committed: 0, message: 'M' };
+    answers.set('lsp.codeVision', [{ name: 'a', line: 1, column: 0, start: 1, end: 1, usages: 2 }]);
+    answers.set('git.blame', { lines: [hash, hash, hash], origins: [0, 1, 2], commits: [commit] });
+    try {
+      env().editor.open({ id: '/r/src/c.ts', title: 'c.ts' });
+      const entry = (kind: string) =>
+        vi.waitUntil(() => editorRoot()?.querySelector<HTMLElement>(`[data-entry="${kind}"]`));
+      const usages = await entry('usages');
+      expect(usages.parentElement?.textContent).toBe('2 usagesAnn');
+      await userEvent.click(usages);
+      await expect
+        .poll(() => host('/r').params('index.usages'))
+        .toContainEqual({ worktree: '/r', name: 'a' });
+      await closeAll();
+      await userEvent.click(await entry('author'));
+      const annotations = () =>
+        [...(editorRoot()?.querySelectorAll('.cerebro-annotation') ?? [])]
+          .map((a) => a.textContent)
+          .join();
+      await expect.poll(annotations).toContain('Ann');
+      // Again: closed, as Annotate's toggle is.
+      await userEvent.click(await entry('author'));
+      await expect.poll(annotations).toBe('');
+    } finally {
+      answers.delete('lsp.codeVision');
+      answers.delete('git.blame');
+    }
+  });
+
   it('goes to a definition, finds usages, and goes where a gutter mark says', async () => {
     // c.ts's editor asks for its gutter marks as it's made, after the answer's set.
     closeTabs();

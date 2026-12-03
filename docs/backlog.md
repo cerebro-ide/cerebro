@@ -133,8 +133,9 @@ elements of each row) in place of the lanes: a rewrite of the graph, so it's pro
 
 - **In-editor hints, as IntelliJ's inlays** (last in the list): from Ido (2026-11-14), "intellij
   on editor indications, such as usages, type hint, and who authored each definitions are missing
-  too - though that should be at the bottom of the backlog". IntelliJ's code vision (usages count,
-  the author of each definition, from git) and its inlay type hints.
+  too - though that should be at the bottom of the backlog". Code vision (usages and authors) is
+  done (see the decision); IntelliJ's inlay type hints are left. Both servers offer them
+  (`inlayHintProvider`, measured 2026-12-03).
 
 ## Known gaps
 

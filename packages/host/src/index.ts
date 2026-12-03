@@ -174,6 +174,7 @@ export {
   type Run,
   type TextEdit,
 } from './lsp.js';
+export { definitionsOf, type Definition } from './code-vision.js';
 export {
   baseNames,
   markersOf,

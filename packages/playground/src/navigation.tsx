@@ -32,8 +32,11 @@ import type {
   Signatures,
   Selected,
   Usage,
+  Vision,
 } from '@cerebro-ide/ui-editor';
+import type { Blame } from './blame.js';
 import { diffPath } from './changes.js';
+import { visionOf, type Definition } from './code-vision.js';
 import { settingsFor } from './settings.js';
 import {
   documentFor,
@@ -602,6 +605,27 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       } catch {
         return null;
       }
+    },
+
+    /**
+     * A file's code vision: its definitions' usages, from its language server, and their authors,
+     * from its blame (none for a file git doesn't have). Nothing without a server.
+     */
+    async codeVision(path: string, text: string): Promise<Vision[] | null> {
+      const env = active();
+      const host = env ? hostFor(env.id) : undefined;
+      if (!env || !host) return null;
+      const [definitions, blame] = await Promise.all([
+        host
+          .request('lsp.codeVision', { worktree: env.id, path, text })
+          .catch(() => null) as Promise<Definition[] | null>,
+        // The editor's path as it is: git takes it, absolute, and fails for one outside the
+        // repository (measured), leaving no author.
+        host
+          .request('git.blame', { path: env.id, file: path, contents: text })
+          .catch(() => null) as Promise<Blame | null>,
+      ]);
+      return definitions && visionOf(definitions, blame, text);
     },
 
     /** Where a file folds, from its language server; none without one, and its grammar's then. */
