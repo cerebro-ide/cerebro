@@ -360,6 +360,7 @@ describe('what a language server says of a file', () => {
       expect(await nav.usages(asked)).toBeNull();
       expect(await nav.completionEdits('/r/a.ts', { label: 'a' })).toBeNull();
       expect(await nav.markers('/r/a.ts', 'text')).toBeNull();
+      expect(await nav.codeVision('/r/a.ts', 'text')).toBeNull();
       expect(await nav.folds('/r/a.ts', 'text')).toBeNull();
       expect(await nav.problems('/r/a.ts', 'text')).toBeNull();
       nav.opened('/r/a.ts', 'text');
