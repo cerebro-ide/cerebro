@@ -1,5 +1,6 @@
 import type { EditorArea } from '@cerebro-ide/layout';
 import type { Mark } from '@cerebro-ide/ui-editor';
+import type { CallHierarchy, TypeHierarchy } from '../src/hierarchy.js';
 import { effect } from '@cerebro-ide/reactive';
 import { EditorDocument } from '@cerebro-ide/ui-editor';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -425,14 +426,14 @@ describe('Call Hierarchy', () => {
 
   it('is of the function at a place, and asks its file’s server what calls each, and what each calls', async () => {
     answers = { 'lsp.prepareCalls': [area], 'lsp.incomingCalls': [], 'lsp.outgoingCalls': [] };
-    const hierarchy = await nav.callHierarchy(asked);
-    expect(hierarchy).toMatchObject({ worktree: '/r', root: area });
+    const hierarchy = (await nav.callHierarchy(asked)) as CallHierarchy;
+    expect(hierarchy).toMatchObject({ of: 'calls', worktree: '/r', root: area });
     expect(host.params('lsp.prepareCalls')).toEqual([{ worktree: '/r', ...asked }]);
-    expect(await hierarchy?.callers(area)).toEqual([]);
+    expect(await hierarchy.callers(area)).toEqual([]);
     expect(host.params('lsp.incomingCalls')).toEqual([
       { worktree: '/r', path: '/r/a.ts', item: { n: 1 } },
     ]);
-    expect(await hierarchy?.callees(area)).toEqual([]);
+    expect(await hierarchy.callees(area)).toEqual([]);
     expect(host.params('lsp.outgoingCalls')).toEqual([
       { worktree: '/r', path: '/r/a.ts', item: { n: 1 } },
     ]);
@@ -443,6 +444,43 @@ describe('Call Hierarchy', () => {
     expect(await nav.callHierarchy(asked)).toBeNull();
     answers = { 'lsp.prepareCalls': null };
     expect(await nav.callHierarchy(asked)).toBeNull();
+  });
+});
+
+describe('Type Hierarchy', () => {
+  const shape = { name: 'Shape', kind: 'interface', path: '/r/src/shape.ts', line: 0, column: 17 };
+  const base = { name: 'Base', kind: 'class', path: '/r/base.ts', line: 2, column: 13 };
+  const node = (type: typeof shape) => ({
+    name: type.name,
+    kind: type.kind,
+    detail: type.path.split('/').at(-1) as string,
+    path: type.path,
+    at: { line: type.line, column: type.column },
+    calls: [],
+    item: undefined,
+  });
+
+  it('is of the type at a place, its file’s name beside it, and asks for its supertypes and subtypes', async () => {
+    answers = { 'lsp.prepareTypes': [base], 'lsp.supertypes': [shape], 'lsp.subtypes': null };
+    const hierarchy = (await nav.typeHierarchy(asked)) as TypeHierarchy;
+    expect(hierarchy).toMatchObject({ of: 'types', worktree: '/r', root: node(base) });
+    expect(host.params('lsp.prepareTypes')).toEqual([{ worktree: '/r', ...asked }]);
+    expect(await hierarchy.supertypes(node(base))).toEqual([node(shape)]);
+    expect(host.params('lsp.supertypes')).toEqual([
+      { worktree: '/r', path: '/r/base.ts', line: 2, column: 13 },
+    ]);
+    // No answer: none.
+    expect(await hierarchy.subtypes(node(base))).toBeNull();
+    expect(host.params('lsp.subtypes')).toEqual([
+      { worktree: '/r', path: '/r/base.ts', line: 2, column: 13 },
+    ]);
+  });
+
+  it('is none outside a type, or with no server', async () => {
+    answers = { 'lsp.prepareTypes': [] };
+    expect(await nav.typeHierarchy(asked)).toBeNull();
+    answers = { 'lsp.prepareTypes': null };
+    expect(await nav.typeHierarchy(asked)).toBeNull();
   });
 });
 

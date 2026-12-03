@@ -9,7 +9,7 @@ import {
   setupCallHierarchy,
   showHierarchy,
   type Call,
-} from '../src/call-hierarchy.js';
+} from '../src/hierarchy.js';
 import { setupOccurrences } from '../src/occurrences.js';
 import { workspace } from '../src/environments.js';
 
@@ -78,6 +78,7 @@ describe('the Hierarchy tool window', () => {
   it('shows the callers of the one asked about, theirs as each is expanded', async () => {
     const asked: unknown[] = [];
     showHierarchy({
+      of: 'calls',
       worktree: '/r',
       root: call('area', 'function', 0),
       callers: (of) => {
@@ -119,6 +120,7 @@ describe('the Hierarchy tool window', () => {
     /** `area`, which `twice` and `main10` and `main9` call, and which calls `helper` twice. */
     const show = (asked: unknown[] = []) => {
       showHierarchy({
+        of: 'calls',
         worktree: '/r',
         root: call('area', 'function', 0),
         callers: (of) => {
@@ -246,6 +248,128 @@ describe('the Hierarchy tool window', () => {
       dispose = undefined;
       expect(commands.isEnabled('hierarchy.refresh')).toBe(false);
     });
+  });
+});
+
+describe('a type hierarchy', () => {
+  const type = (name: string, kind = 'class'): Call => ({
+    name,
+    kind,
+    detail: `${name}.ts`,
+    path: `/r/${name}.ts`,
+    at: { line: 2, column: 6 },
+    calls: [],
+    item: undefined,
+  });
+  // Square extends Base and implements Shape; Base extends Root; Small extends Square.
+  const supers: Record<string, Call[]> = {
+    Square: [type('Shape', 'interface'), type('Base')],
+    Base: [type('Root')],
+  };
+  const subs: Record<string, Call[]> = {
+    Square: [type('Small')],
+    Shape: [type('Base'), type('Other')],
+    Base: [type('Square')],
+  };
+  const show = (root: Call) => {
+    showHierarchy({
+      of: 'types',
+      worktree: '/r',
+      root,
+      supertypes: (of) => Promise.resolve(supers[of.name] ?? []),
+      subtypes: (of) => Promise.resolve(of.name === 'Other' ? null : (subs[of.name] ?? [])),
+    });
+  };
+  const title = () => document.querySelector('.playground-occurrences__title')?.textContent;
+  const buttons = () =>
+    [...document.querySelectorAll('[role="toolbar"][aria-label="Hierarchy"] button')].map((b) =>
+      b.getAttribute('aria-label'),
+    );
+
+  it('opens a class on Class Hierarchy: its superclasses down to it, it selected, its subtypes under it', async () => {
+    show(type('Square'));
+    mount();
+    expect(title()).toBe('Class Square');
+    await expect
+      .poll(rows)
+      .toEqual(['CRootRoot.ts', 'CBaseBase.ts', 'CSquareSquare.ts', 'CSmallSmall.ts']);
+    expect(document.querySelector('[aria-selected="true"]')?.textContent).toBe('CSquareSquare.ts');
+    expect(buttons()).toEqual([
+      'Class Hierarchy',
+      'Supertypes Hierarchy',
+      'Subtypes Hierarchy',
+      'Alphabetically',
+      'Refresh',
+      'Navigate with Single Click',
+      'Collapse All',
+    ]);
+    expect(commands.isEnabled('hierarchy.callers')).toBe(false);
+    expect(commands.isEnabled('hierarchy.class')).toBe(true);
+    await userEvent.dblClick(row('0'));
+    expect(opened).toEqual([{ path: '/r/Root.ts', line: 2, column: 6 }]);
+    // What it extends or implements, and so on up.
+    commands.execute('hierarchy.supertypes');
+    await expect.poll(title).toBe('Supertypes of Square');
+    await expect.poll(rows).toEqual(['CSquareSquare.ts', 'IShapeShape.ts', 'CBaseBase.ts']);
+    await userEvent.click(row('0/1'));
+    await userEvent.keyboard('{ArrowRight}');
+    await expect
+      .poll(rows)
+      .toEqual(['CSquareSquare.ts', 'IShapeShape.ts', 'CBaseBase.ts', 'CRootRoot.ts']);
+    commands.execute('hierarchy.subtypes');
+    await expect.poll(title).toBe('Subtypes of Square');
+    await expect.poll(rows).toEqual(['CSquareSquare.ts', 'CSmallSmall.ts']);
+    // Without the calls' toolbar: a call hierarchy's buttons are its own.
+    expect(commands.isEnabled('hierarchy.callees')).toBe(false);
+  });
+
+  it('opens an interface on its subtypes, with no Class Hierarchy', async () => {
+    show(type('Shape', 'interface'));
+    mount();
+    expect(title()).toBe('Subtypes of Shape');
+    await expect.poll(rows).toEqual(['IShapeShape.ts', 'CBaseBase.ts', 'COtherOther.ts']);
+    expect(commands.isEnabled('hierarchy.class')).toBe(false);
+    expect(commands.isEnabled('hierarchy.subtypes')).toBe(true);
+    // A subtype the server can't answer for: none under it.
+    await userEvent.click(row('0/1'));
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(rows).toEqual(['IShapeShape.ts', 'CBaseBase.ts', 'COtherOther.ts']);
+  });
+
+  it('follows the superclasses so far, and stops at one met again', async () => {
+    let n = 0;
+    showHierarchy({
+      of: 'types',
+      worktree: '/r',
+      root: type('C0'),
+      // Each a new class, an interface first, for ever.
+      supertypes: () => {
+        n += 1;
+        return Promise.resolve([type(`I${String(n)}`, 'interface'), type(`C${String(n)}`)]);
+      },
+      subtypes: () => Promise.resolve([]),
+    });
+    mount();
+    await expect.poll(() => rows().length).toBe(9);
+    expect(rows()[0]).toBe('CC8C8.ts');
+    // A extends B, which extends A (a broken project).
+    showHierarchy({
+      of: 'types',
+      worktree: '/r',
+      root: type('A'),
+      supertypes: (of) => Promise.resolve([type(of.name === 'A' ? 'B' : 'A')]),
+      subtypes: () => Promise.resolve(null),
+    });
+    await expect.poll(rows).toEqual(['CBB.ts', 'CAA.ts']);
+    // No answer for its supertypes: it alone, at the top.
+    showHierarchy({
+      of: 'types',
+      worktree: '/r',
+      root: type('Alone'),
+      supertypes: () => Promise.resolve(null),
+      subtypes: () => Promise.resolve([]),
+    });
+    await expect.poll(rows).toEqual(['CAloneAlone.ts']);
   });
 });
 
