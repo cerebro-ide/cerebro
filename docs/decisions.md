@@ -1804,9 +1804,19 @@ them.
   file's tab underlines them (added 2026-11-15), asked of the file's server the same way: IntelliJ's
   preview shows its document's highlighting (a claim). **Claude's, open to change:** the icon's
   drawing.
-- **Not yet:** the Problems window's Project Errors tab and its Group by Inspection; shell scripts' problems, which bash-language-server gets from
+- **Not yet:** the Problems window's Project Errors tab, which waits for Ido (below), and its
+  Group by Inspection; shell scripts' problems, which bash-language-server gets from
   `shellcheck`, not bundled (a claim, from its documentation). Quick fixes have their own entry
   ("Quick fixes: Alt+Enter").
+- **Project Errors, as IntelliJ's LSP support fills it** (looked into 2026-12-03, `LspProjectErrors.kt`
+  read from its source): the errors servers push for files they don't have open, IntelliJ's tab
+  "Project Errors", empty as "No errors found by the IDE" (`ProblemsViewBundle`). Measured with
+  Cerebro's servers, none open: TypeScript 7's says `workspaceDiagnostics: false` and pushes
+  nothing; basedpyright pushes for every file once its `basedpyright.analysis.diagnosticMode` is
+  `workspace` (a.py's one error, within 15 s), nothing in its default mode. So built as IntelliJ's,
+  the tab would show Python's errors only, never TypeScript's. **For Ido:** that as it is; or also
+  TypeScript's from a whole-project check (`tsc --noEmit` on the tsconfig, which WebStorm's
+  TypeScript window offers apart from the Problems window, a claim); or wait.
 
 ## Quick fixes: Alt+Enter (2026-11-03)
 
