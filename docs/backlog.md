@@ -293,12 +293,6 @@ elements of each row) in place of the lanes: a rewrite of the graph, so it's pro
   balloons as expected. That a push still under way had Push turned off is a claim: in the run
   after, Pushing… had already gone when the test before it ended. The test now prints the dialogs,
   balloons, log and status bar when it fails.
-- **The agents' hooks may not wait for the host on Windows** (seen 2026-11-08 while measuring
-  askpass there): the hook client ends its side of the socket and waits for it to close, as the
-  askpass client did; on Windows, a named pipe closed for writing is closed both ways (measured
-  for askpass: the host's reply failed with EPIPE). That the prompt's hook then returns before the
-  host's snapshot, or that the host's `socket.end()` errors, is a claim, not measured. Askpass now
-  sends its question as a line (`askpass.ts`); the hooks could do the same.
 - **The macOS menu bar with several windows** is the menu of the window that last sent one, not of
   the focused one.
 - **The editor test "edits its document by real typing, with undo" failed once in CI** (Linux,

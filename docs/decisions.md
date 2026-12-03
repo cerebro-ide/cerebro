@@ -1804,9 +1804,19 @@ them.
   file's tab underlines them (added 2026-11-15), asked of the file's server the same way: IntelliJ's
   preview shows its document's highlighting (a claim). **Claude's, open to change:** the icon's
   drawing.
-- **Not yet:** the Problems window's Project Errors tab and its Group by Inspection; shell scripts' problems, which bash-language-server gets from
+- **Not yet:** the Problems window's Project Errors tab, which waits for Ido (below), and its
+  Group by Inspection; shell scripts' problems, which bash-language-server gets from
   `shellcheck`, not bundled (a claim, from its documentation). Quick fixes have their own entry
   ("Quick fixes: Alt+Enter").
+- **Project Errors, as IntelliJ's LSP support fills it** (looked into 2026-12-03, `LspProjectErrors.kt`
+  read from its source): the errors servers push for files they don't have open, IntelliJ's tab
+  "Project Errors", empty as "No errors found by the IDE" (`ProblemsViewBundle`). Measured with
+  Cerebro's servers, none open: TypeScript 7's says `workspaceDiagnostics: false` and pushes
+  nothing; basedpyright pushes for every file once its `basedpyright.analysis.diagnosticMode` is
+  `workspace` (a.py's one error, within 15 s), nothing in its default mode. So built as IntelliJ's,
+  the tab would show Python's errors only, never TypeScript's. **For Ido:** that as it is; or also
+  TypeScript's from a whole-project check (`tsc --noEmit` on the tsconfig, which WebStorm's
+  TypeScript window offers apart from the Problems window, a claim); or wait.
 
 ## Quick fixes: Alt+Enter (2026-11-03)
 
@@ -6641,8 +6651,13 @@ done, and its session resumes after the app restarts.
   error) and `SessionEnd` done too (2026-11-15).
 - **A hook runs the host's own entry point** (`main.js hook <name>`, as Node in Electron), which
   sends the hook's input over a local socket (a named pipe on Windows) to the host that started the
-  agent, with the agent's key from its environment. It never fails the agent: a host that's gone is
-  ignored. The command is for a POSIX shell; Windows isn't handled yet (nor is `claude` there).
+  agent, with the agent's key from its environment, and waits until the host is done with it. It
+  never fails the agent: a host that's gone is ignored. The message is a line, which the host
+  answers by ending the connection, as askpass's question (one `line-socket.ts` for both, changed
+  2026-12-03): the client used to end its side and wait for the host's, but on Windows a named pipe
+  closed for writing is closed both ways, and the client went on before the host was done (measured
+  on Windows: back after 60 ms, the host's 500 ms done after; with the line, back after it, ten
+  times of ten). The command is for a POSIX shell; Windows isn't handled yet (nor is `claude` there).
 - **Shown** as a dot on the environment tabs (pulsing while working) and in the status bar for the
   active worktree; clicking the status bar item opens the Claude tool window. Colours not measured.
 - **Resuming:** the session's id from the hooks is kept per worktree (in the page's storage), and

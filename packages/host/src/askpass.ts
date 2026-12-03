@@ -9,11 +9,12 @@
 // and wasn't cancelled, the page forgets the password it gave, and the command runs once more; when the credential
 // helper was chosen meanwhile, it runs again with it.
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createConnection, createServer, type Server } from 'node:net';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { createConnection, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Git } from './git.js';
+import { listenForLines } from './line-socket.js';
 
 /** Who asks: git (a username or a password over HTTP) or ssh (a passphrase, a password, a yes/no). */
 export type AskKind = 'git' | 'ssh';
@@ -66,31 +67,13 @@ export function writeAskPassScripts(
 
 /**
  * Listens for the clients' questions on `path`, each a line, answered with what `ask` gives (a
- * garbled one, with null), after which the connection ends. A line, not the client's end of the
- * connection: on Windows, a named pipe closed for writing is closed both ways (measured: the reply
- * failed with EPIPE).
+ * garbled one, with null), after which the connection ends.
  */
 export function listenForAskPass(
   path: string,
   ask: (message: AskMessage) => Promise<string | null>,
   platform: NodeJS.Platform = process.platform,
 ): Server {
-  const server = createServer((socket) => {
-    let text = '';
-    socket.setEncoding('utf8');
-    // A client gone before its answer (its git killed): nobody to answer.
-    socket.on('error', () => undefined);
-    const read = (chunk: string) => {
-      text += chunk;
-      const end = text.indexOf('\n');
-      if (end < 0) return;
-      socket.off('data', read);
-      void answer(text.slice(0, end)).then((reply) =>
-        socket.end(JSON.stringify({ answer: reply })),
-      );
-    };
-    socket.on('data', read);
-  });
   const answer = async (text: string) => {
     let message: Partial<AskMessage>;
     try {
@@ -103,11 +86,11 @@ export function listenForAskPass(
     if (kind !== 'git' && kind !== 'ssh') return null;
     return ask({ session, kind, prompt });
   };
-  // A socket file left by a host that crashed would stop the server listening.
-  if (platform !== 'win32') rmSync(path, { force: true });
-  server.listen(path);
-  server.unref();
-  return server;
+  return listenForLines(
+    path,
+    async (line) => JSON.stringify({ answer: await answer(line) }),
+    platform,
+  );
 }
 
 /**
