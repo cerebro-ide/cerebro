@@ -1550,6 +1550,14 @@ describe('several rows selected', () => {
     await userEvent.click(row(`${UNVERSIONED}:notes.txt`));
     await userEvent.click(row(`${GROUP}:README.md`));
     await userEvent.keyboard('{/Control}');
+    // F4 opens each, as IntelliJ's: a folder's files, not a deleted one, the last shown.
+    opened.length = 0;
+    commands.execute('changes.jumpToSource', FROM_VIEW);
+    expect(opened).toEqual([
+      { id: `${wt}/src/main/app.ts`, title: 'app.ts' },
+      { id: `${wt}/src/main/new.ts`, title: 'new.ts' },
+      { id: `${wt}/notes.txt`, title: 'notes.txt' },
+    ]);
     // As IntelliJ's ChangesListViewDiffableSelectionUtil: the selection, a folder's files with it.
     expect(commands.isEnabled('changes.showDiff', FROM_VIEW)).toBe(true);
     commands.execute('changes.showDiff', FROM_VIEW);
