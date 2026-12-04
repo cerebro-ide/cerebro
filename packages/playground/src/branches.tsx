@@ -37,6 +37,7 @@ import {
 import { continueRebase } from './merge-rebase.js';
 import { notifications } from './notifications.js';
 import { stateOf } from './repository-state.js';
+import { branchNameError } from './branch-name.js';
 import { refreshAll } from './shelf.js';
 
 /** A branch the popup lists: `main`, or a remote one, `origin/main`; or a tag, `v1`. */
@@ -155,15 +156,6 @@ function elsewhere(branch: BranchRef): EnvironmentSpec | undefined {
 /** IntelliJ's quotes around a branch's name in an action's text (`wrapWithQuotes`). */
 const quoted = (name: string) => `'${name}'`;
 
-/** Whether a name can't be a branch's, by `git check-ref-format --branch`'s rules. */
-function invalidName(name: string): boolean {
-  return (
-    // Control characters are what's outside space to tilde and beyond ASCII.
-    /[^ -~\u0080-\uffff]|[\s~^:?*[\\]|\.\.|@\{|\/\/|^[-/.]|\/\.|[/.]$|^@$/.test(name) ||
-    name.split('/').some((part) => part.endsWith('.lock'))
-  );
-}
-
 interface NamedBranch {
   name: string;
   checkout: boolean;
@@ -188,17 +180,15 @@ function branchDialog(
   const taken = () => branches.get().local.includes(name.get().trim());
   const error = () => {
     const text = name.get().trim();
-    if (text === 'HEAD') return 'HEAD is a reserved keyword';
-    if (text !== '' && invalidName(text)) return `Branch name ${text} is not valid`;
-    if (branches.get().remote.includes(text)) {
-      return `Branch name ${text} conflicts with remote branch with the same name`;
-    }
-    if (taken() && (renaming || !overwrite.get())) {
-      return renaming
-        ? `Branch name ${text} already exists`
-        : `Branch name ${text} already exists. Change the name or overwrite existing branch`;
-    }
-    return undefined;
+    const { local, remote } = branches.get();
+    if (renaming || !taken()) return branchNameError(text, local, remote);
+    // A new one's name taken: it may overwrite that branch.
+    return (
+      branchNameError(text, [], remote) ??
+      (overwrite.get()
+        ? undefined
+        : `Branch name ${text} already exists. Change the name or overwrite existing branch`)
+    );
   };
   return openDialog<NamedBranch>({
     title,

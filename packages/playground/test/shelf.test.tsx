@@ -73,6 +73,10 @@ const host = new FakeHost({
   'git.unstash': done('git.unstash'),
   'git.dropStash': done('git.dropStash'),
   'git.clearStashes': done('git.clearStashes'),
+  'git.branches': () => {
+    fails('git.branches');
+    return [{ ref: 'refs/heads/main' }, { ref: 'refs/remotes/origin/main' }];
+  },
   // No patch file there yet.
   'fs.exists': ({ path }: { path: string }) => !path.endsWith('.patch'),
   'git.createPatch': ({ file }: { file?: string }) =>
@@ -103,6 +107,21 @@ const STASHES: Stash[] = [
 ];
 const FROM_SHELF = { source: 'shelf' };
 const FROM_STASH = { source: 'stash' };
+
+/** The newest dialog: a question asked over another. */
+const top = () =>
+  [...document.querySelectorAll<HTMLElement>('.cerebro-dialog')].at(-1) as HTMLElement;
+const topText = () => top().querySelector('.cerebro-dialog__content')?.textContent.trim();
+/** A dialog's button, by its label. */
+const button = (box: HTMLElement, label: string) =>
+  [...box.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.textContent === label,
+  ) as HTMLButtonElement;
+const ok = (box: HTMLElement) =>
+  box.querySelector<HTMLButtonElement>('.cerebro-dialog__button--primary') as HTMLButtonElement;
+const checkboxes = (box: HTMLElement) => [
+  ...box.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+];
 
 const commands = new CommandRegistry();
 const menus = new MenuRegistry();
@@ -745,7 +764,11 @@ describe('the Git menu’s Uncommitted Changes', () => {
     const radios = [...box.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
     expect(radios.map((r) => r.checked)).toEqual([true, false]);
     await userEvent.click(radios[1] as HTMLInputElement);
-    await userEvent.click(box.querySelector('input[type="checkbox"]') as HTMLInputElement);
+    const [pop, reinstate] = checkboxes(box);
+    // OK says what it does, as IntelliJ's.
+    expect(ok(box).textContent).toBe('Apply Stash');
+    await userEvent.click(pop as HTMLInputElement);
+    await userEvent.click(reinstate as HTMLInputElement);
     await press('Pop Stash');
     await expect
       .poll(() => host.params('git.unstash'))
@@ -762,6 +785,110 @@ describe('the Git menu’s Uncommitted Changes', () => {
     commands.execute('vcs.unstash');
     await press('Cancel');
     expect(host.params('git.unstash')).toHaveLength(2);
+  });
+
+  it('unstashes as a new branch, as IntelliJ’s: popped, its index reinstated; a name git takes', async () => {
+    mount();
+    await expect.poll(() => commands.isEnabled('vcs.unstash')).toBe(true);
+    commands.execute('vcs.unstash');
+    const box = await dialog();
+    const name = box.querySelector<HTMLInputElement>('input[type="text"]') as HTMLInputElement;
+    expect(name.title).toBe(
+      'If non-empty name is entered, the stash is checked out as a new branch',
+    );
+    await userEvent.type(name, 'main');
+    await expect.poll(() => ok(box).textContent).toBe('Branch');
+    expect(box.querySelector('[role="alert"]')?.textContent).toBe(
+      'Branch name main already exists',
+    );
+    expect(ok(box).disabled).toBe(true);
+    expect(checkboxes(box).map((c) => [c.checked, c.disabled])).toEqual([
+      [true, true],
+      [true, true],
+    ]);
+    await userEvent.clear(name);
+    await userEvent.type(name, 'origin/main');
+    expect(box.querySelector('[role="alert"]')?.textContent).toBe(
+      'Branch name origin/main conflicts with remote branch with the same name',
+    );
+    // Cleared: back as they were.
+    await userEvent.clear(name);
+    expect(ok(box).textContent).toBe('Apply Stash');
+    expect(checkboxes(box).map((c) => [c.checked, c.disabled])).toEqual([
+      [false, false],
+      [false, false],
+    ]);
+    await userEvent.type(name, 'aside');
+    await press('Branch');
+    await expect
+      .poll(() => host.params('git.unstash'))
+      .toEqual([
+        { path: wt, ref: 'stash@{0}', pop: false, reinstateIndex: false, branch: 'aside' },
+      ]);
+    // The branches unread: not checked against them.
+    git.failing = 'git.branches';
+    commands.execute('vcs.unstash');
+    const again = await dialog();
+    await userEvent.type(again.querySelector('input[type="text"]') as HTMLInputElement, 'main');
+    expect(ok(again).disabled).toBe(false);
+    await press('Cancel');
+  });
+
+  it('drops or clears from the Unstash dialog, as IntelliJ’s, then reads the stashes again', async () => {
+    mount();
+    await expect.poll(() => commands.isEnabled('vcs.unstash')).toBe(true);
+    commands.execute('vcs.unstash');
+    const box = await dialog();
+    await userEvent.click(
+      box.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1] as HTMLInputElement,
+    );
+    // Not agreed: nothing.
+    await userEvent.click(button(box, 'Drop'));
+    await expect.poll(topText).toBe('Remove stash@{1}, “Older”?');
+    await userEvent.click(button(top(), 'Cancel'));
+    expect(host.params('git.dropStash')).toEqual([]);
+    git.stashes = [STASHES[0] as Stash];
+    await userEvent.click(button(box, 'Drop'));
+    await expect.poll(topText).toBe('Remove stash@{1}, “Older”?');
+    await userEvent.click(button(top(), 'Drop'));
+    await expect.poll(() => host.params('git.dropStash')).toEqual([{ path: wt, ref: 'stash@{1}' }]);
+    // Read again, the first selected.
+    await expect.poll(() => box.querySelectorAll('input[type="radio"]').length).toBe(1);
+    expect(box.querySelector<HTMLInputElement>('input[type="radio"]')?.checked).toBe(true);
+    await userEvent.click(button(box, 'Clear'));
+    await userEvent.click(button(top(), 'Cancel'));
+    expect(host.params('git.clearStashes')).toEqual([]);
+    git.stashes = [];
+    await userEvent.click(button(box, 'Clear'));
+    await expect.poll(topText).toBe('Remove all stashes? They can’t be brought back.');
+    await userEvent.click(button(top(), 'Clear'));
+    await expect.poll(() => host.params('git.clearStashes')).toHaveLength(1);
+    await expect.poll(() => box.textContent).toContain('No stashes');
+    expect([button(box, 'Drop'), button(box, 'Clear'), ok(box)].map((b) => b.disabled)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    await press('Cancel');
+  });
+
+  it('says when there are no stashes to unstash, or they can’t be read', async () => {
+    git.stashes = [];
+    mount();
+    await expect.poll(() => commands.isEnabled('vcs.unstash')).toBe(true);
+    commands.execute('vcs.unstash');
+    expect(await dialogText()).toContain('No stashes');
+    const box = await dialog();
+    expect(ok(box).disabled).toBe(true);
+    await userEvent.click(checkboxes(box)[0] as HTMLInputElement);
+    expect(ok(box).textContent).toBe('Pop Stash');
+    expect(ok(box).disabled).toBe(true);
+    await press('Cancel');
+    expect(host.params('git.unstash')).toEqual([]);
+    git.failing = 'git.stashes';
+    commands.execute('vcs.unstash');
+    expect(await dialogText()).toBe('git.stashes failed');
+    expect((await dialog()).textContent).toContain('Couldn’t Read the Stashes');
   });
 
   it('saves the documents first, as IntelliJ’s: before Shelve, Stash, Unstash… and Unshelve', async () => {
@@ -811,24 +938,6 @@ describe('the Git menu’s Uncommitted Changes', () => {
     };
     expect(await saved('git.unstash', apply)).toBe(false);
     expect(host.params('fs.write')).toEqual([]);
-  });
-
-  it('says when there are no stashes to unstash, or they can’t be read', async () => {
-    git.stashes = [];
-    mount();
-    await expect.poll(() => commands.isEnabled('vcs.unstash')).toBe(true);
-    commands.execute('vcs.unstash');
-    expect(await dialogText()).toContain('No stashes');
-    const apply = [...(await dialog()).querySelectorAll('.cerebro-dialog__button')].find(
-      (b) => b.textContent === 'Apply Stash',
-    ) as HTMLButtonElement;
-    expect(apply.disabled).toBe(true);
-    await press('Pop Stash');
-    expect(host.params('git.unstash')).toEqual([]);
-    git.failing = 'git.stashes';
-    commands.execute('vcs.unstash');
-    expect(await dialogText()).toBe('git.stashes failed');
-    expect((await dialog()).textContent).toContain('Couldn’t Read the Stashes');
   });
 
   it('is in the Git menu, after Commit…', () => {

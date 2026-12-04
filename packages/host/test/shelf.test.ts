@@ -285,6 +285,16 @@ describe('the stash', () => {
     expect(run(repo, 'diff', '--cached', '--name-only')).toBe('b.txt\n');
     expect(read(repo, 'new.txt')).toBe('new');
     expect(await listStashes(repo, as)).toHaveLength(1);
+    // As a new branch, made where it was: its index reinstated, and it's gone.
+    run(repo, 'reset', '-q', '--hard');
+    writeFileSync(join(repo, 'c.txt'), 'branched');
+    run(repo, 'add', 'c.txt');
+    await stash(repo, 'Branch me', { keepIndex: false, includeUntracked: false }, as);
+    await unstash(repo, 'stash@{0}', { pop: false, reinstateIndex: false, branch: 'aside' }, as);
+    expect(run(repo, 'branch', '--show-current')).toBe('aside\n');
+    expect(run(repo, 'diff', '--cached', '--name-only')).toBe('c.txt\n');
+    expect(await listStashes(repo, as)).toHaveLength(1);
+    run(repo, 'reset', '-q', '--hard');
     await dropStash(repo, 'stash@{0}', as);
     expect(await listStashes(repo, as)).toEqual([]);
     writeFileSync(join(repo, 'c.txt'), 'changed');

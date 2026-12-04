@@ -279,9 +279,15 @@ export async function stash(
 export async function unstash(
   worktree: string,
   ref: string,
-  options: { pop: boolean; reinstateIndex: boolean },
+  options: { pop: boolean; reinstateIndex: boolean; branch?: string },
   run: Git,
 ): Promise<void> {
+  // On a new branch, as IntelliJ's As new branch: made where the stash was, which git then
+  // drops, its index reinstated.
+  if (options.branch !== undefined) {
+    await run(worktree, ['stash', 'branch', options.branch, ref]);
+    return;
+  }
   await run(worktree, [
     'stash',
     options.pop ? 'pop' : 'apply',

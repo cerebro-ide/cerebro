@@ -122,6 +122,29 @@ body,
   list-style: none;
 }
 
+/* Unstash Changes: the stashes, with Drop and Clear at their right, as IntelliJ's. */
+.playground-unstash__stashes {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.playground-unstash__stashes .playground-rollback__files {
+  flex: 1;
+}
+
+.playground-unstash__buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.playground-unstash__options {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
 .playground-rollback__option {
   display: flex;
   align-items: center;

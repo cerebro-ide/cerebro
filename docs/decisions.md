@@ -1625,6 +1625,18 @@ aside, and back.
 - **The stash is git's,** as IntelliJ's Stash Changes… and Unstash Changes… run it: the Stash
   dialog (Message, Keep index, Include untracked; Create Stash), and the Unstash Changes dialog
   (the stashes, Reinstate index; Apply Stash, or Pop Stash, which drops it after).
+  - **Unstash Changes is IntelliJ's** (changed 2026-12-04, from `GitUnstashDialog`, read from its
+    source; it had Apply Stash and Pop Stash as two buttons): the stashes, the first selected,
+    with Drop and Clear at their right (asking first, as the Stash tab's, which they share), the
+    list read again after, the first selected; Pop stash and Reinstate index; and As new branch,
+    with IntelliJ's tooltip. OK says what it does: Apply Stash, Pop Stash, or Branch (made
+    reactive in the dialog package for it). A name typed makes it `git stash branch`, the branch
+    made where the stash was, which git pops with its index reinstated: Pop stash and Reinstate
+    index show ticked and are off, as IntelliJ's, and are as they were when it's cleared. The name
+    is checked as the New Branch dialog's (IntelliJ's `GitBranchValidator.validateName`, now shared
+    in `branch-name.ts`), against the branches as the dialog opens; where they can't be read, git
+    says if it's taken. IntelliJ's Git Root and Current Branch rows aren't there (one repository),
+    nor its View button.
 - **Shelf and Stash tabs** in the Commit tool window's header, after Commit, while there's
   something in them, as IntelliJ's. Each lists its lists or stashes, the latest first, with when
   they were made; each expands to its files, which open their diff (double click, Enter,
@@ -1664,8 +1676,7 @@ aside, and back.
   files with none (all added); the host lists each stash's commits with their subjects. Their
   files open their diff as the stash's do, and the rows act on the stash.
 - **Not yet:** merging when an unshelve or unstash conflicts (it fails, and says why); IntelliJ's Unshelve dialog's options (it asks to confirm
-  instead); Unstash's "As new branch", and Drop and
-  Clear in its dialog (they're in the Stash tab's menu); the Shelf and Stash tabs' toolbars.
+  instead); Unstash's View; the Shelf and Stash tabs' toolbars.
 
 ## Committing from the Commit tool window (2026-11-02)
 

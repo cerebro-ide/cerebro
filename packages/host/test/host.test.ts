@@ -943,6 +943,12 @@ describe('ignored files and rolling back', () => {
       reinstateIndex: false,
     });
     expect(readFileSync(join(dir, 'b.txt'), 'utf8')).toBe('b');
+    // As a new branch.
+    await ui.request('git.stash', { path: dir, message: 'Branched' });
+    await ui.request('git.unstash', { path: dir, ref: 'stash@{0}', branch: 'from-stash' });
+    expect(execFileSync('git', ['branch', '--show-current'], { cwd: dir, encoding: 'utf8' })).toBe(
+      'from-stash\n',
+    );
     await ui.request('git.stash', { path: dir, message: 'Last' });
     await ui.request('git.clearStashes', { path: dir });
     expect(await ui.request('git.stashes', { path: dir })).toEqual([]);
@@ -954,6 +960,7 @@ describe('ignored files and rolling back', () => {
       ['git.renameShelf', { path: dir, id: 'x' }],
       ['git.renameShelf', { path: dir, id: '../x', message: 'm' }],
       ['git.unstash', { path: dir, ref: 'HEAD' }],
+      ['git.unstash', { path: dir, ref: 'stash@{0}', branch: '' }],
       ['git.dropStash', { path: dir, ref: 'stash@{x}' }],
     ] as const) {
       await expect(ui.request(method, params)).rejects.toMatchObject({
