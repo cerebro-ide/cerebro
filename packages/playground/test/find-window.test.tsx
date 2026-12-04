@@ -5,6 +5,7 @@ import { userEvent } from 'vitest/browser';
 import { workspace } from '../src/environments.js';
 import { useProjects } from '../src/environments.js';
 import {
+  closeOtherSearches,
   closeSearch,
   FIND_TAB_MENU,
   FindTabs,
@@ -289,7 +290,7 @@ describe('the Find window’s tabs', () => {
     tabs()[1]?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
     expect(
       services.menus.entries(FIND_TAB_MENU).flatMap((e) => ('command' in e ? [e.command] : [])),
-    ).toEqual(['find.closeTab', 'find.pinTab']);
+    ).toEqual(['find.closeTab', 'find.closeAllTabs', 'find.closeOtherTabs', 'find.pinTab']);
     services.commands.execute('find.closeTab', context());
     await expect.poll(names).toEqual(['a', 'c']);
     expect(selected()).toEqual(['c']);
@@ -308,6 +309,34 @@ describe('the Find window’s tabs', () => {
     await expect.poll(names).toEqual(['b']);
     expect(selected()).toEqual(['b']);
     await userEvent.click(tabs()[0]?.querySelector('[aria-label^="Close"]') as HTMLElement);
+    await expect.poll(names).toEqual([]);
+    expect(document.body.textContent).toBe('Nothing searched');
+  });
+
+  it('Close Other Tabs and Close All Tabs, as IntelliJ’s: pinned ones too', async () => {
+    search('a', true);
+    search('b', true);
+    search('c', true);
+    mountTabs();
+    tabs()[0]?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    services.commands.execute('find.pinTab', context());
+    tabs()[1]?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    expect(services.commands.isEnabled('find.closeOtherTabs', context())).toBe(true);
+    services.commands.execute('find.closeOtherTabs', context());
+    await expect.poll(names).toEqual(['b']);
+    expect(selected()).toEqual(['b']);
+    // None other: off; a tab gone: off.
+    expect(services.commands.isEnabled('find.closeOtherTabs', context())).toBe(false);
+    expect(services.commands.isEnabled('find.closeOtherTabs', { worktree: '/r', id: -1 })).toBe(
+      false,
+    );
+    expect(services.commands.isEnabled('find.closeAllTabs')).toBe(false);
+    closeOtherSearches({ worktree: '/r', id: -1 });
+    expect(names()).toEqual(['b']);
+    search('d', true);
+    await expect.poll(names).toEqual(['b', 'd']);
+    tabs()[0]?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    services.commands.execute('find.closeAllTabs', context());
     await expect.poll(names).toEqual([]);
     expect(document.body.textContent).toBe('Nothing searched');
   });

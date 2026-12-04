@@ -6426,7 +6426,11 @@ after IntelliJ, open to change.
     tab" is ticked (off at first, kept in the browser's storage for every repository); then it's
     a tab after the rest. Closing the selected tab selects the one after it, else the one before.
     Each worktree has its own. The checkbox has no mnemonic (IntelliJ's Alt+B): Claude's choice,
-    open to change.
+    open to change. The tab's menu (added 2026-12-04) is IntelliJ's tool window tab menu's
+    (`ToolWindowContentUi`): Close Tab, Close All Tabs, Close Other Tabs, then Pin Tab. Close All
+    Tabs and Close Other Tabs (`ToolWindowCloseAllTabsAction`, `ToolWindowCloseOtherTabsAction`)
+    close pinned tabs too, since pinning leaves a tab closeable (`ContentImpl`); Close Other Tabs
+    selects the tab, and is off when it's the only one.
   - **Preview Source** (added 2026-11-29), as IntelliJ's (`PreviewUsageAction`, on at first,
     `UsageViewSettings.isPreviewUsages`): the selected line's file beside the tree, half each, at
     the line, as Find in Files' preview shows it. Toggled by a button in the window's header,
@@ -6469,8 +6473,8 @@ after IntelliJ, open to change.
     10,000 characters; without a selection, its find bar's search and replacement while the bar
     is open. **Claude's, open to change:** a selection over several lines isn't taken, since the
     search is within lines (IntelliJ's searches over several).
-- **Not yet:** the Find window's Group By options, and its tabs' other menu items (Close Other
-  Tabs, Close All Tabs); Replace All undone as one step across files; the selection escaped for Regex
+- **Not yet:** the Find window's Group By options, and its tabs' other menu items (Next and
+  Previous Tab, Show List of Tabs); Replace All undone as one step across files; the selection escaped for Regex
   (IntelliJ's, when Regex is on as the popup opens: ours always opens with it off).
 
 ## Editing and saving (2026-10-26)
