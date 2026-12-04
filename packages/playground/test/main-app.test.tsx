@@ -3010,12 +3010,39 @@ describe('the editor’s file', () => {
     await userEvent.keyboard('{Escape}');
   });
 
+  it('is selected in the Commit window, where it’s listed as changed', async () => {
+    answers.set('git.changes', [{ path: 'src/c.ts', status: 'modified' }]);
+    const commit = '.cerebro-tool-window[data-id="commit"]';
+    await userEvent.click(q('.cerebro-stripe-button[data-id="commit"]'));
+    await expect.poll(() => document.querySelector(`${commit} .cerebro-tree-row`)).not.toBeNull();
+    await userEvent.click(q('.cerebro-stripe-button[data-id="commit"]'));
+    env().editor.open({ id: '/r/src/c.ts', title: 'c.ts' });
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Alt>}{F1}{/Alt}');
+    expect(await menuItems()).toEqual([
+      '1. Project',
+      '2. Commit',
+      '3. Show in File Manager',
+      '4. Terminal',
+    ]);
+    await userEvent.keyboard('2');
+    await expect
+      .poll(() =>
+        document
+          .querySelector(`${commit} .cerebro-tree-row[data-key$=":src/c.ts"]`)
+          ?.getAttribute('aria-selected'),
+      )
+      .toBe('true');
+    answers.delete('git.changes');
+  });
+
   it('opens a shell in its folder, from Select In’s Terminal', async () => {
     const opened = host('/r').params('terminal.open').length;
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Alt>}{F1}{/Alt}');
-    await menuItems();
-    await userEvent.keyboard('3');
+    // Its number: the Commit window's may come before it.
+    const terminalItem = (await menuItems()).find((item) => item.endsWith('Terminal')) as string;
+    await userEvent.keyboard(terminalItem.split('.')[0] as string);
     await expect.poll(() => host('/r').params('terminal.open').length).toBe(opened + 1);
     expect(host('/r').params('terminal.open').at(-1)).toMatchObject({ cwd: '/r/src' });
     const terminal = q('.cerebro-tool-window[data-id="terminal"]');
