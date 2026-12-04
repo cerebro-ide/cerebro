@@ -367,19 +367,43 @@ describe('the Shelf tab', () => {
       'Delete',
     ]);
     await closeAll();
-    // From a file, its list.
+    // From files: those, a rename's both paths, as IntelliJ's; the list keeps the rest.
+    git.files['b1..c1']?.push({ path: 'src/c.ts', status: 'renamed', from: 'old.ts' });
     await userEvent.dblClick(row('shelf:s1'));
-    await expect.poll(() => row('shelf:s1:src/a.ts')).not.toBeNull();
-    await userEvent.click(row('shelf:s1:src/a.ts'));
+    await expect.poll(() => row('shelf:s1:src/c.ts')).not.toBeNull();
+    await userEvent.click(row('shelf:s1:src/c.ts'));
     commands.execute('shelf.unshelve');
-    expect(await dialogText()).toContain('“Half done” will be applied');
+    expect(await dialogText()).toBe(
+      '1 file of the changes shelved as “Half done” will be applied to the files, and leave the list.',
+    );
+    await press('Cancel');
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('shelf:s1:src/a.ts'));
+    await userEvent.keyboard('{/Control}');
+    commands.execute('shelf.unshelve');
+    expect(await dialogText()).toBe(
+      '2 files of the changes shelved as “Half done” will be applied to the files, and leave the list.',
+    );
     await press('Cancel');
     expect(host.params('git.unshelve')).toEqual([]);
     const read = reads('git.shelves');
     commands.execute('shelf.unshelve', FROM_SHELF);
     await press('Unshelve');
-    await expect.poll(() => host.params('git.unshelve')).toEqual([{ path: wt, id: 's1' }]);
-    await expect.poll(() => reads('git.shelves')).toBe(read + 1);
+    await expect
+      .poll(() => host.params('git.unshelve'))
+      .toEqual([{ path: wt, id: 's1', files: ['src/a.ts', 'old.ts', 'src/c.ts'] }]);
+    // The list's row with it: all of it.
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('shelf:s1'));
+    await userEvent.keyboard('{/Control}');
+    commands.execute('shelf.unshelve', FROM_SHELF);
+    expect(await dialogText()).toBe(
+      'The changes shelved as “Half done” will be applied to the files, and leave the shelf.',
+    );
+    await press('Unshelve');
+    await expect.poll(() => host.params('git.unshelve')).toHaveLength(2);
+    expect(host.params('git.unshelve')[1]).toEqual({ path: wt, id: 's1' });
+    await expect.poll(() => reads('git.shelves')).toBe(read + 2);
     expect(keymap.shortcutsFor('shelf.unshelve')).toEqual(['Ctrl+Shift+U']);
     // Failing, it says why, and still reads it all again.
     git.failing = 'git.unshelve';
@@ -387,7 +411,7 @@ describe('the Shelf tab', () => {
     await press('Unshelve');
     expect(await dialogText()).toBe('git.unshelve failed');
     expect((await dialog()).textContent).toContain('Couldn’t Unshelve');
-    await expect.poll(() => reads('git.shelves')).toBe(read + 2);
+    await expect.poll(() => reads('git.shelves')).toBe(read + 3);
   });
 
   it('makes a patch of a list, or of a file in it, under the list’s message, as IntelliJ’s', async () => {
@@ -499,6 +523,27 @@ describe('the Shelf tab', () => {
         { path: wt, id: 's1' },
         { path: wt, id: 's2' },
       ]);
+    // A file of one and another whole.
+    await userEvent.dblClick(row('shelf:s1'));
+    await expect.poll(() => row('shelf:s1:src/a.ts')).not.toBeNull();
+    await userEvent.click(row('shelf:s1:src/a.ts'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('shelf:s2'));
+    await userEvent.keyboard('{/Control}');
+    commands.execute('shelf.unshelve', FROM_SHELF);
+    expect(await dialogText()).toBe(
+      'The changes selected in 2 shelved lists will be applied to the files, and leave the shelf.',
+    );
+    await press('Unshelve');
+    await expect.poll(() => host.params('git.unshelve')).toHaveLength(4);
+    expect(host.params('git.unshelve').slice(2)).toEqual([
+      { path: wt, id: 's1', files: ['src/a.ts'] },
+      { path: wt, id: 's2' },
+    ]);
+    await userEvent.click(row('shelf:s1'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('shelf:s2'));
+    await userEvent.keyboard('{/Control}');
     // The first failing: said so, the rest left.
     git.failing = 'git.deleteShelf';
     commands.execute('shelf.delete', FROM_SHELF);

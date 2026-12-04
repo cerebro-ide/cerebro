@@ -916,13 +916,19 @@ describe('ignored files and rolling back', () => {
       await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Aside' }),
     ).toEqual([{ path: 'b.txt', status: 'untracked' }]);
     const [shelf] = (await ui.request('git.shelves', { path: dir })) as { id: string }[];
-    await ui.request('git.unshelve', { path: dir, id: shelf?.id });
+    await ui.request('git.unshelve', { path: dir, id: shelf?.id, files: ['a.txt'] });
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('changed');
     await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Again' });
     const [again] = (await ui.request('git.shelves', { path: dir })) as { id: string }[];
     await ui.request('git.renameShelf', { path: dir, id: again?.id, message: 'Renamed' });
     expect(await ui.request('git.shelves', { path: dir })).toMatchObject([{ message: 'Renamed' }]);
-    await ui.request('git.deleteShelf', { path: dir, id: again?.id });
+    // Without files, all of it.
+    await ui.request('git.unshelve', { path: dir, id: again?.id });
+    expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('changed');
+    expect(await ui.request('git.shelves', { path: dir })).toEqual([]);
+    await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Third' });
+    const [third] = (await ui.request('git.shelves', { path: dir })) as { id: string }[];
+    await ui.request('git.deleteShelf', { path: dir, id: third?.id });
     expect(await ui.request('git.shelves', { path: dir })).toEqual([]);
     // The stash, with and without a message.
     writeFileSync(join(dir, 'a.txt'), 'stashed');
@@ -949,6 +955,7 @@ describe('ignored files and rolling back', () => {
     for (const [method, params] of [
       ['git.shelve', { path: dir, files: 'a.txt', message: 'm' }],
       ['git.unshelve', { path: dir, id: '../x' }],
+      ['git.unshelve', { path: dir, id: '1-1', files: [] }],
       ['git.deleteShelf', { path: dir }],
       ['git.renameShelf', { path: dir, id: 'x' }],
       ['git.renameShelf', { path: dir, id: '../x', message: 'm' }],

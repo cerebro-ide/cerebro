@@ -188,6 +188,42 @@ describe('the shelf', () => {
     expect(read(repo, 'a.txt')).toBe('a');
   });
 
+  it('unshelves some of a list’s files, which leave it; the last ones take it off the shelf', async () => {
+    const repo = repository('some');
+    writeFileSync(join(repo, 'a.txt'), 'changed');
+    run(repo, 'mv', 'c.txt', 'moved.txt');
+    writeFileSync(join(repo, 'new.txt'), 'new');
+    const id = await shelve(repo, await listChanges(repo), 'Aside', git);
+    // A rename's both paths, and an added file.
+    await unshelve(repo, id, git, ['c.txt', 'moved.txt', 'new.txt']);
+    expect(read(repo, 'moved.txt')).toBe('c');
+    expect(existsSync(join(repo, 'c.txt'))).toBe(false);
+    expect(read(repo, 'new.txt')).toBe('new');
+    expect(read(repo, 'a.txt')).toBe('a');
+    const [kept] = await listShelves(repo, git);
+    expect(kept).toMatchObject({ id, message: 'Aside' });
+    const { base, commit } = kept as NonNullable<typeof kept>;
+    expect(await listChangesBetween(repo, base, commit)).toEqual([
+      { path: 'a.txt', status: 'modified' },
+    ]);
+    await unshelve(repo, id, git, ['a.txt']);
+    expect(read(repo, 'a.txt')).toBe('changed');
+    expect(await listShelves(repo, git)).toEqual([]);
+  });
+
+  it('unshelves some of a list made before the first commit', async () => {
+    const repo = repository('some-first', true);
+    writeFileSync(join(repo, 'a.txt'), 'a');
+    writeFileSync(join(repo, 'b.txt'), 'b');
+    const id = await shelve(repo, await listChanges(repo), 'First', git);
+    await unshelve(repo, id, git, ['a.txt']);
+    expect(read(repo, 'a.txt')).toBe('a');
+    expect(existsSync(join(repo, 'b.txt'))).toBe(false);
+    await unshelve(repo, id, git, ['b.txt']);
+    expect(read(repo, 'b.txt')).toBe('b');
+    expect(await listShelves(repo, git)).toEqual([]);
+  });
+
   it('unshelves a list that changes nothing', async () => {
     const repo = repository('nothing');
     const id = await shelve(repo, [], 'Nothing', git);
