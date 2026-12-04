@@ -6,7 +6,9 @@
 // Each tab lists its shelved lists or stashes, the latest first; each expands to its files, which
 // open their diff (double click, Enter, Ctrl/Cmd+D). The shelf's lists unshelve (Ctrl/Cmd+Shift+U)
 // or are deleted; stashes pop, apply, drop, or are all cleared, as IntelliJ's. The host does the
-// work (`git.shelve`, `git.stash` and the rest).
+// work (`git.shelve`, `git.stash` and the rest). With several lists selected, Unshelve and Delete
+// take them all, as IntelliJ's (`unshelveMultipleShelveChangeLists`, `MyShelveDeleteProvider`);
+// a stash's actions want one alone, as IntelliJ's `GitSingleStashAction`.
 
 import type { Environment, Tab } from '@cerebro-ide/layout';
 import { onCleanup } from '@cerebro-ide/jsx';
@@ -254,22 +256,38 @@ function openDiff(
   );
 }
 
-/** The shelved list or stash the selection is in. */
-function selectedList(view: View | undefined): Item | undefined {
-  const item = selected(view);
-  return item?.kind === 'file' ? item.list : item;
+/** The shelved lists or stashes the selected rows are in, each once, in the tree's order. */
+function selectedLists(view: View): Item[] {
+  const lists = current();
+  if (!lists) return [];
+  const found = new Map<string, Item>();
+  for (const item of modelOf(lists, view).selectedNodes) {
+    const list = item.kind === 'file' ? item.list : item;
+    found.set(keyOf(list), list);
+  }
+  return [...found.values()];
 }
 
-const selectedShelf = (context: unknown) => {
+/** The shelf's selected lists. */
+const selectedShelves = (context: unknown): Shelf[] => {
   const view = viewOf(context);
-  const item = view === 'shelf' ? selectedList(view) : undefined;
-  return item?.kind === 'shelf' ? item.shelf : undefined;
+  return view === 'shelf'
+    ? selectedLists(view).map((item) => (item as Extract<Item, { kind: 'shelf' }>).shelf)
+    : [];
 };
 
+/** The shelf's list selected, when it's the one. */
+const selectedShelf = (context: unknown) => {
+  const shelves = selectedShelves(context);
+  return shelves.length === 1 ? shelves[0] : undefined;
+};
+
+/** The stash selected, when it's the one. */
 const selectedStash = (context: unknown) => {
   const view = viewOf(context);
-  const item = view === 'stash' ? selectedList(view) : undefined;
-  return item?.kind === 'stash' ? item.stash : undefined;
+  const items = view === 'stash' ? selectedLists(view) : [];
+  const [item] = items;
+  return items.length === 1 && item?.kind === 'stash' ? item.stash : undefined;
 };
 
 /** When a list was made, as IntelliJ shows it: the date and time. */
@@ -319,13 +337,23 @@ async function confirm(title: string, text: string, label: string): Promise<bool
 }
 
 /** Asks a host for something that changes the worktree, then reads it all again. */
-async function change(worktree: string, title: string, method: string, params: object) {
+/** Asks the host for each change in turn, until one fails, said so; then reads the lists again. */
+async function change(worktree: string, title: string, method: string, ...each: object[]) {
   try {
-    await hostFor(worktree)?.request(method, { path: worktree, ...params });
+    for (const params of each)
+      await hostFor(worktree)?.request(method, { path: worktree, ...params });
   } catch (error) {
     fail(title)(error);
   }
   await refreshAll(worktree);
+}
+
+/** What's shelved in these lists, as the questions about them say it. */
+function whose(shelves: readonly Shelf[]): string {
+  const [shelf] = shelves as [Shelf];
+  return shelves.length === 1
+    ? `The changes shelved as “${shelf.message}”`
+    : `The changes of ${String(shelves.length)} shelved lists`;
 }
 
 /** The shelf's and stash's commands, shortcuts and menus, and the Git menu's. */
@@ -388,34 +416,41 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
     id: 'shelf.unshelve',
     label: '&Unshelve',
     dialog: true,
-    enabled: (c) => selectedShelf(c) !== undefined,
+    enabled: (c) => selectedShelves(c).length > 0,
     run: async (c) => {
-      const shelf = selectedShelf(c) as Shelf;
+      const shelves = selectedShelves(c);
       const path = worktree();
       const agreed = await confirm(
         'Unshelve Changes',
-        `The changes shelved as “${shelf.message}” will be applied to the files, and leave the shelf.`,
+        `${whose(shelves)} will be applied to the files, and leave the shelf.`,
         'Unshelve',
       );
       if (!agreed) return;
       // As IntelliJ's `UnshelveWithDialogAction`.
       await saveBeforeGit();
-      await change(path, 'Couldn’t Unshelve', 'git.unshelve', { id: shelf.id });
+      await change(path, 'Couldn’t Unshelve', 'git.unshelve', ...shelves.map(({ id }) => ({ id })));
     },
   });
   commands.register({
     id: 'shelf.delete',
     label: '&Delete',
-    enabled: (c) => selectedShelf(c) !== undefined,
+    enabled: (c) => selectedShelves(c).length > 0,
     run: async (c) => {
-      const shelf = selectedShelf(c) as Shelf;
+      const shelves = selectedShelves(c);
       const path = worktree();
       const agreed = await confirm(
         'Delete Shelved Changes',
-        `Delete the changes shelved as “${shelf.message}”?`,
+        `Delete ${whose(shelves).replace(/^T/, 't')}?`,
         'Delete',
       );
-      if (agreed) await change(path, 'Couldn’t Delete', 'git.deleteShelf', { id: shelf.id });
+      if (agreed) {
+        await change(
+          path,
+          'Couldn’t Delete',
+          'git.deleteShelf',
+          ...shelves.map(({ id }) => ({ id })),
+        );
+      }
     },
   });
   // Create Patch… and Copy as Patch to Clipboard, as IntelliJ's shelf (ShelvedChangesPopupMenu,
