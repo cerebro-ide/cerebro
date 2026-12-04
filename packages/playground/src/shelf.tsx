@@ -10,11 +10,13 @@
 // take them all, as IntelliJ's (`unshelveMultipleShelveChangeLists`, `MyShelveDeleteProvider`);
 // a stash's actions want one alone, as IntelliJ's `GitSingleStashAction`.
 
+import { formatSequence } from '@cerebro-ide/commands';
 import type { Environment, Tab } from '@cerebro-ide/layout';
 import { onCleanup, type Child } from '@cerebro-ide/jsx';
 import { computed, ObservableMap, signal, untracked, type Signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import { ToolTabs } from '@cerebro-ide/ui-layout';
+import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
 import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import {
@@ -545,17 +547,39 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
           ? `${files(one.count)} of ${whose([one.shelf]).replace(/^T/, 't')} will be applied to the files, and leave the list.`
           : `The changes selected in ${String(taken.length)} shelved lists will be applied to the files, and leave the shelf.`;
       const agreed = await confirm('Unshelve Changes', text, 'Unshelve');
-      if (!agreed) return;
       // As IntelliJ's `UnshelveWithDialogAction`.
-      await saveBeforeGit();
-      await change(
-        path,
-        'Couldn’t Unshelve',
-        'git.unshelve',
-        ...taken.map(({ shelf, files }) => ({ id: shelf.id, ...(files ? { files } : {}) })),
-      );
+      if (agreed) await unshelveTaken(path, taken);
     },
   });
+  // As IntelliJ's (`UnshelveSilentlyAction`, read from its source), first in the Shelf tab's
+  // toolbar: the same, without asking.
+  commands.register({
+    id: 'shelf.unshelveSilently',
+    label: 'Unshelve Silently',
+    icon: 'unshelveSilent',
+    enabled: (c) => selectedShelves(c).length > 0,
+    run: () => unshelveTaken(worktree(), toUnshelve()),
+  });
+  // The Shelf tab's toolbar's, as IntelliJ's (`ShelvedChangesToolbar`).
+  for (const [id, label, icon, act] of [
+    ['shelf.expandAll', 'Expand All', 'expandAll', (model: TreeModel<Item>) => model.expandAll()],
+    [
+      'shelf.collapseAll',
+      'Collapse All',
+      'collapseAll',
+      (model: TreeModel<Item>) => {
+        model.collapseAll();
+      },
+    ],
+  ] as const) {
+    commands.register({
+      id,
+      label,
+      icon,
+      enabled: (c) => viewOf(c) !== undefined,
+      run: (c) => act(modelOf(current() as Lists, viewOf(c) as View)),
+    });
+  }
   commands.register({
     id: 'shelf.delete',
     label: '&Delete',
@@ -657,6 +681,7 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
   // IntelliJ's shortcuts.
   keymap?.bindDefault('Mod+D', 'shelf.showDiff');
   keymap?.bindDefault('Mod+Shift+U', 'shelf.unshelve');
+  keymap?.bindDefault('Mod+Alt+U', 'shelf.unshelveSilently');
   keymap?.bindDefault('Delete', 'shelf.delete');
   keymap?.bindDefault('Delete', 'stash.drop');
 
@@ -797,6 +822,20 @@ async function stash(): Promise<void> {
     keepIndex: keepIndex.peek(),
     includeUntracked: includeUntracked.peek(),
   });
+}
+
+/**
+ * Unshelves what's taken, the documents saved first, as IntelliJ's Unshelve and Unshelve Silently:
+ * whole lists, or some files of them.
+ */
+async function unshelveTaken(path: string, taken: ReturnType<typeof toUnshelve>): Promise<void> {
+  await saveBeforeGit();
+  await change(
+    path,
+    'Couldn’t Unshelve',
+    'git.unshelve',
+    ...taken.map(({ shelf, files }) => ({ id: shelf.id, ...(files ? { files } : {}) })),
+  );
 }
 
 /** Drops a stash, once agreed: the Stash tab's Drop and Unstash's. Whether it was agreed. */
@@ -980,6 +1019,66 @@ async function unstash(): Promise<void> {
   });
 }
 
+/**
+ * The Shelf tab's toolbar, above its tree, as IntelliJ's (`ShelvedChangesToolbar`, read from its
+ * source): Unshelve Silently, Show Diff, then Expand All and Collapse All.
+ */
+function ShelfToolbar(props: { services: MenuServices }): Node {
+  const { services } = props;
+  const button = (command: string) => (
+    <ToolbarButton
+      commands={services.commands}
+      command={command}
+      icon={icon(services.commands.get(command)?.icon as string)}
+      shortcut={() => {
+        const keymap = services.keymap as NonNullable<MenuServices['keymap']>;
+        const key = keymap.shortcutsFor(command)[0];
+        return key === undefined ? undefined : formatSequence(key, keymap.platform);
+      }}
+      context={() => FROM_SHELF}
+    />
+  );
+  return (
+    <div class="playground-changes__toolbar" role="toolbar" aria-label="Shelf">
+      {button('shelf.unshelveSilently')}
+      {button('shelf.showDiff')}
+      <span class="playground-changes__separator" />
+      {button('shelf.expandAll')}
+      {button('shelf.collapseAll')}
+    </div>
+  );
+}
+
+/**
+ * The Stash tab's buttons, below its tree, as IntelliJ's (`SavedPatchesComponents.buildBottomToolbar`,
+ * read from its source): Apply, the default, and Pop, for the stash selected.
+ */
+function StashButtons(props: { services: MenuServices }): Node {
+  const { commands } = props.services;
+  const button = (command: string, label: string, primary: boolean) => (
+    <button
+      type="button"
+      class={
+        primary
+          ? 'cerebro-dialog__button cerebro-dialog__button--primary'
+          : 'cerebro-dialog__button'
+      }
+      disabled={() => !commands.isEnabled(command, FROM_STASH)}
+      on:click={() => {
+        commands.execute(command, FROM_STASH);
+      }}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div class="playground-shelf__buttons">
+      {button('stash.apply', 'Apply', true)}
+      {button('stash.pop', 'Pop', false)}
+    </div>
+  );
+}
+
 /** A Shelf or Stash tab's tree, of a worktree's lists. */
 function ListView(props: {
   view: View;
@@ -999,7 +1098,18 @@ function ListView(props: {
         // Only its tree takes the focus.
         focused.set(undefined);
       }}
+      // Apply's key, as IntelliJ's: the Commit window's (CommitActionsPanel).
+      on:keydown={(event: KeyboardEvent) => {
+        const mac = props.services.keymap?.platform === 'mac';
+        if (view !== 'stash' || event.key !== 'Enter') return;
+        if (!(event.ctrlKey || (mac && event.metaKey))) return;
+        event.preventDefault();
+        if (props.services.commands.isEnabled('stash.apply', FROM_STASH)) {
+          props.services.commands.execute('stash.apply', FROM_STASH);
+        }
+      }}
     >
+      {view === 'shelf' ? <ShelfToolbar services={props.services} /> : null}
       <TreeView
         model={modelOf(lists, view)}
         label={`${worktree.name} ${view}`}
@@ -1017,6 +1127,7 @@ function ListView(props: {
           );
         }}
       />
+      {view === 'stash' ? <StashButtons services={props.services} /> : null}
     </div>
   );
 }
