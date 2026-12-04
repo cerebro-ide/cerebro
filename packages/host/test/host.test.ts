@@ -916,7 +916,7 @@ describe('ignored files and rolling back', () => {
       await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Aside' }),
     ).toEqual([{ path: 'b.txt', status: 'untracked' }]);
     const [shelf] = (await ui.request('git.shelves', { path: dir })) as { id: string }[];
-    await ui.request('git.unshelve', { path: dir, id: shelf?.id });
+    await ui.request('git.unshelve', { path: dir, id: shelf?.id, files: ['a.txt'] });
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('changed');
     await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Again' });
     const [again] = (await ui.request('git.shelves', { path: dir })) as { id: string }[];
@@ -949,6 +949,7 @@ describe('ignored files and rolling back', () => {
     for (const [method, params] of [
       ['git.shelve', { path: dir, files: 'a.txt', message: 'm' }],
       ['git.unshelve', { path: dir, id: '../x' }],
+      ['git.unshelve', { path: dir, id: '1-1', files: [] }],
       ['git.deleteShelf', { path: dir }],
       ['git.renameShelf', { path: dir, id: 'x' }],
       ['git.renameShelf', { path: dir, id: '../x', message: 'm' }],

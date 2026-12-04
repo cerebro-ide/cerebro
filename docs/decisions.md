@@ -1647,8 +1647,16 @@ aside, and back.
   Swing tree's editor by default), and the tree has the keyboard again. The host's
   `git.renameShelf` makes the list's commit again under the name, its files and last commit kept,
   and moves its ref only if it's still that commit.
-- **Not yet:** merging when an unshelve or unstash conflicts (it fails, and says why); unshelving
-  some of a list's files; IntelliJ's Unshelve dialog's options (it asks to confirm
+- **Unshelving some of a list's files** (added 2026-12-04), as IntelliJ's Unshelve with files
+  selected (its dialog's changes, those checked; `ShelveChangesManager.unshelveChangeList`, read
+  from its source): a list whose row is selected goes whole; else the files selected in it, a
+  rename's both paths, and they leave the list, which keeps the rest, or leaves the shelf when none
+  are left (the host's `git.unshelve` with `files`: the list's commit made again with them as on
+  its last commit). IntelliJ removes them from the list only with "Remove successfully applied
+  files from the shelf" on (off to start with); Cerebro has no such option, and always did take
+  what it unshelved off the shelf (Claude's choice, open to change). The question says which:
+  "2 files of the changes shelved as “X” will be applied to the files, and leave the list."
+- **Not yet:** merging when an unshelve or unstash conflicts (it fails, and says why); IntelliJ's Unshelve dialog's options (it asks to confirm
   instead); a stash's untracked files in its file list; Unstash's "As new branch", and Drop and
   Clear in its dialog (they're in the Stash tab's menu); the Shelf and Stash tabs' toolbars.
 

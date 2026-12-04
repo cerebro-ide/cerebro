@@ -276,6 +276,27 @@ const selectedShelves = (context: unknown): Shelf[] => {
     : [];
 };
 
+/**
+ * What Unshelve takes, as IntelliJ's (its dialog's changes, the selected ones checked): each list
+ * whose row is selected, whole; else the files selected in it (a rename's both paths), counted.
+ */
+function toUnshelve(): { shelf: Shelf; files?: string[]; count: number }[] {
+  const nodes = modelOf(current() as Lists, 'shelf').selectedNodes;
+  return selectedLists('shelf').map((list) => {
+    const { shelf } = list as Extract<Item, { kind: 'shelf' }>;
+    const key = keyOf(list);
+    if (nodes.some((node) => keyOf(node) === key)) return { shelf, count: 0 };
+    const changes = nodes.flatMap((node) =>
+      node.kind === 'file' && keyOf(node.list) === key ? [node.change] : [],
+    );
+    return {
+      shelf,
+      files: changes.flatMap((c) => (c.from === undefined ? [c.path] : [c.from, c.path])),
+      count: changes.length,
+    };
+  });
+}
+
 /** The shelf's list selected, when it's the one. */
 const selectedShelf = (context: unknown) => {
   const shelves = selectedShelves(context);
@@ -471,18 +492,27 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
     label: '&Unshelve',
     dialog: true,
     enabled: (c) => selectedShelves(c).length > 0,
-    run: async (c) => {
-      const shelves = selectedShelves(c);
+    run: async () => {
+      const taken = toUnshelve();
       const path = worktree();
-      const agreed = await confirm(
-        'Unshelve Changes',
-        `${whose(shelves)} will be applied to the files, and leave the shelf.`,
-        'Unshelve',
-      );
+      const [one] = taken as [(typeof taken)[0]];
+      const files = (count: number) => (count === 1 ? '1 file' : `${String(count)} files`);
+      // Whole lists leave the shelf; some files leave their list.
+      const text = taken.every(({ files: some }) => some === undefined)
+        ? `${whose(taken.map(({ shelf }) => shelf))} will be applied to the files, and leave the shelf.`
+        : taken.length === 1
+          ? `${files(one.count)} of ${whose([one.shelf]).replace(/^T/, 't')} will be applied to the files, and leave the list.`
+          : `The changes selected in ${String(taken.length)} shelved lists will be applied to the files, and leave the shelf.`;
+      const agreed = await confirm('Unshelve Changes', text, 'Unshelve');
       if (!agreed) return;
       // As IntelliJ's `UnshelveWithDialogAction`.
       await saveBeforeGit();
-      await change(path, 'Couldn’t Unshelve', 'git.unshelve', ...shelves.map(({ id }) => ({ id })));
+      await change(
+        path,
+        'Couldn’t Unshelve',
+        'git.unshelve',
+        ...taken.map(({ shelf, files }) => ({ id: shelf.id, ...(files ? { files } : {}) })),
+      );
     },
   });
   commands.register({

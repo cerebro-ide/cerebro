@@ -129,18 +129,59 @@ async function shelfOf(worktree: string, id: string, run: Git): Promise<Shelf> {
 /**
  * Unshelves a list, as IntelliJ's Unshelve: its changes are applied to the files as they are, where
  * their lines are, and it leaves the shelf. If they don't apply (a file changed since in the same place), nothing is
- * changed and it stays shelved.
+ * changed and it stays shelved. With `files` (a rename's both paths), only theirs, as IntelliJ's
+ * with files selected: they leave the list, which keeps the rest, or leaves the shelf with none.
  */
-export async function unshelve(worktree: string, id: string, run: Git): Promise<void> {
+export async function unshelve(
+  worktree: string,
+  id: string,
+  run: Git,
+  files?: readonly string[],
+): Promise<void> {
   const shelf = await shelfOf(worktree, id, run);
-  const patch = await run(worktree, ['diff', '--binary', '-M', shelf.base, shelf.commit]);
+  const only = files === undefined ? [] : ['--', ...files];
+  const patch = await run(
+    worktree,
+    ['diff', '--binary', '-M', shelf.base, shelf.commit, ...only],
+    LITERAL,
+  );
   // With one line around a hunk if all of them don't match, so it applies where its lines moved
   // to: git anchors a hunk at line 1 to the file's start until it drops some, as IntelliJ's
   // applier finds them elsewhere. A five-line file's hunk, two lines before its change and two
   // after, failed with `-C2` once a line was added above it, and applies with `-C1` (measured, git
   // 2.43), as the Log's Revert Selected Changes.
   if (patch !== '') await run(worktree, ['apply', '-C1', '-'], undefined, patch);
+  if (files !== undefined && (await keepRest(worktree, shelf, files, run))) return;
   await deleteShelf(worktree, id, run);
+}
+
+/**
+ * A shelved list without `files`: they're as on its last commit in its commit made again, kept
+ * under its ref. False if nothing's left, for it to leave the shelf.
+ */
+async function keepRest(
+  worktree: string,
+  shelf: Shelf,
+  files: readonly string[],
+  run: Git,
+): Promise<boolean> {
+  const temp = join(tmpdir(), `cerebro-shelf-${String(process.pid)}-${String(++indexes)}`);
+  try {
+    const env = { GIT_INDEX_FILE: temp, ...LITERAL };
+    await run(worktree, ['read-tree', shelf.commit], env);
+    await run(worktree, ['reset', '-q', shelf.base, '--', ...files], env);
+    const tree = (await run(worktree, ['write-tree'], env)).trim();
+    const before = (await run(worktree, ['rev-parse', `${shelf.base}^{tree}`])).trim();
+    if (tree === before) return false;
+    const parents = shelf.base === EMPTY_TREE ? [] : ['-p', shelf.base];
+    const commit = (
+      await run(worktree, [...IDENTITY, 'commit-tree', tree, ...parents, '-m', shelf.message])
+    ).trim();
+    await run(worktree, ['update-ref', `${SHELF}${shelf.id}`, commit, shelf.commit]);
+    return true;
+  } finally {
+    await rm(temp, { force: true });
+  }
 }
 
 /**

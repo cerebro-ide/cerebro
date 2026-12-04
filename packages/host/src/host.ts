@@ -1585,7 +1585,13 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('git.unshelve', async (params) => {
     const worktree = text(params, 'path');
     const id = named(params, 'id', SHELF_ID);
-    await recording(worktree, 'Unshelve', git, () => unshelve(worktree, id, git));
+    // Some of its files, if given.
+    const some =
+      (params as { files?: unknown }).files === undefined ? undefined : [...files(params)];
+    if (some?.length === 0) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'files must be a list of paths');
+    }
+    await recording(worktree, 'Unshelve', git, () => unshelve(worktree, id, git, some));
     return null;
   });
   // A commit's files' Cherry-Pick or Revert Selected Changes, recorded as IntelliJ's activities are
