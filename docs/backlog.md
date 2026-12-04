@@ -114,6 +114,25 @@ Through every turn's needs each entry to carry its range: the chain is typed as 
 places (the Log, the shelf, branches, Compare Branches, the app's IPC), so it's proposed first, as
 a reshaping (CLAUDE.md).
 
+### The Log commit menu's branch and tag submenus (proposed: a reshaping, for Ido's word)
+
+Found 2026-12-04, for the Log decision's Not yet. IntelliJ's commit menu has a submenu for each
+branch and tag on the commit, other than the current branch: "Branch 'feature'" with that branch's
+actions (as the branches popup's), "Tag 'v1'" with the tag's, the branches under one "Branches"
+submenu past two, the tags under "Tags" past one; with no branch on it, Rebase onto the commit
+instead (`GitLogBranchOperationsActionGroup`, `MAX_BRANCH_GROUPS` 2, `MAX_TAG_GROUPS` 1, read from
+its source). Cerebro's menus are contributed by id, each submenu another menu acting on the same
+context (`MenuRegistry`); this needs submenus made from the context, each acting on its own (the
+branch's), in `commands` and `ui-menu`: so it's proposed first.
+
+### Group by Directory in the branches popup (proposed: a reshaping, for Ido's word)
+
+Found 2026-12-04, for the Branches decision's Not yet. IntelliJ's popup settings have Group by
+Directory after the filter, the branches pane's own action, so one setting groups both
+(`Git.Branches.Popup.Settings`'s `git.branches.group.by.directory`, `GitGroupBranchByDirectoryAction`,
+read from its source). IntelliJ's popup is a tree; Cerebro's is a searchable list (`openPicker`), so
+folders there need the popup built as a tree, with search over it: proposed first.
+
 ### The Log's graph laid out as IntelliJ's (proposed: a reshaping, for Ido's word)
 
 Found 2026-11-16, for the Log decision's Not yet (Show Long Edges, Collapse and Expand Linear
