@@ -96,6 +96,8 @@ const PATHS: Record<string, string> = {
   // A box with its lid: the shelf; a stack: the stash.
   shelf: 'M2.5 6.5h11v6.5h-11zM2 3.5h12v3H2zM6.5 9h3',
   stash: 'M3 3.5h10v3H3zM3 6.5h10v3H3zM3 9.5h10v3H3z',
+  // IntelliJ's UnshelveSilent: out of the shelf, up (drawn after it, a claim).
+  unshelveSilent: 'M2.5 9.5h11v4h-11zM8 8V2.5M5.5 5L8 2.5 10.5 5',
   // A picture: an image file's tab.
   image: 'M2.5 3.5h11v9h-11zM2.5 10.5l3-3 2.5 2.5 2-2 3.5 3.5M10.5 6a.75.75 0 1 0 0 .01',
   // The image viewer's toolbar, as IntelliJ's: the chessboard, the grid, zoom, 1:1 and fit.

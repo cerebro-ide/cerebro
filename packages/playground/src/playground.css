@@ -122,6 +122,14 @@ body,
   list-style: none;
 }
 
+/* The Stash tab's Apply and Pop, below its tree, as IntelliJ's. */
+.playground-shelf__buttons {
+  display: flex;
+  gap: 8px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--cerebro-border);
+}
+
 /* Unstash Changes: the stashes, with Drop and Clear at their right, as IntelliJ's. */
 .playground-unstash__stashes {
   display: flex;

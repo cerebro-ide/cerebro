@@ -1675,8 +1675,17 @@ aside, and back.
   on main"). What was staged is compared with the commit the stash was made on, the untracked
   files with none (all added); the host lists each stash's commits with their subjects. Their
   files open their diff as the stash's do, and the rows act on the stash.
+- **The Shelf and Stash tabs' bars** (added 2026-12-04), as IntelliJ's (`ShelvedChangesToolbar`,
+  `SavedPatchesComponents.buildBottomToolbar`, read from their source):
+  - Above the shelf, a toolbar: Unshelve Silently (Ctrl+Alt+U, Cmd+Alt+U on macOS;
+    `UnshelveSilentlyAction`), which unshelves what Unshelve would, the documents saved first,
+    without asking; Show Diff; then Expand All and Collapse All. Its icon is drawn after
+    IntelliJ's (a claim).
+  - Below the stashes, Apply (the default) and Pop for the stash selected, as the menu's; Ctrl+Enter
+    (and Cmd+Enter on macOS) applies, as IntelliJ's, whose key is the Commit window's.
 - **Not yet:** merging when an unshelve or unstash conflicts (it fails, and says why); IntelliJ's Unshelve dialog's options (it asks to confirm
-  instead); Unstash's View; the Shelf and Stash tabs' toolbars.
+  instead); Unstash's View; the Shelf toolbar's View Options (Group By, Show Recently Deleted),
+  which the shelf's tree would need grouping and a bin for.
 
 ## Committing from the Commit tool window (2026-11-02)
 

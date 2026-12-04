@@ -190,7 +190,7 @@ afterEach(async () => {
 });
 
 /** The Commit window, with its tabs above it, as in its header. */
-function mount(): void {
+function mount(using: MenuServices = services): void {
   const box = document.createElement('div');
   box.style.height = '600px';
   box.style.display = 'flex';
@@ -200,7 +200,7 @@ function mount(): void {
     () => (
       <>
         <CommitTabs />
-        <CommitWindow services={services} open={open} />
+        <CommitWindow services={using} open={open} />
       </>
     ),
     box,
@@ -230,8 +230,8 @@ const row = (key: string) =>
 const reads = (method: string) => host.params(method).length;
 
 /** The Commit window on its Shelf or Stash tab, listing what git has. */
-async function showTab(title: 'Shelf' | 'Stash'): Promise<void> {
-  mount();
+async function showTab(title: 'Shelf' | 'Stash', using = services): Promise<void> {
+  mount(using);
   await expect.poll(tabs).toEqual(['Commit', 'Shelf', 'Stash']);
   await userEvent.click(tab(title));
   await expect.poll(() => document.querySelector('.playground-shelf__message')).not.toBeNull();
@@ -494,6 +494,53 @@ describe('the Shelf tab', () => {
     expect(commands.isEnabled('shelf.createPatch', FROM_STASH)).toBe(false);
   });
 
+  it('has IntelliJ’s toolbar over the shelf: Unshelve Silently, Show Diff, Expand and Collapse All', async () => {
+    await showTab('Shelf');
+    const bar = document.querySelector('[role="toolbar"][aria-label="Shelf"]') as HTMLElement;
+    const buttons = () => [...bar.querySelectorAll<HTMLButtonElement>('button')];
+    expect(buttons().map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Unshelve Silently',
+      'Show Diff',
+      'Expand All',
+      'Collapse All',
+    ]);
+    const [silently, diff, expand, collapse] = buttons() as [
+      HTMLButtonElement,
+      HTMLButtonElement,
+      HTMLButtonElement,
+      HTMLButtonElement,
+    ];
+    expect([silently.disabled, diff.disabled]).toEqual([true, true]);
+    expect(keymap.shortcutsFor('shelf.unshelveSilently')).toEqual(['Ctrl+Alt+U']);
+    await userEvent.click(expand);
+    await expect.poll(() => row('shelf:s1:src/a.ts')).not.toBeNull();
+    await userEvent.click(collapse);
+    await expect.poll(() => row('shelf:s1:src/a.ts')).toBeNull();
+    await userEvent.click(expand);
+    await expect.poll(() => row('shelf:s1:src/a.ts')).not.toBeNull();
+    await userEvent.click(row('shelf:s1:src/a.ts'));
+    await expect.poll(() => diff.disabled).toBe(false);
+    await userEvent.click(diff);
+    expect(opened.at(-1)?.id).toBe('diff@b1..c1:src/a.ts');
+    // Its tooltips have their keys, where they have some.
+    const tooltip = async (button: HTMLElement) => {
+      await userEvent.hover(button);
+      await expect.poll(() => document.querySelector('.cerebro-tooltip')).not.toBeNull();
+      const text = document.querySelector('.cerebro-tooltip')?.textContent;
+      await userEvent.unhover(button);
+      await expect.poll(() => document.querySelector('.cerebro-tooltip')).toBeNull();
+      return text;
+    };
+    expect(await tooltip(silently)).toContain('Ctrl+Alt+U');
+    expect(await tooltip(expand)).toBe('Expand All');
+    // Without asking: that file, as Unshelve would.
+    await userEvent.click(silently);
+    await expect
+      .poll(() => host.params('git.unshelve'))
+      .toEqual([{ path: wt, id: 's1', files: ['src/a.ts'] }]);
+    expect(document.querySelector('.cerebro-dialog')).toBeNull();
+  });
+
   it('deletes a list, once agreed', async () => {
     await showTab('Shelf');
     await userEvent.click(row('shelf:s1'));
@@ -617,6 +664,43 @@ describe('the Shelf tab', () => {
 });
 
 describe('the Stash tab', () => {
+  it('has Apply and Pop under the stashes, as IntelliJ’s: Ctrl+Enter applies', async () => {
+    await showTab('Stash');
+    const [apply, pop] = [
+      ...document.querySelectorAll<HTMLButtonElement>('.playground-shelf__buttons button'),
+    ] as [HTMLButtonElement, HTMLButtonElement];
+    expect([apply.textContent, pop.textContent]).toEqual(['Apply', 'Pop']);
+    expect([apply.disabled, pop.disabled]).toEqual([true, true]);
+    await userEvent.click(row('stash:h1'));
+    await expect.poll(() => apply.disabled).toBe(false);
+    await userEvent.click(pop);
+    await expect
+      .poll(() => host.params('git.unstash'))
+      .toEqual([{ path: wt, ref: 'stash@{1}', pop: true, reinstateIndex: false }]);
+    await userEvent.click(apply);
+    await expect.poll(() => host.params('git.unstash')).toHaveLength(2);
+    expect(host.params('git.unstash')[1]).toMatchObject({ ref: 'stash@{1}', pop: false });
+    await userEvent.click(row('stash:h1'));
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    await expect.poll(() => host.params('git.unstash')).toHaveLength(3);
+    expect(host.params('git.unstash')[2]).toMatchObject({ pop: false });
+    // Enter alone, or nothing to apply: not.
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('stash:h0'));
+    await userEvent.keyboard('{Enter}{/Control}');
+    expect(host.params('git.unstash')).toHaveLength(3);
+  });
+
+  it('applies by Cmd+Enter on macOS too', async () => {
+    await showTab('Stash', { commands, menus, keymap: new Keymap('mac') });
+    await userEvent.click(row('stash:h1'));
+    await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
+    await expect
+      .poll(() => host.params('git.unstash'))
+      .toEqual([{ path: wt, ref: 'stash@{1}', pop: false, reinstateIndex: false }]);
+  });
+
   it('pops, applies and drops the stash chosen', async () => {
     await showTab('Stash');
     await userEvent.click(row('stash:h1'), { button: 'right' });
