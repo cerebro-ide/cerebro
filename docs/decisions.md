@@ -4680,8 +4680,8 @@ source: `VcsCherryPickAction`, `GitCherryPickProcess`, `GitApplyChangesProcess`,
   operation (REVERT_HEAD); the Git menu then shows Abort Revert ("Abort revert?"), before
   Cherry-Pick's, as IntelliJ's, which has no Continue Revert: the Commit window finishes one.
 - **Claims:** the icon (two cherries; not IntelliJ's drawing).
-- **Not yet:** several commits at once (the Log selects one; IntelliJ picks them oldest first);
-  "Stash
+- **Not yet:** (corrected 2026-12-04: several commits at once are done, see "Several rows selected
+  in a tree") "Stash
   Changes and Retry" and "Show Files" when local changes are in the way; Abort's notification
   without asking, as IntelliJ's; the Cherry-Pick setting for the suffix and for empty picks;
   Cherry-Pick in a file's history.
@@ -4882,7 +4882,7 @@ The next of the Git menu's actions left by the decision "Fetch and Pull". From I
     in git's words (IntelliJ stashes them around the reset); "Don't ask again" is kept in the
     page's storage (IntelliJ's in its application settings). After it, no commit is selected
     (the backlog's "The Log's details keep showing a commit that's gone").
-  - **Not yet:** several commits at once (the Log selects one).
+  - Several commits at once: see "Several rows selected in a tree" (Drop Commits, 2026-12-04).
 - **The Log's Interactively Rebase from Here…** (added 2026-11-17), in the commit menu after Drop
   Commit, as IntelliJ's (`GitInteractiveRebaseAction`, `GitInteractiveRebaseDialog`,
   `GitRebaseTodoModel`, `ChangeEntryStateActions`, `GitRebaseCommitsTableView`,
