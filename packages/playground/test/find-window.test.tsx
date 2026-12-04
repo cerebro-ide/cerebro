@@ -7,11 +7,13 @@ import { useProjects } from '../src/environments.js';
 import {
   closeOtherSearches,
   closeSearch,
+  FIND_GROUP_BY,
   FIND_TAB_MENU,
   FindTabs,
   FindView,
   occurrencesTree,
   preview,
+  readGrouping,
   readPreview,
   setupFindWindow,
   showOccurrences,
@@ -26,6 +28,11 @@ const match = (path: string, line: number, text: string, ranges: [number, number
   text,
   ranges,
 });
+const shape = (items: ReturnType<typeof occurrencesTree>): unknown[] =>
+  items.map((item) =>
+    item.kind === 'line' ? item.key : [`${item.name} ${String(item.count)}`, shape(item.children)],
+  );
+
 const MATCHES: TextMatch[] = [
   match('/r/README.md', 0, 'shape of things', [[0, 5]]),
   match('/r/src/a.ts', 3, '  const shape = shape;', [
@@ -74,12 +81,6 @@ const row = (key: string) => document.querySelector(`[data-key="${key}"]`) as HT
 describe('the lines found, as a tree', () => {
   it('are under their folder, flattened, then their file; the worktree’s own files at the top', () => {
     const tree = occurrencesTree('/r', MATCHES);
-    const shape = (items: ReturnType<typeof occurrencesTree>): unknown[] =>
-      items.map((item) =>
-        item.kind === 'line'
-          ? item.key
-          : [`${item.name} ${String(item.count)}`, shape(item.children)],
-      );
     expect(shape(tree)).toEqual([
       ['README.md 1', ['line:/r/README.md:0']],
       [
@@ -96,6 +97,33 @@ describe('the lines found, as a tree', () => {
       kind: 'folder',
       name: '/r',
     });
+  });
+
+  it('are under each folder, nested, by Directory Structure; under their file alone, not grouped', () => {
+    const deeper = [...MATCHES, match('/r/lib/d.ts', 2, 'shape', [[0, 5]])];
+    expect(shape(occurrencesTree('/r', deeper, 'structure'))).toEqual([
+      ['README.md 1', ['line:/r/README.md:0']],
+      [
+        'src 4',
+        [
+          ['a.ts 2', ['line:/r/src/a.ts:3', 'line:/r/src/a.ts:9']],
+          ['b.ts 2', ['line:/r/src/b.ts:1']],
+        ],
+      ],
+      [
+        'lib 2',
+        [
+          ['x 1', [['c.ts 1', ['line:/r/lib/x/c.ts:0']]]],
+          ['d.ts 1', ['line:/r/lib/d.ts:2']],
+        ],
+      ],
+    ]);
+    expect(shape(occurrencesTree('/r', MATCHES, 'none'))).toEqual([
+      ['README.md 1', ['line:/r/README.md:0']],
+      ['src/a.ts 2', ['line:/r/src/a.ts:3', 'line:/r/src/a.ts:9']],
+      ['src/b.ts 2', ['line:/r/src/b.ts:1']],
+      ['lib/x/c.ts 1', ['line:/r/lib/x/c.ts:0']],
+    ]);
   });
 });
 
@@ -339,6 +367,45 @@ describe('the Find window’s tabs', () => {
     services.commands.execute('find.closeAllTabs', context());
     await expect.poll(names).toEqual([]);
     expect(document.body.textContent).toBe('Nothing searched');
+  });
+
+  it('are grouped as Group By says, as IntelliJ’s: Directory, or Directory Structure, kept', async () => {
+    expect(services.menus.entries(FIND_GROUP_BY)).toEqual([
+      { heading: 'Group By' },
+      { command: 'find.groupByDirectoryStructure' },
+      { command: 'find.groupByDirectory' },
+    ]);
+    const checked = (id: string) => services.commands.get(id)?.checked?.(undefined);
+    expect(checked('find.groupByDirectory')).toBe(true);
+    showOccurrences({ worktree: '/r', tab: 't', title: 't', matches: MATCHES, limited: false });
+    mountTabs();
+    await expect.poll(() => row('folder:lib/x')).not.toBeNull();
+    // One turns the other off.
+    services.commands.execute('find.groupByDirectoryStructure');
+    expect(checked('find.groupByDirectory')).toBe(false);
+    expect(localStorage.getItem('cerebro.find.groupBy')).toBe('structure');
+    await expect.poll(() => row('folder:lib')).not.toBeNull();
+    expect(row('folder:lib/x').textContent).toBe('x1 match');
+    services.commands.execute('find.groupByDirectory');
+    expect(checked('find.groupByDirectoryStructure')).toBe(false);
+    await expect.poll(() => row('folder:lib')).toBeNull();
+    // Turned off: files alone.
+    services.commands.execute('find.groupByDirectory');
+    expect(readGrouping()).toBe('none');
+    await expect.poll(() => row('folder:src')).toBeNull();
+    expect(row('file:/r/src/a.ts').textContent).toBe('src/a.ts2 matches');
+    // Storage that can't be used: still applies; read as Group by Directory.
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    services.commands.execute('find.groupByDirectory');
+    await expect.poll(() => row('folder:src')).not.toBeNull();
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('denied');
+    });
+    expect(readGrouping()).toBe('directory');
+    vi.restoreAllMocks();
+    localStorage.removeItem('cerebro.find.groupBy');
   });
 
   it('show the selected line’s file beside the tree, with Preview Source on; kept as toggled', async () => {

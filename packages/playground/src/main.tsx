@@ -176,6 +176,7 @@ import { findInFiles } from './find.js';
 import {
   FIND_TAB_MENU,
   FindTabs,
+  FIND_GROUP_BY,
   FindView,
   setupFindWindow,
   showOccurrences,
@@ -2474,6 +2475,8 @@ render(
             ]
           : id === 'find'
             ? [
+                // Before Preview Source, as IntelliJ's usage view toolbar.
+                menuButton('Group By', FIND_GROUP_BY, 'groupBy'),
                 <ToolbarButton
                   commands={services.commands}
                   command="find.preview"
