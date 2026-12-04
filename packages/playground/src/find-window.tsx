@@ -143,10 +143,27 @@ export function closeSearch(context: FindTabContext): void {
   });
 }
 
+/**
+ * Close Other Tabs: every search but the tab's closed, pinned ones too, and the tab selected, as
+ * IntelliJ's `ToolWindowCloseOtherTabsAction` (a pinned tab is still closeable).
+ */
+export function closeOtherSearches(context: FindTabContext): void {
+  const found = searchOf(context);
+  if (found) setSearches(context.worktree, { list: [found.search], selected: found.search.id });
+}
+
+/** Close All Tabs: every search closed, as IntelliJ's `ToolWindowCloseAllTabsAction`. */
+export function closeAllSearches(context: FindTabContext): void {
+  setSearches(context.worktree, undefined);
+}
+
 /** The menu on a Find tab. */
 export const FIND_TAB_MENU = 'find/tab';
 
-/** The Find window's commands: Preview Source, and its tabs' Pin Tab and Close Tab. */
+/**
+ * The Find window's commands: Preview Source, and its tabs' Close Tab, Close All Tabs, Close Other
+ * Tabs and Pin Tab, in the order of IntelliJ's tab menu (`ToolWindowContentUi`).
+ */
 export function setupFindWindow({ commands, menus }: Pick<MenuServices, 'commands' | 'menus'>) {
   commands.register({
     id: 'find.preview',
@@ -177,7 +194,29 @@ export function setupFindWindow({ commands, menus }: Pick<MenuServices, 'command
       closeSearch(tab(c) as FindTabContext);
     },
   });
-  menus.contribute({ menu: FIND_TAB_MENU, item: { command: 'find.closeTab' }, group: 'a' });
+  commands.register({
+    id: 'find.closeAllTabs',
+    label: 'Close &All Tabs',
+    enabled: (c) => tab(c) !== undefined,
+    run: (c) => {
+      closeAllSearches(tab(c) as FindTabContext);
+    },
+  });
+  commands.register({
+    id: 'find.closeOtherTabs',
+    label: 'Close &Other Tabs',
+    enabled: (c) => {
+      const context = tab(c);
+      const found = context && searchOf(context);
+      return found !== undefined && found.searches.list.length > 1;
+    },
+    run: (c) => {
+      closeOtherSearches(tab(c) as FindTabContext);
+    },
+  });
+  for (const command of ['find.closeTab', 'find.closeAllTabs', 'find.closeOtherTabs']) {
+    menus.contribute({ menu: FIND_TAB_MENU, item: { command }, group: 'a' });
+  }
   menus.contribute({ menu: FIND_TAB_MENU, item: { command: 'find.pinTab' }, group: 'b' });
 }
 
