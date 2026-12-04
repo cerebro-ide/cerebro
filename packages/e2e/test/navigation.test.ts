@@ -230,13 +230,15 @@ it('selects the file in a place chosen from Select In, by its number', async () 
   await open('b.ts');
   await page().keyboard.press('Alt+F1');
   await page().locator('.cerebro-menu-heading', { hasText: 'Select In' }).waitFor();
-  // The file manager is listed, not chosen: that would open the system's.
+  // The file manager and Terminal are listed, not chosen: one would open the system's.
   const manager = { darwin: 'Reveal in Finder', win32: 'Show in Explorer' }[
     process.platform as string
   ];
   expect(await page().locator('.cerebro-menu-item__label').allTextContents()).toEqual([
     '1. Project',
     `2. ${manager ?? 'Show in File Manager'}`,
+    // A new shell in the file's folder.
+    '3. Terminal',
   ]);
   await page().keyboard.press('1');
   const row = page().locator(
