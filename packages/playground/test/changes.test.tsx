@@ -1542,6 +1542,19 @@ describe('a file edited, not saved yet', () => {
 });
 
 describe('several rows selected', () => {
+  it('Jump to Source opens a hundred files at most, as IntelliJ’s', async () => {
+    const many = Array.from({ length: 101 }, (_, n): Change => ({
+      path: `f${String(n).padStart(3, '0')}.ts`,
+      status: 'modified',
+    }));
+    await changesView(many);
+    await userEvent.click(row(GROUP));
+    opened.length = 0;
+    commands.execute('changes.jumpToSource', FROM_VIEW);
+    expect(opened).toHaveLength(100);
+    expect(opened.at(-1)).toEqual({ id: `${wt}/f099.ts`, title: 'f099.ts' });
+  });
+
   it('Show Diff goes through their files, from the first; Rollback, Shelve and Space take them all', async () => {
     await changesView();
     await expect.poll(rows).toHaveLength(9);
@@ -1550,6 +1563,14 @@ describe('several rows selected', () => {
     await userEvent.click(row(`${UNVERSIONED}:notes.txt`));
     await userEvent.click(row(`${GROUP}:README.md`));
     await userEvent.keyboard('{/Control}');
+    // F4 opens each, as IntelliJ's: a folder's files, not a deleted one, the last shown.
+    opened.length = 0;
+    commands.execute('changes.jumpToSource', FROM_VIEW);
+    expect(opened).toEqual([
+      { id: `${wt}/src/main/app.ts`, title: 'app.ts' },
+      { id: `${wt}/src/main/new.ts`, title: 'new.ts' },
+      { id: `${wt}/notes.txt`, title: 'notes.txt' },
+    ]);
     // As IntelliJ's ChangesListViewDiffableSelectionUtil: the selection, a folder's files with it.
     expect(commands.isEnabled('changes.showDiff', FROM_VIEW)).toBe(true);
     commands.execute('changes.showDiff', FROM_VIEW);

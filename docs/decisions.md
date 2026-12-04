@@ -4044,7 +4044,18 @@ trees take several rows, and `ui-tree` took one.
   folder's or a group's with it, each once, ignored ones left out), from the first, as IntelliJ's
   `ChangesListViewDiffableSelectionUtil`; Rollback rolls back their tracked files; Shelve Changes
   starts from them; Space puts them all in the commit unless they all are, then takes them out. A
-  row's checkbox stays its own.
+  row's checkbox stays its own. Jump to Source (added 2026-12-04) opens each of their files in
+  turn, a folder's with it, not a deleted one, the last shown, a hundred at most, as IntelliJ's
+  (`OpenSourceUtil.navigate` over the tree's `NAVIGATABLE_ARRAY`, `ide.source.file.navigation.limit`
+  100); in Agent Changes too.
+- **Enter opens every selected row** (added 2026-12-04) in the trees whose IntelliJ counterpart
+  edits source on Enter over the selection (`EditSourceOnEnterKeyHandler`, read from its source;
+  the trees that install it, by a search of its source): the Project view, Structure, the
+  hierarchies, Problems and the Find window. Each row that opens (a file, a line; any row in a
+  hierarchy) opens in turn, in the order they show, the last one shown; a folder among them isn't
+  toggled, and a folder alone is, as before. `ui-tree`'s `openSelected` asks for it. The Commit
+  window, Agent Changes, the shelf, the Log and Bookmarks don't install it, so Enter there stays
+  on the selected row.
 - **Agent Changes' Show Diff** (changed 2026-11-29) goes through the selected files of the first
   one's turn: a diff window shows one range, its chain being of paths, so another turn's files
   showed against the first's range (found 2026-11-29). Through several turns, each file against

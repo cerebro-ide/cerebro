@@ -57,6 +57,7 @@ async function mount(
     empty?: boolean;
     menu?: (event: MouseEvent, node: Item) => void;
     openParents?: boolean;
+    openSelected?: boolean;
   } = {},
 ) {
   const model = new TreeModel(source(count, options));
@@ -74,6 +75,7 @@ async function mount(
         rowClass={(node) => (node.folder ? 'test-folder' : undefined)}
         {...(options.menu ? { onContextMenu: options.menu } : {})}
         {...(options.openParents ? { openParents: true } : {})}
+        {...(options.openSelected ? { openSelected: true } : {})}
       />
     ),
     container,
@@ -310,6 +312,27 @@ describe('TreeView', () => {
     expect(model.expanded.has('small')).toBe(false);
     model.select(undefined);
     key('Enter');
+    expect(opened).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens every selected file with Enter where the tree asks, as IntelliJ’s Edit Source', async () => {
+    const { model, opened, key } = await mount(2, { openSelected: true });
+    model.toggle(model.rows.find((row) => row.key === 'small')?.node as Item);
+    await settle();
+    model.select('small/a.ts');
+    model.toggleSelected('small');
+    model.toggleSelected('top.md');
+    key('Enter');
+    // In the order they show; the folder not toggled.
+    expect(opened.mock.calls).toEqual([
+      [{ path: 'small/a.ts', folder: false }],
+      [{ path: 'top.md', folder: false }],
+    ]);
+    expect(model.expanded.has('small')).toBe(true);
+    // A folder alone: toggled, as before.
+    model.select('small');
+    key('Enter');
+    expect(model.expanded.has('small')).toBe(false);
     expect(opened).toHaveBeenCalledTimes(2);
   });
 

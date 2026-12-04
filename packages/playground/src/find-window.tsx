@@ -364,6 +364,7 @@ function Results(props: {
               ]
             )
           }
+          openSelected
           onOpen={openLine}
         />
       </div>

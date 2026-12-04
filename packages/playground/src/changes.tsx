@@ -717,6 +717,9 @@ export async function refreshChanges(worktree: string): Promise<void> {
   await lists.get(worktree)?.refresh(true);
 }
 
+/** How many files Jump to Source opens at most, as IntelliJ's. */
+const OPENED_AT_MOST = 100;
+
 /** A file to open: not one that's gone, nor a folder git ignores whole. */
 function openable(
   item: Extract<Item, { kind: 'change' }> | undefined,
@@ -1499,21 +1502,24 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
     const at = path !== undefined && focused ? diffSource(focused) : undefined;
     return at && { path: path as string, ...at };
   };
+  // Every file the selected rows stand for, as IntelliJ's (`OpenSourceUtil.navigate` over the
+  // tree's `NAVIGATABLE_ARRAY`): each opened in turn, the last one shown, a hundred at most (its
+  // `ide.source.file.navigation.limit`).
+  const toOpen = (c: unknown) => {
+    const view = viewOf(c);
+    const changes = current();
+    return view === undefined || changes === undefined
+      ? []
+      : selectedFiles(changes, view).filter(openable).slice(0, OPENED_AT_MOST);
+  };
   commands.register({
     id: 'changes.jumpToSource',
     label: '&Jump to Source',
-    enabled: (c) => {
-      const view = viewOf(c);
-      return (
-        (view !== undefined && openable(selectedChange(current(), view))) ||
-        fromDiff() !== undefined
-      );
-    },
+    enabled: (c) => toOpen(c).length > 0 || fromDiff() !== undefined,
     run: async (c) => {
-      const view = viewOf(c);
-      const selected = view && selectedChange(current(), view);
-      if (openable(selected)) {
-        openFile(selected);
+      const files = toOpen(c);
+      if (files.length > 0) {
+        for (const file of files) openFile(file);
         return;
       }
       // Enabled: if not for a file selected, for the focused diff.

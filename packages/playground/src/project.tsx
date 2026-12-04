@@ -253,6 +253,7 @@ export function ProjectTree(props: {
                 <span class="playground-project__location">{node.path}</span>
               ),
             ]}
+            openSelected
             onOpen={(node) => {
               props.open({ id: node.path, title: node.name });
             }}

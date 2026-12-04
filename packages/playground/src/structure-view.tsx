@@ -325,6 +325,7 @@ function Tree(props: StructureViewProps & { path: string; found: readonly FileSy
         symbolIcon(node.symbol.kind),
         <span class="playground-occurrences__name">{node.symbol.name}</span>,
       ]}
+      openSelected
       onOpen={(node) => {
         go(node, true);
       }}
