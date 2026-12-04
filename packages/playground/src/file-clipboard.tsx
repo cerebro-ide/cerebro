@@ -9,6 +9,9 @@
 // (SkipOverwriteChoice). What's made or moved is selected in the view, and a file opened; a move
 // is Rename's (`moveEntry`): its tabs follow it, and what refers to a file changes with it. They're
 // the Edit commands, with their keys, while the view has the focus (edit.ts's `provideClipboard`).
+// With several selected, all of them (`projectTargets`): the dialogs say "specified files", Copy
+// asks no name, and a name taken is asked about with Overwrite for all and Skip for all too
+// (SkipOverwriteChoice); Move moves those not in the folder already, and opens every file moved.
 
 import { signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
@@ -18,7 +21,7 @@ import { tabFile } from './commands.js';
 import { provideClipboard } from './edit.js';
 import { active, hostFor, type Host } from './environments.js';
 import { notifications } from './notifications.js';
-import { kept, projectNode, selectNew, type FileNode } from './project.js';
+import { kept, projectNode, projectTargets, selectNew, type FileNode } from './project.js';
 import { moveEntry, nameEnd } from './rename-file.js';
 
 export interface FileClipboardSetup {
@@ -44,44 +47,68 @@ const parent = (path: string) => path.slice(0, path.lastIndexOf('/'));
 /** The path as the system writes it, as IntelliJ's `presentableUrl`. */
 const shown = (path: string) => tabFile(path, undefined).system as string;
 
-/** IntelliJ's Copy dialog for a file or folder, with the folder it's pasted into. */
-export function askCopy(node: FileNode, folder: string): Promise<CopyAnswer | undefined> {
+/**
+ * What the Copy or Move dialog says it's for, in IntelliJ's words: the one file or folder, or what
+ * the several are.
+ */
+function what(verb: 'Copy' | 'Move', nodes: readonly FileNode[]): string {
+  const [node] = nodes as [FileNode];
+  if (nodes.length === 1) {
+    return `${verb} ${node.kind === 'file' ? 'file' : 'directory'} ${shown(node.path)}`;
+  }
+  if (nodes.every((entry) => entry.kind === 'file')) return `${verb} specified files`;
+  if (nodes.every((entry) => entry.kind === 'directory')) return `${verb} specified directories`;
+  return verb === 'Copy' ? 'Copy specified files and directories' : 'Move specified elements';
+}
+
+/**
+ * IntelliJ's Copy dialog for files or folders, with the folder they're pasted into: `to` is the
+ * copy's path for one, the folder for several, which keep their names.
+ */
+export function askCopy(
+  nodes: readonly FileNode[],
+  folder: string,
+): Promise<CopyAnswer | undefined> {
+  const [node] = nodes as [FileNode];
+  const one = nodes.length === 1;
   const name = signal(node.name);
   const directory = signal(shown(folder));
-  const open = signal(node.kind === 'file');
+  // A file's copy opened, to start with; several's not (`isOpenInEditorEnabledByDefault`).
+  const open = signal(one && node.kind === 'file');
   const typedName = () => name.get().trim();
+  const typedFolder = () => directory.get().trim().replaceAll('\\', '/').replace(/\/+$/, '');
   return openDialog<CopyAnswer>({
     title: 'Copy',
     width: 520,
     ok: {
-      enabled: () => validName(typedName()) && directory.get().trim() !== '',
+      enabled: () => (!one || validName(typedName())) && directory.get().trim() !== '',
       accept: () => ({
-        to: `${directory.get().trim().replaceAll('\\', '/').replace(/\/+$/, '')}/${typedName()}`,
+        to: one ? `${typedFolder()}/${typedName()}` : typedFolder(),
         open: open.get(),
       }),
     },
     content: () => [
-      <p class="cerebro-selectable">
-        {`Copy ${node.kind === 'file' ? 'file' : 'directory'} ${shown(node.path)}`}
-      </p>,
-      <label class="cerebro-dialog-field">
-        <span class="cerebro-dialog-field__label">New name:</span>
-        <input
-          class="cerebro-dialog-field__input"
-          type="text"
-          spellcheck={false}
-          value={name.get()}
-          autofocus
-          ref={(input) => {
-            queueMicrotask(() => {
-              input.setSelectionRange(0, nameEnd(node));
-            });
-          }}
-          on:input={(event) => {
-            name.set((event.currentTarget as HTMLInputElement).value);
-          }}
-        />
-      </label>,
+      <p class="cerebro-selectable">{what('Copy', nodes)}</p>,
+      one ? (
+        <label class="cerebro-dialog-field">
+          <span class="cerebro-dialog-field__label">New name:</span>
+          <input
+            class="cerebro-dialog-field__input"
+            type="text"
+            spellcheck={false}
+            value={name.get()}
+            autofocus
+            ref={(input) => {
+              queueMicrotask(() => {
+                input.setSelectionRange(0, nameEnd(node));
+              });
+            }}
+            on:input={(event) => {
+              name.set((event.currentTarget as HTMLInputElement).value);
+            }}
+          />
+        </label>
+      ) : null,
       <label class="cerebro-dialog-field">
         <span class="cerebro-dialog-field__label">To directory:</span>
         <input
@@ -89,23 +116,13 @@ export function askCopy(node: FileNode, folder: string): Promise<CopyAnswer | un
           type="text"
           spellcheck={false}
           value={directory.get()}
+          autofocus={!one}
           on:input={(event) => {
             directory.set((event.currentTarget as HTMLInputElement).value);
           }}
         />
       </label>,
-      node.kind === 'file' ? (
-        <label class="playground-rollback__option">
-          <input
-            type="checkbox"
-            checked={open.get()}
-            on:change={(event) => {
-              open.set((event.currentTarget as HTMLInputElement).checked);
-            }}
-          />
-          Open in editor
-        </label>
-      ) : null,
+      nodes.some((entry) => entry.kind === 'file') ? option('Open in editor', open) : null,
     ],
   }).result;
 }
@@ -133,8 +150,11 @@ function option(label: string, value: ReturnType<typeof signal<boolean>>) {
   );
 }
 
-/** IntelliJ's Move dialog for a file or folder, with the folder it's pasted into. */
-export function askMove(node: FileNode, folder: string): Promise<MoveAnswer | undefined> {
+/** IntelliJ's Move dialog for files or folders, with the folder they're pasted into. */
+export function askMove(
+  nodes: readonly FileNode[],
+  folder: string,
+): Promise<MoveAnswer | undefined> {
   const directory = signal(shown(folder));
   const references = signal(true);
   const open = signal(true);
@@ -146,18 +166,16 @@ export function askMove(node: FileNode, folder: string): Promise<MoveAnswer | un
     ok: {
       label: 'Refactor',
       enabled: () => typed() !== '',
-      // Not where it is already, in IntelliJ's words, said in the dialog.
+      // Not where they all are already, in IntelliJ's words, said in the dialog.
       check: () => {
-        const here = typed() === parent(node.path);
+        const here = nodes.every((node) => typed() === parent(node.path));
         error.set(here ? 'Already in this directory. Choose another one.' : undefined);
         return Promise.resolve(!here);
       },
       accept: () => ({ folder: typed(), references: references.get(), open: open.get() }),
     },
     content: () => [
-      <p class="cerebro-selectable">
-        {`Move ${node.kind === 'file' ? 'file' : 'directory'} ${shown(node.path)}`}
-      </p>,
+      <p class="cerebro-selectable">{what('Move', nodes)}</p>,
       <label class="cerebro-dialog-field">
         <span class="cerebro-dialog-field__label">To directory:</span>
         <input
@@ -193,12 +211,33 @@ export function askMove(node: FileNode, folder: string): Promise<MoveAnswer | un
   }).result;
 }
 
-/** IntelliJ's question for a file's name taken where it's pasted: whether to go over it. */
-function askOverwrite(to: string, title: 'Copy' | 'Move'): Promise<boolean | undefined> {
+/** An answer to `askOverwrite`, and whether it's for every file after this one too. */
+interface Overwrite {
+  over: boolean;
+  all: boolean;
+}
+
+/**
+ * IntelliJ's question for a file's name taken where it's pasted: whether to go over it; with
+ * several pasted, for all of them too. Undefined is Skip.
+ */
+function askOverwrite(
+  to: string,
+  title: 'Copy' | 'Move',
+  several: boolean,
+): Promise<Overwrite | undefined> {
   const name = to.slice(to.lastIndexOf('/') + 1);
-  return openDialog<boolean>({
+  return openDialog<Overwrite>({
     title,
-    ok: { label: 'Overwrite', accept: () => true },
+    ok: { label: 'Overwrite', accept: () => ({ over: true, all: false }) },
+    ...(several
+      ? {
+          choices: [
+            { label: 'Overwrite for all', accept: () => ({ over: true, all: true }) },
+            { label: 'Skip for all', accept: () => ({ over: false, all: true }) },
+          ],
+        }
+      : {}),
     cancelLabel: 'Skip',
     content: () => (
       <p class="cerebro-selectable">
@@ -219,56 +258,91 @@ export function setupFileClipboard(services: MenuServices, setup: FileClipboardS
   const opened = (path: string) => {
     setup.open({ id: path, title: path.slice(path.lastIndexOf('/') + 1) });
   };
-  const copy = async (worktree: string, request: Host, source: FileNode, folder: string) => {
-    const answer = await askCopy(source, folder);
-    if (!answer || answer.to === source.path) return;
-    const exists = (await request.request('fs.exists', { path: answer.to })) as boolean;
-    const over = exists ? await askOverwrite(answer.to, 'Copy') : false;
-    if (over === undefined) return;
-    try {
-      await request.request('fs.copy', { path: source.path, to: answer.to, over });
-    } catch (error) {
-      notifications.notify({
-        title: 'Cannot Copy',
-        content: (error as Error).message,
-        type: 'error',
-      });
-      return;
-    }
-    if (answer.to.startsWith(`${worktree}/`)) await selectNew(worktree, answer.to);
-    if (answer.open && source.kind === 'file') opened(answer.to);
+  /**
+   * Whether to go over a file there already, asked once a file, or once for all of them after a
+   * "for all" answer: false when skipped.
+   */
+  const overwriting = (title: 'Copy' | 'Move', several: boolean) => {
+    let always: boolean | undefined;
+    return async (request: Host, to: string): Promise<boolean | undefined> => {
+      if (!((await request.request('fs.exists', { path: to })) as boolean)) return false;
+      if (always !== undefined) return always ? true : undefined;
+      const answer = await askOverwrite(to, title, several);
+      if (answer?.all) always = answer.over;
+      return answer?.over === true ? true : undefined;
+    };
   };
-  const move = async (worktree: string, request: Host, source: FileNode, folder: string) => {
-    const answer = await askMove(source, folder);
+  const copy = async (worktree: string, request: Host, sources: FileNode[], folder: string) => {
+    const answer = await askCopy(sources, folder);
     if (!answer) return;
-    const to = `${answer.folder}/${source.name}`;
-    // A folder there already is the host's to refuse.
-    const exists =
-      source.kind === 'file' && ((await request.request('fs.exists', { path: to })) as boolean);
-    const over = exists ? await askOverwrite(to, 'Move') : false;
-    if (over === undefined) return;
-    const moved = await moveEntry({
-      worktree,
-      host: request,
-      node: source,
-      to,
-      editor: setup.editor() as EditorArea,
-      title: 'Move',
-      references: answer.references,
-      over,
-    });
-    if (!moved) return;
+    const one = sources.length === 1;
+    const over = overwriting('Copy', !one);
+    const copied: { path: string; kind: FileNode['kind'] }[] = [];
+    for (const source of sources) {
+      const to = one ? answer.to : `${answer.to}/${source.name}`;
+      if (to === source.path) continue;
+      const going = await over(request, to);
+      if (going === undefined) continue;
+      try {
+        await request.request('fs.copy', { path: source.path, to, over: going });
+      } catch (error) {
+        notifications.notify({
+          title: 'Cannot Copy',
+          content: (error as Error).message,
+          type: 'error',
+        });
+        return;
+      }
+      copied.push({ path: to, kind: source.kind });
+    }
+    // The first copy selected, and opened if it's a file (`copyImpl`).
+    const [first] = copied;
+    if (!first) return;
+    if (first.path.startsWith(`${worktree}/`)) await selectNew(worktree, first.path);
+    if (answer.open && first.kind === 'file') opened(first.path);
+  };
+  const move = async (worktree: string, request: Host, sources: FileNode[], folder: string) => {
+    const answer = await askMove(sources, folder);
+    if (!answer) return;
+    const over = overwriting('Move', sources.length > 1);
+    let any = false;
+    const moved: string[] = [];
+    for (const source of sources) {
+      // Those in the folder already stay (`doMove`).
+      if (parent(source.path) === answer.folder) continue;
+      const to = `${answer.folder}/${source.name}`;
+      // A folder there already is the host's to refuse.
+      const going = source.kind === 'file' ? await over(request, to) : false;
+      if (going === undefined) continue;
+      const done = await moveEntry({
+        worktree,
+        host: request,
+        node: source,
+        to,
+        editor: setup.editor() as EditorArea,
+        title: 'Move',
+        references: answer.references,
+        over: going,
+      });
+      if (!done) return;
+      any = true;
+      if (source.kind === 'file') moved.push(to);
+    }
+    if (!any) return;
     // Pasted once, as IntelliJ's cut.
     kept.set(undefined);
-    if (answer.open && source.kind === 'file') opened(to);
+    // Every file moved opened (`openFilesInEditor`).
+    if (answer.open) moved.forEach(opened);
   };
   // Run only while enabled: what's kept is of this worktree, and something's selected.
   const paste = () => {
     const { worktree, host: request } = host() as { worktree: string; host: Host };
     const node = projectNode() as FileNode;
-    const { node: source, cut } = kept.get() as { node: FileNode; cut: boolean };
+    const { nodes: sources, cut } = kept.get() as { nodes: FileNode[]; cut: boolean };
     const folder = node.kind === 'directory' ? node.path : parent(node.path);
-    return cut ? move(worktree, request, source, folder) : copy(worktree, request, source, folder);
+    return cut
+      ? move(worktree, request, sources, folder)
+      : copy(worktree, request, sources, folder);
   };
   provideClipboard({
     focused: () => projectNode() !== undefined,
@@ -285,7 +359,7 @@ export function setupFileClipboard(services: MenuServices, setup: FileClipboardS
         return;
       }
       const { worktree } = host() as { worktree: string };
-      kept.set({ node: projectNode() as FileNode, worktree, cut: action === 'cut' });
+      kept.set({ nodes: projectTargets() as FileNode[], worktree, cut: action === 'cut' });
     },
   });
   // Around Copy Path, as IntelliJ's CutCopyPasteGroup: Cut and Copy before it, Paste after.

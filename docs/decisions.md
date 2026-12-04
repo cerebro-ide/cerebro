@@ -76,7 +76,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The Structure tool window (2026-11-14)](#the-structure-tool-window-2026-11-14): the active file's symbols as a tree (Alt+7), from its language server, read again as it changes; a selected symbol shown in the editor, Enter or double click going to it, as IntelliJ's defaults
 - [Scratch files (2026-11-14)](#scratch-files-2026-11-14): IntelliJ's New Scratch File (Ctrl+Alt+Shift+Insert), a language from a popup, the last chosen first; kept in the app's folder, listed under Scratches and Consoles in the Project view
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
-- [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set
+- [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
 - [Mouse shortcuts in the keymaps (2026-11-16)](#mouse-shortcuts-in-the-keymaps-2026-11-16): IntelliJ's in each ready-made keymap (Ctrl+click, Ctrl+Alt+click, Back on the mouse's button), run as its dispatcher runs them; Add Mouse Shortcut on the Keymap page; the editor's caret put where they're pressed
@@ -4054,8 +4054,23 @@ trees take several rows, and `ui-tree` took one.
   with the warning for directories ("in the selected directory(s)"), files counted first (Claude's
   choice: IntelliJ's order is a hash map's). Each goes to the trash in turn; one the trash won't
   take stops the rest, said so, and the view is read again all the same.
-- **Not yet:** the rest of the trees' actions on several rows: Copy, Cut, Paste and Move in the
-  Project view, Rollback in Agent Changes, the Log's and the shelf's trees, and the others.
+- **The Project view's Cut, Copy and Paste take them all** (added 2026-12-04), as Delete picks
+  them, read from IntelliJ's `CopyFilesOrDirectoriesDialog`, `MoveFilesOrDirectoriesDialog`,
+  `CopyFilesOrDirectoriesHandler.copyImpl`, `MoveFilesOrDirectoriesUtil.doMove` and
+  `SkipOverwriteChoice`:
+  - The dialogs say what they are, in RefactoringBundle's words: "Copy specified files",
+    "… directories", "… files and directories"; "Move specified files", "… directories", "Move
+    specified elements". Copy asks no new name (each keeps its own), and Open in editor starts
+    unchecked.
+  - A file's name taken in the folder is asked about with Overwrite for all and Skip for all too;
+    the answer holds for the rest.
+  - Copy leaves out one pasted where it is; the first copy is selected, and opened if asked. Move
+    is refused only when all are in the folder already ("Already in this directory"); one that is
+    stays, and every file moved is opened if asked. One the host refuses stops the rest, said so.
+  - What's cut shows greyed, each of them, until it's pasted or Escape lets it go; a paste that
+    skipped them all keeps them cut.
+- **Not yet:** the rest of the trees' actions on several rows: Rollback in Agent Changes, the Log's
+  and the shelf's trees, and the others.
 
 ## Multiple carets (2026-11-23)
 
