@@ -257,6 +257,24 @@ describe('the stash', () => {
     expect(await listChangesBetween(repo, first.parent, first.hash)).toEqual([
       { path: 'a.txt', status: 'modified' },
     ]);
+    // The commits git keeps with each: what was staged, and its untracked files, by their subjects.
+    expect(first.parts).toEqual([
+      {
+        hash: expect.any(String) as string,
+        subject: expect.stringMatching(/^index on main: /) as string,
+        base: first.parent,
+      },
+    ]);
+    const [index, untracked] = (stashes[0] as NonNullable<(typeof stashes)[0]>).parts;
+    expect(index?.subject).toMatch(/^index on main: /);
+    expect(untracked?.subject).toMatch(/^untracked files on main: /);
+    expect(untracked?.base).toBe(EMPTY_TREE);
+    expect(await listChangesBetween(repo, first.parent, index?.hash as string)).toEqual([
+      { path: 'b.txt', status: 'modified' },
+    ]);
+    expect(await listChangesBetween(repo, EMPTY_TREE, untracked?.hash as string)).toEqual([
+      { path: 'new.txt', status: 'added' },
+    ]);
     // Applied, it stays; popped, it goes; with the index reinstated.
     run(repo, 'reset', '-q', '--hard');
     await unstash(repo, 'stash@{1}', { pop: false, reinstateIndex: false }, as);

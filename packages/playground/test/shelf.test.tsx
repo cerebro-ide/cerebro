@@ -81,8 +81,25 @@ const host = new FakeHost({
 
 const SHELF: Shelf = { id: 's1', commit: 'c1', base: 'b1', message: 'Half done', time: 0 };
 const STASHES: Stash[] = [
-  { ref: 'stash@{0}', hash: 'h0', parent: 'p0', message: 'WIP on main', time: 0 },
-  { ref: 'stash@{1}', hash: 'h1', parent: 'p1', message: 'Older', time: 0 },
+  {
+    ref: 'stash@{0}',
+    hash: 'h0',
+    parent: 'p0',
+    parts: [
+      { hash: 'i0', subject: 'index on main: 1a2b WIP', base: 'p0' },
+      { hash: 'u0', subject: 'untracked files on main: 1a2b WIP', base: 'e0' },
+    ],
+    message: 'WIP on main',
+    time: 0,
+  },
+  {
+    ref: 'stash@{1}',
+    hash: 'h1',
+    parent: 'p1',
+    parts: [{ hash: 'i1', subject: 'index on main: 3c4d Older', base: 'p1' }],
+    message: 'Older',
+    time: 0,
+  },
 ];
 const FROM_SHELF = { source: 'shelf' };
 const FROM_STASH = { source: 'stash' };
@@ -134,6 +151,8 @@ beforeEach(() => {
       { path: 'src/b.ts', status: 'added' },
     ],
     'p0..h0': [{ path: 'b.ts', status: 'added' }],
+    'p0..i0': [{ path: 'b.ts', status: 'added' }],
+    'e0..u0': [{ path: 'new.ts', status: 'added' }],
   };
 });
 
@@ -604,6 +623,21 @@ describe('the Stash tab', () => {
     await userEvent.dblClick(row('stash:h0:b.ts'));
     expect(opened.map((t) => t.id)).toEqual(['diff@p0..h0:b.ts']);
     expect(chains).toEqual([['b.ts']]);
+    // Then what was staged, and its untracked files, as IntelliJ's; a part with none isn't there.
+    expect(
+      [...document.querySelectorAll('[data-key^="stash:h0:"]')].map((r) => r.textContent),
+    ).toEqual(['b.ts', 'Index on main', 'Untracked files on main']);
+    await userEvent.dblClick(row('stash:h0:u0'));
+    await expect.poll(() => row('stash:h0:u0:new.ts')).not.toBeNull();
+    await userEvent.dblClick(row('stash:h0:u0:new.ts'));
+    expect(opened.at(-1)?.id).toBe('diff@e0..u0:new.ts');
+    // Its rows act on the stash.
+    await userEvent.click(row('stash:h0:u0'));
+    commands.execute('stash.apply', FROM_STASH);
+    await expect.poll(() => host.params('git.unstash')).toHaveLength(3);
+    expect(host.params('git.unstash')[2]).toMatchObject({ ref: 'stash@{0}' });
+    await userEvent.dblClick(row('stash:h1'));
+    await expect.poll(() => row('stash:h1:i1')).toBeNull();
     // The shelf's commands aren't the stash's.
     expect(commands.isEnabled('shelf.unshelve', FROM_STASH)).toBe(false);
     // Two stashes: none of a stash's actions, as IntelliJ's `GitSingleStashAction`.
