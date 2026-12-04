@@ -20,15 +20,19 @@ import { closeAll, dialog, menuItem, menuItems, popupItems } from './fakes.js';
 // The page, as a browser shows it: the samples, without the app's hosts. It's made once, as it's
 // imported: each test leaves it as it found it, or goes on from where the last left it.
 
-beforeAll(async () => {
-  // The sample indexing's timer, among others, steps as a test says.
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-  // Always Select Opened File is read from storage as the page loads, which may be blocked.
+// Always Select Opened File is read from storage as project.tsx loads, which may be blocked:
+// blocked before the imports above load it.
+const blocked = vi.hoisted(() => {
   const read = (key: string) => localStorage[key] as string | undefined;
-  const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key: string) => {
+  return vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key: string) => {
     if (key === 'cerebro.project.alwaysSelectOpened') throw new Error('blocked');
     return read(key) ?? null;
   });
+});
+
+beforeAll(async () => {
+  // The sample indexing's timer, among others, steps as a test says.
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   const app = document.createElement('div');
   app.id = 'app';
   document.body.append(app);
@@ -541,6 +545,35 @@ describe('the Project tool window', () => {
     await userEvent.click(options);
     await userEvent.click(always());
     expect(localStorage.getItem('cerebro.project.alwaysSelectOpened')).toBe('false');
+  });
+
+  it('opens a file clicked, the tree keeping the focus, with Open Files with Single Click', async () => {
+    const options = q('.cerebro-tool-window[data-id="project"] [aria-label="Options"]');
+    const toggle = async () => {
+      await userEvent.click(options);
+      await menuItems();
+      await userEvent.click(menuItem('Open Files with Single Click'));
+    };
+    await toggle();
+    const active = () => env().editor.activeGroup.activeTab?.id;
+    expect(active()).toBe('package.json');
+    await userEvent.click(
+      await vi.waitUntil(() =>
+        [...document.querySelectorAll('.playground-files .cerebro-tree-row')].find(
+          (row) => row.textContent === 'README.md',
+        ),
+      ),
+    );
+    await expect.poll(active).toBe('README.md');
+    expect(document.activeElement?.closest('.playground-files')).not.toBeNull();
+    await toggle();
+    // Off again: a double click opens it, the editor taking the focus.
+    await userEvent.dblClick(
+      [...document.querySelectorAll('.playground-files .cerebro-tree-row')].find(
+        (row) => row.textContent === 'package.json',
+      ) as HTMLElement,
+    );
+    await expect.poll(active).toBe('package.json');
   });
 });
 
