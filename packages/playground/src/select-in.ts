@@ -2,7 +2,8 @@
 // places the active file can be shown, numbered as IntelliJ numbers them ("1. Project"), the number
 // its mnemonic, in IntelliJ's order (its targets' weights): the Project tool window, the Commit
 // window for a changed file (changes.tsx's `commitTarget`), then the system's file manager ("Reveal in Finder" on macOS, "Show in Explorer" on Windows, "Show in File
-// Manager" elsewhere), which only the desktop app can reach. Each target is a command, shown only
+// Manager" elsewhere), which only the desktop app can reach, then the Terminal, a new shell in the
+// file's folder (terminals.tsx's `terminalTarget`). Each target is a command, shown only
 // where it can take the file.
 
 import type { CommandRegistry } from '@cerebro-ide/commands';

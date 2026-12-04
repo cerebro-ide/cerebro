@@ -1468,9 +1468,13 @@ IntelliJ's; choices of Claude's where IntelliJ doesn't decide, open to change.
   or unversioned; it shows the Commit window on its Commit tab and selects the file's row, the
   group and folders above it opened, as Select Opened File does. It sits between Project and the
   file manager, by IntelliJ's weights (`StandardTargetWeights`: 1, 9 and 9.5).
+- **Select In's Terminal target** (added 2026-12-04), as IntelliJ's `SelectInTerminal` (read from
+  its source), last (its weight, 9.7): a new shell tab of the active worktree, started in the
+  file's folder (IntelliJ's `findValidWorkingDirectory` takes a file's parent), and the Terminal
+  tool window shown. Only in the desktop app, where there are terminals. A tab's folder is kept
+  between runs with its name, so the tab's shell starts there again.
 - **Not yet:** The Options menu's other choices (Open Files
-  with Single Click and the rest) aren't there. Select In's Terminal target (IntelliJ's
-  `SelectInTerminal`).
+  with Single Click and the rest) aren't there.
 
 ## Copy Path/Reference on a tab (2026-11-03)
 
