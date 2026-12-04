@@ -1887,15 +1887,21 @@ export function setupLog(services: MenuServices, show: () => void): void {
       return files.createPatch(files.selected() as Change);
     },
   });
-  // The file as the commit left it, read-only, as IntelliJ's Open Repository Version
-  // (Vcs.OpenRepositoryVersion): not one the commit deleted.
+  // The files as the commit left them, read-only, a tab each, as IntelliJ's Open Repository
+  // Version (Vcs.OpenRepositoryVersion): those chosen, a folder's too, but not ones the commit
+  // deleted; on while there's one.
+  // Asked only where files are chosen at a commit.
+  const versions = (context: unknown) =>
+    (filesOf(context) as FilesTarget).chosen().filter((change) => change.status !== 'deleted');
   commands.register({
     id: 'log.files.openRepositoryVersion',
     label: 'Open Repository Version',
-    enabled: (context) => atCommit(context) && filesOf(context)?.selected()?.status !== 'deleted',
+    enabled: (context) => chosenAtCommit(context) && versions(context).length > 0,
     run: (context) => {
       const files = filesOf(context) as FilesTarget;
-      files.open(revisionTab((files.selected() as Change).path, files.range().to as string));
+      for (const { path } of versions(context)) {
+        files.open(revisionTab(path, files.range().to as string));
+      }
     },
   });
   // IntelliJ's (Vcs.Log.ChangesBrowser.Popup): its changes browser's Show Diff, then
