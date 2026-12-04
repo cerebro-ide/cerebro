@@ -3001,13 +3001,32 @@ describe('the editor’s file', () => {
     env().editor.open({ id: '/r/src/c.ts', title: 'c.ts' });
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Alt>}{F1}{/Alt}');
-    expect(await menuItems()).toEqual(['1. Project', '2. Show in File Manager']);
+    expect(await menuItems()).toEqual(['1. Project', '2. Show in File Manager', '3. Terminal']);
     await userEvent.keyboard('2');
     await expect.poll(() => calls).toContainEqual(['reveal', '/r/src/c.ts']);
     await userEvent.keyboard('{Control>}e{/Control}');
     await popupItems();
     expect(q('.cerebro-popup').textContent).toContain('c.tssrc');
     await userEvent.keyboard('{Escape}');
+  });
+
+  it('opens a shell in its folder, from Select In’s Terminal', async () => {
+    const opened = host('/r').params('terminal.open').length;
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Alt>}{F1}{/Alt}');
+    await menuItems();
+    await userEvent.keyboard('3');
+    await expect.poll(() => host('/r').params('terminal.open').length).toBe(opened + 1);
+    expect(host('/r').params('terminal.open').at(-1)).toMatchObject({ cwd: '/r/src' });
+    const terminal = q('.cerebro-tool-window[data-id="terminal"]');
+    const tabs = [...terminal.querySelectorAll('.cerebro-tool-tab')];
+    expect(tabs.at(-1)?.getAttribute('aria-selected')).toBe('true');
+    // Closed again, for the tests after.
+    await userEvent.click(tabs.at(-1) as HTMLElement, { button: 'right' });
+    await userEvent.click(menuItem('Close Tab'));
+    await expect
+      .poll(() => terminal.querySelectorAll('.cerebro-tool-tab').length)
+      .toBe(tabs.length - 1);
   });
 
   it('opens Recent Files as IntelliJ’s Switcher: speed search, and Go to File with what’s typed', async () => {
