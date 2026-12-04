@@ -65,6 +65,8 @@
   --cerebro-editor-usage-stripe: #5b786a;
   --cerebro-editor-usage-stripe-write: #ba6387;
   --cerebro-editor-link: #548af7;
+  /* Code vision's text: INLAY_TEXT_WITHOUT_BACKGROUND (IslandSchemeDark.xml). */
+  --cerebro-editor-inlay: #727782;
   /* Problems: the scheme's ERRORS_, WARNING_ and INFO_ATTRIBUTES (a weak warning), wave underlines,
      and their ERROR_STRIPE_COLOR; NOT_USED_ELEMENT_ and DEPRECATED_ATTRIBUTES (IslandSchemeDark.xml,
      what it doesn't set from its parent, Darcula). */
@@ -294,6 +296,8 @@
   --cerebro-editor-usage-stripe: #d0a1ff;
   --cerebro-editor-usage-stripe-write: #f0a8d2;
   --cerebro-editor-link: #006dcc;
+  /* Code vision's text: INLAY_TEXT_WITHOUT_BACKGROUND (Default, in DefaultColorSchemesManager.xml). */
+  --cerebro-editor-inlay: #7a7a7a;
   /* Problems, as the dark theme's (expUI_lightScheme.xml, and its parent, Default): a warning's
      background, with no underline. */
   --cerebro-editor-error: #ff0000;

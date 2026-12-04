@@ -1823,6 +1823,45 @@ describe('the type hierarchy, from TypeScript’s server and basedpyright', () =
   });
 });
 
+describe('code vision, from TypeScript’s server and basedpyright', () => {
+  it('counts each definition’s usages, in the file as the editor has it and across files', async () => {
+    const { mkdirSync } = await import('node:fs');
+    const ts = `${root}/tscv`;
+    mkdirSync(ts, { recursive: true });
+    writeFileSync(join(ts, 'tsconfig.json'), '{}');
+    const shape = [
+      'export class Shape {',
+      '  area() {',
+      '    return 0;',
+      '  }',
+      '}',
+      'export function unused() {}',
+      '',
+    ].join('\n');
+    writeFileSync(join(ts, 'shape.ts'), shape);
+    writeFileSync(
+      join(ts, 'use.ts'),
+      "import { Shape } from './shape';\nexport const n = new Shape().area();\n",
+    );
+    const py = `${root}/pycv`;
+    mkdirSync(py, { recursive: true });
+    const shapes = 'def area():\n    return 0\n\nprint(area())\nprint(area())\n';
+    writeFileSync(join(py, 'shapes.py'), shapes);
+    const servers = pool(undefined, { patience: 60_000, markersPatience: 60_000 });
+    // The import isn't a usage of Shape: the server leaves it out with the declarations (measured).
+    expect(await servers.codeVision(ts, { path: `${ts}/shape.ts`, text: shape })).toEqual([
+      { name: 'Shape', line: 0, column: 13, start: 0, end: 4, usages: 1 },
+      { name: 'area', line: 1, column: 2, start: 1, end: 3, usages: 1 },
+      { name: 'unused', line: 5, column: 16, start: 5, end: 5, usages: 0 },
+    ]);
+    expect(await servers.codeVision(py, { path: `${py}/shapes.py`, text: shapes })).toEqual([
+      { name: 'area', line: 0, column: 4, start: 0, end: 1, usages: 2 },
+    ]);
+    // Nothing for a language without a server.
+    expect(await servers.codeVision(ts, { path: `${ts}/a.txt`, text: '' })).toBeNull();
+  });
+});
+
 describe('gutter markers, from basedpyright', () => {
   it('marks what a method overrides, and what overrides it', async () => {
     const project = `${root}/pym`;

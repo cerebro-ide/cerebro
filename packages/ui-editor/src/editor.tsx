@@ -39,6 +39,7 @@ import {
   type StateEffect,
 } from '@codemirror/state';
 import {
+  BlockType,
   drawSelection,
   highlightActiveLine,
   EditorView,
@@ -94,6 +95,7 @@ import { extendingSelection, selectionSteps, shrinkingSelection } from './extend
 import { textAnnotations, type AskAnnotation } from './annotations.js';
 import { variable } from './variable.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
+import { codeVision, type AskVision } from './code-vision.js';
 import { goToProblem, problemHighlights, type AskProblems } from './problems.js';
 import { definitionLinks, usageHighlights, type AskDefinition, type AskUsages } from './usages.js';
 import { languageFor } from './languages.js';
@@ -208,6 +210,14 @@ export interface CodeEditorProps {
    * implements or overrides them. Asked as it opens, and once an edit has settled. None: no markers.
    */
   marks?: AskMarks;
+  /**
+   * The file's code vision, given its text: a line above each definition with its usages and its
+   * author, as IntelliJ's. Asked as it opens, and once an edit has settled. None: no code vision. A
+   * click on the usages runs `onFindUsages`; on the author, `onCodeAuthor`.
+   */
+  codeVision?: AskVision;
+  /** A click on a definition's author in its code vision: Annotate, in the app. */
+  onCodeAuthor?: () => void;
   /**
    * The file's problems, given its text: errors and warnings, highlighted as IntelliJ's. Asked as
    * it opens, and once an edit has settled. None: no problems shown.
@@ -685,6 +695,20 @@ export const theme = EditorView.theme({
   },
   '.cerebro-markers__line': { display: 'flex', gap: '2px' },
   '.cerebro-marker': { display: 'flex', cursor: 'pointer' },
+  // Code vision: in the inlays' colour, one size below the text's (HintUtil.getSize), a link's
+  // colour under the pointer (CodeVisionThemeInfoProvider). The room between entries is a claim.
+  '.cerebro-vision': {
+    // As a line's, so it starts where the text does.
+    padding: '0 2px',
+    color: variable('editor-inlay'),
+    whiteSpace: 'pre',
+    userSelect: 'none',
+    cursor: 'default',
+  },
+  // The entries smaller, not the indent, which stays as wide as the text's.
+  '.cerebro-vision__entry': { fontSize: 'calc(1em - 1px)', cursor: 'pointer' },
+  '.cerebro-vision__entry + .cerebro-vision__entry': { marginLeft: '1.5ch' },
+  '.cerebro-vision__entry:hover': { color: variable('link') },
   '.cerebro-marker--i': {
     '--marker': variable('editor-marker-i'),
     '--marker-disc': variable('editor-marker-i-disc'),
@@ -1105,7 +1129,13 @@ export const activeLine: Extension = layer({
     const top = view.documentTop - scroller.top + view.scrollDOM.scrollTop;
     const left = content.left - scroller.left + view.scrollDOM.scrollLeft;
     const lines = new Set(view.state.selection.ranges.map((range) => view.lineBlockAt(range.head)));
-    return [...lines].map(
+    // The line's text only: a block widget above it (code vision's) is in its block, not the line.
+    const texts = [...lines].flatMap((block) =>
+      typeof block.type === 'number'
+        ? [block]
+        : block.type.filter((b) => b.type === BlockType.Text),
+    );
+    return texts.map(
       (block) =>
         new RectangleMarker(
           'cerebro-activeLine',
@@ -1364,6 +1394,12 @@ export function CodeEditor(props: CodeEditorProps): Node {
     lineNumbers(),
     highlightActiveLineGutter(),
     props.marks ? gutterMarkers(props.marks, (mark) => props.onMark?.(mark)) : [],
+    props.codeVision
+      ? codeVision(props.codeVision, {
+          onUsages: (name, at) => props.onFindUsages?.(name, at),
+          onAuthor: () => props.onCodeAuthor?.(),
+        })
+      : [],
     folding(props.folds, [theme, syntaxHighlighting(highlight)]),
     scrollbarPreview([theme, syntaxHighlighting(highlight)]),
     gutterObstacle,

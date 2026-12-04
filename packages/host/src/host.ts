@@ -490,6 +490,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('lsp.markers', (params) =>
     servers.markers(text(params, 'worktree'), fileOf(params)),
   );
+  connection.onRequest('lsp.codeVision', (params) =>
+    servers.codeVision(text(params, 'worktree'), fileOf(params)),
+  );
   connection.onRequest('lsp.prepareTypes', (params) =>
     servers.prepareTypes(text(params, 'worktree'), fileOf(params), placeOf(params)),
   );

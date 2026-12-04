@@ -2216,6 +2216,9 @@ function Code(props: { path: string; env: string }) {
                   canGoToDefinition: (name: string, at: { line: number; column: number }) =>
                     navigation.hasDefinition(name, asked(state, at)),
                   marks: (text: string) => navigation.markers(props.path, text),
+                  codeVision: (text: string) => navigation.codeVision(props.path, text),
+                  // As IntelliJ's click on a definition's author: Annotate.
+                  onCodeAuthor: () => void services.commands.execute('vcs.annotate'),
                   folds: (text: string) => navigation.folds(props.path, text),
                   onMark: (mark: Mark) => void navigation.goToMarked(mark),
                   problems: (text: string) =>

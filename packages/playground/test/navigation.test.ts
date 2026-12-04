@@ -315,11 +315,42 @@ describe('what a language server says of a file', () => {
     expect(await nav.problems('/r/a.ts', 'text')).toBeNull();
   });
 
+  it('is the code vision of its definitions, their authors from its blame', async () => {
+    const definition = { name: 'f', line: 0, column: 9, start: 0, end: 0, usages: 2 };
+    answers = {
+      'lsp.codeVision': [definition],
+      'git.blame': {
+        lines: ['c1'],
+        origins: [0],
+        commits: [{ hash: 'c1', author: 'Ann', email: '', time: 0, committed: 0, message: '' }],
+      },
+    };
+    expect(await nav.codeVision('/r/a.ts', 'function f() {}')).toEqual([
+      { name: 'f', line: 0, column: 9, usages: 2, author: 'Ann' },
+    ]);
+    expect(host.params('lsp.codeVision')).toEqual([
+      { worktree: '/r', path: '/r/a.ts', text: 'function f() {}' },
+    ]);
+    // The text blamed is the editor's.
+    expect(host.params('git.blame')).toEqual([
+      { path: '/r', file: '/r/a.ts', contents: 'function f() {}' },
+    ]);
+    // A file git doesn't have: no author.
+    answers = { 'lsp.codeVision': [definition] };
+    expect(await nav.codeVision('/r/a.ts', 'function f() {}')).toEqual([
+      { name: 'f', line: 0, column: 9, usages: 2 },
+    ]);
+    // No server: none.
+    answers = {};
+    expect(await nav.codeVision('/r/a.ts', 'function f() {}')).toBeNull();
+  });
+
   it('is none outside the app', async () => {
     workspace.openOrActivate({ id: '/s', name: 's', branch: 'main' });
     expect(await nav.usages(asked)).toBeNull();
     expect(await nav.completionEdits('/s/a.ts', { label: 'a' })).toBeNull();
     expect(await nav.markers('/s/a.ts', 'text')).toBeNull();
+    expect(await nav.codeVision('/s/a.ts', 'text')).toBeNull();
     expect(await nav.folds('/s/a.ts', 'text')).toBeNull();
     expect(await nav.problems('/s/a.ts', 'text')).toBeNull();
     expect(await nav.hasDefinition('a', asked)).toBe(false);
@@ -329,6 +360,7 @@ describe('what a language server says of a file', () => {
       expect(await nav.usages(asked)).toBeNull();
       expect(await nav.completionEdits('/r/a.ts', { label: 'a' })).toBeNull();
       expect(await nav.markers('/r/a.ts', 'text')).toBeNull();
+      expect(await nav.codeVision('/r/a.ts', 'text')).toBeNull();
       expect(await nav.folds('/r/a.ts', 'text')).toBeNull();
       expect(await nav.problems('/r/a.ts', 'text')).toBeNull();
       nav.opened('/r/a.ts', 'text');

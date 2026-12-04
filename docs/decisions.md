@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
 - [Mouse shortcuts in the keymaps (2026-11-16)](#mouse-shortcuts-in-the-keymaps-2026-11-16): IntelliJ's in each ready-made keymap (Ctrl+click, Ctrl+Alt+click, Back on the mouse's button), run as its dispatcher runs them; Add Mouse Shortcut on the Keymap page; the editor's caret put where they're pressed
 - [The editor's actions as commands (2026-11-16)](#the-editors-actions-as-commands-2026-11-16): each a command named as IntelliJ's, on where the focused editor has it, for Find Action, the Keymap page and IntelliJ's menus (Code, Refactor); its keys still the editor's, stopping there once run
 - [Git → Current File → Show History (2026-11-12)](#git--current-file--show-history-2026-11-12): the editor's file's commits on HEAD in the Log, as IntelliJ's file history, through its renames (2026-11-29); the Log's other filters cleared
@@ -4155,6 +4156,39 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Code vision (2026-12-03)
+
+From Ido (2026-11-14), "intellij on editor indications, such as usages, type hint, and who authored
+each definitions are missing too", and the list of what to work on (2026-12-03).
+
+- **A line above each definition**, as IntelliJ's code vision in its default place (`Top`,
+  `CodeVisionSettingsDefaults`), at the definition's indent: how many usages it has, then who wrote
+  it. In IntelliJ's colour for inlays' text (`INLAY_TEXT_WITHOUT_BACKGROUND`: `#727782` in Islands
+  Dark, `#7a7a7a` in Light), one size below the editor's (`HintUtil.getSize`), a link's colour under
+  the pointer (`CodeVisionThemeInfoProvider`). The room between the entries is a claim.
+- **Usages**, as IntelliJ's `ReferencesCodeVisionProvider`, from the language server: the host
+  asks for the file's symbols, and the references (without the declaration) of each class,
+  interface, enum, function and method, nested ones too (`code-vision.ts`). Which kinds is Claude's
+  choice, open to change: WebStorm's JavaScript provider isn't in IntelliJ's open source.
+  Constructors, properties and variables aren't shown. Worded as Java's (`usages.telescope`: "no
+  usages", "1 usage", "2 usages"). Measured: TypeScript's server doesn't count an import as a usage;
+  basedpyright counts each call.
+- **Author**, as IntelliJ's `VcsCodeVisionProvider` (`getCodeAuthorInfo`): from the file's blame,
+  as the editor has it (`git.blame` with its text), whoever has the most of the definition's lines
+  that aren't blank, the first by name of two with as many; "+n" for the other authors, "*" when a
+  line is changed since the last commit, "new *" when none is committed (`VcsBundle.properties`).
+  None for a file git doesn't have. Blamed with Annotate's default options, not the ones Annotate
+  shows (a claim that it matters little).
+- **A click** on the usages runs Find Usages there (`ReferencesCodeVisionProvider.handleClick`); on
+  the author, Annotate with Git Blame, as IntelliJ's `CodeAuthorClickHandler` (again: closed).
+- **Asked as the file opens and once an edit has settled**, as the gutter markers are, moved with
+  edits meanwhile. The usages are asked one request per definition, within the markers' patience.
+- **The caret line's highlight is the line's text only** (changed with this): CodeMirror's block of
+  a line holds the block widgets above it, so the highlight covered the code vision line too
+  (measured in the app: 44 px from the code vision's top, for a 22 px line).
+- **Not yet:** IntelliJ's settings for it (on or off, which entries, where it goes); the author's
+  icon; the "More" entry and its menu; inlay type hints (in the backlog).
 
 ## Mouse shortcuts in the keymaps (2026-11-16)
 
