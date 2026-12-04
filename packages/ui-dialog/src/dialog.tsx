@@ -14,8 +14,8 @@ import { signal } from '@cerebro-ide/reactive';
 import { optionButton } from './option-button.js';
 
 export interface DialogOk<T> {
-  /** Default: OK. */
-  label?: string;
+  /** Default: OK. Read reactively, given as a function: IntelliJ's Unstash's says what it does. */
+  label?: string | (() => string);
   /** Read reactively: the OK button is disabled, and Enter does nothing, while this is false. */
   enabled?: () => boolean;
   /**
@@ -37,7 +37,7 @@ export interface DialogOk<T> {
 
 /** One of OK's options. */
 export interface DialogOption<T> {
-  label: string;
+  label: string | (() => string);
   /** Read reactively, as OK's. */
   enabled?: () => boolean;
   /** Read reactively: whether the arrow lists it. Default: it does. */
@@ -305,7 +305,7 @@ class Dialog<T> implements DialogHandle<T> {
           this.accept();
         }}
       >
-        {() => this.current()?.label}
+        {() => textOf((this.current() as DialogOption<T>).label)}
       </button>
     ) : null;
     const { apply } = options;
@@ -395,7 +395,7 @@ class Dialog<T> implements DialogHandle<T> {
       return this.actions
         .filter((a) => a !== current && (a.visible?.() ?? true))
         .map((action) => ({
-          label: action.label,
+          label: textOf(action.label),
           enabled: () => this.enabled(action),
           ...(action.description ? { description: action.description } : {}),
           run: () => {
@@ -406,6 +406,9 @@ class Dialog<T> implements DialogHandle<T> {
     return optionButton(okButton, listed, () => this.checking.get(), true);
   }
 }
+
+/** A label, read where it's a function. */
+const textOf = (label: string | (() => string)) => (typeof label === 'function' ? label() : label);
 
 let dialogs = 0;
 

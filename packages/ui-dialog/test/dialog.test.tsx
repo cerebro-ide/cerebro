@@ -212,6 +212,17 @@ describe('openDialog', () => {
     expect(buttons()).toEqual(['Cancel', 'New Window', 'This Window']);
   });
 
+  it('reads OK’s label as it changes, given as a function', async () => {
+    const pop = signal(false);
+    dialog({
+      ok: { label: () => (pop.get() ? 'Pop Stash' : 'Apply Stash'), accept: () => 'ok' },
+      platform: 'other',
+    });
+    expect(buttons()).toEqual(['Apply Stash', 'Cancel']);
+    pop.set(true);
+    await expect.poll(buttons).toEqual(['Pop Stash', 'Cancel']);
+  });
+
   it('takes the button order from the browser by default', () => {
     const platform = vi.spyOn(navigator, 'platform', 'get');
     for (const [name, order] of [

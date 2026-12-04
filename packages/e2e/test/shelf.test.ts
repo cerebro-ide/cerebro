@@ -120,6 +120,8 @@ it('unstashes the stash chosen, popping it', async () => {
   git('stash', 'push', '-q', '-m', 'Second');
   await action('Unstash Changes');
   await page().locator('.cerebro-dialog label', { hasText: 'On main: First' }).click();
+  // Pop stash ticked, OK says so, as IntelliJ's.
+  await page().locator('.cerebro-dialog label', { hasText: 'Pop stash' }).click();
   await button('Pop Stash').click();
   await expect.poll(() => git('stash', 'list', '--format=%gs'), HOST).toBe('On main: Second\n');
   expect(read('b.ts')).toBe('b changed\n');

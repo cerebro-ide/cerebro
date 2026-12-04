@@ -1711,7 +1711,14 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('git.unstash', async (params) => {
     const worktree = text(params, 'path');
     const ref = named(params, 'ref', STASH_REF);
-    const options = { pop: flag(params, 'pop'), reinstateIndex: flag(params, 'reinstateIndex') };
+    const options = {
+      pop: flag(params, 'pop'),
+      reinstateIndex: flag(params, 'reinstateIndex'),
+      // As a new branch, if named.
+      ...((params as { branch?: unknown }).branch === undefined
+        ? {}
+        : { branch: text(params, 'branch') }),
+    };
     await recording(worktree, 'Unstash Changes', git, () => unstash(worktree, ref, options, git));
     return null;
   });

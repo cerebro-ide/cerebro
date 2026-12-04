@@ -28,6 +28,7 @@ import {
   type Range,
 } from './changes.js';
 import { copyPatch, createPatch, patchPaths } from './create-patch.js';
+import { branchNameError } from './branch-name.js';
 import { saveBeforeGit } from './documents.js';
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
 import { icon } from './icons.js';
@@ -641,10 +642,7 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
     label: '&Drop',
     enabled: (c) => selectedStash(c) !== undefined,
     run: async (c) => {
-      const { ref, message } = selectedStash(c) as Stash;
-      const path = worktree();
-      const agreed = await confirm('Drop Stash', `Remove ${ref}, “${message}”?`, 'Drop');
-      if (agreed) await change(path, 'Couldn’t Drop the Stash', 'git.dropStash', { ref });
+      await dropStash(worktree(), selectedStash(c) as Stash);
     },
   });
   commands.register({
@@ -652,13 +650,7 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
     label: '&Clear',
     enabled: (c) => viewOf(c) === 'stash' && (current()?.stashes.get().length ?? 0) > 0,
     run: async () => {
-      const path = worktree();
-      const agreed = await confirm(
-        'Clear Stashes',
-        'Remove all stashes? They can’t be brought back.',
-        'Clear',
-      );
-      if (agreed) await change(path, 'Couldn’t Clear the Stashes', 'git.clearStashes', {});
+      await clearStashes(worktree());
     },
   });
 
@@ -807,68 +799,184 @@ async function stash(): Promise<void> {
   });
 }
 
+/** Drops a stash, once agreed: the Stash tab's Drop and Unstash's. Whether it was agreed. */
+async function dropStash(path: string, { ref, message }: Stash): Promise<boolean> {
+  const agreed = await confirm('Drop Stash', `Remove ${ref}, “${message}”?`, 'Drop');
+  if (agreed) await change(path, 'Couldn’t Drop the Stash', 'git.dropStash', { ref });
+  return agreed;
+}
+
+/** Drops every stash, once agreed: the Stash tab's Clear and Unstash's. Whether it was agreed. */
+async function clearStashes(path: string): Promise<boolean> {
+  const agreed = await confirm(
+    'Clear Stashes',
+    'Remove all stashes? They can’t be brought back.',
+    'Clear',
+  );
+  if (agreed) await change(path, 'Couldn’t Clear the Stashes', 'git.clearStashes', {});
+  return agreed;
+}
+
 /**
- * IntelliJ's Unstash Changes dialog: the stashes, one selected, and Reinstate index; then Apply
- * Stash, or Pop Stash, which drops it after.
+ * IntelliJ's Unstash Changes dialog (`GitUnstashDialog`, read from its source): the stashes, the
+ * first selected, with Drop and Clear beside them, which read them again; Pop stash and Reinstate
+ * index; and As new branch. OK says what it does: Apply Stash, Pop Stash, or Branch, which pops
+ * the stash onto a new branch made where it was, its index reinstated, so both are checked and
+ * off while a name is typed.
  */
 async function unstash(): Promise<void> {
   const path = worktree();
-  let stashes: Stash[];
+  const host = hostFor(path) as Host;
+  const read = async () => (await host.request('git.stashes', { path })) as Stash[];
+  const stashes = signal<Stash[]>([]);
+  let names: { ref: string }[];
   try {
-    stashes = (await hostFor(path)?.request('git.stashes', { path })) as Stash[];
+    const [listed, branches] = await Promise.all([
+      read(),
+      // Where they can't be read, a name isn't checked against them: git says, if it's taken.
+      (host.request('git.branches', { worktree: path }) as Promise<{ ref: string }[]>).catch(
+        () => [],
+      ),
+    ]);
+    stashes.set(listed);
+    names = branches;
   } catch (error) {
     fail('Couldn’t Read the Stashes')(error);
     return;
   }
-  const ref = signal(stashes[0]?.ref);
+  const named = (prefix: string) =>
+    names.flatMap(({ ref }) => (ref.startsWith(prefix) ? [ref.slice(prefix.length)] : []));
+  const ref = signal(stashes.peek()[0]?.ref);
+  const pop = signal(false);
   const reinstateIndex = signal(false);
-  const pop = await openDialog<boolean>({
+  const branch = signal('');
+  const branching = () => branch.get() !== '';
+  const error = () =>
+    branching()
+      ? branchNameError(branch.get(), named('refs/heads/'), named('refs/remotes/'))
+      : undefined;
+  /**
+   * Read again after Drop or Clear, the first selected, as IntelliJ's. (Where they can't be, Drop
+   * and Clear's own reading of the lists has failed first.)
+   */
+  const reread = async () => {
+    stashes.set(await read());
+    ref.set(stashes.peek()[0]?.ref);
+  };
+  const drop = async () => {
+    const stash = stashes.peek().find((s) => s.ref === ref.peek()) as Stash;
+    if (await dropStash(path, stash)) await reread();
+  };
+  const clear = async () => {
+    if (await clearStashes(path)) await reread();
+  };
+  const checkbox = (label: string, value: Signal<boolean>) => (
+    <label class="playground-rollback__option">
+      <input
+        type="checkbox"
+        checked={() => branching() || value.get()}
+        disabled={branching}
+        on:change={(event) => {
+          value.set((event.currentTarget as HTMLInputElement).checked);
+        }}
+      />
+      {label}
+    </label>
+  );
+  const chosen = await openDialog<true>({
     title: 'Unstash Changes',
     width: 480,
-    ok: { label: 'Apply Stash', enabled: () => ref.get() !== undefined, accept: () => false },
-    choices: [{ label: 'Pop Stash', accept: () => true }],
+    ok: {
+      label: () => (branching() ? 'Branch' : pop.get() ? 'Pop Stash' : 'Apply Stash'),
+      enabled: () => ref.get() !== undefined && error() === undefined,
+      accept: () => true,
+    },
     content: () => (
       <div class="playground-rollback">
         <p>Stashes:</p>
-        <ul class="playground-rollback__files" role="listbox" aria-label="Stashes">
-          {stashes.length === 0 ? <li>No stashes</li> : null}
-          {stashes.map((stash) => (
-            <li>
-              <label class="playground-rollback__option">
-                <input
-                  type="radio"
-                  name="stash"
-                  checked={() => ref.get() === stash.ref}
-                  on:change={() => {
-                    ref.set(stash.ref);
-                  }}
-                />
-                {`${stash.ref}: ${stash.message}`}
-              </label>
-            </li>
-          ))}
-        </ul>
-        <label class="playground-rollback__option">
+        <div class="playground-unstash__stashes">
+          <ul class="playground-rollback__files" role="listbox" aria-label="Stashes">
+            {() =>
+              stashes.get().length === 0
+                ? [<li>No stashes</li>]
+                : stashes.get().map((stash) => (
+                    <li>
+                      <label class="playground-rollback__option">
+                        <input
+                          type="radio"
+                          name="stash"
+                          checked={() => ref.get() === stash.ref}
+                          on:change={() => {
+                            ref.set(stash.ref);
+                          }}
+                        />
+                        {`${stash.ref}: ${stash.message}`}
+                      </label>
+                    </li>
+                  ))
+            }
+          </ul>
+          <div class="playground-unstash__buttons">
+            <button
+              type="button"
+              class="cerebro-dialog__button"
+              title="Delete selected stash"
+              disabled={() => ref.get() === undefined}
+              on:click={() => {
+                void drop();
+              }}
+            >
+              Drop
+            </button>
+            <button
+              type="button"
+              class="cerebro-dialog__button"
+              title="Delete all stashes in the repository"
+              disabled={() => stashes.get().length === 0}
+              on:click={() => {
+                void clear();
+              }}
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+        <div class="playground-unstash__options">
+          {checkbox('Pop stash', pop)}
+          {checkbox('Reinstate index', reinstateIndex)}
+        </div>
+        <label class="cerebro-dialog-field">
+          <span class="cerebro-dialog-field__label">As new branch:</span>
           <input
-            type="checkbox"
-            checked={() => reinstateIndex.get()}
-            on:change={(event) => {
-              reinstateIndex.set((event.currentTarget as HTMLInputElement).checked);
+            class={() =>
+              error() === undefined
+                ? 'cerebro-dialog-field__input'
+                : 'cerebro-dialog-field__input cerebro-dialog-field__input--invalid'
+            }
+            type="text"
+            spellcheck={false}
+            title="If non-empty name is entered, the stash is checked out as a new branch"
+            aria-invalid={() => String(error() !== undefined)}
+            on:input={(event) => {
+              branch.set((event.currentTarget as HTMLInputElement).value);
             }}
           />
-          Reinstate index
+          <span class="cerebro-dialog-field__error" role="alert">
+            {() => error() ?? ''}
+          </span>
         </label>
       </div>
     ),
   }).result;
   const chosenRef = ref.peek();
-  if (pop === undefined || chosenRef === undefined) return;
+  if (chosen === undefined || chosenRef === undefined) return;
   // As IntelliJ's `GitUnstash`, a `GitRepositoryAction`; the stash list's Apply and Pop don't.
   await saveBeforeGit();
   await change(path, 'Couldn’t Unstash', 'git.unstash', {
     ref: chosenRef,
-    pop,
+    pop: pop.peek(),
     reinstateIndex: reinstateIndex.peek(),
+    ...(branching() ? { branch: branch.peek() } : {}),
   });
 }
 
