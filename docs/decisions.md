@@ -2446,8 +2446,13 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   there's no Select Target Changelist dialog, as IntelliJ's without them. Off where History Up to
   Here is. A hunk is matched with one line around it if all of them don't, so it applies where its
   lines moved to: with two, a hunk at a file's first line stays anchored there (measured, git 2.43).
-  - **Not yet:** several files or a folder at once (the list selects one file); IntelliJ's merge
-    when the patch doesn't apply.
+  - **Several files or a folder** (added 2026-12-04): Revert Selected Changes and Cherry-Pick
+    Selected Changes take every file the selected rows stand for, a folder's or a merge parent's
+    with it, each once, as IntelliJ's changes browser's selected changes (a claim: its Commit
+    window's tree gives all under each selected row, `VcsTreeModelData.selected`, read; the Log's
+    browser's isn't read). Those against each of a merge's parents (Show Changes to
+    Parents) go as one patch a parent.
+  - **Not yet:** IntelliJ's merge when the patch doesn't apply.
 - **A commit's file's right-click menu** (added 2026-11-13), IntelliJ's `Vcs.Log.ChangesBrowser.Popup`
   in its order, with what Cerebro has of it: Show Diff; Compare with Local and Compare Before with
   Local (the commit's version of the file, or the one before it, against the working tree;

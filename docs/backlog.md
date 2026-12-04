@@ -97,7 +97,8 @@ measured). It's a special case for one server, so it's proposed before it's done
 Ido approved it (2026-11-23); `ui-tree` takes several rows, and the Commit window's Show Diff,
 Rollback, Shelve and Space and the Project view's Delete take them all (decision "Several rows
 selected in a tree"), and so do its Cut, Copy and Paste, the shelf's Unshelve and Delete, and the
-Commit window's and Agent Changes' Jump to Source, and Enter in the Project view, Structure, the
+Commit window's and Agent Changes' Jump to Source, a commit's files' Revert and Cherry-Pick
+Selected Changes, and Enter in the Project view, Structure, the
 hierarchies, Problems and the Find window.
 In the Log, Copy Revision Number takes them all, and the actions for one commit are off with
 several; Cherry-Pick, Revert and Drop take them all, and Squash Commits makes them one. Left: the

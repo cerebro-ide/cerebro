@@ -894,8 +894,13 @@ interface FilesTarget {
   worktree: string;
   /** Opens a tab: a file, or a diff. */
   open: (tab: Tab) => void;
-  /** Applies to the files what the commit changed in one, or undoes it (`reverse`). */
-  apply: (change: Change, reverse: boolean) => Promise<void>;
+  /**
+   * The files the selected rows stand for, a folder's with it, each once, in the order they show,
+   * as IntelliJ's changes browser's selected changes; none if they can't be opened.
+   */
+  chosen: () => Change[];
+  /** Applies to the files what the commit changed in the chosen ones, or undoes it (`reverse`). */
+  apply: (reverse: boolean) => Promise<void>;
   /** Makes a file as the commit left it: Get from Revision. */
   get: (change: Change) => Promise<void>;
   /** Create Patch… of what the commit changed in one. */
@@ -912,6 +917,12 @@ const focusedFiles = signal<FilesTarget | undefined>(undefined);
 /** The list a command acts on: the one it came from, else the one with the keyboard. */
 const filesOf = (context: unknown) =>
   (context as { files?: FilesTarget } | undefined)?.files ?? focusedFiles.get();
+
+/** Whether files are chosen in a commit's files, not the working tree's. */
+const chosenAtCommit = (context: unknown) => {
+  const files = filesOf(context);
+  return files?.range().to !== undefined && files.chosen().length > 0;
+};
 
 /** Whether a file is selected in a commit's files, not the working tree's. */
 const atCommit = (context: unknown) => {
@@ -1069,6 +1080,17 @@ export function CommitFiles(props: {
       beside.map((other) => other.change.path),
     );
   };
+  /** The file rows the selected rows stand for, each once, in the order they show. */
+  const chosenFiles = (): Extract<ChangeNode, { kind: 'file' }>[] => {
+    // Read again as the rows change.
+    changes.get();
+    byParent.get();
+    if (!open) return [];
+    const under = (node: ChangeNode): Extract<ChangeNode, { kind: 'file' }>[] =>
+      node.kind === 'file' ? [node] : node.kind === 'note' ? [] : node.children.flatMap(under);
+    const all = files.selectedNodes.flatMap(under);
+    return all.filter((node, at) => all.findIndex((other) => other === node) === at);
+  };
   const target: FilesTarget = {
     selected: () => {
       // Read again as the rows change.
@@ -1082,18 +1104,27 @@ export function CommitFiles(props: {
     range: () => rangeFor(selectedFile()),
     worktree: props.worktree,
     open: (tab) => open?.(tab),
-    apply: async (change, reverse) => {
+    chosen: () => chosenFiles().map((node) => node.change),
+    apply: async (reverse) => {
+      const chosen = chosenFiles();
       // As IntelliJ's, which saves all documents first.
       await saveBeforeGit();
       try {
-        await props.host.request('git.applyChanges', {
-          path: props.worktree,
-          from: rangeFor(selectedFile()).from,
-          to: range.to,
-          // A rename's both, applied as one.
-          files: change.from === undefined ? [change.path] : [change.from, change.path],
-          reverse,
-        });
+        // Those against each parent of a merge together, as each is one patch.
+        for (const from of new Set(chosen.map((node) => rangeFor(node).from))) {
+          await props.host.request('git.applyChanges', {
+            path: props.worktree,
+            from,
+            to: range.to,
+            // A rename's both, applied as one.
+            files: chosen
+              .filter((node) => rangeFor(node).from === from)
+              .flatMap(({ change }) =>
+                change.from === undefined ? [change.path] : [change.from, change.path],
+              ),
+            reverse,
+          });
+        }
       } catch (error) {
         // IntelliJ's words (VcsBundle's, `choice` for each).
         const [title, verb] = reverse ? ['Revert', 'revert'] : ['Apply', 'apply'];
@@ -1895,11 +1926,8 @@ export function setupLog(services: MenuServices, show: () => void): void {
       id,
       label,
       ...(reverse ? { icon: 'rollback' } : {}),
-      enabled: atCommit,
-      run: (context) => {
-        const files = filesOf(context) as FilesTarget;
-        return files.apply(files.selected() as Change, reverse);
-      },
+      enabled: chosenAtCommit,
+      run: (context) => (filesOf(context) as FilesTarget).apply(reverse),
     });
   }
   // Then (Vcs.ShowHistoryForRevision): the
