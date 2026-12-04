@@ -52,6 +52,7 @@ const commit = {
 };
 const context = (changed: Partial<typeof commit> = {}) => ({
   commit: { ...commit, ...changed },
+  commits: [{ ...commit, ...changed }],
   worktree: '/r',
   host,
   head: 'cccc3333',
