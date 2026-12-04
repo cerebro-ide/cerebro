@@ -676,6 +676,19 @@ describe('a commit’s pane', () => {
     await userEvent.click(fileRows()[5] as HTMLElement);
     commands.execute('log.files.compareBeforeWithLocal');
     expect(opened.at(-1)).toEqual({ id: 'diff@c2..:src/ours.ts', title: 'ours.ts' });
+    // A parent's row and a file under another: reverted against each, one request a parent.
+    host.answers['git.applyChanges'] = () => null;
+    await userEvent.click(fileRows()[3] as HTMLElement);
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(fileRows()[8] as HTMLElement);
+    await userEvent.keyboard('{/Control}');
+    commands.execute('log.files.revert');
+    await expect.poll(() => host.params('git.applyChanges')).toHaveLength(2);
+    expect(host.params('git.applyChanges')).toEqual([
+      { path: '/r', from: 'c2', to: 'c0', files: ['src/ours.ts', 'resolved.ts'], reverse: true },
+      { path: '/r', from: 'c9', to: 'c0', files: ['resolved.ts'], reverse: true },
+    ]);
+    delete host.answers['git.applyChanges'];
     // A parent's row opens and closes; it's no file.
     await userEvent.dblClick(fileRows()[3] as HTMLElement);
     expect(opened).toHaveLength(2);
@@ -1022,9 +1035,8 @@ describe('a commit’s pane', () => {
     ) as HTMLButtonElement;
     expect(button.previousElementSibling?.getAttribute('aria-label')).toMatch(/^Show Diff/);
     expect(button.disabled).toBe(true);
+    // A folder: its files, as IntelliJ's selected changes.
     await userEvent.click(fileRows()[0] as HTMLElement);
-    expect(button.disabled).toBe(true);
-    await userEvent.click(fileRows()[1] as HTMLElement);
     await expect.poll(() => button.disabled).toBe(false);
     await userEvent.click(button);
     await expect.poll(() => host.params('git.applyChanges')).toHaveLength(1);
@@ -1034,6 +1046,18 @@ describe('a commit’s pane', () => {
       to: hash,
       files: ['src/a.ts'],
       reverse: true,
+    });
+    // Several: all of them, the folder's file once.
+    await userEvent.click(fileRows()[1] as HTMLElement);
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(fileRows()[0] as HTMLElement);
+    await userEvent.click(fileRows()[2] as HTMLElement);
+    await userEvent.keyboard('{/Control}');
+    commands.execute('log.files.cherryPick');
+    await expect.poll(() => host.params('git.applyChanges')).toHaveLength(2);
+    expect(host.params('git.applyChanges')[1]).toMatchObject({
+      files: ['src/a.ts', 'old.ts', 'b.ts'],
+      reverse: false,
     });
     await userEvent.click(fileRows()[2] as HTMLElement);
     host.answers['git.applyChanges'] = () => {
@@ -1045,7 +1069,7 @@ describe('a commit’s pane', () => {
     expect(shown.querySelector('p')?.textContent).toBe(
       'Failed to revert changes: error: patch failed: b.ts:1',
     );
-    expect(host.params('git.applyChanges')[1]).toMatchObject({ files: ['old.ts', 'b.ts'] });
+    expect(host.params('git.applyChanges')[2]).toMatchObject({ files: ['old.ts', 'b.ts'] });
     delete host.answers['git.applyChanges'];
   });
 
