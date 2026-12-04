@@ -102,6 +102,7 @@ import { setupRecentLocations } from './recent-locations.js';
 import { setupSwitcher } from './switcher.js';
 import {
   AgentChangesView,
+  commitTarget,
   diffPath,
   tabPath,
   diffRange,
@@ -1174,6 +1175,10 @@ setupSelectIn(
         await selectInTree(path, FILES);
       },
     },
+    commitTarget(() => {
+      showCommitTab();
+      layout.toolWindows.show('commit');
+    }),
     ...(window.cerebro
       ? [
           {

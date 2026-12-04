@@ -1,7 +1,7 @@
 // Navigate → Select In (Alt+F1; Option+F1 on macOS), as IntelliJ's: a "Select In" popup of the
 // places the active file can be shown, numbered as IntelliJ numbers them ("1. Project"), the number
-// its mnemonic, in IntelliJ's order (its targets' weights): the Project tool window, then the
-// system's file manager ("Reveal in Finder" on macOS, "Show in Explorer" on Windows, "Show in File
+// its mnemonic, in IntelliJ's order (its targets' weights): the Project tool window, the Commit
+// window for a changed file (changes.tsx's `commitTarget`), then the system's file manager ("Reveal in Finder" on macOS, "Show in Explorer" on Windows, "Show in File
 // Manager" elsewhere), which only the desktop app can reach. Each target is a command, shown only
 // where it can take the file.
 

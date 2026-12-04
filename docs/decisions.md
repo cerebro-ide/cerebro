@@ -1463,9 +1463,14 @@ IntelliJ's; choices of Claude's where IntelliJ doesn't decide, open to change.
     (`BookmarksView.go` returns none).
 - Move Caret to Code Block Start and End are places too (added 2026-11-16), as IntelliJ's
   (`includeCurrentCommandAsNavigation`; see "Move Line Up and Down").
+- **Select In's Commit target** (added 2026-12-04), as IntelliJ's `SelectInChangesViewTarget`
+  (read from its source): offered for a file the active worktree's Commit window lists as changed
+  or unversioned; it shows the Commit window on its Commit tab and selects the file's row, the
+  group and folders above it opened, as Select Opened File does. It sits between Project and the
+  file manager, by IntelliJ's weights (`StandardTargetWeights`: 1, 9 and 9.5).
 - **Not yet:** The Options menu's other choices (Open Files
-  with Single Click and the rest) aren't there. Select In's Commit and Terminal targets (IntelliJ's
-  `SelectInChangesViewTarget`, `SelectInTerminal`).
+  with Single Click and the rest) aren't there. Select In's Terminal target (IntelliJ's
+  `SelectInTerminal`).
 
 ## Copy Path/Reference on a tab (2026-11-03)
 
