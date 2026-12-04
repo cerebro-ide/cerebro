@@ -1640,8 +1640,15 @@ aside, and back.
   host's test measures that reading the changes now leaves the index as it was). Seen in CI (#109),
   though there the `git status` was the e2e test's own, polled while the app stashed: it runs with
   optional locks off too.
+- **Rename…** (added 2026-12-04), as IntelliJ's (`ShelvedChanges.Rename`, after Copy as Patch to
+  Clipboard and before Delete, read from its source): on for one list; its name is edited in its
+  row (IntelliJ's `ShelveRenameTreeCellEditor`), Enter keeping the text, a blank one too, as
+  IntelliJ's `renameChangeList` takes it; Escape or leaving the field keeps the name (a claim, as a
+  Swing tree's editor by default), and the tree has the keyboard again. The host's
+  `git.renameShelf` makes the list's commit again under the name, its files and last commit kept,
+  and moves its ref only if it's still that commit.
 - **Not yet:** merging when an unshelve or unstash conflicts (it fails, and says why); unshelving
-  some of a list's files; renaming a list; IntelliJ's Unshelve dialog's options (it asks to confirm
+  some of a list's files; IntelliJ's Unshelve dialog's options (it asks to confirm
   instead); a stash's untracked files in its file list; Unstash's "As new branch", and Drop and
   Clear in its dialog (they're in the Stash tab's menu); the Shelf and Stash tabs' toolbars.
 

@@ -68,6 +68,7 @@ const host = new FakeHost({
   'git.shelve': done('git.shelve'),
   'git.unshelve': done('git.unshelve'),
   'git.deleteShelf': done('git.deleteShelf'),
+  'git.renameShelf': done('git.renameShelf'),
   'git.stash': done('git.stash'),
   'git.unstash': done('git.unstash'),
   'git.dropStash': done('git.dropStash'),
@@ -362,6 +363,7 @@ describe('the Shelf tab', () => {
       'Show Diff',
       'Create Patch…',
       'Copy as Patch to Clipboard',
+      'Rename…',
       'Delete',
     ]);
     await closeAll();
@@ -444,6 +446,39 @@ describe('the Shelf tab', () => {
     expect(commands.isEnabled('stash.clear', FROM_SHELF)).toBe(false);
   });
 
+  it('renames a list in its row, as IntelliJ’s: Enter keeps it; Escape or leaving doesn’t', async () => {
+    await showTab('Shelf');
+    expect(menus.entries('shelf/item').slice(-2)).toEqual([
+      { command: 'shelf.rename' },
+      { command: 'shelf.delete' },
+    ]);
+    await userEvent.click(row('shelf:s1'));
+    const field = () => document.querySelector<HTMLInputElement>('.playground-shelf__rename');
+    commands.execute('shelf.rename', FROM_SHELF);
+    await expect.poll(() => document.activeElement).toBe(field());
+    expect(field()?.value).toBe('Half done');
+    expect(field()?.selectionStart).toBe('Half done'.length);
+    // Its keys aren't the tree's.
+    await userEvent.keyboard(' now{ArrowUp}{Enter}');
+    await expect
+      .poll(() => host.params('git.renameShelf'))
+      .toEqual([{ path: wt, id: 's1', message: 'Half done now' }]);
+    expect(field()).toBeNull();
+    expect(document.activeElement?.getAttribute('role')).toBe('tree');
+    // Escape: the name kept.
+    commands.execute('shelf.rename', FROM_SHELF);
+    await expect.poll(() => document.activeElement).toBe(field());
+    await userEvent.keyboard('x{Escape}');
+    expect(field()).toBeNull();
+    expect(row('shelf:s1').textContent).toContain('Half done');
+    // Leaving it: kept too.
+    commands.execute('shelf.rename', FROM_SHELF);
+    await expect.poll(() => document.activeElement).toBe(field());
+    (field() as HTMLInputElement).blur();
+    expect(field()).toBeNull();
+    expect(host.params('git.renameShelf')).toHaveLength(1);
+  });
+
   it('unshelves or deletes every list selected, in turn, as IntelliJ’s; a patch wants one', async () => {
     git.shelves = [SHELF, { ...SHELF, id: 's2', message: 'Other' }];
     await showTab('Shelf');
@@ -452,6 +487,7 @@ describe('the Shelf tab', () => {
     await userEvent.click(row('shelf:s2'));
     await userEvent.keyboard('{/Control}');
     expect(commands.isEnabled('shelf.createPatch', FROM_SHELF)).toBe(false);
+    expect(commands.isEnabled('shelf.rename', FROM_SHELF)).toBe(false);
     commands.execute('shelf.unshelve', FROM_SHELF);
     expect(await dialogText()).toBe(
       'The changes of 2 shelved lists will be applied to the files, and leave the shelf.',

@@ -920,6 +920,8 @@ describe('ignored files and rolling back', () => {
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('changed');
     await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Again' });
     const [again] = (await ui.request('git.shelves', { path: dir })) as { id: string }[];
+    await ui.request('git.renameShelf', { path: dir, id: again?.id, message: 'Renamed' });
+    expect(await ui.request('git.shelves', { path: dir })).toMatchObject([{ message: 'Renamed' }]);
     await ui.request('git.deleteShelf', { path: dir, id: again?.id });
     expect(await ui.request('git.shelves', { path: dir })).toEqual([]);
     // The stash, with and without a message.
@@ -948,6 +950,8 @@ describe('ignored files and rolling back', () => {
       ['git.shelve', { path: dir, files: 'a.txt', message: 'm' }],
       ['git.unshelve', { path: dir, id: '../x' }],
       ['git.deleteShelf', { path: dir }],
+      ['git.renameShelf', { path: dir, id: 'x' }],
+      ['git.renameShelf', { path: dir, id: '../x', message: 'm' }],
       ['git.unstash', { path: dir, ref: 'HEAD' }],
       ['git.dropStash', { path: dir, ref: 'stash@{x}' }],
     ] as const) {
