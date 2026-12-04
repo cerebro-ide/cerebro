@@ -3010,6 +3010,27 @@ describe('the editor’s file', () => {
     await userEvent.keyboard('{Escape}');
   });
 
+  it('is selected in the Commit window, where it’s listed as changed', async () => {
+    answers.set('git.changes', [{ path: 'src/c.ts', status: 'modified' }]);
+    const commit = '.cerebro-tool-window[data-id="commit"]';
+    await userEvent.click(q('.cerebro-stripe-button[data-id="commit"]'));
+    await expect.poll(() => document.querySelector(`${commit} .cerebro-tree-row`)).not.toBeNull();
+    await userEvent.click(q('.cerebro-stripe-button[data-id="commit"]'));
+    env().editor.open({ id: '/r/src/c.ts', title: 'c.ts' });
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Alt>}{F1}{/Alt}');
+    expect(await menuItems()).toEqual(['1. Project', '2. Commit', '3. Show in File Manager']);
+    await userEvent.keyboard('2');
+    await expect
+      .poll(() =>
+        document
+          .querySelector(`${commit} .cerebro-tree-row[data-key$=":src/c.ts"]`)
+          ?.getAttribute('aria-selected'),
+      )
+      .toBe('true');
+    answers.delete('git.changes');
+  });
+
   it('opens Recent Files as IntelliJ’s Switcher: speed search, and Go to File with what’s typed', async () => {
     await userEvent.keyboard('{Control>}e{/Control}');
     await popupItems();
