@@ -187,6 +187,32 @@ function saveOptions(): void {
   }
 }
 
+/**
+ * The commit message as typed, kept for each worktree between runs, as IntelliJ keeps it in its
+ * changelist's description (`AbstractCommitMessagePolicy.saveMessageToChangeListDescription`,
+ * read from its source): here in the browser's storage. Only what's typed: a message the window
+ * gives (a merge's, an amended commit's) isn't kept, as IntelliJ's `currentMessageIsDisposable`
+ * (a claim that it covers those). Cleared once committed, as its `onAfterCommit`.
+ */
+const DRAFT_KEY = 'cerebro.commit.message:';
+
+function readDraft(worktree: string): string {
+  try {
+    return localStorage.getItem(DRAFT_KEY + worktree) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function saveDraft(worktree: string, text: string): void {
+  try {
+    if (text === '') localStorage.removeItem(DRAFT_KEY + worktree);
+    else localStorage.setItem(DRAFT_KEY + worktree, text);
+  } catch {
+    // Not kept: it's still there until the window is reloaded.
+  }
+}
+
 /** A row's key, unique in the tree: files and folders are under their group or turn. */
 const fileKey = (scope: string, path: string) => `${scope}:${path}`;
 
@@ -439,7 +465,7 @@ function made(worktree: string): Changes {
       const first = rows[0]?.node;
       return rows.length === 1 && first?.kind === 'group' && first.count === 0;
     });
-    const message = signal('');
+    const message = signal(readDraft(worktree));
     /** The merge whose message was given, so it's given once: cleared, it stays so. */
     let mergeMessage: string | undefined;
     changes = {
@@ -796,6 +822,7 @@ async function commit(changes: Changes): Promise<boolean> {
       message,
       amend,
     });
+    saveDraft(changes.path, '');
     batch(() => {
       changes.message.set('');
       changes.amend.set(false);
@@ -1922,7 +1949,9 @@ function CommitPanel(props: { changes: Changes; services: MenuServices }): Node 
           });
         }}
         on:input={(event) => {
-          changes.message.set((event.currentTarget as HTMLTextAreaElement).value);
+          const typed = (event.currentTarget as HTMLTextAreaElement).value;
+          changes.message.set(typed);
+          saveDraft(changes.path, typed);
           commitError.set('');
         }}
         on:keydown={(event) => {
