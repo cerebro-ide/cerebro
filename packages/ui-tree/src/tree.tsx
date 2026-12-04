@@ -36,6 +36,13 @@ export interface TreeViewProps<T> {
    * none among them, Enter acts on the selected row alone.
    */
   openSelected?: boolean;
+  /**
+   * Whether a plain click opens or closes a folder, read at each click, as Swing's trees with a
+   * toggle click count of 1 (IntelliJ's Open Directories with Single Click): each click toggles,
+   * the two of a double click too (`BasicTreeUI.isToggleEvent`, read from its source). Else a
+   * double click does.
+   */
+  toggleOnClick?: () => boolean;
   /** A class for a node's row, to style kinds of rows: groups, say. */
   rowClass?: (node: T) => string | undefined;
   /** A context menu asked for on a row, which is selected first unless it is already. */
@@ -89,10 +96,14 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
   };
 
   /** A click's selection: the row alone, or with Ctrl (Cmd) added or taken out, or with Shift a range. */
-  const click = (key: string, event: MouseEvent) => {
-    if (event.ctrlKey || event.metaKey) model.toggleSelected(key);
-    else if (event.shiftKey) model.extendTo(key);
-    else model.select(key);
+  const click = (row: TreeRow<T>, event: MouseEvent) => {
+    if (event.ctrlKey || event.metaKey) model.toggleSelected(row.key);
+    else if (event.shiftKey) model.extendTo(row.key);
+    else {
+      model.select(row.key);
+      if (!row.leaf && !props.openParents && props.toggleOnClick?.() === true)
+        model.toggle(row.node);
+    }
   };
 
   const onKey = (event: KeyboardEvent) => {
@@ -205,9 +216,11 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
           paddingLeft: `${String(row.depth * INDENT)}px`,
         }}
         on:click={(event) => {
-          click(row.key, event);
+          click(row, event);
         }}
         on:dblclick={() => {
+          // Its two clicks have toggled it already.
+          if (!row.leaf && !props.openParents && props.toggleOnClick?.() === true) return;
           open(row);
         }}
         on:contextmenu={(event) => {

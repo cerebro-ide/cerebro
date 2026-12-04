@@ -1473,8 +1473,21 @@ IntelliJ's; choices of Claude's where IntelliJ doesn't decide, open to change.
   file's folder (IntelliJ's `findValidWorkingDirectory` takes a file's parent), and the Terminal
   tool window shown. Only in the desktop app, where there are terminals. A tab's folder is kept
   between runs with its name, so the tab's shell starts there again.
-- **Not yet:** The Options menu's other choices (Open Files
-  with Single Click and the rest) aren't there.
+- **The Options menu's other Behavior choices** (added 2026-12-04), as IntelliJ's
+  (`ProjectView.ToolWindow.Behavior.Actions`, read from its source), in its order: Open Files with
+  Single Click, Open Directories with Single Click, then Always Select Opened File. Each is off to
+  start with (`ProjectViewState`) and kept in the browser's storage, as Always Select's was; the
+  three now live together in `project.tsx`.
+  - **Open Files with Single Click** (`AutoScrollToSourceHandler`): a click on a file opens it at
+    once, selected already or not, and the selection moved with the keys opens its file 100 ms
+    later (`ide.autoscroll.to.source.delay`), only while the tree has the focus, which stays there.
+    Not the second click of a double click, which opens the file focused as before. Ctrl and Shift
+    clicks only choose rows: Claude's choice, open to change.
+  - **Open Directories with Single Click**: a plain click opens or closes a folder, as Swing's tree
+    with a toggle click count of 1 (`BasicTreeUI.isToggleEvent`: every plain click whose count
+    divides by it, so a double click's two clicks toggle twice). It's `TreeView`'s `toggleOnClick`.
+- **Not yet:** The Options menu's Enable Preview Tab (Cerebro's editor has no preview tab), and its
+  Appearance and Sort By choices.
 
 ## Copy Path/Reference on a tab (2026-11-03)
 

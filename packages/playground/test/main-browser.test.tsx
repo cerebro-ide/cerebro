@@ -522,16 +522,24 @@ describe('the Project tool window', () => {
     await userEvent.hover(options);
     await expect.poll(tooltipText).toBe('Options');
     await userEvent.click(options);
-    expect(await menuItems()).toEqual(['Always Select Opened File']);
+    expect(await menuItems()).toEqual([
+      'Open Files with Single Click',
+      'Open Directories with Single Click',
+      'Always Select Opened File',
+    ]);
+    const always = () =>
+      [...document.querySelectorAll('.cerebro-menu-item')].find((item) =>
+        item.textContent.includes('Always Select'),
+      ) as HTMLElement;
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('blocked');
     });
-    await userEvent.click(q('.cerebro-menu-item'));
+    await userEvent.click(always());
     env().editor.open({ id: 'package.json', title: 'package.json' });
     await expect.poll(selected).toBe('package.json');
     vi.restoreAllMocks();
     await userEvent.click(options);
-    await userEvent.click(q('.cerebro-menu-item'));
+    await userEvent.click(always());
     expect(localStorage.getItem('cerebro.project.alwaysSelectOpened')).toBe('false');
   });
 });

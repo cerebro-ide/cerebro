@@ -58,6 +58,7 @@ async function mount(
     menu?: (event: MouseEvent, node: Item) => void;
     openParents?: boolean;
     openSelected?: boolean;
+    toggleOnClick?: () => boolean;
   } = {},
 ) {
   const model = new TreeModel(source(count, options));
@@ -76,6 +77,7 @@ async function mount(
         {...(options.menu ? { onContextMenu: options.menu } : {})}
         {...(options.openParents ? { openParents: true } : {})}
         {...(options.openSelected ? { openSelected: true } : {})}
+        {...(options.toggleOnClick ? { toggleOnClick: options.toggleOnClick } : {})}
       />
     ),
     container,
@@ -441,6 +443,40 @@ describe('TreeView', () => {
     expect(opened).toHaveBeenCalledWith({ path: 'big/file-00001.ts', folder: false });
     await userEvent.dblClick(row('top.md'));
     expect(opened).toHaveBeenLastCalledWith({ path: 'top.md', folder: false });
+  });
+
+  it('opens and closes a folder on each plain click, when asked at the click', async () => {
+    let single = true;
+    const { model, opened, row } = await mount(3, { toggleOnClick: () => single });
+    await userEvent.click(row('small'));
+    await expect.poll(() => row('small/a.ts')).not.toBeNull();
+    expect(model.selected).toBe('small');
+    await userEvent.click(row('small'));
+    await expect.poll(() => row('small/a.ts')).toBeNull();
+    // A double click's two clicks: open, then closed again, as Swing's; nothing opened.
+    await userEvent.dblClick(row('small'));
+    expect(model.expanded.has('small')).toBe(false);
+    // Selecting more with Ctrl or Shift doesn't; a file opens on a double click still.
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('big'));
+    await userEvent.keyboard('{/Control}');
+    expect(model.expanded.has('big')).toBe(false);
+    await userEvent.dblClick(row('top.md'));
+    expect(opened.mock.calls).toEqual([[{ path: 'top.md', folder: false }]]);
+    // Turned off: a double click again.
+    single = false;
+    await userEvent.click(row('small'));
+    expect(model.expanded.has('small')).toBe(false);
+    await userEvent.dblClick(row('small'));
+    expect(model.expanded.has('small')).toBe(true);
+  });
+
+  it('opens a parent on a double click, even asked to toggle on a click, when it opens parents', async () => {
+    const { model, opened, row } = await mount(3, { openParents: true, toggleOnClick: () => true });
+    await userEvent.click(row('big'));
+    await userEvent.dblClick(row('big'));
+    expect(opened).toHaveBeenLastCalledWith({ path: 'big', folder: true });
+    expect(model.expanded.has('big')).toBe(false);
   });
 
   it('opens a parent too, never expanding it, when it opens parents', async () => {
