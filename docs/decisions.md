@@ -76,7 +76,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The Structure tool window (2026-11-14)](#the-structure-tool-window-2026-11-14): the active file's symbols as a tree (Alt+7), from its language server, read again as it changes; a selected symbol shown in the editor, Enter or double click going to it, as IntelliJ's defaults
 - [Scratch files (2026-11-14)](#scratch-files-2026-11-14): IntelliJ's New Scratch File (Ctrl+Alt+Shift+Insert), a language from a popup, the last chosen first; kept in the app's folder, listed under Scratches and Consoles in the Project view
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
-- [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste take them all
+- [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
 - [Mouse shortcuts in the keymaps (2026-11-16)](#mouse-shortcuts-in-the-keymaps-2026-11-16): IntelliJ's in each ready-made keymap (Ctrl+click, Ctrl+Alt+click, Back on the mouse's button), run as its dispatcher runs them; Add Mouse Shortcut on the Keymap page; the editor's caret put where they're pressed
@@ -4069,8 +4069,15 @@ trees take several rows, and `ui-tree` took one.
     stays, and every file moved is opened if asked. One the host refuses stops the rest, said so.
   - What's cut shows greyed, each of them, until it's pasted or Escape lets it go; a paste that
     skipped them all keeps them cut.
-- **Not yet:** the rest of the trees' actions on several rows: Rollback in Agent Changes, the Log's
-  and the shelf's trees, and the others.
+- **The shelf's Unshelve and Delete take every list selected** (added 2026-12-04), or the lists of
+  the files selected, each once, in turn, as IntelliJ's (`UnshelveWithDialogAction`'s
+  `unshelveMultipleShelveChangeLists`, `MyShelveDeleteProvider`); one the host refuses stops the
+  rest, said so. Asked first, as for one: "The changes of 2 shelved lists …" (Claude's words, open
+  to change: IntelliJ's asks nothing, and its deletion can be undone). Create Patch and Copy as
+  Patch want one list (Claude's choice, open to change). A stash's Pop, Apply and Drop want one
+  stash selected, as IntelliJ's `GitSingleStashAction` is enabled only then.
+- **Not yet:** the rest of the trees' actions on several rows: the Log's, and the others. Rollback
+  in Agent Changes waits on Ido's word (the backlog).
 
 ## Multiple carets (2026-11-23)
 

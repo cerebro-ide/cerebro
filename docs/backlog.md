@@ -96,8 +96,12 @@ measured). It's a special case for one server, so it's proposed before it's done
 
 Ido approved it (2026-11-23); `ui-tree` takes several rows, and the Commit window's Show Diff,
 Rollback, Shelve and Space and the Project view's Delete take them all (decision "Several rows
-selected in a tree"), and so do its Cut, Copy and Paste. Left: Rollback in Agent Changes; the
-Log's, the shelf's and the other trees' actions.
+selected in a tree"), and so do its Cut, Copy and Paste, and the shelf's Unshelve and Delete.
+Left: the Log's and the other trees' actions.
+
+Rollback in Agent Changes (for Ido's word, 2026-12-04): the window has no Rollback at all (its menu
+is Show Diff, Jump to Source and Refresh), and the Commit window's leaves turns' files out. Rolling
+back an agent's turn, or its files, would be a new action, which WebStorm hasn't.
 
 Agent Changes' Show Diff with files of several turns selected goes through the first one's turn's
 alone (2026-11-29): the diff window's chain is a list of paths, all shown against one range.

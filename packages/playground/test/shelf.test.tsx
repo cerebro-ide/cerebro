@@ -276,6 +276,7 @@ describe('the Commit window’s tabs', () => {
     expect(commands.isEnabled('vcs.showShelf')).toBe(false);
     expect(commands.isEnabled('stash.clear', FROM_STASH)).toBe(false);
     expect(commands.isEnabled('shelf.showDiff', FROM_SHELF)).toBe(false);
+    expect(commands.isEnabled('shelf.unshelve', FROM_SHELF)).toBe(false);
   });
 
   it('leave a tab’s commands off with neither its menu nor the keyboard', async () => {
@@ -443,6 +444,34 @@ describe('the Shelf tab', () => {
     expect(commands.isEnabled('stash.clear', FROM_SHELF)).toBe(false);
   });
 
+  it('unshelves or deletes every list selected, in turn, as IntelliJ’s; a patch wants one', async () => {
+    git.shelves = [SHELF, { ...SHELF, id: 's2', message: 'Other' }];
+    await showTab('Shelf');
+    await userEvent.click(row('shelf:s1'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('shelf:s2'));
+    await userEvent.keyboard('{/Control}');
+    expect(commands.isEnabled('shelf.createPatch', FROM_SHELF)).toBe(false);
+    commands.execute('shelf.unshelve', FROM_SHELF);
+    expect(await dialogText()).toBe(
+      'The changes of 2 shelved lists will be applied to the files, and leave the shelf.',
+    );
+    await press('Unshelve');
+    await expect
+      .poll(() => host.params('git.unshelve'))
+      .toEqual([
+        { path: wt, id: 's1' },
+        { path: wt, id: 's2' },
+      ]);
+    // The first failing: said so, the rest left.
+    git.failing = 'git.deleteShelf';
+    commands.execute('shelf.delete', FROM_SHELF);
+    expect(await dialogText()).toBe('Delete the changes of 2 shelved lists?');
+    await press('Delete');
+    expect(await dialogText()).toBe('git.deleteShelf failed');
+    expect(host.params('git.deleteShelf')).toEqual([{ path: wt, id: 's1' }]);
+  });
+
   it('is shown by Show Shelf, while there is one', async () => {
     mount();
     await expect.poll(tabs).toHaveLength(3);
@@ -496,6 +525,14 @@ describe('the Stash tab', () => {
     expect(chains).toEqual([['b.ts']]);
     // The shelf's commands aren't the stash's.
     expect(commands.isEnabled('shelf.unshelve', FROM_STASH)).toBe(false);
+    // Two stashes: none of a stash's actions, as IntelliJ's `GitSingleStashAction`.
+    await userEvent.click(row('stash:h0'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('stash:h1'));
+    await userEvent.keyboard('{/Control}');
+    expect(
+      ['stash.pop', 'stash.apply', 'stash.drop'].map((id) => commands.isEnabled(id, FROM_STASH)),
+    ).toEqual([false, false, false]);
   });
 
   it('clears every stash, once agreed', async () => {
