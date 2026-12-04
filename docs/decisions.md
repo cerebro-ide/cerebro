@@ -4104,7 +4104,9 @@ each command acting at the main selection. Now it has several (CodeMirror's
   Current, Split Line and Move Statement; Move Statement Down from the last caret back, so one
   caret's lines aren't moved into by the one above's (Claude's choice, open to change). Extend
   Selection grows each selection, and Shrink Selection takes them all back a step.
-  Cyclic Expand Word stays at the main caret: what IntelliJ's does with several isn't read yet.
+  Cyclic Expand Word (changed 2026-12-04, read from `HippieWordCompletionHandler`'s
+  `insertStringForEachCaret`): the word is the main caret's, put at every caret, each replacing as
+  many characters before it as the main caret's word has, across a line's start too, as IntelliJ's.
 - **Clone Caret Above and Below** (added 2026-11-23, the third part), as IntelliJ's
   CloneCaretActionHandler and CaretImpl's `clone`, read from their source:
   - Each caret furthest from where the run started gets a clone a line on, at the column it started
@@ -4138,7 +4140,7 @@ each command acting at the main selection. Now it has several (CodeMirror's
     with Shift, as everywhere else in the editor.
   - IntelliJ's carets go past a line's end in it (virtual space); CodeMirror has none, so a short
     line's caret is at its end, and the block's columns are taken up again on longer lines.
-- **Not yet:** Cyclic Expand Word at every caret; IntelliJ's limit on carets, and its Create
+- **Not yet:** IntelliJ's limit on carets, and its Create
   Rectangular Selection (Alt+Shift+middle click); virtual space, in Column Selection Mode.
 
 ## The app's icon (2026-11-23)

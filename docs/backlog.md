@@ -70,11 +70,6 @@ needs the range, the tab id's encoding, the Diff view's sides (titles, the edita
 diff window's parameters to carry which side is which. Proposed before doing it, as it reshapes the
 diff's model for one link (CLAUDE.md).
 
-### Multiple carets: the rest
-
-Ido approved them (2026-11-23); the first three parts and Column Selection Mode are done (decision
-"Multiple carets"). Left: Cyclic Expand Word at every caret.
-
 ### A popup that holds controls (proposed: a reshaping, for Ido's word)
 
 IntelliJ shows some choosers as popups with controls of their own, at the caret: Toggle Bookmark
