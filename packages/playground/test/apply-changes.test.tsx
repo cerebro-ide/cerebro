@@ -84,6 +84,67 @@ const context = { commit, commits: [commit], worktree: '/r', host, refresh };
 const last = () => notifications.all.get(0);
 const pick = () => Promise.resolve(commands.get('log.cherryPick')?.run(context));
 
+/** Three commits, as the Log has them selected: the newest first. */
+const three = [3, 2, 1].map((n) => ({
+  ...commit,
+  hash: `${String(n).repeat(8)}abcdef`,
+  subject: `Change ${String(n)}`,
+}));
+const several = { ...context, commit: three[0] as typeof commit, commits: three };
+const asked = (method: string) =>
+  host.params(method).map((params) => (params as { hash: string }).hash.slice(0, 1));
+
+describe('Cherry-Pick and Revert of several commits', () => {
+  it('picks each, the oldest first, then says how it went for all, as IntelliJ’s', async () => {
+    git.picks = ['picked', 'empty', 'picked'];
+    await commands.get('log.cherryPick')?.run(several);
+    expect(asked('git.cherryPick')).toEqual(['1', '2', '3']);
+    expect(last()).toMatchObject({
+      title: 'Applied 2 commits from 3',
+      content:
+        '11111111 Change 1\n33333333 Change 3\n22222222 was skipped, because all changes have already been applied.',
+    });
+    git.picks = ['picked', 'picked', 'picked'];
+    await commands.get('log.cherryPick')?.run(several);
+    expect(last()).toMatchObject({
+      title: 'Cherry-pick successful',
+      content: '11111111 Change 1\n22222222 Change 2\n33333333 Change 3',
+    });
+    git.picks = ['empty', 'empty', 'picked'];
+    await commands.get('log.cherryPick')?.run(several);
+    expect(last()).toMatchObject({
+      title: 'Applied 1 commit from 3',
+      content:
+        '33333333 Change 3\n11111111, 22222222 were skipped, because all changes have already been applied.',
+    });
+    git.picks = ['empty', 'empty', 'empty'];
+    await commands.get('log.cherryPick')?.run(several);
+    expect(last()).toMatchObject({
+      title: 'Nothing to cherry-pick',
+      content: 'All changes from 11111111, 22222222, 33333333 have already been applied',
+      type: 'warning',
+    });
+  });
+
+  it('reverts each, the newest first, stopping at one git won’t, naming those done', async () => {
+    expect(commands.get('log.revert')?.text?.(several)).toBe('Revert Commits');
+    expect(commands.get('log.revert')?.text?.(context)).toBe('Revert Commit');
+    git.picks = ['picked', new Error('fatal: bad object')];
+    await commands.get('log.revert')?.run(several);
+    expect(asked('git.revert')).toEqual(['3', '2']);
+    expect(last()).toMatchObject({
+      title: 'Revert failed',
+      content:
+        '22222222 Change 2\nfatal: bad object\nHowever, revert succeeded for the following commit:\n33333333 Change 3',
+    });
+    // A merge among them: off, as IntelliJ's.
+    const merging = { ...three[2], parents: ['a', 'b'] } as typeof commit;
+    expect(
+      commands.isEnabled('log.revert', { ...several, commits: [three[0], three[1], merging] }),
+    ).toBe(false);
+  });
+});
+
 describe('Cherry-Pick, from the Log', () => {
   it('sits in the commit menu after Copy Revision Number, as IntelliJ’s, and picks the commit', async () => {
     expect(menus.entries('log/commit')).toEqual([
@@ -202,7 +263,8 @@ describe('Revert Commit, from the Log', () => {
   it('reverts the commit right-clicked, off for a merge commit, as IntelliJ’s', async () => {
     expect(commands.get('log.revert')).toMatchObject({ label: 'Revert Commit' });
     expect(commands.isEnabled('log.revert', context)).toBe(true);
-    const merge = { ...context, commit: { ...commit, parents: ['a', 'b'] } };
+    const merging = { ...commit, parents: ['a', 'b'] };
+    const merge = { ...context, commit: merging, commits: [merging] };
     expect(commands.isEnabled('log.revert', merge)).toBe(false);
     expect(commands.isEnabled('log.revert')).toBe(false);
     await revert();

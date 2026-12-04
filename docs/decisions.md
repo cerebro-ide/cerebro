@@ -4084,9 +4084,17 @@ trees take several rows, and `ui-tree` took one.
   Reset Current Branch to Here (`GitOneCommitPerRepoLogAction`, one a repository), Undo Commit,
   Edit Commit Message, Fixup, Squash Into, Interactively Rebase from Here, Push All up to Here;
   Compare with Local and Open on GitHub too (Claude's choice, not read). So, until they take them
-  all, are Create Patch, Cherry-Pick, Revert Commit and Drop Commit, which IntelliJ's do.
-- **Not yet:** the rest of the trees' actions on several rows: the Log's Create Patch,
-  Cherry-Pick, Revert Commit and Drop Commit for several, IntelliJ's Squash Commits, and the
+  all, are Create Patch and Drop Commit, which IntelliJ's do.
+- **Cherry-Pick and Revert Commits take them all** (added 2026-12-04), as IntelliJ's
+  `GitApplyChangesProcess` (read from its source): each in turn, picked the oldest first
+  (`VcsCherryPickManager` reverses the Log's order), reverted the newest first. One already there
+  is skipped; conflicts left or a failure stop the rest, and say "However, cherry-pick succeeded
+  for the following commits:" with those done. Then one notification for all, in GitBundle's
+  words: "Cherry-pick successful" with each commit, "Applied 2 commits from 3" with which "were
+  skipped, because all changes have already been applied.", or "Nothing to cherry-pick". Revert
+  is "Revert Commits" for several, off with a merge among them.
+- **Not yet:** the rest of the trees' actions on several rows: the Log's Create Patch and Drop
+  Commit for several, IntelliJ's Squash Commits, and the
   other trees'. Rollback in Agent Changes waits on Ido's word (the backlog).
 
 ## Multiple carets (2026-11-23)

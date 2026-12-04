@@ -2695,7 +2695,8 @@ describe('a commit’s menu', () => {
         .filter((item) => item.getAttribute('aria-disabled') === 'true')
         .map((item) => item.textContent),
       // The last one's: no parent.
-    ).toEqual(['Create Patch…', 'Cherry-Pick', 'Revert Commit', 'Go to Parent CommitRight']);
+    ).toEqual(['Create Patch…', 'Go to Parent CommitRight']);
+    expect(items().map((item) => item.textContent)).toContain('Revert Commits');
     await userEvent.click(items()[0] as HTMLElement);
     expect(write).toHaveBeenCalledWith('c2 c0');
   });
