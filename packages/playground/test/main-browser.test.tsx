@@ -198,6 +198,7 @@ describe('the editor', () => {
     const popup = [
       'Show Context Actions',
       'Paste',
+      'Column Selection Mode',
       'Find Usages',
       'Go To',
       'Folding',
