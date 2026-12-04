@@ -24,14 +24,10 @@ import { closeAll, dialog, menuItem, menuItems, popupItems } from './fakes.js';
 // blocked before the imports above load it.
 const blocked = vi.hoisted(() => {
   const read = (key: string) => localStorage[key] as string | undefined;
-  const getItem = Storage.prototype.getItem;
-  Storage.prototype.getItem = function (key: string) {
+  return vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key: string) => {
     if (key === 'cerebro.project.alwaysSelectOpened') throw new Error('blocked');
     return read(key) ?? null;
-  };
-  return () => {
-    Storage.prototype.getItem = getItem;
-  };
+  });
 });
 
 beforeAll(async () => {
@@ -41,7 +37,7 @@ beforeAll(async () => {
   app.id = 'app';
   document.body.append(app);
   await import('../src/main.js');
-  blocked();
+  blocked.mockRestore();
 });
 
 afterEach(async () => {
@@ -562,11 +558,11 @@ describe('the Project tool window', () => {
     const active = () => env().editor.activeGroup.activeTab?.id;
     expect(active()).toBe('package.json');
     await userEvent.click(
-      (await vi.waitUntil(() =>
+      await vi.waitUntil(() =>
         [...document.querySelectorAll('.playground-files .cerebro-tree-row')].find(
           (row) => row.textContent === 'README.md',
         ),
-      )) as HTMLElement,
+      ),
     );
     await expect.poll(active).toBe('README.md');
     expect(document.activeElement?.closest('.playground-files')).not.toBeNull();
