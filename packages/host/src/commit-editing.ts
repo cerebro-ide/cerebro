@@ -264,7 +264,8 @@ export async function reword(
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
 /**
- * Drops `hash`, as IntelliJ's in-memory Drop Commits: each later commit's changes applied on what
+ * Drops `hashes`, as IntelliJ's in-memory Drop Commits: from the oldest, each later commit's but
+ * theirs (`InMemoryRebaseOperations.drop`) changes applied on what
  * comes before it now (`git merge-tree`, three-way, as IntelliJ's `rebaseCommit`), made again with
  * its message and author, and one left with no changes of its own dropped too (`--empty=drop`).
  * Then the branch is reset to the last, keeping local changes (`reset --keep`, which refuses where
@@ -274,18 +275,26 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
  */
 export async function drop(
   worktree: string,
-  hash: string,
+  hashes: readonly string[],
   head: string,
   run: Git,
 ): Promise<string> {
   await stillAt(worktree, head, run);
-  const target = (await run(worktree, ['rev-parse', hash])).trim();
-  const later = await laterCommits(worktree, target, head, run);
+  const targets = new Set<string>();
+  for (const hash of hashes) targets.add((await run(worktree, ['rev-parse', hash])).trim());
+  // The oldest is the one the others come after.
+  let target = '';
+  let later: string[] = [];
+  for (const one of targets) {
+    const after = await laterCommits(worktree, one, head, run);
+    if (after.length >= later.length) [target, later] = [one, after];
+  }
   let base = (await read(worktree, target, run)).parents[0];
   let tree = base === undefined ? EMPTY_TREE : (await read(worktree, base, run)).tree;
   const remake = await remaking(worktree, run);
   const pairs: [string, string][] = [];
   for (const hash of later) {
+    if (targets.has(hash)) continue;
     const commit = await read(worktree, hash, run);
     // `merge-tree` takes commits: the empty tree's, for nothing before.
     const ours = base ?? (await run(worktree, ['commit-tree', EMPTY_TREE, '-m', 'empty'])).trim();
@@ -312,7 +321,7 @@ export async function drop(
   base ??= await remake({ tree: EMPTY_TREE, author: {} }, [], '');
   await stillAt(worktree, head, run);
   await run(worktree, ['reset', '--keep', base], {
-    GIT_REFLOG_ACTION: `drop ${target} by Cerebro`,
+    GIT_REFLOG_ACTION: `drop ${[...targets].join(' ')} by Cerebro`,
   });
   await rewritten(worktree, pairs, run);
   return base;

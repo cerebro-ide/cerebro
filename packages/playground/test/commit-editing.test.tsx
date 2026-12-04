@@ -266,13 +266,51 @@ describe('the Log’s Drop Commit', () => {
     await done;
     expect(resetting.get()).toBeUndefined();
     expect(host.params('git.editCheck').at(-1)).toMatchObject({ editing: 'drop' });
-    expect(host.params('git.drop')).toEqual([{ path: '/r', hash: commit.hash, head: commit.hash }]);
+    expect(host.params('git.drop')).toEqual([
+      { path: '/r', hashes: [commit.hash], head: commit.hash },
+    ]);
     expect(last()).toMatchObject({
       title: 'Dropped 1 commit',
       content: '"A subject longer than forty character..."',
     });
     expect(read).toHaveBeenCalled();
     expect(select).not.toHaveBeenCalled();
+  });
+
+  it('drops several, each checked first, as IntelliJ’s Drop Commits; names ten at most', async () => {
+    const eleven = Array.from({ length: 11 }, (_, n) => ({
+      ...commit,
+      hash: `${String(n).padStart(4, '0')}abcd`,
+      subject: `Change ${String(n)}`,
+    }));
+    const several = { ...context(), commits: eleven };
+    expect(commands.get('log.drop')?.text?.(several)).toBe('Drop Commits');
+    expect(commands.get('log.drop')?.text?.(context())).toBe('Drop Commit');
+    const merging = { ...commit, parents: ['a', 'b'] };
+    expect(commands.isEnabled('log.drop', { ...several, commits: [commit, merging] })).toBe(false);
+    const done = Promise.resolve(commands.get('log.drop')?.run(several));
+    const box = await dialog();
+    expect(box.querySelector('.cerebro-dialog__title')?.textContent).toBe('Drop Commits');
+    expect(box.querySelector('p')?.innerHTML).toBe(
+      'Do you want to drop 11 commits from the <b>main</b> branch?',
+    );
+    await press('OK');
+    await done;
+    expect(host.params('git.editCheck')).toHaveLength(11);
+    expect(host.params('git.drop')).toEqual([
+      { path: '/r', hashes: eleven.map((one) => one.hash), head: commit.hash },
+    ]);
+    expect(last()).toMatchObject({
+      title: 'Dropped 11 commits',
+      content: [...eleven.slice(0, 10).map((one) => `"${one.subject}"`), '...'].join('\n'),
+    });
+    // One refused: none dropped, the rest not checked.
+    git.check = { refused: 'Cannot drop during merge' };
+    const refused = Promise.resolve(commands.get('log.drop')?.run(several));
+    await press('OK');
+    await refused;
+    expect(host.params('git.editCheck')).toHaveLength(12);
+    expect(host.params('git.drop')).toHaveLength(1);
   });
 
   it('does nothing when cancelled, and asks no more once told not to', async () => {

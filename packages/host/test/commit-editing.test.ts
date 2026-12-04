@@ -157,7 +157,7 @@ describe('Edit Commit Message and Drop Commit, with real git', () => {
     run('config', 'gpg.program', 'false');
     try {
       await expect(reword(repo, second, 'no', third, git)).rejects.toThrow(/gpg failed to sign/);
-      await expect(drop(repo, second, third, git)).rejects.toThrow(/gpg failed to sign/);
+      await expect(drop(repo, [second], third, git)).rejects.toThrow(/gpg failed to sign/);
       expect(run('rev-parse', 'HEAD')).toBe(third);
     } finally {
       run('config', '--unset', 'commit.gpgSign');
@@ -194,11 +194,11 @@ describe('Edit Commit Message and Drop Commit, with real git', () => {
       run('rm', '-q', 'three.txt');
       run('commit', '-qm', 'undo three');
       const undo = run('rev-parse', 'HEAD');
-      expect(await drop(repo, third, undo, git)).toBe(second);
+      expect(await drop(repo, [third], undo, git)).toBe(second);
       expect(readFileSync(told, 'utf8')).toBe(`rebase\n${undo} ${second}\n`);
       // HEAD's dropped: nothing made again, nothing told.
       rmSync(told);
-      await drop(repo, second, second, git);
+      await drop(repo, [second], second, git);
       expect(() => readFileSync(told)).toThrow();
       // The first dropped, the next only undoing it: nothing before it to become.
       run('checkout', '-q', '--orphan', 'alone');
@@ -209,7 +209,7 @@ describe('Edit Commit Message and Drop Commit, with real git', () => {
       const alone = run('rev-parse', 'HEAD');
       run('rm', '-q', 'alone.txt');
       run('commit', '-qm', 'undo alone');
-      await drop(repo, alone, run('rev-parse', 'HEAD'), git);
+      await drop(repo, [alone], run('rev-parse', 'HEAD'), git);
       expect(run('log', '--format=%T %P|%B', 'alone')).toBe(
         '4b825dc642cb6eb9a060e54bf8d69288fbee4904 |',
       );
@@ -292,7 +292,7 @@ describe('Edit Commit Message and Drop Commit, with real git', () => {
       expect(run('status', '--porcelain')).toBe('M one.txt');
       run('checkout', '--', 'one.txt');
       // A drop of HEAD's commit made none: undone as well.
-      const dropped = await drop(repo, third, third, git);
+      const dropped = await drop(repo, [third], third, git);
       expect(await undoEdit(repo, third, dropped, nobody, git)).toBeNull();
       expect(run('log', '--format=%s', 'main')).toBe('three\ntwo\none');
     });
@@ -312,7 +312,7 @@ describe('Edit Commit Message and Drop Commit, with real git', () => {
     });
 
     it('fails in git’s words where local changes would be lost', async () => {
-      const dropped = await drop(repo, second, third, git);
+      const dropped = await drop(repo, [second], third, git);
       writeFileSync(join(repo, 'two.txt'), 'local\n');
       await expect(undoEdit(repo, third, dropped, nobody, git)).rejects.toThrow(/two\.txt/);
       expect(run('rev-parse', 'HEAD')).toBe(dropped);
@@ -323,7 +323,7 @@ describe('Edit Commit Message and Drop Commit, with real git', () => {
   describe('Drop Commit', () => {
     it('drops a commit, each later one’s changes applied on what’s before it, local changes kept', async () => {
       writeFileSync(join(repo, 'one.txt'), 'local\n');
-      expect(await drop(repo, second, third, git)).toBe(run('rev-parse', 'HEAD'));
+      expect(await drop(repo, [second], third, git)).toBe(run('rev-parse', 'HEAD'));
       expect(run('log', '--format=%s', 'main')).toBe('three\none');
       expect(run('ls-tree', '--name-only', 'HEAD')).toBe('one.txt\nthree.txt');
       expect(show('%an %ad', 'HEAD')).toBe(show('%an %ad', third));
@@ -331,11 +331,21 @@ describe('Edit Commit Message and Drop Commit, with real git', () => {
       expect(run('reflog', '-1', '--format=%gs')).toBe(`drop ${second} by Cerebro: updating HEAD`);
     });
 
+    it('drops several, from the oldest: those between them kept', async () => {
+      expect(await drop(repo, [first, third], third, git)).toBe(run('rev-parse', 'HEAD'));
+      // The one left, with no parent.
+      expect(run('log', '--format=%s %P', 'main')).toBe('two');
+      expect(run('ls-tree', '--name-only', 'HEAD')).toBe('two.txt');
+      expect(run('reflog', '-1', '--format=%gs')).toBe(
+        `drop ${first} ${third} by Cerebro: updating HEAD`,
+      );
+    });
+
     it('drops HEAD’s commit, and the first, the next made the first', async () => {
-      await drop(repo, third, third, git);
+      await drop(repo, [third], third, git);
       expect(run('log', '--format=%s', 'main')).toBe('two\none');
       run('reset', '-q', '--hard', third);
-      await drop(repo, first, third, git);
+      await drop(repo, [first], third, git);
       expect(run('log', '--format=%s %P', 'main')).toBe(`three ${run('rev-parse', 'HEAD~1')}\ntwo`);
       expect(run('ls-tree', '--name-only', 'HEAD')).toBe('three.txt\ntwo.txt');
     });
@@ -344,7 +354,7 @@ describe('Edit Commit Message and Drop Commit, with real git', () => {
       // A commit that only undoes the one dropped.
       run('rm', '-q', 'three.txt');
       run('commit', '-qm', 'undo three');
-      await drop(repo, third, run('rev-parse', 'HEAD'), git);
+      await drop(repo, [third], run('rev-parse', 'HEAD'), git);
       expect(run('log', '--format=%s', 'main')).toBe('two\none');
       // The only commit there is, dropped.
       run('checkout', '-q', '--orphan', 'alone');
@@ -353,7 +363,7 @@ describe('Edit Commit Message and Drop Commit, with real git', () => {
       run('add', 'alone.txt');
       run('commit', '-qm', 'alone');
       const alone = run('rev-parse', 'HEAD');
-      await drop(repo, alone, alone, git);
+      await drop(repo, [alone], alone, git);
       expect(run('log', '--format=%T %P|%B', 'alone')).toBe(
         '4b825dc642cb6eb9a060e54bf8d69288fbee4904 |',
       );
@@ -366,7 +376,7 @@ describe('Edit Commit Message and Drop Commit, with real git', () => {
       writeFileSync(join(repo, 'two.txt'), 'two, again\n');
       run('commit', '-qam', 'two again');
       const head = run('rev-parse', 'HEAD');
-      await expect(drop(repo, second, head, git)).rejects.toThrow(
+      await expect(drop(repo, [second], head, git)).rejects.toThrow(
         'CONFLICT (modify/delete): two.txt deleted in',
       );
       expect(run('rev-parse', 'HEAD')).toBe(head);
@@ -374,10 +384,10 @@ describe('Edit Commit Message and Drop Commit, with real git', () => {
 
     it('changes nothing where local changes would be lost, in git’s words, or HEAD moved', async () => {
       writeFileSync(join(repo, 'two.txt'), 'local\n');
-      await expect(drop(repo, second, third, git)).rejects.toThrow(/two\.txt/);
+      await expect(drop(repo, [second], third, git)).rejects.toThrow(/two\.txt/);
       expect(run('rev-parse', 'HEAD')).toBe(third);
       run('checkout', '--', 'two.txt');
-      await expect(drop(repo, second, second, git)).rejects.toThrow(
+      await expect(drop(repo, [second], second, git)).rejects.toThrow(
         'HEAD moved during the commit editing operation',
       );
     });

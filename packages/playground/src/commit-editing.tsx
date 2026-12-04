@@ -175,8 +175,12 @@ function messageDialog(at: LogCommitContext): Promise<string | undefined> {
  * The host's checks, then the first commit asked about: HEAD's commit to edit from, or undefined
  * when it can't be done (said why) or isn't to be.
  */
-async function checked(at: LogCommitContext, editing: Editing): Promise<string | undefined> {
-  const { host, worktree, commit } = at;
+async function checked(
+  at: LogCommitContext,
+  editing: Editing,
+  commit = at.commit,
+): Promise<string | undefined> {
+  const { host, worktree } = at;
   let check: { head: string } | { refused: string };
   try {
     check = (await host.request('git.editCheck', {
@@ -260,8 +264,11 @@ async function autoSquash(at: LogCommitContext, editing: 'fixup' | 'squash'): Pr
 /** Where "Don't ask again" before a drop is kept, as IntelliJ's `isShowDropCommitDialog`. */
 const DROP_ASKS = 'cerebro.drop.ask';
 
+/** "1 commit" or "2 commits", as IntelliJ's words count them. */
+const counted = (count: number) => `${String(count)} ${count === 1 ? 'commit' : 'commits'}`;
+
 /** IntelliJ's question before a drop, unless told not to ask again; whether to go on. */
-async function dropAsked(worktree: string): Promise<boolean> {
+async function dropAsked(worktree: string, count: number): Promise<boolean> {
   try {
     if (localStorage.getItem(DROP_ASKS) === 'false') return true;
   } catch {
@@ -270,16 +277,16 @@ async function dropAsked(worktree: string): Promise<boolean> {
   const branch = currentBranch(worktree);
   const again = signal(false);
   const answer = await openDialog<true>({
-    title: 'Drop Commit',
+    title: count === 1 ? 'Drop Commit' : 'Drop Commits',
     ok: { label: 'OK', accept: () => true },
     content: () => (
       <div class="playground-question">
         <p>
           {branch === undefined ? (
-            'The repository is in the detached HEAD state. Do you want to drop 1 commit?'
+            `The repository is in the detached HEAD state. Do you want to drop ${counted(count)}?`
           ) : (
             <>
-              Do you want to drop 1 commit from the <b>{branch}</b> branch?
+              Do you want to drop {counted(count)} from the <b>{branch}</b> branch?
             </>
           )}
         </p>
@@ -307,21 +314,35 @@ async function dropAsked(worktree: string): Promise<boolean> {
   return answer === true;
 }
 
-/** Drop Commit: the checks, the question, then the commit dropped. */
-async function dropCommit(at: LogCommitContext): Promise<void> {
-  const { host, worktree, commit } = at;
-  const head = await checked(at, 'drop');
-  if (head === undefined || !(await dropAsked(worktree))) return;
-  resetting.set('Dropping commit…');
+/** At most this many dropped commits are named, as IntelliJ's `MAX_COMMITS_IN_NOTIFICATION`. */
+const NAMED_DROPPED = 10;
+
+/**
+ * Drop Commit, or Drop Commits for several, as IntelliJ's `GitDropLogAction`: the checks for each,
+ * the question, then the commits dropped.
+ */
+async function dropCommits(at: LogCommitContext): Promise<void> {
+  const { host, worktree, commits } = at;
+  let head: string | undefined;
+  for (const commit of commits) {
+    head = await checked(at, 'drop', commit);
+    if (head === undefined) return;
+  }
+  if (!(await dropAsked(worktree, commits.length))) return;
+  resetting.set(commits.length === 1 ? 'Dropping commit…' : 'Dropping commits…');
   try {
     await saveBeforeGit();
     const made = (await host.request('git.drop', {
       path: worktree,
-      hash: commit.hash,
+      hashes: commits.map((commit) => commit.hash),
       head,
     })) as string;
-    const said = { title: 'Dropped 1 commit', content: `"${shortenText(commit.subject)}"` };
-    notifyEdited(at, 'drop', said, head, made);
+    const named = commits
+      .slice(0, NAMED_DROPPED)
+      .map((commit) => `"${shortenText(commit.subject)}"`);
+    if (commits.length > NAMED_DROPPED) named.push('...');
+    const said = { title: `Dropped ${counted(commits.length)}`, content: named.join('\n') };
+    notifyEdited(at, 'drop', said, head as string, made);
   } catch (error) {
     notifications.notify({
       title: FAILURE.drop,
@@ -369,9 +390,13 @@ export function setupCommitEditing(services: MenuServices): void {
   commands.register<LogCommitContext>({
     id: 'log.drop',
     label: 'Drop Commit',
+    // "Drop Commits" for several, as IntelliJ's (`rebase.log.drop.action.custom.text`).
+    text: (at) => (at.commits.length > 1 ? 'Drop Commits' : 'Drop Commit'),
     enabled: (at?: LogCommitContext) =>
-      oneCommit(at) && resetting.get() === undefined && at.commit.parents.length <= 1,
-    run: dropCommit,
+      at !== undefined &&
+      resetting.get() === undefined &&
+      at.commits.every((commit) => commit.parents.length <= 1),
+    run: dropCommits,
   });
   menus.contribute({ menu: 'log/commit', item: { command: 'log.drop' }, group: 'g', order: 6 });
   // Then IntelliJ's Interactively Rebase from Here…; a merge too (it doesn't check for one).

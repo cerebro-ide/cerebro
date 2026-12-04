@@ -4084,7 +4084,7 @@ trees take several rows, and `ui-tree` took one.
   Reset Current Branch to Here (`GitOneCommitPerRepoLogAction`, one a repository), Undo Commit,
   Edit Commit Message, Fixup, Squash Into, Interactively Rebase from Here, Push All up to Here;
   Compare with Local and Open on GitHub too (Claude's choice, not read). So, until they take them
-  all, are Create Patch and Drop Commit, which IntelliJ's do.
+  all, is Create Patch, which IntelliJ's does.
 - **Cherry-Pick and Revert Commits take them all** (added 2026-12-04), as IntelliJ's
   `GitApplyChangesProcess` (read from its source): each in turn, picked the oldest first
   (`VcsCherryPickManager` reverses the Log's order), reverted the newest first. One already there
@@ -4093,8 +4093,14 @@ trees take several rows, and `ui-tree` took one.
   words: "Cherry-pick successful" with each commit, "Applied 2 commits from 3" with which "were
   skipped, because all changes have already been applied.", or "Nothing to cherry-pick". Revert
   is "Revert Commits" for several, off with a merge among them.
-- **Not yet:** the rest of the trees' actions on several rows: the Log's Create Patch and Drop
-  Commit for several, IntelliJ's Squash Commits, and the
+- **Drop Commits takes them all** (added 2026-12-04), as IntelliJ's `GitDropLogAction` (a
+  `GitMultipleCommitEditingAction`): each checked first (`git.editCheck`), the first refused stopping
+  it; asked "Do you want to drop 2 commits from the main branch?" under "Drop Commits"; then the
+  host's `git.drop` takes `hashes`, replaying from the oldest every later commit but those dropped,
+  as `InMemoryRebaseOperations.drop`. "Dropped 2 commits", each subject on its line, ten at most
+  and then "...", as its `MAX_COMMITS_IN_NOTIFICATION`. Off with a merge among them.
+- **Not yet:** the rest of the trees' actions on several rows: the Log's Create Patch for several
+  (how IntelliJ's puts several commits' changes together isn't read yet), IntelliJ's Squash Commits, and the
   other trees'. Rollback in Agent Changes waits on Ido's word (the backlog).
 
 ## Multiple carets (2026-11-23)

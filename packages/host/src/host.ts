@@ -1009,6 +1009,18 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     }
     return hash;
   };
+  /** Commits' hashes, as the Log gives them: at least one, never an option. */
+  const hashesOf = (params: unknown, key: string) => {
+    const list = (params as Record<string, unknown> | undefined)?.[key];
+    if (
+      !Array.isArray(list) ||
+      list.length === 0 ||
+      !list.every((hash) => typeof hash === 'string' && /^[0-9a-f]{4,64}$/i.test(hash))
+    ) {
+      throw new ResponseError(ErrorCodes.InvalidParams, `${key} must be a list of commit hashes`);
+    }
+    return list as string[];
+  };
   /** The branches whose name on a remote makes a commit there published: `protected`. */
   const protectedOf = (params: unknown) => {
     const named = (params as { protected?: unknown }).protected;
@@ -1057,9 +1069,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   );
   connection.onRequest('git.drop', (params) => {
     const worktree = text(params, 'path');
-    const hash = hashOf(params);
+    const hashes = hashesOf(params, 'hashes');
     const head = hashOf(params, 'head');
-    return recording(worktree, 'Drop Commit', git, () => drop(worktree, hash, head, git));
+    return recording(worktree, 'Drop Commit', git, () => drop(worktree, hashes, head, git));
   });
   // The Log's Interactive Rebase from Here…: the commits for its dialog, then the rebase.
   connection.onRequest('git.rebaseCommits', (params) =>
