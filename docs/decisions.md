@@ -4083,8 +4083,11 @@ trees take several rows, and `ui-tree` took one.
   `GitSingleCommitEditingAction` (read from their source): New Branch, Checkout Revision, New Tag,
   Reset Current Branch to Here (`GitOneCommitPerRepoLogAction`, one a repository), Undo Commit,
   Edit Commit Message, Fixup, Squash Into, Interactively Rebase from Here, Push All up to Here;
-  Compare with Local and Open on GitHub too (Claude's choice, not read). So, until they take them
-  all, is Create Patch, which IntelliJ's does.
+  Compare with Local and Open on GitHub too (Claude's choice, not read). So is Create Patch:
+  IntelliJ's (`CreatePatchFromChangesAction.update`) is off when it's given more than one change
+  list, and whether its Log gives one a commit isn't read; with several, its changes would be
+  zipped, each file's from before the first commit that changed it to after the last
+  (`VcsLogUtil.collectChanges`).
 - **Cherry-Pick and Revert Commits take them all** (added 2026-12-04), as IntelliJ's
   `GitApplyChangesProcess` (read from its source): each in turn, picked the oldest first
   (`VcsCherryPickManager` reverses the Log's order), reverted the newest first. One already there
@@ -4099,8 +4102,8 @@ trees take several rows, and `ui-tree` took one.
   host's `git.drop` takes `hashes`, replaying from the oldest every later commit but those dropped,
   as `InMemoryRebaseOperations.drop`. "Dropped 2 commits", each subject on its line, ten at most
   and then "...", as its `MAX_COMMITS_IN_NOTIFICATION`. Off with a merge among them.
-- **Not yet:** the rest of the trees' actions on several rows: the Log's Create Patch for several
-  (how IntelliJ's puts several commits' changes together isn't read yet), IntelliJ's Squash Commits, and the
+- **Not yet:** the rest of the trees' actions on several rows: the Log's Create Patch for several,
+  if IntelliJ's Log takes them (above), IntelliJ's Squash Commits, and the
   other trees'. Rollback in Agent Changes waits on Ido's word (the backlog).
 
 ## Multiple carets (2026-11-23)
