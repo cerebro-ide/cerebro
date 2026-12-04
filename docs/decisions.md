@@ -75,7 +75,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Optimize Imports (2026-11-14)](#optimize-imports-2026-11-14): IntelliJ's `OptimizeImports` on Ctrl+Alt+O, the language server's Organize Imports
 - [The Structure tool window (2026-11-14)](#the-structure-tool-window-2026-11-14): the active file's symbols as a tree (Alt+7), from its language server, read again as it changes; a selected symbol shown in the editor, Enter or double click going to it, as IntelliJ's defaults
 - [Scratch files (2026-11-14)](#scratch-files-2026-11-14): IntelliJ's New Scratch File (Ctrl+Alt+Shift+Insert), a language from a popup, the last chosen first; kept in the app's folder, listed under Scratches and Consoles in the Project view
-- [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines
+- [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
@@ -4121,8 +4121,25 @@ each command acting at the main selection. Now it has several (CodeMirror's
   - VS Code's Add Cursor Above and Below are these, on its keys: Ctrl+Alt+Up and Down, Cmd+Alt on
     macOS, and Shift+Alt on Linux, where Copy Line Down takes Ctrl+Shift+Alt+Down (its source's
     `linux` keys; Cerebro's VS Code keymap had Windows' there). Sublime Text's are its file's.
-- **Not yet:** Cyclic Expand Word at every caret; Column Selection Mode; IntelliJ's limit on
-  carets, and its Create Rectangular Selection (Alt+Shift+middle click).
+- **Column Selection Mode** (added 2026-12-04), as IntelliJ's `ToggleColumnModeAction` and the
+  editor actions that check `isColumnMode` (read from their source):
+  - Edit → Column Selection Mode, and in the editor's menu after Paste, checked while it's on, per
+    editor. `$default`'s Alt+Shift+Insert; macOS's Shift+Cmd+8 (its numpad `*` too, which a keymap
+    here can't name); none in VS Code's, whose toggle has no key (`toggleColumnSelection.ts`).
+  - Turned on, the selection becomes a block, a range a line at the anchor's and the head's
+    columns, the other carets dropped; turned off, the carets become one selection, from the far
+    caret's anchor to the main caret. IntelliJ's own test's cases (`ToggleColumnModeActionMultiCaretTest`).
+  - While it's on: Shift+Up and Down clone the carets (`MoveCaretUpOrDownWithSelectionHandler`),
+    Shift+Page Up and Down a page of them (`PageUpWithSelectionAction`), Ctrl+Shift+Home and End
+    select a block from the far caret's anchor to the text's start or end
+    (`TextStartWithSelectionAction`), Delete leaves a caret at a line's end alone rather than join
+    the lines (`DeleteInColumnModeHandler`), and a plain drag selects a block, its columns past a
+    short line's end counted by the characters' width. Their keys are CodeMirror's for the moves
+    with Shift, as everywhere else in the editor.
+  - IntelliJ's carets go past a line's end in it (virtual space); CodeMirror has none, so a short
+    line's caret is at its end, and the block's columns are taken up again on longer lines.
+- **Not yet:** Cyclic Expand Word at every caret; IntelliJ's limit on carets, and its Create
+  Rectangular Selection (Alt+Shift+middle click); virtual space, in Column Selection Mode.
 
 ## The app's icon (2026-11-23)
 

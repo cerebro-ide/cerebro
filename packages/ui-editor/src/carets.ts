@@ -328,7 +328,7 @@ const cloning = StateField.define<readonly Cloned[] | null>({
 });
 
 /** A position's column, a tab counted to its stop, as IntelliJ's logical columns. */
-function columnOf(state: EditorState, pos: number): number {
+export function columnOf(state: EditorState, pos: number): number {
   const line = state.doc.lineAt(pos);
   return countColumn(line.text.slice(0, pos - line.from), state.tabSize);
 }
@@ -337,7 +337,7 @@ function columnOf(state: EditorState, pos: number): number {
  * Where a column falls on a line, at its end past it (IntelliJ's without virtual space); before the
  * first line the text's start, past the last its end (CaretImpl's `truncate`).
  */
-function placeOf(state: EditorState, number: number, column: number): number {
+export function placeOf(state: EditorState, number: number, column: number): number {
   if (number < 1) return 0;
   if (number > state.doc.lines) return state.doc.length;
   const line = state.doc.line(number);

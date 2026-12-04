@@ -132,6 +132,7 @@ describe('the editor’s actions as commands', () => {
       'Unselect Occurrence',
     ]);
     expect(shown('main/edit')).toEqual([
+      'Column Selection &Mode',
       'Add Carets to Ends of Selected Lines',
       'Extend Selection',
       'Shrink Selection',
@@ -148,6 +149,7 @@ describe('the editor’s actions as commands', () => {
       'Cu&t',
       '&Copy',
       '&Paste',
+      'Column Selection &Mode',
       '---',
       'Find &Usages',
       'Go To >',
@@ -183,6 +185,17 @@ describe('the editor’s actions as commands', () => {
     outside.focus();
     expect(commands.isEnabled('editor.toggleCase')).toBe(false);
     expect(commands.execute('editor.toggleCase')).toBe(false);
+  });
+
+  it('say whether the editor with the keyboard is in Column Selection Mode', async () => {
+    const { content, outside } = mount(new EditorDocument('ab'));
+    expect(commands.isChecked('editor.toggleColumnMode')).toBe(false);
+    await userEvent.click(content);
+    expect(commands.isChecked('editor.toggleColumnMode')).toBe(false);
+    commands.execute('editor.toggleColumnMode');
+    expect(commands.isChecked('editor.toggleColumnMode')).toBe(true);
+    outside.focus();
+    expect(commands.isChecked('editor.toggleColumnMode')).toBe(false);
   });
 
   it('run from a mouse shortcut on the editor pointed at, or none, not the one with the keyboard', async () => {

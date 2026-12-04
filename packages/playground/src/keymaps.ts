@@ -85,6 +85,7 @@ export const EDITOR_ACTIONS = {
   addCaretsToLineEnds: 'editor.addCaretsToLineEnds',
   cloneCaretAbove: 'editor.cloneCaretAbove',
   cloneCaretBelow: 'editor.cloneCaretBelow',
+  toggleColumnMode: 'editor.toggleColumnMode',
 } as const;
 
 /**
@@ -239,6 +240,7 @@ export const INTELLIJ: KeymapPreset = {
     // None: a double Ctrl held with Up or Down runs them (ModifierKeyDoubleClickHandler).
     [EDITOR_ACTIONS.cloneCaretAbove]: [],
     [EDITOR_ACTIONS.cloneCaretBelow]: [],
+    [EDITOR_ACTIONS.toggleColumnMode]: ['Alt+Shift+Insert'],
     [CARET_MOUSE.addOrRemoveCaret]: ['Alt+Shift+Click'],
     [CARET_MOUSE.createRectangularSelection]: ['Alt+Click', 'MiddleClick'],
     [CARET_MOUSE.addRectangularSelection]: ['Ctrl+Alt+Shift+Click'],
@@ -416,6 +418,8 @@ export const INTELLIJ_MAC: KeymapPreset = {
     // None: a double Alt held with Up or Down runs them (ModifierKeyDoubleClickHandler).
     [EDITOR_ACTIONS.cloneCaretAbove]: [],
     [EDITOR_ACTIONS.cloneCaretBelow]: [],
+    // Mac OS X 10.5+.xml's; its numpad `*` too, which a keymap here can't name.
+    [EDITOR_ACTIONS.toggleColumnMode]: ['Meta+Shift+8'],
     [CARET_MOUSE.addOrRemoveCaret]: ['Alt+Shift+Click'],
     [CARET_MOUSE.createRectangularSelection]: ['Alt+Click', 'MiddleClick'],
     [CARET_MOUSE.addRectangularSelection]: ['Alt+Shift+Meta+Click'],
@@ -587,6 +591,8 @@ const VSCODE_WINDOWS: KeymapPreset = {
     // Add Cursor Above and Below (its source's `insertCursorAbove`, Windows' keys).
     [EDITOR_ACTIONS.cloneCaretAbove]: ['Ctrl+Alt+Up'],
     [EDITOR_ACTIONS.cloneCaretBelow]: ['Ctrl+Alt+Down'],
+    // VS Code's Column Selection Mode has no key (its `toggleColumnSelection.ts`).
+    [EDITOR_ACTIONS.toggleColumnMode]: [],
     // Alt+Click inserts a cursor, Shift+Alt+drag selects a column (its sheets).
     [CARET_MOUSE.addOrRemoveCaret]: ['Alt+Click'],
     [CARET_MOUSE.createRectangularSelection]: ['Alt+Shift+Click'],
@@ -682,6 +688,8 @@ export const VSCODE_MAC: KeymapPreset = {
     [EDITOR_ACTIONS.addCaretsToLineEnds]: ['Alt+Shift+I'],
     [EDITOR_ACTIONS.cloneCaretAbove]: ['Meta+Alt+Up'],
     [EDITOR_ACTIONS.cloneCaretBelow]: ['Meta+Alt+Down'],
+    // VS Code's Column Selection Mode has no key (its `toggleColumnSelection.ts`).
+    [EDITOR_ACTIONS.toggleColumnMode]: [],
     // Alt+Click inserts a cursor, Shift+Alt+drag selects a column (its sheets).
     [CARET_MOUSE.addOrRemoveCaret]: ['Alt+Click'],
     [CARET_MOUSE.createRectangularSelection]: ['Alt+Shift+Click'],
