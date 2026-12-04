@@ -1673,6 +1673,11 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
 - **Below the tree:** Amend, the message (a plain text field, "Commit Message" as its placeholder),
   then Commit. The order is a claim about IntelliJ's, from memory. The commit
   options (author, sign-off), the message's history and commit checks are later.
+- **The message typed is kept between runs** (added 2026-12-04), for each worktree, as IntelliJ
+  keeps it in its changelist's description (`AbstractCommitMessagePolicy`, read from its source):
+  here in the browser's storage. Only what's typed is kept: a merge's or an amended commit's
+  message, which the window puts in, isn't (as IntelliJ's `currentMessageIsDisposable`, a claim
+  that it covers those). It's cleared once committed, as IntelliJ's `onAfterCommit`.
 - **Commit** says what's missing first, in IntelliJ's words (its `VcsBundle.properties`): "Select
   files to commit", "Specify commit message", or both. Amending needs no files, to change only the
   message. After it, the message is cleared and the list read again. A failure (a hook refusing, no
@@ -1706,8 +1711,7 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   the host's `git.tracked` (`git ls-files`); an untracked file is already listed, and an ignored one
   isn't asked about again until it's saved. **Commit saves the files it commits first,** so what's
   committed is what the editor shows (a claim that IntelliJ does the same).
-- **Not yet:** partial commits (lines or chunks), changelists, and keeping the message between
-  runs.
+- **Not yet:** partial commits (lines or chunks) and changelists.
 
 ## Changing keys on the Keymap page (2026-11-01)
 

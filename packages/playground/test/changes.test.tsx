@@ -1734,6 +1734,35 @@ describe('Commit', () => {
     await expect.poll(() => host.params('git.commit')).toHaveLength(2);
   });
 
+  it('keeps the message typed for the worktree, as IntelliJ’s changelist, till it’s committed', async () => {
+    // As kept by an earlier run.
+    localStorage.setItem(`cerebro.commit.message:${wt}`, 'Half written');
+    await changesView();
+    await expect.poll(rows).toHaveLength(9);
+    expect(message().value).toBe('Half written');
+    await userEvent.type(message(), ' more');
+    expect(localStorage.getItem(`cerebro.commit.message:${wt}`)).toBe('Half written more');
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    await expect.poll(() => message().value).toBe('');
+    expect(localStorage.getItem(`cerebro.commit.message:${wt}`)).toBeNull();
+    // Storage that can't be used: still typed, and read as none.
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    await userEvent.type(message(), 'x');
+    expect(message().value).toBe('x');
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    dispose?.();
+    document.body.replaceChildren();
+    wt = `${wt}-other`;
+    workspace.openOrActivate({ id: wt, name: 'r', branch: 'main' });
+    await changesView();
+    await expect.poll(rows).toHaveLength(9);
+    expect(message().value).toBe('');
+  });
+
   it('commits once at a time, and says why it couldn’t', async () => {
     await changesView();
     await expect.poll(rows).toHaveLength(9);
