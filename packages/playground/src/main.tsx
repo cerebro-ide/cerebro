@@ -244,7 +244,13 @@ import {
 } from './markdown.js';
 import type { Pointed } from './editor-actions.js';
 import { editorKeys, editorMouse } from './keymaps.js';
-import { agentTerminal, setLastShellClosed, setTerminalKeys, shellsFor } from './terminals.js';
+import {
+  agentTerminal,
+  setLastShellClosed,
+  setTerminalKeys,
+  shellsFor,
+  terminalTarget,
+} from './terminals.js';
 import '@cerebro-ide/ui-terminal/styles.css';
 import './playground.css';
 
@@ -1192,6 +1198,12 @@ setupSelectIn(
           },
         ]
       : []),
+    terminalTarget(
+      () => active()?.id,
+      () => {
+        layout.toolWindows.show('terminal');
+      },
+    ),
   ],
   () => activeFile()?.id,
   caretPoint,

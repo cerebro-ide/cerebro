@@ -9,6 +9,7 @@ import {
   setLastShellClosed,
   setTerminalKeys,
   shellsFor,
+  terminalTarget,
 } from '../src/terminals.js';
 import { FakeHost, project } from './fakes.js';
 
@@ -247,5 +248,39 @@ describe('a worktree’s shells', () => {
     expect(host('/s').params('terminal.close')).toEqual([{ id: ids }]);
     expect(localStorage.getItem('cerebro.terminals')).toBe('{}');
     expect(shellsFor('/s')).not.toBe(shells);
+  });
+});
+
+describe('Select In’s Terminal target', () => {
+  it('opens a shell of the worktree in the file’s folder, kept between runs', async () => {
+    let worktree: string | undefined = '/r/w';
+    let showed = 0;
+    const target = terminalTarget(
+      () => worktree,
+      () => showed++,
+    );
+    expect([target.id, target.label]).toEqual(['terminal', 'Terminal']);
+    // Only in the desktop app, for a worktree of a project open.
+    expect(target.can('/r/w/src/a.ts')).toBe(false);
+    window.cerebro = bridge;
+    expect(target.can('/r/w/src/a.ts')).toBe(true);
+    worktree = '/elsewhere';
+    expect(target.can('/r/w/src/a.ts')).toBe(false);
+    worktree = undefined;
+    expect(target.can('/r/w/src/a.ts')).toBe(false);
+    worktree = '/r/w';
+    await target.show('/r/w/src/a.ts');
+    const shells = shellsFor('/r/w');
+    expect([shells.numbers, shells.active, showed]).toEqual([[1, 2], 2, 1]);
+    expect(await shown(shells.view(2)?.element as HTMLElement)).toMatchObject({
+      key: 'shell:/r/w:2',
+      cwd: '/r/w/src',
+    });
+    expect(new Shells('/r/w', () => undefined).view(2)).toBe(shells.view(2));
+    // Its number's next tab starts in the worktree.
+    shells.close(2);
+    shells.add();
+    expect(await shown(shells.view(2)?.element as HTMLElement)).toMatchObject({ cwd: '/r/w' });
+    closeTerminals('/r/w');
   });
 });

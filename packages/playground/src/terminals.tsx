@@ -5,6 +5,7 @@
 
 import { makeObservable } from '@cerebro-ide/reactive';
 import { TerminalView, type TerminalBackend, type TerminalOptions } from '@cerebro-ide/ui-terminal';
+import type { SelectInTarget } from './select-in.js';
 import { agentArgs, agentEnded } from './agents.js';
 
 type Listener<T extends unknown[]> = (...args: T) => void;
@@ -90,15 +91,23 @@ export function setTerminalKeys(pass: (event: KeyboardEvent) => boolean): void {
 /** What runs in a terminal, and what its ending does: a shell's, or the agent's. */
 type Program = Pick<TerminalOptions, 'command' | 'args' | 'agent' | 'onExit'>;
 
-/** The worktree's terminal under this key, made the first time it's asked for. */
-function terminal(worktree: string, key: string, program: Program): TerminalView | undefined {
+/**
+ * The worktree's terminal under this key, made the first time it's asked for, started in `cwd`
+ * (the worktree, unless given).
+ */
+function terminal(
+  worktree: string,
+  key: string,
+  program: Program,
+  cwd = worktree,
+): TerminalView | undefined {
   let view = views.get(key);
   if (!view) {
     const shared = backendFor(worktree);
     if (!shared) return undefined;
     view = new TerminalView(shared, {
       key,
-      cwd: worktree,
+      cwd,
       mac: window.cerebro?.platform === 'darwin',
       passKey: (event) => passKey(event),
       ...program,
@@ -129,6 +138,8 @@ interface SavedShells {
   active: number;
   /** Names given with Rename Session, by number. */
   names?: Record<number, string>;
+  /** The folders shells were opened in other than the worktree, by number. */
+  dirs?: Record<number, string>;
 }
 
 function loadShells(worktree: string): SavedShells | undefined {
@@ -164,6 +175,8 @@ export class Shells {
   active: number;
   /** Names given with Rename Session, by number; the others are "Local (n)". */
   names: Readonly<Record<number, string>>;
+  /** The folders shells were opened in, by number; the others start in the worktree. */
+  private dirs: Readonly<Record<number, string>>;
 
   constructor(
     readonly worktree: string,
@@ -174,6 +187,7 @@ export class Shells {
     this.active =
       saved && saved.numbers.includes(saved.active) ? saved.active : (this.numbers[0] as number);
     this.names = saved?.names ?? {};
+    this.dirs = saved?.dirs ?? {};
     makeObservable(this);
   }
 
@@ -195,19 +209,25 @@ export class Shells {
   /** The terminal of a tab, made when first shown. */
   view(number: number): TerminalView | undefined {
     // A shell that ends closes its tab, as IntelliJ's do.
-    return terminal(this.worktree, this.key(number), {
-      onExit: () => {
-        this.close(number);
+    return terminal(
+      this.worktree,
+      this.key(number),
+      {
+        onExit: () => {
+          this.close(number);
+        },
       },
-    });
+      this.dirs[number],
+    );
   }
 
-  /** Opens another shell, and shows it. */
-  add(): void {
+  /** Opens another shell, in `dir` if given (else the worktree), and shows it. */
+  add(dir?: string): void {
     let number = 1;
     while (this.numbers.includes(number)) number++;
     this.numbers = [...this.numbers, number];
     this.active = number;
+    if (dir !== undefined) this.dirs = { ...this.dirs, [number]: dir };
     this.save();
   }
 
@@ -225,9 +245,10 @@ export class Shells {
     views.delete(key);
     const rest = this.numbers.filter((n) => n !== number);
     // The number's next tab is a new one, with its number's title.
-    this.names = Object.fromEntries(
-      Object.entries(this.names).filter(([n]) => Number(n) !== number),
-    );
+    const others = (byNumber: Readonly<Record<number, string>>) =>
+      Object.fromEntries(Object.entries(byNumber).filter(([n]) => Number(n) !== number));
+    this.names = others(this.names);
+    this.dirs = others(this.dirs);
     if (rest.length === 0) {
       this.numbers = [1];
       this.active = 1;
@@ -254,7 +275,12 @@ export class Shells {
   }
 
   private save(): void {
-    saveShells(this.worktree, { numbers: this.numbers, active: this.active, names: this.names });
+    saveShells(this.worktree, {
+      numbers: this.numbers,
+      active: this.active,
+      names: this.names,
+      dirs: this.dirs,
+    });
   }
 }
 
@@ -277,6 +303,32 @@ export function shellsFor(worktree: string): Shells {
     shells.set(worktree, entry);
   }
   return entry;
+}
+
+/**
+ * Select In's Terminal target, as IntelliJ's `SelectInTerminal` (read from its source), last by its
+ * weight: a new shell of the active worktree (`worktree`) in the file's folder, as IntelliJ's
+ * (`LocalOptionsConfigurer.findValidWorkingDirectory`), its tab shown by `show`. Only a file on disk,
+ * in a worktree that has terminals.
+ */
+export function terminalTarget(
+  worktree: () => string | undefined,
+  show: () => void,
+): SelectInTarget {
+  return {
+    id: 'terminal',
+    label: 'Terminal',
+    can: () => {
+      const path = worktree();
+      return (
+        window.cerebro?.host !== undefined && path !== undefined && projectOf(path) !== undefined
+      );
+    },
+    show: (path) => {
+      shellsFor(worktree() as string).add(path.slice(0, path.lastIndexOf('/')));
+      show();
+    },
+  };
 }
 
 /** Ends a worktree's terminals, as when it's removed. */
