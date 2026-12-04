@@ -16,7 +16,7 @@ import { setCommitMessage } from './changes.js';
 import { saveBeforeGit } from './documents.js';
 import { active, hostFor, type Host } from './environments.js';
 import { currentBranch, currentBranchRow, revisionField } from './git-fields.js';
-import type { LogCommitContext } from './git-log.js';
+import { oneCommit, type LogCommitContext } from './git-log.js';
 import { shortenText } from './log-paths.js';
 import { notifications } from './notifications.js';
 import { PROTECTED } from './push.js';
@@ -258,7 +258,7 @@ export function setupReset(services: MenuServices): void {
     id: 'log.reset',
     label: 'Reset Current Branch to Here',
     dialog: true,
-    enabled: () => resetting.get() === undefined,
+    enabled: (at?: LogCommitContext) => oneCommit(at) && resetting.get() === undefined,
     run: async (context) => {
       const { worktree, host, commit } = context;
       const mode = await logResetDialog(context);
@@ -292,7 +292,7 @@ export function setupReset(services: MenuServices): void {
     label: 'Undo Commit',
     dialog: true,
     enabled: (at?: LogCommitContext) =>
-      at !== undefined &&
+      oneCommit(at) &&
       resetting.get() === undefined &&
       at.head === at.commit.hash &&
       at.commit.parents.length === 1,

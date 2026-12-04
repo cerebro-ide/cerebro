@@ -1404,6 +1404,8 @@ export function commitContext(
   const paths = untracked(() => log.affected());
   return {
     commit,
+    // Right-clicked, a commit's selected first (`ui-tree`): it's always among them.
+    commits: log.model.selectedNodes,
     worktree: log.worktree,
     host: log.host,
     ...(head ? { head: head.hash } : {}),
@@ -1485,6 +1487,11 @@ const wanted = signal<{ hash: string; path: string } | undefined>(undefined);
 /** What the Log's commit menu acts on: the commit right-clicked, and its worktree's Log. */
 export interface LogCommitContext {
   commit: LogCommit;
+  /**
+   * Every commit selected, in the Log's order, `commit` among them: an action for one is off with
+   * several (`oneCommit`).
+   */
+  commits: readonly LogCommit[];
   worktree: string;
   host: Host;
   /** The commit HEAD is at, among those loaded; undefined if it isn't. */
@@ -1498,6 +1505,14 @@ export interface LogCommitContext {
    * `VcsLogUtil.getAffectedPaths`): Compare with Local keeps to them.
    */
   affected?: readonly string[];
+}
+
+/**
+ * Whether an action for one commit has it: off with several selected, as IntelliJ's
+ * `VcsLogSingleCommitAction` and `GitSingleCommitEditingAction` are.
+ */
+export function oneCommit(at: LogCommitContext | undefined): at is LogCommitContext {
+  return at?.commits.length === 1;
 }
 
 /** Shows a commit in the Log (the Git tool window shown by the caller), its file selected. */
@@ -1998,11 +2013,19 @@ export function setupLog(services: MenuServices, show: () => void): void {
       },
     });
   }
-  // A commit's menu, first in IntelliJ's (Vcs.Log.ContextMenu): the full hash, as its own copies.
+  // A commit's menu, first in IntelliJ's (Vcs.Log.ContextMenu): the full hash, as its own copies;
+  // every commit's selected, the oldest first, with spaces between (`CopyRevisionNumberAction`,
+  // to give them to git).
   commands.register<LogCommitContext>({
     id: 'log.copyRevision',
     label: 'Copy Revision Number',
-    run: (c) => navigator.clipboard.writeText(c.commit.hash),
+    run: (c) =>
+      navigator.clipboard.writeText(
+        c.commits
+          .map((commit) => commit.hash)
+          .reverse()
+          .join(' '),
+      ),
   });
   menus.contribute({ menu: 'log/commit', item: { command: 'log.copyRevision' }, group: 'a' });
   // Next, as IntelliJ's (ChangesView.CreatePatchFromChanges): all the commit changed, against its
@@ -2010,7 +2033,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
   commands.register<LogCommitContext>({
     id: 'log.createPatch',
     label: 'Create Patch…',
-    enabled: (at?: LogCommitContext) => at !== undefined,
+    enabled: oneCommit,
     run: async ({ host, worktree, commit }) => {
       const range = rangeOf(commit);
       const changes = (await host.request('git.changes', { path: worktree, ...range })) as Change[];

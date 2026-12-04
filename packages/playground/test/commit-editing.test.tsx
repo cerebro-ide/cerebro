@@ -5,7 +5,7 @@ import { userEvent } from 'vitest/browser';
 import { useProjects } from '../src/environments.js';
 import { notifications } from '../src/notifications.js';
 import { resetting, setupReset } from '../src/reset.js';
-import { setupCommitEditing } from '../src/commit-editing.js';
+import { prettySquash, setupCommitEditing } from '../src/commit-editing.js';
 import { closeAll, dialog, FakeHost, press, project } from './fakes.js';
 
 /** What the host answers: its check, and what rewording waits on and fails with. */
@@ -29,6 +29,11 @@ const host = new FakeHost({
     await git.done;
     if (git.failure) throw git.failure;
     return 'bbbb2222';
+  },
+  'git.squash': async () => {
+    await git.done;
+    if (git.failure) throw git.failure;
+    return 'cccc3333';
   },
   'git.log': () => {
     if (git.head instanceof Error) throw git.head;
@@ -63,6 +68,7 @@ const read = vi.fn(() => Promise.resolve());
 const select = vi.fn(() => Promise.resolve(true));
 const context = (changed: Partial<typeof commit> = {}, head: string | null = commit.hash) => ({
   commit: { ...commit, ...changed },
+  commits: [{ ...commit, ...changed }],
   worktree: '/r',
   host,
   ...(head === null ? {} : { head }),
@@ -115,6 +121,7 @@ describe('the Log’s Edit Commit Message…', () => {
       { command: 'log.fixup' },
       { command: 'log.squashInto' },
       { command: 'log.drop' },
+      { command: 'log.squashCommits' },
       { command: 'log.interactiveRebase' },
     ]);
     expect(commands.isEnabled('log.reword', context())).toBe(true);
@@ -265,13 +272,51 @@ describe('the Log’s Drop Commit', () => {
     await done;
     expect(resetting.get()).toBeUndefined();
     expect(host.params('git.editCheck').at(-1)).toMatchObject({ editing: 'drop' });
-    expect(host.params('git.drop')).toEqual([{ path: '/r', hash: commit.hash, head: commit.hash }]);
+    expect(host.params('git.drop')).toEqual([
+      { path: '/r', hashes: [commit.hash], head: commit.hash },
+    ]);
     expect(last()).toMatchObject({
       title: 'Dropped 1 commit',
       content: '"A subject longer than forty character..."',
     });
     expect(read).toHaveBeenCalled();
     expect(select).not.toHaveBeenCalled();
+  });
+
+  it('drops several, each checked first, as IntelliJ’s Drop Commits; names ten at most', async () => {
+    const eleven = Array.from({ length: 11 }, (_, n) => ({
+      ...commit,
+      hash: `${String(n).padStart(4, '0')}abcd`,
+      subject: `Change ${String(n)}`,
+    }));
+    const several = { ...context(), commits: eleven };
+    expect(commands.get('log.drop')?.text?.(several)).toBe('Drop Commits');
+    expect(commands.get('log.drop')?.text?.(context())).toBe('Drop Commit');
+    const merging = { ...commit, parents: ['a', 'b'] };
+    expect(commands.isEnabled('log.drop', { ...several, commits: [commit, merging] })).toBe(false);
+    const done = Promise.resolve(commands.get('log.drop')?.run(several));
+    const box = await dialog();
+    expect(box.querySelector('.cerebro-dialog__title')?.textContent).toBe('Drop Commits');
+    expect(box.querySelector('p')?.innerHTML).toBe(
+      'Do you want to drop 11 commits from the <b>main</b> branch?',
+    );
+    await press('OK');
+    await done;
+    expect(host.params('git.editCheck')).toHaveLength(11);
+    expect(host.params('git.drop')).toEqual([
+      { path: '/r', hashes: eleven.map((one) => one.hash), head: commit.hash },
+    ]);
+    expect(last()).toMatchObject({
+      title: 'Dropped 11 commits',
+      content: [...eleven.slice(0, 10).map((one) => `"${one.subject}"`), '...'].join('\n'),
+    });
+    // One refused: none dropped, the rest not checked.
+    git.check = { refused: 'Cannot drop during merge' };
+    const refused = Promise.resolve(commands.get('log.drop')?.run(several));
+    await press('OK');
+    await refused;
+    expect(host.params('git.editCheck')).toHaveLength(12);
+    expect(host.params('git.drop')).toHaveLength(1);
   });
 
   it('does nothing when cancelled, and asks no more once told not to', async () => {
@@ -483,5 +528,91 @@ describe('Undo, in the notification, as IntelliJ’s', () => {
     await expect.poll(() => failed.mock.calls.length).toBe(1);
     expect(host.params('git.reword')).toHaveLength(asked + 1);
     expect(document.querySelector('.cerebro-dialog')).toBeNull();
+  });
+});
+
+describe('the Log’s Squash Commits, as IntelliJ’s', () => {
+  const older = { ...commit, hash: '9999aaaa', subject: 'Start the thing', body: '' };
+  const both = { ...context(), commits: [commit, older] };
+  const squash = (at = both) => Promise.resolve(commands.get('log.squashCommits')?.run(at));
+
+  it('puts messages together as IntelliJ’s: each once, an autosquash one’s subject left out', () => {
+    expect(prettySquash(['b\n\nwhy', 'a'])).toBe('b\n\nwhy\n\n\na');
+    expect(prettySquash(['a', 'a'])).toBe('a');
+    // For a commit among them: without its subject, or left out if that's all it had.
+    expect(prettySquash(['fixup! a', 'squash! a\n\nmore', 'a'])).toBe('more\n\n\na');
+    // For one that isn't: kept whole.
+    expect(prettySquash(['amend! c', 'a'])).toBe('amend! c\n\n\na');
+  });
+
+  it('is after Drop Commits, shown only for several, and not with a merge among them', () => {
+    expect(commands.get('log.squashCommits')).toMatchObject({
+      label: 'Squash Commits',
+      dialog: true,
+    });
+    expect(commands.get('log.squashCommits')?.visible?.(context())).toBe(false);
+    expect(commands.get('log.squashCommits')?.visible?.(both)).toBe(true);
+    expect(commands.isEnabled('log.squashCommits', both)).toBe(true);
+    expect(commands.isEnabled('log.squashCommits', context())).toBe(false);
+    const merge = { ...older, parents: ['a', 'b'] };
+    expect(commands.isEnabled('log.squashCommits', { ...both, commits: [commit, merge] })).toBe(
+      false,
+    );
+    resetting.set('Squashing…');
+    expect(commands.isEnabled('log.squashCommits', both)).toBe(false);
+    resetting.set(undefined);
+  });
+
+  it('checks each, asks for the message, then squashes them with Undo', async () => {
+    const done = squash();
+    const box = await dialog();
+    expect(box.querySelector('.cerebro-dialog__title')?.textContent).toBe(
+      'Squashed Commit Message',
+    );
+    expect(box.querySelector('label')?.textContent).toContain('Edit message for squashed commit');
+    expect(field(box).value).toBe('Fix the thing\n\nWhy it was broken.\n\n\nStart the thing');
+    await userEvent.clear(field(box));
+    expect(ok(box).disabled).toBe(true);
+    await userEvent.type(field(box), 'Both');
+    await press('OK');
+    await done;
+    expect(host.params('git.editCheck')).toEqual([
+      expect.objectContaining({ hash: commit.hash, editing: 'squashCommits' }),
+      expect.objectContaining({ hash: older.hash, editing: 'squashCommits' }),
+    ]);
+    expect(host.params('git.squash')).toEqual([
+      { path: '/r', hashes: [commit.hash, older.hash], message: 'Both', head: commit.hash },
+    ]);
+    expect(last()?.title).toBe('Commits Squashed');
+    expect(last()?.actions.map((a) => a.label)).toEqual(['Undo']);
+    expect(read).toHaveBeenCalledOnce();
+    git.undo = { refused: 'Repository has already been changed' };
+    last()
+      ?.actions.find((a) => a.label === 'Undo')
+      ?.run();
+    await expect.poll(() => last()?.title).toBe('Cannot Undo Squash');
+  });
+
+  it('does nothing when one’s refused or the message is cancelled; says why it failed', async () => {
+    git.check = { refused: 'Cannot squash during merge' };
+    const refused = squash();
+    await press('OK');
+    await refused;
+    git.check = { head: commit.hash };
+    const cancelled = squash();
+    await dialog();
+    await press('Cancel');
+    await cancelled;
+    expect(host.params('git.squash')).toEqual([]);
+    git.failure = new Error('CONFLICT (content): Merge conflict in a.txt');
+    const failing = squash();
+    await dialog();
+    await press('OK');
+    await failing;
+    expect(last()).toMatchObject({
+      title: 'Could not Squash Commits',
+      content: 'CONFLICT (content): Merge conflict in a.txt',
+      type: 'error',
+    });
   });
 });

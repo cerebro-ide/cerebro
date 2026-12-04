@@ -265,6 +265,7 @@ describe('a commit’s Compare with Local', () => {
       host,
       worktree: '/r',
       commit: { hash },
+      commits: [{ hash }],
     });
     await expect
       .poll(() => text('.playground-compare__explanation'))
@@ -282,6 +283,7 @@ describe('a commit’s Compare with Local', () => {
       host,
       worktree: '/r',
       commit: { hash },
+      commits: [{ hash }],
     });
     const get = () => document.querySelector('[aria-label="Get"]') as HTMLButtonElement;
     /** How often the window has read what differs from the commit. */
@@ -314,6 +316,7 @@ describe('a commit’s Compare with Local', () => {
       host,
       worktree: '/r',
       commit: { hash },
+      commits: [{ hash }],
       affected: ['src/a.ts', 'lib/'],
     });
     await expect
@@ -379,7 +382,12 @@ describe('Refresh', () => {
   it('reads a commit’s comparison again, first in its toolbar, on IntelliJ’s key', async () => {
     differing[hash] = differing.feature;
     mount();
-    services.commands.execute('log.compareWithLocal', { host, worktree: '/r', commit: { hash } });
+    services.commands.execute('log.compareWithLocal', {
+      host,
+      worktree: '/r',
+      commit: { hash },
+      commits: [{ hash }],
+    });
     await expect.poll(refresh).not.toBeNull();
     const button = refresh() as HTMLButtonElement;
     expect(button.parentElement?.firstElementChild).toBe(button);

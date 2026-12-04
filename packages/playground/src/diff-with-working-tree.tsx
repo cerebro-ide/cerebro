@@ -23,6 +23,7 @@ import { currentBranch } from './git-fields.js';
 import {
   CommitFiles,
   getRevision,
+  oneCommit,
   REFRESH_KEY,
   shortcutOf,
   type LogCommitContext,
@@ -222,6 +223,7 @@ export function setupDiffWithWorkingTree(services: MenuServices, show: () => voi
   services.commands.register<LogCommitContext>({
     id: 'log.compareWithLocal',
     label: 'Compare with Local',
+    enabled: oneCommit,
     run: async (c) => {
       await saveBeforeGit();
       showDiffWithCommit(c.host, c.worktree, c.commit.hash, c.affected);

@@ -4076,8 +4076,46 @@ trees take several rows, and `ui-tree` took one.
   to change: IntelliJ's asks nothing, and its deletion can be undone). Create Patch and Copy as
   Patch want one list (Claude's choice, open to change). A stash's Pop, Apply and Drop want one
   stash selected, as IntelliJ's `GitSingleStashAction` is enabled only then.
-- **Not yet:** the rest of the trees' actions on several rows: the Log's, and the others. Rollback
-  in Agent Changes waits on Ido's word (the backlog).
+- **The Log's commit menu with several commits** (added 2026-12-04): its actions get them all, in
+  the Log's order (`commits`). Copy Revision Number copies every hash, the oldest first, with
+  spaces between, as IntelliJ's `CopyRevisionNumberAction` ("to pass to native client"). The
+  actions for one commit are off, as IntelliJ's `VcsLogSingleCommitAction` and
+  `GitSingleCommitEditingAction` (read from their source): New Branch, Checkout Revision, New Tag,
+  Reset Current Branch to Here (`GitOneCommitPerRepoLogAction`, one a repository), Undo Commit,
+  Edit Commit Message, Fixup, Squash Into, Interactively Rebase from Here, Push All up to Here;
+  Compare with Local and Open on GitHub too (Claude's choice, not read). So is Create Patch:
+  IntelliJ's (`CreatePatchFromChangesAction.update`) is off when it's given more than one change
+  list, and whether its Log gives one a commit isn't read; with several, its changes would be
+  zipped, each file's from before the first commit that changed it to after the last
+  (`VcsLogUtil.collectChanges`).
+- **Cherry-Pick and Revert Commits take them all** (added 2026-12-04), as IntelliJ's
+  `GitApplyChangesProcess` (read from its source): each in turn, picked the oldest first
+  (`VcsCherryPickManager` reverses the Log's order), reverted the newest first. One already there
+  is skipped; conflicts left or a failure stop the rest, and say "However, cherry-pick succeeded
+  for the following commits:" with those done. Then one notification for all, in GitBundle's
+  words: "Cherry-pick successful" with each commit, "Applied 2 commits from 3" with which "were
+  skipped, because all changes have already been applied.", or "Nothing to cherry-pick". Revert
+  is "Revert Commits" for several, off with a merge among them.
+- **Drop Commits takes them all** (added 2026-12-04), as IntelliJ's `GitDropLogAction` (a
+  `GitMultipleCommitEditingAction`): each checked first (`git.editCheck`), the first refused stopping
+  it; asked "Do you want to drop 2 commits from the main branch?" under "Drop Commits"; then the
+  host's `git.drop` takes `hashes`, replaying from the oldest every later commit but those dropped,
+  as `InMemoryRebaseOperations.drop`. "Dropped 2 commits", each subject on its line, ten at most
+  and then "...", as its `MAX_COMMITS_IN_NOTIFICATION`. Off with a merge among them.
+- **Squash Commits** (added 2026-12-04), as IntelliJ's `GitSquashLogAction`, after Drop Commits in
+  the commit menu: shown only for several, off with a merge among them. Each checked first; then
+  "Squashed Commit Message", "Edit message for squashed commit" over the messages put together as
+  its `GitSquashedCommitsMessage.prettySquash` (each once, two blank lines between, a `fixup!`,
+  `squash!` or `amend!` one for a commit among them without that subject line); then the host's
+  `git.squash` makes them one where the oldest was, with its author and dates, and the commits
+  between them made again after it, as its todo model's `unite` (the in-memory rebase drop uses,
+  shared). "Squashing…", "Commits Squashed" with Undo, "Could not Squash Commits", in GitBundle's
+  words. The check refuses during a merge or rebase in the words "Cannot squash during merge", as
+  Drop's does (Claude's choice: IntelliJ's Squash, as its Drop, doesn't prohibit that state; open
+  to change). The messages are taken in the Log's order, newest first (a claim: IntelliJ's
+  selection order isn't read).
+- **Not yet:** the rest of the trees' actions on several rows: the Log's Create Patch for several,
+  if IntelliJ's Log takes them (above), and the other trees'. Rollback in Agent Changes waits on Ido's word (the backlog).
 
 ## Multiple carets (2026-11-23)
 

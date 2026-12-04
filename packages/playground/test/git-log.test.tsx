@@ -2671,6 +2671,36 @@ describe('a commit’s menu', () => {
     expect(write).toHaveBeenCalledWith('c1');
   });
 
+  it('with several selected, copies all their hashes, the oldest first; the actions for one are off', async () => {
+    git.log = history(3);
+    mount();
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 1', 'Change 2']);
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    await userEvent.click(rows()[0] as HTMLElement);
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(rows()[2] as HTMLElement);
+    await userEvent.keyboard('{/Control}');
+    // Opened on one of them: they stay selected.
+    (rows()[2] as HTMLElement).dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+    );
+    expect(rows().map((row) => row.getAttribute('aria-selected'))).toEqual([
+      'true',
+      'false',
+      'true',
+    ]);
+    const items = () => [...document.querySelectorAll<HTMLElement>('.cerebro-menu-item')];
+    expect(
+      items()
+        .filter((item) => item.getAttribute('aria-disabled') === 'true')
+        .map((item) => item.textContent),
+      // The last one's: no parent.
+    ).toEqual(['Create Patch…', 'Go to Parent CommitRight']);
+    expect(items().map((item) => item.textContent)).toContain('Revert Commits');
+    await userEvent.click(items()[0] as HTMLElement);
+    expect(write).toHaveBeenCalledWith('c2 c0');
+  });
+
   it('creates a patch of all the commit changed against its first parent, under its message, as IntelliJ’s', async () => {
     git.log = [
       { ...history(1)[0], parents: ['c1'], body: 'Why.' } as LogCommit,

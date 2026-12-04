@@ -1001,8 +1001,8 @@ describe('New Branch', () => {
 
   describe('from a commit, in the Log’s menu', () => {
     const refresh = vi.fn(() => Promise.resolve());
-    const at = (refs: string[]) => ({
-      commit: {
+    const at = (refs: string[]) => {
+      const commit = {
         hash: 'abc1234567890def',
         parents: [],
         author: 't',
@@ -1011,11 +1011,9 @@ describe('New Branch', () => {
         subject: 's',
         body: '',
         refs,
-      },
-      worktree: '/r',
-      host,
-      refresh,
-    });
+      };
+      return { commit, commits: [commit], worktree: '/r', host, refresh };
+    };
     const run = (refs: string[]) => Promise.resolve(commands.get('log.newBranch')?.run(at(refs)));
 
     it('checks the commit out, as IntelliJ’s Checkout Revision, before the comparisons', async () => {

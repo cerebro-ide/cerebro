@@ -105,7 +105,7 @@ import { applyChanges, applyCommit, continueApplying, getVersion } from './apply
 import { createPatch, writePatch } from './patch.js';
 import { protectedBranchHolding } from './protected-branches.js';
 import { resetHead, undoCommit } from './reset.js';
-import { drop, editCheck, reword, undoEdit, type Editing } from './commit-editing.js';
+import { drop, editCheck, reword, squash, undoEdit, type Editing } from './commit-editing.js';
 import { interactiveRebase, rebaseCommits, type RebaseEntry } from './interactive-rebase.js';
 import {
   abortOperation,
@@ -1009,6 +1009,18 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     }
     return hash;
   };
+  /** Commits' hashes, as the Log gives them: at least one, never an option. */
+  const hashesOf = (params: unknown, key: string) => {
+    const list = (params as Record<string, unknown> | undefined)?.[key];
+    if (
+      !Array.isArray(list) ||
+      list.length === 0 ||
+      !list.every((hash) => typeof hash === 'string' && /^[0-9a-f]{4,64}$/i.test(hash))
+    ) {
+      throw new ResponseError(ErrorCodes.InvalidParams, `${key} must be a list of commit hashes`);
+    }
+    return list as string[];
+  };
   /** The branches whose name on a remote makes a commit there published: `protected`. */
   const protectedOf = (params: unknown) => {
     const named = (params as { protected?: unknown }).protected;
@@ -1031,11 +1043,18 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // why not), then done, if HEAD is still there. Rewording touches no file, so nothing's recorded.
   connection.onRequest('git.editCheck', (params) => {
     const editing = (params as { editing?: unknown }).editing;
-    const kinds: readonly unknown[] = ['reword', 'drop', 'fixup', 'squash', 'rebase'];
+    const kinds: readonly unknown[] = [
+      'reword',
+      'drop',
+      'fixup',
+      'squash',
+      'squashCommits',
+      'rebase',
+    ];
     if (!kinds.includes(editing)) {
       throw new ResponseError(
         ErrorCodes.InvalidParams,
-        'editing must be reword, drop, fixup, squash or rebase',
+        'editing must be reword, drop, fixup, squash, squashCommits or rebase',
       );
     }
     return editCheck(
@@ -1057,9 +1076,18 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   );
   connection.onRequest('git.drop', (params) => {
     const worktree = text(params, 'path');
-    const hash = hashOf(params);
+    const hashes = hashesOf(params, 'hashes');
     const head = hashOf(params, 'head');
-    return recording(worktree, 'Drop Commit', git, () => drop(worktree, hash, head, git));
+    return recording(worktree, 'Drop Commit', git, () => drop(worktree, hashes, head, git));
+  });
+  connection.onRequest('git.squash', (params) => {
+    const worktree = text(params, 'path');
+    const hashes = hashesOf(params, 'hashes');
+    const message = text(params, 'message');
+    const head = hashOf(params, 'head');
+    return recording(worktree, 'Squash Commits', git, () =>
+      squash(worktree, hashes, message, head, git),
+    );
   });
   // The Log's Interactive Rebase from Here…: the commits for its dialog, then the rebase.
   connection.onRequest('git.rebaseCommits', (params) =>

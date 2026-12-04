@@ -1629,13 +1629,38 @@ describe('ignored files and rolling back', () => {
       });
     }
     // The only commit dropped (the fake's has no parent): reset to an empty one made for it.
-    await ui.request('git.drop', { path: '/w', hash: 'abc1234', head: 'abc1234' });
+    await ui.request('git.drop', { path: '/w', hashes: ['abc1234'], head: 'abc1234' });
     expect(git).toHaveBeenCalledWith('/w', ['reset', '--keep', 'made'], {
       GIT_REFLOG_ACTION: 'drop abc1234 by Cerebro',
     });
-    await expect(
-      ui.request('git.drop', { path: '/w', hash: 'abc1234', head: 'HEAD' }),
-    ).rejects.toMatchObject({ code: ErrorCodes.InvalidParams });
+    for (const params of [
+      { hashes: ['abc1234'], head: 'HEAD' },
+      { hashes: [], head: 'abc1234' },
+      { hashes: ['--all'], head: 'abc1234' },
+      { hash: 'abc1234', head: 'abc1234' },
+    ]) {
+      await expect(ui.request('git.drop', { path: '/w', ...params })).rejects.toMatchObject({
+        code: ErrorCodes.InvalidParams,
+      });
+    }
+    await ui.request('git.squash', {
+      path: '/w',
+      hashes: ['abc1234'],
+      message: 'both',
+      head: 'abc1234',
+    });
+    expect(git).toHaveBeenCalledWith('/w', ['reset', '--keep', expect.any(String)], {
+      GIT_REFLOG_ACTION: 'squash abc1234 by Cerebro',
+    });
+    for (const params of [
+      { hashes: ['abc1234'], head: 'abc1234' },
+      { hashes: ['abc1234'], message: 'both', head: 'HEAD' },
+      { hashes: [], message: 'both', head: 'abc1234' },
+    ]) {
+      await expect(ui.request('git.squash', { path: '/w', ...params })).rejects.toMatchObject({
+        code: ErrorCodes.InvalidParams,
+      });
+    }
     // Undone: HEAD is still where the edit left it, and it made no commit.
     expect(
       await ui.request('git.undoEdit', {

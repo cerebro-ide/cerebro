@@ -841,17 +841,19 @@ describe('the Log’s Fixup… and Squash Into…, through the Commit window', (
       .map((c) => c.path)
       .filter((path) => include(`${GROUP}:${path}`).checked);
   const message = () => document.querySelector<HTMLTextAreaElement>('.playground-commit__message');
+  const fixed = {
+    hash: 'abc1234def5678',
+    parents: ['0123456789abcd'],
+    author: 'Ada',
+    email: 'ada@x.org',
+    time: 0,
+    subject: 'Fix the thing',
+    body: 'Why.\n',
+    refs: [],
+  };
   const at = () => ({
-    commit: {
-      hash: 'abc1234def5678',
-      parents: ['0123456789abcd'],
-      author: 'Ada',
-      email: 'ada@x.org',
-      time: 0,
-      subject: 'Fix the thing',
-      body: 'Why.\n',
-      refs: [],
-    },
+    commit: fixed,
+    commits: [fixed],
     worktree: wt,
     host,
     head: 'abc1234def5678',

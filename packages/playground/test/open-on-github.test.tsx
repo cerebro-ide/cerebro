@@ -57,7 +57,7 @@ afterEach(async () => {
 });
 
 const commit = { hash: 'abc1234567890def', parents: [] } as unknown as LogCommit;
-const context = { commit, worktree: '/r', host };
+const context = { commit, commits: [commit], worktree: '/r', host };
 const withRemotes = async (urls: string[]) => {
   remoteUrls = urls;
   await readState('/r');
@@ -102,8 +102,11 @@ describe('Open on GitHub, as IntelliJ’s GitHub plugin', () => {
     expect(visibleEntries(services, 'log/commit', context)).toEqual([]);
     await withRemotes(['git@github.com:o/r.git', 'https://github.com/o/r']);
     expect(visibleEntries(services, 'log/commit', context)).toHaveLength(1);
-    // Nor without a commit.
+    // Nor without a commit, or with several.
     expect(commands.get('github.openInBrowser')?.visible?.({})).toBe(false);
+    expect(
+      commands.get('github.openInBrowser')?.visible?.({ ...context, commits: [commit, commit] }),
+    ).toBe(false);
     await commands.get('github.openInBrowser')?.run(context);
     expect(browse).toHaveBeenCalledWith('https://github.com/o/r/commit/abc1234567890def');
   });

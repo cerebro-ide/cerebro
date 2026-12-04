@@ -13,7 +13,7 @@ import { notCommitted } from './changes.js';
 import type { TabContext } from './commands.js';
 import { target } from './edit.js';
 import { active, hostFor } from './environments.js';
-import { commitAt } from './git-log.js';
+import { commitAt, oneCommit } from './git-log.js';
 import { browse } from './markdown.js';
 import { notifications } from './notifications.js';
 import { projectTarget } from './project.js';
@@ -110,7 +110,8 @@ export function setupOpenOnGitHub(
    */
   const reference = (context: unknown): Reference | undefined => {
     const at = commitAt(context);
-    if (at) return { worktree: at.worktree, hash: at.commit.hash };
+    // A commit's, when it's the one selected.
+    if (at) return oneCommit(at) ? { worktree: at.worktree, hash: at.commit.hash } : undefined;
     const env = active();
     if (!env) return undefined;
     const tab = context as TabContext | undefined;
