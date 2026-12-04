@@ -103,6 +103,39 @@ export const preview = {
   },
 };
 
+/**
+ * How the lines are grouped, as IntelliJ's Group By in its usage view (`UsageViewSettings`, read
+ * from its source): by their folder's path (Group by Directory, on at first), by each folder in
+ * turn (Directory Structure, off at first), not both, or neither (files alone). Kept in the
+ * browser's storage, for every repository.
+ */
+export type Grouping = 'directory' | 'structure' | 'none';
+const GROUPING_KEY = 'cerebro.find.groupBy';
+const grouping = signal(readGrouping());
+
+/** The grouping as kept; Group by Directory where it can't be read. */
+export function readGrouping(): Grouping {
+  try {
+    const kept = localStorage.getItem(GROUPING_KEY);
+    return kept === 'structure' || kept === 'none' ? kept : 'directory';
+  } catch {
+    return 'directory';
+  }
+}
+
+/** Turns a grouping on, or off (to none), as IntelliJ's toggles, which turn the other off. */
+function toggleGrouping(which: Exclude<Grouping, 'none'>): void {
+  grouping.set(grouping.peek() === which ? 'none' : which);
+  try {
+    localStorage.setItem(GROUPING_KEY, grouping.peek());
+  } catch {
+    // Not kept: it still applies until the page is reloaded.
+  }
+}
+
+/** The Find window's Group By menu, from the button in its header. */
+export const FIND_GROUP_BY = 'find/groupBy';
+
 /** What a Find tab's menu acts on: its worktree and its search. */
 export interface FindTabContext {
   worktree: string;
@@ -218,6 +251,27 @@ export function setupFindWindow({ commands, menus }: Pick<MenuServices, 'command
     menus.contribute({ menu: FIND_TAB_MENU, item: { command }, group: 'a' });
   }
   menus.contribute({ menu: FIND_TAB_MENU, item: { command: 'find.pinTab' }, group: 'b' });
+  // In IntelliJ's order, by their texts (`UsageViewImpl.sortGroupingActions`).
+  commands.register({
+    id: 'find.groupByDirectoryStructure',
+    label: 'Directory Structure',
+    checked: () => grouping.get() === 'structure',
+    run: () => {
+      toggleGrouping('structure');
+    },
+  });
+  commands.register({
+    id: 'find.groupByDirectory',
+    label: 'Group by Directory',
+    checked: () => grouping.get() === 'directory',
+    run: () => {
+      toggleGrouping('directory');
+    },
+  });
+  menus.contribute({ menu: FIND_GROUP_BY, item: { heading: 'Group By' }, group: 'a' });
+  for (const command of ['find.groupByDirectoryStructure', 'find.groupByDirectory']) {
+    menus.contribute({ menu: FIND_GROUP_BY, item: { command }, group: 'a' });
+  }
 }
 
 /** The Find window's tabs, in its header: the active worktree's searches. */
@@ -260,46 +314,68 @@ const matchesIn = (lines: readonly TextMatch[]) =>
 const count = (n: number) => `${String(n)} ${n === 1 ? 'match' : 'matches'}`;
 
 /**
- * The lines as a tree: a node per folder (its path within the worktree, as IntelliJ's flattened
- * folders), then per file, then per line, in the order found (by path, then line).
+ * The lines as a tree, in the order found (by path, then line): per file, then per line, the files
+ * grouped as `by` says. By directory, a node per folder (its path within the worktree, as
+ * IntelliJ's flattened folders); by structure, a node per folder in each, nested. Not grouped, a
+ * file's name is its path within the worktree (Claude's choice: the names alone can repeat). The
+ * worktree's own files are at the top level, after the folders found before them.
  */
-export function occurrencesTree(worktree: string, matches: readonly TextMatch[]): Item[] {
+export function occurrencesTree(
+  worktree: string,
+  matches: readonly TextMatch[],
+  by: Grouping = 'directory',
+): Item[] {
   const relative = (path: string) =>
     path.startsWith(`${worktree}/`) ? path.slice(worktree.length + 1) : path;
-  const folders = new Map<string, Map<string, TextMatch[]>>();
-  for (const match of matches) {
-    const path = relative(match.path);
-    const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
-    const files = folders.get(folder) ?? new Map<string, TextMatch[]>();
-    files.set(match.path, [...(files.get(match.path) ?? []), match]);
-    folders.set(folder, files);
+  const files = new Map<string, TextMatch[]>();
+  for (const match of matches) files.set(match.path, [...(files.get(match.path) ?? []), match]);
+  const fileItem = (path: string, lines: TextMatch[]): Item => ({
+    kind: 'file',
+    key: `file:${path}`,
+    name: by === 'none' ? relative(path) : (path.split('/').at(-1) as string),
+    count: matchesIn(lines),
+    children: lines.map((match) => ({
+      kind: 'line',
+      key: `line:${path}:${String(match.line)}`,
+      match,
+    })),
+  });
+  type Folder = Extract<Item, { kind: 'folder' }>;
+  const roots: Item[] = [];
+  const folders = new Map<string, Folder>();
+  /** The folder's node, made under its parent (or the top) the first time. */
+  const folderOf = (path: string): Folder => {
+    const made = folders.get(path);
+    if (made) return made;
+    const parent =
+      by === 'structure' && path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+    const folder: Folder = {
+      kind: 'folder',
+      key: `folder:${path}`,
+      name: by === 'structure' ? path.slice(parent === '' ? 0 : parent.length + 1) : path,
+      count: 0,
+      children: [],
+    };
+    (parent === '' ? roots : folderOf(parent).children).push(folder);
+    folders.set(path, folder);
+    return folder;
+  };
+  for (const [path, lines] of files) {
+    const within = relative(path);
+    const folder =
+      by !== 'none' && within.includes('/') ? within.slice(0, within.lastIndexOf('/')) : '';
+    if (folder === '') {
+      roots.push(fileItem(path, lines));
+      continue;
+    }
+    folderOf(folder).children.push(fileItem(path, lines));
+    // Its count, and each folder's above it.
+    for (let at = folder; ; at = at.slice(0, at.lastIndexOf('/'))) {
+      (folders.get(at) as Folder).count += matchesIn(lines);
+      if (by !== 'structure' || !at.includes('/')) break;
+    }
   }
-  const fileItems = (files: Map<string, TextMatch[]>): Item[] =>
-    [...files].map(([path, lines]) => ({
-      kind: 'file',
-      key: `file:${path}`,
-      name: path.split('/').at(-1) as string,
-      count: matchesIn(lines),
-      children: lines.map((match) => ({
-        kind: 'line',
-        key: `line:${path}:${String(match.line)}`,
-        match,
-      })),
-    }));
-  // The worktree's own files at the top, as IntelliJ lists them after its folders: not nested.
-  return [...folders].flatMap(([folder, files]): Item[] =>
-    folder === ''
-      ? fileItems(files)
-      : [
-          {
-            kind: 'folder',
-            key: `folder:${folder}`,
-            name: folder,
-            count: matchesIn([...files.values()].flat()),
-            children: fileItems(files),
-          },
-        ],
-  );
+  return roots;
 }
 
 /** A line found: its number, then its text with the matches bold. */
@@ -334,7 +410,9 @@ export function FindView(props: {
         const occurrences = selectedIn(env && shown.get().get(env.id));
         if (!occurrences) return <p class="playground-project__empty">Nothing searched</p>;
         // Made without tracking: the tree's model reads and writes its own state as it's made.
-        return untracked(() => <Results occurrences={occurrences} open={props.open} />);
+        // Made again when the grouping changes.
+        const by = grouping.get();
+        return untracked(() => <Results occurrences={occurrences} by={by} open={props.open} />);
       }}
     </div>
   );
@@ -343,10 +421,11 @@ export function FindView(props: {
 /** A search's lines, as a tree, under its title and count. */
 function Results(props: {
   occurrences: Occurrences;
+  by: Grouping;
   open: (at: { path: string; line: number; column: number }) => void;
 }) {
   const { occurrences } = props;
-  const roots = occurrencesTree(occurrences.worktree, occurrences.matches);
+  const roots = occurrencesTree(occurrences.worktree, occurrences.matches, props.by);
   const model = new TreeModel<Item>({
     // Lines are leaves, never asked for children.
     children: (item) =>

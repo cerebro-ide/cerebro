@@ -6460,6 +6460,16 @@ after IntelliJ, open to change.
     the line, as Find in Files' preview shows it. Toggled by a button in the window's header,
     kept in the browser's storage; IntelliJ's is in the window's toolbar (Claude's choice, open to
     change).
+  - **Group By** (added 2026-12-04), a menu from a button in the window's header before Preview
+    Source, as IntelliJ's usage view toolbar's (`UsageViewImpl.createActions`,
+    `UsageGroupingRuleProviderImpl`, `UsageViewSettings`, read from their source): under a
+    "Group By" heading, Directory Structure, then Group by Directory, sorted by their text as
+    IntelliJ's. Group by Directory (on at first) puts each file under its folder's path, as
+    before; Directory Structure (off at first) under each folder in turn, nested. Turning one on
+    turns the other off, as IntelliJ's; with neither, files alone, each named by its path in the
+    worktree (Claude's choice: names alone can repeat). Kept in the browser's storage, for every
+    repository. IntelliJ's Scope, Module and Flatten Modules aren't there: Cerebro has one
+    module and no scopes yet.
 - **Preserve case** (added 2026-11-01): a toggle inside the Replace field, in the editor's bar and
   in Replace in Files, with IntelliJ's icon and its mnemonic, Alt+E. Each replacement takes the case
   of the text it replaces, word by word: a port of IntelliJ's `PreserveCaseUtil.applyCase` (its
@@ -6497,7 +6507,7 @@ after IntelliJ, open to change.
     10,000 characters; without a selection, its find bar's search and replacement while the bar
     is open. **Claude's, open to change:** a selection over several lines isn't taken, since the
     search is within lines (IntelliJ's searches over several).
-- **Not yet:** the Find window's Group By options, and its tabs' other menu items (Next and
+- **Not yet:** the Find window's Group By Scope and Module (see above), and its tabs' other menu items (Next and
   Previous Tab, Show List of Tabs); Replace All undone as one step across files; the selection escaped for Regex
   (IntelliJ's, when Regex is on as the popup opens: ours always opens with it off).
 
