@@ -1890,8 +1890,9 @@ export function setupLog(services: MenuServices, show: () => void): void {
   // The files as the commit left them, read-only, a tab each, as IntelliJ's Open Repository
   // Version (Vcs.OpenRepositoryVersion): those chosen, a folder's too, but not ones the commit
   // deleted; on while there's one.
+  // Asked only where files are chosen at a commit.
   const versions = (context: unknown) =>
-    (filesOf(context)?.chosen() ?? []).filter((change) => change.status !== 'deleted');
+    (filesOf(context) as FilesTarget).chosen().filter((change) => change.status !== 'deleted');
   commands.register({
     id: 'log.files.openRepositoryVersion',
     label: 'Open Repository Version',
