@@ -38,6 +38,7 @@ import { TreeModel, TreeView, type TreeRow } from '@cerebro-ide/ui-tree';
 import { copyPatch, createPatch, patchPaths, type PatchRequest } from './create-patch.js';
 import { showFolderDiffWithRef } from './diff-with-working-tree.js';
 import { showSelectionHistory } from './selection-history.js';
+import type { SelectInTarget } from './select-in.js';
 import { documentFor, onEdited, saveBeforeGit, saveFiles, unsavedFiles } from './documents.js';
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
 import { target } from './edit.js';
@@ -712,6 +713,34 @@ export function notCommitted(worktree: string, path: string): boolean {
   const listed = changes && [...changes.tracked(), ...changes.unversioned()];
   const status = listed?.find((change) => change.path === path)?.status;
   return status === 'untracked' || status === 'added';
+}
+
+/**
+ * Select In's Commit target, as IntelliJ's `SelectInChangesViewTarget` (read from its source), after
+ * the Project's and before the file manager's (its weight): for a file the active worktree's Commit
+ * window lists as changed, its row selected there once `show` has shown it, the folders and group
+ * above it opened.
+ */
+export function commitTarget(show: () => void): SelectInTarget {
+  /** The active worktree's lists and the file's path in it, if they list it. */
+  const listing = (path: string) => {
+    const changes = current();
+    const root = `${changes?.path ?? ''}/`;
+    if (!changes || !path.startsWith(root)) return undefined;
+    const relative = path.slice(root.length);
+    const listed = [...changes.tracked(), ...changes.unversioned()];
+    return listed.some((change) => change.path === relative) ? { changes, relative } : undefined;
+  };
+  return {
+    id: 'commit',
+    label: 'Commit',
+    can: (path) => listing(path) !== undefined,
+    show: async (path) => {
+      const found = listing(path) as NonNullable<ReturnType<typeof listing>>;
+      show();
+      await reveal(found.changes, found.relative);
+    },
+  };
 }
 
 /**

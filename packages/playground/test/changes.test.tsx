@@ -10,6 +10,7 @@ import { setupCommitEditing } from '../src/commit-editing.js';
 import {
   AgentChangesView,
   type Change,
+  commitTarget,
   ChangesView,
   diffPath,
   diffRange,
@@ -2003,6 +2004,36 @@ describe('Amend', () => {
       .toMatchObject({
         message: 'From a Mac',
       });
+  });
+});
+
+describe('Select In’s Commit target', () => {
+  it('takes a file the Commit window lists, and selects it there once shown', async () => {
+    await changesView();
+    await expect.poll(rows).toHaveLength(9);
+    await userEvent.dblClick(row(`${GROUP}:src/main/`));
+    await userEvent.dblClick(row(GROUP));
+    let shown = 0;
+    const target = commitTarget(() => {
+      shown += 1;
+    });
+    expect([target.id, target.label]).toEqual(['commit', 'Commit']);
+    expect(target.can(`${wt}/src/main/new.ts`)).toBe(true);
+    expect(target.can(`${wt}/notes.txt`)).toBe(true);
+    // Not changed, or not in the worktree: not.
+    expect(target.can(`${wt}/elsewhere.ts`)).toBe(false);
+    expect(target.can('/elsewhere/src/main/new.ts')).toBe(false);
+    await target.show(`${wt}/src/main/new.ts`);
+    expect(shown).toBe(1);
+    await expect
+      .poll(() =>
+        (row(`${GROUP}:src/main/new.ts`) as HTMLElement | undefined)?.getAttribute('aria-selected'),
+      )
+      .toBe('true');
+  });
+
+  it('takes nothing with no worktree open', () => {
+    expect(commitTarget(() => undefined).can(`${wt}/notes.txt`)).toBe(false);
   });
 });
 
