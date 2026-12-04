@@ -20,6 +20,8 @@ export interface PatchRequest {
   /** A commit's changes, from its parent; without them, the working tree's since HEAD. */
   from?: string;
   to?: string;
+  /** Several commits' changes zipped, as IntelliJ's Log gives them, oldest first. */
+  hashes?: readonly string[];
   /** The files it keeps to; all the commit changed, if none. */
   files?: readonly string[];
   /** The working tree's untracked files among them, in the patch as new files. */
@@ -313,6 +315,7 @@ function patchParams(request: PatchRequest) {
     path: request.worktree,
     ...(request.from === undefined ? {} : { from: request.from }),
     ...(request.to === undefined ? {} : { to: request.to }),
+    ...(request.hashes === undefined ? {} : { hashes: request.hashes }),
     ...(request.files === undefined ? {} : { files: request.files }),
     ...(request.untracked === undefined ? {} : { untracked: request.untracked }),
   };

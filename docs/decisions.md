@@ -4169,11 +4169,19 @@ trees take several rows, and `ui-tree` took one.
   `GitSingleCommitEditingAction` (read from their source): New Branch, Checkout Revision, New Tag,
   Reset Current Branch to Here (`GitOneCommitPerRepoLogAction`, one a repository), Undo Commit,
   Edit Commit Message, Fixup, Squash Into, Interactively Rebase from Here, Push All up to Here;
-  Compare with Local and Open on GitHub too (Claude's choice, not read). So is Create Patch:
-  IntelliJ's (`CreatePatchFromChangesAction.update`) is off when it's given more than one change
-  list, and whether its Log gives one a commit isn't read; with several, its changes would be
-  zipped, each file's from before the first commit that changed it to after the last
-  (`VcsLogUtil.collectChanges`).
+  Compare with Local and Open on GitHub too (Claude's choice, not read).
+- **Create Patch… of several commits** (added 2026-12-04; it was off with several), as IntelliJ's
+  Log (`VcsLogCreatePatchActionProvider`, on for any selection, read from its source): their
+  changes zipped (`VcsLogUtil.collectChanges`, `CommittedChangesTreeBrowser.zipChanges`), oldest
+  first, each file from before the first commit that changed it to after the last, a rename's
+  paths joined, a file made then deleted left out. The host makes two trees from them in a
+  throwaway index (each file as its commit has it) and the patch is git's diff of the two, so it
+  applies where the oldest commit's parent left things (tested with `git apply`). Its message is
+  each commit's subject, in the Log's order, a line each (`VcsLogGraphTable`'s
+  `PRESET_COMMIT_MESSAGE`, the Commit column's values; that the column's value is the subject is
+  a claim), so the file's name is theirs too. With commits that aren't one after another, the
+  zip is IntelliJ's too: a change between them that isn't selected is in the patch where a file's
+  ends are taken across it (IntelliJ's comment says "good enough" without the commits' topology).
 - **Cherry-Pick and Revert Commits take them all** (added 2026-12-04), as IntelliJ's
   `GitApplyChangesProcess` (read from its source): each in turn, picked the oldest first
   (`VcsCherryPickManager` reverses the Log's order), reverted the newest first. One already there
