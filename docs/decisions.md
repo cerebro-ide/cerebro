@@ -2567,6 +2567,13 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   saved, the list read again; on IntelliJ's Refresh key (Ctrl+F5, Cmd+R on macOS), the Log's too,
   while the window has the keyboard. A branch's comparison has none: IntelliJ's reads once
   (`GitShowDiffWithBranchPanel`).
+- **Compare Versions** (added 2026-12-04), before Compare with Local in a commit's menu, as
+  IntelliJ's (`Vcs.Log.CompareRevisions`, `CompareRevisionsFromLogAction`, read from its source):
+  shown only with two commits selected; what differs from the lower one to the upper one, in the
+  same window, under "Changes Between abc12345 and def67890" (GitBundle's), the affected paths
+  named after it as Compare with Local's are. Neither side is the working tree, so it has no Get
+  and no Refresh, and the documents aren't saved first (`CompareWithLocalDialog` with
+  `LocalContent.NONE`).
 - **Get from Revision in a commit's file's menu** (added 2026-11-13), after Cherry-Pick Selected
   Changes, as IntelliJ's (`Vcs.GetVersion`, named in the Log by
   `GetVersionFromRepositoryActionProvider`; `GetVersionAction`, read from their source): the file in
