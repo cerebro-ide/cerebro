@@ -909,7 +909,13 @@ describe('Push', () => {
 
 describe('Push All up to Here…, from the Log', () => {
   const upTo = commit('First', 'base');
-  const context = { commit: upTo, worktree: '/r', host, refresh: () => Promise.resolve() };
+  const context = {
+    commit: upTo,
+    commits: [upTo],
+    worktree: '/r',
+    host,
+    refresh: () => Promise.resolve(),
+  };
 
   it('sits in the commit menu, as IntelliJ’s, for the commit right-clicked or selected', () => {
     expect(menus.entries('log/commit')).toContainEqual({ command: 'log.pushUpTo' });

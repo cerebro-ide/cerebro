@@ -80,7 +80,7 @@ const commit: LogCommit = {
   refs: [],
 };
 const refresh = vi.fn(() => Promise.resolve());
-const context = { commit, worktree: '/r', host, refresh };
+const context = { commit, commits: [commit], worktree: '/r', host, refresh };
 const last = () => notifications.all.get(0);
 const pick = () => Promise.resolve(commands.get('log.cherryPick')?.run(context));
 

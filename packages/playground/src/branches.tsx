@@ -26,7 +26,7 @@ import { active, hostFor, projectOf, type Host } from './environments.js';
 import { isFavorite, repositoryOf, setFavorite } from './branch-favorites.js';
 import { branchField } from './git-options.js';
 import { favoriteIcon, icon } from './icons.js';
-import { commitAt, paneContext, refsOf, type LogCommitContext } from './git-log.js';
+import { commitAt, oneCommit, paneContext, refsOf, type LogCommitContext } from './git-log.js';
 import {
   branchName,
   isTag,
@@ -621,7 +621,7 @@ export function setupBranches(
     id: 'log.newBranch',
     label: 'New Branch',
     dialog: true,
-    enabled: (context) => commitAt(context) !== undefined,
+    enabled: (context) => oneCommit(commitAt(context)),
     run: async (context) => {
       const at = commitAt(context) as LogCommitContext;
       const names = refsOf(at.commit.refs).flatMap((ref) =>
@@ -649,7 +649,7 @@ export function setupBranches(
     id: 'log.checkoutRevision',
     label: 'Checkout Revision',
     text: (at) => `Checkout Revision '${at.commit.hash.slice(0, 8)}'`,
-    enabled: (at?: LogCommitContext) => at !== undefined,
+    enabled: (at?: LogCommitContext) => oneCommit(at),
     run: async (at) => {
       const reference = at.commit.hash;
       await operate(`Could not checkout ${reference}`, async (host, worktree) => {

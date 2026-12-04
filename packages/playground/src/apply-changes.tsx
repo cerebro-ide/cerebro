@@ -10,7 +10,7 @@ import { signal } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { resolveConflicts } from './conflicts.js';
 import type { Host } from './environments.js';
-import { selectedCommit, type LogCommitContext } from './git-log.js';
+import { oneCommit, selectedCommit, type LogCommitContext } from './git-log.js';
 import { abort, registerDuring } from './merge-rebase.js';
 import { notifications } from './notifications.js';
 import { PROTECTED } from './push.js';
@@ -158,7 +158,7 @@ export function setupApplyChanges(services: MenuServices): void {
     icon: 'cherryPick',
     enabled: (context) => {
       const at = target(context);
-      return at !== undefined && applying.get() !== at.worktree;
+      return oneCommit(at) && applying.get() !== at.worktree;
     },
     run: (context) => {
       const at = target(context);
@@ -178,7 +178,7 @@ export function setupApplyChanges(services: MenuServices): void {
     label: 'Revert Commit',
     // Asked with no commit, as Find Action asks each command: off.
     enabled: (at?: LogCommitContext) =>
-      at !== undefined && at.commit.parents.length < 2 && applying.get() !== at.worktree,
+      oneCommit(at) && at.commit.parents.length < 2 && applying.get() !== at.worktree,
     run: (at) => apply('revert', at),
   });
   // After Reset Current Branch to Here…, as IntelliJ's (Git.Log.ContextMenu).

@@ -4076,8 +4076,18 @@ trees take several rows, and `ui-tree` took one.
   to change: IntelliJ's asks nothing, and its deletion can be undone). Create Patch and Copy as
   Patch want one list (Claude's choice, open to change). A stash's Pop, Apply and Drop want one
   stash selected, as IntelliJ's `GitSingleStashAction` is enabled only then.
-- **Not yet:** the rest of the trees' actions on several rows: the Log's, and the others. Rollback
-  in Agent Changes waits on Ido's word (the backlog).
+- **The Log's commit menu with several commits** (added 2026-12-04): its actions get them all, in
+  the Log's order (`commits`). Copy Revision Number copies every hash, the oldest first, with
+  spaces between, as IntelliJ's `CopyRevisionNumberAction` ("to pass to native client"). The
+  actions for one commit are off, as IntelliJ's `VcsLogSingleCommitAction` and
+  `GitSingleCommitEditingAction` (read from their source): New Branch, Checkout Revision, New Tag,
+  Reset Current Branch to Here (`GitOneCommitPerRepoLogAction`, one a repository), Undo Commit,
+  Edit Commit Message, Fixup, Squash Into, Interactively Rebase from Here, Push All up to Here;
+  Compare with Local and Open on GitHub too (Claude's choice, not read). So, until they take them
+  all, are Create Patch, Cherry-Pick, Revert Commit and Drop Commit, which IntelliJ's do.
+- **Not yet:** the rest of the trees' actions on several rows: the Log's Create Patch,
+  Cherry-Pick, Revert Commit and Drop Commit for several, IntelliJ's Squash Commits, and the
+  other trees'. Rollback in Agent Changes waits on Ido's word (the backlog).
 
 ## Multiple carets (2026-11-23)
 

@@ -63,6 +63,7 @@ const read = vi.fn(() => Promise.resolve());
 const select = vi.fn(() => Promise.resolve(true));
 const context = (changed: Partial<typeof commit> = {}, head: string | null = commit.hash) => ({
   commit: { ...commit, ...changed },
+  commits: [{ ...commit, ...changed }],
   worktree: '/r',
   host,
   ...(head === null ? {} : { head }),

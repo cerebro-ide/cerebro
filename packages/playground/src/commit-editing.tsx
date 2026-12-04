@@ -18,7 +18,7 @@ import { commitWithMessage, nothingToCommit } from './changes.js';
 import { saveBeforeGit } from './documents.js';
 import { currentBranch } from './git-fields.js';
 import { interactivelyRebase } from './interactive-rebase.js';
-import type { LogCommit, LogCommitContext } from './git-log.js';
+import { oneCommit, type LogCommit, type LogCommitContext } from './git-log.js';
 import { shortenText } from './log-paths.js';
 import { notifications } from './notifications.js';
 import { PROTECTED } from './push.js';
@@ -343,7 +343,7 @@ export function setupCommitEditing(services: MenuServices): void {
     label: 'Edit Commit Message',
     dialog: true,
     enabled: (at?: LogCommitContext) =>
-      at !== undefined &&
+      oneCommit(at) &&
       resetting.get() === undefined &&
       (at.commit.parents.length <= 1 || at.head === at.commit.hash),
     run: rewordCommit,
@@ -360,7 +360,7 @@ export function setupCommitEditing(services: MenuServices): void {
       label,
       dialog: true,
       enabled: (at?: LogCommitContext) =>
-        at !== undefined && at.commit.parents.length <= 1 && !nothingToCommit(at.worktree),
+        oneCommit(at) && at.commit.parents.length <= 1 && !nothingToCommit(at.worktree),
       run: (at: LogCommitContext) => autoSquash(at, editing),
     });
     menus.contribute({ menu: 'log/commit', item: { command: id }, group: 'g', order });
@@ -370,7 +370,7 @@ export function setupCommitEditing(services: MenuServices): void {
     id: 'log.drop',
     label: 'Drop Commit',
     enabled: (at?: LogCommitContext) =>
-      at !== undefined && resetting.get() === undefined && at.commit.parents.length <= 1,
+      oneCommit(at) && resetting.get() === undefined && at.commit.parents.length <= 1,
     run: dropCommit,
   });
   menus.contribute({ menu: 'log/commit', item: { command: 'log.drop' }, group: 'g', order: 6 });
@@ -379,7 +379,7 @@ export function setupCommitEditing(services: MenuServices): void {
     id: 'log.interactiveRebase',
     label: 'Interactively Rebase from Here',
     dialog: true,
-    enabled: (at?: LogCommitContext) => at !== undefined && resetting.get() === undefined,
+    enabled: (at?: LogCommitContext) => oneCommit(at) && resetting.get() === undefined,
     run: (at: LogCommitContext) =>
       interactivelyRebase(
         at,

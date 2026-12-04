@@ -233,7 +233,7 @@ describe('the Log’s New Tag…', () => {
     refs: [],
   };
   const read = vi.fn(() => Promise.resolve());
-  const context = () => ({ commit, worktree: '/r', host, refresh: read });
+  const context = () => ({ commit, commits: [commit], worktree: '/r', host, refresh: read });
   const input = () => document.querySelector('.cerebro-dialog-field__input') as HTMLInputElement;
 
   it('is last in the commit menu’s Git group, a dialog', () => {

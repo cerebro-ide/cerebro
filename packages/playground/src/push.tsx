@@ -32,6 +32,7 @@ import {
 import {
   CommitFiles,
   EMPTY_TREE,
+  oneCommit,
   selectedCommit,
   type LogCommit,
   type LogCommitContext,
@@ -1068,7 +1069,7 @@ export function setupPush(services: MenuServices): void {
     id: 'log.pushUpTo',
     label: 'Push All up to Here',
     dialog: true,
-    enabled: (context) => !pushing.get() && pushTarget(context) !== undefined,
+    enabled: (context) => !pushing.get() && oneCommit(pushTarget(context)),
     run: (context) => {
       const at = pushTarget(context) as LogCommitContext;
       return openPush(at.worktree, { upTo: at.commit.hash }).catch((error: unknown) => {

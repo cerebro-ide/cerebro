@@ -170,6 +170,7 @@ describe('the Log’s Reset Current Branch to Here…', () => {
   const read = vi.fn(() => Promise.resolve());
   const context = (head?: string) => ({
     commit,
+    commits: [commit],
     worktree: '/r',
     host,
     ...(head === undefined ? {} : { head }),
@@ -339,6 +340,7 @@ describe('the Log’s Undo Commit…', () => {
   const read = vi.fn(() => Promise.resolve());
   const context = (changed: Partial<typeof commit> = {}, head: string | null = commit.hash) => ({
     commit: { ...commit, ...changed },
+    commits: [{ ...commit, ...changed }],
     worktree: '/r',
     host,
     ...(head === null ? {} : { head }),

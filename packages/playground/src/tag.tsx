@@ -9,7 +9,7 @@ import { openDialog, prompt } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { saveBeforeGit } from './documents.js';
 import { active, hostFor, type Host } from './environments.js';
-import type { LogCommitContext } from './git-log.js';
+import { oneCommit, type LogCommitContext } from './git-log.js';
 import { currentBranchRow, revisionField } from './git-fields.js';
 import { notifications } from './notifications.js';
 import { refreshAll } from './shelf.js';
@@ -165,6 +165,7 @@ export function setupTag(services: MenuServices): void {
     id: 'log.newTag',
     label: 'New Tag',
     dialog: true,
+    enabled: oneCommit,
     run: async ({ commit, worktree, host, refresh }) => {
       const name = await prompt({
         title: `Create New Tag On ${commit.hash}`,
