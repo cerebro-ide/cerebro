@@ -161,6 +161,23 @@ elements of each row) in place of the lanes: a rewrite of the graph, so it's pro
   done (see the decision); IntelliJ's inlay type hints are left. Both servers offer them
   (`inlayHintProvider`, measured 2026-12-03).
 
+### Two macOS-only e2e failures on #486, cause not found
+
+Seen on 2026-12-04, on #486's macOS e2e job, each once, in successive attempts at the same commit
+(a87d740), the other platforms green; neither test touches what #486 changed (Select In's Commit
+target).
+- `find.test.ts`, "finds and replaces in the open file, with the find bar": the find bar counted
+  `1/4` for "Shape" in `src/use.ts`, which has 3; the Find window's test after it then failed
+  because the replace hadn't happened. Not seen in the 50 failed runs before it.
+- `log.test.ts`, "resets the branch to the commit right-clicked…": Playwright resolved Reset
+  Current Branch to Here… in the open `log/commit` menu (at 412, 71 in a 1024×677 window), then
+  called it "not visible". The trace's DOM snapshot has the menu open with the item in it; it has
+  no screenshots.
+
+Next time either fails: the find test should print the editor's text and the find field's value
+when the count is wrong, and the log test the menu's bounding box and the item's; then fix what
+they show.
+
 ## Known gaps
 
 - **The Log's commit menu item "not visible" as it was clicked, once on macOS in CI** (#455, run
