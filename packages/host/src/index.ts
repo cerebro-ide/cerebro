@@ -117,6 +117,7 @@ export { FRESH_FOR, IndexService, SAVE_AFTER } from './index-service.js';
 export {
   clearStashes,
   deleteShelf,
+  renameShelf,
   dropStash,
   listShelves,
   listStashes,

@@ -13,6 +13,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   clearStashes,
   deleteShelf,
+  renameShelf,
   dropStash,
   EMPTY_TREE,
   git,
@@ -109,6 +110,17 @@ describe('the shelf', () => {
       () => time,
     );
     expect((await listShelves(repo, git)).map((s) => s.message)).toEqual(['Later', 'Aside']);
+    // Renamed: the same files, on the same commit, in the same place; blank, too.
+    const [later] = await listShelves(repo, git);
+    await renameShelf(repo, later?.id as string, 'Renamed', git);
+    const [renamed] = await listShelves(repo, git);
+    expect(renamed).toMatchObject({ id: later?.id, base: later?.base, message: 'Renamed' });
+    expect(run(repo, 'rev-parse', `${renamed?.commit as string}^{tree}`)).toBe(
+      run(repo, 'rev-parse', `${later?.commit as string}^{tree}`),
+    );
+    await renameShelf(repo, later?.id as string, '', git);
+    expect((await listShelves(repo, git))[0]?.message).toBe('');
+    await expect(renameShelf(repo, 'none', 'x', git)).rejects.toThrow('No shelved changes none');
     await deleteShelf(repo, (await listShelves(repo, git))[0]?.id as string, git);
     // Unshelved: the changes again, in the worktree, and the shelf without it.
     await unshelve(repo, id, git);
@@ -166,6 +178,12 @@ describe('the shelf', () => {
     const id = await shelve(repo, await listChanges(repo), 'First', git);
     expect(existsSync(join(repo, 'a.txt'))).toBe(false);
     expect((await listShelves(repo, git))[0]?.base).toBe(EMPTY_TREE);
+    // Renamed, still on nothing.
+    await renameShelf(repo, id, 'Renamed', git);
+    expect((await listShelves(repo, git))[0]).toMatchObject({
+      base: EMPTY_TREE,
+      message: 'Renamed',
+    });
     await unshelve(repo, id, git);
     expect(read(repo, 'a.txt')).toBe('a');
   });

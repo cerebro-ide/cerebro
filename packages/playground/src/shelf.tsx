@@ -11,7 +11,7 @@
 // a stash's actions want one alone, as IntelliJ's `GitSingleStashAction`.
 
 import type { Environment, Tab } from '@cerebro-ide/layout';
-import { onCleanup } from '@cerebro-ide/jsx';
+import { onCleanup, type Child } from '@cerebro-ide/jsx';
 import { computed, ObservableMap, signal, untracked, type Signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import { ToolTabs } from '@cerebro-ide/ui-layout';
@@ -297,17 +297,71 @@ const when = (time: number) =>
     timeStyle: 'short',
   });
 
-function content(item: Item): Node[] {
+/** The shelved list whose name is being edited in its row, by its id. */
+const renaming = signal<string | undefined>(undefined);
+
+/**
+ * A shelved list's name, edited in its row, as IntelliJ's Rename… (`ShelveRenameTreeCellEditor`):
+ * Enter keeps the text, whatever it is; Escape, or leaving it, keeps the name, as a Swing tree's
+ * editor (a claim: `JTree`'s `invokesStopCellEditing` is false unless set, not read for this tree).
+ * The caret at the end (a claim: Swing's text field's). The tree has the keyboard again after.
+ */
+function nameField(shelf: Shelf): Node {
+  let done = false;
+  const finish = (field: HTMLInputElement, keep: boolean) => {
+    if (done) return;
+    done = true;
+    const tree = field.closest<HTMLElement>('[role="tree"]');
+    renaming.set(undefined);
+    tree?.focus();
+    if (keep) {
+      void change(worktree(), 'Couldn’t Rename', 'git.renameShelf', {
+        id: shelf.id,
+        message: field.value,
+      });
+    }
+  };
+  return (
+    <input
+      class="cerebro-dialog-field__input playground-shelf__rename"
+      aria-label="Name"
+      spellcheck={false}
+      value={shelf.message}
+      ref={(field) => {
+        queueMicrotask(() => {
+          field.focus();
+          field.setSelectionRange(field.value.length, field.value.length);
+        });
+      }}
+      on:keydown={(event) => {
+        // Its keys, not the tree's.
+        event.stopPropagation();
+        if (event.key === 'Enter' || event.key === 'Escape') {
+          event.preventDefault();
+          finish(event.currentTarget as HTMLInputElement, event.key === 'Enter');
+        }
+      }}
+      on:blur={(event) => {
+        finish(event.currentTarget as HTMLInputElement, false);
+      }}
+    />
+  );
+}
+
+function content(item: Item): Child {
   if (item.kind === 'file') return changeContent(item.change);
   const [name, message, time] =
     item.kind === 'shelf'
       ? ['shelf', item.shelf.message, item.shelf.time]
       : ['stash', item.stash.message, item.stash.time];
+  const shown = <span class="playground-shelf__message">{message}</span>;
   return [
     icon(name),
-    <span class="playground-shelf__message">{message}</span>,
+    item.kind === 'shelf'
+      ? () => (renaming.get() === item.shelf.id ? nameField(item.shelf) : shown)
+      : shown,
     <span class="playground-change__folder">{when(time)}</span>,
-  ] as Node[];
+  ];
 }
 
 export interface ShelfSetup {
@@ -453,6 +507,16 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
       }
     },
   });
+  // Rename…, as IntelliJ's (ShelvedChanges.Rename): the one list selected, its name edited in its
+  // row.
+  commands.register({
+    id: 'shelf.rename',
+    label: 'Rena&me…',
+    enabled: (c) => selectedShelf(c) !== undefined,
+    run: (c) => {
+      renaming.set((selectedShelf(c) as Shelf).id);
+    },
+  });
   // Create Patch… and Copy as Patch to Clipboard, as IntelliJ's shelf (ShelvedChangesPopupMenu,
   // after Show Diff): the selected file's changes, or all its list's; under the list's message
   // (`extractCommitMessage`, the shelved list's description).
@@ -554,6 +618,8 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
   add('shelf/item', 'shelf.showDiff', 'a');
   add('shelf/item', 'shelf.createPatch', 'a');
   add('shelf/item', 'shelf.copyPatch', 'a');
+  // Rename… before Delete, as IntelliJ's (ShelvedChangesPopupMenu).
+  add('shelf/item', 'shelf.rename', 'b');
   add('shelf/item', 'shelf.delete', 'b');
   add('stash/item', 'shelf.showDiff', 'a');
   add('stash/item', 'stash.pop', 'b');

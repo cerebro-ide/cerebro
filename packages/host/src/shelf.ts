@@ -143,6 +143,27 @@ export async function unshelve(worktree: string, id: string, run: Git): Promise<
   await deleteShelf(worktree, id, run);
 }
 
+/**
+ * Renames a shelved list, as IntelliJ's Rename… (`ShelveChangesManager.renameChangeList`): its
+ * commit made again under `message`, the same files on the same last commit; any text, as
+ * IntelliJ takes the edited one.
+ */
+export async function renameShelf(
+  worktree: string,
+  id: string,
+  message: string,
+  run: Git,
+): Promise<void> {
+  const shelf = await shelfOf(worktree, id, run);
+  const tree = (await run(worktree, ['rev-parse', `${shelf.commit}^{tree}`])).trim();
+  const parents = shelf.base === EMPTY_TREE ? [] : ['-p', shelf.base];
+  const commit = (
+    await run(worktree, [...IDENTITY, 'commit-tree', tree, ...parents, '-m', message])
+  ).trim();
+  // Only if it's still the one read.
+  await run(worktree, ['update-ref', `${SHELF}${id}`, commit, shelf.commit]);
+}
+
 /** Deletes a shelved list. */
 export async function deleteShelf(worktree: string, id: string, run: Git): Promise<void> {
   await shelfOf(worktree, id, run);

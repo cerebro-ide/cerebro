@@ -25,6 +25,7 @@ import {
 import {
   clearStashes,
   deleteShelf,
+  renameShelf,
   dropStash,
   listShelves,
   listStashes,
@@ -1670,6 +1671,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       getVersion(worktree, hash, file, git, gitBytes, source),
     );
     return null;
+  });
+  connection.onRequest('git.renameShelf', (params) => {
+    const message = (params as { message?: unknown }).message;
+    // Any text, a blank one too, as IntelliJ's.
+    if (typeof message !== 'string') {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'message must be a string');
+    }
+    return renameShelf(text(params, 'path'), named(params, 'id', SHELF_ID), message, git).then(
+      () => null,
+    );
   });
   connection.onRequest('git.deleteShelf', (params) =>
     deleteShelf(text(params, 'path'), named(params, 'id', SHELF_ID), git).then(() => null),

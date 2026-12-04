@@ -1087,6 +1087,14 @@ body,
   white-space: nowrap;
 }
 
+/* A shelved list's name as it's renamed, in its row: as tall as the row's text. */
+.playground-shelf__rename {
+  flex: 1 1 auto;
+  min-width: 80px;
+  height: 20px;
+  padding: 0 4px;
+}
+
 /* The Shelve Changes and Stash dialogs' text field, under its label. */
 .playground-shelf__field {
   display: flex;
