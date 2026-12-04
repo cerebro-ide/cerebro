@@ -47,15 +47,24 @@ export interface Stash {
   ref: string;
   hash: string;
   parent: string;
+  /**
+   * What was staged, and its untracked files: commits git keeps with it, by their subjects, with
+   * what each is compared with.
+   */
+  parts: { hash: string; subject: string; base: string }[];
   message: string;
   time: number;
 }
 
-/** A row: a shelved list, a stash, or a file in one, with what it's compared between. */
+/**
+ * A row: a shelved list, a stash, a part of a stash (what was staged, its untracked files), or a
+ * file in one, with what it's compared between.
+ */
 type Item =
   | { kind: 'shelf'; shelf: Shelf }
   | { kind: 'stash'; stash: Stash }
-  | { kind: 'file'; key: string; change: Change; range: Range; list: Item };
+  | { kind: 'part'; key: string; name: string; range: Required<Range>; list: Item }
+  | { kind: 'file'; key: string; change: Change; range: Range; list: Item; under: string };
 
 interface Lists {
   shelves: Signal<Shelf[]>;
@@ -84,7 +93,11 @@ function listsOf(worktree: string): Lists {
     const stashes = signal<Stash[]>([]);
     /** A list's files never change: read once, when it's first expanded. */
     const read = new Map<string, Promise<Change[]>>();
-    const filesOf = async (list: Item, range: Required<Range>): Promise<Item[]> => {
+    const filesOf = async (
+      list: Item,
+      range: Required<Range>,
+      under = keyOf(list),
+    ): Promise<Extract<Item, { kind: 'file' }>[]> => {
       const id = `${range.from}..${range.to}`;
       let files = read.get(id);
       if (!files) {
@@ -94,11 +107,37 @@ function listsOf(worktree: string): Lists {
       }
       return (await files).map((change) => ({
         kind: 'file',
-        key: `${keyOf(list)}:${change.path}`,
+        key: `${under}:${change.path}`,
+        under,
         change,
         range,
         list,
       }));
+    };
+    /**
+     * A stash's files, then a group for each part with some, as IntelliJ's Stash tab
+     * (`GitStashProvider.toChangeObjects`, read from its source): named by its subject before the
+     * colon, the first letter a capital ("Index on main", "Untracked files on main").
+     */
+    const stashFiles = async (item: Extract<Item, { kind: 'stash' }>): Promise<Item[]> => {
+      const { stash } = item;
+      const parts = await Promise.all(
+        stash.parts.map(async ({ hash, subject, base }) => {
+          const range = { from: base, to: hash };
+          const key = `${keyOf(item)}:${hash}`;
+          const name = subject.split(':')[0] as string;
+          const files = await filesOf(item, range, key);
+          const part: Item = {
+            kind: 'part',
+            key,
+            name: name.charAt(0).toUpperCase() + name.slice(1),
+            range,
+            list: item,
+          };
+          return files.length === 0 ? [] : [part];
+        }),
+      );
+      return [...(await filesOf(item, { from: stash.parent, to: stash.hash })), ...parts.flat()];
     };
     const model = (lists: () => Item[]) =>
       new TreeModel<Item>({
@@ -107,8 +146,8 @@ function listsOf(worktree: string): Lists {
           if (item.kind === 'shelf') {
             return filesOf(item, { from: item.shelf.base, to: item.shelf.commit });
           }
-          const { stash } = item as Extract<Item, { kind: 'stash' }>;
-          return filesOf(item, { from: stash.parent, to: stash.hash });
+          if (item.kind === 'part') return filesOf(item.list, item.range, item.key);
+          return stashFiles(item as Extract<Item, { kind: 'stash' }>);
         },
         key: keyOf,
         isLeaf: (item) => item.kind === 'file',
@@ -249,11 +288,11 @@ function openDiff(
   model: TreeModel<Item>,
   file: Extract<Item, { kind: 'file' }>,
 ): void {
-  const files = model.loaded.get(keyOf(file.list)) as Extract<Item, { kind: 'file' }>[];
-  open(
-    diffTab(file.change.path, file.range),
-    files.map((each) => each.change.path),
+  // Its row's files: a stash's own, or a part's.
+  const files = (model.loaded.get(file.under) as Item[]).flatMap((each) =>
+    each.kind === 'file' ? [each.change.path] : [],
   );
+  open(diffTab(file.change.path, file.range), files);
 }
 
 /** The shelved lists or stashes the selected rows are in, each once, in the tree's order. */
@@ -262,7 +301,7 @@ function selectedLists(view: View): Item[] {
   if (!lists) return [];
   const found = new Map<string, Item>();
   for (const item of modelOf(lists, view).selectedNodes) {
-    const list = item.kind === 'file' ? item.list : item;
+    const list = 'list' in item ? item.list : item;
     found.set(keyOf(list), list);
   }
   return [...found.values()];
@@ -371,6 +410,7 @@ function nameField(shelf: Shelf): Node {
 
 function content(item: Item): Child {
   if (item.kind === 'file') return changeContent(item.change);
+  if (item.kind === 'part') return [icon('folder'), item.name];
   const [name, message, time] =
     item.kind === 'shelf'
       ? ['shelf', item.shelf.message, item.shelf.time]

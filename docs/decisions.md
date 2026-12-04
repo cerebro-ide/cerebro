@@ -1656,8 +1656,15 @@ aside, and back.
   files from the shelf" on (off to start with); Cerebro has no such option, and always did take
   what it unshelved off the shelf (Claude's choice, open to change). The question says which:
   "2 files of the changes shelved as “X” will be applied to the files, and leave the list."
+- **A stash's staged and untracked files** (added 2026-12-04), as IntelliJ's Stash tab
+  (`GitStashProvider.toChangeObjects`, `GitStashOperations.loadStashChanges`, read from their
+  source): under the stash's own files, a group for each commit git keeps with it that has some,
+  named by its subject before the colon with a capital first ("Index on main", "Untracked files
+  on main"). What was staged is compared with the commit the stash was made on, the untracked
+  files with none (all added); the host lists each stash's commits with their subjects. Their
+  files open their diff as the stash's do, and the rows act on the stash.
 - **Not yet:** merging when an unshelve or unstash conflicts (it fails, and says why); IntelliJ's Unshelve dialog's options (it asks to confirm
-  instead); a stash's untracked files in its file list; Unstash's "As new branch", and Drop and
+  instead); Unstash's "As new branch", and Drop and
   Clear in its dialog (they're in the Stash tab's menu); the Shelf and Stash tabs' toolbars.
 
 ## Committing from the Commit tool window (2026-11-02)

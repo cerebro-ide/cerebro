@@ -41,6 +41,12 @@ export interface Stash {
   /** Its commit, and the commit it was made on: its changes are between the two. */
   hash: string;
   parent: string;
+  /**
+   * The commits git keeps with it, and what each is compared with: what was staged ("index on
+   * main: …", made on `parent`), and its untracked files, if it has them ("untracked files on
+   * main: …", made on none: the empty tree).
+   */
+  parts: { hash: string; subject: string; base: string }[];
   /** Git's line for it: "On main: message", or "WIP on main: …" without one. */
   message: string;
   time: number;
@@ -219,7 +225,7 @@ export async function listStashes(worktree: string, run: Git): Promise<Stash[]> 
   } catch {
     return [];
   }
-  return output
+  const stashes = output
     .split('\0')
     .filter(Boolean)
     .map((record) => {
@@ -230,14 +236,27 @@ export async function listStashes(worktree: string, run: Git): Promise<Stash[]> 
         string,
         string,
       ];
-      return {
-        ref,
-        hash,
-        parent: parents.split(' ')[0] as string,
-        message,
-        time: Number(time) * 1000,
-      };
+      const [parent, ...others] = parents.split(' ') as [string, ...string[]];
+      return { ref, hash, parent, others, message, time: Number(time) * 1000 };
     });
+  const others = stashes.flatMap((stash) => stash.others);
+  // Their subjects, in one read.
+  const subjects = new Map(
+    others.length === 0
+      ? []
+      : (await run(worktree, ['log', '--no-walk=unsorted', '-z', '--format=%H%x1f%s', ...others]))
+          .split('\0')
+          .filter(Boolean)
+          .map((record) => record.split('\x1f') as [string, string]),
+  );
+  return stashes.map(({ others: hashes, ...stash }) => ({
+    ...stash,
+    parts: hashes.map((hash, at) => ({
+      hash,
+      subject: subjects.get(hash) as string,
+      base: at === 0 ? stash.parent : EMPTY_TREE,
+    })),
+  }));
 }
 
 /** Stashes the worktree's changes, as IntelliJ's Stash dialog: Keep index, Include untracked. */
