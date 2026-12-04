@@ -9,7 +9,8 @@
 //
 // Several rows, as in IntelliJ's trees (Swing's): Ctrl+click (Cmd+click on macOS) adds a row or
 // takes it out, Shift+click and Shift with the moving keys select a range, Ctrl+A (Cmd+A) selects
-// every row that shows, and a context menu on a selected row keeps the others.
+// every row that shows, and a context menu on a selected row keeps the others; where a tree asks,
+// Enter opens them all.
 
 import { onCleanup, type Child } from '@cerebro-ide/jsx';
 import { effect, makeObservable, untracked } from '@cerebro-ide/reactive';
@@ -28,6 +29,13 @@ export interface TreeViewProps<T> {
    * trees (`HierarchyBrowserBase`: no toggle click, Edit Source on double click and Enter).
    */
   openParents?: boolean;
+  /**
+   * Whether Enter opens every selected row that opens (a leaf, or any with `openParents`), in the
+   * order they show, as IntelliJ's trees that edit source on Enter (`EditSourceOnEnterKeyHandler`
+   * over the selection: the Project view, Structure, hierarchies, Problems, the usage view). With
+   * none among them, Enter acts on the selected row alone.
+   */
+  openSelected?: boolean;
   /** A class for a node's row, to style kinds of rows: groups, say. */
   rowClass?: (node: T) => string | undefined;
   /** A context menu asked for on a row, which is selected first unless it is already. */
@@ -121,6 +129,15 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
         model.left();
       },
       Enter: () => {
+        const opening = props.openSelected
+          ? model.rows.filter(
+              (row) => model.selection.has(row.key) && (row.leaf || props.openParents),
+            )
+          : [];
+        if (opening.length > 0) {
+          for (const row of opening) props.onOpen?.(row.node);
+          return;
+        }
         const row = model.rows[model.selectedIndex];
         if (row) open(row);
       },

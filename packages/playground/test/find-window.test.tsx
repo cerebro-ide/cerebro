@@ -166,6 +166,15 @@ describe('the Find window', () => {
       { path: '/r/src/a.ts', line: 3, column: 8 },
       { path: '/r/src/a.ts', line: 9, column: 0 },
     ]);
+    // Several lines: Enter opens each, as IntelliJ's usage view (`EditSourceOnEnterKeyHandler`).
+    opened.length = 0;
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('line:/r/src/a.ts:3'));
+    await userEvent.keyboard('{/Control}{Enter}');
+    expect(opened).toEqual([
+      { path: '/r/src/a.ts', line: 3, column: 8 },
+      { path: '/r/src/a.ts', line: 9, column: 0 },
+    ]);
   });
 
   it('goes to the next and previous line from Next and Previous Occurrence, past the files', async () => {

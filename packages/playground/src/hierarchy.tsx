@@ -411,6 +411,7 @@ function Calls(props: {
           call.detail ? <span class="playground-occurrences__count">{call.detail}</span> : null,
         ];
       }}
+      openSelected
       onOpen={(node) => {
         props.open(node.site, true);
       }}

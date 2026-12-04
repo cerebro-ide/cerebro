@@ -461,6 +461,7 @@ function FileProblems(props: {
                 <span class="playground-change__folder">:{row.line + 1}</span>,
               ]
         }
+        openSelected
         onOpen={go}
         onContextMenu={(event, row) => {
           if (row.kind === 'problem') {
