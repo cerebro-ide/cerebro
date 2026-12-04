@@ -618,7 +618,12 @@ describe('Find in Files', () => {
     await userEvent.click(window.querySelector('.cerebro-tool-tab__title') as HTMLElement, {
       button: 'right',
     });
-    expect(await menuItems()).toEqual(['Close Tab', 'Pin Tab']);
+    expect(await menuItems()).toEqual([
+      'Close Tab',
+      'Close All Tabs',
+      'Close Other Tabs',
+      'Pin Tab',
+    ]);
     await userEvent.keyboard('{Escape}');
     // Replace in Files, from Search Everywhere's actions: the window's there already.
     await userEvent.keyboard('{Shift}{Shift}');
