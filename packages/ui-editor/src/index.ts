@@ -110,6 +110,7 @@ export {
 } from './problems.js';
 export { MARKS_AFTER, type AskMarks, type Mark, type MarkerKind } from './markers.js';
 export { usagesText, type AskVision, type Vision } from './code-vision.js';
+export { columnModeIn } from './column-mode.js';
 export {
   ANNOTATIONS_AFTER,
   HOVER_AFTER,

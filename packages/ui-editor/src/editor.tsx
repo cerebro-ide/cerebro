@@ -96,6 +96,7 @@ import { textAnnotations, type AskAnnotation } from './annotations.js';
 import { variable } from './variable.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { codeVision, type AskVision } from './code-vision.js';
+import { columnMode, toggleColumnMode } from './column-mode.js';
 import { goToProblem, problemHighlights, type AskProblems } from './problems.js';
 import { definitionLinks, usageHighlights, type AskDefinition, type AskUsages } from './usages.js';
 import { languageFor } from './languages.js';
@@ -403,6 +404,8 @@ export interface EditorKeys {
   selectAllOccurrences?: readonly string[];
   /** Add Carets to Ends of Selected Lines: a caret at the end of each line selected. */
   addCaretsToLineEnds?: readonly string[];
+  /** IntelliJ's `EditorToggleColumnMode`. */
+  toggleColumnMode?: readonly string[];
   /**
    * Clone Caret Above and Below. With none, IntelliJ's double Ctrl (Alt on macOS) held with Up or
    * Down runs them (`cloneGesture`).
@@ -471,6 +474,7 @@ export const DEFAULT_KEYS: Required<EditorKeys> = {
   unselectOccurrence: ['Alt-Shift-j'],
   selectAllOccurrences: ['Mod-Alt-Shift-j'],
   addCaretsToLineEnds: ['Alt-Shift-g'],
+  toggleColumnMode: ['Alt-Shift-Insert'],
   cloneCaretAbove: [],
   cloneCaretBelow: [],
   undo: ['Mod-z'],
@@ -1259,6 +1263,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       actionKeys('unselectOccurrence', keys.unselectOccurrence, unselectOccurrence),
       actionKeys('selectAllOccurrences', keys.selectAllOccurrences, selectAllOccurrences),
       actionKeys('addCaretsToLineEnds', keys.addCaretsToLineEnds, addCaretsToLineEnds),
+      actionKeys('toggleColumnMode', keys.toggleColumnMode, toggleColumnMode),
       actionKeys('cloneCaretAbove', keys.cloneCaretAbove, cloneCaretAbove),
       actionKeys('cloneCaretBelow', keys.cloneCaretBelow, cloneCaretBelow),
       actionKeys('extendSelection', keys.extendSelection, extendingSelection),
@@ -1450,6 +1455,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       };
     }),
     occurrences,
+    columnMode,
     keyed.of(actions()),
     keymap.of([
       // CodeMirror's basic editing (the caret's moves, Enter, Backspace, Select All), and Escape

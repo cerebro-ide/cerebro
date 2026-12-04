@@ -2,9 +2,16 @@
 // (`HippieWordCompletionHandler`, read from its source): the word before the caret completed with
 // another word of the text that starts with it, the nearest before the caret first. Pressed again,
 // the next one, further back (forward) or further on (backward); past the last, the word as it was
-// typed.
+// typed. The word is the main caret's, put at every caret, each replacing as many characters before
+// it as the main one's (`insertStringForEachCaret`).
 
-import { StateEffect, StateField, type EditorState, type TransactionSpec } from '@codemirror/state';
+import {
+  EditorSelection,
+  StateEffect,
+  StateField,
+  type EditorState,
+  type TransactionSpec,
+} from '@codemirror/state';
 import type { Command } from '@codemirror/view';
 
 interface Expansion {
@@ -12,9 +19,8 @@ interface Expansion {
   readonly words: readonly string[];
   /** The one in the text now. */
   readonly index: number;
-  /** What was typed, and where it starts. */
+  /** What was typed. */
   readonly prefix: string;
-  readonly from: number;
 }
 
 const expanded = StateEffect.define<Expansion | null>();
@@ -56,12 +62,14 @@ function wordsFor(state: EditorState, prefix: string, head: number) {
  */
 export function expandWord(state: EditorState, forward: boolean): TransactionSpec | undefined {
   if (state.readOnly) return undefined;
-  // At the main caret alone: what IntelliJ's does with several isn't read yet.
   const { head } = state.selection.main;
   const going = state.field(expansion, false);
   let next: Expansion;
+  // What's replaced before each caret: the main one's word as it is.
+  let replaced: number;
   if (going) {
     next = { ...going, index: going.index + (forward ? -1 : 1) };
+    replaced = (going.words[going.index] as string).length;
   } else {
     const line = state.doc.lineAt(head);
     // A word's characters up to the caret: always a match, if an empty one.
@@ -74,14 +82,20 @@ export function expandWord(state: EditorState, forward: boolean): TransactionSpe
     // Forward, the nearest before the caret, else the first after it; backward, the first after
     // it, else the first of all.
     const index = forward ? Math.max(before.length - 1, 0) : after.length > 0 ? before.length : 0;
-    next = { words, index, prefix: typed, from: head - typed.length };
+    next = { words, index, prefix: typed };
+    replaced = typed.length;
   }
   const word = next.words[next.index];
   // Past the last word, what was typed, and the expansion over.
   const insert = word ?? next.prefix;
   return {
-    changes: { from: next.from, to: head, insert },
-    selection: { anchor: next.from + insert.length },
+    ...state.changeByRange((range) => {
+      const from = Math.max(0, range.head - replaced);
+      return {
+        changes: { from, to: range.head, insert },
+        range: EditorSelection.cursor(from + insert.length),
+      };
+    }),
     effects: expanded.of(word === undefined ? null : next),
     scrollIntoView: true,
     userEvent: 'input.expandWord',

@@ -7,7 +7,12 @@
 // IntelliJ's are (its LangActions.xml and PlatformActions.xml), among Cerebro's own items.
 
 import type { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
-import { hasEditorAction, runEditorAction, type EditorAction } from '@cerebro-ide/ui-editor';
+import {
+  columnModeIn,
+  hasEditorAction,
+  runEditorAction,
+  type EditorAction,
+} from '@cerebro-ide/ui-editor';
 import { target } from './edit.js';
 import { CARET_MOUSE, EDITOR_ACTIONS } from './keymaps.js';
 
@@ -71,6 +76,7 @@ const LABELS: Readonly<Record<Exclude<EditorAction, 'rename'>, string>> = {
   addCaretsToLineEnds: 'Add Carets to Ends of Selected Lines',
   cloneCaretAbove: 'Clone Caret Above',
   cloneCaretBelow: 'Clone Caret Below',
+  toggleColumnMode: 'Column Selection &Mode',
 };
 
 /** The mouse's carets' names, IntelliJ's. */
@@ -120,6 +126,15 @@ export function setupEditorActions(commands: CommandRegistry, menus: MenuRegistr
       label,
       dialog: action === 'find' || action === 'replace',
       enabled: (context) => editorHas(action, context),
+      // A toggle's state, in that editor: Column Selection Mode's, IntelliJ's one toggle among them.
+      ...(action === 'toggleColumnMode'
+        ? {
+            checked: (context: unknown) => {
+              const element = editorFor(context);
+              return element !== undefined && columnModeIn(element);
+            },
+          }
+        : {}),
       run: (context) => {
         runInEditor(action, context);
       },
@@ -195,6 +210,13 @@ function contributeMenus(menus: MenuRegistry): void {
   add('main/edit/find', 'selectAllOccurrences', 'a');
   add('main/edit/find', 'selectNextOccurrence', 'a');
   add('main/edit/find', 'unselectOccurrence', 'a');
+  // After the Find group, before `EditSelectGroup` and in its section.
+  menus.contribute({
+    menu: 'main/edit',
+    item: { command: EDITOR_ACTIONS.toggleColumnMode },
+    group: 'r',
+    order: -1,
+  });
   // `EditSelectGroup`'s, after Select All, which Cerebro hasn't.
   add('main/edit', 'addCaretsToLineEnds', 'r');
   add('main/edit', 'extendSelection', 'r');
@@ -222,6 +244,13 @@ function contributeMenus(menus: MenuRegistry): void {
   for (const action of ['cut', 'copy', 'paste']) {
     menus.contribute({ menu: 'editor/content', item: { command: `edit.${action}` }, group: 'a1' });
   }
+  // After Paste, as IntelliJ's `EditorPopupMenu` has it.
+  menus.contribute({
+    menu: 'editor/content',
+    item: { command: EDITOR_ACTIONS.toggleColumnMode },
+    group: 'a1',
+    order: 1,
+  });
   add('editor/content', 'findUsages', 'b0');
   submenu('editor/content', 'editor/content/goTo', 'Go To', 'b0');
   add('editor/content/goTo', 'goToDefinition', 'a', '&Declaration or Usages');

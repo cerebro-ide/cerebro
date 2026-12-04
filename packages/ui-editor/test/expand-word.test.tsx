@@ -1,4 +1,4 @@
-import { EditorSelection, EditorState } from '@codemirror/state';
+import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { render } from '@cerebro-ide/jsx';
 import { describe, expect, it } from 'vitest';
@@ -33,6 +33,27 @@ describe('Cyclic Expand Word', () => {
       'food fork food|',
       'food fork fo|',
     ]);
+  });
+
+  it('puts the main caret’s word at every caret, each replacing as many characters before it', () => {
+    // Carets after `x` (one character from the text's start), after `fo`, and the main one last.
+    let state = EditorState.create({
+      doc: 'x\nfo\nfood fork fo',
+      selection: EditorSelection.create(
+        [EditorSelection.cursor(1), EditorSelection.cursor(4), EditorSelection.cursor(17)],
+        2,
+      ),
+      extensions: [EditorState.allowMultipleSelections.of(true), expansion],
+    });
+    const press = () => {
+      state = state.update(expandWord(state, true) as TransactionSpec).state;
+      return [state.doc.toString(), state.selection.ranges.map((r) => r.head)];
+    };
+    // `x` is nearer the text's start than two characters: replaced from there.
+    expect(press()).toEqual(['fork\nfork\nfood fork fork', [4, 9, 24]]);
+    // The next word replaces each, the main one's start moved by those before it.
+    expect(press()).toEqual(['food\nfood\nfood fork food', [4, 9, 24]]);
+    expect(press()).toEqual(['fo\nfo\nfood fork fo', [2, 5, 18]]);
   });
 
   it('starts over after what was typed', () => {

@@ -245,6 +245,7 @@ describe('the editor’s keys', () => {
       addCaretsToLineEnds: ['Alt-Shift-g'],
       cloneCaretAbove: [],
       cloneCaretBelow: [],
+      toggleColumnMode: ['Alt-Shift-Insert'],
       undo: [],
       redo: [],
     });
@@ -305,6 +306,7 @@ describe('the editor’s keys', () => {
       'addCaretsToLineEnds',
       'cloneCaretAbove',
       'cloneCaretBelow',
+      'toggleColumnMode',
     ]);
   });
 });
