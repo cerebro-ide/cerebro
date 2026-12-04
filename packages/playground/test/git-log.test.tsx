@@ -1228,6 +1228,20 @@ describe('a commit’s pane', () => {
     expect(off()).toEqual([]);
     await userEvent.click(menuItem('Compare Before with Local'));
     expect(opened.at(-1)).toEqual({ id: `diff@${EMPTY_TREE}..:moved.ts`, title: 'moved.ts' });
+    // Several: a tab each, as IntelliJ's, but not the one deleted; on with one to open.
+    await closeAll();
+    await userEvent.click(file('a.ts'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(file('gone.ts'));
+    await userEvent.click(file('new.ts'));
+    await userEvent.keyboard('{/Control}');
+    await userEvent.click(file('new.ts'), { button: 'right' });
+    const before = opened.length;
+    await userEvent.click(menuItem('Open Repository Version'));
+    expect(opened.slice(before)).toEqual([
+      { id: 'rev@c0:a.ts', title: 'a.ts (c0)' },
+      { id: 'rev@c0:new.ts', title: 'new.ts (c0)' },
+    ]);
   });
 
   it('gets a file as the commit left it, asking first over a local change, as IntelliJ’s Get', async () => {

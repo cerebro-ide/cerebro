@@ -2496,8 +2496,10 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   IntelliJ's (`Vcs.OpenRepositoryVersion`, read from its source): the file as the commit left it,
   in a read-only editor tab named as IntelliJ's (`AbstractVcsVirtualFile.getPresentableName`): the
   file's name and the revision, "a.ts (hash)". Off for a file the commit deleted. The host reads it
-  (`git.fileAt`: `git show hash:path`). **Not yet:** a binary file (an image) only says it's
-  binary, where IntelliJ opens its viewer; IntelliJ opens one tab for each file selected.
+  (`git.fileAt`: `git show hash:path`). With several chosen (changed 2026-12-04), a tab for each,
+  a folder's files too, leaving out those deleted, and on while one is left, as IntelliJ's
+  (`OpenRepositoryVersionAction.hasValidChanges`, read from its source). **Not yet:** a binary
+  file (an image) only says it's binary, where IntelliJ opens its viewer.
 - **Compare with Local in a commit's menu** (added 2026-11-13), after Copy Revision Number and
   Cherry-Pick, as IntelliJ's (`Vcs.ShowDiffWithLocal` in `Vcs.Log.ContextMenu`;
   `ShowDiffAfterWithLocalFromLogActionProvider`, `GitLogDiffHandler.showDiffForPaths`,
