@@ -2094,6 +2094,160 @@ describe('the Project view’s menu', () => {
     if (!shown) await userEvent.click(stripe('project'));
   });
 
+  it('copies or moves every file and folder selected, asking for each name taken, or once for all', async () => {
+    // The tests before's notifications left out.
+    notifications.clear();
+    const folders: Record<string, { path: string; name: string; kind: string }[]> = {
+      '/r': [
+        { path: '/r/into', name: 'into', kind: 'directory' },
+        { path: '/r/more', name: 'more', kind: 'directory' },
+        { path: '/r/a.ts', name: 'a.ts', kind: 'file' },
+        { path: '/r/b.ts', name: 'b.ts', kind: 'file' },
+      ],
+      '/r/into': [],
+      '/r/more': [],
+    };
+    answers.set('fs.list', ({ path }: { path: string }) => folders[path] ?? []);
+    const taken = new Set(['/r/into/a.ts', '/r/into/b.ts']);
+    answers.set('fs.exists', ({ path }: { path: string }) => taken.has(path));
+    answers.set('lsp.willRename', []);
+    const shown = document.querySelector('.cerebro-tool-window[data-id="project"]') !== null;
+    if (!shown) await userEvent.click(stripe('project'));
+    window.dispatchEvent(new Event('focus'));
+    const copied = host('/r').params('fs.copy').length;
+    const copies = () => host('/r').params('fs.copy').slice(copied);
+    const renamed = host('/r').params('fs.rename').length;
+    const moves = () => host('/r').params('fs.rename').slice(renamed);
+    const dialog = () => document.querySelector('.cerebro-dialog');
+    const said = () => document.querySelector('.cerebro-dialog p')?.textContent;
+    const fields = () => [...document.querySelectorAll<HTMLInputElement>('.cerebro-dialog input')];
+    const answer = async (label: string) => {
+      await vi.waitUntil(() => said()?.startsWith('File'));
+      await userEvent.click(
+        [...document.querySelectorAll<HTMLElement>('.cerebro-dialog__button')].find(
+          (button) => button.textContent === label,
+        ) as HTMLElement,
+      );
+    };
+    const tabs = () => env().editor.activeGroup.tabs.map((t) => t.id);
+    /** Selects the rows, the first clicked and the others Ctrl+clicked, and presses the key. */
+    const keep = async (key: 'c' | 'x', ...paths: string[]) => {
+      await userEvent.click(await vi.waitUntil(() => row(paths[0] as string)));
+      await userEvent.keyboard('{Control>}');
+      for (const path of paths.slice(1)) await userEvent.click(row(path));
+      await userEvent.keyboard(`${key}{/Control}`);
+    };
+    const paste = async (on: string) => {
+      await userEvent.click(await vi.waitUntil(() => row(on)));
+      await userEvent.keyboard('{Control>}v{/Control}');
+      await vi.waitUntil(dialog);
+    };
+    // Two files into a folder with both: no name asked, nothing opened to start with; skipped for
+    // all, then gone over for all, and the first opened.
+    await keep('c', '/r/a.ts', '/r/b.ts');
+    await paste('/r/into');
+    expect(said()).toBe('Copy specified files');
+    expect(fields().map((field) => [field.value, field.checked])).toEqual([
+      ['/r/into', false],
+      ['on', false],
+    ]);
+    expect(document.activeElement).toBe(fields()[0]);
+    await userEvent.keyboard('{Enter}');
+    await answer('Skip for all');
+    await expect.poll(dialog).toBeNull();
+    expect(copies()).toEqual([]);
+    await paste('/r/into');
+    await userEvent.click(fields()[1] as HTMLInputElement);
+    await userEvent.keyboard('{Enter}');
+    await answer('Overwrite for all');
+    await expect.poll(() => copies().length).toBe(2);
+    expect(copies()).toEqual([
+      { path: '/r/a.ts', to: '/r/into/a.ts', over: true },
+      { path: '/r/b.ts', to: '/r/into/b.ts', over: true },
+    ]);
+    await expect.poll(tabs).toContain('/r/into/a.ts');
+    expect(tabs()).not.toContain('/r/into/b.ts');
+    env().editor.close(env().editor.activeGroupId, '/r/into/a.ts');
+    // A folder and a file, where they are: nothing copied.
+    await keep('c', '/r/into', '/r/a.ts');
+    await paste('/r/b.ts');
+    expect(said()).toBe('Copy specified files and directories');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(dialog).toBeNull();
+    expect(copies()).toHaveLength(2);
+    await keep('c', '/r/into', '/r/more');
+    await paste('/r/b.ts');
+    expect(said()).toBe('Copy specified directories');
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(dialog).toBeNull();
+    // Moved: all skipped, so still cut; then the first gone over, the second skipped, and opened.
+    await keep('x', '/r/a.ts', '/r/b.ts');
+    await paste('/r/into');
+    expect(said()).toBe('Move specified files');
+    await userEvent.keyboard('{Enter}');
+    await answer('Skip for all');
+    await expect.poll(dialog).toBeNull();
+    expect(moves()).toEqual([]);
+    await paste('/r/into');
+    await userEvent.keyboard('{Enter}');
+    await answer('Overwrite');
+    await answer('Skip');
+    await expect.poll(tabs).toContain('/r/into/a.ts');
+    expect(moves()).toEqual([{ path: '/r/a.ts', to: '/r/into/a.ts', over: true }]);
+    env().editor.close(env().editor.activeGroupId, '/r/into/a.ts');
+    // Pasted once.
+    await userEvent.click(row('/r/into'));
+    await userEvent.keyboard('{Control>}v{/Control}');
+    expect(dialog()).toBeNull();
+    // One where it's going already stays; folders, not opened, the host refusing the first.
+    folders['/r'] = [
+      { path: '/r/into', name: 'into', kind: 'directory' },
+      { path: '/r/more', name: 'more', kind: 'directory' },
+      { path: '/r/b.ts', name: 'b.ts', kind: 'file' },
+    ];
+    folders['/r/into'] = [{ path: '/r/into/c.ts', name: 'c.ts', kind: 'file' }];
+    window.dispatchEvent(new Event('focus'));
+    // Opened, if it isn't yet.
+    await userEvent.click(await vi.waitUntil(() => row('/r/into')));
+    await userEvent.keyboard('{ArrowRight}');
+    await keep('x', '/r/into/c.ts', '/r/b.ts');
+    await paste('/r/more');
+    await userEvent.clear(fields()[0] as HTMLInputElement);
+    await userEvent.keyboard('/r');
+    await userEvent.click(fields()[2] as HTMLInputElement);
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => moves().length).toBe(2);
+    expect(moves()[1]).toEqual({ path: '/r/into/c.ts', to: '/r/c.ts' });
+    await keep('x', '/r/into', '/r/b.ts');
+    await paste('/r/more');
+    expect(said()).toBe('Move specified elements');
+    await userEvent.clear(fields()[0] as HTMLInputElement);
+    await userEvent.keyboard('/r{Enter}');
+    await expect
+      .poll(() => document.querySelector('.cerebro-dialog-field__error')?.textContent)
+      .toBe('Already in this directory. Choose another one.');
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(dialog).toBeNull();
+    // The first folder moved, the second refused.
+    answers.set('fs.rename', ({ path }: { path: string }) => {
+      if (path === '/r/more') throw new Error('EACCES: permission denied');
+    });
+    await keep('x', '/r/into', '/r/more');
+    await paste('/r/b.ts');
+    expect(said()).toBe('Move specified directories');
+    await userEvent.clear(fields()[0] as HTMLInputElement);
+    await userEvent.keyboard('/elsewhere{Enter}');
+    await expect.poll(() => notifications.all.get(0)?.title).toBe('Cannot Move');
+    expect(moves().slice(2)).toEqual([
+      { path: '/r/into', to: '/elsewhere/into' },
+      { path: '/r/more', to: '/elsewhere/more' },
+    ]);
+    for (const method of ['fs.rename', 'fs.list', 'fs.exists', 'lsp.willRename']) {
+      answers.delete(method);
+    }
+    if (!shown) await userEvent.click(stripe('project'));
+  });
+
   it('opens the file or folder it’s opened on in the file manager', async () => {
     answers.set('fs.list', [{ path: '/r/lib', name: 'lib', kind: 'directory' }]);
     const shown = document.querySelector('.cerebro-tool-window[data-id="project"]') !== null;

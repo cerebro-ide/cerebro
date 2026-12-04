@@ -201,7 +201,7 @@ describe('what’s cut', () => {
     const cut = () =>
       [...document.querySelectorAll('.playground-project--cut')].map((name) => name.textContent);
     const readme = folders['/r']?.[2] as FileNode;
-    kept.set({ node: readme, worktree: '/r', cut: true });
+    kept.set({ nodes: [readme], worktree: '/r', cut: true });
     expect(cut()).toEqual(['README.md']);
     const name = row('/r/README.md').querySelector('.playground-project--cut') as Element;
     expect(getComputedStyle(name).color).toBe('rgb(160, 160, 160)');
@@ -214,7 +214,7 @@ describe('what’s cut', () => {
     await userEvent.keyboard('{Escape}');
     expect([kept.get(), cut(), after.mock.calls.length]).toEqual([undefined, [], 0]);
     // What's copied stays, and Escape is someone else's.
-    kept.set({ node: readme, worktree: '/r', cut: false });
+    kept.set({ nodes: [readme], worktree: '/r', cut: false });
     expect(cut()).toEqual([]);
     await userEvent.keyboard('{Escape}');
     expect([kept.get()?.cut, after.mock.calls.length]).toEqual([false, 1]);

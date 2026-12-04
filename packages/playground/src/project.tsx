@@ -63,7 +63,7 @@ function sampleSource(root: FileNode, paths: readonly string[]): TreeSource<File
  * What Cut or Copy kept from the view, in its worktree, for Paste (file-clipboard.tsx). What's cut
  * shows greyed until it's pasted, or Escape in the view lets it go, as IntelliJ's.
  */
-export const kept = signal<{ node: FileNode; worktree: string; cut: boolean } | undefined>(
+export const kept = signal<{ nodes: FileNode[]; worktree: string; cut: boolean } | undefined>(
   undefined,
 );
 
@@ -235,7 +235,7 @@ export function ProjectTree(props: {
                   [
                     node.path === env.id && 'playground-project__root',
                     kept.get()?.cut === true &&
-                      kept.get()?.node.path === node.path &&
+                      kept.get()?.nodes.some((one) => one.path === node.path) === true &&
                       'playground-project--cut',
                     node.ignored && 'playground-change--ignored',
                     (node.kind === 'directory'
