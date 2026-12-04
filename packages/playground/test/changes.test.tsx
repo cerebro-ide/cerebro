@@ -1542,6 +1542,19 @@ describe('a file edited, not saved yet', () => {
 });
 
 describe('several rows selected', () => {
+  it('Jump to Source opens a hundred files at most, as IntelliJ’s', async () => {
+    const many = Array.from({ length: 101 }, (_, n): Change => ({
+      path: `f${String(n).padStart(3, '0')}.ts`,
+      status: 'modified',
+    }));
+    await changesView(many);
+    await userEvent.click(row(GROUP));
+    opened.length = 0;
+    commands.execute('changes.jumpToSource', FROM_VIEW);
+    expect(opened).toHaveLength(100);
+    expect(opened.at(-1)).toEqual({ id: `${wt}/f099.ts`, title: 'f099.ts' });
+  });
+
   it('Show Diff goes through their files, from the first; Rollback, Shelve and Space take them all', async () => {
     await changesView();
     await expect.poll(rows).toHaveLength(9);
