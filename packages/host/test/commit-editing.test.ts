@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { drop, editCheck, git, reword, undoEdit, type Git } from '../src/index.js';
+import { drop, editCheck, git, reword, squash, undoEdit, type Git } from '../src/index.js';
 
 describe('Edit Commit Message and Drop Commit, with real git', () => {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-reword-')));
@@ -273,6 +273,10 @@ describe('Edit Commit Message and Drop Commit, with real git', () => {
       expect(await editCheck(repo, third, 'drop', nobody, git)).toEqual({
         refused: 'Cannot drop during rebase',
       });
+      // Squash Commits: "squash".
+      expect(await editCheck(repo, third, 'squashCommits', nobody, git)).toEqual({
+        refused: 'Cannot squash during rebase',
+      });
       // Interactively Rebase from Here…, as IntelliJ's: in IntelliJ's words, "rebase".
       expect(await editCheck(repo, third, 'rebase', nobody, git)).toEqual({
         refused: 'Cannot rebase during rebase',
@@ -317,6 +321,30 @@ describe('Edit Commit Message and Drop Commit, with real git', () => {
       await expect(undoEdit(repo, third, dropped, nobody, git)).rejects.toThrow(/two\.txt/);
       expect(run('rev-parse', 'HEAD')).toBe(dropped);
       rmSync(join(repo, 'two.txt'));
+    });
+  });
+
+  describe('Squash Commits', () => {
+    it('makes them one where the oldest was, its author kept, with the message given', async () => {
+      writeFileSync(join(repo, 'one.txt'), 'local\n');
+      expect(await squash(repo, [third, second], 'both', third, git)).toBe(
+        run('rev-parse', 'HEAD'),
+      );
+      expect(run('log', '--format=%s', 'main')).toBe('both\none');
+      expect(run('ls-tree', '--name-only', 'HEAD')).toBe('one.txt\nthree.txt\ntwo.txt');
+      expect(show('%an %ad', 'HEAD')).toBe(show('%an %ad', second));
+      expect(run('status', '--porcelain')).toBe('M one.txt');
+      expect(run('reflog', '-1', '--format=%gs')).toBe(
+        `squash ${third} ${second} by Cerebro: updating HEAD`,
+      );
+      run('checkout', '--', 'one.txt');
+    });
+
+    it('puts those between them after it, and squashes the first', async () => {
+      await squash(repo, [first, third], 'one and three', third, git);
+      expect(run('log', '--format=%s', 'main')).toBe('two\none and three');
+      expect(run('ls-tree', '--name-only', 'HEAD~1')).toBe('one.txt\nthree.txt');
+      expect(run('ls-tree', '--name-only', 'HEAD')).toBe('one.txt\nthree.txt\ntwo.txt');
     });
   });
 

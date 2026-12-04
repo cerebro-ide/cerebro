@@ -105,7 +105,7 @@ import { applyChanges, applyCommit, continueApplying, getVersion } from './apply
 import { createPatch, writePatch } from './patch.js';
 import { protectedBranchHolding } from './protected-branches.js';
 import { resetHead, undoCommit } from './reset.js';
-import { drop, editCheck, reword, undoEdit, type Editing } from './commit-editing.js';
+import { drop, editCheck, reword, squash, undoEdit, type Editing } from './commit-editing.js';
 import { interactiveRebase, rebaseCommits, type RebaseEntry } from './interactive-rebase.js';
 import {
   abortOperation,
@@ -1043,11 +1043,18 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // why not), then done, if HEAD is still there. Rewording touches no file, so nothing's recorded.
   connection.onRequest('git.editCheck', (params) => {
     const editing = (params as { editing?: unknown }).editing;
-    const kinds: readonly unknown[] = ['reword', 'drop', 'fixup', 'squash', 'rebase'];
+    const kinds: readonly unknown[] = [
+      'reword',
+      'drop',
+      'fixup',
+      'squash',
+      'squashCommits',
+      'rebase',
+    ];
     if (!kinds.includes(editing)) {
       throw new ResponseError(
         ErrorCodes.InvalidParams,
-        'editing must be reword, drop, fixup, squash or rebase',
+        'editing must be reword, drop, fixup, squash, squashCommits or rebase',
       );
     }
     return editCheck(
@@ -1072,6 +1079,15 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const hashes = hashesOf(params, 'hashes');
     const head = hashOf(params, 'head');
     return recording(worktree, 'Drop Commit', git, () => drop(worktree, hashes, head, git));
+  });
+  connection.onRequest('git.squash', (params) => {
+    const worktree = text(params, 'path');
+    const hashes = hashesOf(params, 'hashes');
+    const message = text(params, 'message');
+    const head = hashOf(params, 'head');
+    return recording(worktree, 'Squash Commits', git, () =>
+      squash(worktree, hashes, message, head, git),
+    );
   });
   // The Log's Interactive Rebase from Here…: the commits for its dialog, then the rebase.
   connection.onRequest('git.rebaseCommits', (params) =>

@@ -25,9 +25,10 @@ const DURING = {
 
 /**
  * The commit editing operations, by IntelliJ's names in its words ("Cannot reword during …"); a
- * fixup or squash commit is made for one (Fixup… and Squash Into…).
+ * fixup or squash commit is made for one (Fixup… and Squash Into…); several are squashed into one
+ * (Squash Commits, "Cannot squash during …").
  */
-export type Editing = 'reword' | 'drop' | 'fixup' | 'squash' | 'rebase';
+export type Editing = 'reword' | 'drop' | 'fixup' | 'squash' | 'squashCommits' | 'rebase';
 
 /**
  * Whether `hash` can be edited, as IntelliJ checks before it asks anything: HEAD's commit then, to
@@ -58,7 +59,8 @@ export async function editCheck(
   const isHead = (await run(worktree, ['rev-parse', hash])).trim() === head;
   if (editing === 'fixup' || editing === 'squash') return { head };
   if (op !== undefined && !(op === 'rebase' && isHead && editing === 'reword')) {
-    return { refused: `Cannot ${editing} during ${DURING[op]}` };
+    const name = editing === 'squashCommits' ? 'squash' : editing;
+    return { refused: `Cannot ${name} during ${DURING[op]}` };
   }
   return { head };
 }
@@ -264,67 +266,128 @@ export async function reword(
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
 /**
- * Drops `hashes`, as IntelliJ's in-memory Drop Commits: from the oldest, each later commit's but
- * theirs (`InMemoryRebaseOperations.drop`) changes applied on what
- * comes before it now (`git merge-tree`, three-way, as IntelliJ's `rebaseCommit`), made again with
- * its message and author, and one left with no changes of its own dropped too (`--empty=drop`).
- * Then the branch is reset to the last, keeping local changes (`reset --keep`, which refuses where
- * they'd be lost, in git's words). `head` is HEAD's commit when it was checked (`editCheck`): if
- * it has moved, or a later commit's changes conflict, nothing's changed, and git's words say why.
- * Gives HEAD's new commit.
+ * A commit made again: the changes of `hashes` applied in turn, as one commit with the first's
+ * author and dates, and `message`, else the first's.
  */
-export async function drop(
+interface Step {
+  hashes: readonly string[];
+  message?: string;
+}
+
+/**
+ * Makes the commits from the oldest of `hashes` to HEAD again, as IntelliJ's in-memory rebase
+ * (`executeInMemoryCommitModification`): `steps`, given that oldest, the later ones and all of
+ * `hashes`, says what's made, each step's changes applied on what comes before it now (`git
+ * merge-tree`, three-way, as its `rebaseCommit`), and one left with no changes of its own dropped
+ * (`--empty=drop`). Then the branch is reset to the last, keeping local changes (`reset --keep`,
+ * which refuses where they'd be lost, in git's words). `head` is HEAD's commit when it was checked
+ * (`editCheck`): if it has moved, or a commit's changes conflict, nothing's changed, and git's words
+ * say why. Gives HEAD's new commit.
+ */
+async function rebuilding(
   worktree: string,
   hashes: readonly string[],
   head: string,
   run: Git,
+  verb: string,
+  steps: (oldest: string, later: readonly string[], targets: ReadonlySet<string>) => Step[],
 ): Promise<string> {
   await stillAt(worktree, head, run);
   const targets = new Set<string>();
   for (const hash of hashes) targets.add((await run(worktree, ['rev-parse', hash])).trim());
   // The oldest is the one the others come after.
-  let target = '';
+  let oldest = '';
   let later: string[] = [];
   for (const one of targets) {
     const after = await laterCommits(worktree, one, head, run);
-    if (after.length >= later.length) [target, later] = [one, after];
+    if (after.length >= later.length) [oldest, later] = [one, after];
   }
-  let base = (await read(worktree, target, run)).parents[0];
+  let base = (await read(worktree, oldest, run)).parents[0];
   let tree = base === undefined ? EMPTY_TREE : (await read(worktree, base, run)).tree;
   const remake = await remaking(worktree, run);
   const pairs: [string, string][] = [];
-  for (const hash of later) {
-    if (targets.has(hash)) continue;
-    const commit = await read(worktree, hash, run);
+  for (const step of steps(oldest, later, targets)) {
     // `merge-tree` takes commits: the empty tree's, for nothing before.
-    const ours = base ?? (await run(worktree, ['commit-tree', EMPTY_TREE, '-m', 'empty'])).trim();
-    const merged = await run(worktree, [
-      'merge-tree',
-      '--write-tree',
-      `--merge-base=${commit.parents[0] as string}`,
-      ours,
-      hash,
-    ]).catch((error: unknown) => {
-      // Its tree, the conflicted files, then a blank line before what it says of them.
-      const output = (error as GitError).output;
-      throw new Error(output.slice(output.indexOf('\n\n') + 2).trim());
-    });
-    const made = merged.trim();
+    let ours = base ?? (await run(worktree, ['commit-tree', EMPTY_TREE, '-m', 'empty'])).trim();
+    let made = tree;
+    for (const [index, hash] of step.hashes.entries()) {
+      const commit = await read(worktree, hash, run);
+      const parent = commit.parents[0];
+      made =
+        parent === undefined
+          ? commit.tree
+          : (
+              await run(worktree, [
+                'merge-tree',
+                '--write-tree',
+                `--merge-base=${parent}`,
+                ours,
+                hash,
+              ]).catch((error: unknown) => {
+                // Its tree, the conflicted files, then a blank line before what it says of them.
+                const output = (error as GitError).output;
+                throw new Error(output.slice(output.indexOf('\n\n') + 2).trim());
+              })
+            ).trim();
+      // The next one's applied on this one's changes: a commit no branch will hold.
+      if (index < step.hashes.length - 1) {
+        ours = (await run(worktree, ['commit-tree', made, '-p', ours, '-m', 'step'])).trim();
+      }
+    }
     if (made !== tree) {
       tree = made;
-      base = await remake({ ...commit, tree }, base === undefined ? [] : [base], commit.message);
+      const first = await read(worktree, step.hashes[0] as string, run);
+      base = await remake(
+        { ...first, tree },
+        base === undefined ? [] : [base],
+        step.message ?? first.message,
+      );
     }
     // Left with no changes, it's become the commit before it, as in IntelliJ's rebase.
-    if (base !== undefined) pairs.push([hash, base]);
+    if (base !== undefined) for (const hash of step.hashes) pairs.push([hash, base]);
   }
   // As IntelliJ's in-memory rebase, an empty commit where none's left.
   base ??= await remake({ tree: EMPTY_TREE, author: {} }, [], '');
   await stillAt(worktree, head, run);
   await run(worktree, ['reset', '--keep', base], {
-    GIT_REFLOG_ACTION: `drop ${[...targets].join(' ')} by Cerebro`,
+    GIT_REFLOG_ACTION: `${verb} ${[...targets].join(' ')} by Cerebro`,
   });
   await rewritten(worktree, pairs, run);
   return base;
+}
+
+/**
+ * Drops `hashes`, as IntelliJ's in-memory Drop Commits (`InMemoryRebaseOperations.drop`): each
+ * later commit but theirs made again (`rebuilding`). Gives HEAD's new commit.
+ */
+export function drop(
+  worktree: string,
+  hashes: readonly string[],
+  head: string,
+  run: Git,
+): Promise<string> {
+  return rebuilding(worktree, hashes, head, run, 'drop', (_, later, targets) =>
+    later.filter((hash) => !targets.has(hash)).map((hash) => ({ hashes: [hash] })),
+  );
+}
+
+/**
+ * Squashes `hashes` into one commit with `message`, as IntelliJ's in-memory Squash Commits
+ * (`InMemoryRebaseOperations.squash`, its todo model's `unite`): where the oldest of them was, with
+ * its author and dates, the others' changes on its own; the commits between them made again after
+ * it (`rebuilding`). Gives HEAD's new commit.
+ */
+export function squash(
+  worktree: string,
+  hashes: readonly string[],
+  message: string,
+  head: string,
+  run: Git,
+): Promise<string> {
+  return rebuilding(worktree, hashes, head, run, 'squash', (oldest, later, targets) => [
+    { hashes: [oldest, ...later.filter((hash) => targets.has(hash))], message },
+    ...later.filter((hash) => !targets.has(hash)).map((hash) => ({ hashes: [hash] })),
+  ]);
 }
 
 /**

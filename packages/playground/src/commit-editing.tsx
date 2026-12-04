@@ -26,7 +26,7 @@ import { resetting } from './reset.js';
 import { refreshAll } from './shelf.js';
 
 /** What's done: a commit edited, a fixup or squash commit made for it, or a rebase from it. */
-type Editing = 'reword' | 'drop' | 'fixup' | 'squash' | 'rebase';
+type Editing = 'reword' | 'drop' | 'fixup' | 'squash' | 'squashCommits' | 'rebase';
 
 /** IntelliJ's titles for why it can't be done. */
 const FAILURE: Record<Editing, string> = {
@@ -34,17 +34,26 @@ const FAILURE: Record<Editing, string> = {
   drop: 'Could not Drop Commits',
   fixup: 'Cannot Create Fixup Commit',
   squash: 'Cannot Create Squash Commit',
+  squashCommits: 'Could not Squash Commits',
   rebase: 'Cannot Start Rebase',
 };
 
 /** IntelliJ's words for an edit's Undo: while it's done, when it can't be, and when it fails. */
-const UNDO: Record<'reword' | 'drop', { progress: string; impossible: string; failed: string }> = {
+const UNDO: Record<
+  'reword' | 'drop' | 'squashCommits',
+  { progress: string; impossible: string; failed: string }
+> = {
   reword: {
     progress: 'Undoing reword…',
     impossible: 'Cannot undo commit message edit',
     failed: 'Undo commit message edit failed',
   },
   drop: { progress: 'Undoing drop…', impossible: 'Cannot undo drop', failed: 'Undo drop failed' },
+  squashCommits: {
+    progress: 'Undoing squash…',
+    impossible: 'Cannot Undo Squash',
+    failed: 'Undo Squash Failed',
+  },
 };
 
 /**
@@ -142,18 +151,25 @@ async function initialCommitAsked(): Promise<boolean> {
   return answer === true;
 }
 
-/** IntelliJ's dialog: the message as edited, or undefined if cancelled. */
-function messageDialog(at: LogCommitContext): Promise<string | undefined> {
-  const { commit } = at;
+/** A commit's whole message, its body's trailing line ends left out. */
+function fullMessage(commit: LogCommit): string {
   const body = commit.body.trimEnd();
-  const message = signal(body === '' ? commit.subject : `${commit.subject}\n\n${body}`);
+  return body === '' ? commit.subject : `${commit.subject}\n\n${body}`;
+}
+
+/**
+ * IntelliJ's dialog for a new message (`GitNewCommitMessageActionDialog`), titled `title`, `label`
+ * over the field: the message as edited, or undefined if cancelled.
+ */
+function messageDialog(title: string, label: string, first: string): Promise<string | undefined> {
+  const message = signal(first);
   return openDialog<string>({
-    title: 'Edit Commit Message',
+    title,
     width: 500,
     ok: { label: 'OK', enabled: () => message.get().trim() !== '', accept: () => message.peek() },
     content: () => (
       <label class="playground-git-command__message">
-        Edit message for commit {commit.hash.slice(0, 8)} by {commit.author}
+        {label}
         <textarea
           class="cerebro-dialog-field__input playground-git-command__message-field"
           spellcheck={false}
@@ -218,7 +234,11 @@ async function rewordCommit(at: LogCommitContext): Promise<void> {
   const { host, worktree, commit } = at;
   const head = await checked(at, 'reword');
   if (head === undefined) return;
-  const message = await messageDialog(at);
+  const message = await messageDialog(
+    'Edit Commit Message',
+    `Edit message for commit ${commit.hash.slice(0, 8)} by ${commit.author}`,
+    fullMessage(commit),
+  );
   if (message === undefined) return;
   resetting.set('Rewording…');
   let reworded: string | undefined;
@@ -356,6 +376,71 @@ async function dropCommits(at: LogCommitContext): Promise<void> {
   await reread(at, 'Drop Commit');
 }
 
+const AUTOSQUASH = /^(?:fixup|squash|amend)! (.+)/;
+
+/**
+ * Several commits' messages as one, as IntelliJ's `GitSquashedCommitsMessage.prettySquash`: each
+ * once, two blank lines between; a fixup!, squash! or amend! one for a commit among them without
+ * that subject line, and left out if that's all it had.
+ */
+export function prettySquash(messages: readonly string[]): string {
+  const subjectOf = (message: string) => message.split('\n', 1)[0] as string;
+  const targets = messages.map((message) => AUTOSQUASH.exec(subjectOf(message))?.[1]);
+  const subjects = new Set(
+    messages.filter((_, index) => targets[index] === undefined).map(subjectOf),
+  );
+  const kept = new Set<string>();
+  for (const [index, message] of messages.entries()) {
+    const target = targets[index];
+    if (target === undefined || !subjects.has(target)) kept.add(message);
+    else {
+      const rest = message.includes('\n') ? message.slice(message.indexOf('\n') + 1).trim() : '';
+      if (rest !== '') kept.add(rest);
+    }
+  }
+  return [...kept].join('\n\n\n');
+}
+
+/**
+ * Squash Commits, as IntelliJ's `GitSquashLogAction`: the checks for each, the messages put
+ * together to edit, then the commits made one.
+ */
+async function squashCommits(at: LogCommitContext): Promise<void> {
+  const { host, worktree, commits } = at;
+  let head: string | undefined;
+  for (const commit of commits) {
+    head = await checked(at, 'squashCommits', commit);
+    if (head === undefined) return;
+  }
+  const message = await messageDialog(
+    'Squashed Commit Message',
+    'Edit message for squashed commit',
+    prettySquash(commits.map(fullMessage)),
+  );
+  if (message === undefined) return;
+  resetting.set('Squashing…');
+  try {
+    await saveBeforeGit();
+    const made = (await host.request('git.squash', {
+      path: worktree,
+      hashes: commits.map((commit) => commit.hash),
+      message,
+      head,
+    })) as string;
+    notifyEdited(at, 'squashCommits', { title: 'Commits Squashed' }, head as string, made);
+  } catch (error) {
+    notifications.notify({
+      title: FAILURE.squashCommits,
+      content: (error as Error).message,
+      type: 'error',
+      display: 'sticky',
+    });
+  } finally {
+    resetting.set(undefined);
+  }
+  await reread(at, 'Squash Commits');
+}
+
 export function setupCommitEditing(services: MenuServices): void {
   const { commands, menus } = services;
   // After Undo Commit, as IntelliJ's; a merge only at HEAD (its `checkNotMergeCommit`, overridden).
@@ -399,6 +484,26 @@ export function setupCommitEditing(services: MenuServices): void {
     run: dropCommits,
   });
   menus.contribute({ menu: 'log/commit', item: { command: 'log.drop' }, group: 'g', order: 6 });
+  // Then Squash Commits: only for several, and not with a merge among them.
+  const several = (at?: LogCommitContext): at is LogCommitContext =>
+    at !== undefined && at.commits.length > 1;
+  commands.register<LogCommitContext>({
+    id: 'log.squashCommits',
+    label: 'Squash Commits',
+    dialog: true,
+    visible: several,
+    enabled: (at?: LogCommitContext) =>
+      several(at) &&
+      resetting.get() === undefined &&
+      at.commits.every((commit) => commit.parents.length <= 1),
+    run: squashCommits,
+  });
+  menus.contribute({
+    menu: 'log/commit',
+    item: { command: 'log.squashCommits' },
+    group: 'g',
+    order: 7,
+  });
   // Then IntelliJ's Interactively Rebase from Here…; a merge too (it doesn't check for one).
   commands.register<LogCommitContext>({
     id: 'log.interactiveRebase',
@@ -417,6 +522,6 @@ export function setupCommitEditing(services: MenuServices): void {
     menu: 'log/commit',
     item: { command: 'log.interactiveRebase' },
     group: 'g',
-    order: 7,
+    order: 8,
   });
 }

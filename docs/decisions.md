@@ -4102,9 +4102,20 @@ trees take several rows, and `ui-tree` took one.
   host's `git.drop` takes `hashes`, replaying from the oldest every later commit but those dropped,
   as `InMemoryRebaseOperations.drop`. "Dropped 2 commits", each subject on its line, ten at most
   and then "...", as its `MAX_COMMITS_IN_NOTIFICATION`. Off with a merge among them.
+- **Squash Commits** (added 2026-12-04), as IntelliJ's `GitSquashLogAction`, after Drop Commits in
+  the commit menu: shown only for several, off with a merge among them. Each checked first; then
+  "Squashed Commit Message", "Edit message for squashed commit" over the messages put together as
+  its `GitSquashedCommitsMessage.prettySquash` (each once, two blank lines between, a `fixup!`,
+  `squash!` or `amend!` one for a commit among them without that subject line); then the host's
+  `git.squash` makes them one where the oldest was, with its author and dates, and the commits
+  between them made again after it, as its todo model's `unite` (the in-memory rebase drop uses,
+  shared). "Squashing…", "Commits Squashed" with Undo, "Could not Squash Commits", in GitBundle's
+  words. The check refuses during a merge or rebase in the words "Cannot squash during merge", as
+  Drop's does (Claude's choice: IntelliJ's Squash, as its Drop, doesn't prohibit that state; open
+  to change). The messages are taken in the Log's order, newest first (a claim: IntelliJ's
+  selection order isn't read).
 - **Not yet:** the rest of the trees' actions on several rows: the Log's Create Patch for several,
-  if IntelliJ's Log takes them (above), IntelliJ's Squash Commits, and the
-  other trees'. Rollback in Agent Changes waits on Ido's word (the backlog).
+  if IntelliJ's Log takes them (above), and the other trees'. Rollback in Agent Changes waits on Ido's word (the backlog).
 
 ## Multiple carets (2026-11-23)
 

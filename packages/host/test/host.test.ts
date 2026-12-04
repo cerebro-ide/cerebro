@@ -1643,6 +1643,24 @@ describe('ignored files and rolling back', () => {
         code: ErrorCodes.InvalidParams,
       });
     }
+    await ui.request('git.squash', {
+      path: '/w',
+      hashes: ['abc1234'],
+      message: 'both',
+      head: 'abc1234',
+    });
+    expect(git).toHaveBeenCalledWith('/w', ['reset', '--keep', expect.any(String)], {
+      GIT_REFLOG_ACTION: 'squash abc1234 by Cerebro',
+    });
+    for (const params of [
+      { hashes: ['abc1234'], head: 'abc1234' },
+      { hashes: ['abc1234'], message: 'both', head: 'HEAD' },
+      { hashes: [], message: 'both', head: 'abc1234' },
+    ]) {
+      await expect(ui.request('git.squash', { path: '/w', ...params })).rejects.toMatchObject({
+        code: ErrorCodes.InvalidParams,
+      });
+    }
     // Undone: HEAD is still where the edit left it, and it made no commit.
     expect(
       await ui.request('git.undoEdit', {
