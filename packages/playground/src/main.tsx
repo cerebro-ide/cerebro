@@ -61,7 +61,15 @@ import {
   type Mark,
   type Place,
 } from '@cerebro-ide/ui-editor';
-import { projectNode, projectTarget, ProjectTree, selectInTree, type FileNode } from './project.js';
+import {
+  alwaysSelectOpened,
+  projectNode,
+  projectTarget,
+  ProjectTree,
+  selectInTree,
+  setupProjectOptions,
+  type FileNode,
+} from './project.js';
 import { askProblems, hasErrors, ProblemsView, setupProblems } from './problems.js';
 import { fileManagerLabel, fileManagerName, setupSelectIn } from './select-in.js';
 import { CommitTabs, CommitWindow, setupShelf, showCommitTab } from './shelf.js';
@@ -1214,39 +1222,11 @@ services.menus.contribute({
   item: { command: 'navigate.selectIn' },
   group: 'b',
 });
-// IntelliJ's Always Select Opened File, in the Project tool window's Options, under Behavior: the
-// active editor's file is selected in the tree as tabs change. Off by default, as in IntelliJ; kept
-// in the browser's storage.
-const ALWAYS_SELECT_KEY = 'cerebro.project.alwaysSelectOpened';
-const alwaysSelect = signal(
-  (() => {
-    try {
-      return localStorage.getItem(ALWAYS_SELECT_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  })(),
-);
-services.commands.register({
-  id: 'project.alwaysSelectOpened',
-  label: 'Always Select Opened File',
-  checked: () => alwaysSelect.get(),
-  run: () => {
-    alwaysSelect.set(!alwaysSelect.peek());
-    try {
-      localStorage.setItem(ALWAYS_SELECT_KEY, String(alwaysSelect.peek()));
-    } catch {
-      // Storage may be blocked; the option holds until reload.
-    }
-  },
-});
-services.menus.contribute({ menu: 'project/options', item: { heading: 'Behavior' } });
-services.menus.contribute({
-  menu: 'project/options',
-  item: { command: 'project.alwaysSelectOpened' },
-});
+// The Project tool window's Options: its Behavior choices (project.tsx). With Always Select Opened
+// File on, the active editor's file is selected in the tree as tabs change.
+setupProjectOptions(services);
 effect(() => {
-  const file = alwaysSelect.get() ? activeFile() : undefined;
+  const file = alwaysSelectOpened.get() ? activeFile() : undefined;
   // The tree's own state, read as it opens folders, isn't what this follows.
   if (file) untracked(() => void selectInTree(file.id, FILES));
   return undefined;
@@ -1906,7 +1886,10 @@ function Files() {
     <div class="playground-files">
       <ProjectTree
         samples={FILES}
-        open={navigation.open}
+        open={(tab, focus = true) => {
+          if (focus) navigation.open(tab);
+          else editor()?.open(tab);
+        }}
         menu={(event) => {
           openContextMenu(services, 'project/node', event);
         }}

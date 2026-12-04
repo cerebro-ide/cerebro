@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { Git } from './git.js';
+import { EMPTY_TREE, type Git } from './git.js';
 
 export interface PatchOptions {
   /** The folder the patch's paths are relative to: the repository's, a folder in it, or above it. */
@@ -105,6 +105,119 @@ export async function createPatch(
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
+}
+
+/** A side of a change: the file at a path as a commit has it. */
+interface Side {
+  rev: string;
+  path: string;
+}
+
+/** A change to a file between two sides: none before for a new file, none after for a deleted one. */
+interface Zipped {
+  before?: Side;
+  after?: Side;
+}
+
+/** What a commit changed against its first parent (its root's against nothing), renames found. */
+async function commitChanges(worktree: string, commit: string, run: Git): Promise<Zipped[]> {
+  const parent = (await run(worktree, ['rev-list', '--parents', '-n', '1', commit]))
+    .trim()
+    .split(' ')[1];
+  const from = parent ?? EMPTY_TREE;
+  const fields = (
+    await run(worktree, ['diff-tree', '-r', '-M', '-z', '--name-status', from, commit])
+  ).split('\0');
+  const changes: Zipped[] = [];
+  for (let i = 0; i + 1 < fields.length;) {
+    const status = fields[i] as string;
+    const paths = fields.slice(i + 1, i + (/^[RC]/.test(status) ? 3 : 2));
+    i += paths.length + 1;
+    const [first, last = first] = paths as [string, string?];
+    changes.push({
+      ...(status === 'A' ? {} : { before: { rev: from, path: first } }),
+      ...(status === 'D' ? {} : { after: { rev: commit, path: last } }),
+    });
+  }
+  return changes;
+}
+
+/**
+ * Several commits' changes as one, as IntelliJ's Log gives Create Patch several
+ * (`VcsLogUtil.collectChanges`, `CommittedChangesTreeBrowser.zipChanges`, read from its source):
+ * oldest first, each change to a file that a change before it left joined to it, from the first's
+ * before to the last's after; a file made and then deleted is left out.
+ */
+function zip(changes: readonly Zipped[]): Zipped[] {
+  const zipped: Zipped[] = [];
+  for (const change of changes) {
+    const at = change.before
+      ? zipped.findIndex((one) => one.after?.path === change.before?.path)
+      : -1;
+    if (at < 0) {
+      zipped.push(change);
+      continue;
+    }
+    const [old] = zipped.splice(at, 1) as [Zipped];
+    if (old.before || change.after) {
+      zipped.push({
+        ...(old.before ? { before: old.before } : {}),
+        ...(change.after ? { after: change.after } : {}),
+      });
+    }
+  }
+  return zipped;
+}
+
+/**
+ * A tree of the files on one side of the changes, each as its commit has it, made in a throwaway
+ * index so the repository's isn't touched.
+ */
+async function treeOf(worktree: string, sides: readonly Side[], run: Git): Promise<string> {
+  const temporary = await mkdtemp(join(tmpdir(), 'cerebro-patch-'));
+  try {
+    const env = { GIT_INDEX_FILE: join(temporary, 'index') };
+    const entries: string[] = [];
+    for (const rev of new Set(sides.map((side) => side.rev))) {
+      const paths = sides.filter((side) => side.rev === rev).map((side) => side.path);
+      const listed = await run(worktree, [
+        'ls-tree',
+        '-r',
+        '-z',
+        '--full-tree',
+        rev,
+        '--',
+        ...paths,
+      ]);
+      entries.push(...listed.split('\0').filter((entry) => entry !== ''));
+    }
+    // `ls-tree`'s "mode type object<TAB>path", which `--index-info` takes as it is.
+    if (entries.length > 0) {
+      await run(worktree, ['update-index', '-z', '--index-info'], env, `${entries.join('\0')}\0`);
+    }
+    return (await run(worktree, ['write-tree'], env)).trim();
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The two trees whose diff is several commits' changes zipped as IntelliJ's (`zip`), given oldest
+ * first: each file before its first change, and after its last.
+ */
+export async function zippedRange(
+  worktree: string,
+  commits: readonly string[],
+  run: Git,
+): Promise<{ from: string; to: string }> {
+  const changes: Zipped[] = [];
+  for (const commit of commits) changes.push(...(await commitChanges(worktree, commit, run)));
+  const zipped = zip(changes);
+  const sides = (key: 'before' | 'after') => zipped.flatMap((change) => change[key] ?? []);
+  return {
+    from: await treeOf(worktree, sides('before'), run),
+    to: await treeOf(worktree, sides('after'), run),
+  };
 }
 
 /** Writes a patch to `file`, making its folders first, as IntelliJ's `PatchWriter`. */

@@ -103,7 +103,7 @@ import {
   type NewTag,
 } from './tags.js';
 import { applyChanges, applyCommit, continueApplying, getVersion } from './apply-changes.js';
-import { createPatch, writePatch } from './patch.js';
+import { createPatch, writePatch, zippedRange } from './patch.js';
 import { protectedBranchHolding } from './protected-branches.js';
 import { resetHead, undoCommit } from './reset.js';
 import { drop, editCheck, reword, squash, undoEdit, type Editing } from './commit-editing.js';
@@ -1614,9 +1614,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     );
     return null;
   });
-  // Create Patch…: what a commit changed in `files` (all, if none), or without `to`, the working
-  // tree's changes (`untracked` files among them), written to `file`, or answered for the
-  // clipboard.
+  // Create Patch…: what a commit changed in `files` (all, if none), or several commits' changes
+  // zipped (`hashes`, oldest first), or without `to`, the working tree's changes (`untracked` files
+  // among them), written to `file`, or answered for the clipboard.
   connection.onRequest('git.createPatch', async (params) => {
     const worktree = text(params, 'path');
     const p = params as {
@@ -1634,12 +1634,14 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
         () => EMPTY_TREE,
       );
     const range =
-      p.to === undefined && (params as { from?: unknown }).from === undefined
-        ? { from: await head() }
-        : {
-            from: hashOf(params, 'from'),
-            to: p.to === undefined ? undefined : hashOf(params, 'to'),
-          };
+      (params as { hashes?: unknown }).hashes !== undefined
+        ? await zippedRange(worktree, hashesOf(params, 'hashes'), git)
+        : p.to === undefined && (params as { from?: unknown }).from === undefined
+          ? { from: await head() }
+          : {
+              from: hashOf(params, 'from'),
+              to: p.to === undefined ? undefined : hashOf(params, 'to'),
+            };
     const paths = p.files === undefined ? [] : [...files(params)];
     if (typeof p.reverse !== 'boolean') {
       throw new ResponseError(ErrorCodes.InvalidParams, 'reverse must be true or false');

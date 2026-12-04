@@ -1,4 +1,5 @@
 import '../src/playground.css';
+import { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -7,8 +8,13 @@ import { RELOAD_EVERY } from '../src/documents.js';
 import { useProjects, workspace } from '../src/environments.js';
 import { fileProblems } from '../src/problems.js';
 import {
+  alwaysSelectOpened,
   kept,
+  OPEN_DELAY,
+  openDirectoriesOnClick,
+  openFilesOnClick,
   ProjectTree,
+  setupProjectOptions,
   projectFile,
   projectNode,
   selectInTree,
@@ -32,6 +38,8 @@ const host = new FakeHost({
 const SAMPLES = ['src/main.ts', 'README.md', 'src/lib/x.ts', 'docs/', 'src/a.ts'];
 
 const opened: Tab[] = [];
+/** Whether each tab opened took the focus. */
+const focused: boolean[] = [];
 const menus: MouseEvent[] = [];
 let dispose: (() => void) | undefined;
 
@@ -44,6 +52,9 @@ afterEach(() => {
   dispose?.();
   document.body.replaceChildren();
   opened.length = 0;
+  focused.length = 0;
+  openFilesOnClick.set(false);
+  openDirectoriesOnClick.set(false);
   menus.length = 0;
   host.asked.length = 0;
   vi.restoreAllMocks();
@@ -54,7 +65,10 @@ function mount(): void {
     () => (
       <ProjectTree
         samples={SAMPLES}
-        open={(tab) => void opened.push(tab)}
+        open={(tab, focus = true) => {
+          opened.push(tab);
+          focused.push(focus);
+        }}
         menu={(event) => void menus.push(event)}
       />
     ),
@@ -271,5 +285,87 @@ describe('selecting a file in the tree', () => {
   it('selects nothing with no environment', async () => {
     for (const id of ['/r', '/s']) workspace.close(id);
     expect(await selectInTree('src/main.ts', SAMPLES)).toBe(false);
+  });
+});
+
+describe('the Options menu’s Behavior choices', () => {
+  const commands = new CommandRegistry();
+  const registry = new MenuRegistry();
+  setupProjectOptions({ commands, menus: registry });
+  const ids = [
+    'project.openFilesWithSingleClick',
+    'project.openDirectoriesWithSingleClick',
+    'project.alwaysSelectOpened',
+  ];
+
+  it('are IntelliJ’s, in its order and words, off to start with, kept if storage allows', () => {
+    expect(registry.entries('project/options')).toEqual([
+      { heading: 'Behavior' },
+      ...ids.map((command) => ({ command })),
+    ]);
+    expect(ids.map((id) => [commands.get(id)?.label, commands.isChecked(id)])).toEqual([
+      ['Open Files with Single Click', false],
+      ['Open Directories with Single Click', false],
+      ['Always Select Opened File', false],
+    ]);
+    commands.execute('project.alwaysSelectOpened');
+    expect(alwaysSelectOpened.get()).toBe(true);
+    expect(localStorage.getItem('cerebro.project.alwaysSelectOpened')).toBe('true');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    commands.execute('project.alwaysSelectOpened');
+    expect(alwaysSelectOpened.get()).toBe(false);
+    expect(localStorage.getItem('cerebro.project.alwaysSelectOpened')).toBe('true');
+  });
+
+  it('open a file on a click, the focus left in the tree; as the selection moves, a moment later', async () => {
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    mount();
+    await expect.poll(rows).toContain('README.md');
+    // Off: a click only selects.
+    await userEvent.click(row('/r/README.md'));
+    expect(opened).toEqual([]);
+    commands.execute('project.openFilesWithSingleClick');
+    await userEvent.click(row('/r/README.md'));
+    expect([opened, focused]).toEqual([[{ id: '/r/README.md', title: 'README.md' }], [false]]);
+    // Selected already: again, as IntelliJ's. A double click's second click doesn't.
+    await userEvent.dblClick(row('/r/README.md'));
+    expect(opened).toHaveLength(3);
+    expect(focused.at(-1)).toBe(true);
+    // A folder isn't opened; Ctrl adds rows and opens nothing.
+    await userEvent.click(row('/r/src'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('/r/README.md'));
+    await userEvent.keyboard('{/Control}');
+    await new Promise((resolve) => setTimeout(resolve, OPEN_DELAY * 2));
+    expect(opened).toHaveLength(3);
+    // The keys: the file the selection moves to, a moment later.
+    await userEvent.click(row('/r/dist'));
+    await userEvent.keyboard('{ArrowDown}');
+    expect(opened).toHaveLength(3);
+    await expect.poll(() => opened.length).toBe(4);
+    expect([opened.at(-1)?.id, focused.at(-1)]).toEqual(['/r/README.md', false]);
+    // Not while the tree hasn't the focus.
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    void selectInTree('/r/src/main.ts', SAMPLES);
+    await expect.poll(() => selected('/r/src/main.ts')).toBe('true');
+    await new Promise((resolve) => setTimeout(resolve, OPEN_DELAY * 2));
+    expect(opened).toHaveLength(4);
+  });
+
+  it('open and close a folder on a click, with Open Directories with Single Click', async () => {
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    mount();
+    await expect.poll(rows).toContain('README.md');
+    commands.execute('project.openDirectoriesWithSingleClick');
+    // Open from the test before (each environment keeps its tree): closed, then open again.
+    await expect.poll(rows).toContain('main.ts');
+    await userEvent.click(row('/r/src'));
+    await expect.poll(rows).not.toContain('main.ts');
+    await userEvent.click(row('/r/src'));
+    await expect.poll(rows).toContain('main.ts');
   });
 });

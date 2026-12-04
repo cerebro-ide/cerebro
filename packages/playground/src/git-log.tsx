@@ -2063,19 +2063,32 @@ export function setupLog(services: MenuServices, show: () => void): void {
   });
   menus.contribute({ menu: 'log/commit', item: { command: 'log.copyRevision' }, group: 'a' });
   // Next, as IntelliJ's (ChangesView.CreatePatchFromChanges): all the commit changed, against its
-  // first parent, as IntelliJ takes a commit's changes.
+  // first parent, as IntelliJ takes a commit's changes. Of several, their changes zipped (the
+  // host's `zippedRange`), as IntelliJ's Log gives them (`VcsLogCreatePatchActionProvider`, read
+  // from its source), under each one's subject, in the Log's order, a line each (its
+  // `PRESET_COMMIT_MESSAGE`: the Commit column's values).
   commands.register<LogCommitContext>({
     id: 'log.createPatch',
     label: 'Create Patch…',
-    enabled: oneCommit,
-    run: async ({ host, worktree, commit }) => {
-      const range = rangeOf(commit);
-      const changes = (await host.request('git.changes', { path: worktree, ...range })) as Change[];
+    run: async ({ host, worktree, commit, commits }) => {
+      const changesOf = async (one: LogCommit) =>
+        (await host.request('git.changes', { path: worktree, ...rangeOf(one) })) as Change[];
+      if (commits.length > 1) {
+        const all = await Promise.all(commits.map(changesOf));
+        await createPatch({
+          host,
+          worktree,
+          hashes: commits.map((one) => one.hash).reverse(),
+          changed: [...new Set(all.flat().flatMap(patchPaths))],
+          message: commits.map((one) => one.subject).join('\n'),
+        });
+        return;
+      }
       await createPatch({
         host,
         worktree,
-        ...range,
-        changed: changes.flatMap(patchPaths),
+        ...rangeOf(commit),
+        changed: (await changesOf(commit)).flatMap(patchPaths),
         message: messageOf(commit),
       });
     },

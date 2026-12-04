@@ -6,10 +6,14 @@
 // its folders are read again as the window gets the focus and every so often while it has it, as
 // open files are, so files added or removed on disk show. A file with errors, and the folders it's
 // in, have their names underlined with the error's wave, as IntelliJ marks problem files.
+// Its Options menu's Behavior choices are IntelliJ's (`ProjectView.ToolWindow.Behavior.Actions`, in
+// its order): Open Files with Single Click, Open Directories with Single Click, then Always Select
+// Opened File, each off to start with (`ProjectViewState`), kept in the browser's storage.
 
 import { onCleanup } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
-import { signal } from '@cerebro-ide/reactive';
+import { effect, signal, untracked, type Signal } from '@cerebro-ide/reactive';
+import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { TreeModel, TreeView, type TreeSource } from '@cerebro-ide/ui-tree';
 import { RELOAD_EVERY } from './documents.js';
 import { target } from './edit.js';
@@ -117,6 +121,74 @@ function modelFor(
   return model;
 }
 
+/** A Behavior choice, kept under `key`: off unless kept on, or if storage can't be read. */
+function option(key: string): Signal<boolean> {
+  const value = signal(
+    (() => {
+      try {
+        return localStorage.getItem(key) === 'true';
+      } catch {
+        return false;
+      }
+    })(),
+  );
+  return value;
+}
+
+/** IntelliJ's Open Files with Single Click (`autoscrollToSource`). */
+export const openFilesOnClick = option('cerebro.project.openFilesWithSingleClick');
+/** IntelliJ's Open Directories with Single Click (a toggle click count of 1). */
+export const openDirectoriesOnClick = option('cerebro.project.openDirectoriesWithSingleClick');
+/** IntelliJ's Always Select Opened File (`autoscrollFromSource`). */
+export const alwaysSelectOpened = option('cerebro.project.alwaysSelectOpened');
+
+/**
+ * How long after the selection moves Open Files with Single Click opens the file, as IntelliJ's
+ * (`ide.autoscroll.to.source.delay`); a click opens it at once.
+ */
+export const OPEN_DELAY = 100;
+
+/** The Options menu's Behavior choices, under their heading. */
+export function setupProjectOptions(services: MenuServices): void {
+  const { commands, menus } = services;
+  menus.contribute({ menu: 'project/options', item: { heading: 'Behavior' } });
+  for (const [id, label, value, key] of [
+    [
+      'project.openFilesWithSingleClick',
+      'Open Files with Single Click',
+      openFilesOnClick,
+      'cerebro.project.openFilesWithSingleClick',
+    ],
+    [
+      'project.openDirectoriesWithSingleClick',
+      'Open Directories with Single Click',
+      openDirectoriesOnClick,
+      'cerebro.project.openDirectoriesWithSingleClick',
+    ],
+    [
+      'project.alwaysSelectOpened',
+      'Always Select Opened File',
+      alwaysSelectOpened,
+      'cerebro.project.alwaysSelectOpened',
+    ],
+  ] as const) {
+    commands.register({
+      id,
+      label,
+      checked: () => value.get(),
+      run: () => {
+        value.set(!value.peek());
+        try {
+          localStorage.setItem(key, String(value.peek()));
+        } catch {
+          // Storage may be blocked; the choice holds until reload.
+        }
+      },
+    });
+    menus.contribute({ menu: 'project/options', item: { command: id } });
+  }
+}
+
 /**
  * Selects a file in the active environment's tree, opening the folders down to it, as IntelliJ's
  * Select Opened File. `path` is a tab's: the file's full path in the app, a sample's own.
@@ -192,14 +264,37 @@ export function projectNode(): FileNode | null | undefined {
 
 export function ProjectTree(props: {
   samples: readonly string[];
-  /** Opens a file in the active environment's editor. */
-  open: (tab: Tab) => void;
+  /**
+   * Opens a file in the active environment's editor, focused; with `focus` false, the focus left
+   * where it is, as Open Files with Single Click opens it.
+   */
+  open: (tab: Tab, focus?: boolean) => void;
   /** Opens the view's menu on the row it's asked on, selected (`projectNode`). */
   menu: (event: MouseEvent) => void;
 }): Node {
+  // Open Files with Single Click, as IntelliJ's (`AutoScrollToSourceHandler`, read from its
+  // source): a file selected while the tree has the focus opens a moment later, the focus left in
+  // the tree; a click on one opens it at once, selected already or not.
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  const preview = (node: FileNode | undefined) => {
+    clearTimeout(waiting);
+    if (node?.kind === 'file') props.open({ id: node.path, title: node.name }, false);
+  };
+  onCleanup(() => {
+    clearTimeout(waiting);
+  });
   return (
     <div
       class="playground-project"
+      on:click={(event) => {
+        // A plain click on a row, not the second of a double click (Ctrl and Shift choose rows).
+        const mods = event.ctrlKey || event.altKey || event.shiftKey || event.metaKey;
+        const row = (event.target as Element).closest<HTMLElement>('.cerebro-tree-row');
+        const env = active();
+        if (!openFilesOnClick.get() || event.detail !== 1 || mods || !row || !env) return;
+        const model = modelFor(env, props.samples);
+        preview(model.rows.find((one) => one.key === row.dataset.key)?.node);
+      }}
       on:keydown={(event) => {
         // Escape lets go of what's cut, and does nothing else then (PsiCopyPasteManager's
         // EscapeHandler).
@@ -223,6 +318,24 @@ export function ProjectTree(props: {
         onCleanup(() => {
           clearInterval(timer);
           window.removeEventListener('focus', refresh);
+        });
+        // The selection moved: its file opened a moment later, if it's the one row selected. Turned
+        // on, it waits for the next move, as IntelliJ's.
+        const following = effect(() => {
+          const key = model.selected;
+          clearTimeout(waiting);
+          const focused = document.activeElement?.closest('.playground-project') != null;
+          if (key === undefined || !focused || !untracked(() => openFilesOnClick.get())) {
+            return undefined;
+          }
+          waiting = setTimeout(() => {
+            const one = model.selection.size === 1;
+            preview(one ? model.rows.find((row) => row.key === key)?.node : undefined);
+          }, OPEN_DELAY);
+          return undefined;
+        });
+        onCleanup(() => {
+          following.dispose();
         });
         return (
           <TreeView
@@ -254,6 +367,7 @@ export function ProjectTree(props: {
               ),
             ]}
             openSelected
+            toggleOnClick={() => openDirectoriesOnClick.get()}
             onOpen={(node) => {
               props.open({ id: node.path, title: node.name });
             }}

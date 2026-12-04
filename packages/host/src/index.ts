@@ -289,7 +289,7 @@ export {
   type Applied,
   type Applying,
 } from './apply-changes.js';
-export { createPatch, messageHeader, writePatch, type PatchOptions } from './patch.js';
+export { createPatch, messageHeader, writePatch, zippedRange, type PatchOptions } from './patch.js';
 export { protectedBranchHolding } from './protected-branches.js';
 export { drop, editCheck, reword, squash, undoEdit, type Editing } from './commit-editing.js';
 export {

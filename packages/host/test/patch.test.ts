@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createPatch, git, messageHeader, writePatch } from '../src/index.js';
+import { createPatch, git, messageHeader, writePatch, zippedRange } from '../src/index.js';
 
 describe('Create Patch, with real git', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-patch-')));
@@ -187,5 +187,73 @@ describe('Create Patch, with real git', () => {
     expect(messageHeader(undefined)).toBe('');
     expect(messageHeader('  \n')).toBe('');
     expect(messageHeader(' Fix it \n')).toBe('Subject: [PATCH] Fix it\n---\n');
+  });
+});
+
+describe('Create Patch of several commits, zipped as IntelliJ’s, with real git', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-zip-')));
+  const run = (cwd: string, ...args: string[]) =>
+    execFileSync('git', args, { cwd, stdio: 'pipe', encoding: 'utf8' }).trim();
+  const repo = join(root, 'r');
+  mkdirSync(repo);
+  run(repo, 'init', '-q', '-b', 'main');
+  run(repo, 'config', 'core.autocrlf', 'false');
+  run(repo, 'config', 'user.name', 'me');
+  run(repo, 'config', 'user.email', 'me@t');
+  const commit = (files: Record<string, string | null>, message: string) => {
+    for (const [name, text] of Object.entries(files)) {
+      if (text === null) rmSync(join(repo, name));
+      else writeFileSync(join(repo, name), text);
+    }
+    run(repo, 'add', '-A');
+    run(repo, 'commit', '-qm', message);
+    return run(repo, 'rev-parse', 'HEAD');
+  };
+  const first = commit({ 'a.txt': 'a\n', 'b.txt': 'b\nb\nb\nb\n', 'gone.txt': 'g\n' }, 'first');
+  run(repo, 'mv', 'b.txt', 'c.txt');
+  const second = commit(
+    { 'a.txt': 'a2\n', 'temp.txt': 't\n', 'made.txt': 'm\n', 'gone.txt': 'g2\n' },
+    'second',
+  );
+  const third = commit(
+    { 'a.txt': 'a3\n', 'temp.txt': null, 'gone.txt': null, 'new.txt': 'n\n', 'made.txt': 'm2\n' },
+    'third',
+  );
+  const tree = (rev: string, path: string) =>
+    run(repo, 'ls-tree', '-r', '--name-only', rev, '--', path);
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('is each file from before its first change to after its last, made and deleted left out', async () => {
+    const range = await zippedRange(repo, [second, third], git);
+    expect(run(repo, 'ls-tree', '-r', '--name-only', range.from).split('\n')).toEqual([
+      'a.txt',
+      'b.txt',
+      'gone.txt',
+    ]);
+    expect(run(repo, 'ls-tree', '-r', '--name-only', range.to).split('\n')).toEqual([
+      'a.txt',
+      'c.txt',
+      'made.txt',
+      'new.txt',
+    ]);
+    const patch = await createPatch(repo, range, [], { base: repo, reverse: false }, git);
+    expect(patch).toContain('rename from b.txt\nrename to c.txt\n');
+    expect(patch).not.toContain('temp.txt');
+    // Applied where the first commit left things: the third's files.
+    const there = join(root, 'there');
+    run(repo, 'worktree', 'add', '-q', '--detach', there, first);
+    writeFileSync(join(root, 'zipped.patch'), patch);
+    run(there, 'apply', '--index', join(root, 'zipped.patch'));
+    expect(run(there, 'write-tree')).toBe(run(repo, 'rev-parse', `${third}^{tree}`));
+    expect(tree(range.to, 'temp.txt')).toBe('');
+  });
+
+  it('starts from nothing at the first commit, and has nothing before for new files alone', async () => {
+    const range = await zippedRange(repo, [first], git);
+    expect(range.from).toBe('4b825dc642cb6eb9a060e54bf8d69288fbee4904');
+    expect(range.to).toBe(run(repo, 'rev-parse', `${first}^{tree}`));
   });
 });

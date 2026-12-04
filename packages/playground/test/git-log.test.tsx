@@ -2733,10 +2733,54 @@ describe('a commit’s menu', () => {
         .filter((item) => item.getAttribute('aria-disabled') === 'true')
         .map((item) => item.textContent),
       // The last one's: no parent.
-    ).toEqual(['Create Patch…', 'Go to Parent CommitRight']);
+    ).toEqual(['Go to Parent CommitRight']);
     expect(items().map((item) => item.textContent)).toContain('Revert Commits');
     await userEvent.click(items()[0] as HTMLElement);
     expect(write).toHaveBeenCalledWith('c2 c0');
+  });
+
+  it('creates a patch of several commits, their changes zipped, under their subjects, as IntelliJ’s', async () => {
+    git.log = history(3);
+    git.changes['c1..c0'] = [{ path: 'src/a.ts', status: 'modified' }];
+    git.changes[`${EMPTY_TREE}..c2`] = [{ path: 'lib/b.ts', status: 'renamed', from: 'src/b.ts' }];
+    host.answers['fs.exists'] = (params: { path: string }) =>
+      ['/r', '/r/src'].includes(params.path);
+    host.answers['git.createPatch'] = () => null;
+    mount();
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 1', 'Change 2']);
+    await userEvent.click(rows()[0] as HTMLElement);
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(rows()[2] as HTMLElement);
+    await userEvent.keyboard('{/Control}');
+    (rows()[2] as HTMLElement).dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+    );
+    await userEvent.click(menuItem('Create Patch…'));
+    const settings = await dialog();
+    await expect
+      .poll(() => (settings.querySelector('input[aria-label="To file"]') as HTMLInputElement).value)
+      .toBe('/r/Change_0_Change_2.patch');
+    // Their changes are in src and lib, of both: no folder in the repository holds them all.
+    const base = settings.querySelector('input[aria-label="Base path"]') as HTMLInputElement;
+    await userEvent.clear(base);
+    await userEvent.type(base, '/r/src');
+    await expect
+      .poll(() => [...settings.querySelectorAll('[role="alert"]')].at(-1)?.textContent)
+      .toBe("Base path doesn't contain all selected changes (use /r)");
+    await userEvent.clear(base);
+    await userEvent.type(base, '/r');
+    await press('OK');
+    await press('Close');
+    expect(host.params('git.createPatch')).toEqual([
+      {
+        path: '/r',
+        hashes: ['c2', 'c0'],
+        base: '/r',
+        reverse: false,
+        message: 'Change 0\nChange 2',
+        file: '/r/Change_0_Change_2.patch',
+      },
+    ]);
   });
 
   it('creates a patch of all the commit changed against its first parent, under its message, as IntelliJ’s', async () => {

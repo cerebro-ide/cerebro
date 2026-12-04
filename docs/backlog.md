@@ -101,9 +101,8 @@ Commit window's and Agent Changes' Jump to Source, a commit's files' Revert and 
 Selected Changes, and Enter in the Project view, Structure, the
 hierarchies, Problems and the Find window.
 In the Log, Copy Revision Number takes them all, and the actions for one commit are off with
-several; Cherry-Pick, Revert and Drop take them all, and Squash Commits makes them one. Left: the
-Log's Create Patch for several, if IntelliJ's takes them (not read: decision "Several rows selected
-in a tree"), and the other trees' actions.
+several; Cherry-Pick, Revert and Drop take them all, and Squash Commits makes them one. Left: the other
+trees' actions.
 
 Rollback in Agent Changes (for Ido's word, 2026-12-04): the window has no Rollback at all (its menu
 is Show Diff, Jump to Source and Refresh), and the Commit window's leaves turns' files out. Rolling

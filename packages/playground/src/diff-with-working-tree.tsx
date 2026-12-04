@@ -7,7 +7,8 @@
 // `CompareBranchesDiffPanel.GetVersionActionProvider`, read from its source).
 // A commit's Compare with Local in the Log shows there too, as IntelliJ's (`GitLogDiffHandler`,
 // `CompareWithLocalDialog` as a tab): its words over the files, and its Get. So does a folder's
-// Compare with Branch or Tag (`DvcsCompareWithAction`).
+// Compare with Branch or Tag (`DvcsCompareWithAction`), and two commits' Compare Versions, which
+// has neither Get nor Refresh, no side being the working tree.
 
 import type { Child } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
@@ -26,6 +27,7 @@ import {
   oneCommit,
   REFRESH_KEY,
   shortcutOf,
+  type LogCommit,
   type LogCommitContext,
 } from './git-log.js';
 import { icon } from './icons.js';
@@ -44,12 +46,14 @@ interface WorkingTreeDiff {
   worktree: string;
   /** A branch, a tag, or a commit's hash. */
   ref: string;
+  /** The commit compared with `ref`, in place of the working tree. */
+  to?: string;
   /** The only paths compared (a commit's, under the Log's Show Only Affected Changes). */
   paths?: readonly string[];
   /** Said over the files. */
   explanation: () => Child;
-  /** Its Get's name, and what makes a file as `ref` has it. */
-  get: { label: string; run: (change: Change) => Promise<void> };
+  /** Its Get's name, and what makes a file as `ref` has it; none without the working tree. */
+  get?: { label: string; run: (change: Change) => Promise<void> };
   /**
    * Whether it has Refresh: a commit's, as IntelliJ's (`CompareWithLocalDialog.MyRefreshAction`);
    * a branch's reads once (`GitShowDiffWithBranchPanel`).
@@ -112,13 +116,42 @@ export function showDiffWithCommit(
     host,
     worktree,
     hash,
-    paths
-      ? // A folder's without the Paths filter's closing slash, as IntelliJ's relative path.
-        `${title} in ${shortened(paths.map((path) => path.replace(/\/$/, '')).join(', '))}`
-      : title,
+    paths ? `${title} in ${pathsTitle(paths)}` : title,
     paths,
   );
 }
+
+/**
+ * What differs between two commits, as IntelliJ's Compare Versions in the Log
+ * (`CompareRevisionsFromLogAction`, `GitLogDiffHandler.showDiffForPaths`, read from its source):
+ * "Changes Between abc12345 and def67890" over the files, `from`'s on the left; with `paths`, those
+ * alone, named after it as Compare with Local's are.
+ */
+export function showDiffBetweenCommits(
+  host: Host,
+  worktree: string,
+  from: string,
+  to: string,
+  paths?: readonly string[],
+): void {
+  const title = `Changes Between ${from.slice(0, 8)} and ${to.slice(0, 8)}`;
+  shown.set({
+    host,
+    worktree,
+    ref: from,
+    to,
+    ...(paths ? { paths } : {}),
+    explanation: () => (paths ? `${title} in ${pathsTitle(paths)}` : title),
+  });
+  reveal();
+}
+
+/**
+ * Paths as IntelliJ's titles name them (`getTitleForPaths`): relative, with commas between, cut at
+ * 100 characters; a folder's without the Paths filter's closing slash.
+ */
+const pathsTitle = (paths: readonly string[]) =>
+  shortened(paths.map((path) => path.replace(/\/$/, '')).join(', '));
 
 /**
  * What differs in a folder between the working tree and a branch or a tag (`ref`, in full), as
@@ -191,14 +224,15 @@ export function setupDiffWithWorkingTree(services: MenuServices, show: () => voi
     id: GET,
     label: 'Get from Branch',
     // The comparison's: Get from Branch, or a commit's Get.
-    text: () => shown.get()?.get.label ?? 'Get from Branch',
+    text: () => shown.get()?.get?.label ?? 'Get from Branch',
     icon: 'download',
-    enabled: () => selected() !== undefined,
+    // Only where the working tree is a side, as IntelliJ's (`GetVersionActionProvider`).
+    visible: () => shown.get()?.get !== undefined,
+    enabled: () => selected() !== undefined && shown.get()?.get !== undefined,
     run: async () => {
       const change = selected();
-      if (!change) return;
-      // A file is selected only in a comparison shown.
-      await (shown.peek() as WorkingTreeDiff).get.run(change);
+      const get = shown.peek()?.get;
+      if (change && get) await get.run(change);
     },
   });
   services.menus.contribute({ menu: FILE_MENU, item: { command: GET }, group: 'a' });
@@ -229,11 +263,20 @@ export function setupDiffWithWorkingTree(services: MenuServices, show: () => voi
       showDiffWithCommit(c.host, c.worktree, c.commit.hash, c.affected);
     },
   });
-  services.menus.contribute({
-    menu: 'log/commit',
-    item: { command: 'log.compareWithLocal' },
-    group: 'b',
+  // Before it, as IntelliJ's (Vcs.Log.CompareRevisions), only with two commits selected: the
+  // lower one's against the upper one's.
+  services.commands.register<LogCommitContext>({
+    id: 'log.compareVersions',
+    label: 'Compare Versions',
+    visible: (c) => c.commits.length === 2,
+    run: (c) => {
+      const [upper, lower] = c.commits as [LogCommit, LogCommit];
+      showDiffBetweenCommits(c.host, c.worktree, lower.hash, upper.hash, c.affected);
+    },
   });
+  for (const command of ['log.compareVersions', 'log.compareWithLocal']) {
+    services.menus.contribute({ menu: 'log/commit', item: { command }, group: 'b' });
+  }
 }
 
 /**
@@ -290,15 +333,17 @@ export function DiffWithWorkingTree(props: {
               context={() => FROM_COMPARE}
             />
           ) : null}
-          <ToolbarButton commands={services.commands} command={GET} icon={icon('download')} />
+          {diff.get ? (
+            <ToolbarButton commands={services.commands} command={GET} icon={icon('download')} />
+          ) : null}
         </div>
         <CommitFiles
           services={services}
           host={diff.host}
           worktree={diff.worktree}
-          range={{ from: diff.ref }}
+          range={diff.to === undefined ? { from: diff.ref } : { from: diff.ref, to: diff.to }}
           paths={diff.paths}
-          label={`Changes Between ${diff.ref} and Current Working Tree`}
+          label={`Changes Between ${diff.ref} and ${diff.to ?? 'Current Working Tree'}`}
           empty="No differences"
           open={props.open}
           selection={(read) => {

@@ -1473,8 +1473,21 @@ IntelliJ's; choices of Claude's where IntelliJ doesn't decide, open to change.
   file's folder (IntelliJ's `findValidWorkingDirectory` takes a file's parent), and the Terminal
   tool window shown. Only in the desktop app, where there are terminals. A tab's folder is kept
   between runs with its name, so the tab's shell starts there again.
-- **Not yet:** The Options menu's other choices (Open Files
-  with Single Click and the rest) aren't there.
+- **The Options menu's other Behavior choices** (added 2026-12-04), as IntelliJ's
+  (`ProjectView.ToolWindow.Behavior.Actions`, read from its source), in its order: Open Files with
+  Single Click, Open Directories with Single Click, then Always Select Opened File. Each is off to
+  start with (`ProjectViewState`) and kept in the browser's storage, as Always Select's was; the
+  three now live together in `project.tsx`.
+  - **Open Files with Single Click** (`AutoScrollToSourceHandler`): a click on a file opens it at
+    once, selected already or not, and the selection moved with the keys opens its file 100 ms
+    later (`ide.autoscroll.to.source.delay`), only while the tree has the focus, which stays there.
+    Not the second click of a double click, which opens the file focused as before. Ctrl and Shift
+    clicks only choose rows: Claude's choice, open to change.
+  - **Open Directories with Single Click**: a plain click opens or closes a folder, as Swing's tree
+    with a toggle click count of 1 (`BasicTreeUI.isToggleEvent`: every plain click whose count
+    divides by it, so a double click's two clicks toggle twice). It's `TreeView`'s `toggleOnClick`.
+- **Not yet:** The Options menu's Enable Preview Tab (Cerebro's editor has no preview tab), and its
+  Appearance and Sort By choices.
 
 ## Copy Path/Reference on a tab (2026-11-03)
 
@@ -2554,6 +2567,13 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   saved, the list read again; on IntelliJ's Refresh key (Ctrl+F5, Cmd+R on macOS), the Log's too,
   while the window has the keyboard. A branch's comparison has none: IntelliJ's reads once
   (`GitShowDiffWithBranchPanel`).
+- **Compare Versions** (added 2026-12-04), before Compare with Local in a commit's menu, as
+  IntelliJ's (`Vcs.Log.CompareRevisions`, `CompareRevisionsFromLogAction`, read from its source):
+  shown only with two commits selected; what differs from the lower one to the upper one, in the
+  same window, under "Changes Between abc12345 and def67890" (GitBundle's), the affected paths
+  named after it as Compare with Local's are. Neither side is the working tree, so it has no Get
+  and no Refresh, and the documents aren't saved first (`CompareWithLocalDialog` with
+  `LocalContent.NONE`).
 - **Get from Revision in a commit's file's menu** (added 2026-11-13), after Cherry-Pick Selected
   Changes, as IntelliJ's (`Vcs.GetVersion`, named in the Log by
   `GetVersionFromRepositoryActionProvider`; `GetVersionAction`, read from their source): the file in
@@ -4156,11 +4176,19 @@ trees take several rows, and `ui-tree` took one.
   `GitSingleCommitEditingAction` (read from their source): New Branch, Checkout Revision, New Tag,
   Reset Current Branch to Here (`GitOneCommitPerRepoLogAction`, one a repository), Undo Commit,
   Edit Commit Message, Fixup, Squash Into, Interactively Rebase from Here, Push All up to Here;
-  Compare with Local and Open on GitHub too (Claude's choice, not read). So is Create Patch:
-  IntelliJ's (`CreatePatchFromChangesAction.update`) is off when it's given more than one change
-  list, and whether its Log gives one a commit isn't read; with several, its changes would be
-  zipped, each file's from before the first commit that changed it to after the last
-  (`VcsLogUtil.collectChanges`).
+  Compare with Local and Open on GitHub too (Claude's choice, not read).
+- **Create Patch… of several commits** (added 2026-12-04; it was off with several), as IntelliJ's
+  Log (`VcsLogCreatePatchActionProvider`, on for any selection, read from its source): their
+  changes zipped (`VcsLogUtil.collectChanges`, `CommittedChangesTreeBrowser.zipChanges`), oldest
+  first, each file from before the first commit that changed it to after the last, a rename's
+  paths joined, a file made then deleted left out. The host makes two trees from them in a
+  throwaway index (each file as its commit has it) and the patch is git's diff of the two, so it
+  applies where the oldest commit's parent left things (tested with `git apply`). Its message is
+  each commit's subject, in the Log's order, a line each (`VcsLogGraphTable`'s
+  `PRESET_COMMIT_MESSAGE`, the Commit column's values; that the column's value is the subject is
+  a claim), so the file's name is theirs too. With commits that aren't one after another, the
+  zip is IntelliJ's too: a change between them that isn't selected is in the patch where a file's
+  ends are taken across it (IntelliJ's comment says "good enough" without the commits' topology).
 - **Cherry-Pick and Revert Commits take them all** (added 2026-12-04), as IntelliJ's
   `GitApplyChangesProcess` (read from its source): each in turn, picked the oldest first
   (`VcsCherryPickManager` reverses the Log's order), reverted the newest first. One already there

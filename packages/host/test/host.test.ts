@@ -1557,11 +1557,47 @@ describe('ignored files and rolling back', () => {
       { file: 1 },
       { untracked: 'new.ts' },
       { to: '--all' },
+      { hashes: [] },
+      { hashes: ['--all'] },
     ]) {
       await expect(ui.request('git.createPatch', { ...params, ...bad })).rejects.toMatchObject({
         code: ErrorCodes.InvalidParams,
       });
     }
+  });
+
+  it('creates a patch of several commits, their changes zipped between two trees', async () => {
+    const git = vi.fn((_cwd: string, args: readonly string[]) =>
+      Promise.resolve(
+        args[0] === 'rev-list'
+          ? `${String(args.at(-1))} p0\n`
+          : args[0] === 'write-tree'
+            ? `tree-${String(git.mock.calls.filter(([, a]) => a[0] === 'write-tree').length)}\n`
+            : args[0] === 'diff'
+              ? 'the diff'
+              : '',
+      ),
+    );
+    const { ui } = connect(git);
+    expect(
+      await ui.request('git.createPatch', {
+        path: '/w',
+        hashes: ['abc1234', 'def5678'],
+        reverse: false,
+        base: '/w',
+      }),
+    ).toEqual({ text: 'the diff' });
+    expect(git.mock.calls.map(([, args]) => args.slice(0, 2))).toContainEqual(['diff-tree', '-r']);
+    expect(git).toHaveBeenLastCalledWith('/w', [
+      'diff',
+      '--binary',
+      '-M',
+      '--no-color',
+      '--no-ext-diff',
+      'tree-1',
+      'tree-2',
+      '--',
+    ]);
   });
 
   it('undoes HEAD’s commit, unless a protected branch on a remote has it', async () => {

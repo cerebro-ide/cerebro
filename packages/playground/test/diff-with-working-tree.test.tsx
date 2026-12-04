@@ -1,7 +1,7 @@
 import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
-import type { MenuServices } from '@cerebro-ide/ui-menu';
+import { visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { diffTab } from '../src/changes.js';
@@ -326,6 +326,60 @@ describe('a commit’s Compare with Local', () => {
     await row('lib/c.ts');
     expect(document.querySelector('.cerebro-tree-row[data-key="src/b.ts"]')).toBeNull();
     expect(document.querySelector('.cerebro-tree-row[data-key="docs/d.md"]')).toBeNull();
+  });
+});
+
+describe('two commits’ Compare Versions', () => {
+  const [upper, lower] = ['beef0123456789ab', 'c0ffee0123456789'];
+  const context = (hashes: string[], affected?: string[]) => ({
+    host,
+    worktree: '/r',
+    commit: { hash: hashes[0] },
+    commits: hashes.map((hash) => ({ hash })),
+    ...(affected ? { affected } : {}),
+  });
+  const commandsIn = (hashes: string[]) =>
+    visibleEntries(services, 'log/commit', context(hashes)).flatMap((entry) =>
+      'command' in entry ? [entry.command] : [],
+    );
+
+  it('is in the Log’s commit menu with two selected, before Compare with Local, as IntelliJ’s', () => {
+    const two = commandsIn([upper, lower]);
+    expect(two.indexOf('log.compareVersions')).toBe(two.indexOf('log.compareWithLocal') - 1);
+    expect(commandsIn([upper])).not.toContain('log.compareVersions');
+    expect(commandsIn([upper, lower, 'abcd1234'])).not.toContain('log.compareVersions');
+  });
+
+  it('shows what differs from the lower to the upper, in IntelliJ’s words, without Get or Refresh', async () => {
+    differing[lower] = differing.feature;
+    mount();
+    services.commands.execute('log.compareVersions', context([upper, lower]));
+    await expect
+      .poll(() => text('.playground-compare__explanation'))
+      .toBe('Changes Between c0ffee01 and beef0123');
+    expect(reveal).toHaveBeenCalled();
+    await expect
+      .poll(() => document.querySelector('.cerebro-tree-row[data-key="a.ts"]'))
+      .not.toBeNull();
+    expect(host.params('git.changes').at(-1)).toEqual({ path: '/r', from: lower, to: upper });
+    expect(document.querySelectorAll('.playground-changes__toolbar button')).toHaveLength(0);
+    // Its file's menu has no Get, and Get does nothing.
+    await userEvent.click(
+      document.querySelector('.cerebro-tree-row[data-key="a.ts"]') as HTMLElement,
+    );
+    expect(visibleEntries(services, 'vcsChanges/file')).toEqual([]);
+    expect(services.commands.isEnabled('vcsChanges.get')).toBe(false);
+    services.commands.execute('vcsChanges.get');
+    expect(host.params('git.getFrom')).toEqual([]);
+  });
+
+  it('keeps to the Log’s affected paths, named after the title', async () => {
+    differing[lower] = differing.feature;
+    mount();
+    services.commands.execute('log.compareVersions', context([upper, lower], ['a.ts', 'lib/']));
+    await expect
+      .poll(() => text('.playground-compare__explanation'))
+      .toBe('Changes Between c0ffee01 and beef0123 in a.ts, lib');
   });
 });
 
