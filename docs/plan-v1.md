@@ -99,3 +99,12 @@ target.
   WebStorm's functionality".) Each goes from the file list to the diff, then to the code with
   full navigation. Diffs open as views (an editor tab or their own window), as in IntelliJ, not in
   a modal.
+
+## Phase 1's end (2026-12-17)
+
+Phase 1 ends at the inspection work (decision "Phase 1's end"): the Log's graph laid out as
+IntelliJ's, a file's history in its own tab, AI sessions in a side panel with each session a tab
+(like WebStorm's, not a copy), a release, and the known gaps that get in the way of daily use.
+The list is kept in `docs/backlog.md` ("Phase 1: what's left"). Everything else waits for Ido's
+word at the end of phase 1. Phase 2's AI features take Orca (https://orca.dev/) as their
+inspiration.

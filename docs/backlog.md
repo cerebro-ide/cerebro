@@ -4,6 +4,23 @@ Work to do, tracked here rather than in GitHub issues, which are for other peopl
 2026-10-26). An item goes when it's done; the stages and their order are in `decisions.md` ("A
 basic IDE before git and agent management").
 
+## Phase 1: what's left
+
+Ido (2026-12-17): "let's work now on what we're sure about, keep anything else until the end and
+then decide about it" (decision "Phase 1's end"). Phase 1 is this list, in no set order:
+
+- the Log's graph laid out as IntelliJ's (below);
+- a file's history in its own tab, with a revision's diff beside the list, and its rows' menu
+  (the Not yet lists of "Git → Current File → Show History" and "… for Selection");
+- AI sessions in a side panel, each session a tab: designed with Ido first ("Several Claude
+  sessions, as tabs", below);
+- a release: the installer, the name "Cerebro IDE", binaries with the installer (below);
+- the known gaps that get in the way of daily use ("Known gaps", below).
+
+Everything else in this file, and every decision's Not yet list, waits for the end of phase 1,
+when Ido decides about each. Paste from History, half built, is parked on
+`feat/paste-from-history`.
+
 ## To fix soon
 
 ### The project's files under a virtual root, with scratch and external files
@@ -19,7 +36,7 @@ can then be scoped to the whole project from it. Done: the worktree's folder at 
 External Libraries (for WebStorm, Node's own declarations and a project's `@types`), or files
 opened from outside the project.
 
-### Several Claude sessions, as tabs (to design later)
+### Several Claude sessions, as tabs (phase 1; to design with Ido)
 
 Raised by Ido (2026-10-26): IntelliJ lets several Claude Code sessions open as tabs. Ido: "that's
 something we can get to designing a bit later on". It needs a design before it's built; the
@@ -29,10 +46,15 @@ Ido (2026-11-23): WebStorm 2026.3 brought big changes to its AI features: sessio
 tabs, not in a terminal, and a new panel manages the sessions. "That's a good idea." To look at
 when this is designed.
 
-### Features from Orca (to look into)
+Ido (2026-12-17): "I don't want to copy it 1 to 1, but I do want to have something similar in
+phase 1 as well" (decision "Phase 1's end").
+
+### Features from Orca (phase 2)
 
 Ido (2026-11-23): "I like some of the features in https://orca.dev/ - we should look into
 integrating some of them into our IDE". Which ones isn't chosen yet: to look into, with Ido.
+Ido (2026-12-17): "for phase 2, orca is a great inspiration for the AI feature we'd like to
+support".
 
 ### Agent Changes, aware of several sessions
 
@@ -41,7 +63,7 @@ project/worktree and so the changes window needs to be aware of this". Not to wo
 are listed per worktree, whichever session they came from; with several Claude sessions as tabs
 (above), the window needs to tell them apart.
 
-### The name "Cerebro IDE", with a release (later)
+### The name "Cerebro IDE", with a release (phase 1)
 
 Ido (2026-11-23): "please rename the app to Cerebro IDE - it currently says Electron", and not to
 patch much for development alone. The Dock's "Electron" is Electron's own bundle's name, which the
@@ -49,7 +71,7 @@ app can't change at runtime; a release's bundle is named as the app is. With it:
 window and menu names, and the data folder, which moves with the name (projects, windows and
 passwords kept there): moved once, or kept where it is.
 
-### Binaries with the installer (later)
+### Binaries with the installer (phase 1)
 
 From Ido (2026-11-04): "regarding binary installs, remember that eventually we'll build an
 installer for the app, and in it we could also automatically install binaries". A tool that ships
@@ -133,7 +155,7 @@ Directory after the filter, the branches pane's own action, so one setting group
 read from its source). IntelliJ's popup is a tree; Cerebro's is a searchable list (`openPicker`), so
 folders there need the popup built as a tree, with search over it: proposed first.
 
-### The Log's graph laid out as IntelliJ's (proposed: a reshaping, for Ido's word)
+### The Log's graph laid out as IntelliJ's (phase 1; approved 2026-12-17)
 
 Found 2026-11-16, for the Log decision's Not yet (Show Long Edges, Collapse and Expand Linear
 Branches). IntelliJ cuts an edge of 30 rows or more down to the row after its top and the row

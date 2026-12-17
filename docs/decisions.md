@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
 - [Mouse shortcuts in the keymaps (2026-11-16)](#mouse-shortcuts-in-the-keymaps-2026-11-16): IntelliJ's in each ready-made keymap (Ctrl+click, Ctrl+Alt+click, Back on the mouse's button), run as its dispatcher runs them; Add Mouse Shortcut on the Keymap page; the editor's caret put where they're pressed
 - [The editor's actions as commands (2026-11-16)](#the-editors-actions-as-commands-2026-11-16): each a command named as IntelliJ's, on where the focused editor has it, for Find Action, the Keymap page and IntelliJ's menus (Code, Refactor); its keys still the editor's, stopping there once run
@@ -1526,6 +1527,8 @@ Change inspection should be based on intellij - which basically follows only unc
 - **What phase 1 builds is what WebStorm does,** its important parts; not all of it, and some of it
   not yet. Where `plan-v1.md` or `architecture.md` asks for something WebStorm doesn't have, this
   decision wins: ask Ido before building it, since it may be phase 2's.
+- **Where it ends** (changed 2026-12-17): at the inspection work, not at all of WebStorm's
+  important parts; the rest waits for Ido's word at the end. See "Phase 1's end".
 - **The differences, in the gist** (Ido: "maybe more than 2, maybe I forgot something"):
   worktrees in a standalone menu of their own, apart from the project and branch; and somewhat
   better management of AI sessions (an agent per worktree, its status, resuming its exact session
@@ -4336,6 +4339,45 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Phase 1's end (2026-12-17)
+
+Ido asked how much work was left in phase 1: "do we need to rethink the importance of some of
+these things? considering this is an inspection tool and we're working on adding lots of feature
+for manual work that an agent will probably do anyhow. e.g. git tree visualisation is important,
+but chrry picking modals? IDK". Claude proposed ending phase 1 at the inspection work. Ido: "I
+agree with you. let's work now on what we're sure about, keep anything else until the end and
+then decide about it".
+
+- **Why:** "the important parts of WebStorm" (decision "Phase 1 is WebStorm's functionality") had
+  no end. About 70 decisions still had a Not yet list, a couple of hundred items (counted roughly),
+  and each feature built added more. Much of it is work done by hand, such as interactive rebase,
+  cherry-picking several commits, partial commits and Paste from History, which in Cerebro's use
+  an agent does.
+- **The test for an item:** does it help a person see and check what an agent did (reading and
+  navigating code, diffs, history, blame, the Log, conflicts), or does it do by hand what an agent
+  would? (Claude's wording, which Ido agreed to.)
+- **What's left in phase 1,** the work we're sure about:
+  - the Log's graph laid out as IntelliJ's (the backlog's reshaping, which Ido's agreement
+    approves; he named the graph as important);
+  - a file's history in its own tab, with a revision's diff beside the list, and its rows' menu
+    (the Not yet lists of "Git → Current File → Show History" and "… for Selection");
+  - AI sessions managed in a side panel, each session a tab (below);
+  - a release: the installer, the name "Cerebro IDE", and the binaries that come with it
+    (backlog);
+  - the known gaps that get in the way of daily use.
+- **AI sessions, in phase 1** (Ido): "WebStorm recently published new features for managing AI
+  sessions - a side panel decdicated for it, and sessions are now considered tab. I don't want to
+  copy it 1 to 1, but I do want to have something similar in phase 1 as well." Like WebStorm's,
+  not a copy, so it's designed with Ido before it's built (backlog, "Several Claude sessions, as
+  tabs").
+- **Everything else waits for the end of phase 1:** every other backlog item and Not yet list is
+  kept, not dropped, and Ido decides about each then. Paste from History, half built, is parked on
+  its branch (`feat/paste-from-history`).
+- **Phase 2 takes Orca as its inspiration** (Ido): "for phase 2, orca is a great inspiration for
+  the AI feature we'd like to support" (https://orca.dev/; backlog, "Features from Orca").
+- **Rejected:** going on through the Not yet lists item by item, which gives no end to phase 1 and
+  puts manual work ahead of inspection.
 
 ## Code vision (2026-12-03)
 
