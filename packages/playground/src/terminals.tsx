@@ -7,6 +7,7 @@ import { makeObservable } from '@cerebro-ide/reactive';
 import { TerminalView, type TerminalBackend, type TerminalOptions } from '@cerebro-ide/ui-terminal';
 import type { SelectInTarget } from './select-in.js';
 import { agentArgs, agentEnded } from './agents.js';
+import { copyText } from './paste-history.js';
 
 type Listener<T extends unknown[]> = (...args: T) => void;
 
@@ -110,6 +111,11 @@ function terminal(
       cwd,
       mac: window.cerebro?.platform === 'darwin',
       passKey: (event) => passKey(event),
+      copy: (text) => {
+        copyText(text).catch((error: unknown) => {
+          console.warn('Copying failed', error);
+        });
+      },
       ...program,
     });
     views.set(key, view);

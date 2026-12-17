@@ -72,6 +72,7 @@ import type { FileNode } from './project.js';
 import { resolveUsers, type Author } from './log-users.js';
 import { GraphLayout, type Edge, type GraphRow } from './log-graph.js';
 import { SearchHistory } from './search-history.js';
+import { copyText } from './paste-history.js';
 
 /** A commit, as the host's `git.log` gives it. */
 export interface LogCommit {
@@ -2053,7 +2054,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
     id: 'log.copyRevision',
     label: 'Copy Revision Number',
     run: (c) =>
-      navigator.clipboard.writeText(
+      copyText(
         c.commits
           .map((commit) => commit.hash)
           .reverse()

@@ -22,6 +22,7 @@ import type { Place } from './find.js';
 import { openFolder } from './projects.js';
 import { searchEverywhere, type Result, type SearchTab } from './search-everywhere.js';
 import { isTextField, setupEdit, target } from './edit.js';
+import { copyText, setupPasteHistory } from './paste-history.js';
 import { setupEditorActions } from './editor-actions.js';
 import { projectTarget } from './project.js';
 import { icon } from './icons.js';
@@ -280,7 +281,7 @@ export function setupCommands(
       id,
       label,
       enabled: (c?: TabContext) => copyOf(text, c) !== undefined,
-      run: (c) => navigator.clipboard.writeText(copyOf(text, c) as string),
+      run: (c) => copyText(copyOf(text, c) as string),
     });
   }
   commands.register({
@@ -365,13 +366,23 @@ export function setupCommands(
     run: () => undefined,
   });
   setupEdit(commands);
+  setupPasteHistory(commands, platform);
   setupEditorActions(commands, menus);
-  for (const id of ['undo', 'redo', 'cut', 'copy', 'paste']) {
+  for (const id of ['undo', 'redo', 'cut', 'copy']) {
     menus.contribute({
       menu: 'main/edit',
       item: { command: `edit.${id}` },
       group: id === 'undo' || id === 'redo' ? 'a' : 'b',
     });
+  }
+  // IntelliJ's `PasteGroup`: Paste, then Paste from History.
+  menus.contribute({
+    menu: 'main/edit',
+    item: { submenu: 'main/edit/paste', label: 'Paste' },
+    group: 'b',
+  });
+  for (const id of ['paste', 'pasteFromHistory']) {
+    menus.contribute({ menu: 'main/edit/paste', item: { command: `edit.${id}` } });
   }
   // In IntelliJ's EditSmartGroup, after Find.
   menus.contribute({ menu: 'main/edit', item: { command: 'edit.duplicate' }, group: 's' });

@@ -2682,3 +2682,51 @@ body,
   color: var(--cerebro-text-muted);
   font-size: 0.9em;
 }
+
+/* Paste from History's chooser, as IntelliJ's `ContentChooser`: the list over the preview, three
+   tenths of the height, its numbers greyed. */
+.playground-paste {
+  display: flex;
+  flex-direction: column;
+  height: 420px;
+}
+
+.playground-paste__toolbar {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--cerebro-border);
+  border-bottom: none;
+}
+
+.playground-paste__list {
+  display: flex;
+  flex: 3;
+  min-height: 0;
+  border: 1px solid var(--cerebro-border);
+}
+
+.playground-paste__list .cerebro-tree {
+  flex: 1;
+}
+
+.playground-paste__number {
+  color: var(--cerebro-text-muted);
+  white-space: pre;
+}
+
+.playground-paste__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.playground-paste__preview {
+  flex: 7;
+  min-height: 0;
+  margin: 8px 0 0;
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid var(--cerebro-border);
+  font-family: var(--cerebro-font-mono);
+}

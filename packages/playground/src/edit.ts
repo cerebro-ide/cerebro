@@ -120,8 +120,13 @@ export interface EditorPopup {
   readonly inSelection: boolean;
 }
 
-const isEditorPopup = (context: unknown): context is EditorPopup =>
+export const isEditorPopup = (context: unknown): context is EditorPopup =>
   typeof context === 'object' && context !== null && 'editorPopup' in context;
+
+/** Whether there's somewhere to paste text: where the focus is, or was before a menu took it. */
+export function canPaste(): boolean {
+  return editable(last());
+}
 
 /** Has Cut, Copy and Paste act through `given` while it has the focus. */
 export function provideClipboard(given: ClipboardProvider): void {
@@ -147,7 +152,7 @@ export function setupEdit(commands: CommandRegistry): void {
   const entries: ['cut' | 'copy' | 'paste', string, () => boolean][] = [
     ['cut', 'Cu&t', () => changeable(last())],
     ['copy', '&Copy', copyable],
-    ['paste', '&Paste', () => editable(last())],
+    ['paste', '&Paste', canPaste],
   ];
   for (const [action, label, enabled] of entries) {
     commands.register({

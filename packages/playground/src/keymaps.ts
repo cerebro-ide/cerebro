@@ -139,6 +139,7 @@ export const INTELLIJ: KeymapPreset = {
     'edit.cut': ['Ctrl+X'],
     'edit.copy': ['Ctrl+C'],
     'edit.paste': ['Ctrl+V'],
+    'edit.pasteFromHistory': ['Ctrl+Shift+V', 'Ctrl+Shift+Insert'],
     'edit.duplicate': ['Ctrl+D'],
     // Quick Switch Scheme, IntelliJ's nearest.
     'view.darkTheme': ['Ctrl+`'],
@@ -324,6 +325,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'edit.cut': ['Meta+X'],
     'edit.copy': ['Meta+C'],
     'edit.paste': ['Meta+V'],
+    'edit.pasteFromHistory': ['Meta+Shift+V', 'Meta+Shift+Insert'],
     'edit.duplicate': ['Meta+D'],
     'view.darkTheme': ['Ctrl+`'],
     'view.tool.project': ['Meta+1'],
@@ -512,6 +514,8 @@ const VSCODE_WINDOWS: KeymapPreset = {
     'action.find': ['Ctrl+Shift+P', 'F1'],
     // Its Markdown preview's, as IntelliJ's file has them for the layouts.
     'markdown.layout.preview': ['Ctrl+Shift+V'],
+    // Paste from History, which its sheet doesn't name: IntelliJ's keys but the one the preview takes.
+    'edit.pasteFromHistory': ['Ctrl+Shift+Insert'],
     'markdown.layout.split': ['Ctrl+K V'],
     'file.goTo': ['Ctrl+P'],
     'symbol.goTo': ['Ctrl+T'],
@@ -614,6 +618,8 @@ export const VSCODE_MAC: KeymapPreset = {
     'vcs.update': [],
     'action.find': ['Meta+Shift+P', 'F1'],
     'markdown.layout.preview': ['Meta+Shift+V'],
+    // Paste from History, which its sheet doesn't name: IntelliJ's keys but the one the preview takes.
+    'edit.pasteFromHistory': ['Meta+Shift+Insert'],
     'markdown.layout.split': ['Meta+K V'],
     'file.goTo': ['Meta+P'],
     'symbol.goTo': ['Meta+T'],
@@ -885,6 +891,7 @@ export const EMACS: KeymapPreset = {
     'edit.cut': ['Shift+Delete'],
     'edit.copy': ['Ctrl+Insert', 'Alt+C'],
     'edit.paste': ['Shift+Insert', 'Ctrl+Y'],
+    'edit.pasteFromHistory': ['Alt+Y'],
     'edit.duplicate': ['Meta+D'],
     'changes.amend': [],
     [EDITOR_ACTIONS.goToDefinition]: ['Ctrl+Alt+G', 'Alt+.', 'Ctrl+Click'],
@@ -1131,6 +1138,7 @@ export const SUBLIME: KeymapPreset = {
     'editor.close': ['Ctrl+F4', 'Ctrl+W'],
     'edit.redo': ['Ctrl+Shift+Z', 'Ctrl+Y'],
     'edit.paste': ['Ctrl+Shift+V'],
+    'edit.pasteFromHistory': ['Ctrl+K Ctrl+V', 'Ctrl+K V'],
     'edit.duplicate': ['Ctrl+Shift+D'],
     'changes.commit': [],
     'vcs.push': [],
@@ -1206,6 +1214,7 @@ export const SUBLIME_MAC: KeymapPreset = {
     'navigate.fileStructure': ['Meta+R'],
     'edit.redo': ['Meta+Y', 'Meta+Shift+Z'],
     'edit.paste': ['Meta+Shift+V'],
+    'edit.pasteFromHistory': ['Meta+K Meta+V', 'Meta+K V', 'Meta+Alt+V'],
     'edit.duplicate': ['Meta+Shift+D'],
     'changes.jumpToSource': [],
     'problems.jumpToSource': [],

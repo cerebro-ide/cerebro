@@ -12,6 +12,7 @@ import type { Change } from './changes.js';
 import type { Host } from './environments.js';
 import { notifications } from './notifications.js';
 import { fileManagerLabel } from './select-in.js';
+import { copyText } from './paste-history.js';
 
 /** What a patch is made of: a commit's changes, or the working tree's, in some files or all of them. */
 export interface PatchRequest {
@@ -334,7 +335,7 @@ export async function copyPatch(request: PatchRequest): Promise<void> {
       reverse: false,
       ...(request.message === undefined ? {} : { message: request.message }),
     })) as { text: string };
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
     notifications.notify({ title: 'Patch copied to clipboard' });
   } catch (error) {
     notifications.notify({
@@ -359,7 +360,7 @@ export async function createPatch(request: PatchRequest): Promise<void> {
   try {
     if (settings.file === undefined) {
       const { text } = (await request.host.request('git.createPatch', params)) as { text: string };
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       notifications.notify({ title: 'Patch copied to clipboard' });
       return;
     }
