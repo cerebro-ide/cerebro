@@ -512,6 +512,27 @@ describe('changes', () => {
     }
   });
 
+  it('gives the Log’s whole graph, and checks what it’s given', async () => {
+    const { ui, git } = connect(
+      vi.fn(() => Promise.resolve('b\x1fa\x1fHEAD -> refs/heads/main\0')),
+    );
+    expect(await ui.request('git.graph', { worktree: '/w', graph: 'topological' })).toEqual({
+      commits: ['b a'],
+      refs: { b: ['HEAD -> refs/heads/main'] },
+    });
+    expect(git).toHaveBeenLastCalledWith(
+      '/w',
+      expect.arrayContaining(['--topo-order', '--format=%H%x1f%P%x1f%D']),
+      undefined,
+      undefined,
+    );
+    for (const bad of [{ branches: 'main' }, { filter: { authors: 'Ann' } }, { graph: 'bek' }]) {
+      await expect(ui.request('git.graph', { worktree: '/w', ...bad })).rejects.toMatchObject({
+        code: ErrorCodes.InvalidParams,
+      });
+    }
+  });
+
   it('gives a file’s names through its renames, from a revision', async () => {
     // b.txt's one commit renamed it from a.txt, which has none before it.
     const { ui, git } = connect(

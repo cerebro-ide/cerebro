@@ -713,6 +713,9 @@ export function hashesIn(text: string): string[] | undefined {
 
 const unique = (hashes: readonly string[]) => [...new Set(hashes)];
 
+/** A commit of a filtered log, with what the graph joins it to. */
+export type Joined = LogCommit & { joins: string[] };
+
 /**
  * The commits listed, each one joined to the nearest of its ancestors among them (`joins`): the graph
  * of a filtered log joins what it shows, where git gives the parents it hides.
@@ -720,7 +723,7 @@ const unique = (hashes: readonly string[]) => [...new Set(hashes)];
 export function rewriteParents(
   commits: readonly LogCommit[],
   parents: ReadonlyMap<string, readonly string[]>,
-): LogCommit[] {
+): Joined[] {
   const shown = new Set(commits.map((commit) => commit.hash));
   // For each commit not shown: the shown ones nearest below it.
   const nearest = new Map<string, string[]>();
@@ -746,7 +749,7 @@ async function filtered(
   filter: LogFilter,
   run: Git,
   graph: LogGraph,
-): Promise<LogCommit[]> {
+): Promise<Joined[]> {
   // Hashes find their commits whatever the other filters and the graph's options.
   const words = filter.text && hashesIn(filter.text.text);
   if (words) {
@@ -872,7 +875,7 @@ export async function logGraph(
   };
   if (filter) {
     for (const commit of await filtered(worktree, branches, filter, run, graph)) {
-      add(commit.hash, commit.joins ?? commit.parents, commit.refs);
+      add(commit.hash, commit.joins, commit.refs);
     }
     return result;
   }
