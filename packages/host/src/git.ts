@@ -713,6 +713,9 @@ export function hashesIn(text: string): string[] | undefined {
 
 const unique = (hashes: readonly string[]) => [...new Set(hashes)];
 
+/** A commit of a filtered log, with what the graph joins it to. */
+export type Joined = LogCommit & { joins: string[] };
+
 /**
  * The commits listed, each one joined to the nearest of its ancestors among them (`joins`): the graph
  * of a filtered log joins what it shows, where git gives the parents it hides.
@@ -720,7 +723,7 @@ const unique = (hashes: readonly string[]) => [...new Set(hashes)];
 export function rewriteParents(
   commits: readonly LogCommit[],
   parents: ReadonlyMap<string, readonly string[]>,
-): LogCommit[] {
+): Joined[] {
   const shown = new Set(commits.map((commit) => commit.hash));
   // For each commit not shown: the shown ones nearest below it.
   const nearest = new Map<string, string[]>();
@@ -746,7 +749,7 @@ async function filtered(
   filter: LogFilter,
   run: Git,
   graph: LogGraph,
-): Promise<LogCommit[]> {
+): Promise<Joined[]> {
   // Hashes find their commits whatever the other filters and the graph's options.
   const words = filter.text && hashesIn(filter.text.text);
   if (words) {
@@ -843,6 +846,58 @@ export async function log(
   return graph === 'firstParent'
     ? commits.map((commit) => ({ ...commit, joins: commit.parents.slice(0, 1) }))
     : commits;
+}
+
+/** The Log's whole graph: each commit as `hash parent…` (its parents in the graph), and its refs. */
+export interface LogGraphCommits {
+  commits: string[];
+  /** The refs at a commit, by its hash, as git names them in full; none for most. */
+  refs: Record<string, string[]>;
+}
+
+/**
+ * Every commit `log` gives, with no page: its hash, its parents in the graph (`joins` in a filtered
+ * log, the first parent alone in the graph of first parents) and its refs, for laying the graph out
+ * as IntelliJ's, which knows the whole graph at once. Measured on ag-charts (40,586 commits): git
+ * gives every commit's parents in 0.3 s, 3.7 MB of output.
+ */
+export async function logGraph(
+  worktree: string,
+  run: Git = git,
+  branches?: readonly string[],
+  filter?: LogFilter,
+  graph: LogGraph = 'date',
+): Promise<LogGraphCommits> {
+  const result: LogGraphCommits = { commits: [], refs: {} };
+  const add = (hash: string, parents: readonly string[], refs: readonly string[]) => {
+    result.commits.push([hash, ...parents].join(' '));
+    if (refs.length > 0) result.refs[hash] = [...refs];
+  };
+  if (filter) {
+    for (const commit of await filtered(worktree, branches, filter, run, graph)) {
+      add(commit.hash, commit.joins, commit.refs);
+    }
+    return result;
+  }
+  const output = await readLog(
+    worktree,
+    [
+      '-z',
+      ...ORDER[graph],
+      '--decorate=full',
+      '--format=%H%x1f%P%x1f%D',
+      ...revisions(branches),
+      '--',
+    ],
+    run,
+  );
+  for (const record of output.split('\0')) {
+    if (record === '') continue;
+    const [hash, parents, refs] = record.split('\x1f') as [string, string, string];
+    const all = parents === '' ? [] : parents.split(' ');
+    add(hash, graph === 'firstParent' ? all.slice(0, 1) : all, refs === '' ? [] : refs.split(', '));
+  }
+  return result;
 }
 
 /** A commit's author, or the user git commits as. */

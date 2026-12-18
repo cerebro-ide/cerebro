@@ -23,6 +23,8 @@ export {
   listAuthors,
   hashesIn,
   log,
+  logGraph,
+  type LogGraphCommits,
   parseLog,
   parseNameStatus,
   parseStatus,

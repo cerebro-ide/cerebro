@@ -10,6 +10,21 @@ import type { Host, HostWorktree, ProjectState } from '../src/environments.js';
 
 type Answer = (params: never) => unknown;
 
+type GraphOfCommit = { hash: string; parents: string[]; joins?: string[]; refs?: string[] };
+
+/** The Log's whole graph (`git.graph`) as the host gives it for these commits, a log's pages. */
+export function graphOf(commits: readonly GraphOfCommit[]): {
+  commits: string[];
+  refs: Record<string, string[]>;
+} {
+  return {
+    commits: commits.map((c) => [c.hash, ...(c.joins ?? c.parents)].join(' ')),
+    refs: Object.fromEntries(
+      commits.filter((c) => (c.refs ?? []).length > 0).map((c) => [c.hash, c.refs as string[]]),
+    ),
+  };
+}
+
 /** A host that answers each method as `answers` says, and fails others; it keeps what it's asked. */
 export class FakeHost implements Host {
   readonly asked: { method: string; params: unknown }[] = [];
@@ -18,9 +33,26 @@ export class FakeHost implements Host {
 
   request(method: string, params?: unknown): Promise<unknown> {
     this.asked.push({ method, params });
-    const answer = this.answers[method];
+    const answer = this.answers[method] ?? (method === 'git.graph' ? this.graph() : undefined);
     if (!answer) return Promise.reject(new Error(`No answer for ${method}`));
     return Promise.resolve().then(() => answer(params as never));
+  }
+
+  /**
+   * The Log's whole graph, where a test answers its pages alone: their commits, all of them, as the
+   * host gives them (each `hash parent…`, its parents in the graph, and the refs at it).
+   */
+  private graph(): Answer | undefined {
+    const log = this.answers['git.log'];
+    if (!log) return undefined;
+    return async (params: never) => {
+      const commits = (await log({
+        ...(params as object),
+        skip: 0,
+        max: Number.MAX_SAFE_INTEGER,
+      } as never)) as GraphOfCommit[];
+      return graphOf(commits);
+    };
   }
 
   /** The params of each request for `method`, in order. */

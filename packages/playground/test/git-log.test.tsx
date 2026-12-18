@@ -33,6 +33,7 @@ import {
   readFilesSettings,
   selectedCommit,
 } from '../src/git-log.js';
+import { colorToken, javaHash } from '../src/log-graph.js';
 import { documentFor } from '../src/documents.js';
 import type { EditorDocument } from '@cerebro-ide/ui-editor';
 import { branchTree, readPaneSettings, type Branch } from '../src/log-branches.js';
@@ -43,6 +44,7 @@ import {
   dialog,
   dialogText,
   FakeHost,
+  graphOf as graphAnswer,
   menuItem,
   menuItems,
   press,
@@ -470,19 +472,19 @@ describe('the Log', () => {
     expect(first.querySelector('.playground-log__date')?.textContent).toBe(
       formatCommitDate((git.log[0] as LogCommit).time),
     );
-    // The dot in the first lane, in the branch's colour; a line down to its parent, none above.
+    // The dot in the first column, IntelliJ's 17 pixels wide at this row's height, in the colour of
+    // its best ref (origin/main, first in IntelliJ's branch layout order); a line down to its
+    // parent, none above.
     const graph = first.querySelector('.playground-log__graph') as SVGSVGElement;
-    expect(graph.getAttribute('width')).toBe('14');
+    expect(graph.getAttribute('width')).toBe('17');
     const dot = graph.querySelector('circle') as SVGCircleElement;
     expect([dot.getAttribute('cx'), dot.getAttribute('class')]).toEqual([
-      '7',
-      'playground-log__dot playground-log__color-0',
+      '8',
+      `playground-log__dot playground-log__color-${String(colorToken(javaHash('origin/main')))}`,
     ]);
-    expect(
-      [...graph.querySelectorAll('line')].map((line) =>
-        ['x1', 'y1', 'x2', 'y2'].map((a) => line.getAttribute(a)),
-      ),
-    ).toEqual([['7', '12', '7', '24']]);
+    expect([...graph.querySelectorAll('path')].map((line) => line.getAttribute('d'))).toEqual([
+      'M8 12 L8 24',
+    ]);
   });
 
   it('says when there are no commits, or why it couldn’t read them', async () => {
@@ -1686,6 +1688,32 @@ describe('the branches', () => {
     expect(rows().map((row) => row.getAttribute('data-key'))).toEqual(['m0']);
   });
 
+  it('drop a graph read before the filter changed', async () => {
+    git.byText['x'] = history(1, [], 'x');
+    git.byText['y'] = history(1, [], 'y');
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    host.answers['git.graph'] = async ({ filter }: { filter: { text: { text: string } } }) => {
+      if (filter.text.text === 'x') await held;
+      return graphAnswer(git.byText[filter.text.text] as LogCommit[]);
+    };
+    try {
+      const log = new Log(host, '/r');
+      const first = log.search('x');
+      await expect.poll(() => host.params('git.graph').length).toBe(1);
+      await log.search('y');
+      release();
+      await first;
+      expect(log.commits.peek().map((commit) => commit.hash)).toEqual(['y0']);
+      expect(log.graphRow('y0')).toBeDefined();
+      expect(log.graphRow('x0')).toBeUndefined();
+    } finally {
+      delete host.answers['git.graph'];
+    }
+  });
+
   it('say why they couldn’t be read', async () => {
     git.log = history(1);
     git.branchesFailing = 'no refs';
@@ -2563,6 +2591,96 @@ describe('Graph Options', () => {
     void log.layOut('topological');
     expect(log.graphOptions.peek()).toBe('topological');
     vi.restoreAllMocks();
+  });
+});
+
+describe('View Options', () => {
+  const button = () =>
+    document.querySelector('.playground-log__toolbar [data-menu="log/viewOptions"]') as HTMLElement;
+  const menu = async () => {
+    await closeAll();
+    await userEvent.click(button());
+    return [...document.querySelectorAll<HTMLElement>('.cerebro-menu-heading, [role^="menuitem"]')];
+  };
+  /** A row's graph: its width, and its lines' paths. */
+  const graphOf = (row: number) => {
+    const svg = (rows()[row] as HTMLElement).querySelector(
+      '.playground-log__graph',
+    ) as SVGSVGElement;
+    return {
+      width: svg.getAttribute('width'),
+      paths: [...svg.querySelectorAll('path')].map((path) => path.getAttribute('d') as string),
+    };
+  };
+  /** Its arrows: paths with a head after their line. */
+  const arrows = (row: number) => graphOf(row).paths.filter((d) => d.split('M').length > 2);
+
+  afterEach(() => {
+    localStorage.removeItem('cerebro.log.longEdges');
+  });
+
+  it('draws long edges whole with Long Edges, kept, as IntelliJ’s', async () => {
+    // t (feature) to base is 41 rows long; main's line runs beside it, and h (a remote branch)
+    // starts in row 2, left of it.
+    const commit = (hash: string, parents: string[], refs: string[] = []) => ({
+      ...(history(1)[0] as LogCommit),
+      hash,
+      parents,
+      subject: hash,
+      refs,
+    });
+    const chain = Array.from({ length: 39 }, (_, i) =>
+      commit(
+        `c${String(i + 1)}`,
+        [i === 38 ? 'base' : `c${String(i + 2)}`],
+        i === 0 ? ['refs/heads/main'] : [],
+      ),
+    );
+    git.log = [
+      commit('t', ['base'], ['refs/heads/feature']),
+      chain[0] as LogCommit,
+      commit('h', ['c2'], ['refs/remotes/origin/x']),
+      ...chain.slice(1),
+      commit('base', []),
+    ];
+    mount();
+    // The rows in view: those of the list's virtualised page.
+    await expect.poll(() => subjects().length).toBeGreaterThan(20);
+    // IntelliJ's place: the presentation settings, after Cherry-Pick, before Go to Hash.
+    expect(button().getAttribute('aria-label')).toBe('View Options');
+    expect(button().previousElementSibling?.getAttribute('data-command')).toBe('log.cherryPick');
+    expect(
+      (await menu()).map((entry) => [entry.textContent, entry.getAttribute('aria-checked')]),
+    ).toEqual([
+      ['Show', null],
+      ['Long Edges', 'false'],
+    ]);
+    // Cut: an arrow down the row after its top, straight; nothing of it in between.
+    expect(arrows(1)).toEqual([expect.stringMatching(/^M25 12 L25 /)]);
+    expect(graphOf(20).width).toBe('17');
+    await userEvent.click(
+      (await menu()).find((entry) => entry.textContent === 'Long Edges') as HTMLElement,
+    );
+    // Whole, with an arrow beside its top, where it moves a column to the right.
+    await expect.poll(() => graphOf(20).width).toBe('34');
+    expect(arrows(1)).toEqual([expect.stringMatching(/^M25 12 L42 36 /)]);
+    expect(localStorage.getItem('cerebro.log.longEdges')).toBe('true');
+    // Kept: a Log read again has them.
+    dispose?.();
+    mount();
+    await expect.poll(() => subjects().length).toBeGreaterThan(20);
+    expect(graphOf(20).width).toBe('34');
+  });
+
+  it('is off while the Log has no commits', async () => {
+    git.log = [];
+    mount();
+    await expect.poll(note).toBe('No commits');
+    expect(
+      (await menu())
+        .find((entry) => entry.textContent === 'Long Edges')
+        ?.getAttribute('aria-disabled'),
+    ).toBe('true');
   });
 });
 

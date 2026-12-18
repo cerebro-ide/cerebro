@@ -70,7 +70,13 @@ import {
 import { pathsText, pathsTooltip, pickPaths, shortenText } from './log-paths.js';
 import type { FileNode } from './project.js';
 import { resolveUsers, type Author } from './log-users.js';
-import { GraphLayout, type Edge, type GraphRow } from './log-graph.js';
+import {
+  colorToken,
+  GraphLayout,
+  type GraphCommit,
+  type GraphRow,
+  type PrintElement,
+} from './log-graph.js';
 import { SearchHistory } from './search-history.js';
 
 /** A commit, as the host's `git.log` gives it. */
@@ -102,6 +108,24 @@ function readGraph(): LogGraph {
     return stored === 'topological' || stored === 'firstParent' ? stored : 'date';
   } catch {
     return 'date';
+  }
+}
+
+const LONG_EDGES_KEY = 'cerebro.log.longEdges';
+
+function readLongEdges(): boolean {
+  try {
+    return localStorage.getItem(LONG_EDGES_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function saveLongEdges(on: boolean): void {
+  try {
+    localStorage.setItem(LONG_EDGES_KEY, String(on));
+  } catch {
+    // Not kept, where storage can't be had.
   }
 }
 
@@ -151,38 +175,84 @@ export function refsOf(decorations: readonly string[]): Ref[] {
   return refs.sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
 }
 
-/** A lane's width, and a row's height (the tree's), in pixels. */
-const LANE = 14;
+/**
+ * A column's width and a row's height (the tree's), in pixels: IntelliJ's column is 16 of its 22
+ * pixel rows (`PaintParameters`), here 17 of 24, as its painter rounds it; its dot 4 of 22 (3.5).
+ */
+const COLUMN = 17;
 const ROW = 24;
+const CENTER = Math.floor((16 * ROW) / 22 / 2);
+/** IntelliJ's arrow: 0.3 of a row long, at an angle whose cosine squared is 0.7. */
+const ARROW = 0.3 * ROW;
+const ARROW_COS = Math.sqrt(0.7);
+const ARROW_SIN = Math.sqrt(0.3);
 
-const x = (lane: number) => lane * LANE + LANE / 2;
+const x = (position: number) => position * COLUMN + CENTER;
 
-/** A row's graph: its lines, then its dot over them. */
-function Graph(props: { row: GraphRow }) {
-  const line = (edge: Edge, top: number) => (
-    <line
-      class={`playground-log__line playground-log__color-${String(edge.color)}`}
-      x1={String(x(edge.from))}
-      y1={String(top)}
-      x2={String(x(edge.to))}
-      y2={String(top + ROW / 2)}
-    />
-  );
+/** IntelliJ's arrow at (tipX, tipY), its two lines back toward (fromX, fromY). */
+function arrowHead(fromX: number, fromY: number, tipX: number, tipY: number): string {
+  const dx = fromX - tipX;
+  const dy = fromY - tipY;
+  const d = Math.hypot(dx, dy);
+  const end = (sin: number) => {
+    const sx = (ARROW * dx) / d;
+    const sy = (ARROW * dy) / d;
+    return `${String(tipX + sx * ARROW_COS - sy * sin)} ${String(tipY + sx * sin + sy * ARROW_COS)}`;
+  };
+  return `M${end(ARROW_SIN)} L${String(tipX)} ${String(tipY)} L${end(-ARROW_SIN)}`;
+}
+
+/**
+ * One of a row's elements, as IntelliJ's `SimpleGraphCellPainter` draws it: a line to the column
+ * in the row above or below is drawn to that row's middle, twice its half, and cut at the row's
+ * edge, so the two halves meet; an arrow at its middle. A line straight down or up (or cut short)
+ * runs to the row's edge, an arrow at its end.
+ */
+function graphElement(element: PrintElement): Node {
+  const color = `playground-log__color-${String(colorToken(element.color))}`;
+  const middle = ROW / 2;
+  if (element.kind === 'node') {
+    return (
+      <circle
+        class={`playground-log__dot ${color}`}
+        cx={String(x(element.position))}
+        cy={String(middle)}
+        r="3.5"
+      />
+    );
+  }
+  const down = element.direction === 'down';
+  const x1 = x(element.position);
+  const to = element.kind === 'edge' ? element.to : element.position;
+  let d: string;
+  if (to === element.position) {
+    // A terminal arrow stops short of the edge, as IntelliJ's (half the dot's radius, and 1).
+    const gap = element.kind === 'terminal' ? 3.5 / 2 + 1 : 0;
+    const y2 = down ? ROW - gap : gap;
+    d = `M${String(x1)} ${String(middle)} L${String(x1)} ${String(y2)}`;
+    if (element.kind === 'terminal' || element.arrow) d += ` ${arrowHead(x1, middle, x1, y2)}`;
+  } else {
+    const x2 = x(to);
+    const y2 = down ? ROW + middle : middle - ROW;
+    d = `M${String(x1)} ${String(middle)} L${String(x2)} ${String(y2)}`;
+    if (element.kind === 'edge' && element.arrow) {
+      d += ` ${arrowHead(x1, middle, (x1 + x2) / 2, (middle + y2) / 2)}`;
+    }
+  }
+  return <path class={`playground-log__line ${color}`} d={d} />;
+}
+
+/** A row's graph: its lines, then its dot over them; nothing while the graph isn't read. */
+function Graph(props: { row: GraphRow | undefined }) {
+  const row = props.row;
   return (
     <svg
       class="playground-log__graph"
-      width={String(props.row.width * LANE)}
+      width={String((row?.width ?? 0) * COLUMN)}
       height={String(ROW)}
       aria-hidden="true"
     >
-      {props.row.up.map((edge) => line(edge, 0))}
-      {props.row.down.map((edge) => line(edge, ROW / 2))}
-      <circle
-        class={`playground-log__dot playground-log__color-${String(props.row.color)}`}
-        cx={String(x(props.row.lane))}
-        cy={String(ROW / 2)}
-        r="3.5"
-      />
+      {row?.elements.map(graphElement) ?? []}
     </svg>
   );
 }
@@ -215,7 +285,6 @@ export interface Authors {
 /** What the Log has loaded, and loads. */
 export class Log {
   readonly commits = signal<readonly LogCommit[]>([]);
-  readonly graph = new Map<string, GraphRow>();
   /** Why it couldn't be read. */
   readonly error = signal<string | undefined>(undefined);
   readonly loaded = signal(false);
@@ -248,7 +317,12 @@ export class Log {
   private reading: Promise<Authors> | undefined;
   /** Counts the filters' changes: what was asked for under an earlier one is dropped. */
   private filtering = 0;
-  private layout = new GraphLayout();
+  /** The whole graph, laid out; undefined until it's read. Rows drawn follow it. */
+  private readonly layout = signal<GraphLayout | undefined>(undefined);
+  /** What it was laid out from, to lay it out again. */
+  private whole: GraphCommit[] = [];
+  /** View Options' Long Edges, as IntelliJ's (`SHOW_LONG_EDGES`): kept, off to start with. */
+  readonly longEdges = signal(readLongEdges());
   /** All there are, loaded. */
   private done = false;
   private loading: Promise<void> | undefined;
@@ -313,11 +387,39 @@ export class Log {
     })) as LogCommit[];
   }
 
+  /** The whole graph, as the Log's pages are asked for. */
+  private async askGraph(): Promise<GraphCommit[]> {
+    const filter = await this.filters();
+    const { commits, refs } = (await this.host.request('git.graph', {
+      worktree: this.worktree,
+      ...(this.branch.peek() === undefined ? {} : { branches: [this.branch.peek()] }),
+      ...(filter ? { filter } : {}),
+      ...(this.graphOptions.peek() === 'date' ? {} : { graph: this.graphOptions.peek() }),
+    })) as { commits: string[]; refs: Record<string, string[]> };
+    return commits.map((line) => {
+      const [hash, ...parents] = line.split(' ') as [string, ...string[]];
+      return { hash, parents, refs: refs[hash] ?? [] };
+    });
+  }
+
+  /**
+   * A commit's row of the graph; undefined while the graph isn't read, or for a commit made between
+   * reading a page and the graph, until the Log is read again.
+   */
+  graphRow(hash: string): GraphRow | undefined {
+    const layout = this.layout.get();
+    const row = layout?.rowOf(hash);
+    return row === undefined ? undefined : layout?.row(row);
+  }
+
+  /** Long edges drawn whole, or cut short: the graph laid out again, as IntelliJ's. */
+  showLongEdges(on: boolean): void {
+    this.longEdges.set(on);
+    saveLongEdges(on);
+    this.layout.set(new GraphLayout(this.whole, on));
+  }
+
   private take(page: readonly LogCommit[], from: readonly LogCommit[]): void {
-    const lines = page.map((commit) => ({ hash: commit.hash, parents: joined(commit) }));
-    for (const [i, row] of this.layout.add(lines).entries()) {
-      this.graph.set((page[i] as LogCommit).hash, row);
-    }
     this.done = page.length < PAGE;
     this.commits.set([...from, ...page]);
     void this.model.load(undefined, true);
@@ -341,8 +443,10 @@ export class Log {
           before[i]?.hash === commit.hash && before[i].refs.join('\n') === commit.refs.join('\n'),
       );
       if (replace || !(same && before.length >= page.length && this.loaded.peek())) {
-        this.layout = new GraphLayout();
-        this.graph.clear();
+        const whole = await this.askGraph();
+        if (this.filtering !== filtering) return;
+        this.whole = whole;
+        this.layout.set(new GraphLayout(whole, this.longEdges.peek()));
         this.take(page, []);
       }
     } catch (error) {
@@ -749,7 +853,7 @@ export function CommitRow(props: { commit: LogCommit; log: Log }) {
   // Drawn near the end of what's loaded: the next page loads.
   if (log.indexOf(commit.hash) >= log.commits.peek().length - AHEAD) log.more();
   return [
-    <Graph row={log.graph.get(commit.hash) as GraphRow} />,
+    () => <Graph row={log.graphRow(commit.hash)} />,
     <Subject commit={commit} log={log} />,
     <span class="playground-log__author" title={commit.email}>
       {commit.author}
@@ -847,6 +951,8 @@ const FILES_MENU = 'log/files';
 
 /** The files' Group By menu, from the button over them. */
 const FILES_GROUP_BY = 'log/files/groupBy';
+/** View Options' menu (IntelliJ's `Vcs.Log.PresentationSettings`), from its toolbar button. */
+const VIEW_MENU = 'log/viewOptions';
 /** Graph Options' menu, from its button after the filters. */
 const GRAPH_MENU = 'log/graphOptions';
 
@@ -1684,6 +1790,20 @@ export function setupLog(services: MenuServices, show: () => void): void {
   for (const id of ['log.graph.firstParent', 'log.graph.noMerges']) {
     menus.contribute({ menu: GRAPH_MENU, item: { command: id }, group: 'b' });
   }
+  // View Options, as IntelliJ's: its Show heading, with Long Edges (`Vcs.Log.ShowLongEdges`, off
+  // while the Log is empty); IntelliJ's other items aren't here yet.
+  commands.register({
+    id: 'log.view.longEdges',
+    label: 'Long Edges',
+    enabled: (c) => here(c) && (shown.get()?.log.commits.get().length ?? 0) > 0,
+    checked: () => shown.get()?.log.longEdges.get() === true,
+    run: () => {
+      const log = showing();
+      log.showLongEdges(!log.longEdges.peek());
+    },
+  });
+  menus.contribute({ menu: VIEW_MENU, item: { heading: 'Show' }, group: 'a' });
+  menus.contribute({ menu: VIEW_MENU, item: { command: 'log.view.longEdges' }, group: 'a' });
   commands.register({
     id: 'log.focusTextFilter',
     label: 'Focus Text Filter',
@@ -2570,6 +2690,25 @@ function LogToolbar(props: {
             icon={icon('cherryPick')}
             context={() => FROM_LOG}
           />,
+          // IntelliJ's presentation settings, View Options (`Vcs.Log.PresentationSettings`).
+          <button
+            type="button"
+            class="cerebro-toolbar-button"
+            aria-label="View Options"
+            data-menu={VIEW_MENU}
+            ref={tooltip({ text: () => 'View Options' })}
+            on:click={(event) => {
+              const anchor = event.currentTarget as HTMLElement;
+              openMenu(
+                services,
+                VIEW_MENU,
+                { anchor, placement: 'below' },
+                { owner: anchor, context: FROM_LOG },
+              );
+            }}
+          >
+            {icon('groupBy')}
+          </button>,
           // After the presentation settings in IntelliJ's (`Vcs.Log.ToolbarGroup`).
           <ToolbarButton
             commands={services.commands}

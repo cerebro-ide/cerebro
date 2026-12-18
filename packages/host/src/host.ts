@@ -147,6 +147,7 @@ import {
   followed,
   listAuthors,
   log,
+  logGraph,
   rollback,
   addFiles,
   excludeFile,
@@ -154,6 +155,7 @@ import {
   removeWorktree,
   type Git,
   type LogFilter,
+  type LogGraph,
   type PushTags,
   type TextFilter,
   ignoredAmong,
@@ -298,6 +300,45 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       throw new ResponseError(ErrorCodes.InvalidParams, `${key} must be a non-empty string`);
     }
     return value;
+  };
+  /** What `git.log` and `git.graph` are asked for, beyond a page: the worktree, branches, filter and graph. */
+  const logParams = (
+    params: unknown,
+  ): {
+    worktree: string;
+    branches: string[] | undefined;
+    filter: LogFilter | undefined;
+    graph: LogGraph | undefined;
+  } => {
+    const { branches, filter, graph } = params as {
+      branches?: unknown;
+      filter?: Partial<Record<keyof LogFilter, unknown>>;
+      graph?: unknown;
+    };
+    if (
+      branches !== undefined &&
+      !(Array.isArray(branches) && branches.every((b) => typeof b === 'string' && b !== ''))
+    ) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'branches must be names');
+    }
+    if (filter !== undefined && !isLogFilter(filter)) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'filter must be a log filter');
+    }
+    if (
+      graph !== undefined &&
+      !(graph === 'date' || graph === 'topological' || graph === 'firstParent')
+    ) {
+      throw new ResponseError(
+        ErrorCodes.InvalidParams,
+        'graph must be date, topological or firstParent',
+      );
+    }
+    return {
+      worktree: text(params, 'worktree'),
+      branches: branches as string[] | undefined,
+      filter: filter as LogFilter | undefined,
+      graph,
+    };
   };
   /** A folder in the worktree, `/`-separated; its top is "". */
   const folderOf = (params: unknown): string => {
@@ -672,39 +713,17 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // The Git tool window's Log: a page of commits, `max` after the first `skip`; of the branches
   // given, or of all; those a filter matches, if it's given.
   connection.onRequest('git.log', (params) => {
-    const { skip, max, branches } = params as { skip?: unknown; max?: unknown; branches?: unknown };
+    const { skip, max } = params as { skip?: unknown; max?: unknown };
     if (!Number.isInteger(skip) || !Number.isInteger(max)) {
       throw new ResponseError(ErrorCodes.InvalidParams, 'skip and max must be integers');
     }
-    if (
-      branches !== undefined &&
-      !(Array.isArray(branches) && branches.every((b) => typeof b === 'string' && b !== ''))
-    ) {
-      throw new ResponseError(ErrorCodes.InvalidParams, 'branches must be names');
-    }
-    const { filter } = params as { filter?: Partial<Record<keyof LogFilter, unknown>> };
-    if (filter !== undefined && !isLogFilter(filter)) {
-      throw new ResponseError(ErrorCodes.InvalidParams, 'filter must be a log filter');
-    }
-    const { graph } = params as { graph?: unknown };
-    if (
-      graph !== undefined &&
-      !(graph === 'date' || graph === 'topological' || graph === 'firstParent')
-    ) {
-      throw new ResponseError(
-        ErrorCodes.InvalidParams,
-        'graph must be date, topological or firstParent',
-      );
-    }
-    return log(
-      text(params, 'worktree'),
-      skip as number,
-      max as number,
-      git,
-      branches as string[] | undefined,
-      filter as LogFilter | undefined,
-      graph,
-    );
+    const { worktree, branches, filter, graph } = logParams(params);
+    return log(worktree, skip as number, max as number, git, branches, filter, graph);
+  });
+  // The Log's whole graph, for laying it out: as git.log's, without pages.
+  connection.onRequest('git.graph', (params) => {
+    const { worktree, branches, filter, graph } = logParams(params);
+    return logGraph(worktree, git, branches, filter, graph);
   });
   // A file's names through its renames, the latest first, from a revision: Show History's, whose
   // Show Only Affected Changes keeps to them.
