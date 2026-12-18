@@ -123,7 +123,7 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    knowing what's active, what's not, and what's waiting for a response": an option in View
    Options, off by default. Each row: status, name, worktree
    and branch, when last active. Expanded, a session lists its prompts; clicking one opens the
-   session at that prompt. Toolbar: New Session (in the active worktree, or in a new worktree),
+   session at that prompt. Toolbar: New Session (in the active worktree, and in the selected group),
    the follow toggle (4), View Options. Menu: Open, Rename, End Session, Resume. Agent Changes stays
    as it is, and learns which session a turn came from (the backlog's "Agent Changes, aware of
    several sessions").
@@ -155,7 +155,49 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    shown needs input or finishes. Background tasks from hooks or the transcript: which ones say so
    is to be measured.
 
-Built in that order: 1–4 first (the major issue and the follow), then 6, then 5.
+Ido (2026-12-18), on what was still open:
+
+- **Names:** "It's not just worktrees, it's branches too": the sticky tab's and the follow toggle's
+  names can't speak of worktrees alone. Names still to choose with him.
+- **Groups:** moved by drag and drop and from a menu, both; a session is in one group at most;
+  "sessions are created within the selected group, unless no group is selected then they are ungrouped".
+- **Agreed:** grouping by status as a View Options choice, off by default; sticky tabs first in the
+  tab row; the status bar widget with the counts; a balloon when a session not shown needs input or
+  finishes.
+- **No "New Session in a new worktree":** "the session should create the worktree, not us". New
+  Session starts in the active worktree; a session makes its own worktree (Claude Code's
+  EnterWorktree or `--worktree`), and Cerebro follows it there (measured below).
+- **The Chat view:** "EXACTLY LIKE CLAUDE'S WEB APP": tool calls folded, as the web app has them.
+- Build order: his to leave to Claude.
+
+#### Measured (2026-12-18, Claude Code 2.1.353, on a throwaway repository)
+
+- **Where a session is:** each hook's input has the session's `cwd`. A Bash `cd` into a worktree
+  outside the project doesn't move the session: Claude Code puts the shell back in the project
+  folder, and `cwd` stays the same. A session that enters a worktree with Claude Code's own
+  EnterWorktree tool (made at `.claude/worktrees/<name>`, on branch `worktree-<name>`) moves:
+  every hook from that tool's PostToolUse on gives the worktree as `cwd`. A branch checked out in
+  place changes no `cwd`; the transcript's `gitBranch` gives it, from the next entry on.
+- **The transcript:** a JSONL file per session under `~/.claude/projects/<the folder, encoded>/`,
+  its path in every hook's input (`transcript_path`). Its entries: `user`, `assistant` (with
+  `message.content` of `text`, `thinking` and `tool_use` parts, `message.usage`, `effort`), the
+  tool results as `user` entries, `attachment`, `system`, `last-prompt`, `pr-link`; each with
+  `cwd`, `gitBranch`, `timestamp`, `uuid` and `parentUuid`. Entering a worktree moves the session's
+  file to the worktree's own folder there: it's found by the session's id, not a path kept from
+  before.
+- **The prompt's popup:** Claude Code's status line command is given, at each update, a JSON with
+  the `model` (id and name), `effort.level`, `context_window` (tokens in and out, the window's
+  size, `used_percentage`), `rate_limits` (the 5-hour and 7-day windows' `used_percentage` and
+  `resets_at`), the cost, and `prompt_cache`: live, for each session, with nothing written to it.
+  The context's breakdown by category (system prompt, tools, skills, messages, free space, the
+  autocompact buffer) is `/context`'s alone; run on a session (`claude -p --resume <id>
+  /context`), it adds 13 entries to that session's transcript, so it's not to be run beside a live
+  one. `/usage` gives the same limits as text. Hooks' inputs also carry `model`, `effort` and the
+  window's size.
+- **Background tasks:** no hook of their own. One starts in a PostToolUse whose `tool_input` has
+  `run_in_background: true`, its `tool_response` giving `backgroundTaskId` and its output's path;
+  it ends with a `<task-notification>` (its id and status) that comes in as a UserPromptSubmit's
+  `prompt`, and in the transcript. Subagents and Monitor not measured yet.
 
 Ido (2026-12-18): "My only correction is that it shouldn't be grouped by work tree"; his answers
 on sticky tabs, the Chat view's prompt and groups are in 2, 3 and 5.
