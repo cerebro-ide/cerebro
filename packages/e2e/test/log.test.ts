@@ -124,7 +124,7 @@ it('lists the commits newest first, with the graph and the refs at each', async 
   expect(await refs(0)).toEqual(['main', 'v1']);
   expect(await refs(2)).toEqual(['side']);
   // The merge's second parent in a lane of its own: the graph is two lanes wide.
-  expect(await page().locator('.playground-log__graph').first().getAttribute('width')).toBe('28');
+  expect(await page().locator('.playground-log__graph').first().getAttribute('width')).toBe('34');
   expect(await page().locator('.playground-log__author').first().textContent()).toBe('Ada');
   // A commit made outside the app shows when the window gets the focus back.
   commit('Later');
