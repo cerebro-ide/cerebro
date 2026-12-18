@@ -36,7 +36,7 @@ can then be scoped to the whole project from it. Done: the worktree's folder at 
 External Libraries (for WebStorm, Node's own declarations and a project's `@types`), or files
 opened from outside the project.
 
-### Several Claude sessions, as tabs (phase 1; to design with Ido)
+### Several Claude sessions, as tabs (phase 1; proposed, for Ido's word)
 
 Raised by Ido (2026-10-26): IntelliJ lets several Claude Code sessions open as tabs. Ido: "that's
 something we can get to designing a bit later on". It needs a design before it's built; the
@@ -48,6 +48,108 @@ when this is designed.
 
 Ido (2026-12-17): "I don't want to copy it 1 to 1, but I do want to have something similar in
 phase 1 as well" (decision "Phase 1's end").
+
+Ido (2026-12-18), from using WebStorm's day to day: "there's one major issue with it, and a few
+minor ones". In his words:
+
+- **Tabs that stay:** "since sessions are considered the same as tabs, each branch keeps it's own
+  list of tabs/sessions... that's horrible. Imagine I have 5 sessions open at the same time, as I
+  usually do - moving between worktrees or branches would close them all each time and force me to
+  reopen them. We need to be able to configure tabs as sticky, and apply it by default to agent
+  sessions tabs."
+- **Following the session's worktree:** "similar to how the projects panel has a button/icon for
+  automatically "following" the active tab/file and selecting it at the pannel, I think we need
+  something like that for sessions and worktree. Currently I park at the main repo and each
+  session works on a worktree, but that means that I don't really have visibility into what it
+  does [...] What I want is a button to enable for the worktree to change automatically when I
+  switch between sessions, so I have see its file, the side panel for git changes, local history,
+  etc... it should be enabled by default, but the user could easily disable it".
+- "the prompts each sessions recorded, as we have today, when clicking a prompt take me to the
+  exact location in the chat";
+- "an HTML render of the chat, simialr Claude's web app, with the ability to switch between the
+  two just like we can switch between markdown and preview";
+- "Indicator of background running tasks on the session and required input, similar to how
+  intellij currently does it".
+
+#### What WebStorm 2026.3 has (read from JetBrains' docs, 2026-12-18)
+
+Its sessions come from JetBrains Air, bundled in WebStorm (help pages "Agents in WebStorm" and
+Air's "Manage sessions", "Start a session", "Interact with the agent"):
+
+- **The Agent Sessions tool window** (Alt+2): sessions as a tree, the latest first, each named
+  from its first prompt, with its agent's icon, when it was last active, and whether it's running
+  or waiting for input. Group By Date, Status, Unread or Project (the project and worktree);
+  filters for In Progress, Needs Input, Unread and Draft; Active, Archived or All. Toolbar: New
+  Session, Search Sessions (the conversations' text), Filter and View Options. A session's menu:
+  Mark Read or Unread, Pin, Color Label, Rename, Archive, Delete, Export Chat as Markdown.
+- **Each session is an editor tab** ("Agent Session View") by default, or shown in the tool window
+  (a setting). A pinned session's tab can't be closed or moved. A session runs as a chat, or in a
+  terminal.
+- **Worktrees:** a session can start in a new worktree of its own (`~/.air/worktrees`); marking it
+  done saves and removes the worktree, and opening it again restores it. The docs say nothing of a
+  session's tabs when the branch or project changes, and have no "follow" between sessions and
+  worktrees.
+- **Indicators:** Agent Activity counts (waiting for input or review, processing, recently done) in
+  the window's header or the main toolbar. Nothing on the status bar or the tabs is documented.
+- **In a chat:** prompt history (Up), Find in Chat, bookmarks on a message, and the Structure tool
+  window as the session's outline (its prompts, commands and files edited).
+
+#### What Cerebro has (read from the code, 2026-12-18)
+
+- One `claude` per worktree, in the Claude tool window, kept by the key `claude:<worktree>`; its
+  status from Claude Code's hooks shows as a dot on the environment tab and in the status bar
+  (`agents.tsx`, decision "Agent status and resuming"). Its session id is kept per worktree in the
+  page's storage, for `--resume`.
+- Each environment (a worktree) has its own editor area; the tool windows show the active one's
+  worktree. A checkout doesn't change the editor's tabs: Cerebro has nothing like IntelliJ's
+  workspace kept per branch.
+- Agent Changes lists each turn with its prompt, per worktree, whichever session it came from.
+
+#### Proposal (Claude's, for Ido's word)
+
+Sessions belong to the project, not to a worktree, and each knows where it's working now.
+
+1. **Sessions, many per project.** A session is Claude Code's session: its id, a name (its first
+   prompt until renamed), and the worktree it's in. Where it is comes from the hooks, whose input
+   carries the session's `cwd` (a claim, from Claude Code's hooks reference; to measure), so a
+   session started in the main checkout that moves into a worktree is seen there. Kept by the host
+   (the plan's session database), not in the page's storage, so they survive a restart and resume.
+2. **The Agent Sessions tool window** on the left stripe: the project's sessions, grouped by
+   worktree (or by status, from View Options), the latest first. Each row: status, name, worktree
+   and branch, when last active. Expanded, a session lists its prompts; clicking one opens the
+   session at that prompt. Toolbar: New Session (in the active worktree, or in a new worktree),
+   the follow toggle (4), View Options. Menu: Open, Rename, End Session, Resume. Agent Changes stays
+   as it is, and learns which session a turn came from (the backlog's "Agent Changes, aware of
+   several sessions").
+3. **Sticky tabs.** A tab can be made sticky (its menu: "Keep in Every Worktree", wording open): it
+   shows in every environment's editor area, at the start of the row, as the same view, so
+   switching worktrees (or checking out a branch) never closes it. A session's tab is sticky by
+   default; the menu turns it off. Any tab can be sticky; a file's tab keeps its own worktree's file
+   and says which. Terminals already reattach by key, so moving the view loses nothing.
+4. **Follow the session's worktree** ("Switch Worktree with Session", wording open): a toggle in
+   the Agent Sessions window's toolbar, on by default, as the Project view's Always Select Opened
+   File. While on, showing a session's tab makes its worktree the active environment (opening it if
+   it isn't open), so the Project view, Commit, Local History and Agent Changes show what it's
+   doing; with sticky tabs, the other sessions' tabs stay. If the session moves to another worktree
+   while shown, the window moves with it. Off, nothing switches.
+5. **Two views of a session,** switched by buttons at the tab row's end as a Markdown file's Editor
+   and Preview: **Terminal**, as today, and **Chat**, the conversation rendered as HTML (prompts,
+   replies as Markdown, tool calls folded), from Claude Code's transcript (a JSONL file per session
+   under `~/.claude/projects/`: a claim, to read and measure). A prompt clicked in the tool window
+   opens Chat at it; Terminal can't be placed at a prompt reliably (its buffer is the last 256 KB).
+6. **Indicators,** as IntelliJ's: on a session's tab and row, its status (working, needs input,
+   done and not yet seen) and the count of its background tasks; on the status bar, a widget with
+   the counts ("2 working · 1 needs input") whose popup lists them; a balloon when a session not
+   shown needs input or finishes. Background tasks from hooks or the transcript: which ones say so
+   is to be measured.
+
+Built in that order: 1–4 first (the major issue and the follow), then 6, then 5.
+
+Questions for Ido:
+- Sticky for any tab, or only sessions' for now?
+- The Chat view: read-only (typing in the Terminal view), or with its own prompt field that types
+  into the same process?
+- Grouped by worktree by default, or by status?
 
 ### Features from Orca (phase 2)
 
