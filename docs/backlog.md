@@ -158,7 +158,8 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
 Ido (2026-12-18), on what was still open:
 
 - **Names:** "It's not just worktrees, it's branches too": the sticky tab's and the follow toggle's
-  names can't speak of worktrees alone. Names still to choose with him.
+  names can't speak of worktrees alone. Agreed the same day: the tab's menu item "Keep Open When
+  Switching", and the toggle "Follow Session".
 - **Groups:** moved by drag and drop and from a menu, both; a session is in one group at most;
   "sessions are created within the selected group, unless no group is selected then they are ungrouped".
 - **Agreed:** grouping by status as a View Options choice, off by default; sticky tabs first in the
@@ -169,6 +170,12 @@ Ido (2026-12-18), on what was still open:
   EnterWorktree or `--worktree`), and Cerebro follows it there (measured below).
 - **The Chat view:** "EXACTLY LIKE CLAUDE'S WEB APP": tool calls folded, as the web app has them.
 - Build order: his to leave to Claude.
+- **The popup without the breakdown** (Ido, 2026-12-18, after the measurements below): "have the
+  simple available data without the breakdown, and we can review it again in the future". It
+  shows the status line's data: the model, the effort, the context's use (tokens and percentage)
+  and the limits. The breakdown by category is only `/context`'s, which shows in the session if
+  run there; a separate `claude -p /context` in its folder would estimate it with nothing left
+  behind (no transcript from those runs, measured): to review later.
 
 #### Measured (2026-12-18, Claude Code 2.1.353, on a throwaway repository)
 
