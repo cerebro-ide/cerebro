@@ -116,8 +116,12 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    (the plan's session database), not in the page's storage, so they survive a restart and resume.
 2. **The Agent Sessions tool window** on the left stripe: the project's sessions, the latest
    first, not grouped (Ido, 2026-12-18: "it shouldn't be grouped by work tree, as by default every
-   work tree would have only a single session, so grouping doesn't make a lot of sense"); View
-   Options can group them by status. Each row: status, name, worktree
+   work tree would have only a single session, so grouping doesn't make a lot of sense"). Groups
+   are the user's own (Ido, the same day: "users should be able to create their own groups, move
+   sessions to the groups, and then expand and collapse those groups and rearrange them however
+   they see fit"). Grouping by status "could be a nice feature. Some people might like it, like
+   knowing what's active, what's not, and what's waiting for a response": an option in View
+   Options, off by default. Each row: status, name, worktree
    and branch, when last active. Expanded, a session lists its prompts; clicking one opens the
    session at that prompt. Toolbar: New Session (in the active worktree, or in a new worktree),
    the follow toggle (4), View Options. Menu: Open, Rename, End Session, Resume. Agent Changes stays
@@ -126,8 +130,9 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
 3. **Sticky tabs.** A tab can be made sticky (its menu: "Keep in Every Worktree", wording open): it
    shows in every environment's editor area, at the start of the row, as the same view, so
    switching worktrees (or checking out a branch) never closes it. A session's tab is sticky by
-   default; the menu turns it off. Any tab can be sticky; a file's tab keeps its own worktree's file
-   and says which. Terminals already reattach by key, so moving the view loses nothing.
+   default; the menu turns it off. Any tab can be sticky, and only sessions' are by default (Ido,
+   2026-12-18: "Every tab should be able to be sticky, not just session tabs, but only session tabs
+   should be sticky by default"). A file's tab keeps its own worktree's file and says which. Terminals already reattach by key, so moving the view loses nothing.
 4. **Follow the session's worktree** ("Switch Worktree with Session", wording open): a toggle in
    the Agent Sessions window's toolbar, on by default, as the Project view's Always Select Opened
    File. While on, showing a session's tab makes its worktree the active environment (opening it if
@@ -137,7 +142,12 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
 5. **Two views of a session,** switched by buttons at the tab row's end as a Markdown file's Editor
    and Preview: **Terminal**, as today, and **Chat**, the conversation rendered as HTML (prompts,
    replies as Markdown, tool calls folded), from Claude Code's transcript (a JSONL file per session
-   under `~/.claude/projects/`: a claim, to read and measure). A prompt clicked in the tool window
+   under `~/.claude/projects/`: a claim, to read and measure). Chat isn't read-only: it has a
+   prompt field as Claude's web app has it (Ido, 2026-12-18: "exactly the same way that it appears
+   on Claude web interface"), with its popup of the context's use broken down, the model chosen
+   there, the effort (low, medium, high), and the usage limits, as the web app shows them. What
+   Claude Code gives for each (its `/context`, `/model`, effort and `/usage`, through the same
+   process) is to be measured. A prompt clicked in the tool window
    opens Chat at it; Terminal can't be placed at a prompt reliably (its buffer is the last 256 KB).
 6. **Indicators,** as IntelliJ's: on a session's tab and row, its status (working, needs input,
    done and not yet seen) and the count of its background tasks; on the status bar, a widget with
@@ -147,9 +157,8 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
 
 Built in that order: 1–4 first (the major issue and the follow), then 6, then 5.
 
-Ido (2026-12-18): "My only correction is that it shouldn't be grouped by work tree" (in 2). Left
-open, to ask when it's built: whether the Chat view has a prompt field of its own, or is read-only
-with typing in the Terminal view.
+Ido (2026-12-18): "My only correction is that it shouldn't be grouped by work tree"; his answers
+on sticky tabs, the Chat view's prompt and groups are in 2, 3 and 5.
 
 ### Features from Orca (phase 2)
 
