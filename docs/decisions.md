@@ -49,7 +49,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Quick Documentation (2026-11-03)](#quick-documentation-2026-11-03): the language server's hover, on the pointer resting on a symbol and on Ctrl+Q; its Markdown drawn as DOM, the definition highlighted; each keymap's keys; a symbol's link shows its documentation in place (changed 2026-11-16)
 - [JSON, CSS and HTML: a language server of Cerebro's own (2026-11-04)](#json-css-and-html-a-language-server-of-cerebros-own-2026-11-04): Microsoft's libraries behind LSP; schemas from the file or SchemaStore; plain text and per-file edits for Cerebro's client
 - [Parameter Info (2026-11-04)](#parameter-info-2026-11-04): what's called at the caret, above it, on Ctrl+P and as arguments are typed; Escape passes a list not shown
-- [The Git Log (2026-11-04)](#the-git-log-2026-11-04): the Git tool window's commits of every branch and tag, with IntelliJ's graph and ref colours, a page at a time; the selected commit's files, diffs and details; the branches pane, the Branch filter and Refresh; the text, User, Date and Paths filters; a toolbar that keeps to its width (changed 2026-11-07); a commit's right-click menu (changed 2026-11-11); Go To Hash/Branch/Tag (2026-11-11); Go to Parent and Child Commit (2026-11-11); the branches pane's toolbar (2026-11-12); the Log follows the refs (2026-11-12); refs that don't fit as one mark (2026-11-13); a merge's files, those it changes against every parent, as IntelliJ's (changed 2026-11-13), and Show Changes to Parents (2026-11-13); Compare Before with Local for a rename (2026-11-13); Graph Options (2026-11-13); Create Patch… (2026-11-13), from the Commit window and the Shelf too (2026-11-13); Open on GitHub in a commit's menu (2026-11-16), and for a file, opened or its link copied (2026-11-16)
+- [The Git Log (2026-11-04)](#the-git-log-2026-11-04): the Git tool window's commits of every branch and tag, with IntelliJ's graph and ref colours, a page at a time; the selected commit's files, diffs and details; the branches pane, the Branch filter and Refresh; the text, User, Date and Paths filters; a toolbar that keeps to its width (changed 2026-11-07); a commit's right-click menu (changed 2026-11-11); Go To Hash/Branch/Tag (2026-11-11); Go to Parent and Child Commit (2026-11-11); the branches pane's toolbar (2026-11-12); the Log follows the refs (2026-11-12); refs that don't fit as one mark (2026-11-13); a merge's files, those it changes against every parent, as IntelliJ's (changed 2026-11-13), and Show Changes to Parents (2026-11-13); Compare Before with Local for a rename (2026-11-13); Graph Options (2026-11-13); Create Patch… (2026-11-13), from the Commit window and the Shelf too (2026-11-13); Open on GitHub in a commit's menu (2026-11-16), and for a file, opened or its link copied (2026-11-16); the graph laid out as IntelliJ's, the whole graph at once, with long edges cut short (changed 2026-12-18), and View Options' Long Edges (2026-12-18)
 - [The Switcher (2026-11-04)](#the-switcher-2026-11-04): Ctrl+Tab's popup of tool windows and open tabs, as IntelliJ's; letting Ctrl go opens the one selected; IntelliJ's mnemonics
 - [The image viewer (2026-11-04)](#the-image-viewer-2026-11-04): image files in a viewer of their own, as IntelliJ's: its zoom, chessboard, grid, toolbar, keys and image line
 - [Prettier, the first plugin, and Settings → Plugins (2026-11-04)](#prettier-the-first-plugin-and-settings--plugins-2026-11-04): Reformat with Prettier from the editor's menu, on Ctrl+Alt+Shift+P and on save, with the project's own package; its settings where IntelliJ has them; a Plugins page, each on until turned off
@@ -2183,16 +2183,41 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   branch and tag, and HEAD, in date order (`--date-order`, as IntelliJ's default); each with its
   parents, author, time, subject and refs as git decorates them in full. Cerebro's own refs
   (`refs/worktree/cerebro/`) aren't listed. A repository with no commits has an empty log.
-- **The graph is laid out in the page, a page at a time** (`log-graph.ts`), newest first: a commit
-  takes the first lane waiting for it, its first parent its lane on down, other parents a free lane
-  and a new colour; lines waiting for the same commit run side by side and join at it, as IntelliJ
-  draws two heads on one base. Each row is as wide as its own lanes, its text after them, as
-  IntelliJ's. Claude's design, open to change: IntelliJ's own layout (its graph's "long edges" cut
-  short with arrows, and its order within a day) isn't copied.
+- **The graph is laid out as IntelliJ's** (changed 2026-12-18, decision "Phase 1's end"; read from
+  its source, `platform/vcs-log/graph`). It was laid out a page at a time in lanes, Claude's design.
+  - **The whole graph at once:** the host's `git.graph` gives every commit `git.log` would, with no
+    page, as `hash parent…` (its parents in the graph: `joins` when filtered, the first alone for
+    First Parent) and the refs at each. Measured on ag-charts (40,586 commits): git gives every
+    commit's parents in 0.3 s, 3.7 MB. It's read with the first page when the Log is read anew; a
+    commit made between the two has no graph until the Log is read again.
+  - **Layout indexes** (`GraphLayoutBuilder`): the heads (no children, or a ref at them) sorted by
+    their best ref (`GitRefManager`'s branch layout order: origin/main or master, remote branches,
+    main or master, local branches, tags, HEAD, others; by name within a kind, compared by locale:
+    a claim, its names' comparator not read), then walked depth first, first parents first; each
+    line a walk leaves takes the next index.
+  - **Columns, not lanes:** a row's commit and the edges passing it are sorted by those indexes
+    (`GraphElementComparatorByLayoutIndex`), and their order is their column. A line that ends
+    frees its column, and those beside it move in.
+  - **Long edges** (`PrintElementGeneratorImpl`): an edge of 30 rows or more is cut down to the row
+    after its top and the row before its bottom, each with an arrow; with Long Edges on (View
+    Options), only one of 1000 or more is, keeping 250 rows at each end, and one of 30 or more has
+    arrows beside its ends. A parent not in the graph is an arrow in the row below.
+  - **Drawn** as `SimpleGraphCellPainter`: a line to another column runs to the other row's middle
+    and is cut at the row's edge, so the halves meet; an arrow is two strokes 0.3 of a row long at
+    IntelliJ's angle. The edges passing a row are found from those passing the nearest 64-row
+    block's start (IntelliJ's `EdgesInRowGenerator` keeps blocks of 40).
 - **Colours are IntelliJ's:** the graph's from DefaultColorGenerator (saturation 0.4, brightness
-  0.65), its first eight, the same in both themes; the refs' from VcsLogStandardColors (the branch
+  0.65), its first eight, the same in both themes; which one a line takes is IntelliJ's
+  (`GraphColorGetterByHead`, changed 2026-12-18): on its head's own line, the Java hash of the
+  head's best ref's name, else the line's layout index; an edge takes its end's with the greater
+  index.
+  IntelliJ computes a colour for any id, where the theme has tokens for ids 1 to 8 (UI rule: colours
+  are theme tokens), so other ids go round the eight, and 0 (a head with no ref, black in IntelliJ)
+  takes the eighth: Claude's choice, open to change; the refs' from VcsLogStandardColors (the branch
   checked out yellow, local green, remote purple, tags grey). Computed from IntelliJ's source, not
-  measured on screen. **Claims:** the lane's width (14px), the dot's size, the refs' marks (a
+  measured on screen. The column's width (17 pixels) and the dot's (3.5 pixels' radius) are
+  IntelliJ's 16 and 4 of its 22-pixel row (`PaintParameters`) at our 24, rounded as its painter
+  does (changed 2026-12-18; the lane was 14 pixels, a claim). **Claims:** the refs' marks (a
   square before the name), and dates as "Today 10:15", "Yesterday 10:15" or the system's short date
   and time.
 - **The author's and date's columns are as wide as what they show** (changed 2026-11-13; they
@@ -2384,7 +2409,12 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   into the icon. Its colour (`--cerebro-icon-badge-success`) is IntelliJ's from its source
   (`IconBadge.successBackground`, no theme overriding it), not measured. **Not yet:** Linearize
   Merges (off in IntelliJ unless its registry turns it on), and the branch actions after Options
-  (Collapse and Expand Linear Branches, Long Edges).
+  (Collapse and Expand Linear Branches).
+- **View Options** (added 2026-12-18), IntelliJ's presentation settings
+  (`Vcs.Log.PresentationSettings`), from a button after Cherry-Pick (Group By's icon, as IntelliJ's): its Show heading with Long
+  Edges (`Vcs.Log.ShowLongEdges`), off to start with, kept, and off while the Log is empty, as
+  IntelliJ's. **Not yet:** its other items (Compact References View, Show Tag Names, Prefer Commit
+  Date, Align Labels, columns, highlighters).
 - **Not yet:** a commit's files' menu's other items (Show Diff in a New Tab or Window); a commit's
   right-click menu's other items (the Checkout submenu with the commit's branches, and the rest of
   IntelliJ's); IntelliJ's Log is a tab beside Console in the Git window, here it's all the window

@@ -34,6 +34,7 @@ import {
   listAuthors,
   followed,
   log,
+  logGraph,
   type LogCommit,
   type LogFilter,
   parseLog,
@@ -473,6 +474,54 @@ describe('with real git', () => {
       ['C', 1, [a]],
       ['B', 1, [a]],
       ['A', 0, []],
+    ]);
+  });
+
+  it('gives the Log’s whole graph at once: each commit’s parents in the graph, and its refs', async () => {
+    const repo = join(root, 'whole-graph');
+    execFileSync('git', ['init', '-q', '-b', 'main', repo]);
+    const commitAt = (n: number, message: string, args: string[]) =>
+      execFileSync('git', [...args, '-q', '-m', message], {
+        cwd: repo,
+        env: {
+          ...process.env,
+          ...IDENTITY,
+          GIT_AUTHOR_DATE: `${String(1_700_000_000 + n)} +0000`,
+          GIT_COMMITTER_DATE: `${String(1_700_000_000 + n)} +0000`,
+        },
+      });
+    // A (tagged v1), then B on side and C on main, merged as M.
+    commitAt(1, 'A', ['commit', '--allow-empty']);
+    run(repo, 'tag', 'v1');
+    run(repo, 'checkout', '-q', '-b', 'side');
+    commitAt(2, 'B', ['commit', '--allow-empty']);
+    run(repo, 'checkout', '-q', 'main');
+    commitAt(3, 'C', ['commit', '--allow-empty']);
+    commitAt(4, 'M', ['merge', '--no-ff', 'side']);
+    const hash = (ref: string) => run(repo, 'rev-parse', ref).trim();
+    const [a, b, c, m] = [hash('main~2'), hash('side'), hash('main~1'), hash('main')];
+    // In the Log's order, as its pages have them.
+    const whole = await logGraph(repo, git);
+    expect(whole.commits).toEqual([`${m} ${c} ${b}`, `${c} ${a}`, `${b} ${a}`, a]);
+    expect(whole.refs).toEqual({
+      [m]: ['HEAD -> refs/heads/main'],
+      [b]: ['refs/heads/side'],
+      [a]: ['tag: refs/tags/v1'],
+    });
+    expect((await log(repo, 0, 10, git)).map((commit) => commit.hash)).toEqual([m, c, b, a]);
+    // The graph of first parents: each commit joined to its first alone.
+    expect((await logGraph(repo, git, undefined, undefined, 'firstParent')).commits).toEqual([
+      `${m} ${c}`,
+      `${c} ${a}`,
+      `${b} ${a}`,
+      a,
+    ]);
+    // Filtered: joined to the nearest commits listed.
+    const some = { text: { text: 'M|B|A', regex: true, matchCase: true } };
+    expect((await logGraph(repo, git, undefined, some)).commits).toEqual([
+      `${m} ${a} ${b}`,
+      `${b} ${a}`,
+      a,
     ]);
   });
 

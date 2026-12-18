@@ -9,7 +9,7 @@ basic IDE before git and agent management").
 Ido (2026-12-17): "let's work now on what we're sure about, keep anything else until the end and
 then decide about it" (decision "Phase 1's end"). Phase 1 is this list, in no set order:
 
-- the Log's graph laid out as IntelliJ's (below);
+- the Log's graph laid out as IntelliJ's: done but for Collapse and Expand Linear Branches (below);
 - a file's history in its own tab, with a revision's diff beside the list, and its rows' menu
   (the Not yet lists of "Git → Current File → Show History" and "… for Selection");
 - AI sessions in a side panel, each session a tab: designed with Ido first ("Several Claude
@@ -155,19 +155,12 @@ Directory after the filter, the branches pane's own action, so one setting group
 read from its source). IntelliJ's popup is a tree; Cerebro's is a searchable list (`openPicker`), so
 folders there need the popup built as a tree, with search over it: proposed first.
 
-### The Log's graph laid out as IntelliJ's (phase 1; approved 2026-12-17)
+### The Log's graph: Collapse and Expand Linear Branches (phase 1)
 
-Found 2026-11-16, for the Log decision's Not yet (Show Long Edges, Collapse and Expand Linear
-Branches). IntelliJ cuts an edge of 30 rows or more down to the row after its top and the row
-before its bottom, each ending in an arrow, unless Show Long Edges is on; then it's drawn whole,
-with arrows next to its ends, and only past 1000 rows is it cut, keeping 250 rows at each end
-(`PrintElementGeneratorImpl`: `LONG_EDGE_SIZE` 30, `LONG_EDGE_PART_SIZE` 1, `VERY_LONG_EDGE_SIZE`
-1000, `VERY_LONG_EDGE_PART_SIZE` 250, read from its source). A row's elements sit in their sorted
-order, so a cut edge frees its column and the lines beside it move in. Cerebro's graph gives each
-line a lane as a page of commits loads (`log-graph.ts`; the decision "The Git Log" marks it
-Claude's design, IntelliJ's layout not copied), and an edge's length is known only once its
-parent has loaded. Both actions need IntelliJ's layout (its `GraphLayoutBuilder` and the sorted
-elements of each row) in place of the lanes: a rewrite of the graph, so it's proposed first.
+The graph is laid out as IntelliJ's, with Long Edges (decision "The Git Log", 2026-12-18). Left
+of the Log decision's Not yet for the graph: Graph Options' Branch Actions, Collapse Linear
+Branches and Expand Linear Branches (`Vcs.Log.CollapseAll`, `Vcs.Log.ExpandAll`; IntelliJ's
+`collapsing` package), which hide a branch's commits between its ends behind a dotted edge.
 
 ### Polish
 
