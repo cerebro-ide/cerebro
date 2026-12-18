@@ -36,7 +36,7 @@ can then be scoped to the whole project from it. Done: the worktree's folder at 
 External Libraries (for WebStorm, Node's own declarations and a project's `@types`), or files
 opened from outside the project.
 
-### Several Claude sessions, as tabs (phase 1; proposed, for Ido's word)
+### Several Claude sessions, as tabs (phase 1; approved 2026-12-18)
 
 Raised by Ido (2026-10-26): IntelliJ lets several Claude Code sessions open as tabs. Ido: "that's
 something we can get to designing a bit later on". It needs a design before it's built; the
@@ -105,7 +105,7 @@ Air's "Manage sessions", "Start a session", "Interact with the agent"):
   workspace kept per branch.
 - Agent Changes lists each turn with its prompt, per worktree, whichever session it came from.
 
-#### Proposal (Claude's, for Ido's word)
+#### Proposal (Claude's; Ido approved it, 2026-12-18, with one correction)
 
 Sessions belong to the project, not to a worktree, and each knows where it's working now.
 
@@ -114,8 +114,10 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    carries the session's `cwd` (a claim, from Claude Code's hooks reference; to measure), so a
    session started in the main checkout that moves into a worktree is seen there. Kept by the host
    (the plan's session database), not in the page's storage, so they survive a restart and resume.
-2. **The Agent Sessions tool window** on the left stripe: the project's sessions, grouped by
-   worktree (or by status, from View Options), the latest first. Each row: status, name, worktree
+2. **The Agent Sessions tool window** on the left stripe: the project's sessions, the latest
+   first, not grouped (Ido, 2026-12-18: "it shouldn't be grouped by work tree, as by default every
+   work tree would have only a single session, so grouping doesn't make a lot of sense"); View
+   Options can group them by status. Each row: status, name, worktree
    and branch, when last active. Expanded, a session lists its prompts; clicking one opens the
    session at that prompt. Toolbar: New Session (in the active worktree, or in a new worktree),
    the follow toggle (4), View Options. Menu: Open, Rename, End Session, Resume. Agent Changes stays
@@ -145,11 +147,9 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
 
 Built in that order: 1–4 first (the major issue and the follow), then 6, then 5.
 
-Questions for Ido:
-- Sticky for any tab, or only sessions' for now?
-- The Chat view: read-only (typing in the Terminal view), or with its own prompt field that types
-  into the same process?
-- Grouped by worktree by default, or by status?
+Ido (2026-12-18): "My only correction is that it shouldn't be grouped by work tree" (in 2). Left
+open, to ask when it's built: whether the Chat view has a prompt field of its own, or is read-only
+with typing in the Terminal view.
 
 ### Features from Orca (phase 2)
 
