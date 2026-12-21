@@ -82,7 +82,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
 - [Mouse shortcuts in the keymaps (2026-11-16)](#mouse-shortcuts-in-the-keymaps-2026-11-16): IntelliJ's in each ready-made keymap (Ctrl+click, Ctrl+Alt+click, Back on the mouse's button), run as its dispatcher runs them; Add Mouse Shortcut on the Keymap page; the editor's caret put where they're pressed
 - [The editor's actions as commands (2026-11-16)](#the-editors-actions-as-commands-2026-11-16): each a command named as IntelliJ's, on where the focused editor has it, for Find Action, the Keymap page and IntelliJ's menus (Code, Refactor); its keys still the editor's, stopping there once run
-- [Git → Current File → Show History (2026-11-12)](#git--current-file--show-history-2026-11-12): the editor's file's commits on HEAD in the Log, as IntelliJ's file history, through its renames (2026-11-29); the Log's other filters cleared
+- [Git → Current File → Show History (2026-11-12)](#git--current-file--show-history-2026-11-12): the editor's file's commits on HEAD, as IntelliJ's file history, through its renames (2026-11-29), in a tab of their own beside the Log with the selected one's diff and IntelliJ's rows' menu (2026-12-21); a folder's in the Log
 - [Git → Current File → Show History for Selection (2026-11-16)](#git--current-file--show-history-for-selection-2026-11-16): the editor's selected lines followed back through the file's commits, in IntelliJ's dialog
 - [Git → Current File → Compare with Revision (2026-11-12)](#git--current-file--compare-with-revision-2026-11-12): the editor's file as it is against one of its commits, chosen in IntelliJ's File Revisions popup, its commit message below
 - [Git → Current File → Compare with Branch or Tag (2026-11-12)](#git--current-file--compare-with-branch-or-tag-2026-11-12): the editor's file as it is against a branch or a tag chosen in IntelliJ's Select Branch to Compare popup; the not-in-branch error in IntelliJ's words; a Project view folder's files that differ, in the Changes tool window
@@ -2464,8 +2464,8 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   servers, which IntelliJ adds from its GitHub accounts and by asking the server (Cerebro has no
   GitHub accounts), and its `github.aliases` setting; the GitHub icon; Open on GitHub for a
   repository version's tab, and in the editor tab's menu (Cerebro's has no Open In). A file's
-  history has it already: Cerebro's Show History is the Log, its commits' menu the Log's (IntelliJ's
-  `VcsHistoryActionsGroup` gives the commit's page there too); the editor's Open In's other items (IntelliJ's Reveal In, Open in Associated
+  history has it already, last in its rows' menu (IntelliJ's `VcsHistoryActionsGroup` gives the
+  commit's page there too; changed 2026-12-21: a file's history has a tab of its own); the editor's Open In's other items (IntelliJ's Reveal In, Open in Associated
   Application).
   - **A file's page** (added 2026-11-16), as IntelliJ's (`HostedGitRepositoryReferenceUtil`,
     `GHPathUtil`, read from its source), last in Open In (`RevealGroup`), as "View in Browser": the
@@ -2552,8 +2552,8 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
 - **History Up to Here over a commit's files** (added 2026-11-13), next to Show Diff as in
   IntelliJ's toolbar (`Vcs.RepositoryChangesBrowserToolbar`'s `Vcs.ShowHistoryForRevision`, read
   from its source): the selected file's commits up to that commit, in the Log as Git → Current
-  File → Show History shows them, with the commit in the Branch filter (its hash short there, as a
-  range's are). IntelliJ opens a file history tab; the Log here has no tabs (above). Off against
+  File → Show History shows them: in a tab of their own, up to the commit, its short hash in the
+  tab's title (changed 2026-12-21; they were in the Log before, the commit in its Branch filter). Off against
   the working tree, which has no commit, and in the Push dialog, where the Log would show behind
   it. **Claude's, open to change:** the icon's drawing.
 - **Revert Selected Changes over a commit's files** (added 2026-11-13), between Show Diff and History
@@ -4595,12 +4595,33 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
 - **Show History,** IntelliJ's `Vcs.ShowTabbedFileHistory` (`TabbedShowHistoryAction`, read in its
   source): the editor's file's history, shown by the Log. On when Show Diff is: IntelliJ's checks
   the same (`fileInVcsByFileStatus`).
-- **The Log shows it,** as View Commits: the Git tool window shown, the Branch filter HEAD, the
-  Paths filter the file, the Text, User and Date filters cleared. HEAD, as IntelliJ's file history
-  starts with the other branches off (`FileHistoryUiProperties`' `isShowOtherBranches`, false).
-  IntelliJ opens a tab of its own for a file's history, "History: a.ts", built on the Log
-  (`FileHistoryUi`); here the one Log shows it (Claude's choice, open to change, as View Commits':
-  a second Log is a tab beside it, not here yet).
+- **In a tab of its own** (changed 2026-12-21; the one Log showed it before), as IntelliJ's
+  (`FileHistoryUi`, `FileHistoryPanel`, `FileHistoryTabsManager`, `VcsLogSingleFileHistoryProvider`,
+  read from its source): the Git tool window shown, and in its header the tabs, the Log's then
+  "History: a.ts" (the file's name, and " (hash)", short, where it's the history up to a
+  revision), each closed by its X back to the Log. The file and revision's tab, if open, is shown
+  again. A worktree's histories are its own. Each is its own Log: the commits of HEAD that change
+  the file, as IntelliJ's starts with the other branches off (`FileHistoryUiProperties`'
+  `isShowOtherBranches`, false), read again as the Log is (Refresh, the refs changing, the window
+  getting the focus); its selection kept while another tab shows.
+  - **Its toolbar,** IntelliJ's (`Vcs.FileHistory.Toolbar`) with what Cerebro has of it: the
+    Branch filter (the Log's), Refresh and Show Diff; at the right, Show in Git Log
+    (`Vcs.FileHistory.Toolbar.RightCorner`'s `Vcs.Log.SelectInLog`, "Show in {0} Log"): the
+    commit selected in the Log, the file among its changes.
+  - **The selected revision's diff beside the list,** as IntelliJ's diff preview
+    (`FrameDiffPreview`, on to start with, the list 70% wide): the commit's change to the file
+    against its first parent (`FileHistoryModel.getSelectedChange`), under the name it had then;
+    "Contents are identical" where it has none (a merge's against its first parent; DiffBundle's
+    words, a claim). A double click opens it in a tab, as IntelliJ's Show Diff.
+  - **Its rows' menu,** IntelliJ's (`Vcs.FileHistory.ContextMenu`, and git's
+    `Git.FileHistory.ContextMenu` before `VcsHistoryActionsGroup`) with what Cerebro has of it, in
+    its order: Copy Revision Number, Create Patch…; Get from Revision, Open Repository Version,
+    Compare with Local, Show Diff, Show in Git Log; Revert Commit, Fixup…, Squash Into…; New
+    Tag…; View in browser. The file's items are the Log's for a commit's file, acting on the
+    commit's change to the file; the commit's are the Log's.
+- **A folder's history in the Log** (as before), as IntelliJ shows a directory's in a Log tab
+  (`VcsLogDirectoryHistoryProvider`): the Branch filter HEAD, the Paths filter the folder, the Text,
+  User and Date filters cleared.
 - **Through the file's renames** (added 2026-11-29), as IntelliJ's file history
   (`GitFileHistory`, read from its source; not `git log --follow`, which drops merges): the
   commits that change the file; if the oldest renamed it (`git show -M --follow --name-status`),
@@ -4608,8 +4629,14 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
   (`follow`), and Show Only Affected Changes keeps to the file's names (the host's
   `git.fileNames`). Another Paths filter, View Commits, or a folder's history isn't followed, as
   IntelliJ follows a file's history only.
-- **Not yet:** its own tab, with its toolbar (Show All Branches, a revision's diff beside the
-  list); its icon (IntelliJ's `Vcs.History`).
+- **Claims and differences:** a commit asked for that the history hasn't (Show in File History's)
+  isn't selected, where IntelliJ selects its nearest ancestor the history has
+  (`jumpToNearestCommit`). Refresh's key acts on the Log, not on a history with the keyboard.
+- **Not yet:** the rest of its toolbar (Show All Affected Files, View Options with Prefer Commit
+  Date, the columns and the layout) and of its rows' menu (Annotate, Show Diff in New Window, Show
+  All Affected Files); the details under the list (IntelliJ's, hidden to start with); the history
+  of several files; the tabs' menu; its
+  icon (IntelliJ's `Vcs.History`).
 
 ## Git → Current File → Show History for Selection (2026-11-16)
 
