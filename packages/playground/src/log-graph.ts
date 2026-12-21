@@ -16,6 +16,11 @@
 // - A commit's colour (`GraphColorGetterByHead`, `GraphColorManagerImpl`): on its head's own line,
 //   the hash of the head's best ref's name (no ref: black); on another, its layout index. An edge
 //   takes its end's with the greater index. Colours from `DefaultColorGenerator`.
+// - Collapse Linear Branches (`CollapsedActionManager`'s `COLLAPSE_ALL`, with
+//   `LinearFragmentGenerator` and `FragmentGenerator`): from each commit shown, top down, the
+//   longest run of short fragments below it (each closed under 10 commits, its middle without a
+//   branch's head) is hidden behind a dotted edge from its top to its bottom. The layout is still
+//   the whole graph's, as IntelliJ's visible graph keeps its permanent graph's.
 
 /** A commit in the graph: its parents in the graph (those of the Log's), and the refs at it. */
 export interface GraphCommit {
@@ -38,6 +43,8 @@ export type PrintElement =
       direction: Direction;
       arrow: boolean;
       color: number;
+      /** Hidden commits' place, from Collapse Linear Branches. */
+      dotted: boolean;
     }
   /** A short line from the row's middle with an arrow at its end: an edge cut short. */
   | { kind: 'terminal'; position: number; direction: Direction; color: number };
@@ -64,6 +71,8 @@ const BLOCK = 64;
 export interface GraphEdge {
   up: number;
   down: number;
+  /** Standing for commits hidden by Collapse Linear Branches. */
+  dotted?: boolean;
 }
 
 /** A row's commit, or an edge passing it (an index into the edges). */
@@ -156,6 +165,85 @@ export function colorToken(id: number): number {
   return (((id - 1) % COLORS) + COLORS) % COLORS;
 }
 
+/** IntelliJ's `SHORT_FRAGMENT_MAX_SIZE`: a fragment closes before it has this many commits. */
+const SHORT_FRAGMENT = 10;
+
+/**
+ * What Collapse Linear Branches hides, as IntelliJ's `COLLAPSE_ALL`: the rows hidden, and the
+ * dotted edges standing for them, each [its top, its bottom]. `parents` and `children` are each
+ * row's in the graph; `pinned`, the rows a branch's head is at, which no fragment hides
+ * (`PermanentGraphInfo.getBranchNodeIds`).
+ */
+export function collapseLinearBranches(
+  parents: readonly (readonly number[])[],
+  children: readonly (readonly number[])[],
+  pinned: ReadonlySet<number>,
+): { hidden: Set<number>; dotted: [number, number][] } {
+  const at = (rows: readonly (readonly number[])[], row: number) => rows[row] as number[];
+  // `LinearFragmentGenerator.getDownFragment`: from a row, the first row below every path from it
+  // meets, within the fragment's size, with none of a branch's heads, or ends, in its middle.
+  const fragment = (start: number): [number, number] | undefined => {
+    const black = new Set([start]);
+    const gray = new Set(at(parents, start));
+    while (black.size < SHORT_FRAGMENT) {
+      // IntelliJ's walks a hash set; in the rows' order here is a claim.
+      const found = [...gray]
+        .sort((a, b) => a - b)
+        .find((row) => at(children, row).every((p) => black.has(p)));
+      if (found === undefined) return undefined;
+      if (gray.size === 1) return [start, found];
+      const after = at(parents, found);
+      if (after.length === 0 || pinned.has(found)) return undefined;
+      black.add(found);
+      gray.delete(found);
+      for (const row of after) gray.add(row);
+    }
+    return undefined;
+  };
+  // `getLongFragment`: short fragments joined down, until a branch's head. IntelliJ's joins them
+  // up too, for the fragment around a commit clicked; from each commit shown, top down, that finds
+  // nothing more (none in 200,000 random graphs of 3 to 9 commits: a claim, not a proof).
+  const long = (start: [number, number] | undefined): [number, number] | undefined => {
+    if (!start) return undefined;
+    const [up] = start;
+    let [, down] = start;
+    let next: [number, number] | undefined;
+    while ((next = fragment(down)) && !pinned.has(down)) down = next[1];
+    if (down !== start[1]) return [up, down];
+    return at(parents, up).length !== 1 ? start : undefined;
+  };
+  // `FragmentGenerator.getMiddleNodes`, strict: the rows on a path from the top to the bottom.
+  const walk = (
+    start: number,
+    rows: readonly (readonly number[])[],
+    stop: (row: number) => boolean,
+  ) => {
+    const seen = new Set<number>();
+    const stack = [start];
+    while (stack.length > 0) {
+      const row = stack.pop() as number;
+      if (seen.has(row) || stop(row)) continue;
+      seen.add(row);
+      stack.push(...at(rows, row));
+    }
+    return seen;
+  };
+  const hidden = new Set<number>();
+  const dotted: [number, number][] = [];
+  for (let row = 0; row < parents.length; row++) {
+    if (hidden.has(row)) continue;
+    const found = long(fragment(row));
+    if (!found) continue;
+    const [up, down] = found;
+    const below = walk(up, parents, (r) => r > down);
+    for (const r of walk(down, children, (r) => r < up)) {
+      if (below.has(r) && r !== up && r !== down) hidden.add(r);
+    }
+    dotted.push(found);
+  }
+  return { hidden, dotted };
+}
+
 export class GraphLayout {
   private readonly rows: number;
   private readonly index = new Map<string, number>();
@@ -164,7 +252,10 @@ export class GraphLayout {
   private readonly adjacent: number[][];
   /** Each row's parents' edges' ids, in the order of its parents. */
   private readonly downEdges: number[][];
+  /** The whole graph's layout indexes, by its rows; a row shown is `whole[row]` there. */
   private readonly layoutIndex: Int32Array;
+  private readonly whole: number[] = [];
+  /** The heads, by their rows in the whole graph. */
   private readonly heads: number[] = [];
   private readonly headIndexes: number[] = [];
   private readonly bestRefs = new Map<number, { kind: number; name: string }>();
@@ -175,36 +266,31 @@ export class GraphLayout {
   private readonly longEdgeSize: number;
   private readonly visiblePartSize: number;
   private readonly edgeWithArrowSize: number;
+  /** The commits shown, in their order: all, unless linear branches are collapsed. */
+  readonly shown: readonly string[];
 
-  constructor(commits: readonly GraphCommit[], showLongEdges = false) {
+  constructor(commits: readonly GraphCommit[], showLongEdges = false, collapse = false) {
     this.longEdgeSize = showLongEdges ? VERY_LONG_EDGE_SIZE : LONG_EDGE_SIZE;
     this.visiblePartSize = showLongEdges ? VERY_LONG_EDGE_PART_SIZE : LONG_EDGE_PART_SIZE;
     this.edgeWithArrowSize = showLongEdges ? LONG_EDGE_SIZE : Number.MAX_SAFE_INTEGER;
-    this.rows = commits.length;
-    commits.forEach((commit, i) => this.index.set(commit.hash, i));
-    this.adjacent = commits.map((): number[] => []);
-    this.downEdges = commits.map((): number[] => []);
-    const children = commits.map(() => 0);
-    commits.forEach((commit, i) => {
-      for (const parent of commit.parents) {
-        const down = this.index.get(parent) ?? -1;
-        // A parent listed before its child would be drawn upwards: git's orders don't (measured
-        // in git's documentation of --date-order and --topo-order), so it's left out.
-        if (down !== -1 && down <= i) continue;
-        const id = this.edges.push({ up: i, down }) - 1;
-        (this.downEdges[i] as number[]).push(id);
-        if (down !== -1) {
-          (this.adjacent[down] as number[]).push(id);
-          children[down] = (children[down] as number) + 1;
-        }
-      }
-    });
-    commits.forEach((_, i) =>
-      (this.adjacent[i] as number[]).push(...(this.downEdges[i] as number[])),
+
+    // The whole graph: each commit's parents by row (-1, one not in the graph), and children.
+    const rowOf = new Map<string, number>();
+    commits.forEach((commit, i) => rowOf.set(commit.hash, i));
+    const parents = commits.map((commit, i) =>
+      // A parent listed before its child would be drawn upwards: git's orders don't (measured in
+      // git's documentation of --date-order and --topo-order), so it's left out.
+      commit.parents.map((p) => rowOf.get(p) ?? -1).filter((down) => down === -1 || down > i),
     );
+    const inGraph = parents.map((rows) => rows.filter((down) => down !== -1));
+    const children = commits.map((): number[] => []);
+    inGraph.forEach((rows, i) => {
+      for (const down of rows) (children[down] as number[]).push(i);
+    });
 
     const refs = commits.map((commit) => parseRefs(commit.refs));
     const candidates: number[] = [];
+    const pinned = new Set<number>();
     commits.forEach((_, i) => {
       const own = refs[i] as { kind: number; name: string }[];
       if (own.length > 0)
@@ -212,7 +298,9 @@ export class GraphLayout {
           i,
           own.reduce((a, b) => (compareRefs(b, a) < 0 ? b : a)),
         );
-      if (own.length > 0 || children[i] === 0) candidates.push(i);
+      if (own.length > 0 || (children[i] as number[]).length === 0) candidates.push(i);
+      // A branch's head, HEAD's included, as IntelliJ's `VcsRefType.isBranch`: not a tag's.
+      if (own.some((ref) => ref.kind !== TAG && ref.kind !== OTHER)) pinned.add(i);
     });
     // IntelliJ's HeadCommitsComparator: those with a ref by it, then those without by row.
     candidates.sort((a, b) => {
@@ -221,7 +309,7 @@ export class GraphLayout {
       if (!ra || !rb) return ra ? -1 : rb ? 1 : a - b;
       return compareRefs(ra, rb);
     });
-    this.layoutIndex = new Int32Array(this.rows);
+    this.layoutIndex = new Int32Array(commits.length);
     let current = 1;
     for (const head of candidates) {
       if (this.layoutIndex[head] !== 0) continue;
@@ -232,20 +320,46 @@ export class GraphLayout {
         const node = stack.at(-1) as number;
         const first = this.layoutIndex[node] === 0;
         if (first) this.layoutIndex[node] = current;
-        let next = -1;
-        for (const id of this.downEdges[node] as number[]) {
-          const down = (this.edges[id] as GraphEdge).down;
-          if (down !== -1 && this.layoutIndex[down] === 0) {
-            next = down;
-            break;
-          }
-        }
-        if (next === -1) {
+        const next = (inGraph[node] as number[]).find((down) => this.layoutIndex[down] === 0);
+        if (next === undefined) {
           if (first) current++;
           stack.pop();
         } else stack.push(next);
       }
     }
+
+    // The rows shown, and their edges.
+    const { hidden, dotted } = collapse
+      ? collapseLinearBranches(inGraph, children, pinned)
+      : { hidden: new Set<number>(), dotted: [] };
+    const shownRow = new Map<number, number>();
+    commits.forEach((commit, i) => {
+      if (hidden.has(i)) return;
+      shownRow.set(i, this.whole.push(i) - 1);
+      this.index.set(commit.hash, shownRow.get(i) as number);
+    });
+    this.shown = this.whole.map((i) => (commits[i] as GraphCommit).hash);
+    this.rows = this.whole.length;
+    this.adjacent = this.whole.map((): number[] => []);
+    this.downEdges = this.whole.map((): number[] => []);
+    const dottedFrom = new Map<number, number[]>();
+    for (const [up, down] of dotted) dottedFrom.set(up, [...(dottedFrom.get(up) ?? []), down]);
+    this.whole.forEach((i, row) => {
+      const add = (down: number, isDotted: boolean) => {
+        const id =
+          this.edges.push(isDotted ? { up: row, down, dotted: true } : { up: row, down }) - 1;
+        (this.downEdges[row] as number[]).push(id);
+        if (down !== -1) (this.adjacent[down] as number[]).push(id);
+      };
+      for (const down of parents[i] as number[]) {
+        if (down === -1) add(-1, false);
+        else if (!hidden.has(down)) add(shownRow.get(down) as number, false);
+      }
+      for (const down of dottedFrom.get(i) ?? []) add(shownRow.get(down) as number, true);
+    });
+    this.whole.forEach((_, row) =>
+      (this.adjacent[row] as number[]).push(...(this.downEdges[row] as number[])),
+    );
 
     // The edges passing each block's first row: up < row < down.
     const passing = new Set<number>();
@@ -277,8 +391,8 @@ export class GraphLayout {
     return printed;
   }
 
-  private li(node: number): number {
-    return this.layoutIndex[node] as number;
+  private li(row: number): number {
+    return this.layoutIndex[this.whole[row] as number] as number;
   }
 
   /** A commit's colour id: its head's ref's on the head's own line, else its layout index. */
@@ -292,7 +406,7 @@ export class GraphLayout {
       else hi = mid - 1;
     }
     const head = this.heads[lo] as number;
-    if (this.li(head) !== index) return index;
+    if (this.layoutIndex[head] !== index) return index;
     const ref = this.bestRefs.get(head);
     return ref ? javaHash(ref.name) : 0;
   }
@@ -404,6 +518,7 @@ export class GraphLayout {
               direction,
               arrow: arrow === direction,
               color: this.edgeColor(id),
+              dotted: (this.edges[id] as GraphEdge).dotted === true,
             });
           }
         }
@@ -423,6 +538,7 @@ export class GraphLayout {
             direction,
             arrow: arrow === direction,
             color,
+            dotted: (this.edges[id] as GraphEdge).dotted === true,
           });
         } else {
           // Its end isn't in the next row: it's cut here, where its arrow is.

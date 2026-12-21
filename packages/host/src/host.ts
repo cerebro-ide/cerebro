@@ -148,6 +148,7 @@ import {
   listAuthors,
   log,
   logGraph,
+  logCommits,
   rollback,
   addFiles,
   excludeFile,
@@ -724,6 +725,17 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('git.graph', (params) => {
     const { worktree, branches, filter, graph } = logParams(params);
     return logGraph(worktree, git, branches, filter, graph);
+  });
+  // Commits by their hashes, in the order given: the Log's rows with linear branches collapsed.
+  connection.onRequest('git.commits', (params) => {
+    const { hashes } = params as { hashes?: unknown };
+    if (
+      !Array.isArray(hashes) ||
+      !hashes.every((h) => typeof h === 'string' && /^[0-9a-f]+$/.test(h))
+    ) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'hashes must be commits’ hashes');
+    }
+    return logCommits(text(params, 'worktree'), hashes as string[], git);
   });
   // A file's names through its renames, the latest first, from a revision: Show History's, whose
   // Show Only Affected Changes keeps to them.

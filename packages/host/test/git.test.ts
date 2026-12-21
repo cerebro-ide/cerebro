@@ -34,6 +34,7 @@ import {
   listAuthors,
   followed,
   log,
+  logCommits,
   logGraph,
   type LogCommit,
   type LogFilter,
@@ -523,6 +524,11 @@ describe('with real git', () => {
       `${b} ${a}`,
       a,
     ]);
+    // Commits by their hashes, in the order asked for, as the Log's pages have them.
+    const named = await logCommits(repo, [b, m], git);
+    expect(named.map((commit) => commit.hash)).toEqual([b, m]);
+    expect(named[1]).toMatchObject({ parents: [c, b], subject: 'M' });
+    expect(await logCommits(repo, [], git)).toEqual([]);
   });
 
   it('filters the log by text, as IntelliJ’s, its graph joined across what it hides', async () => {
