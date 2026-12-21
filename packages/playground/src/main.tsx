@@ -105,7 +105,8 @@ import {
   VIEW_MENU as STRUCTURE_VIEW,
 } from './structure-view.js';
 import { currentBranch } from './git-fields.js';
-import { GitLogView, setupLog, showHistory, showInLog } from './git-log.js';
+import { setupLog, showHistory, showInLog } from './git-log.js';
+import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
 import { setupRecentLocations } from './recent-locations.js';
 import { setupSwitcher } from './switcher.js';
 import {
@@ -431,6 +432,9 @@ async function closeActiveProject(): Promise<void> {
 }
 await setupProjects(services.commands, services.menus, closeActiveProject);
 setupLog(services, () => {
+  layout.toolWindows.show('git');
+});
+setupFileHistory(services, () => {
   layout.toolWindows.show('git');
 });
 setupImages(services);
@@ -2014,7 +2018,7 @@ function Content(props: { id: string }) {
   if (props.id === 'project') return <Files />;
   if (props.id === 'commit') return <CommitWindow services={services} open={openTab} />;
   if (props.id === 'agentChanges') return <AgentChangesView services={services} open={openTab} />;
-  if (props.id === 'git') return <GitLogView services={services} open={openTab} />;
+  if (props.id === 'git') return <GitWindow services={services} open={openTab} />;
   if (props.id === 'terminal') return <TerminalPane kind="shell" />;
   if (props.id === 'find') return <FindView open={navigation.openAt} />;
   if (props.id === 'hierarchy') {
@@ -2455,6 +2459,8 @@ render(
           <TerminalTabs />
         ) : id === 'commit' ? (
           <CommitTabs />
+        ) : id === 'git' ? (
+          <GitTabs />
         ) : id === 'find' ? (
           <FindTabs
             contextMenu={(event, tab) => {

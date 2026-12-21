@@ -32,6 +32,11 @@ import {
   commitAt,
   readFilesSettings,
   selectedCommit,
+  closeHistory,
+  gitTab,
+  histories,
+  historyTitle,
+  type FileHistory,
 } from '../src/git-log.js';
 import { colorToken, javaHash } from '../src/log-graph.js';
 import { documentFor } from '../src/documents.js';
@@ -170,8 +175,9 @@ const host = new FakeHost({
 });
 const commands = new CommandRegistry();
 const services: MenuServices = { commands, menus: new MenuRegistry(), keymap: new Keymap('other') };
-/** Group By's Directory, as from a commit's files' menu. */
-const groupByDirectory = () => commands.execute('log.files.groupByDirectory', { files: {} });
+/** Group By's Directory, as from a commit's files' menu (a list's, which has rows). */
+const groupByDirectory = () =>
+  commands.execute('log.files.groupByDirectory', { files: { tree: {} } });
 const opened: Tab[] = [];
 /** The files each diff opened goes through. */
 const chains: (readonly string[] | undefined)[] = [];
@@ -891,7 +897,7 @@ describe('a commit’s pane', () => {
   it('shows only the files the Paths filter holds, from its toolbar, kept, as IntelliJ’s Show Only Affected Changes', async () => {
     git.log = history(1);
     git.byPaths['src/'] = history(2, [], 'h');
-    git.byPaths['top.ts'] = history(1, [], 't');
+    git.byPaths['top/'] = history(1, [], 't');
     git.changes['h1..h0'] = [
       { path: 'src/a.ts', status: 'modified' },
       { path: 'lib/b.ts', from: 'src/b.ts', status: 'renamed' },
@@ -926,8 +932,8 @@ describe('a commit’s pane', () => {
     expect(selectedCommit()?.affected).toEqual(['src/']);
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(readFilesSettings().onlyAffected).toBe(true);
-    // A file: only it. None the commit changed: IntelliJ's words, and its link shows them all.
-    showHistory('top.ts');
+    // None the commit changed: IntelliJ's words, and its link shows them all.
+    showHistory('top/');
     await expect.poll(subjects).toEqual(['Change 0']);
     await userEvent.click(rows()[0] as HTMLElement);
     await expect
@@ -944,48 +950,23 @@ describe('a commit’s pane', () => {
     groupByDirectory();
   });
 
-  it('follows a file’s history through its renames, as IntelliJ’s: its changes under an old name too', async () => {
+  it('shows a folder’s history in the Log, not followed, as IntelliJ’s', async () => {
     git.log = history(1);
-    git.names['b.ts'] = ['b.ts', 'a.ts'];
-    git.byPaths['b.ts'] = history(2, [], 'h');
-    git.changes['h1..h0'] = [
-      { path: 'b.ts', from: 'a.ts', status: 'renamed' },
-      { path: 'x.ts', status: 'modified' },
-    ];
-    git.changes[`${EMPTY_TREE}..h1`] = [
-      { path: 'a.ts', status: 'added' },
-      { path: 'y.ts', status: 'added' },
-    ];
+    git.byPaths['src/'] = history(2, [], 'h');
     mount();
     await expect.poll(subjects).toEqual(['Change 0']);
-    showHistory('b.ts');
+    const before = shownLog;
+    showHistory('src/');
+    expect(shownLog).toBe(before + 1);
     await expect.poll(subjects).toEqual(['Change 0', 'Change 1']);
-    expect(host.params('git.fileNames')).toEqual([
-      { worktree: '/r', revision: 'HEAD', path: 'b.ts' },
-    ]);
+    // As IntelliJ's directory history (`VcsLogDirectoryHistoryProvider`): no names asked for.
     expect(host.params('git.log').at(-1)).toMatchObject({
       branches: ['HEAD'],
-      filter: { paths: ['b.ts'], follow: true },
+      filter: { paths: ['src/'] },
     });
-    // Show Only Affected Changes keeps to its names: the commit before the rename, its old one's.
-    await userEvent.click(rows()[1] as HTMLElement);
-    await expect.poll(files).toHaveLength(2);
-    const toggle = pane().querySelector(
-      '[data-command="log.files.showOnlyAffected"]',
-    ) as HTMLButtonElement;
-    await userEvent.click(toggle);
-    await expect.poll(files).toEqual(['a.ts']);
-    expect(selectedCommit()?.affected).toEqual(['b.ts', 'a.ts']);
-    await userEvent.click(toggle);
-    // A folder's history isn't followed, as IntelliJ's isn't: no names asked for.
-    showHistory('src/');
-    await expect
-      .poll(() => host.params('git.log').at(-1))
-      .toMatchObject({
-        filter: { paths: ['src/'] },
-      });
     expect(host.params('git.log').at(-1)).not.toHaveProperty('filter.follow');
-    expect(host.params('git.fileNames')).toHaveLength(1);
+    expect(host.params('git.fileNames')).toEqual([]);
+    expect(histories.peek()).toEqual([]);
   });
 
   it('shows the selected file’s diff from the toolbar or Ctrl+D, as IntelliJ’s', async () => {
@@ -1075,7 +1056,7 @@ describe('a commit’s pane', () => {
     delete host.answers['git.applyChanges'];
   });
 
-  it('shows a file’s history up to the commit, in the Log, as IntelliJ’s', async () => {
+  it('shows a file’s history up to the commit, in a tab of its own, as IntelliJ’s', async () => {
     const hash = 'c'.repeat(40);
     git.log = [{ ...(history(1)[0] as LogCommit), hash }];
     git.changes[`${EMPTY_TREE}..${hash}`] = [
@@ -1101,22 +1082,12 @@ describe('a commit’s pane', () => {
     const before = shownLog;
     await userEvent.click(button);
     expect(shownLog).toBe(before + 1);
-    await expect.poll(() => rows()[0]?.getAttribute('data-key')).toBe('h0');
-    expect(host.params('git.log').at(-1)).toEqual({
-      worktree: '/r',
-      skip: 0,
-      max: PAGE,
-      branches: [hash],
-      filter: { paths: ['src/a.ts'], follow: true },
-    });
-    expect(host.params('git.fileNames')).toEqual([
-      { worktree: '/r', revision: hash, path: 'src/a.ts' },
-    ]);
-    // Its hash short in the Branch filter.
-    const texts = [
-      ...document.querySelectorAll('.playground-log__toolbar .cerebro-toolbar-dropdown__text'),
-    ].map((text) => text.textContent);
-    expect(texts).toContain('Branch: cccccccc');
+    // Up to the commit, its short hash in the tab's title.
+    const opened = histories.peek().at(-1) as FileHistory;
+    expect(opened).toMatchObject({ worktree: '/r', path: 'src/a.ts', revision: hash });
+    expect(historyTitle(opened)).toBe('History: a.ts (cccccccc)');
+    expect(gitTab.peek()).toBe(opened.id);
+    closeHistory(opened.id);
   });
 
   it('creates a patch of a file, as IntelliJ’s Create Patch… on it: a rename’s both paths', async () => {
@@ -1462,55 +1433,28 @@ describe('View Commits, after an update', () => {
 });
 
 describe('Show History, from Git → Current File', () => {
-  it('shows the Git window, its Log the commits of HEAD that change the file, other filters cleared', async () => {
+  it('shows a folder’s in the Log, other filters cleared, a commit in it selected', async () => {
     git.log = history(3);
     git.byText.fix = history(1, [], 'f');
-    git.byPaths['src/a.ts'] = history(2, [], 'h');
+    git.byPaths['src/'] = history(2, [], 'h');
     mount();
     await expect.poll(subjects).toHaveLength(3);
     const field = document.querySelector('.playground-log__search-field') as HTMLInputElement;
     await userEvent.click(field);
     await userEvent.keyboard('fix{Enter}');
     await expect.poll(() => rows()[0]?.getAttribute('data-key')).toBe('f0');
-    const before = shownLog;
-    showHistory('src/a.ts');
-    expect(shownLog).toBe(before + 1);
-    await expect.poll(() => rows()[0]?.getAttribute('data-key')).toBe('h0');
+    gitTab.set('another');
+    showHistory('src/', 'c1', 'h1');
+    // The Log's tab shown.
+    expect(gitTab.peek()).toBeUndefined();
+    await expect.poll(() => selectedCommit()?.commit.hash).toBe('h1');
     expect(field.value).toBe('');
     expect(host.params('git.log').at(-1)).toEqual({
       worktree: '/r',
       skip: 0,
       max: PAGE,
-      branches: ['HEAD'],
-      filter: { paths: ['src/a.ts'], follow: true },
-    });
-    const texts = [
-      ...document.querySelectorAll('.playground-log__toolbar .cerebro-toolbar-dropdown__text'),
-    ].map((text) => text.textContent);
-    expect(texts).toContain('Branch: HEAD');
-    expect(texts).toContain('Paths: src/a.ts');
-    // View Commits after it keeps the Paths filter, as IntelliJ's tab for it has the Log's paths:
-    // the path, no longer followed.
-    git.byPaths['src/a.ts'] = history(1, [], 'u');
-    viewCommits({ start: 'a1', end: 'b2' });
-    await expect.poll(() => rows()[0]?.getAttribute('data-key')).toBe('u0');
-    expect(host.params('git.log').at(-1)).toMatchObject({
-      branches: ['a1..b2'],
-      filter: { paths: ['src/a.ts'] },
-    });
-    expect(host.params('git.log').at(-1)).not.toHaveProperty('filter.follow');
-  });
-
-  it('shows it from a revision, a commit in it selected: Show in File History’s', async () => {
-    git.log = history(3);
-    git.byPaths['old/a.ts'] = history(3, [], 'h');
-    mount();
-    await expect.poll(subjects).toHaveLength(3);
-    showHistory('old/a.ts', 'c1', 'h1');
-    await expect.poll(() => selectedCommit()?.commit.hash).toBe('h1');
-    expect(host.params('git.log').at(-1)).toMatchObject({
       branches: ['c1'],
-      filter: { paths: ['old/a.ts'] },
+      filter: { paths: ['src/'] },
     });
   });
 });

@@ -17,7 +17,14 @@
 import { formatSequence, type Platform } from '@cerebro-ide/commands';
 import { onCleanup, type Child } from '@cerebro-ide/jsx';
 import { openDialog } from '@cerebro-ide/ui-dialog';
-import { computed, effect, signal, untracked, type Disposable } from '@cerebro-ide/reactive';
+import {
+  computed,
+  effect,
+  signal,
+  untracked,
+  type Disposable,
+  type Signal,
+} from '@cerebro-ide/reactive';
 import type { Tab } from '@cerebro-ide/layout';
 import { Splitter } from '@cerebro-ide/ui-layout';
 import { openContextMenu, openMenu, type MenuServices } from '@cerebro-ide/ui-menu';
@@ -1051,15 +1058,18 @@ export async function getRevision(
   await refreshAll(worktree);
 }
 
-/** A commit's files' list, as its commands act on it. */
-interface FilesTarget {
+/**
+ * A file at a commit, as the commands for one act on it: the file selected in a commit's files, or
+ * a file history's selected revision.
+ */
+export interface FileTarget {
   /** The file selected, if any and it can be opened. */
   selected: () => Change | undefined;
   /** Opens the selected file's diff, with one selected. */
   showDiff: () => void;
   /**
    * What the selected file differs between: the commit's, or under "Changes to …" a merge's parent
-   * and it. Without `to`, the working tree.
+   * and it. Without `to`, the working tree. Asked only while a file is selected.
    */
   range: () => Range;
   worktree: string;
@@ -1070,12 +1080,16 @@ interface FilesTarget {
    * as IntelliJ's changes browser's selected changes; none if they can't be opened.
    */
   chosen: () => Change[];
-  /** Applies to the files what the commit changed in the chosen ones, or undoes it (`reverse`). */
-  apply: (reverse: boolean) => Promise<void>;
   /** Makes a file as the commit left it: Get from Revision. */
   get: (change: Change) => Promise<void>;
   /** Create Patch… of what the commit changed in one. */
   createPatch: (change: Change) => Promise<void>;
+}
+
+/** A commit's files' list, as its commands act on it. */
+interface FilesTarget extends FileTarget {
+  /** Applies to the files what the commit changed in the chosen ones, or undoes it (`reverse`). */
+  apply: (reverse: boolean) => Promise<void>;
   /** Its rows, which Expand and Collapse All open and close. */
   tree: TreeModel<ChangeNode>;
   /** The Log's Paths filter's paths, which Show Only Affected Changes keeps to; none, if none. */
@@ -1085,20 +1099,26 @@ interface FilesTarget {
 /** The list of a commit's files that has the keyboard, if one has. */
 const focusedFiles = signal<FilesTarget | undefined>(undefined);
 
-/** The list a command acts on: the one it came from, else the one with the keyboard. */
-const filesOf = (context: unknown) =>
-  (context as { files?: FilesTarget } | undefined)?.files ?? focusedFiles.get();
+/** The file a command acts on: the one it came from, else the list with the keyboard's. */
+const filesOf = (context: unknown): FileTarget | undefined =>
+  (context as { files?: FileTarget } | undefined)?.files ?? focusedFiles.get();
+
+/** The list a command for a commit's files acts on: as `filesOf`, but only a list. */
+const listOf = (context: unknown): FilesTarget | undefined => {
+  const files = filesOf(context);
+  return files && 'tree' in files ? (files as FilesTarget) : undefined;
+};
 
 /** Whether files are chosen in a commit's files, not the working tree's. */
 const chosenAtCommit = (context: unknown) => {
   const files = filesOf(context);
-  return files?.range().to !== undefined && files.chosen().length > 0;
+  return files !== undefined && files.chosen().length > 0 && files.range().to !== undefined;
 };
 
 /** Whether a file is selected in a commit's files, not the working tree's. */
 const atCommit = (context: unknown) => {
   const files = filesOf(context);
-  return files?.range().to !== undefined && files.selected() !== undefined;
+  return files?.selected() !== undefined && files.range().to !== undefined;
 };
 
 /** A row of a commit's files: a file's change, or a folder of them. */
@@ -1719,6 +1739,7 @@ export function oneCommit(at: LogCommitContext | undefined): at is LogCommitCont
 
 /** Shows a commit in the Log (the Git tool window shown by the caller), its file selected. */
 export function showInLog(hash: string, path: string): void {
+  gitTab.set(undefined);
   wanted.set({ hash, path });
 }
 
@@ -1789,16 +1810,75 @@ export function viewCommits(range: HashRange): void {
   showLog();
 }
 
+/** A file's history, in a tab of the Git tool window, as IntelliJ's (`FileHistoryUi`). */
+export interface FileHistory {
+  /** Its tab's. */
+  id: string;
+  worktree: string;
+  /** The file, from the repository's top. */
+  path: string;
+  /** The commit it's the history up to, as History Up to Here's; HEAD, if none. */
+  revision?: string;
+  /** A commit to select once it's read, as Show in File History's; taken as it's selected. */
+  readonly wanted: Signal<string | undefined>;
+}
+
+/** The file histories open, in their tabs' order: every worktree's. */
+export const histories = signal<readonly FileHistory[]>([]);
+
+/** The Git tool window's tab shown: a file history's id, or the Log's (undefined). */
+export const gitTab = signal<string | undefined>(undefined);
+
+let historiesMade = 0;
+
 /**
- * Git → Current File → Show History: the Git tool window shown, its Log the commits of HEAD (or
+ * A history's tab's title, as IntelliJ's (`FileHistoryTabsManager`, its group "History"): the
+ * file's name, and the revision's short hash where it's up to one.
+ */
+export function historyTitle(history: FileHistory): string {
+  const name = history.path.slice(history.path.lastIndexOf('/') + 1);
+  const at = history.revision === undefined ? '' : ` (${history.revision.slice(0, 8)})`;
+  return `History: ${name}${at}`;
+}
+
+/** Closes a history's tab: the Log shows, if it was shown. */
+export function closeHistory(id: string): void {
+  histories.set(histories.peek().filter((history) => history.id !== id));
+  if (gitTab.peek() === id) gitTab.set(undefined);
+}
+
+/**
+ * Git → Current File → Show History: the Git tool window shown, and in it the commits of HEAD (or
  * `revision`) that change the file (`path`, from the repository's top), as IntelliJ's file history;
- * with `select`, that commit selected once they're read (Show in File History's).
+ * with `select`, that commit selected once they're read (Show in File History's). A file's are in
+ * a tab of their own, the one already open for it and the revision if there is one
+ * (`VcsLogSingleFileHistoryProvider`); a folder's (ending in "/") in the Log, as IntelliJ shows
+ * them in its Log (`VcsLogDirectoryHistoryProvider`).
  */
 export function showHistory(path: string, revision?: string, select?: string): void {
-  wantedView.set(async (log) => {
-    await log.showHistory(path, revision);
-    if (select !== undefined) await log.select(select);
-  });
+  if (path.endsWith('/')) {
+    gitTab.set(undefined);
+    wantedView.set(async (log) => {
+      await log.showHistory(path, revision);
+      if (select !== undefined) await log.select(select);
+    });
+    showLog();
+    return;
+  }
+  const worktree = (active() as { id: string }).id;
+  const open = histories
+    .peek()
+    .find((h) => h.worktree === worktree && h.path === path && h.revision === revision);
+  const history = open ?? {
+    id: `history-${String(++historiesMade)}`,
+    worktree,
+    path,
+    ...(revision === undefined ? {} : { revision }),
+    wanted: signal<string | undefined>(undefined),
+  };
+  if (!open) histories.set([...histories.peek(), history]);
+  if (select !== undefined) history.wanted.set(select);
+  gitTab.set(history.id);
   showLog();
 }
 
@@ -1806,13 +1886,17 @@ export function showHistory(path: string, revision?: string, select?: string): v
 export function setupLog(services: MenuServices, show: () => void): void {
   const { commands, keymap, menus } = services;
   showLog = show;
+  // The Log's, or a file history's from its toolbar (IntelliJ's is the same action there).
+  const refreshed = (c: unknown) =>
+    (c as { history?: { log: Log; branches: Branches } } | undefined)?.history ??
+    (here(c) ? shown.get() : undefined);
   commands.register({
     id: 'log.refresh',
     label: '&Refresh',
     icon: 'refresh',
-    enabled: (c) => here(c) && shown.get() !== undefined,
-    run: () => {
-      const { log, branches } = shown.peek() as NonNullable<ReturnType<typeof shown.peek>>;
+    enabled: (c) => refreshed(c) !== undefined,
+    run: (c) => {
+      const { log, branches } = refreshed(c) as { log: Log; branches: Branches };
       void refresh(log, branches);
     },
   });
@@ -2026,7 +2110,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
     icon: 'diff',
     enabled: (context) => filesOf(context)?.selected() !== undefined,
     run: (context) => {
-      const files = filesOf(context) as FilesTarget;
+      const files = filesOf(context) as FileTarget;
       files.showDiff();
     },
   });
@@ -2048,7 +2132,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
         return atCommit(context) && status !== (before ? 'added' : 'deleted');
       },
       run: (context) => {
-        const files = filesOf(context) as FilesTarget;
+        const files = filesOf(context) as FileTarget;
         const { path } = files.selected() as Change;
         const { from, to } = files.range() as Required<Range>;
         files.open(diffTab(path, { from: before ? from : to }));
@@ -2065,7 +2149,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
       return status !== undefined && status !== 'deleted';
     },
     run: (context) => {
-      const files = filesOf(context) as FilesTarget;
+      const files = filesOf(context) as FileTarget;
       files.open(fileTab(files.worktree, (files.selected() as Change).path));
     },
   });
@@ -2077,7 +2161,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
     label: 'Get from Revision',
     enabled: atCommit,
     run: (context) => {
-      const files = filesOf(context) as FilesTarget;
+      const files = filesOf(context) as FileTarget;
       return files.get(files.selected() as Change);
     },
   });
@@ -2088,7 +2172,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
     label: 'Create Patch…',
     enabled: (context) => atCommit(context),
     run: (context) => {
-      const files = filesOf(context) as FilesTarget;
+      const files = filesOf(context) as FileTarget;
       return files.createPatch(files.selected() as Change);
     },
   });
@@ -2097,13 +2181,13 @@ export function setupLog(services: MenuServices, show: () => void): void {
   // deleted; on while there's one.
   // Asked only where files are chosen at a commit.
   const versions = (context: unknown) =>
-    (filesOf(context) as FilesTarget).chosen().filter((change) => change.status !== 'deleted');
+    (filesOf(context) as FileTarget).chosen().filter((change) => change.status !== 'deleted');
   commands.register({
     id: 'log.files.openRepositoryVersion',
     label: 'Open Repository Version',
     enabled: (context) => chosenAtCommit(context) && versions(context).length > 0,
     run: (context) => {
-      const files = filesOf(context) as FilesTarget;
+      const files = filesOf(context) as FileTarget;
       for (const { path } of versions(context)) {
         files.open(revisionTab(path, files.range().to as string));
       }
@@ -2137,8 +2221,8 @@ export function setupLog(services: MenuServices, show: () => void): void {
       id,
       label,
       ...(reverse ? { icon: 'rollback' } : {}),
-      enabled: chosenAtCommit,
-      run: (context) => (filesOf(context) as FilesTarget).apply(reverse),
+      enabled: (context) => listOf(context) !== undefined && chosenAtCommit(context),
+      run: (context) => (listOf(context) as FilesTarget).apply(reverse),
     });
   }
   // Then (Vcs.ShowHistoryForRevision): the
@@ -2149,7 +2233,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
     icon: 'history',
     enabled: atCommit,
     run: (context) => {
-      const files = filesOf(context) as FilesTarget;
+      const files = filesOf(context) as FileTarget;
       showHistory((files.selected() as Change).path, files.range().to);
     },
   });
@@ -2162,9 +2246,9 @@ export function setupLog(services: MenuServices, show: () => void): void {
       id,
       label,
       icon: open ? 'expandAll' : 'collapseAll',
-      enabled: (context) => filesOf(context) !== undefined,
+      enabled: (context) => listOf(context) !== undefined,
       run: (context) => {
-        const { tree } = filesOf(context) as FilesTarget;
+        const { tree } = listOf(context) as FilesTarget;
         if (open) void tree.expandAll();
         else tree.collapseAll();
       },
@@ -2175,7 +2259,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
   commands.register({
     id: 'log.files.groupByDirectory',
     label: 'Directory',
-    enabled: (context) => filesOf(context) !== undefined,
+    enabled: (context) => listOf(context) !== undefined,
     checked: () => filesByDirectory.get(),
     run: () => {
       filesByDirectory.set(!filesByDirectory.peek());
@@ -2189,7 +2273,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
     label: 'Show Only Affected Changes',
     icon: 'folder',
     // Off, and so out of Find Action, without a Paths filter (IntelliJ hides it then).
-    enabled: (context) => filesOf(context)?.affected() !== undefined,
+    enabled: (context) => listOf(context)?.affected() !== undefined,
     checked: () => onlyAffected.get(),
     run: () => {
       onlyAffected.set(!onlyAffected.peek());
@@ -2654,6 +2738,30 @@ const filterText = <T,>(name: string, value: T | undefined, text: (value: T) => 
 /** What clears a filter, while it's on. */
 const clearing = (value: unknown, clear: () => void) => (value === undefined ? undefined : clear);
 
+/** The Branch filter: the Log's, and a file history's (IntelliJ's `BranchFilterPopupComponent`). */
+export function BranchDropdown(props: {
+  services: MenuServices;
+  log: Log;
+  branches: Branches;
+}): Node {
+  const { services, log, branches } = props;
+  const platform = services.keymap?.platform ?? 'other';
+  return (
+    <ToolbarDropdown
+      services={services}
+      label="Branch"
+      text={() => filterText('Branch', log.branch.get(), branchText)}
+      tooltip={() => {
+        const branch = log.branch.get();
+        if (branch === undefined) return '';
+        return branch.includes('..') ? branch : branchName(branch);
+      }}
+      popup={(button) => pickBranch(button, log, branches, platform)}
+      clear={() => clearing(log.branch.get(), () => void log.filter(undefined))}
+    />
+  );
+}
+
 /**
  * Above the commits, as IntelliJ's: the text filter; the Branch, User, Date and Paths filters, each with
  * an X that clears it while it's on; then Refresh; those that don't fit are hidden behind a ».
@@ -2673,18 +2781,7 @@ function LogToolbar(props: {
       <ToolbarRow
         label="Filters and actions"
         items={() => [
-          <ToolbarDropdown
-            services={services}
-            label="Branch"
-            text={() => filterText('Branch', log.branch.get(), branchText)}
-            tooltip={() => {
-              const branch = log.branch.get();
-              if (branch === undefined) return '';
-              return branch.includes('..') ? branch : branchName(branch);
-            }}
-            popup={(button) => pickBranch(button, log, branches, platform)}
-            clear={() => clearing(log.branch.get(), () => void log.filter(undefined))}
-          />,
+          <BranchDropdown services={services} log={log} branches={branches} />,
           <ToolbarDropdown
             services={services}
             label="User"

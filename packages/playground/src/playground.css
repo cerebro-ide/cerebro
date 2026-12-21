@@ -1343,6 +1343,43 @@ body,
   min-width: 0;
 }
 
+/* The Git tool window: the Log, and the file histories, one shown. */
+.playground-git {
+  height: 100%;
+}
+
+.playground-git__tab {
+  height: 100%;
+}
+
+.playground-git__tab[hidden] {
+  display: none;
+}
+
+/* A file's history: its commits under their toolbar, then the selected one's diff. */
+.playground-history {
+  display: flex;
+  height: 100%;
+}
+
+.playground-history__diff {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.playground-history__diff > * {
+  flex: auto;
+  min-height: 0;
+}
+
+/* Its toolbar's right corner, as IntelliJ's: Show in Git Log. */
+.playground-history__corner {
+  display: flex;
+  margin-left: auto;
+}
+
 /* The branches, then the toolbar over the commits, then the selected one's pane. */
 .playground-log__branches {
   display: flex;
