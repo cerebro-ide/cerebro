@@ -21,6 +21,15 @@ import {
 import { readState } from '../src/repository-state.js';
 import { closeAll, FakeHost, menuItem, menuItems, project } from './fakes.js';
 
+const patches = vi.hoisted(() => [] as unknown[]);
+vi.mock('../src/create-patch.js', async (original) => ({
+  ...(await original<typeof import('../src/create-patch.js')>()),
+  createPatch: (options: unknown) => {
+    patches.push(options);
+    return Promise.resolve();
+  },
+}));
+
 /** `count` commits, the newest first, each the parent of the one before. */
 function history(count: number, prefix = 'h'): LogCommit[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -56,6 +65,7 @@ const host = new FakeHost({
   }),
   'git.fileNames': ({ path }: { path: string }) => git.names[path] ?? [path],
   'git.branches': () => [],
+  'git.tags': () => [],
   'git.authors': () => ({ authors: [], me: undefined }),
   'git.state': () => ({ conflicts: false, refs: git.refs }),
   'git.status': () => ({ files: [] }),
@@ -76,7 +86,7 @@ beforeAll(() => {
   setupFileHistory(services, () => {
     shown++;
   });
-  useProjects([project('/r', host)]);
+  useProjects([project('/r', host), project('/s', host)]);
 });
 
 beforeEach(() => {
@@ -96,6 +106,7 @@ afterEach(async () => {
   git.changes = {};
   git.names = {};
   workspace.close('/r');
+  workspace.close('/s');
 });
 
 function mount(): void {
@@ -205,5 +216,280 @@ describe('a file’s history, in a tab of the Git tool window', () => {
     await userEvent.click(historyRows()[1] as HTMLElement);
     await expect.poll(diff).toEqual([`before ${EMPTY_TREE}`, 'after h1']);
     expect(host.params('git.diff').at(-1)).toMatchObject({ file: 'src/a.ts' });
+  });
+
+  it('is in its own tab for each file and revision, the one open shown again, closed back to the Log', async () => {
+    git.byPaths['a.ts'] = history(3);
+    git.byPaths['b.ts'] = history(1, 'b');
+    mount();
+    showHistory('a.ts');
+    showHistory('b.ts');
+    showHistory('a.ts', 'h1');
+    expect(tabs()).toEqual(['Log', 'History: a.ts', 'History: b.ts', 'History: a.ts (h1) *']);
+    // The one already open for it, as IntelliJ's (`VcsLogSingleFileHistoryProvider`).
+    showHistory('b.ts');
+    expect(tabs()).toEqual(['Log', 'History: a.ts', 'History: b.ts *', 'History: a.ts (h1)']);
+    await expect.poll(subjects).toEqual(['Change 0']);
+    // Chosen by its tab, the Log by its own.
+    await userEvent.click(
+      document.querySelector('.cerebro-tool-tab[data-tab="log"]') as HTMLElement,
+    );
+    expect(tabs()).toEqual(['Log *', 'History: a.ts', 'History: b.ts', 'History: a.ts (h1)']);
+    expect(page()?.querySelector('.playground-log')).not.toBeNull();
+    await userEvent.click(document.querySelectorAll('.cerebro-tool-tab')[3] as HTMLElement);
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 1', 'Change 2']);
+    // Its selection kept while another is shown.
+    await userEvent.click(historyRows()[1] as HTMLElement);
+    await userEvent.click(document.querySelectorAll('.cerebro-tool-tab')[1] as HTMLElement);
+    await userEvent.click(document.querySelectorAll('.cerebro-tool-tab')[3] as HTMLElement);
+    expect(historyRows()[1]?.classList.contains('cerebro-tree-row--selected')).toBe(true);
+    // Closing another keeps it shown; closing it shows the Log.
+    await userEvent.click(document.querySelectorAll('.cerebro-tool-tab__close')[0] as HTMLElement);
+    expect(tabs()).toEqual(['Log', 'History: b.ts', 'History: a.ts (h1) *']);
+    await userEvent.click(document.querySelectorAll('.cerebro-tool-tab__close')[1] as HTMLElement);
+    expect(tabs()).toEqual(['Log *', 'History: b.ts']);
+    // Another worktree's: none of them.
+    workspace.openOrActivate({ id: '/s', name: 's', branch: 'main' });
+    await expect.poll(tabs).toEqual([]);
+    gitTab.set((histories.peek()[0] as { id: string }).id);
+    expect(page()?.querySelector('.playground-log')).not.toBeNull();
+  });
+
+  it('selects the commit asked for once it’s read, as Show in File History', async () => {
+    git.byPaths['a.ts'] = history(3);
+    mount();
+    showHistory('a.ts', undefined, 'h2');
+    const selected = () =>
+      page()
+        ?.querySelector('.playground-history .cerebro-tree-row--selected')
+        ?.getAttribute('data-key');
+    await expect.poll(selected).toBe('h2');
+    // Again in the tab open; one it hasn't, nothing.
+    showHistory('a.ts', undefined, 'h1');
+    await expect.poll(selected).toBe('h1');
+    showHistory('a.ts', undefined, 'x9');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(selected()).toBe('h1');
+    expect(histories.peek()).toHaveLength(1);
+  });
+
+  it('says why it has no commits, or can’t be read', async () => {
+    mount();
+    showHistory('none.ts');
+    await expect
+      .poll(() => page()?.querySelector('.playground-project__empty')?.textContent)
+      .toBe('No commits');
+    const log = host.answers['git.log'] as (params: never) => unknown;
+    host.answers['git.log'] = () => {
+      throw new Error('fatal: bad revision');
+    };
+    showHistory('none.ts', 'h9');
+    await expect
+      .poll(() => page()?.querySelector('.playground-project__empty')?.textContent)
+      .toBe('fatal: bad revision');
+    host.answers['git.log'] = log;
+  });
+
+  it('shows where a commit doesn’t change the file against its first parent, and where its changes can’t be read', async () => {
+    git.byPaths['a.ts'] = [
+      { ...(history(1, 'm')[0] as LogCommit), parents: ['h0', 'x0'] },
+      ...history(1),
+    ];
+    git.changes['h0..m0'] = [{ path: 'other.ts', status: 'modified' }];
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mount();
+    showHistory('a.ts');
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 0']);
+    await userEvent.click(historyRows()[0] as HTMLElement);
+    await expect.poll(() => preview().textContent).toBe('Contents are identical');
+    // Nothing to open on a double click.
+    await userEvent.dblClick(historyRows()[0] as HTMLElement);
+    expect(opened).toEqual([]);
+    const changes = host.answers['git.changes'] as (params: never) => unknown;
+    host.answers['git.changes'] = () => {
+      throw new Error('fatal: bad object');
+    };
+    await userEvent.click(historyRows()[1] as HTMLElement);
+    await expect
+      .poll(() => error.mock.calls.filter(([text]) => text === 'Reading a commit’s changes failed'))
+      .toHaveLength(1);
+    expect(preview().textContent).toBe('No commits selected');
+    host.answers['git.changes'] = changes;
+    error.mockRestore();
+  });
+
+  it('shows the diff of the commit selected last, whatever’s read first; as wide as it’s dragged', async () => {
+    git.byPaths['a.ts'] = history(2);
+    git.changes['h1..h0'] = [{ path: 'a.ts', status: 'modified' }];
+    git.changes[`${EMPTY_TREE}..h1`] = [{ path: 'a.ts', status: 'added' }];
+    mount();
+    showHistory('a.ts');
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 1']);
+    // The first commit's changes come after the second's.
+    const changes = host.answers['git.changes'] as (params: never) => unknown;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    host.answers['git.changes'] = async (params: { to: string }) => {
+      if (params.to === 'h0') await held;
+      return changes(params as never);
+    };
+    await userEvent.click(historyRows()[0] as HTMLElement);
+    await userEvent.click(historyRows()[1] as HTMLElement);
+    await expect.poll(diff).toEqual([`before ${EMPTY_TREE}`, 'after h1']);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(diff()).toEqual([`before ${EMPTY_TREE}`, 'after h1']);
+    host.answers['git.changes'] = changes;
+    const splitter = page()?.querySelector(
+      '.playground-history > .cerebro-splitter',
+    ) as HTMLElement;
+    const box = splitter.getBoundingClientRect();
+    const drag = (by: number) => {
+      const at = (x: number) => ({ clientX: x, clientY: box.top + 10, bubbles: true, button: 0 });
+      splitter.dispatchEvent(new PointerEvent('pointerdown', at(box.left)));
+      window.dispatchEvent(new PointerEvent('pointermove', at(box.left + by)));
+      window.dispatchEvent(new PointerEvent('pointerup', at(box.left + by)));
+    };
+    const width = preview().offsetWidth;
+    drag(-100);
+    expect(preview().style.flexBasis).toBe(`${String(width + 100)}px`);
+    drag(10_000);
+    expect(preview().style.flexBasis).toBe('0px');
+  });
+
+  it('reads itself again from Refresh, when the refs change and when the window gets the focus', async () => {
+    git.byPaths['a.ts'] = history(1);
+    git.refs = 'a';
+    await readState('/r');
+    mount();
+    showHistory('a.ts');
+    await expect.poll(subjects).toEqual(['Change 0']);
+    const reads = () =>
+      host.params('git.log').filter((p) => (p as { filter?: unknown }).filter !== undefined).length;
+    const before = reads();
+    git.byPaths['a.ts'] = history(2);
+    await userEvent.click(page()?.querySelector('[aria-label="Refresh"]') as HTMLElement);
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 1']);
+    expect(reads()).toBe(before + 1);
+    // The same refs: nothing; others, read again.
+    await readState('/r');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(reads()).toBe(before + 1);
+    git.refs = 'b';
+    await readState('/r');
+    await expect.poll(reads).toBe(before + 2);
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(reads).toBe(before + 3);
+    git.refs = undefined;
+    // Closed, it reads nothing.
+    closeHistory((histories.peek()[0] as { id: string }).id);
+    window.dispatchEvent(new Event('focus'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(reads()).toBe(before + 3);
+  });
+});
+
+describe('a file history’s rows’ menu, as IntelliJ’s', () => {
+  it('has what Cerebro has of IntelliJ’s, in its order', async () => {
+    git.byPaths['a.ts'] = history(2);
+    git.changes['h1..h0'] = [{ path: 'a.ts', status: 'modified' }];
+    mount();
+    showHistory('a.ts');
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 1']);
+    await userEvent.click(historyRows()[0] as HTMLElement);
+    await expect.poll(diff).toHaveLength(2);
+    await userEvent.click(historyRows()[0] as HTMLElement, { button: 'right' });
+    expect(await menuItems()).toEqual([
+      'Copy Revision Number',
+      'Create Patch…',
+      'Get from Revision',
+      'Open Repository Version',
+      'Compare with Local',
+      'Show Diff',
+      'Show in Git Log',
+      'Revert Commit',
+    ]);
+  });
+
+  it('acts on the selected commit’s change to the file', async () => {
+    git.byPaths['a.ts'] = history(2);
+    git.changes['h1..h0'] = [{ path: 'a.ts', status: 'modified' }];
+    mount();
+    showHistory('a.ts');
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 1']);
+    await userEvent.click(historyRows()[0] as HTMLElement);
+    await expect.poll(diff).toHaveLength(2);
+    const choose = async (label: string) => {
+      await userEvent.click(historyRows()[0] as HTMLElement, { button: 'right' });
+      await menuItems();
+      await userEvent.click(menuItem(label));
+    };
+    await choose('Show Diff');
+    expect(opened.at(-1)?.id).toContain('a.ts');
+    await choose('Open Repository Version');
+    expect(opened.at(-1)?.id).toContain('h0');
+    await choose('Create Patch…');
+    expect(patches.at(-1)).toMatchObject({
+      worktree: '/r',
+      from: 'h1',
+      to: 'h0',
+      files: ['a.ts'],
+      message: 'Change 0',
+    });
+    host.answers['git.getVersion'] = () => null;
+    await choose('Get from Revision');
+    await expect
+      .poll(() => host.params('git.getVersion').at(-1))
+      .toEqual({ path: '/r', hash: 'h0', file: 'a.ts' });
+    delete host.answers['git.getVersion'];
+    // A double click, and the toolbar's Show Diff, as IntelliJ's.
+    opened.length = 0;
+    await userEvent.dblClick(historyRows()[0] as HTMLElement);
+    await userEvent.click(page()?.querySelector('[aria-label="Show Diff"]') as HTMLElement);
+    expect(opened).toHaveLength(2);
+  });
+
+  it('shows the commit in the Log, its file selected: Show in Git Log, from the menu or the toolbar', async () => {
+    git.byPaths['a.ts'] = history(2);
+    git.changes['h1..h0'] = [{ path: 'a.ts', status: 'modified' }];
+    git.log = [...history(2), ...history(1, 'c')];
+    mount();
+    showHistory('a.ts');
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 1']);
+    const button = page()?.querySelector('[aria-label="Show in Git Log"]') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    await userEvent.click(historyRows()[0] as HTMLElement);
+    await expect.poll(() => button.disabled).toBe(false);
+    const before = shown;
+    await userEvent.click(button);
+    expect(shown).toBe(before + 1);
+    expect(gitTab.peek()).toBeUndefined();
+    await expect
+      .poll(() =>
+        page()
+          ?.querySelector('.playground-log__commits .cerebro-tree-row--selected')
+          ?.getAttribute('data-key'),
+      )
+      .toBe('h0');
+    // From the menu, the other commit.
+    gitTab.set((histories.peek()[0] as { id: string }).id);
+    await userEvent.click(historyRows()[1] as HTMLElement, { button: 'right' });
+    await menuItems();
+    await userEvent.click(menuItem('Show in Git Log'));
+    expect(gitTab.peek()).toBeUndefined();
+    await expect
+      .poll(() =>
+        page()
+          ?.querySelector('.playground-log__commits .cerebro-tree-row--selected')
+          ?.getAttribute('data-key'),
+      )
+      .toBe('h1');
+    git.log = history(1, 'c');
+  });
+
+  it('is the menu `HISTORY_MENU` names', () => {
+    expect(HISTORY_MENU).toBe('log/history');
   });
 });

@@ -202,7 +202,8 @@ function FileHistoryView(props: {
     untracked(() => {
       picked.set(undefined);
       if (!commit) return;
-      const names = log.followed.peek() ?? [path];
+      // A file's history follows its names, read before its commits.
+      const names = log.followed.peek() as readonly string[];
       void (
         host.request('git.changes', { path: worktree, ...rangeOf(commit) }) as Promise<Change[]>
       ).then(
@@ -352,7 +353,7 @@ function FileHistoryView(props: {
               icon={icon('commit')}
               context={() => {
                 const commit = selected.get();
-                return commit && commitContext(log, commit, reload);
+                return commit && { ...commitContext(log, commit, reload), files: target };
               }}
             />
           </span>
@@ -376,15 +377,15 @@ export function setupFileHistory(services: MenuServices, show: () => void): void
   const { commands, menus } = services;
   // IntelliJ's Show in Git Log (`Vcs.Log.SelectInLog`): the commit selected in the Log, its file
   // among its changes.
-  commands.register<{ commit?: LogCommit; files?: FileTarget } | undefined>({
+  commands.register<{ commit: LogCommit; files: FileTarget } | undefined>({
     id: 'log.history.showInLog',
     label: 'Show in Git Log',
     icon: 'commit',
-    enabled: (c) => c?.commit !== undefined,
+    enabled: (c) => c !== undefined,
     run: (c) => {
-      const { commit, files } = c as { commit: LogCommit; files?: FileTarget };
+      const { commit, files } = c as { commit: LogCommit; files: FileTarget };
       show();
-      showInLog(commit.hash, files?.selected()?.path ?? '');
+      showInLog(commit.hash, files.selected()?.path ?? '');
     },
   });
   // IntelliJ's `Vcs.FileHistory.ContextMenu`, with git's (`Git.FileHistory.ContextMenu`, before
