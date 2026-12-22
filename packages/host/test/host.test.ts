@@ -2625,6 +2625,49 @@ describe('terminals', () => {
     await stop();
   });
 
+  it('gives a session’s prompts, from the transcript its hooks tell', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'cerebro-host-prompts-'));
+    const transcript = join(folder, 's.jsonl');
+    writeFileSync(
+      transcript,
+      `${JSON.stringify({
+        type: 'user',
+        uuid: 'u1',
+        timestamp: '2026-12-22T03:00:00.000Z',
+        message: { content: 'Fix it' },
+      })}\n`,
+    );
+    const spawn = vi.fn(() => fake().pty);
+    // eslint-disable-next-line prefer-const -- the two refer to each other
+    let host: Connection;
+    const ui = new Connection((line) => {
+      host.receive(line);
+    });
+    host = new Connection((line) => {
+      ui.receive(line);
+    });
+    const stop = serveOn(host, { repo: '/r', pty: spawn, hookCommand: 'h' });
+    await ui.request('terminal.open', { key: 'claude:/r', cwd: '/r', agent: true });
+    const socket = (spawn.mock.calls[0] as unknown as [string, string[], { env: Env }])[2].env[
+      'CEREBRO_HOOK_SOCKET'
+    ] as string;
+    const changed = vi.fn();
+    ui.onNotification('sessions.changed', changed);
+    await sendHook(socket, {
+      key: 'claude:/r',
+      event: 'UserPromptSubmit',
+      input: { session_id: 's', cwd: '/r', prompt: 'Fix it', transcript_path: transcript },
+    });
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenCalled();
+    });
+    expect(await ui.request('sessions.prompts', { id: 's' })).toEqual([
+      { id: 'u1', text: 'Fix it', time: Date.parse('2026-12-22T03:00:00.000Z') },
+    ]);
+    await stop();
+    rmSync(folder, { recursive: true, force: true });
+  });
+
   it('keeps the project’s sessions from their hooks, in its file, and lists them', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'cerebro-host-sessions-'));
     const spawn = vi.fn(() => fake().pty);
@@ -2662,6 +2705,9 @@ describe('terminals', () => {
     });
     expect(changed).toHaveBeenCalledTimes(1);
     expect(await ui.request('sessions.list', {})).toEqual([session]);
+    // Its prompts: none until a hook tells its transcript; none for one not kept.
+    expect(await ui.request('sessions.prompts', { id: 's' })).toEqual([]);
+    expect(await ui.request('sessions.prompts', { id: 'none' })).toEqual([]);
     // Renamed, and told; one not kept, neither.
     const renamed = { ...session, name: 'Mine' };
     expect(await ui.request('sessions.rename', { id: 's', name: 'Mine' })).toEqual(renamed);

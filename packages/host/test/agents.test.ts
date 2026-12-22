@@ -37,7 +37,7 @@ describe('agents’ hooks', () => {
     await sendHook(path, {
       key: 'claude:/w',
       event: 'UserPromptSubmit',
-      input: { session_id: 's1', prompt: 'Fix it' },
+      input: { session_id: 's1', prompt: 'Fix it', transcript_path: '/t/s1.jsonl' },
     });
     await sendHook(path, { key: 'claude:/w', event: 'Stop', input: {} });
     await sendHook(path, { key: 'claude:/w', event: 'PreCompact', input: {} });
@@ -53,6 +53,7 @@ describe('agents’ hooks', () => {
         sessionId: 's1',
         event: 'UserPromptSubmit',
         prompt: 'Fix it',
+        transcript: '/t/s1.jsonl',
       },
       { key: 'claude:/w', state: 'done', sessionId: undefined, event: 'Stop' },
     ]);
