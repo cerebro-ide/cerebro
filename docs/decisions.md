@@ -2147,9 +2147,14 @@ basic controls like zoom and grid)". As IntelliJ's image editor, from its source
   and the toolbar leaves it there.
 - **A pressed toggle in a toolbar** has the stripe buttons' selected colour (a claim, not
   measured).
+- **An image changed on disk is read again** (added 2026-12-22) when the open text files are: an
+  agent may write it while it's looked at. A zoom changed by hand, the scroll and the keyboard stay;
+  an image fitted to its area is fitted again. The host sends its bytes only when the file's time or
+  size changed, as an image can be 10 MB and it's asked about every 2 seconds. One half written
+  shows "Image not loaded" until the next read; one deleted closes its tabs, as a text file.
 - **Not yet:** Show Color Picker and Change Background, the toolbar's two others (IntelliJ shows
-  Change Background only with a registry key set); the right-click menu; an image changed on disk
-  read again; the Settings page for the chessboard's cell size and the grid's zoom.
+  Change Background only with a registry key set); the right-click menu; the Settings page for the
+  chessboard's cell size and the grid's zoom.
 
 ## The Switcher (2026-11-04)
 

@@ -110,6 +110,7 @@ export {
   createScratch,
   MAPPED_WAIT,
   MAX_FILE_SIZE,
+  fileStamp,
   readFileBytes,
   readTextFile,
   copyEntry,
