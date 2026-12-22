@@ -83,6 +83,22 @@ describe('Reformat Code', () => {
     expect(doc.text.peek().toString()).toBe('\n\n\nf( a );\ng(b);\n');
   });
 
+  it('takes a place past the end as the end, and a whole file’s edit as what differs in it', async () => {
+    // As bash-language-server formats, through shfmt: one edit, to a line no file has (measured).
+    const last = 2 ** 31 - 1;
+    const format = vi.fn<AskFormat>(() =>
+      Promise.resolve([{ from: at(0, 0), to: at(last, last), text: 'a\nb\nc\n' }]),
+    );
+    const { doc, root } = await editing(format, new EditorDocument('a\n  b\nc\n'));
+    await userEvent.keyboard('{Control>}{Alt>}l{/Alt}{/Control}');
+    await expect.poll(() => hint(root)).toBe('Formatted 1 line');
+    expect(doc.content()).toBe('a\nb\nc\n');
+    // Past a line's end is its end, not the next line's text.
+    format.mockResolvedValueOnce([{ from: at(0, 1), to: at(0, 99), text: '!' }]);
+    await userEvent.keyboard('{Control>}{Alt>}l{/Alt}{/Control}');
+    await expect.poll(() => doc.content()).toBe('a!\nb\nc\n');
+  });
+
   it('says when nothing changed, or why it wasn’t formatted', async () => {
     const answers: Awaited<ReturnType<AskFormat>>[] = [
       [],

@@ -4,6 +4,7 @@
 
 import { execFileSync } from 'node:child_process';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -15,6 +16,7 @@ import {
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { KEYS, launch, type Running } from './app.js';
 
@@ -22,6 +24,9 @@ let running: Running;
 // The real path: on Windows, the temporary folder can come with an 8.3 short name.
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cerebro-e2e-lsp-')));
 const repo = join(root, 'project');
+
+/** The formatters that aren't npm packages (`packages/servers/scripts/tools.mjs`). */
+const TOOLS = fileURLToPath(new URL('../../servers/tools', import.meta.url));
 
 const page = () => running.page;
 const popup = () => page().locator('.cerebro-popup');
@@ -253,6 +258,8 @@ beforeAll(async () => {
   );
   // A file to format, and one to format with Prettier: this repo's, as `npm install` puts it.
   writeFileSync(join(repo, 'unformatted.ts'), 'const  x=1;\n');
+  writeFileSync(join(repo, 'unformatted.py'), 'spaced  =  1\n');
+  writeFileSync(join(repo, 'unformatted.sh'), 'echo   spaced\n');
   writeFileSync(join(repo, 'pretty.js'), "const  y = 'a'\n");
   mkdirSync(join(repo, 'node_modules'));
   symlinkSync(
@@ -758,6 +765,25 @@ it('formats a file on Ctrl+Alt+L by its language server, and says how many lines
     .locator('.cm-line:visible', { hasText: /^const {2}x=1;$/ })
     .waitFor();
 }, 60_000);
+
+// With the installer's formatters: in an installed app, or once `npm run tools` has put them there.
+it.skipIf(!existsSync(TOOLS)).each([
+  ['Python file with Ruff', 'unformatted.py', 'spaced', /^spaced = 1$/],
+  ['shell script with shfmt', 'unformatted.sh', 'echo', /^echo spaced$/],
+])(
+  'formats a %s',
+  async (_what, name, word, line) => {
+    await openAt(name, word);
+    const formatted = page().locator('.cm-line:visible', { hasText: line });
+    try {
+      await untilAnswered(KEYS.reformat, async () => (await formatted.count()) > 0);
+    } catch (error) {
+      await explain(error, name, 0, 0, ['lsp.format']);
+    }
+    await page().keyboard.press(KEYS.undo);
+  },
+  60_000,
+);
 
 it('formats a file with the project’s Prettier on Ctrl+Alt+Shift+P, and says how many lines changed', async () => {
   await openAt('pretty.js', 'const');

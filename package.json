@@ -19,7 +19,7 @@
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run coverage",
     "dev": "npm run dev -w @cerebro-ide/playground",
     "app": "npm run dev -w @cerebro-ide/app",
-    "installer": "npm run build && npm run build:web -w @cerebro-ide/playground && npm run build -w @cerebro-ide/app && npm run installer -w @cerebro-ide/app",
+    "installer": "npm run tools -w @cerebro-ide/servers && npm run build && npm run build:web -w @cerebro-ide/playground && npm run build -w @cerebro-ide/app && npm run installer -w @cerebro-ide/app",
     "e2e": "npm run build:web -w @cerebro-ide/playground && npm run build -w @cerebro-ide/app && npm test -w @cerebro-ide/e2e"
   },
   "devDependencies": {

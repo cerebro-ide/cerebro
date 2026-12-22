@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Formatters with the installer (2026-12-22)](#formatters-with-the-installer-2026-12-22): Ruff for Python and shfmt for shell scripts, from PyPI, pinned by hash
 - [The installer (2026-12-22)](#the-installer-2026-12-22): electron-builder; NSIS for Windows, a disk image for macOS, an AppImage for Linux; unsigned for now; made and tested by a workflow run by hand
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
@@ -4394,6 +4395,31 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Formatters with the installer (2026-12-22)
+
+Ido (2026-11-04): "eventually we'll build an installer for the app, and in it we could also
+automatically install binaries"; asked (2026-12-22) whether it should bring marksman, shfmt and a
+formatter for Python, with Ruff suggested: "yes". The rest is Claude's choice, open to change.
+
+- **Ruff 0.17.6 and shfmt 3.14.1,** the programs in PyPI's `ruff` and `shfmt-py` packages, which
+  have each system's, each file pinned by its SHA-256 (`packages/servers/scripts/tools.mjs`), out
+  for over two weeks. The npm packages of those names are other projects'. Rejected: their
+  WebAssembly builds on npm, which don't read a project's Ruff or `.editorconfig` settings by
+  themselves (a claim). They add 28 MB unpacked, 12 MB to the AppImage (measured), with their
+  licences.
+- **`npm run installer` downloads them;** in development, `npm run tools -w @cerebro-ide/servers`
+  does, and without them Reformat Code is as it was.
+- **Python is formatted by Ruff's own language server** (`ruff server`), whole or a selection, as the
+  project's Ruff settings say, not the Code Style's indent: a server's spec can name another that
+  formats its files (`formatter`), as basedpyright doesn't. It starts at the first Reformat Code.
+- **Shell scripts by shfmt, through bash-language-server,** which runs the PATH's: the user's own if
+  there's one, else ours, put last on it. Its edit ends past the file's last line, which the editor
+  refused, so Reformat Code did nothing on a script with shfmt installed either (measured). A place
+  past the end is now the end, as LSP has it, and an edit of the whole file changes only what
+  differs.
+- **Not yet:** marksman, for Markdown: it's not on npm or PyPI, conda's needs .NET installed, and its
+  own builds are on GitHub alone (`docs/backlog.md`).
+
 ## The installer (2026-12-22)
 
 Phase 1's release. Ido (2026-12-22), asked whether to use electron-builder: "Yes"; and whether to pay
@@ -4424,8 +4450,7 @@ for code signing now: "No". The rest is Claude's choice, open to change.
   keeps the installers for 14 days. It runs by hand, and on a pull request that changes how
   they're made.
 - **The version is 0.1.0,** the app's package's.
-- **Not yet:** signing; updates from within the app; a Mac with an Intel processor; binaries with
-  the installer (`docs/backlog.md`).
+- **Not yet:** signing; updates from within the app; a Mac with an Intel processor.
 
 ## The name "Cerebro IDE" (2026-12-22)
 
@@ -6272,8 +6297,10 @@ change.
   spaces; see "Code Style: the indent"). Measured:
   - TypeScript 7 formats whole files and ranges, as does YAML's server.
   - bash-language-server formats whole files only, through shfmt; with no shfmt on the PATH, it
-    answers with no edits, so the hint says the file's already formatted.
-  - basedpyright doesn't format: the hint says "Its language server doesn't format it."
+    answers with no edits, so the hint says the file's already formatted. The installer brings one
+    (2026-12-22, decision "Formatters with the installer").
+  - basedpyright doesn't format: the hint says "Its language server doesn't format it." Ruff does,
+    with the installer (2026-12-22).
   - A server that formats only whole files, given a selection: "Its language server formats only
     whole files: select nothing to format all of it."
   - Cerebro's own server now formats JSON, CSS (with SCSS and Less) and HTML, whole or a range,
@@ -6289,8 +6316,6 @@ change.
   - Visual Studio: Ctrl+K Ctrl+D and Ctrl+K Ctrl+F, with their one-Ctrl forms and Ctrl+Alt+Enter;
     on macOS, the same with Cmd.
 - **Not yet:**
-  - A formatter for bash without shfmt, and for Python: the installer could bring them (backlog,
-    "Binaries with the installer").
   - Formatting on save, IntelliJ's Reformat File dialog (optimize imports, rearrange), and
     formatting as one types.
   - Prettier: a plugin, later (backlog).
