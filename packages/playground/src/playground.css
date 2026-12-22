@@ -2792,3 +2792,77 @@ body,
   flex: none;
   white-space: nowrap;
 }
+
+/* A session's Chat view, as Claude's web app lays out a conversation (Ido: "exactly the same way
+   that it appears on Claude web interface"): a column in the middle, the prompts in a box at its
+   right, the replies across it, the tool calls folded to muted lines. Its measures are a claim, not
+   taken from the web app; colours are the theme's. */
+.playground-chat {
+  height: 100%;
+  overflow: auto;
+  background: var(--cerebro-background);
+}
+
+.playground-chat__entries {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.playground-chat__prompt {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--cerebro-hover);
+  color: var(--cerebro-text);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.playground-chat__tool {
+  color: var(--cerebro-text-muted);
+  font-size: 13px;
+}
+
+.playground-chat__tool > summary {
+  display: flex;
+  gap: 8px;
+  overflow: hidden;
+  cursor: default;
+  white-space: nowrap;
+}
+
+.playground-chat__tool-name {
+  flex: none;
+  font-weight: 600;
+}
+
+.playground-chat__tool--error .playground-chat__tool-name {
+  color: var(--cerebro-error);
+}
+
+.playground-chat__tool-asked {
+  overflow: hidden;
+  font-family: var(--cerebro-font-mono);
+  text-overflow: ellipsis;
+}
+
+.playground-chat__tool-input,
+.playground-chat__tool-result {
+  max-height: 240px;
+  margin: 6px 0 0 16px;
+  padding: 8px 12px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--cerebro-hover);
+  font-family: var(--cerebro-font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+}

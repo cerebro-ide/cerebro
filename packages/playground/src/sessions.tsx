@@ -272,9 +272,10 @@ export const GROUP_MENU = 'agentSessions/group';
 export const SESSION_MENU = 'agentSessions/session';
 
 /** The host that keeps a session, which is known. */
-function hostOf(id: string) {
-  const session = agentSessions.get(id) as Session & { project: string };
-  return projects.get().find((p) => p.path === session.project)?.host;
+export function hostOf(id: string) {
+  // Unknown while a kept tab's session isn't heard of yet.
+  const session = agentSessions.get(id) as (Session & { project: string }) | undefined;
+  return projects.get().find((p) => p.path === session?.project)?.host;
 }
 
 /** Names a session, through the host that keeps it, which tells of it as changed. */
