@@ -8,6 +8,7 @@ import { target, type EditorPopup } from './edit.js';
 import { PluginView } from './plugin-view.js';
 import {
   type ChangePlaces,
+  type Environment,
   Layout,
   type NavigationHistory,
   type Tab,
@@ -124,7 +125,14 @@ import {
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { AgentBadge, agentText, setupAgents } from './agents.js';
-import { AgentSessions, setupSessions } from './sessions.js';
+import {
+  AgentSessions,
+  agentSessions,
+  placeOf,
+  sessionOf,
+  sessionTab,
+  setupSessions,
+} from './sessions.js';
 import {
   carets,
   focusing,
@@ -257,6 +265,7 @@ import type { Pointed } from './editor-actions.js';
 import { editorKeys, editorMouse } from './keymaps.js';
 import {
   agentTerminal,
+  sessionTerminal,
   setLastShellClosed,
   setTerminalKeys,
   shellsFor,
@@ -414,6 +423,18 @@ const tabLines = new Map<string, number>();
 
 // Navigation by name, through the host's index; Search Everywhere's commands open places with it.
 const navigation = setupNavigation(editor);
+
+/**
+ * Shows a session in its tab, kept open when switching (decision "Agent sessions"): the active
+ * environment's, which runs it if it isn't running.
+ */
+function openSession(id: string): void {
+  const tab = sessionTab(id);
+  navigation.open(tab);
+  // There's one: New Session needs it, and the list is of its project's sessions.
+  workspace.keep(tab, (active() as Environment).id);
+}
+
 const services = setupCommands(editor, layout.toolWindows, FILES, tabOf, {
   openAt: navigation.openAt,
   open: navigation.open,
@@ -1915,6 +1936,17 @@ function Files() {
   );
 }
 
+// New Session: an agent in the active worktree, under an id of Cerebro's, so its tab knows it from
+// the start.
+services.commands.register({
+  id: 'agentSessions.new',
+  label: 'New Session',
+  enabled: () => active() !== undefined,
+  run: () => {
+    openSession(crypto.randomUUID());
+  },
+});
+
 /** The active worktree's terminal of a kind: its shell (the tab shown), or its agent. */
 function TerminalPane(props: { kind: 'shell' | 'claude' }) {
   return () => {
@@ -2071,7 +2103,7 @@ function Content(props: { id: string }) {
   }
   if (props.id === 'vcsChanges') return <DiffWithWorkingTree services={services} open={openTab} />;
   if (props.id === 'claude') return <TerminalPane kind="claude" />;
-  if (props.id === 'agentSessions') return <AgentSessions />;
+  if (props.id === 'agentSessions') return <AgentSessions open={openSession} />;
   if (props.id === 'notifications') return <NotificationsTimeline notifications={notifications} />;
   if (props.id === 'problems') {
     return (
@@ -2366,6 +2398,14 @@ render(
               content={(tab) => {
                 // A kept tab's own worktree's, in every environment.
                 const at = workspace.keptIn(tab.id) ?? env.id;
+                const session = sessionOf(tab.id);
+                if (session !== undefined) {
+                  return (
+                    sessionTerminal(session, at)?.element ?? (
+                      <p class="playground-project__empty">Sessions run in the desktop app.</p>
+                    )
+                  );
+                }
                 const compared = compareRefs(tab.id);
                 if (compared) {
                   return (
@@ -2411,15 +2451,20 @@ render(
               }}
               icon={(tab) =>
                 icon(
-                  diffPath(tab.id) !== undefined || compareRefs(tab.id)
-                    ? 'diff'
-                    : isImage(tab.id)
-                      ? 'image'
-                      : 'file',
+                  sessionOf(tab.id) !== undefined
+                    ? 'agent'
+                    : diffPath(tab.id) !== undefined || compareRefs(tab.id)
+                      ? 'diff'
+                      : isImage(tab.id)
+                        ? 'image'
+                        : 'file',
                 )
               }
               hasErrors={(tab) => hasErrors(tab.id)}
               detail={(tab) => {
+                // A session's: where it's working.
+                const session = agentSessions.get(sessionOf(tab.id) ?? '');
+                if (session) return placeOf(session);
                 const at = workspace.keptIn(tab.id);
                 const owner = workspace.open.find((e) => e.id === at);
                 return owner && owner !== env ? envName(owner.id, owner.name) : undefined;
@@ -2510,12 +2555,20 @@ render(
                   icon={icon('previewDetails')}
                 />,
               ]
-            : id === 'structure'
+            : id === 'agentSessions'
               ? [
-                  menuButton('View Options', STRUCTURE_VIEW, 'groupBy'),
-                  menuButton('Options', STRUCTURE_OPTIONS, 'more'),
+                  <ToolbarButton
+                    commands={services.commands}
+                    command="agentSessions.new"
+                    icon={icon('add')}
+                  />,
                 ]
-              : null
+              : id === 'structure'
+                ? [
+                    menuButton('View Options', STRUCTURE_VIEW, 'groupBy'),
+                    menuButton('Options', STRUCTURE_OPTIONS, 'more'),
+                  ]
+                : null
       }
       shortcut={(id) => shortcutOf(`view.tool.${id}`)}
     />

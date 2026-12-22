@@ -482,6 +482,19 @@ describe('the tool windows', () => {
     await shows('notes', 'Notes');
     await shows('structure', 'The structure shows in the desktop app.');
     await shows('services', 'cerebro-status-bar · Services item 1');
+    // A session's tab says where sessions run.
+    await userEvent.click(stripe('agentSessions'));
+    await userEvent.click(q('button[aria-label="New Session"]'));
+    await expect
+      .poll(() =>
+        // Kept, so in the other environments' areas too.
+        [...document.querySelectorAll('.cerebro-editor-tab-content--active')].map(
+          (e) => e.textContent,
+        ),
+      )
+      .toContain('Sessions run in the desktop app.');
+    env().editor.close(env().editor.activeGroup.id, env().editor.activeGroup.active as string);
+    await userEvent.click(stripe('agentSessions'));
     // Commit's and Agent Changes' took the Project window's place.
     await userEvent.click(stripe('project'));
   });

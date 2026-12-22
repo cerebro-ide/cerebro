@@ -5,6 +5,7 @@ import { useProjects } from '../src/environments.js';
 import {
   agentTerminal,
   closeTerminals,
+  sessionTerminal,
   Shells,
   setLastShellClosed,
   setTerminalKeys,
@@ -12,6 +13,7 @@ import {
   terminalTarget,
 } from '../src/terminals.js';
 import { FakeHost, project } from './fakes.js';
+import { agentSessions } from '../src/sessions.js';
 
 type Bridge = NonNullable<Window['cerebro']>;
 type Notify = (project: string, method: string, params: unknown) => void;
@@ -76,6 +78,33 @@ async function shown(element: HTMLElement, path = '/r'): Promise<unknown> {
   await expect.poll(() => host(path).params('terminal.open').length).toBe(before + 1);
   return host(path).params('terminal.open').at(-1);
 }
+
+describe('a session’s terminal', () => {
+  it('starts claude under the session’s id, then resumes it where it works', async () => {
+    window.cerebro = bridge;
+    const view = sessionTerminal('n1', '/r/w');
+    expect(sessionTerminal('n1', '/r/w')).toBe(view);
+    expect(await shown(view?.element as HTMLElement)).toMatchObject({
+      key: 'session:n1',
+      cwd: '/r/w',
+      command: 'claude',
+      args: ['--session-id', 'n1'],
+      agent: true,
+    });
+    agentSessions.set('k1', {
+      id: 'k1',
+      name: 'Known',
+      cwd: '/r/.claude/worktrees/x',
+      state: 'done',
+      time: 0,
+      project: '/r',
+    });
+    expect(
+      await shown((sessionTerminal('k1', '/r') as NonNullable<typeof view>).element),
+    ).toMatchObject({ key: 'session:k1', cwd: '/r/.claude/worktrees/x', args: ['--resume', 'k1'] });
+    agentSessions.delete('k1');
+  });
+});
 
 describe('the agent’s terminal', () => {
   it('is only in the desktop app, for a worktree of a project open', () => {

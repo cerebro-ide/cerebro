@@ -1,4 +1,5 @@
 import { render } from '@cerebro-ide/jsx';
+import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatCommitDate } from '../src/dates.js';
 import { projects, useProjects, workspace } from '../src/environments.js';
@@ -6,6 +7,8 @@ import {
   agentSessions,
   AgentSessions,
   placeOf,
+  sessionOf,
+  sessionTab,
   setupSessions,
   type Session,
 } from '../src/sessions.js';
@@ -45,11 +48,11 @@ afterEach(() => {
   dispose?.();
 });
 
-const mount = () => {
+const mount = (open: (id: string) => void = () => undefined) => {
   const box = document.createElement('div');
   box.style.height = '300px';
   document.body.append(box);
-  const handle = render(() => <AgentSessions />, box);
+  const handle = render(() => <AgentSessions open={open} />, box);
   dispose = () => {
     handle.dispose();
     box.remove();
@@ -127,5 +130,37 @@ describe('the Agent Sessions window', () => {
     workspace.openOrActivate({ id: '/t', name: 't', branch: 'main' });
     await expect.poll(() => rows(box)).toEqual([]);
     workspace.activate('/r');
+  });
+});
+
+describe('a session’s tab', () => {
+  it('is known by its id, and named as the session, once it has a name', () => {
+    expect(sessionTab('a')).toEqual({ id: 'session:a', title: 'Fix the bug' });
+    expect(sessionTab('none')).toEqual({ id: 'session:none', title: 'New session' });
+    expect(sessionOf('session:a')).toBe('a');
+    expect(sessionOf('/r/a.ts')).toBeUndefined();
+  });
+
+  it('takes the session’s name when it gets one, in every environment', () => {
+    const env = workspace.get('/r');
+    env.editor.open(sessionTab('t'));
+    workspace.keep(sessionTab('t'), '/r');
+    listener?.('/r', 'sessions.changed', session('t', '/r', 5000));
+    expect(env.editor.activeGroup.tabs.find((t) => t.id === 'session:t')?.title).toBe(
+      'New session',
+    );
+    listener?.('/r', 'sessions.changed', session('t', '/r', 6000, 'Named now'));
+    expect(env.editor.activeGroup.tabs.find((t) => t.id === 'session:t')?.title).toBe('Named now');
+    expect(workspace.kept.find((k) => k.tab.id === 'session:t')?.tab.title).toBe('Named now');
+    env.editor.close(env.editor.activeGroup.id, 'session:t');
+    agentSessions.delete('t');
+  });
+
+  it('opens from its row', async () => {
+    const opened: string[] = [];
+    const box = mount((id) => opened.push(id));
+    await expect.poll(() => rows(box).length).toBeGreaterThan(0);
+    await userEvent.dblClick(box.querySelector('.cerebro-tree-row[data-key="a"]') as Element);
+    expect(opened).toEqual(['a']);
   });
 });
