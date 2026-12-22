@@ -2873,6 +2873,8 @@ body,
 }
 
 .playground-chat__prompt {
+  /* Shown from the tool window: at the top, with room above it. */
+  scroll-margin-top: 16px;
   align-self: flex-end;
   max-width: 85%;
   padding: 8px 14px;

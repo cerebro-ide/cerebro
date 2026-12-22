@@ -121,8 +121,7 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    knowing what's active, what's not, and what's waiting for a response": an option in View
    Options, off by default (built 2026-12-22: decision "Agent sessions"). Each row: status, name, worktree
    and branch, when last active. Expanded, a session lists its prompts (built 2026-12-22: decision
-   "Agent sessions"); clicking one opens the session at that prompt (at the prompt once Chat is
-   built). Toolbar: New Session (in the active worktree, and in the selected group),
+   "Agent sessions"); clicking one opens the session's Chat at that prompt (built 2026-12-22). Toolbar: New Session (in the active worktree, and in the selected group),
    the follow toggle (4), View Options. Menu: Open, Rename, End Session, Resume. Agent Changes stays
    as it is, and learns which session a turn came from (the backlog's "Agent Changes, aware of
    several sessions").

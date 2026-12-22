@@ -4478,8 +4478,9 @@ sessions belong to the project, many to it, each knowing where it's working now.
   `tool_result` blocks; a background task's end comes as a `<task-notification>…` prompt (measured),
   not listed. Slash commands (`<command-name>…`) aren't listed: Claude's choice, open to
   change. Each shows its first line and when it was sent. A double click on a session opens it
-  rather than expanding it, as a file's does; on a prompt, it opens its session, which the Chat view
-  will open at the prompt.
+  rather than expanding it, as a file's does; on a prompt, it opens its session's Chat, scrolled to
+  the prompt (the design: "A prompt clicked in the tool window opens Chat at it"); the Chat then
+  stays there as the conversation grows, rather than following its end.
 - **A session's Chat view** (the design: "Two views of a session"), its conversation as Claude's
   web app shows it (Ido: "EXACTLY LIKE CLAUDE'S WEB APP"), read by the host from the same
   transcript and again as the session changes and as the transcript is written: the host watches
@@ -4506,7 +4507,7 @@ sessions belong to the project, many to it, each knowing where it's working now.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
 - **Not yet** (the design's, to come): the prompt field's popup (the model, the effort, the
-  context's use and the limits), and a prompt opening Chat at the prompt; the
+  context's use and the limits); the
   count of a session's background tasks (which hooks say so is to be measured); sessions started
   outside Cerebro (no hooks of its own reach them).
 
