@@ -3,7 +3,8 @@
 // a commit of its own, under a ref named for the session, so a diff has one place to start from
 // whichever turn first changed the file.
 
-import { mkdtemp, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { lstat, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseNameStatus, type Change, type Git } from './git.js';
@@ -71,6 +72,34 @@ async function before(worktree: string, session: string, turns: Turn[], run: Git
   return { turns: turns.map((turn) => turn.id).join(), paths: [...entries.keys()] };
 }
 
+/**
+ * Those of `paths` that something else took the place of: a folder is there now, or a link where a
+ * folder on the way was. Git refuses them as files, and all the others with them. A folder that's a
+ * repository (a submodule) is git's to say.
+ */
+async function replacedAmong(worktree: string, paths: readonly string[]): Promise<Set<string>> {
+  const kinds = new Map<string, Promise<'folder' | 'link' | undefined>>();
+  const kindOf = (path: string) => {
+    const known = kinds.get(path);
+    if (known) return known;
+    const kind = lstat(join(worktree, path)).then(
+      (found) => (found.isDirectory() ? 'folder' : found.isSymbolicLink() ? 'link' : undefined),
+      () => undefined,
+    );
+    kinds.set(path, kind);
+    return kind;
+  };
+  const replaced = await Promise.all(
+    paths.map(async (path) => {
+      const parts = path.split('/');
+      const above = parts.slice(1).map((_, i) => kindOf(parts.slice(0, i + 1).join('/')));
+      if ((await Promise.all(above)).includes('link')) return true;
+      return (await kindOf(path)) === 'folder' && !existsSync(join(worktree, path, '.git'));
+    }),
+  );
+  return new Set(paths.filter((_, i) => replaced[i]));
+}
+
 /** What `session` changed in the worktree, as the files are now; none of what's as it was. */
 export async function sessionChanges(
   worktree: string,
@@ -92,11 +121,18 @@ export async function sessionChanges(
     const from = `${SESSIONS}${session}`;
     await run(worktree, ['read-tree', from], env);
     // Those there now, whether git tracks them or not; those gone, out.
-    await run(
-      worktree,
-      ['update-index', '--add', '--remove', '--replace', '-z', '--stdin'],
-      env,
-      paths.map((path) => `${path}\0`).join(''),
+    const update = (how: string[], files: readonly string[]) =>
+      run(
+        worktree,
+        ['update-index', ...how, '-z', '--stdin'],
+        env,
+        files.map((path) => `${path}\0`).join(''),
+      );
+    const replaced = await replacedAmong(worktree, paths);
+    await update(['--force-remove'], [...replaced]);
+    await update(
+      ['--add', '--remove', '--replace'],
+      paths.filter((path) => !replaced.has(path)),
     );
     const fields = (await run(worktree, ['diff-index', '--cached', '-z', '-M', from], env)).split(
       '\0',
