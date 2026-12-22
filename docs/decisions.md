@@ -4440,12 +4440,14 @@ sessions belong to the project, many to it, each knowing where it's working now.
     not yet seen; none once seen, so a dot is always something to look at. Its row keeps its state's
     dot, and its name is bold while it's done and not yet seen.
   - **Not yet seen:** done while its tab didn't show (a tab active in a group of the active
-    environment); seen once it shows.
+    environment); seen once it shows. Only a session running in a tab of its own: the Claude tool
+    window's agent says so on its worktree's tab and the status bar, as before (seen in QA: its
+    balloons and "done" counted beside the tab's own).
   - **The status bar's widget,** after the agent's: the active project's sessions "2 working · 1
     needs input · 1 done" (done: not yet seen), hidden when there are none; a click shows the Agent
     Sessions window, which lists them. The design's popup listing them isn't built: a menu here
     is made of fixed items, and the window lists them already.
-  - **A balloon** when a session needs input or finishes while its tab doesn't show, its name and
+  - **A balloon** when a session in its tab needs input or finishes while the tab doesn't show, its name and
     state ("Claude is waiting for you"), with Open; a session's balloon replaces its last one.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.

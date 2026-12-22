@@ -55,6 +55,7 @@ setupSessions(
   {
     moved: (project) => moved.push(project),
     calls: (session) => calls.push(`${session.id} ${session.state}`),
+    running: (id) => id !== 'untabbed',
   },
 );
 
@@ -303,6 +304,12 @@ describe('a session that calls for attention', () => {
     listener?.('/r', 'sessions.changed', { ...session('i', '/r', 8150, 'Ind'), state: 'waiting' });
     listener?.('/r', 'sessions.changed', { ...session('i', '/r', 8200, 'Ind'), state: 'done' });
     expect(calls).toEqual(['i waiting', 'i done']);
+    // One without a tab of its own (the Claude tool window's agent): its worktree's tab says so.
+    listener?.('/r', 'sessions.changed', session('untabbed', '/r', 8250));
+    listener?.('/r', 'sessions.changed', { ...session('untabbed', '/r', 8260), state: 'done' });
+    expect(calls).toHaveLength(2);
+    expect(unseen.has('untabbed')).toBe(false);
+    agentSessions.delete('untabbed');
     expect(unseen.has('i')).toBe(true);
     // Its row in bold.
     const box = mount();

@@ -112,8 +112,10 @@ export function setupSessions(
   ) => () => void,
   setup: {
     moved: (project: string) => void;
-    /** A session needs input, or finished, while its tab doesn't show. */
+    /** A session in its tab needs input, or finished, while the tab doesn't show. */
     calls: (session: Session) => void;
+    /** Whether a session runs in a tab of its own. */
+    running: (id: string) => boolean;
   },
 ): void {
   onNotification((project, method, params) => {
@@ -128,7 +130,9 @@ export function setupSessions(
       const tab = sessionTab(session.id);
       workspace.replaceTab(tab.id, tab);
     }
-    if (session.state !== 'working' && session.state !== before?.state && !shown(session.id)) {
+    // A session in a tab of its own: the Claude tool window's agent says so on its worktree's tab.
+    const calling = session.state !== 'working' && session.state !== before?.state;
+    if (calling && setup.running(session.id) && !shown(session.id)) {
       if (session.state === 'done') unseen.add(session.id);
       setup.calls(session);
     }

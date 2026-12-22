@@ -1415,6 +1415,7 @@ if (currentHost()) {
   setupAgents(fromHosts);
   setupSessions((listener) => app.host.onNotification(listener), {
     moved: (project) => void environments.readWorktrees(project),
+    running: sessionRunning,
     // A balloon, as IntelliJ's for a session that needs you.
     calls: (session) =>
       notifications.notify({

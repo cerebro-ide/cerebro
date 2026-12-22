@@ -1114,6 +1114,11 @@ describe('the Agent Sessions window', () => {
     });
     await expect.poll(() => widget().hidden).toBe(false);
     expect(widget().textContent).toBe('1 working');
+    // Running in its tab, which is closed.
+    const opened = host('/r').params('terminal.open').length;
+    env().editor.open({ id: 'session:b', title: 'Busy' });
+    await expect.poll(() => host('/r').params('terminal.open').length).toBe(opened + 1);
+    closeTabs();
     // Needing input while its tab doesn't show: a balloon, whose Open shows it.
     notify('/r', 'sessions.changed', {
       id: 'b',
