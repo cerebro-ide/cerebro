@@ -1618,6 +1618,18 @@ export function CommitFiles(props: {
   };
 }
 
+/** A commit's message, then its hash, author and date: under its files, in the Log and in Push. */
+export function CommitDetails(props: { commit: LogCommit }): Node {
+  const { commit } = props;
+  return (
+    <div class="playground-log__details cerebro-selectable">
+      <p class="playground-log__details-subject">{commit.subject}</p>
+      {commit.body === '' ? null : <p class="playground-log__details-body">{commit.body}</p>}
+      <p class="playground-log__details-signature">{signature(commit)}</p>
+    </div>
+  );
+}
+
 /** The selected commit's changed files, then its details. */
 export function CommitPane(props: {
   services: MenuServices;
@@ -1650,11 +1662,7 @@ export function CommitPane(props: {
         affected={() => log.affected()}
         message={messageOf(commit)}
       />,
-      <div class="playground-log__details cerebro-selectable">
-        <p class="playground-log__details-subject">{commit.subject}</p>
-        {commit.body === '' ? null : <p class="playground-log__details-body">{commit.body}</p>}
-        <p class="playground-log__details-signature">{signature(commit)}</p>
-      </div>,
+      <CommitDetails commit={commit} />,
     ];
   };
 }
