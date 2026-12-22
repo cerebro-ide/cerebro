@@ -102,6 +102,59 @@ describe('agents’ hooks', () => {
     server.close();
   });
 
+  it('tells the tasks still running as a turn ends, subagents and monitors too', async () => {
+    const path = socketPath();
+    const statuses: AgentStatus[] = [];
+    const server = listenForHooks(path, (status) => {
+      statuses.push(status);
+    });
+    const send = (input: object) =>
+      sendHook(path, { key: 'k', event: 'Stop', input: { session_id: 's', ...input } });
+    // As Claude Code's hooks reference has them.
+    await send({
+      background_tasks: [
+        { id: 'b1', type: 'shell', status: 'running', command: 'sleep 9' },
+        { id: 'a1', type: 'subagent', status: 'running', agent_type: 'Explore' },
+        { id: 'm1', type: 'monitor', status: 'running' },
+        { type: 'shell' },
+        null,
+      ],
+    });
+    await send({ background_tasks: [] });
+    // Not told: an older Claude Code, or its registry out of reach.
+    await send({});
+    expect(statuses.map((status) => status.running)).toEqual([['b1', 'a1', 'm1'], [], undefined]);
+    server.close();
+  });
+
+  it('tells a hook inside a subagent apart, without its own folder and model', async () => {
+    const path = socketPath();
+    const statuses: AgentStatus[] = [];
+    const server = listenForHooks(path, (status) => {
+      statuses.push(status);
+    });
+    const input = {
+      session_id: 's',
+      cwd: '/r/.claude/worktrees/x',
+      model: 'claude-haiku-5-5',
+      effort: { level: 'low' },
+      context_window: { context_window_size: 200000 },
+      tool_response: { backgroundTaskId: 'b1' },
+    };
+    await sendHook(path, { key: 'k', event: 'PostToolUse', input: { ...input, agent_id: 'a1' } });
+    expect(statuses).toEqual([
+      {
+        key: 'k',
+        state: 'working',
+        sessionId: 's',
+        event: 'PostToolUse',
+        subagent: true,
+        started: 'b1',
+      },
+    ]);
+    server.close();
+  });
+
   it('tells the model, its effort and its window, from the hooks’ fields (measured, 2.1.353)', async () => {
     const path = socketPath();
     const statuses: AgentStatus[] = [];

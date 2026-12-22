@@ -4539,8 +4539,15 @@ sessions belong to the project, many to it, each knowing where it's working now.
     its `<task-id>`, or at TaskStop's PostToolUse (`tool_response.task_id`), which tells no
     notification; all end with the session (SessionEnd), and none are read back from the file, as
     they end with the agent (a claim). An end is told at the session's next step, not as it ends
-    (measured: a task ended during a 12 s foreground command was told after it). Subagents and
-    Monitor run in the background too, not measured, so not counted.
+    (measured: a task ended during a 12 s foreground command was told after it). As a turn ends, the
+    Stop hook lists every task still running, subagents and monitors too (`background_tasks`: Claude
+    Code's hooks reference), and the count is that list (added 2026-12-22): a subagent or a monitor
+    is counted from the end of the turn it started in.
+  - **A subagent's hooks aren't its session's** (2026-12-22): they have an `agent_id`, and their
+    model, effort and folder are the subagent's (the hooks reference, for the model). So they leave
+    the session's as they are: it showed a subagent's model under Chat's field, and could have
+    followed one into a worktree of its own. Nor do they make a finished session work again; they
+    only end the wait for leave the subagent asked for.
 - **Grouped by status** from the window's View Options, Group By Status (Ido's "an option in View
   Options, off by default"), kept in the page's storage: Needs Input, Working, Done, in that order
   (what calls for the user first: Claude's choice, open to change), each with its count, a group
@@ -4612,7 +4619,7 @@ sessions belong to the project, many to it, each knowing where it's working now.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
 - **Not yet** (the design's, to come): choosing the model and the effort from Chat; the usage
-  limits (the status line's alone); background subagents and Monitor in the count; sessions started
+  limits (the status line's alone); sessions started
   outside Cerebro (no hooks of its own reach them).
 
 ## Tabs kept open when switching (2026-12-22)

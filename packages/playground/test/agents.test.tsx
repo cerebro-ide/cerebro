@@ -46,6 +46,18 @@ describe('a worktree’s agent', () => {
     expect(agentText(undefined)).toBe('Claude');
   });
 
+  it('is as its own agent left it while a subagent works, but for the leave it waited for', () => {
+    const subagent = () => {
+      notify('agent.status', { key: 'claude:/r/w', state: 'working', subagent: true });
+    };
+    status('claude:/r/w', 'done');
+    subagent();
+    expect(agentStates.get('/r/w')).toBe('done');
+    status('claude:/r/w', 'waiting');
+    subagent();
+    expect(agentStates.get('/r/w')).toBe('working');
+  });
+
   it('resumes its last session, unless it failed', () => {
     expect(agentArgs('/r/w')).toEqual([]);
     status('claude:/r/w', 'working', 's1');
