@@ -2664,6 +2664,10 @@ describe('terminals', () => {
     expect(await ui.request('sessions.prompts', { id: 's' })).toEqual([
       { id: 'u1', text: 'Fix it', time: Date.parse('2026-12-22T03:00:00.000Z') },
     ]);
+    expect(await ui.request('sessions.chat', { id: 's' })).toEqual([
+      { kind: 'prompt', id: 'u1', text: 'Fix it', time: Date.parse('2026-12-22T03:00:00.000Z') },
+    ]);
+    expect(await ui.request('sessions.chat', { id: 'none' })).toEqual([]);
     await stop();
     rmSync(folder, { recursive: true, force: true });
   });

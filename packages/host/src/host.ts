@@ -12,7 +12,7 @@ import { Terminals, type SpawnPty } from './terminals.js';
 import { hookSettings, listenForHooks, socketPath } from './agents.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { SessionStore } from './sessions.js';
-import { readPrompts } from './transcripts.js';
+import { readChat, readPrompts } from './transcripts.js';
 import { listTurns, TurnRecorder } from './turns.js';
 import {
   fileHistory,
@@ -1871,6 +1871,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('sessions.prompts', async (params) => {
     const transcript = (await sessions).get(text(params, 'id'))?.transcript;
     return transcript === undefined ? [] : readPrompts(transcript);
+  });
+  // A session's conversation, for its Chat view, from its transcript: none until it has one.
+  connection.onRequest('sessions.chat', async (params) => {
+    const transcript = (await sessions).get(text(params, 'id'))?.transcript;
+    return transcript === undefined ? [] : readChat(transcript);
   });
   // The user's groups: each change told as the whole list, in order.
   const groupsChanged = async () => {

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { promptsOf, readPrompts } from '../src/transcripts.js';
+import { chatOf, promptsOf, readChat, readPrompts } from '../src/transcripts.js';
 
 /** A transcript entry, as Claude Code writes them (measured, 2.1.354). */
 const user = (uuid: string, content: unknown, extra: object = {}) =>
@@ -52,6 +52,74 @@ describe('a session’s prompts', () => {
     writeFileSync(file, `${user('1', 'Hello')}\n`);
     expect((await readPrompts(file)).map((p) => p.text)).toEqual(['Hello']);
     expect(await readPrompts(join(dir, 'none.jsonl'))).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('a session’s conversation', () => {
+  const assistant = (uuid: string, content: unknown[], extra: object = {}) =>
+    JSON.stringify({ type: 'assistant', uuid, message: { role: 'assistant', content }, ...extra });
+  const result = (uuid: string, id: string, content: unknown, error?: boolean) =>
+    user(uuid, [
+      { type: 'tool_result', tool_use_id: id, content, ...(error ? { is_error: true } : {}) },
+    ]);
+
+  it('is its prompts, replies and tool calls with their results, in order; not thinking', () => {
+    const time = Date.parse('2026-12-22T03:00:00.000Z');
+    const text = [
+      user('p1', 'Fix it'),
+      assistant('a1', [{ type: 'thinking', thinking: 'Hmm' }]),
+      assistant('a2', [
+        { type: 'text', text: 'Looking **now**.' },
+        { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } },
+      ]),
+      result('r1', 't1', 'a.ts'),
+      assistant('a3', [{ type: 'tool_use', id: 't2', name: 'Read', input: { file_path: '/x' } }]),
+      result(
+        'r2',
+        't2',
+        [{ type: 'text', text: 'line' }, { type: 'image' }, { type: 'other' }],
+        true,
+      ),
+      assistant('a4', [{ type: 'tool_use', id: 't3', name: 'Write', input: {} }]),
+      result('r3', 'unknown', 'lost'),
+      result('r4', 't3', 7),
+      assistant('a5', [{ type: 'text', text: 'Done.' }]),
+      // A subagent's, entries without an id, and other shapes: not shown.
+      assistant('s1', [{ type: 'text', text: 'Sub' }], { isSidechain: true }),
+      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'x' }] } }),
+      assistant('a6', [
+        { type: 'text', text: 1 },
+        { type: 'tool_use', id: 1, name: 'X' },
+      ]),
+      JSON.stringify({ type: 'system', uuid: 'y', message: { content: 'not a list' } }),
+      user('u9', [{ type: 'text', text: 'A prompt in blocks' }]),
+      'not json',
+    ].join('\n');
+    expect(chatOf(text)).toEqual([
+      { kind: 'prompt', id: 'p1', text: 'Fix it', time },
+      { kind: 'reply', id: 'a2:0', text: 'Looking **now**.' },
+      { kind: 'tool', id: 't1', name: 'Bash', input: { command: 'ls' }, result: 'a.ts' },
+      {
+        kind: 'tool',
+        id: 't2',
+        name: 'Read',
+        input: { file_path: '/x' },
+        result: 'line\n[image]',
+        error: true,
+      },
+      { kind: 'tool', id: 't3', name: 'Write', input: {}, result: '' },
+      { kind: 'reply', id: 'a5:0', text: 'Done.' },
+      { kind: 'prompt', id: 'u9', text: 'A prompt in blocks', time },
+    ]);
+  });
+
+  it('is read from its file; none if it can’t be read', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cerebro-chat-'));
+    const file = join(dir, 's.jsonl');
+    writeFileSync(file, `${user('1', 'Hello')}\n`);
+    expect((await readChat(file)).map((e) => e.kind)).toEqual(['prompt']);
+    expect(await readChat(join(dir, 'none.jsonl'))).toEqual([]);
     rmSync(dir, { recursive: true, force: true });
   });
 });
