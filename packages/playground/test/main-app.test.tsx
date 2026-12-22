@@ -1253,6 +1253,8 @@ describe('the Agent Sessions window', () => {
     answers.set('sessions.chat', { entries: [{ kind: 'prompt', id: 'u1', text: 'Hi', time: 1 }] });
     await userEvent.click(stripe('agentSessions'));
     await userEvent.click(row('c').querySelector('.cerebro-tree-row__arrow') as Element);
+    // Its prompts come from the host.
+    await expect.poll(() => row('prompt:c:u1')).toBeDefined();
     await userEvent.dblClick(row('prompt:c:u1'));
     await expect.poll(() => button('Chat').getAttribute('aria-pressed')).toBe('true');
     await expect.poll(() => document.querySelector('[data-id="u1"]')).not.toBeNull();
