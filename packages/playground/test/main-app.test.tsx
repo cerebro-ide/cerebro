@@ -1506,6 +1506,43 @@ describe('navigation in the editor', () => {
     }
   });
 
+  it('focuses the editor as it jumps to an open file, not once the file’s read again', async () => {
+    closeTabs();
+    answers.set('fs.read', { text: 'const a = 1;\nconst b = 2;\n' });
+    const to = { ...b, path: '/r/src/jumped.ts', line: 1, column: 6 };
+    answers.set('index.definitions', [to]);
+    env().editor.open({ id: '/r/src/jumped.ts', title: 'jumped.ts' });
+    await expect.poll(() => documentRead('/r/src/jumped.ts')).toBeDefined();
+    await onA();
+    // Its read as the disk stalls.
+    let read: () => void = () => undefined;
+    const stalled = new Promise<void>((resolve) => {
+      read = resolve;
+    });
+    answers.set('fs.read', async () => {
+      await stalled;
+      return { text: 'const a = 1;\nconst b = 2;\n' };
+    });
+    await userEvent.keyboard('{Control>}b{/Control}');
+    await expect.poll(active).toBe('/r/src/jumped.ts');
+    await expect
+      .poll(() => editorRoot()?.activeElement?.classList.contains('cm-content'))
+      .toBe(true);
+    // The find bar's opened meanwhile, and keeps what's typed.
+    await userEvent.keyboard('{Control>}f{/Control}');
+    await userEvent.keyboard('Sh');
+    read();
+    const field = () => editorRoot()?.querySelector<HTMLInputElement>('.cerebro-find__field');
+    // There now, as the caret went to the definition.
+    await expect.poll(status).toContain('2:7');
+    await userEvent.keyboard('ape');
+    expect(field()?.value).toBe('Shape');
+    expect((documentRead('/r/src/jumped.ts') as EditorDocument).modified.get()).toBe(false);
+    await userEvent.keyboard('{Escape}');
+    answers.delete('fs.read');
+    closeTabs();
+  });
+
   it('goes to a definition, finds usages, and goes where a gutter mark says', async () => {
     // c.ts's editor asks for its gutter marks as it's made, after the answer's set.
     closeTabs();
@@ -1591,7 +1628,7 @@ describe('navigation in the editor', () => {
     await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
     await expect
       .poll(() => reveals.get('/r/src/c.ts'))
-      .toEqual({ line: 2, column: 1, scroll: 'centerDown' });
+      .toMatchObject({ line: 2, column: 1, scroll: 'centerDown' });
     // Call Hierarchy: the Hierarchy tool window, with what calls the function at the caret.
     await closeAll();
     answers.set('lsp.prepareCalls', [
@@ -1680,7 +1717,7 @@ describe('bookmarks', () => {
       // Its line's text, its description.
       .toEqual(['rDefault', 'marked.tssrc', '2:// /r/src/marked.ts']);
     await userEvent.dblClick(row('/r/src/marked.ts:1'));
-    await expect.poll(() => reveals.get('/r/src/marked.ts')).toEqual({ line: 1, column: 0 });
+    await expect.poll(() => reveals.get('/r/src/marked.ts')).toMatchObject({ line: 1, column: 0 });
     // Opened, it's read again: the host's file is as it was, without the line added above, and
     // the bookmark goes up with its line.
     await expect.poll(() => linesOf('/r', '/r/src/marked.ts')).toEqual([0]);
@@ -1715,7 +1752,7 @@ describe('bookmarks', () => {
     }
     await run('Next Line Bookmark');
     await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/b.ts');
-    await expect.poll(() => reveals.get('/r/src/b.ts')).toEqual({ line: 1, column: 0 });
+    await expect.poll(() => reveals.get('/r/src/b.ts')).toMatchObject({ line: 1, column: 0 });
     // From the caret's line: the one before it.
     env().editor.open({ id: '/r/src/d.ts', title: 'd.ts' });
     await run('Previous Line Bookmark');
@@ -1844,7 +1881,7 @@ describe('mnemonic bookmarks', () => {
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}3{/Control}');
     await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/c.ts');
-    await expect.poll(() => reveals.get('/r/src/c.ts')).toEqual({ line: 1, column: 0 });
+    await expect.poll(() => reveals.get('/r/src/c.ts')).toMatchObject({ line: 1, column: 0 });
     // Taken for another line, without asking (as told): the first's gone.
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}{Home}{/Control}{Control>}{Shift>}3{/Shift}{/Control}');
@@ -1908,7 +1945,7 @@ describe('mnemonic bookmarks', () => {
     await expect.poll(popupItems).toEqual(['const a = 1;']);
     await userEvent.keyboard('m');
     await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/c.ts');
-    await expect.poll(() => reveals.get('/r/src/c.ts')).toEqual({ line: 1, column: 0 });
+    await expect.poll(() => reveals.get('/r/src/c.ts')).toMatchObject({ line: 1, column: 0 });
     // Renamed, then its mnemonic removed, from Find Action.
     const run = async (name: string) => {
       await userEvent.click(q('.cerebro-statusbar'));

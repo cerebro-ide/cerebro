@@ -180,8 +180,10 @@ describe('a jump to a place', () => {
     });
     nav.openAt(at('/r/changed.ts', 2));
     expect(reveals.has('/r/changed.ts')).toBe(false);
+    expect(focusing.has('/r/changed.ts')).toBe(true);
     await expect.poll(() => seen).toEqual(['one\ntwo\nthree']);
-    expect(reveals.get('/r/changed.ts')).toEqual({ line: 2, column: 2 });
+    // The editor has the focus already, before the read: it isn't taken once it's done.
+    expect(reveals.get('/r/changed.ts')).toEqual({ line: 2, column: 2, focus: false });
     watching.dispose();
     delete answers['fs.read'];
   });
@@ -532,7 +534,7 @@ describe('Quick Definition', () => {
     ]);
     expect(host.params('lsp.definitionSpans')).toEqual([{ worktree: '/r', ...asked }]);
     found?.[0]?.open();
-    await expect.poll(() => reveals.get('/r/quick.ts')).toEqual({ line: 1, column: 9 });
+    await expect.poll(() => reveals.get('/r/quick.ts')).toMatchObject({ line: 1, column: 9 });
   });
 
   it('shows none with no definition, no server, or a file it can’t read', async () => {
@@ -608,16 +610,16 @@ describe('Next Method and Previous Method', () => {
     await nav.goToMethod({ ...asked, line: 4, column: 0 }, true);
     await expect
       .poll(() => reveals.get('/r/a.ts'))
-      .toEqual({ line: 8, column: 2, scroll: 'centerDown' });
+      .toMatchObject({ line: 8, column: 2, scroll: 'centerDown' });
     await nav.goToMethod({ ...asked, line: 4, column: 9 }, false);
     await expect
       .poll(() => reveals.get('/r/a.ts'))
-      .toEqual({ line: 2, column: 6, scroll: 'centerUp' });
+      .toMatchObject({ line: 2, column: 6, scroll: 'centerUp' });
     // The first on its line.
     await nav.goToMethod({ ...asked, line: 9, column: 0 }, true);
     await expect
       .poll(() => reveals.get('/r/a.ts'))
-      .toEqual({ line: 12, column: 2, scroll: 'centerDown' });
+      .toMatchObject({ line: 12, column: 2, scroll: 'centerDown' });
   });
 
   it('go nowhere past the first or the last, or with no server', async () => {
