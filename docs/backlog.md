@@ -435,6 +435,10 @@ they show.
   prints each mark and each usage in the text when it fails. It came back on #403's macOS run
   (2026-11-16, run 43817944365), whose output showed no marks and no editors: it queried the
   document, and the marks are in the editors' shadow roots. It now looks in them too (#406).
+  Back on #506's macOS run (2026-12-22, run 50964643136, job 157348031878): `long.ts`'s editor had
+  two marks, at 2.4 px and 331.5 px (the declaration and the read at the bottom), both without
+  `--write`. So the declaration was marked as read rather than a mark found elsewhere, which fits
+  the claim above; why TypeScript's answer differed on that run is still not known.
 - **The e2e run's first app start can take over 5 s on macOS and Windows in CI** (measured
   2026-11-11, #179, run 43049756595: `app.test.ts`, the first file, timed out waiting 5 s for the
   window on both, its toolbar showing just then on macOS; the run's other starts took 0.2–0.9 s,
