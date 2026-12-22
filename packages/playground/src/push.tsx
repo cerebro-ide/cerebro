@@ -13,6 +13,7 @@
 // "Everything is up to date", or "Push rejected" or "Push failed", which stay.
 
 import { onCleanup } from '@cerebro-ide/jsx';
+import type { Tab } from '@cerebro-ide/layout';
 import { batch, computed, effect, signal, untracked, type Signal } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { openDialog } from '@cerebro-ide/ui-dialog';
@@ -602,6 +603,7 @@ function PushLog(props: { worktree: string; state: PushState; host: Host }): Nod
               worktree={props.worktree}
               range={{ from: oldest.parents[0] ?? EMPTY_TREE, to: (commits[0] as LogCommit).hash }}
               label="Changes to push"
+              openDiff={openDiff}
             />
           );
         }}
@@ -772,6 +774,10 @@ const FETCH_FIRST = 'Fetch first. The remote has commits that are not fetched.';
  */
 /** The app's commands and menus, for the dialog's: set up before a push can be asked for. */
 let menuServices: MenuServices | undefined;
+
+/** Opens a file's diff over the dialog. */
+let openDiff!: OpenDiff;
+type OpenDiff = (tab: Tab, chain?: readonly string[]) => void;
 
 export async function openPush(
   worktree: string,
@@ -1045,8 +1051,9 @@ const pushTarget = (context: unknown): LogCommitContext | undefined =>
     ? selectedCommit()
     : (context as LogCommitContext);
 
-export function setupPush(services: MenuServices): void {
+export function setupPush(services: MenuServices, open: OpenDiff): void {
   menuServices = services;
+  openDiff = open;
   const { commands, menus, keymap } = services;
   commands.register({
     id: 'vcs.push',

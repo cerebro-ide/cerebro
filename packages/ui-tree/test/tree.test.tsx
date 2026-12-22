@@ -319,6 +319,19 @@ describe('TreeView', () => {
     expect(opened).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps an Enter that opens a file from what it’s in, a dialog say, but no other', async () => {
+    const { model, key } = await mount(2);
+    const outside = vi.fn();
+    document.body.addEventListener('keydown', outside);
+    model.select('top.md');
+    key('Enter');
+    expect(outside).not.toHaveBeenCalled();
+    model.select('small');
+    key('Enter');
+    expect(outside).toHaveBeenCalledOnce();
+    document.body.removeEventListener('keydown', outside);
+  });
+
   it('opens every selected file with Enter where the tree asks, as IntelliJ’s Edit Source', async () => {
     const { model, opened, key } = await mount(2, { openSelected: true });
     model.toggle(model.rows.find((row) => row.key === 'small')?.node as Item);

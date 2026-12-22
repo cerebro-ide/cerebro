@@ -3119,10 +3119,18 @@ words and behaviour are from its source (`VcsPushDialog`, `PushLog`, `GitPushRes
   fetched (IntelliJ's `git.use.push.force.with.lease`, on by default); "Force pushed main to
   origin/main" when it replaced commits (git's "+"), and "Force-with-lease push main to origin/main
   was rejected" when the remote's branch had moved ("stale info"). Measured on real git.
+- **A file's diff opens from the dialog** (added 2026-12-22), on Show Diff, Ctrl+D, Enter or a
+  double click, so what an agent committed can be checked before it's pushed. It opens in a window of
+  its own, over the dialog, also when diffs are chosen to open as tabs: a tab would be behind the
+  dialog. The unmerged commits' dialog does the same (changed with it: with diffs as tabs, its diffs
+  opened behind it). Revert Selected Changes and History Up to Here stay off in the Push dialog, as
+  what they do shows behind it. An Enter that opens a row stays in the list (fixed with it):
+  a dialog around it took it as its button's too, so in the unmerged commits' dialog it also put the
+  branch back.
 - **Not yet:** several repositories at once (asking for credentials: done, see "Logging in to
   remotes"). IntelliJ's actions on a
   rejected push's notification (Force push…, Force push anyway). In the dialog: selecting several commits, Show Details (the selected commit's
-  message under its files), and opening a file's diff.
+  message under its files).
 
 ## Notifications (2026-11-08)
 
