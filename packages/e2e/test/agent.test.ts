@@ -163,4 +163,40 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
       .toBe('Write a file');
     expect(await tab.locator('.cerebro-editor-tab__detail').textContent()).toBe('project · main');
   });
+
+  it('sends a review note left on its turn’s diff to a new session, as its first prompt', async () => {
+    const page = running.page;
+    await page.locator('.cerebro-stripe-button[data-id="agentChanges"]').click();
+    // The first run's, expanded above: the one that wrote the file.
+    await page
+      .locator('.cerebro-tree-row[data-key^="turn:"][data-key$=":agent.txt"]')
+      .first()
+      .click();
+    const diff = await diffWindow(running, () => page.keyboard.press('ControlOrMeta+d'));
+    await diff.locator('.cm-diff-b .cm-line', { hasText: 'written by the agent' }).hover();
+    await diff.locator('.cm-diff-b .cerebro-noteAdd:visible').click();
+    await diff.keyboard.type('Say which agent.');
+    await diff.keyboard.press('Enter');
+    await expect
+      .poll(() => diff.locator('.cerebro-note__text').allTextContents())
+      .toEqual(['Say which agent.']);
+    await diff.close();
+    // The project's window has it, from the diff's.
+    await page.locator('.cerebro-stripe-button[data-id="review"]').click();
+    const review = page.locator('.playground-review');
+    await expect
+      .poll(() => review.locator('.playground-review__text').allTextContents())
+      .toEqual(['Say which agent.']);
+    await review.locator('button[aria-label="Session"]').click();
+    await page.keyboard.type('New Session');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() => review.locator('button[aria-label="Session"]').textContent())
+      .toBe('New Session');
+    await review.locator('button', { hasText: 'Send 1 Note' }).click();
+    await expect
+      .poll(shown, { timeout: 15_000 })
+      .toMatch(/pretend claude: --session-id [0-9a-f-]{36} .*agent\.txt.*Say which agent\./);
+    expect(await review.locator('.playground-review__sent').count()).toBe(1);
+  });
 });
