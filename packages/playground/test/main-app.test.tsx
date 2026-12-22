@@ -798,6 +798,9 @@ describe('Ctrl+D', () => {
 
 describe('Git → Current File → Show History', () => {
   it('shows the Git window, its Log the editor file’s commits on HEAD', async () => {
+    answers.set('git.log', [
+      { hash: 'c0', parents: [], author: 'Ada', email: '', time: 0, subject: 'First', refs: [] },
+    ]);
     env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
     await userEvent.click(await vi.waitUntil(code));
     // Once, in CI (#221, 2026-11-12), the popup didn't open: the taps' times and the window's
@@ -827,7 +830,26 @@ describe('Git → Current File → Show History', () => {
         branches: ['HEAD'],
         filter: { paths: ['src/a.ts'] },
       });
-    expect(document.querySelector('.cerebro-tool-window[data-id="git"]')).not.toBeNull();
+    // In a tab of its own, in the window's header; Show in Git Log takes the Log's back.
+    const git = '.cerebro-tool-window[data-id="git"]';
+    const tabs = () =>
+      [...document.querySelectorAll(`${git} .cerebro-tool-tab`)].map((tab) => tab.textContent);
+    await expect.poll(tabs).toEqual(['Log', 'History: a.ts']);
+    const row = await vi.waitUntil(() =>
+      document.querySelector(`${git} .playground-history .cerebro-tree-row`),
+    );
+    await userEvent.click(row);
+    const button = document.querySelector(
+      `${git} .playground-history [aria-label="Show in Git Log"]`,
+    ) as HTMLButtonElement;
+    await expect.poll(() => button.disabled).toBe(false);
+    await userEvent.click(button);
+    await expect
+      .poll(
+        () => document.querySelector(`${git} .cerebro-tool-tab[aria-selected="true"]`)?.textContent,
+      )
+      .toBe('Log');
+    (document.querySelector(`${git} .cerebro-tool-tab__close`) as HTMLElement).click();
     // Closed, and its filters back, for the tests after.
     await userEvent.keyboard('{Alt>}9{/Alt}');
   });

@@ -282,3 +282,32 @@ it('resets the branch to the commit right-clicked, from Reset Current Branch to 
   expect(git('status', '--porcelain').trim()).toBe('M file.txt');
   await expect.poll(async () => (await subjects())[0], HOST).toBe('Later');
 });
+
+it('shows a file’s history up to a commit in a tab of its own, the selected revision’s diff beside it', async () => {
+  const window = page().locator('.cerebro-tool-window[data-id="git"]');
+  await window
+    .locator('.playground-log__list .cerebro-tree-row', { hasText: 'On the side' })
+    .click({ force: true });
+  const file = window.locator('.playground-log__files .cerebro-tree-row', { hasText: 'file.txt' });
+  await file.waitFor(HOST);
+  await file.click({ button: 'right', force: true });
+  await page()
+    .locator('.cerebro-menu-item', { hasText: 'History Up to Here' })
+    .click({ force: true });
+  const side = git('rev-parse', '--short=8', 'side').trim();
+  const tabs = window.locator('.cerebro-tool-tab');
+  await expect
+    .poll(() => tabs.allTextContents(), HOST)
+    .toEqual(['Log', `History: file.txt (${side})`]);
+  const history = window.locator('.playground-history');
+  const rows = history.locator('.cerebro-tree-row');
+  await expect
+    .poll(() => rows.locator('.playground-log__message').allTextContents(), HOST)
+    .toEqual(['On the side', 'First']);
+  await rows.first().click({ force: true });
+  const added = history.locator('.playground-history__diff .cm-diff-b .cm-diff-line');
+  await expect.poll(() => added.allTextContents(), HOST).toEqual(['On the side']);
+  // Closed, the Log shows again, as the later tests expect.
+  await window.locator('.cerebro-tool-tab__close').click({ force: true });
+  await expect.poll(() => tabs.count()).toBe(0);
+});
