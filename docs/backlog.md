@@ -361,6 +361,12 @@ they show.
   row's right-click with the item in it, as the screenshot shows. So the menu was opened, or opened
   again, during the click; why, not found. The same code passed on #456 and #457, and none of the
   60 failed runs before it had this error.
+  Seen again on #510's macOS job (2026-12-22, run 50973646312, its third attempt): log.test's
+  "shows a file's history up to a commit in a tab of its own" read the History tab's rows' text
+  (`On the side`, `First`), then its forced click on the first row said "Element is not visible"
+  after scrolling it into view, so the row had no box just then though it was in the DOM. Neither
+  sighting touches what its PR changed. Next time: print the row's bounding box, its tool window's
+  and whether the History tab's content is the shown one, as the click fails.
 - **A kept tab's editor not shown yet missed a change on disk** (measured 2026-11-18, on
   fix/tab-switch-flicker): with every open tab's editor made at once, the host e2e test's
   `shape.ts`, changed on disk and opened from the Commit window, showed its old text until the next
