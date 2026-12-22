@@ -91,6 +91,10 @@ describe('a diff window of a file as it is', () => {
       [...(root()?.querySelectorAll('.cerebro-note__text') ?? [])].map((card) => card.textContent);
     const noted = () =>
       [...(root()?.querySelectorAll('.cerebro-noted') ?? [])].map((line) => line.textContent);
+    // Not with the keyboard elsewhere.
+    (document.activeElement as HTMLElement).blur();
+    await userEvent.keyboard('{Control>}{Alt>}c{/Alt}{/Control}');
+    expect(root()?.querySelector('.cerebro-note__field')).toBeNull();
     await userEvent.click(right().querySelectorAll('.cm-line')[1] as Element);
     await userEvent.keyboard('{Control>}{Alt>}c{/Alt}{/Control}');
     await userEvent.keyboard('Why');
