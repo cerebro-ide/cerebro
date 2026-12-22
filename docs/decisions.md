@@ -7444,8 +7444,11 @@ done, and its session resumes after the app restarts.
   2.1.356):
   - `PermissionRequest` comes as a permission or a question is asked, with the tool and what for;
     the `Notification`, which it was known by before, six seconds later. Both mean waiting.
-  - Of the notifications, only those that ask: `idle_prompt`, a minute after a turn's end, had a
-    session that was done say it needs you (Claude Code's hooks reference; not measured).
+  - The notification still counts, as some questions have no such hook (a sandboxed command's network
+    request, an MCP server's form). One that isn't a question, as `idle_prompt` a minute after a
+    turn, no longer makes a finished session a waiting one; one of a type not known counts.
+  - A gap: a tool that ends while another waits for leave shows the agent as working, until the
+    notification.
   - `Interrupt` ends a turn the user cut short, or a permission refused with Escape. It's given only
     to a Claude Code that has it (2.1.335), as `claude --version` says (10 ms): an earlier one
     opens with a warning of a hook it doesn't know.

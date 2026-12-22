@@ -82,6 +82,10 @@ history has to be measured.
 As Orca's hibernation: a finished session not looked at for a while has its process ended, and resumes
 when its tab is shown. Worth it only if several idle sessions cost much memory: to measure first.
 
+Measured once, roughly (2026-12-22, Linux, Claude Code 2.1.354, two processes of a remote session, not
+Cerebro's own terminals): 188 and 280 MB resident, 95 and 186 MB each's share of memory. Ten idle
+sessions would then take 1 to 2 GB.
+
 ## Left out, unless Ido wants them
 
 - **Several agents racing on one task,** each in a worktree Cerebro makes: Ido's rule is "the session

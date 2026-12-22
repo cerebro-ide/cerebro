@@ -21,6 +21,7 @@ export const HOOK_STATES: Readonly<Record<string, AgentState>> = {
   UserPromptSubmit: 'working',
   PostToolUse: 'working',
   PostToolUseFailure: 'working',
+  // As it asks leave; its notification comes some six seconds after (measured, 2.1.355).
   PermissionRequest: 'waiting',
   Notification: 'waiting',
   Stop: 'done',
@@ -33,15 +34,21 @@ export const HOOK_STATES: Readonly<Record<string, AgentState>> = {
 const INTERRUPT_SINCE = [2, 1, 335];
 
 /**
- * The notifications that mean Claude waits for the user. Not the others: `idle_prompt` comes a
- * minute after a turn's end, and `auth_success` says what happened (Claude Code's hooks reference).
+ * The notifications that tell of something else than a question: a turn ended a minute ago, say, or
+ * an answer given (Claude Code's hooks reference, read 2026-12-22). One of a type not known is taken
+ * for a question.
  */
-const ASKING: ReadonlySet<unknown> = new Set([
-  'permission_prompt',
-  'elicitation_dialog',
-  'elicitation_url_dialog',
-  'agent_needs_input',
+const NO_QUESTION = new Set([
+  'idle_prompt',
+  'auth_success',
+  'auth_storage_failure',
+  'elicitation_complete',
+  'elicitation_response',
+  'agent_completed',
+  'quota_auto_resume_fired',
   'quota_auto_resume_stale',
+  'quota_auto_resume_disabled',
+  'plugin_notification',
 ]);
 
 /** What the hook client sends: the agent's terminal key, the hook, and Claude Code's input. */
@@ -51,6 +58,7 @@ export interface HookMessage {
   input: {
     session_id?: unknown;
     prompt?: unknown;
+    notification_type?: unknown;
     cwd?: unknown;
     transcript_path?: unknown;
     tool_name?: unknown;
@@ -61,7 +69,6 @@ export interface HookMessage {
     context_window?: unknown;
     background_tasks?: unknown;
     agent_id?: unknown;
-    notification_type?: unknown;
     message?: unknown;
     last_assistant_message?: unknown;
   };
@@ -232,7 +239,7 @@ export function listenForHooks(
     }
     const state = HOOK_STATES[message.event];
     if (state === undefined || typeof message.key !== 'string') return '';
-    if (message.event === 'Notification' && !ASKING.has(message.input.notification_type)) return '';
+    if (NO_QUESTION.has(message.input.notification_type as string)) return '';
     const { session_id: id, prompt, cwd, transcript_path: transcript } = message.input;
     const result = (message.input.tool_response ?? {}) as {
       backgroundTaskId?: unknown;
