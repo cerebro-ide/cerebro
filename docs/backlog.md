@@ -357,6 +357,13 @@ its tests (129 of them ask `git.log`), beyond what collapsing needed.
   find field (3 matches, so the count passed) and "ape" the editor, though why isn't known.
 The test now prints the editor's text, each find field's value and the count when it fails.
 
+### The rename test failed once under load, cause not found
+
+`main-app.test.tsx`, "renames the name at the caret on Shift+F6 in every file its server says, saved",
+failed once in a full local run on a busy machine (2026-12-22); its message wasn't kept. Not seen
+again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints what was written
+(`fs.write`'s requests), so the next one's log says more: keep it.
+
 ## Known gaps
 
 - **A prompt sent from Chat while the session shows a permission question isn't taken** (measured with
