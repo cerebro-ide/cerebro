@@ -133,6 +133,16 @@ const handle = (message) => {
     else send({ id, result: null });
   } else if (method === 'workspace/willRenameFiles') {
     send({ id, error: { code: -32603, message: 'no' } });
+  } else if (method === 'textDocument/documentHighlight') {
+    send({ id, result: null });
+  } else if (method === 'textDocument/references' && mode === 'refers') {
+    // A name declared on the first line, and read on the third; no highlights of it.
+    const place = (line) => ({
+      uri: message.params.textDocument.uri,
+      range: { start: { line, character: 0 }, end: { line, character: 1 } },
+    });
+    const declared = message.params.context.includeDeclaration ? [place(0)] : [];
+    send({ id, result: [...declared, place(2)] });
   } else if (method === 'textDocument/formatting') {
     if (mode === 'fails') {
       send({ id, error: { code: -32603, message: 'Not formatted.' } });

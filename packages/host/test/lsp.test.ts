@@ -158,7 +158,11 @@ describe('paths and locations', () => {
 
   it('reads references in one file as highlights, or none', () => {
     const range = { start: { line: 1, character: 2 }, end: { line: 1, character: 5 } };
-    expect(referencesIn('/a.ts', null, 'linux')).toEqual([]);
+    expect(referencesIn('/a.ts', null, null, 'linux')).toEqual([]);
+    // None but the declaration, which some servers answer with null.
+    expect(referencesIn('/a.ts', [{ uri: 'file:///a.ts', range }], null, 'linux')).toEqual([
+      { from: { line: 1, column: 2 }, to: { line: 1, column: 5 }, write: true },
+    ]);
     expect(
       referencesIn(
         '/a.ts',
@@ -166,6 +170,7 @@ describe('paths and locations', () => {
           { uri: 'file:///b.ts', range },
           { uri: 'file:///a.ts', range },
         ],
+        undefined,
         'linux',
       ),
     ).toEqual([{ from: { line: 1, column: 2 }, to: { line: 1, column: 5 }, write: false }]);
@@ -1266,6 +1271,13 @@ describe('TypeScript 7’s server', () => {
 });
 
 describe('highlights a name reached through a module’s exports', () => {
+  it('marks its declaration as written, where the server’s highlights have none', async () => {
+    expect(await pool([fake('refers')]).highlights(root, file, at(0, 0))).toEqual([
+      { from: { line: 0, column: 0 }, to: { line: 0, column: 1 }, write: true },
+      { from: { line: 2, column: 0 }, to: { line: 2, column: 1 }, write: false },
+    ]);
+  });
+
   it('highlights it from its references, where the server’s highlights have none', async () => {
     // As eslint-plugin-react-hooks' `configs`: a constant exported by name, reached as a member of
     // the module (TypeScript 7 highlights none of it, measured, but finds its references).
