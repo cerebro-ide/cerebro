@@ -467,7 +467,11 @@ describe('in the editor', () => {
     await new Promise((resolve) => setTimeout(resolve, DOUBLE_MODIFIER + 100));
     await userEvent.keyboard('{Control>}{ArrowDown}{/Control}');
     expect(view.state.selection.ranges).toHaveLength(1);
+    // Taken as a double Ctrl, but left to the keymap. Its clock held still, so a slow runner's keys
+    // aren't too far apart to be one (in CI, this line's branch went unrun once: #496).
+    const now = vi.spyOn(performance, 'now').mockReturnValue(performance.now());
     await userEvent.keyboard('{Control>}{/Control}{Control>}{ArrowUp}{/Control}');
+    now.mockRestore();
     expect(view.state.selection.ranges).toHaveLength(1);
     await userEvent.keyboard('{Control>}{Alt>}{ArrowUp}{/Alt}{/Control}');
     expect(view.state.selection.ranges.map((r) => r.head)).toEqual([0, 3]);
