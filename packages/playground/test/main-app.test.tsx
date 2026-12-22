@@ -1765,7 +1765,9 @@ describe('review notes', () => {
     const [note] = notesOf('/r') as [ReviewNote];
     await vi.waitUntil(() => row(note.id));
     await userEvent.dblClick(row(note.id));
-    await expect.poll(() => reveals.get('/r/src/reviewed.ts')).toEqual({ line: 1, column: 0 });
+    await expect
+      .poll(() => reveals.get('/r/src/reviewed.ts'))
+      .toMatchObject({ line: 1, column: 0 });
     // To a new session: started with it, in its tab.
     await userEvent.click(q('button[aria-label="Session"]'));
     await popupItems();
@@ -1804,6 +1806,10 @@ describe('review notes', () => {
       .toContain('second');
     expect(host('/r').params('terminal.open')).toHaveLength(starts);
     expect(env().editor.activeGroup.active).toBe('/r/src/reviewed.ts');
+    // It follows its line as the text's edited.
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{Home}{/Control}{Enter}');
+    expect(notesOf('/r')[0]?.line).toBe(2);
     await press('Resolve');
     expect(notesOf('/r')).toEqual([]);
     await userEvent.click(stripe('review'));

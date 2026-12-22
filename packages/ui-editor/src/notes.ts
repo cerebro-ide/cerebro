@@ -208,10 +208,17 @@ function button(name: string, className: string, run: () => void): HTMLButtonEle
   return element;
 }
 
-/** A card's box and its first row: what it is, and its lines. */
+/**
+ * A card's box and its first row: what it is, and its lines; `row`, what's put between the lines,
+ * holds the box's margins, which CodeMirror's heights leave out (measured: the lines after a card
+ * 12px off their numbers, and a press on one going to the next).
+ */
 function card(title: string, where: string, className: string) {
+  const row = document.createElement('div');
+  row.className = 'cerebro-noteRow';
   const box = document.createElement('div');
   box.className = className;
+  row.append(box);
   // The text's menu isn't the card's.
   box.addEventListener('contextmenu', (event) => {
     event.preventDefault();
@@ -226,7 +233,7 @@ function card(title: string, where: string, className: string) {
   lines.textContent = where;
   head.append(name, lines);
   box.append(head);
-  return { box, head };
+  return { row, box, head };
 }
 
 class Card extends WidgetType {
@@ -249,7 +256,7 @@ class Card extends WidgetType {
 
   override toDOM(view: EditorView): HTMLElement {
     const { id, text, sent } = this.note;
-    const { box, head } = card(
+    const { row, box, head } = card(
       sent ? 'Sent' : 'Note',
       sent === 'changed' ? `${this.where} · changed since` : this.where,
       `cerebro-note${sent ? ' cerebro-note--sent' : ''}`,
@@ -272,7 +279,7 @@ class Card extends WidgetType {
     body.className = 'cerebro-note__text';
     body.textContent = text;
     box.append(body);
-    return box;
+    return row;
   }
 }
 
@@ -305,7 +312,7 @@ class Field extends WidgetType {
   override toDOM(view: EditorView): HTMLElement {
     const { typed, events } = this;
     const adding = typed.id === undefined;
-    const { box } = card(
+    const { row, box } = card(
       adding ? 'New note' : 'Note',
       this.where,
       'cerebro-note cerebro-note--field',
@@ -358,7 +365,7 @@ class Field extends WidgetType {
     hint.textContent = `Enter ${adding ? 'adds' : 'saves'}, Shift+Enter breaks the line`;
     buttons.append(ok, cancel, hint);
     box.append(field, buttons);
-    return box;
+    return row;
   }
 }
 

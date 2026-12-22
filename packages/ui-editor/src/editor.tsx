@@ -734,6 +734,7 @@ export const theme = EditorView.theme({
     strokeWidth: '1.2',
     strokeLinejoin: 'round',
   },
+  '.cerebro-noteRow': { display: 'flow-root' },
   '.cerebro-note': {
     boxSizing: 'border-box',
     position: 'sticky',
