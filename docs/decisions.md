@@ -7413,7 +7413,8 @@ $0.006, Windows $0.010 and macOS $0.062 (GitHub's billing docs). Choices of Clau
   types 43 s, the unit and browser tests 157 s, the Linux end-to-end tests 145 s). Now `static`
   (format, lint, types), `test` in three shards, `coverage`, and `e2e-linux` in three shards, at
   once. Coverage is 100% per file over all the tests, so each shard keeps its coverage unchecked
-  (`--reporter=blob`, the threshold off), and `coverage` merges them (`vitest --merge-reports
+  (`--reporter=blob`, the threshold off; beside the default one, as the blob alone says nothing in a
+  failing job's log, seen on #526), and `coverage` merges them (`vitest --merge-reports
   --coverage`) and checks it: measured, two shards of three fail it. Vitest splits files by a
   hash of their paths, not by time: the end-to-end tests in two shards took 125 s and 45 s, in
   three 59 to 117 s (measured). Measured on #513: the Linux stage done 133 s after it started,
