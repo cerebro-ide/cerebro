@@ -386,14 +386,6 @@ they show.
   it, folded with it, and moved inside it (IntelliJ's `htmlUnclosed` mover test, kept as expected
   to fail). To report to Lezer, at Ido's word (it's outward-facing).
 
-- **Two fields still take the focus a frame after their dialog opens**: `branchField` (Merge,
-  Rebase, Pull) and the Log's values field (`log-filters.tsx`). Keys typed before that frame go to
-  the dialog's first control. Measured in the Shelve dialog, whose field did the same (#353's macOS
-  e2e, run 43579834672, 2026-11-14: "Aside" was lost and Shelve Changes stayed disabled). The dialogs
-  now focus a control marked `autofocus` as they open, and the Shelve, stash and Put Label dialogs
-  use it. These two also select their text, which `autofocus` doesn't do, and a dialog's field may
-  not be first; left for now.
-
 - **Browser test files that sometimes don't load in a full local run** (2026-11-16, #432's check
   in a worktree, 240 files): four files (playground's `git-log`, `main-app`; ui-editor's `editor`,
   `completions`) failed with "Vitest failed to find the runner" / "the current suite", or "The
@@ -521,8 +513,6 @@ they show.
   balloons as expected. That a push still under way had Push turned off is a claim: in the run
   after, Pushing… had already gone when the test before it ended. The test now prints the dialogs,
   balloons, log and status bar when it fails.
-- **The macOS menu bar with several windows** is the menu of the window that last sent one, not of
-  the focused one.
 - **The editor test "edits its document by real typing, with undo" failed once in CI** (Linux,
   2026-11-04, run 41836677496, on a change to the macOS native module alone): expected `'one'`,
   got `'one '`. Cause not found yet; not reproduced locally.
