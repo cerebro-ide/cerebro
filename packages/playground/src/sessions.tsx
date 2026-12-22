@@ -8,7 +8,14 @@
 // worktree of the session whose tab shows. A session that needs input or finishes while its tab
 // doesn't show says so in a balloon; one finished stays unseen until its tab shows.
 
-import { computed, effect, ObservableSet, signal, untracked } from '@cerebro-ide/reactive';
+import {
+  computed,
+  effect,
+  ObservableMap,
+  ObservableSet,
+  signal,
+  untracked,
+} from '@cerebro-ide/reactive';
 import { onCleanup } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
 import { TreeModel, TreeView, type TreeDrag } from '@cerebro-ide/ui-tree';
@@ -132,6 +139,10 @@ export function setupSessions(
 ): void {
   onNotification((project, method, params) => {
     if (method === 'groups.changed') sessionGroups.set(project, params as SessionGroup[]);
+    if (method === 'sessions.transcript') {
+      const { id } = params as { id: string };
+      written.set(id, (written.get(id) ?? 0) + 1);
+    }
     if (method !== 'sessions.changed') return;
     const session = params as Session;
     const before = agentSessions.get(session.id);
@@ -156,6 +167,12 @@ export function setupSessions(
     return undefined;
   });
 }
+
+/**
+ * How often each session's transcript was told written since its Chat first asked for it: read
+ * again on each, as its host watches it from then on.
+ */
+export const written = new ObservableMap<string, number>();
 
 /** Sessions done since their tab last showed. */
 export const unseen = new ObservableSet<string>();

@@ -4482,7 +4482,11 @@ sessions belong to the project, many to it, each knowing where it's working now.
   will open at the prompt.
 - **A session's Chat view** (the design: "Two views of a session"), its conversation as Claude's
   web app shows it (Ido: "EXACTLY LIKE CLAUDE'S WEB APP"), read by the host from the same
-  transcript and again as the session changes: its prompts set apart at the right, its replies
+  transcript and again as the session changes and as the transcript is written: the host watches
+  it once a Chat asks, and tells of each change (`sessions.transcript`) once the writes pause for
+  100 ms. The hooks alone don't do: Claude Code writes the reply to the transcript after its Stop
+  hook has run (measured on 2.1.354: read as the Stop hook told of it, the transcript had the
+  prompt and not yet the reply). Drawn as: its prompts set apart at the right, its replies
   drawn as Markdown (as the Markdown preview draws a page), each tool call folded to a line of its
   name and what it was asked (its command, file or pattern), its input and result inside, a failed
   one in red. Measured on 2.1.354: a reply is an `assistant` entry's `text` blocks (its `thinking`

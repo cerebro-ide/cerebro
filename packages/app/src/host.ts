@@ -22,6 +22,7 @@ export const FORWARDED = [
   'agent.status',
   'sessions.changed',
   'groups.changed',
+  'sessions.transcript',
   'askpass.prompt',
   'askpass.done',
 ] as const;
