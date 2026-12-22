@@ -132,6 +132,9 @@ import {
   placeOf,
   renameSession,
   SESSION_MENU,
+  SESSIONS_VIEW,
+  byStatus,
+  toggleByStatus,
   sessionOf,
   sessionTab,
   setupFollow,
@@ -2060,6 +2063,20 @@ for (const [command, group] of [
   services.menus.contribute({ menu: SESSION_MENU, item: { command }, group });
 }
 
+// View Options: Group by Status, off by default.
+services.commands.register({
+  id: 'agentSessions.byStatus',
+  label: 'Status',
+  checked: () => byStatus.get(),
+  run: toggleByStatus,
+});
+services.menus.contribute({ menu: SESSIONS_VIEW, item: { heading: 'Group By' }, group: 'a' });
+services.menus.contribute({
+  menu: SESSIONS_VIEW,
+  item: { command: 'agentSessions.byStatus' },
+  group: 'a',
+});
+
 // Follow Session, as the Project view's Always Select Opened File: a toggle, on by default.
 services.commands.register({
   id: 'agentSessions.follow',
@@ -2698,6 +2715,7 @@ render(
                     command="agentSessions.follow"
                     icon={icon('locate')}
                   />,
+                  menuButton('View Options', SESSIONS_VIEW, 'groupBy'),
                 ]
               : id === 'structure'
                 ? [

@@ -119,7 +119,7 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    sessions to the groups, and then expand and collapse those groups and rearrange them however
    they see fit"). Grouping by status "could be a nice feature. Some people might like it, like
    knowing what's active, what's not, and what's waiting for a response": an option in View
-   Options, off by default. Each row: status, name, worktree
+   Options, off by default (built 2026-12-22: decision "Agent sessions"). Each row: status, name, worktree
    and branch, when last active. Expanded, a session lists its prompts; clicking one opens the
    session at that prompt. Toolbar: New Session (in the active worktree, and in the selected group),
    the follow toggle (4), View Options. Menu: Open, Rename, End Session, Resume. Agent Changes stays

@@ -11,7 +11,7 @@ import { computed, effect, ObservableSet, signal, untracked } from '@cerebro-ide
 import { onCleanup } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
-import { agentLabels, agentSessions, type Session } from './agents.js';
+import { agentLabels, agentSessions, type AgentState, type Session } from './agents.js';
 import { formatCommitDate } from './dates.js';
 import {
   activeProject,
@@ -179,6 +179,29 @@ export function placeOf(session: Session): string {
   return spec.branch === '' ? spec.name : `${spec.name} · ${spec.branch}`;
 }
 
+const BY_STATUS = 'cerebro.sessions.byStatus';
+
+/** View Options' Group by Status: off unless turned on (Ido: "some people might like it"). */
+export const byStatus = signal(localStorage.getItem(BY_STATUS) === 'true');
+
+/** Turns Group by Status on or off, kept for the next run. */
+export function toggleByStatus(): void {
+  byStatus.set(!byStatus.peek());
+  localStorage.setItem(BY_STATUS, String(byStatus.peek()));
+}
+
+/** The Agent Sessions window's View Options. */
+export const SESSIONS_VIEW = 'agentSessions/view';
+
+/** The statuses' groups, in order: what needs you first. */
+const GROUPS: readonly AgentState[] = ['waiting', 'working', 'done'];
+const GROUP_NAMES: Readonly<Record<AgentState, string>> = {
+  waiting: 'Needs Input',
+  working: 'Working',
+  done: 'Done',
+};
+const GROUP = 'status:';
+
 /** A session's menu, in the Agent Sessions window. */
 export const SESSION_MENU = 'agentSessions/session';
 
@@ -203,17 +226,28 @@ export function AgentSessions(props: {
       .sort((a, b) => b.time - a.time)
       .map((s) => s.id);
   });
+  /** A status's sessions, in the order shown. */
+  const inGroup = (state: string) =>
+    shown.get().filter((id) => agentSessions.get(id)?.state === state);
+  // Grouped, the statuses that have sessions, each expanded until collapsed.
   const model = new TreeModel<string>({
-    children: () => shown.get(),
-    key: (id) => id,
-    isLeaf: () => true,
+    children: (node) =>
+      node !== undefined
+        ? inGroup(node.slice(GROUP.length))
+        : byStatus.get()
+          ? GROUPS.filter((state) => inGroup(state).length > 0).map((state) => `${GROUP}${state}`)
+          : shown.get(),
+    key: (node) => node,
+    isLeaf: (node) => !node.startsWith(GROUP),
   });
+  for (const state of GROUPS) model.expanded.add(`${GROUP}${state}`);
   const sync = effect(() => {
     // A window always has a project.
     void load(project.get() as ProjectState);
     shown.get();
+    byStatus.get();
     // Read again as the list changes; not as part of this effect, which the reading would run again.
-    void untracked(() => model.load(undefined, true));
+    void untracked(() => model.refresh());
     return undefined;
   });
   onCleanup(() => {
@@ -234,9 +268,17 @@ export function AgentSessions(props: {
           props.open(id);
         }}
         onContextMenu={(event, id) => {
-          props.menu(event, id);
+          // A group has none.
+          if (!id.startsWith(GROUP)) props.menu(event, id);
         }}
         row={(id) => () => {
+          if (id.startsWith(GROUP)) {
+            const state = id.slice(GROUP.length) as AgentState;
+            return [
+              <span class="playground-sessions__group">{GROUP_NAMES[state]}</span>,
+              <span class="playground-sessions__count">{String(inGroup(state).length)}</span>,
+            ];
+          }
           // Shown, so known.
           const session = agentSessions.get(id) as Session;
           return [

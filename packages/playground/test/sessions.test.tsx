@@ -7,6 +7,7 @@ import { agentSessions, type Session } from '../src/agents.js';
 import {
   activity,
   AgentSessions,
+  byStatus,
   followSession,
   placeOf,
   renameSession,
@@ -14,6 +15,7 @@ import {
   sessionTab,
   setupFollow,
   setupSessions,
+  toggleByStatus,
   toggleFollow,
   unseen,
 } from '../src/sessions.js';
@@ -351,6 +353,50 @@ describe('a session that calls for attention', () => {
     expect(activity()).toBe('2 working · 2 need input · 1 done');
     agentSessions.clear();
     unseen.clear();
+    for (const [id, s] of saved) agentSessions.set(id, s);
+  });
+});
+
+describe('Group by Status', () => {
+  it('groups the sessions under their status, what needs you first, each group open until closed', async () => {
+    const saved = [...agentSessions.entries()];
+    agentSessions.clear();
+    workspace.activate('/r');
+    const add = (id: string, state: Session['state'], time: number) =>
+      agentSessions.set(id, { ...session(id, '/r', time, id), state, project: '/r' });
+    add('w1', 'working', 3);
+    add('d1', 'done', 2);
+    add('n1', 'waiting', 1);
+    const menus: string[] = [];
+    const box = mount(undefined, (_event, id) => menus.push(id));
+    const names = () => rows(box).map((r) => r.split('|')[1]);
+    await expect.poll(names).toEqual(['w1', 'd1', 'n1']);
+    expect(byStatus.get()).toBe(false);
+    toggleByStatus();
+    expect(localStorage.getItem('cerebro.sessions.byStatus')).toBe('true');
+    await expect.poll(names).toEqual(['Needs Input', 'n1', 'Working', 'w1', 'Done', 'd1']);
+    expect(rows(box)[0]).toBe('|Needs Input|1');
+    // As one's status changes, it moves; a group left empty goes.
+    add('n1', 'working', 1);
+    await expect.poll(names).toEqual(['Working', 'w1', 'n1', 'Done', 'd1']);
+    expect(rows(box)[0]).toBe('|Working|2');
+    // A group has no menu; a session in it has.
+    const group = box.querySelector('.cerebro-tree-row[data-key="status:working"]') as Element;
+    await userEvent.click(group, { button: 'right' });
+    await userEvent.click(box.querySelector('.cerebro-tree-row[data-key="w1"]') as Element, {
+      button: 'right',
+    });
+    expect(menus).toEqual(['w1']);
+    // Closed, its sessions don't show.
+    await userEvent.click(group);
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.poll(names).toEqual(['Working', 'Done', 'd1']);
+    // Turned off, the sessions without groups.
+    toggleByStatus();
+    await expect.poll(names).toEqual(['w1', 'd1', 'n1']);
+    dispose?.();
+    dispose = undefined;
+    agentSessions.clear();
     for (const [id, s] of saved) agentSessions.set(id, s);
   });
 });

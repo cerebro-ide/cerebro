@@ -1176,6 +1176,21 @@ describe('the Agent Sessions window', () => {
     await expect.poll(() => follow.getAttribute('aria-pressed')).toBe('true');
     await userEvent.click(stripe('agentSessions'));
   });
+
+  it('groups its sessions by status from View Options, and back', async () => {
+    await userEvent.click(stripe('agentSessions'));
+    await userEvent.click(q('button[aria-label="View Options"]'));
+    expect(await menuItems()).toEqual(['Status']);
+    await userEvent.click(menuItem('Status'));
+    await expect.poll(() => localStorage.getItem('cerebro.sessions.byStatus')).toBe('true');
+    await expect
+      .poll(() => document.querySelector('.playground-sessions__group')?.textContent)
+      .toBeTruthy();
+    await userEvent.click(q('button[aria-label="View Options"]'));
+    await userEvent.click(menuItem('Status'));
+    await expect.poll(() => localStorage.getItem('cerebro.sessions.byStatus')).toBe('false');
+    await userEvent.click(stripe('agentSessions'));
+  });
 });
 
 describe('Local History', () => {
