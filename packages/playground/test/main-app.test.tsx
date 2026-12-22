@@ -1264,8 +1264,23 @@ describe('the Agent Sessions window', () => {
     await expect
       .poll(() => host('/r').params('terminal.write').at(-1))
       .toMatchObject({ data: 'Go on\r' });
-    await userEvent.click(button('Terminal'));
+    // Its model clicked: Claude Code's list of them is asked for, in the terminal, with the keyboard.
+    notify('/r', 'sessions.changed', {
+      id: 'c',
+      name: 'Chat',
+      cwd: '/r',
+      state: 'done',
+      time: 2,
+      model: 'claude-haiku-5-5',
+    });
+    await expect.poll(() => document.querySelector('.playground-chat__model')).not.toBeNull();
+    await userEvent.click(q('.playground-chat__model'));
+    await expect
+      .poll(() => host('/r').params('terminal.write').at(-1))
+      .toMatchObject({ data: '/model\r' });
     await expect.poll(() => document.querySelector('.playground-chat')).toBeNull();
+    const terminal = q('.cerebro-editor-group--active .cerebro-terminal');
+    await expect.poll(() => terminal.contains(document.activeElement)).toBe(true);
     // A prompt opened from the tool window shows the Chat, there.
     answers.set('sessions.prompts', [{ id: 'u1', text: 'Hi', time: 1 }]);
     answers.set('sessions.chat', { entries: [{ kind: 'prompt', id: 'u1', text: 'Hi', time: 1 }] });
