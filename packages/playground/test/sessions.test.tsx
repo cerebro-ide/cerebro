@@ -22,11 +22,13 @@ import {
   setSessionGroup,
   setupFollow,
   setupSessions,
+  tabTitle,
   toggleByStatus,
   toggleFollow,
   unseen,
   written,
 } from '../src/sessions.js';
+import type { Tab } from '@cerebro-ide/layout';
 import { FakeHost, project } from './fakes.js';
 
 const session = (id: string, cwd: string, time: number, name = ''): Session => ({
@@ -216,17 +218,18 @@ describe('a session’s tab', () => {
     expect(sessionOf('/r/a.ts')).toBeUndefined();
   });
 
-  it('takes the session’s name when it gets one, in every environment', () => {
+  it('takes the session’s name when it gets one, the same tab kept', () => {
     const env = workspace.get('/r');
     env.editor.open(sessionTab('t'));
-    workspace.keep(sessionTab('t'), '/r');
+    const tab = () => env.editor.activeGroup.tabs.find((t) => t.id === 'session:t') as Tab;
+    const opened = tab();
     listener?.('/r', 'sessions.changed', session('t', '/r', 5000));
-    expect(env.editor.activeGroup.tabs.find((t) => t.id === 'session:t')?.title).toBe(
-      'New session',
-    );
+    expect(tabTitle(tab())).toBe('New session');
     listener?.('/r', 'sessions.changed', session('t', '/r', 6000, 'Named now'));
-    expect(env.editor.activeGroup.tabs.find((t) => t.id === 'session:t')?.title).toBe('Named now');
-    expect(workspace.kept.find((k) => k.tab.id === 'session:t')?.tab.title).toBe('Named now');
+    expect(tabTitle(tab())).toBe('Named now');
+    // The same tab, so its content (a Chat, a half-typed prompt) is kept.
+    expect(tab()).toBe(opened);
+    expect(tabTitle({ id: '/r/a.ts', title: 'a.ts' })).toBe('a.ts');
     env.editor.close(env.editor.activeGroup.id, 'session:t');
     agentSessions.delete('t');
   });

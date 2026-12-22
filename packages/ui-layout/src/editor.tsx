@@ -39,6 +39,11 @@ export interface EditorAreaViewProps {
    * IntelliJ marks problem files. Read reactively.
    */
   hasErrors?: (tab: Tab) => boolean;
+  /**
+   * A tab's title, where it isn't the tab's own: one that changes while the tab stays the same (a
+   * tab put in another's place has its content made again). Read reactively.
+   */
+  title?: (tab: Tab) => string;
   /** After a tab's title, dimmed: what tells it from others of its name. Read reactively. */
   detail?: (tab: Tab) => string | undefined;
   /** A tab was right-clicked (or the context-menu key pressed on it): open its context menu. */
@@ -289,7 +294,7 @@ function GroupView(props: { ctx: Context; group: EditorGroup }): Node {
               const icon = ctx.props.icon;
               return {
                 id: tab.id,
-                title: tab.title,
+                title: titleOf(ctx, tab),
                 ...(icon ? { icon: () => icon(tab) } : {}),
                 active: group.active === tab.id,
                 select: () => {
@@ -377,7 +382,7 @@ function TabView(props: { ctx: Context; group: EditorGroup; tab: Tab }): Node {
           )
         }
       >
-        {tab.title}
+        {() => titleOf(ctx, tab)}
       </span>
       {ctx.props.detail
         ? () => {
@@ -390,7 +395,7 @@ function TabView(props: { ctx: Context; group: EditorGroup; tab: Tab }): Node {
       <button
         type="button"
         class="cerebro-editor-tab__close"
-        aria-label={`Close ${tab.title}`}
+        aria-label={() => `Close ${titleOf(ctx, tab)}`}
         ref={tooltip({ text: () => 'Close' })}
         on:pointerdown={(event) => {
           event.stopPropagation();
@@ -413,10 +418,15 @@ function TabView(props: { ctx: Context; group: EditorGroup; tab: Tab }): Node {
   );
 }
 
+/** A tab's title: the one given for it, else its own. */
+function titleOf(ctx: Context, tab: Tab): string {
+  return ctx.props.title?.(tab) ?? tab.title;
+}
+
 function startTabDrag(ctx: Context, group: EditorGroup, tab: Tab, down: PointerEvent): void {
   if (down.button !== 0) return;
   const { area, drag } = ctx;
-  dragFrom(down, tab.title, {
+  dragFrom(down, titleOf(ctx, tab), {
     start() {
       drag.tab = tab.id;
       drag.from = group.id;

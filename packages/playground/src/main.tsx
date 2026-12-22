@@ -157,6 +157,7 @@ import {
   setupSessions,
   toggleFollow,
   TaskCount,
+  tabTitle,
   unseen,
 } from './sessions.js';
 import {
@@ -2687,6 +2688,7 @@ render(
           editor={(env) => (
             <EditorAreaView
               area={env.editor}
+              title={tabTitle}
               content={(tab) => {
                 // A kept tab's own worktree's, in every environment.
                 const at = workspace.keptIn(tab.id) ?? env.id;
@@ -2810,7 +2812,8 @@ render(
           environments={workspace}
           badge={(env) => <AgentBadge worktree={env.id} />}
           label={(env) => () => {
-            const file = env.editor.activeGroup.activeTab?.title;
+            const tab = env.editor.activeGroup.activeTab;
+            const file = tab && tabTitle(tab);
             const name = envName(env.id, env.name);
             return file === undefined ? name : `${name} – ${file}`;
           }}

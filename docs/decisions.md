@@ -4417,6 +4417,10 @@ sessions belong to the project, many to it, each knowing where it's working now.
   running (End Session, to come, ends it), and opening it again shows the same terminal. The tab
   runs `claude --resume <id>` in the folder the session was last in, so it's found there; named as
   the session, with where it works after the name, and the agent's icon.
+  The tab is found by the session's id (`session:<id>`); its name is read as it's shown, through
+  the editor area's `title` (changed 2026-12-22): it was put in a new tab of the same id at each
+  rename, and the editor area made that tab's content again, so a first prompt or a rename emptied
+  a half-typed reply and scrolled the Chat back to its end (measured in main-app).
 - **New Session** (the window's header, +): `claude` in the active worktree, in a new tab, started
   with `--session-id` and an id of Cerebro's (`crypto.randomUUID()`; the flag read from `claude
   --help`, 2.1.354), so the tab knows its session before any hook. A session the host never heard
