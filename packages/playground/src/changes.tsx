@@ -4,9 +4,10 @@
 // every few seconds (an agent changes files without telling). Each environment keeps its own.
 //
 // The Agent Changes tool window, Cerebro's own (docs/design-agent-changes.md): the worktree's agent
-// sessions, the last active first, each with its turns (the host keeps a snapshot before and after
-// each), the latest first, with the files the turn changed; each file opens, or opens its diff, as
-// in the Commit window.
+// sessions, the last active first, each with all it changed, as one, then its turns (the host keeps a
+// snapshot before and after each), the latest first, with the files the turn changed; each file
+// opens, or opens its diff, as in the Commit window. A checkbox on each of a session's files says
+// it's been reviewed, until it changes again.
 //
 // A toolbar above the tree, as IntelliJ's: Refresh, Rollback, Show Diff, View Options (group by
 // directory, show ignored files), Select Opened File, Expand All and Collapse All. Opening a file
@@ -53,7 +54,9 @@ import { sessionOf, sessionShown, sessionTab } from './sessions.js';
 import { branchName, natural } from './git-refs.js';
 import { isFavorite, repositoryOf } from './branch-favorites.js';
 import { directoryTree } from './directory-tree.js';
+import { BEFORE_SESSION } from './diff-viewer.js';
 import { favoriteIcon, icon } from './icons.js';
+import { KeptLists } from './kept-lists.js';
 import { carets } from './navigation.js';
 import { notifications } from './notifications.js';
 import { openPush } from './push.js';
@@ -77,9 +80,24 @@ export interface Turn {
   time: number;
 }
 
+/** A file a session changed, with its content as it is now, as git names it. */
+interface SessionChange extends Change {
+  content: string;
+}
+
+/** A session's file, as reviewed: with that content, so not once it changes again. */
+interface Reviewed {
+  session: string;
+  path: string;
+  content: string;
+}
+
+/** Each worktree's files reviewed. */
+const reviewed = new KeptLists<Reviewed>('cerebro.reviewed');
+
 /**
  * Two commits to compare (a turn's snapshots); or a commit, a branch or a tag (named in full, as
- * `refs/tags/v1`) with the file as it is: Compare with Branch or Tag.
+ * `refs/tags/v1`) with the file as it is: Compare with Branch or Tag, or a session's changes.
  */
 export interface Range {
   from: string;
@@ -90,14 +108,16 @@ type Group = 'conflicts' | 'changes' | 'unversioned' | 'ignored';
 
 /**
  * A row: a group of files, a folder in one, an agent's session (or, without one, the turns that
- * don't say whose they are), a turn, or a file changed in any of them.
+ * don't say whose they are), all it changed, a turn, or a file changed in any of them (against
+ * `range`, if not the last commit; one of a session's changes can be marked as reviewed).
  */
 type Item =
   | { kind: 'group'; group: Group; count: number }
   | { kind: 'folder'; key: string; name: string; count: number; children: Item[] }
   | { kind: 'session'; session: string | undefined; turns: readonly Turn[] }
+  | { kind: 'all'; session: string; files: readonly SessionChange[] }
   | { kind: 'turn'; turn: Turn }
-  | { kind: 'change'; key: string; change: Change; turn?: Turn };
+  | { kind: 'change'; key: string; change: Change; range?: Range; review?: Reviewed };
 
 /**
  * A diff tab's id: the file's path in the worktree, marked as a diff, against its last commit
@@ -236,14 +256,16 @@ const isDirectory = (change: Change) => change.path.endsWith('/');
 function tree(
   scope: string,
   changes: readonly Change[],
-  turn: Turn | undefined,
   opened: (key: string) => void,
+  more: (
+    change: Change,
+  ) => Pick<Extract<Item, { kind: 'change' }>, 'range' | 'review'> = () => ({}),
 ): Item[] {
   const file = (change: Change): Item => ({
     kind: 'change',
     key: fileKey(scope, change.path),
     change,
-    ...(turn ? { turn } : {}),
+    ...more(change),
   });
   if (!byDirectory.peek()) {
     return [...changes].sort((a, b) => a.path.localeCompare(b.path)).map(file);
@@ -257,6 +279,9 @@ function tree(
     },
   });
 }
+
+/** What a session's changes are from: a ref the host keeps (its `SESSIONS`), before its first turn. */
+const sessionRange = (session: string): Range => ({ from: `${BEFORE_SESSION}${session}` });
 
 /** A session's row's key in Agent Changes. */
 const sessionKey = (session: string | undefined) => `session:${session ?? ''}`;
@@ -280,6 +305,8 @@ interface Changes {
   model: TreeModel<Item>;
   /** The agents' turns, by session, for the Agent Changes window. */
   turnsModel: TreeModel<Item>;
+  /** Whether the Agent Changes window shows: what its open sessions changed is then read too. */
+  agentShown: boolean;
   /** Whether there's nothing to show: no changes. */
   empty: () => boolean;
   /** Reads the lists again; the tree is redrawn only if they changed, or if `force`. */
@@ -436,16 +463,38 @@ function made(worktree: string): Changes {
         turnChanges.set(turn.id, read);
         read.catch(() => turnChanges.delete(turn.id));
       }
-      return tree(`turn:${turn.id}`, await read, turn, openedIn(turnsModel));
+      const range = { from: turn.start, to: turn.end };
+      return tree(`turn:${turn.id}`, await read, openedIn(turnsModel), () => ({ range }));
+    };
+    /** What each open session changed, as last read. */
+    const work = new Map<string, readonly SessionChange[]>();
+    const readWork = async (session: string) => {
+      const read = (await host.request('agent.changes', {
+        path: worktree,
+        session,
+      })) as SessionChange[];
+      work.set(session, read);
+      return read;
+    };
+    /** All a session changed, as a row, if it did; then its turns. */
+    const underSession = async ({ session, turns }: Extract<Item, { kind: 'session' }>) => {
+      const rows = turns.map((turn): Item => ({ kind: 'turn', turn }));
+      if (session === undefined) return rows;
+      const files = work.get(session) ?? (await readWork(session));
+      if (files.length === 0) return rows;
+      openedIn(turnsModel)(`all:${session}`);
+      return [{ kind: 'all', session, files } satisfies Item, ...rows];
     };
     const key = (item: Item) =>
       item.kind === 'group'
         ? groupKey(item.group)
         : item.kind === 'session'
           ? sessionKey(item.session)
-          : item.kind === 'turn'
-            ? `turn:${item.turn.id}`
-            : item.key;
+          : item.kind === 'all'
+            ? `all:${item.session}`
+            : item.kind === 'turn'
+              ? `turn:${item.turn.id}`
+              : item.key;
     const model: TreeModel<Item> = new TreeModel<Item>({
       children: (item) => {
         if (item === undefined) {
@@ -467,7 +516,7 @@ function made(worktree: string): Changes {
           const files = { conflicts: conflicted, changes: tracked, unversioned, ignored }[
             item.group
           ];
-          return tree(groupKey(item.group), files, undefined, opened);
+          return tree(groupKey(item.group), files, opened);
         }
         return (item as Extract<Item, { kind: 'folder' }>).children;
       },
@@ -477,8 +526,14 @@ function made(worktree: string): Changes {
     const turnsModel: TreeModel<Item> = new TreeModel<Item>({
       children: (item) => {
         if (item === undefined) return bySession(turns);
-        if (item.kind === 'session') {
-          return item.turns.map((turn): Item => ({ kind: 'turn', turn }));
+        if (item.kind === 'session') return underSession(item);
+        if (item.kind === 'all') {
+          const { session } = item;
+          const range = sessionRange(session);
+          return tree(`all:${session}`, item.files, openedIn(turnsModel), (change) => ({
+            range,
+            review: { session, path: change.path, content: (change as SessionChange).content },
+          }));
         }
         if (item.kind === 'turn') return turnFiles(item.turn);
         return (item as Extract<Item, { kind: 'folder' }>).children;
@@ -504,6 +559,7 @@ function made(worktree: string): Changes {
       path: worktree,
       model,
       turnsModel,
+      agentShown: false,
       empty: () => empty.get(),
       tracked: () => tracked,
       unversioned: () => unversioned,
@@ -515,11 +571,17 @@ function made(worktree: string): Changes {
       refresh: async (force = false) => {
         const asked = ++reads;
         const ignoredToo = showIgnored.peek();
-        const [listed, readTurns, readIgnored] = (await Promise.all([
+        const open = these.agentShown
+          ? untracked(() => [...turnsModel.expanded])
+              .filter((row) => row.startsWith(sessionKey('')) && row !== sessionKey(undefined))
+              .map((row) => row.slice(sessionKey('').length))
+          : [];
+        const [listed, readTurns, readIgnored, ...changed] = (await Promise.all([
           host.request('git.changes', { path: worktree }),
           host.request('agent.turns', { path: worktree }),
           ignoredToo ? host.request('git.ignored', { path: worktree }) : [],
-        ])) as [Change[], Turn[], string[]];
+          ...open.map(readWork),
+        ])) as [Change[], Turn[], string[], ...SessionChange[][]];
         const unsaved = unsavedFiles();
         for (const file of firstEdits) if (!unsaved.includes(root + file)) firstEdits.delete(file);
         const readChanges = await withUnsaved(host, worktree, listed, unsaved);
@@ -533,7 +595,14 @@ function made(worktree: string): Changes {
           if (message.peek() === (mergeMessage ?? '')) message.set(merge ?? '');
           mergeMessage = merge;
         }
-        const json = JSON.stringify([readChanges, readTurns, readIgnored, byDirectory.peek()]);
+        const json = JSON.stringify([
+          readChanges,
+          readTurns,
+          readIgnored,
+          open,
+          changed,
+          byDirectory.peek(),
+        ]);
         if (json === last && !force) return;
         last = json;
         conflicted = readChanges.filter((change) => change.status === 'conflict');
@@ -553,8 +622,8 @@ function made(worktree: string): Changes {
         await Promise.all([model.refresh(), turnsModel.refresh()]);
       },
     };
-    lists.set(worktree, changes);
     const these = changes;
+    lists.set(worktree, changes);
     // A file's first edit lists it at once, not at the next read. Asked once until it's saved, so
     // typing in a file git doesn't track doesn't read the lists at every key.
     onEdited((path) => {
@@ -642,7 +711,7 @@ function chainOf(changes: Changes, view: View = 'changes'): string[] {
   const at = rows.findIndex((row) => row.key === model.selected);
   const top = rows
     .slice(0, at + 1)
-    .findLast((row) => row.node.kind === 'group' || row.node.kind === 'turn') as TreeRow<Item>;
+    .findLast((row) => ['group', 'all', 'turn'].includes(row.node.kind)) as TreeRow<Item>;
   // A group's or a turn's rows are folders and files.
   const files = (items: readonly Item[]): string[] =>
     items.flatMap((item) =>
@@ -655,7 +724,7 @@ function chainOf(changes: Changes, view: View = 'changes'): string[] {
 
 /** The files a selected row stands for: itself, or all of its folder's or group's. */
 function filesUnder(item: Item, changes: Changes): Extract<Item, { kind: 'change' }>[] {
-  if (item.kind === 'session' || item.kind === 'turn') return [];
+  if (item.kind === 'session' || item.kind === 'all' || item.kind === 'turn') return [];
   if (item.kind === 'change') return [item];
   const children =
     item.kind === 'folder'
@@ -668,11 +737,11 @@ function filesUnder(item: Item, changes: Changes): Extract<Item, { kind: 'change
 
 /**
  * The selected files Show Diff goes through: all but ignored ones; in Agent Changes, the first
- * one's turn's, as a diff window shows one range (its chain is of paths).
+ * one's turn's or session's, as a diff window shows one range (its chain is of paths).
  */
 function diffable(changes: Changes, view: View): Extract<Item, { kind: 'change' }>[] {
   const files = selectedFiles(changes, view).filter((item) => item.change.status !== 'ignored');
-  return files.filter((item) => item.turn === files[0]?.turn);
+  return files.filter((item) => item.range === files[0]?.range);
 }
 
 /** What rollback acts on: the uncommitted, tracked files the selection stands for. */
@@ -681,7 +750,7 @@ function rollbackable(changes: Changes | undefined): Change[] {
   return selectedFiles(changes)
     .filter(
       (item) =>
-        !item.turn && item.change.status !== 'untracked' && item.change.status !== 'ignored',
+        !item.range && item.change.status !== 'untracked' && item.change.status !== 'ignored',
     )
     .map((item) => item.change);
 }
@@ -690,7 +759,7 @@ function rollbackable(changes: Changes | undefined): Change[] {
 function committable(item: Item, changes: Changes): Change[] {
   if (item.kind === 'change') {
     // Nor one in conflict: it's resolved first.
-    return item.turn || item.change.status === 'ignored' || item.change.status === 'conflict'
+    return item.range || item.change.status === 'ignored' || item.change.status === 'conflict'
       ? []
       : [item.change];
   }
@@ -1226,13 +1295,10 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
       const changes = current() as Changes;
       const view = viewOf(c) as View;
       const several = modelOf(changes, view).selection.size > 1;
-      const { change, turn } = (
+      const { change, range } = (
         several ? diffable(changes, view)[0] : selectedChange(changes, view)
       ) as Extract<Item, { kind: 'change' }>;
-      setup.open(
-        diffTab(change.path, turn && { from: turn.start, to: turn.end }),
-        chainOf(current() as Changes, viewOf(c)),
-      );
+      setup.open(diffTab(change.path, range), chainOf(current() as Changes, viewOf(c)));
     },
   });
   /**
@@ -1839,22 +1905,22 @@ function turnLabel(turn: Turn): string {
 
 const files = (count: number) => (count === 1 ? '1 file' : `${String(count)} files`);
 
-/**
- * A row's checkbox, for what it stands for to go into the next commit: checked when all of it
- * does, partly when some.
- */
-function Include(props: { changes: Changes; item: Item }): Node {
-  const { changes, item } = props;
-  const files = committable(item, changes);
-  const count = () => files.filter((change) => isIncluded(changes, change)).length;
+/** A row's checkbox, for the `total` files it stands for: checked when all are, partly when some. */
+function Check(props: {
+  label: string;
+  total: number;
+  count: () => number;
+  flip: () => void;
+}): Node {
+  const { count, total } = props;
   return (
     <input
       type="checkbox"
       class="playground-changes__include"
       tabIndex={-1}
-      aria-label="Include in commit"
-      checked={() => count() === files.length}
-      indeterminate={() => count() > 0 && count() < files.length}
+      aria-label={props.label}
+      checked={() => count() === total}
+      indeterminate={() => count() > 0 && count() < total}
       on:mousedown={(event) => {
         // The tree keeps the keyboard.
         event.preventDefault();
@@ -1862,11 +1928,35 @@ function Include(props: { changes: Changes; item: Item }): Node {
       on:dblclick={(event) => {
         event.stopPropagation();
       }}
-      on:change={() => {
-        flipIncluded(changes, [item]);
-      }}
+      on:change={props.flip}
     />
   );
+}
+
+/** The files a row in Agent Changes stands for that can be marked as reviewed: a session's. */
+function reviewable(item: Item): Reviewed[] {
+  if (item.kind === 'change') return item.review ? [item.review] : [];
+  if (item.kind === 'folder') return item.children.flatMap(reviewable);
+  if (item.kind !== 'all') return [];
+  return item.files.map(({ path, content }) => ({ session: item.session, path, content }));
+}
+
+const isReviewed = (worktree: string, { session, path, content }: Reviewed) =>
+  reviewed
+    .of(worktree)
+    .some((r) => r.session === session && r.path === path && r.content === content);
+
+/** Marks the rows' files as reviewed, or not if they all are. */
+function flipReviewed(worktree: string, items: readonly Item[]): void {
+  const files = items.flatMap(reviewable);
+  if (files.length === 0) return;
+  const mark = !files.every((file) => isReviewed(worktree, file));
+  const others = reviewed
+    .of(worktree)
+    .filter((r) => !files.some((file) => file.session === r.session && file.path === r.path));
+  // Each once: a folder's selected with its files.
+  const once = files.filter((file, i) => files.findIndex((f) => f.path === file.path) === i);
+  reviewed.keep(worktree, mark ? [...others, ...once] : others);
 }
 
 /**
@@ -1875,9 +1965,36 @@ function Include(props: { changes: Changes; item: Item }): Node {
  * into a commit start with a checkbox.
  */
 function row(changes: Changes, item: Item): Node[] {
-  const include =
-    committable(item, changes).length > 0 ? [<Include changes={changes} item={item} />] : [];
-  return [...include, ...content(item)] as Node[];
+  const files = committable(item, changes);
+  if (files.length === 0) return content(item);
+  return [
+    <Check
+      label="Include in commit"
+      total={files.length}
+      count={() => files.filter((change) => isIncluded(changes, change)).length}
+      flip={() => {
+        flipIncluded(changes, [item]);
+      }}
+    />,
+    ...content(item),
+  ];
+}
+
+/** A row in Agent Changes: a session's changes start with a checkbox, for those reviewed. */
+function agentRow(worktree: string, item: Item): Node[] {
+  const files = reviewable(item);
+  if (files.length === 0) return content(item);
+  return [
+    <Check
+      label="Reviewed"
+      total={files.length}
+      count={() => files.filter((file) => isReviewed(worktree, file)).length}
+      flip={() => {
+        flipReviewed(worktree, [item]);
+      }}
+    />,
+    ...content(item),
+  ];
 }
 
 function content(item: Item): Node[] {
@@ -1919,6 +2036,13 @@ function content(item: Item): Node[] {
       <span class="playground-change__folder">
         {turns.length === 1 ? '1 turn' : `${String(turns.length)} turns`}
       </span>,
+    ] as Node[];
+  }
+  if (item.kind === 'all') {
+    return [
+      icon('diff'),
+      <span class="playground-change">All changes</span>,
+      <span class="playground-change__folder">{files(item.files.length)}</span>,
     ] as Node[];
   }
   if (item.kind === 'turn') {
@@ -2094,6 +2218,20 @@ function CommitPanel(props: { changes: Changes; services: MenuServices }): Node 
   );
 }
 
+/** Space in a window's tree: `flip` on its selected rows. */
+function onSpace(
+  event: KeyboardEvent,
+  view: View,
+  flip: (changes: Changes, items: readonly Item[]) => void,
+): void {
+  if (event.key !== ' ' || !(event.target as Element).classList.contains('cerebro-tree')) return;
+  const changes = current();
+  const items = changes && selectedItems(changes, view);
+  if (!items || items.length === 0) return;
+  event.preventDefault();
+  flip(changes, items);
+}
+
 export function ChangesView(props: {
   services: MenuServices;
   open: (tab: Tab, chain?: readonly string[]) => void;
@@ -2111,14 +2249,7 @@ export function ChangesView(props: {
       on:keydown={(event) => {
         // Space puts the selected rows' files in the commit, or takes them out, as IntelliJ's: in
         // unless they're all in.
-        if (event.key !== ' ' || !(event.target as Element).classList.contains('cerebro-tree')) {
-          return;
-        }
-        const changes = current();
-        const items = changes && selectedItems(changes);
-        if (!items || items.length === 0) return;
-        event.preventDefault();
-        flipIncluded(changes, items);
+        onSpace(event, 'changes', flipIncluded);
       }}
     >
       {() => {
@@ -2187,6 +2318,12 @@ export function AgentChangesView(props: {
         // Only its tree takes the focus: leaving it leaves the window.
         focused.set(undefined);
       }}
+      on:keydown={(event) => {
+        // Space marks the selected rows' files as reviewed, or not if they all are.
+        onSpace(event, 'agent', ({ path }, items) => {
+          flipReviewed(path, items);
+        });
+      }}
     >
       {() => {
         const env = active();
@@ -2204,10 +2341,12 @@ export function AgentChangesView(props: {
             console.error('Reading the changes failed', error);
           });
         };
+        changes.agentShown = true;
         refresh();
         const timer = setInterval(refresh, REFRESH_MS);
         window.addEventListener('focus', refresh);
         onCleanup(() => {
+          changes.agentShown = false;
           clearInterval(timer);
           window.removeEventListener('focus', refresh);
         });
@@ -2231,7 +2370,7 @@ export function AgentChangesView(props: {
             <TreeView
               model={turnsModel}
               label={`${env.name} agent changes`}
-              row={(item) => content(item)}
+              row={(item) => agentRow(env.id, item)}
               onOpen={(item) => {
                 const change = item as Extract<Item, { kind: 'change' }>;
                 if (openable(change)) props.open(fileTab(env.id, change.change.path));

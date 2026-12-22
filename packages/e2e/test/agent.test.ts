@@ -3,7 +3,15 @@
 // it got. Not on Windows, where a script on the PATH can't be run by its #! line.
 
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -138,6 +146,25 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
     const added = diff.locator('.cerebro-editor-diff .cm-diff-b .cm-diff-line');
     await expect.poll(() => added.allTextContents()).toEqual(['written by the agent']);
     await diff.close();
+  });
+
+  it('shows all its session changed as one, from before it, marked as reviewed until it changes', async () => {
+    const page = running.page;
+    const file = page.locator('.cerebro-tree-row[data-key="all:fake-session:agent.txt"]');
+    const reviewed = file.getByRole('checkbox', { name: 'Reviewed' });
+    await reviewed.check();
+    await file.click();
+    const diff = await diffWindow(running, () => page.keyboard.press('ControlOrMeta+d'));
+    // Git doesn't track it: added all the same, and the right side is the file.
+    const added = diff.locator('.cerebro-editor-diff .cm-diff-b .cm-diff-line');
+    await expect.poll(() => added.allTextContents()).toEqual(['written by the agent']);
+    expect(await diff.title()).toContain('Before the session');
+    await diff.close();
+    expect(await reviewed.isChecked()).toBe(true);
+    appendFileSync(join(repo, 'agent.txt'), 'and by you\n');
+    await expect.poll(() => reviewed.isChecked(), { timeout: 15_000 }).toBe(false);
+    writeFileSync(join(repo, 'agent.txt'), 'written by the agent\n');
+    await expect.poll(() => reviewed.isChecked(), { timeout: 15_000 }).toBe(true);
   });
 
   it('lists its session in the Agent Sessions tool window, where it works, kept after the restart', async () => {

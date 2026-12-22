@@ -63,6 +63,8 @@ const git = {
   changes: [] as Change[],
   turns: [] as Turn[],
   ignored: [] as string[],
+  /** What each session changed, as one. */
+  sessionFiles: {} as Record<string, (Change & { content: string })[]>,
   /** Each turn's files, by its range. */
   turnFiles: {} as Record<string, Change[]>,
   lastMessage: 'The last commit',
@@ -93,6 +95,7 @@ const host = new FakeHost({
     return changes;
   },
   'agent.turns': () => git.turns,
+  'agent.changes': ({ session }: { session: string }) => git.sessionFiles[session] ?? [],
   'git.branches': () => [
     { ref: 'refs/heads/main', current: true },
     { ref: 'refs/heads/feature-10', current: false },
@@ -2227,10 +2230,79 @@ describe('the Agent Changes window', () => {
     await userEvent.keyboard('{ArrowLeft}');
     commands.execute('changes.refresh', FROM_AGENT);
     expect(open()).toEqual(['true', 'false', 'false']);
+    // Those of no session have no changes as one.
+    await userEvent.dblClick(row('session:'));
+    await expect.poll(() => rows().at(-1)).toMatch(/Of old$/);
     // A session's row stands for no files.
     expect(commands.isEnabled('changes.showDiff', FROM_AGENT)).toBe(false);
     area?.close(area.activeGroupId, sessionTab('known').id);
     agentSessions.delete('known');
+  });
+
+  it('shows all a session changed as one, against the files before it, and marks files reviewed until they change', async () => {
+    git.turns = [TURNS[0] as Turn];
+    const file = (path: string, content: string) => ({
+      ...{ path, content },
+      status: 'modified' as const,
+    });
+    git.sessionFiles = { s: [file('a.ts', '1'), file('src/b.ts', '1'), file('src/c.ts', '1')] };
+    mount(AgentChangesView);
+    // Open to start with, above the turns.
+    await expect
+      .poll(rows)
+      .toEqual([
+        'Fix the tests1 turn',
+        'All changes3 files',
+        'src2 files',
+        'b.ts',
+        'c.ts',
+        'a.ts',
+        `${time(TURNS[0]?.time as number)} Fix the tests`,
+      ]);
+    // Its diffs are from before the session to the file as it is, through all of its files.
+    await userEvent.click(row('all:s:src/b.ts'));
+    commands.execute('changes.showDiff', FROM_AGENT);
+    const from = 'refs/worktree/cerebro/sessions/s';
+    expect(opened.at(-1)).toEqual(diffTab('src/b.ts', { from }));
+    expect(diffRange(opened.at(-1)?.id as string)).toEqual({ from });
+    expect(chains.at(-1)).toEqual(['src/b.ts', 'src/c.ts', 'a.ts']);
+    expect(commands.isEnabled('changes.rollback', FROM_AGENT)).toBe(false);
+
+    const check = (key: string) => row(key).querySelector('input') as HTMLInputElement;
+    const state = () =>
+      ['all:s', 'all:s:src/', 'all:s:src/b.ts', 'all:s:src/c.ts', 'all:s:a.ts'].map((key) =>
+        check(key).indeterminate ? 'some' : check(key).checked,
+      );
+    expect(row('turn:t2').querySelector('input')).toBeNull();
+    expect(check('all:s').getAttribute('aria-label')).toBe('Reviewed');
+    expect(state()).toEqual([false, false, false, false, false]);
+    await userEvent.click(check('all:s:src/b.ts'));
+    expect(state()).toEqual(['some', 'some', true, false, false]);
+    // Space, on a folder selected with a file of its: the rest too, then none.
+    await userEvent.click(row('all:s:src/'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('all:s:src/b.ts'));
+    await userEvent.keyboard('{/Control} ');
+    expect(state()).toEqual(['some', true, true, true, false]);
+    await userEvent.keyboard(' ');
+    expect(state()).toEqual([false, false, false, false, false]);
+    await userEvent.click(check('all:s'));
+    expect(state()).toEqual([true, true, true, true, true]);
+    // On a turn, nothing's marked.
+    await userEvent.click(row('turn:t2'));
+    await userEvent.keyboard(' ');
+    expect(state()).toEqual([true, true, true, true, true]);
+    // One changed again isn't reviewed any more, the turns the same.
+    git.sessionFiles = { s: [file('a.ts', '2'), file('src/b.ts', '1'), file('src/c.ts', '1')] };
+    vi.advanceTimersByTime(REFRESH_MS);
+    await expect.poll(state).toEqual(['some', true, true, true, false]);
+    // The marks are kept with the worktree.
+    expect(JSON.parse(localStorage.getItem(`cerebro.reviewed:${wt}`) as string)).toHaveLength(3);
+    // Put back as it was: nothing to show but the turn.
+    git.sessionFiles = {};
+    vi.advanceTimersByTime(REFRESH_MS);
+    await expect.poll(rows).toHaveLength(2);
+    localStorage.removeItem(`cerebro.reviewed:${wt}`);
   });
 
   it('reads a turn’s files again if they couldn’t be', async () => {

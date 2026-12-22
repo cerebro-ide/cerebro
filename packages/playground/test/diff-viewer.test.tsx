@@ -11,6 +11,7 @@ import { globalSettings } from '../src/settings.js';
 import {
   DiffViewer,
   diffsInTabs,
+  BEFORE_SESSION,
   revisionName,
   setupDiffViewer,
   sideTitles,
@@ -91,6 +92,10 @@ describe('a diff’s sides’ names', () => {
     expect(sideTitles({ from: '0123456789ab' }, 'main')).toEqual(['01234567', 'Local']);
     expect(revisionName('refs/remotes/origin/main')).toBe('origin/main');
     expect(revisionName('0123456789ab')).toBe('01234567');
+    expect(sideTitles({ from: `${BEFORE_SESSION}s` }, 'main')).toEqual([
+      'Before the session',
+      'Your version',
+    ]);
   });
 });
 

@@ -13,6 +13,7 @@ import { hookSettings, listenForHooks, socketPath } from './agents.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { SessionStore } from './sessions.js';
 import { readChat, readPrompts, TranscriptWatch } from './transcripts.js';
+import { sessionChanges, SESSIONS } from './session-changes.js';
 import { listTurns, TurnRecorder, worktreeAt } from './turns.js';
 import {
   fileHistory,
@@ -1495,9 +1496,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     let sides: (Uint8Array | undefined)[];
     if (between) {
       const { from, to } = between;
-      const change = (await listChangesBetween(worktree, from, to, git)).find(
-        (c) => c.path === file,
-      );
+      // From before a session: with the files git doesn't track, which it may have changed too.
+      const listed = from.startsWith(SESSIONS)
+        ? sessionChanges(worktree, from.slice(SESSIONS.length), git)
+        : listChangesBetween(worktree, from, to, git);
+      const change = (await listed).find((c) => c.path === file);
       sides = await Promise.all([
         bytesAt(worktree, from, change?.from ?? file, gitBytes),
         to !== undefined
@@ -1814,6 +1817,10 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   );
   connection.onRequest('git.lastMessage', (params) => lastMessage(text(params, 'path'), git));
   connection.onRequest('agent.turns', (params) => listTurns(text(params, 'path'), git));
+  // What a session changed in the worktree, from before it to the files as they are.
+  connection.onRequest('agent.changes', (params) =>
+    sessionChanges(text(params, 'path'), text(params, 'session'), git),
+  );
   connection.onRequest('git.addWorktree', (params) => {
     const p = params as { create?: unknown; from?: unknown } | null;
     return addWorktree(

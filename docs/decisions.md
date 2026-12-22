@@ -7372,6 +7372,19 @@ changed, in a tool window of its own (the Commit tool window's, until 2026-11-03
   session's id. A session's row is named as its tab is (by its first prompt when the host no longer
   knows it), the last active first; the last active one is open to start with, and one whose tab shows
   opens by itself. Turns kept before this are under Earlier turns, last.
+- **All changes: a session's as one** (2026-12-22, the design's second part): the first row under a
+  session, open, with every file its turns changed, each from before the first of them that did to
+  the file as it is (Ido: "since the session started" dropped on 2026-11-03, asked for again in phase
+  2). "Before" is a commit of its own, under `refs/worktree/cerebro/sessions/<session>`: one place for
+  every file's diff to start from, so the diff window goes through them all. It's read from the
+  turns' snapshots again only when there's another turn; what it's compared with, each time (every 2
+  seconds while the window shows, for the sessions open in it), in an index of its own, so files git
+  doesn't track count too. Its files' count is on this row, not on the session's as the design drew
+  it: a closed session's isn't read.
+- **Reviewed marks** (2026-12-22): a checkbox on All changes and the folders and files under it, Space
+  on the selected rows, as the Commit window's. A mark is for the file's content (git's name for it),
+  so it's off once the file changes and on again if it's put back. Kept in the page's storage by
+  worktree, as review notes are.
 - **A turn follows its session into its worktree** (2026-12-22): turns were recorded in the folder the
   agent was started in, so a session that entered a worktree of its own (Ido: "the session should
   create the worktree, not us") had turns that changed nothing. The hook after `EnterWorktree` gives

@@ -20,6 +20,7 @@ import { Connection, ErrorCodes } from '@cerebro-ide/protocol';
 import { repoFile } from '../src/host.js';
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import {
+  SESSIONS,
   defaultHookCommand,
   defaultRebaseEditorCommand,
   git as runGit,
@@ -2855,6 +2856,7 @@ describe('terminals', () => {
     run('worktree', 'add', '-q', '-b', 'own', own);
     await hook('PostToolUse', own);
     writeFileSync(join(own, 'a.txt'), 'a');
+    writeFileSync(join(own, 'b.txt'), 'b');
     await hook('Stop', own);
     const [turn] = await vi.waitFor(async () => {
       const listed = (await ui.request('agent.turns', { path: own })) as Turn[];
@@ -2864,7 +2866,19 @@ describe('terminals', () => {
     expect(turn).toMatchObject({ prompt: 'In a worktree', session: 's' });
     expect(await ui.request('git.changes', { path: own, from: turn.start, to: turn.end })).toEqual([
       { path: 'a.txt', status: 'added' },
+      { path: 'b.txt', status: 'added' },
     ]);
+    // All it changed, as one, and a file's diff from before it, though git doesn't track it.
+    writeFileSync(join(own, 'a.txt'), 'a since');
+    expect(await ui.request('agent.changes', { path: own, session: 's' })).toMatchObject([
+      { path: 'a.txt', status: 'added' },
+      { path: 'b.txt', status: 'added' },
+    ]);
+    const from = `${SESSIONS}s`;
+    expect(await ui.request('git.diff', { path: own, file: 'a.txt', from })).toEqual({
+      original: '',
+      text: 'a since',
+    });
     await stop();
     rmSync(dir, { recursive: true, force: true });
   });

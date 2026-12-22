@@ -132,6 +132,7 @@ export {
   type Shelf,
   type Stash,
 } from './shelf.js';
+export { SESSIONS, sessionChanges, type SessionChange } from './session-changes.js';
 export { listTurns, snapshot, TurnRecorder, TURNS, worktreeAt, type Turn } from './turns.js';
 export {
   BadQuery,

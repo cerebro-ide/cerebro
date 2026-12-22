@@ -679,6 +679,7 @@ export const sideTitles = (
   if (!range) return ['HEAD', 'Your version'];
   // IntelliJ's `DvcsCompareWithAction` and `VcsDiffUtil.getRevisionTitle`, read in its source.
   if (range.to === undefined) {
+    if (range.from.startsWith(BEFORE_SESSION)) return [revisionName(range.from), 'Your version'];
     // A commit's, or a branch's or tag's: the current branch's as local only beside a ref.
     const ref = range.from.startsWith('refs/');
     const local = ref && branch !== undefined ? `${branch} (Local)` : 'Local';
@@ -687,8 +688,12 @@ export const sideTitles = (
   return [range.from.slice(0, 8), range.to.slice(0, 8)];
 };
 
+/** Where the host keeps the files as they were before each agent's session: a ref each. */
+export const BEFORE_SESSION = 'refs/worktree/cerebro/sessions/';
+
 /** A revision's name to show: a branch's or a tag's (`refs/tags/v1` is `v1`), or a short hash. */
 export const revisionName = (revision: string): string => {
+  if (revision.startsWith(BEFORE_SESSION)) return 'Before the session';
   const ref = /^refs\/(?:heads|remotes|tags)\/(.+)$/.exec(revision);
   return ref ? (ref[1] as string) : revision.slice(0, 8);
 };
