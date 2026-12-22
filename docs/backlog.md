@@ -323,42 +323,18 @@ its tests (129 of them ask `git.log`), beyond what collapsing needed.
   done (see the decision); IntelliJ's inlay type hints are left. Both servers offer them
   (`inlayHintProvider`, measured 2026-12-03).
 
-### Two macOS-only e2e failures on #486, cause not found
+### Find's e2e test types beside its field on macOS, cause not found
 
-Seen on 2026-12-04, on #486's macOS e2e job, each once, in successive attempts at the same commit
-(a87d740), the other platforms green; neither test touches what #486 changed (Select In's Commit
-target).
-
-- `find.test.ts`, "finds and replaces in the open file, with the find bar": the find bar counted
-  `1/4` for "Shape" in `src/use.ts`, which has 3; the Find window's test after it then failed
-  because the replace hadn't happened. Not seen in the 50 failed runs before it.
-- `log.test.ts`, "resets the branch to the commit right-clicked…": Playwright resolved Reset
-  Current Branch to Here… in the open `log/commit` menu (at 412, 71 in a 1024×677 window), then
-  called it "not visible". The trace's DOM snapshot has the menu open with the item in it; it has
-  no screenshots.
-
-The find test failed again on #510's macOS job (2026-12-22, run 50973646312), differently: the
-count was right, and the file was saved as `import { Form } from './apeshape';`, an `ape` typed into
-the editor before `shape`. That fits "Sh" reaching the find field (3 matches, so the count passed)
-and "ape" the editor, though why isn't known. The test now prints the editor's text, each find
-field's value and the count when it fails. The log test still should print the menu's bounding box
-and the item's; then fix what they show.
+`find.test.ts`, "finds and replaces in the open file, with the find bar", twice on macOS in CI:
+- #486 (2026-12-04): the find bar counted `1/4` for "Shape" in `src/use.ts`, which has 3; the Find
+  window's test after it then failed, as the replace hadn't happened.
+- #510 (2026-12-22, run 50973646312): the count was right, and the file was saved as `import { Form }
+  from './apeshape';`, an `ape` typed into the editor before `shape`. That fits "Sh" reaching the
+  find field (3 matches, so the count passed) and "ape" the editor, though why isn't known.
+The test now prints the editor's text, each find field's value and the count when it fails.
 
 ## Known gaps
 
-- **The Log's commit menu item "not visible" as it was clicked, once on macOS in CI** (#455, run
-  45271665375, 2026-11-23): log.test's "resets the branch to the commit right-clicked" found
-  "Reset Current Branch to Here…" but Playwright's forced click said "Element is not visible". The
-  trace's DOM snapshot as the click began holds no menu; the one after it, the menu open at the
-  row's right-click with the item in it, as the screenshot shows. So the menu was opened, or opened
-  again, during the click; why, not found. The same code passed on #456 and #457, and none of the
-  60 failed runs before it had this error.
-  Seen again on #510's macOS job (2026-12-22, run 50973646312, its third attempt): log.test's
-  "shows a file's history up to a commit in a tab of its own" read the History tab's rows' text
-  (`On the side`, `First`), then its forced click on the first row said "Element is not visible"
-  after scrolling it into view, so the row had no box just then though it was in the DOM. Neither
-  sighting touches what its PR changed. Next time: print the row's bounding box, its tool window's
-  and whether the History tab's content is the shown one, as the click fails.
 - **Two hover tooltips at once, in one full e2e run** (2026-11-18, fix/tab-switch-flicker): the
   Ctrl+Q test found `module "./lib"` beside its own; not seen in two more runs, nor in the app
   switching tabs by mouse or Ctrl+Tab with a hover showing (each closed it). The test now looks at
