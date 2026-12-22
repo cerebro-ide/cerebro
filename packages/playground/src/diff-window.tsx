@@ -156,13 +156,13 @@ services.commands.register({
   },
 });
 // Add Review Note, as in the app, where the keyboard's on the file as it is.
-const focused = () => document.activeElement?.shadowRoot?.activeElement ?? undefined;
+const focused = () => (document.activeElement as Element).shadowRoot?.activeElement;
 services.commands.register({
   id: EDITOR_ACTIONS.addNote,
   label: 'Add Review Note',
   enabled: () => {
     const element = focused();
-    return element !== undefined && hasEditorAction(element, 'addNote');
+    return element ? hasEditorAction(element, 'addNote') : false;
   },
   run: () => {
     runEditorAction(focused() as Element, 'addNote');
