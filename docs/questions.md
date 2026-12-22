@@ -28,6 +28,15 @@ recommends. One that's answered goes from here to where it belongs.
 9. **Reporting the HTML heading bug to Lezer** (backlog, "Known gaps"): it's public, under your name.
    **Recommended: yes;** the text can be drafted for you first.
 
+## Designs to approve, or correct
+
+Each ends with its own questions, with a recommendation for each. "As recommended" is enough to start.
+
+1. **Every session there has been:** `docs/design-session-history.md`. Find any Claude Code session by what
+   was said in it, and open it.
+2. **Who wrote each line:** `docs/design-line-authors.md`. The annotations name the prompt a line came from.
+3. **The board:** `docs/design-board.md`. The least certain of them: to talk over.
+
 ## To do on your machine
 
 1. **Claude on Windows:** to try the fix whole, Claude Code has to be installed and signed in on
