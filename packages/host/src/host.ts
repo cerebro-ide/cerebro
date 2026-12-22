@@ -13,7 +13,7 @@ import { hookSettings, listenForHooks, socketPath } from './agents.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { SessionStore } from './sessions.js';
 import { readChat, readPrompts, TranscriptWatch } from './transcripts.js';
-import { listTurns, TurnRecorder } from './turns.js';
+import { listTurns, TurnRecorder, worktreeAt } from './turns.js';
 import {
   fileHistory,
   folderChanges,
@@ -1854,6 +1854,14 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // Each agent's folder, and its turns' snapshots.
   const agents = new Map<string, string>();
   const turns = new TurnRecorder(git);
+  /** The worktree an agent opened in one folder is in, working in another: asked of git once. */
+  const places = new Map<string, Promise<string | undefined>>();
+  const workingIn = (folder: string, opened: string) => {
+    const key = JSON.stringify([folder, opened]);
+    const known = places.get(key) ?? worktreeAt(folder, opened, git);
+    places.set(key, known);
+    return known;
+  };
   const record = (snapshot: Promise<void>) =>
     snapshot.catch((error: unknown) => {
       console.error('A turn’s snapshot failed', error);
@@ -1927,10 +1935,21 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     connection.notify('agent.status', status);
     const session = (await sessions).heard(status);
     if (session) connection.notify('sessions.changed', session);
-    const worktree = agents.get(status.key);
-    // The agent waits for the snapshot before its turn, so the turn's changes come after it.
-    if (status.event === 'UserPromptSubmit' && worktree !== undefined) {
-      return record(turns.started(status.key, worktree, status.prompt ?? ''));
+    const opened = agents.get(status.key);
+    // The worktree it's working in now: a session may have entered one of its own.
+    const place =
+      opened === undefined || status.cwd === undefined
+        ? undefined
+        : await workingIn(status.cwd, opened);
+    // The agent waits for the snapshot before its turn, so the turn's changes come after it; and,
+    // in another worktree, for the one before what it changes there.
+    if (status.event === 'UserPromptSubmit' && opened !== undefined) {
+      return record(
+        turns.started(status.key, place ?? opened, status.prompt ?? '', status.sessionId),
+      );
+    }
+    if (status.state === 'working' && place !== undefined) {
+      return record(turns.moved(status.key, place));
     }
     // Not waited for: SessionEnd's hooks have 1.5 s between them (Claude Code's hooks reference).
     if (status.state === 'done') void record(turns.ended(status.key));

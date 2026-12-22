@@ -3,9 +3,10 @@
 // ("Ignored Files"). Files are grouped by directory unless that's turned off. Read through the host
 // every few seconds (an agent changes files without telling). Each environment keeps its own.
 //
-// The Agent Changes tool window, Cerebro's own: each of the agent's turns (the host keeps a
-// snapshot before and after each), the latest first, with the files the turn changed; each file
-// opens, or opens its diff, as in the Commit window.
+// The Agent Changes tool window, Cerebro's own (docs/design-agent-changes.md): the worktree's agent
+// sessions, the last active first, each with its turns (the host keeps a snapshot before and after
+// each), the latest first, with the files the turn changed; each file opens, or opens its diff, as
+// in the Commit window.
 //
 // A toolbar above the tree, as IntelliJ's: Refresh, Rollback, Show Diff, View Options (group by
 // directory, show ignored files), Select Opened File, Expand All and Collapse All. Opening a file
@@ -40,6 +41,7 @@ import { showFolderDiffWithRef } from './diff-with-working-tree.js';
 import { showSelectionHistory } from './selection-history.js';
 import type { SelectInTarget } from './select-in.js';
 import { documentFor, onEdited, saveBeforeGit, saveFiles, unsavedFiles } from './documents.js';
+import { agentSessions } from './agents.js';
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
 import { target } from './edit.js';
 import type { TabContext } from './commands.js';
@@ -47,7 +49,7 @@ import { projectTarget } from './project.js';
 import { formatCommitDate } from './dates.js';
 import type { LogCommit } from './git-log.js';
 import { compareRefs } from './compare-branches.js';
-import { sessionOf } from './sessions.js';
+import { sessionOf, sessionShown, sessionTab } from './sessions.js';
 import { branchName, natural } from './git-refs.js';
 import { isFavorite, repositoryOf } from './branch-favorites.js';
 import { directoryTree } from './directory-tree.js';
@@ -70,6 +72,8 @@ export interface Turn {
   start: string;
   end: string;
   prompt: string;
+  /** The session it's of; none for one kept before turns said so. */
+  session?: string;
   time: number;
 }
 
@@ -84,10 +88,14 @@ export interface Range {
 
 type Group = 'conflicts' | 'changes' | 'unversioned' | 'ignored';
 
-/** A row: a group of files, a folder in one, a turn, or a file changed in any of them. */
+/**
+ * A row: a group of files, a folder in one, an agent's session (or, without one, the turns that
+ * don't say whose they are), a turn, or a file changed in any of them.
+ */
 type Item =
   | { kind: 'group'; group: Group; count: number }
   | { kind: 'folder'; key: string; name: string; count: number; children: Item[] }
+  | { kind: 'session'; session: string | undefined; turns: readonly Turn[] }
   | { kind: 'turn'; turn: Turn }
   | { kind: 'change'; key: string; change: Change; turn?: Turn };
 
@@ -250,11 +258,27 @@ function tree(
   });
 }
 
+/** A session's row's key in Agent Changes. */
+const sessionKey = (session: string | undefined) => `session:${session ?? ''}`;
+
+/** Turns, the latest first, as their sessions' rows: the last active first, those of none last. */
+function bySession(turns: readonly Turn[]): Extract<Item, { kind: 'session' }>[] {
+  const sessions = new Map<string | undefined, Turn[]>();
+  for (const turn of turns) {
+    const own = sessions.get(turn.session);
+    if (own) own.push(turn);
+    else sessions.set(turn.session, [turn]);
+  }
+  return [...sessions]
+    .map(([session, own]) => ({ kind: 'session' as const, session, turns: own }))
+    .sort((a, b) => Number(a.session === undefined) - Number(b.session === undefined));
+}
+
 interface Changes {
   /** The worktree. */
   path: string;
   model: TreeModel<Item>;
-  /** The agent's turns, for the Agent Changes window. */
+  /** The agents' turns, by session, for the Agent Changes window. */
   turnsModel: TreeModel<Item>;
   /** Whether there's nothing to show: no changes. */
   empty: () => boolean;
@@ -417,9 +441,11 @@ function made(worktree: string): Changes {
     const key = (item: Item) =>
       item.kind === 'group'
         ? groupKey(item.group)
-        : item.kind === 'turn'
-          ? `turn:${item.turn.id}`
-          : item.key;
+        : item.kind === 'session'
+          ? sessionKey(item.session)
+          : item.kind === 'turn'
+            ? `turn:${item.turn.id}`
+            : item.key;
     const model: TreeModel<Item> = new TreeModel<Item>({
       children: (item) => {
         if (item === undefined) {
@@ -450,7 +476,10 @@ function made(worktree: string): Changes {
     });
     const turnsModel: TreeModel<Item> = new TreeModel<Item>({
       children: (item) => {
-        if (item === undefined) return turns.map((turn): Item => ({ kind: 'turn', turn }));
+        if (item === undefined) return bySession(turns);
+        if (item.kind === 'session') {
+          return item.turns.map((turn): Item => ({ kind: 'turn', turn }));
+        }
         if (item.kind === 'turn') return turnFiles(item.turn);
         return (item as Extract<Item, { kind: 'folder' }>).children;
       },
@@ -514,6 +543,13 @@ function made(worktree: string): Changes {
         unversioned = readChanges.filter((change) => change.status === 'untracked');
         ignored = readIgnored.map((path) => ({ path, status: 'ignored' }));
         turns = readTurns;
+        // The last active one's open to start with; then as the user leaves them, but for the one
+        // whose tab shows (`AgentChangesView`).
+        const [latest] = bySession(turns);
+        if (latest && !seen.has('sessions')) {
+          seen.add('sessions');
+          turnsModel.expanded.add(sessionKey(latest.session));
+        }
         await Promise.all([model.refresh(), turnsModel.refresh()]);
       },
     };
@@ -604,7 +640,9 @@ function chainOf(changes: Changes, view: View = 'changes'): string[] {
   if (model.selection.size > 1) return diffable(changes, view).map((item) => item.change.path);
   const rows = model.rows;
   const at = rows.findIndex((row) => row.key === model.selected);
-  const top = rows.slice(0, at + 1).findLast((row) => row.depth === 0) as TreeRow<Item>;
+  const top = rows
+    .slice(0, at + 1)
+    .findLast((row) => row.node.kind === 'group' || row.node.kind === 'turn') as TreeRow<Item>;
   // A group's or a turn's rows are folders and files.
   const files = (items: readonly Item[]): string[] =>
     items.flatMap((item) =>
@@ -617,7 +655,7 @@ function chainOf(changes: Changes, view: View = 'changes'): string[] {
 
 /** The files a selected row stands for: itself, or all of its folder's or group's. */
 function filesUnder(item: Item, changes: Changes): Extract<Item, { kind: 'change' }>[] {
-  if (item.kind === 'turn') return [];
+  if (item.kind === 'session' || item.kind === 'turn') return [];
   if (item.kind === 'change') return [item];
   const children =
     item.kind === 'folder'
@@ -1865,9 +1903,27 @@ function content(item: Item): Node[] {
     ] as Node[];
   }
   if (item.kind === 'folder') return folderContent(item.name, item.count);
-  if (item.kind === 'turn') {
+  if (item.kind === 'session') {
+    const { session, turns } = item;
+    // Its first prompt names one its host no longer knows.
+    const first = (turns.at(-1) as Turn).prompt.split('\n')[0] as string;
+    const name = () =>
+      session === undefined
+        ? 'Earlier turns'
+        : agentSessions.has(session) || first === ''
+          ? sessionTab(session).title
+          : first;
     return [
       icon('agent'),
+      <span class="playground-turn">{name}</span>,
+      <span class="playground-change__folder">
+        {turns.length === 1 ? '1 turn' : `${String(turns.length)} turns`}
+      </span>,
+    ] as Node[];
+  }
+  if (item.kind === 'turn') {
+    return [
+      icon('history'),
       <span class="playground-turn" title={item.turn.prompt}>
         {turnLabel(item.turn)}
       </span>,
@@ -2116,7 +2172,7 @@ export function ChangesView(props: {
   );
 }
 
-/** The Agent Changes tool window: each of the agent's turns, with the files it changed. */
+/** The Agent Changes tool window: the sessions, their turns, and the files each changed. */
 export function AgentChangesView(props: {
   services: MenuServices;
   open: (tab: Tab, chain?: readonly string[]) => void;
@@ -2154,6 +2210,19 @@ export function AgentChangesView(props: {
         onCleanup(() => {
           clearInterval(timer);
           window.removeEventListener('focus', refresh);
+        });
+        // The session whose tab shows opens by itself.
+        const follow = effect(() => {
+          const session = sessionShown();
+          if (session === undefined) return undefined;
+          untracked(() => {
+            turnsModel.expanded.add(sessionKey(session));
+            void turnsModel.refresh();
+          });
+          return undefined;
+        });
+        onCleanup(() => {
+          follow.dispose();
         });
         return () =>
           turnsModel.rows.length === 0 ? (

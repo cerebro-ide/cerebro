@@ -99,7 +99,8 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
     expect(await page.locator('.cerebro-tree-row', { hasText: 'Write a file' }).count()).toBe(0);
     await page.locator('.cerebro-stripe-button[data-id="agentChanges"]').click();
     // Both runs' turns: the one after the restart wrote the same file again, changing nothing.
-    const turns = page.locator('.cerebro-tree-row', { hasText: 'Write a file' });
+    // Under its session, open.
+    const turns = page.locator('.cerebro-tree-row[data-key^="turn:"]', { hasText: 'Write a file' });
     // Each hook runs the host's entry as Node: slow, so this waits longer than most.
     try {
       await expect.poll(() => turns.count(), { timeout: 15_000 }).toBe(2);

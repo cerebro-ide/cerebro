@@ -7367,6 +7367,18 @@ changed, in a tool window of its own (the Commit tool window's, until 2026-11-03
   Source, Refresh, Expand All and Collapse All act on whichever of the two has the keyboard. Its
   name and place are Claude's, open to change. It was in the Commit window, under the uncommitted
   changes, before.
+- **Turns are under their session** (2026-12-22, `docs/design-agent-changes.md`, approved by Ido; asked
+  for on 2026-11-03: "the changes window needs to be aware of this"): a turn's message has its
+  session's id. A session's row is named as its tab is (by its first prompt when the host no longer
+  knows it), the last active first; the last active one is open to start with, and one whose tab shows
+  opens by itself. Turns kept before this are under Earlier turns, last.
+- **A turn follows its session into its worktree** (2026-12-22): turns were recorded in the folder the
+  agent was started in, so a session that entered a worktree of its own (Ido: "the session should
+  create the worktree, not us") had turns that changed nothing. The hook after `EnterWorktree` gives
+  the new folder, before anything's written there (measured on 2.1.356), and waits while the turn is
+  kept where it was, as far as it got, and starts again there. Only within the repository: a session
+  that goes into another one leaves nothing there. A worktree inside another (Claude Code's are in
+  `.claude/worktrees`) is left out of the outer one's snapshots, and so of Local History's.
 - **A turn under way when the app quits is kept** (added 2026-11-29), as a turn cut short by an
   interrupt is: the host, stopping, snapshots each one before it ends the agents' terminals, within
   the same limit as its other work. Claude's choice, open to change. (The plan's "since the session

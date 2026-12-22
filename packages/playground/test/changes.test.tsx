@@ -27,7 +27,15 @@ import {
 import { DiffWithWorkingTree, setupDiffWithWorkingTree } from '../src/diff-with-working-tree.js';
 import { formatCommitDate } from '../src/dates.js';
 import { documentFor, unsavedFiles } from '../src/documents.js';
-import { projectOf, useProjects, workspace, type ProjectState } from '../src/environments.js';
+import {
+  active,
+  projectOf,
+  useProjects,
+  workspace,
+  type ProjectState,
+} from '../src/environments.js';
+import { agentSessions, type Session } from '../src/agents.js';
+import { sessionTab } from '../src/sessions.js';
 import { carets } from '../src/navigation.js';
 import { projectTarget } from '../src/project.js';
 import { readState } from '../src/repository-state.js';
@@ -2084,9 +2092,10 @@ describe('the Agent Changes window', () => {
       start: 'b',
       end: 'c',
       prompt: 'Fix the tests\nand more',
+      session: 's',
       time: Date.UTC(2026, 9, 3, 9),
     },
-    { id: 't1', start: 'a', end: 'b', prompt: '', time: Date.UTC(2026, 9, 3, 8) },
+    { id: 't1', start: 'a', end: 'b', prompt: '', session: 's', time: Date.UTC(2026, 9, 3, 8) },
   ];
   const time = (t: number) =>
     new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -2107,10 +2116,11 @@ describe('the Agent Changes window', () => {
       'a..b': [{ path: 'c.ts', status: 'added' }],
     };
     mount(AgentChangesView);
-    await expect.poll(rows).toHaveLength(2);
+    // Under their session, open: the last active one.
+    await expect.poll(rows).toHaveLength(3);
     await userEvent.dblClick(row('turn:t2'));
     await userEvent.dblClick(row('turn:t1'));
-    await expect.poll(rows).toHaveLength(5);
+    await expect.poll(rows).toHaveLength(6);
     await userEvent.click(row('turn:t2:a.ts'));
     await userEvent.keyboard('{Shift>}');
     await userEvent.click(row('turn:t1:c.ts'));
@@ -2133,6 +2143,7 @@ describe('the Agent Changes window', () => {
     await expect
       .poll(rows)
       .toEqual([
+        'New session2 turns',
         `${time(TURNS[0]?.time as number)} Fix the tests`,
         `Turn at ${time(TURNS[1]?.time as number)}`,
       ]);
@@ -2140,9 +2151,9 @@ describe('the Agent Changes window', () => {
       'Fix the tests\nand more',
     );
     await userEvent.dblClick(row('turn:t2'));
-    await expect.poll(rows).toHaveLength(5);
+    await expect.poll(rows).toHaveLength(6);
     // Folders first.
-    expect(rows().slice(1, 4)).toEqual(['src1 file', 'a.ts', 'gone.ts']);
+    expect(rows().slice(2, 5)).toEqual(['src1 file', 'a.ts', 'gone.ts']);
     await userEvent.dblClick(row('turn:t2:src/a.ts'));
     await userEvent.dblClick(row('turn:t2:gone.ts'));
     expect(opened).toEqual([{ id: `${wt}/src/a.ts`, title: 'a.ts' }]);
@@ -2162,8 +2173,7 @@ describe('the Agent Changes window', () => {
     commands.execute('changes.collapseAll', FROM_AGENT);
     commands.execute('changes.expandAll', FROM_AGENT);
     // The earlier turn changed nothing; the later's files were read once.
-    await expect.poll(rows).toHaveLength(5);
-    await expect.poll(() => rows().at(-1)).toBe(rows()[4]);
+    await expect.poll(rows).toHaveLength(6);
     expect(
       host.params('git.changes').filter((p) => (p as { from?: string }).from !== undefined),
     ).toHaveLength(2);
@@ -2179,6 +2189,50 @@ describe('the Agent Changes window', () => {
     expect(await menuItems()).toEqual(expect.arrayContaining(['Show Diff', 'Refresh']));
   });
 
+  it('lists the turns by session, the last active first, the one whose tab shows opening itself', async () => {
+    const turn = (id: string, time: number, prompt: string, session?: string): Turn => ({
+      ...{ id, start: 'a', end: 'b', prompt, time },
+      ...(session === undefined ? {} : { session }),
+    });
+    git.turns = [
+      turn('t5', 5, 'Then this', 'gone'),
+      turn('t4', 4, 'Of old'),
+      turn('t3', 3, 'And more', 'known'),
+      turn('t2', 2, 'Look into it\nplease', 'gone'),
+      turn('t1', 1, 'Fix it', 'known'),
+    ];
+    const known: Session & { project: string } = {
+      ...{ id: 'known', name: 'The fix', cwd: wt, time: 1, project: wt },
+      state: 'done',
+    };
+    agentSessions.set('known', known);
+    mount(AgentChangesView);
+    // One its host no longer knows is named by its first prompt.
+    const sessions = () => rows().filter((text) => /turns?$/.test(text));
+    await expect
+      .poll(sessions)
+      .toEqual(['Look into it2 turns', 'The fix2 turns', 'Earlier turns1 turn']);
+    const open = () =>
+      ['gone', 'known', ''].map((id) => row(`session:${id}`).getAttribute('aria-expanded'));
+    expect(open()).toEqual(['true', 'false', 'false']);
+    // Its name as it is now.
+    agentSessions.set('known', { ...known, name: 'Renamed' });
+    await expect.poll(() => sessions()[1]).toBe('Renamed2 turns');
+    const area = active()?.editor;
+    area?.open(sessionTab('known'));
+    await expect.poll(open).toEqual(['true', 'true', 'false']);
+    await expect.poll(() => row('turn:t3')).toBeTruthy();
+    // Closed, it stays so until its tab shows again.
+    await userEvent.click(row('session:known'));
+    await userEvent.keyboard('{ArrowLeft}');
+    commands.execute('changes.refresh', FROM_AGENT);
+    expect(open()).toEqual(['true', 'false', 'false']);
+    // A session's row stands for no files.
+    expect(commands.isEnabled('changes.showDiff', FROM_AGENT)).toBe(false);
+    area?.close(area.activeGroupId, sessionTab('known').id);
+    agentSessions.delete('known');
+  });
+
   it('reads a turn’s files again if they couldn’t be', async () => {
     git.turns = [TURNS[0] as Turn];
     git.turnFiles = {};
@@ -2191,7 +2245,7 @@ describe('the Agent Changes window', () => {
       .toBe('Reading the changes failed');
     git.failing = undefined;
     vi.advanceTimersByTime(REFRESH_MS);
-    await expect.poll(rows).toHaveLength(1);
+    await expect.poll(rows).toHaveLength(2);
     git.failing = 'git.changes';
     await userEvent.dblClick(row('turn:t2'));
     await expect.poll(() => host.params('git.changes').length).toBeGreaterThan(1);
@@ -2199,7 +2253,7 @@ describe('the Agent Changes window', () => {
     commands.execute('changes.collapseAll', FROM_AGENT);
     git.turnFiles = { 'b..c': [{ path: 'x.ts', status: 'added' }] };
     commands.execute('changes.expandAll', FROM_AGENT);
-    await expect.poll(rows).toEqual([expect.any(String), 'x.ts']);
+    await expect.poll(rows).toEqual(['Fix the tests1 turn', expect.any(String), 'x.ts']);
     // Read again for a while, until it's gone.
     window.dispatchEvent(new Event('focus'));
     dispose?.();

@@ -132,7 +132,7 @@ export {
   type Shelf,
   type Stash,
 } from './shelf.js';
-export { listTurns, snapshot, TurnRecorder, TURNS, type Turn } from './turns.js';
+export { listTurns, snapshot, TurnRecorder, TURNS, worktreeAt, type Turn } from './turns.js';
 export {
   BadQuery,
   byPlace,

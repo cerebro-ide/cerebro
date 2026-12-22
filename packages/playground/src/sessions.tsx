@@ -30,6 +30,7 @@ import {
 } from './agents.js';
 import { formatCommitDate } from './dates.js';
 import {
+  active,
   activeProject,
   projects,
   workspace,
@@ -56,6 +57,12 @@ export function tabTitle(tab: Tab): string {
 /** The session a tab shows; undefined for another tab. */
 export function sessionOf(tabId: string): string | undefined {
   return tabId.startsWith(TAB) ? tabId.slice(TAB.length) : undefined;
+}
+
+/** The session whose tab shows, if one's does. Read reactively. */
+export function sessionShown(): string | undefined {
+  const tab = active()?.editor.activeGroup.activeTab;
+  return tab && sessionOf(tab.id);
 }
 
 /**

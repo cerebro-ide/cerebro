@@ -2828,6 +2828,47 @@ describe('terminals', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it('keeps a session’s turn in the worktree it enters, from its hooks’ folder', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-entering-')));
+    const repo = join(dir, 'repo');
+    const own = join(dir, 'own');
+    const run = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+    execFileSync('git', ['init', '-q', repo]);
+    run('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one');
+    const spawn = vi.fn(() => fake().pty);
+    // eslint-disable-next-line prefer-const -- the two refer to each other
+    let host: Connection;
+    const ui = new Connection((line) => {
+      host.receive(line);
+    });
+    host = new Connection((line) => {
+      ui.receive(line);
+    });
+    const stop = serveOn(host, { repo, git: runGit, pty: spawn, hookCommand: 'h' });
+    await ui.request('terminal.open', { key: 'k', cwd: repo, agent: true });
+    const socket = (spawn.mock.calls[0] as unknown as [string, string[], { env: Env }])[2].env[
+      'CEREBRO_HOOK_SOCKET'
+    ] as string;
+    const hook = (event: string, cwd: string, prompt?: string) =>
+      sendHook(socket, { key: 'k', event, input: { session_id: 's', cwd, prompt } });
+    await hook('UserPromptSubmit', repo, 'In a worktree');
+    run('worktree', 'add', '-q', '-b', 'own', own);
+    await hook('PostToolUse', own);
+    writeFileSync(join(own, 'a.txt'), 'a');
+    await hook('Stop', own);
+    const [turn] = await vi.waitFor(async () => {
+      const listed = (await ui.request('agent.turns', { path: own })) as Turn[];
+      expect(listed).toHaveLength(1);
+      return listed as [Turn];
+    });
+    expect(turn).toMatchObject({ prompt: 'In a worktree', session: 's' });
+    expect(await ui.request('git.changes', { path: own, from: turn.start, to: turn.end })).toEqual([
+      { path: 'a.txt', status: 'added' },
+    ]);
+    await stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it('ends a turn on StopFailure (an API error) and SessionEnd, as on Stop', async () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-ends-')));
     execFileSync('git', ['init', '-q', dir]);

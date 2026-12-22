@@ -23,7 +23,7 @@ import {
   settleNotes,
   type ReviewNote,
 } from './review-notes.js';
-import { sessionOf, sessionTab, takesPrompt } from './sessions.js';
+import { sessionShown, sessionTab, takesPrompt } from './sessions.js';
 
 /** Sends a prompt to a session, or a new one, and shows it; gives the session's id. */
 export type SendTo = (session: string | undefined, text: string) => string;
@@ -77,8 +77,7 @@ export function sessionFor(worktree: string): string | undefined {
   const own = chosen.get(worktree);
   if (own === null) return undefined;
   if (own !== undefined && agentSessions.has(own)) return own;
-  const tab = active()?.editor.activeGroup.activeTab;
-  const shown = tab && sessionOf(tab.id);
+  const shown = sessionShown();
   if (shown !== undefined) return shown;
   return sessions().find((session) => worktreeHolding(session.cwd) === worktree)?.id;
 }
