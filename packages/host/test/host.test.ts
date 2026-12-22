@@ -533,6 +533,26 @@ describe('changes', () => {
     }
   });
 
+  it('gives commits by their hashes, and checks what it’s given', async () => {
+    const { ui, git } = connect(
+      vi.fn(() => Promise.resolve('a\x1f\x1fAnn\x1fa@x\x1f1\x1f\x1fone\0')),
+    );
+    expect(await ui.request('git.commits', { worktree: '/w', hashes: ['a'] })).toMatchObject([
+      { hash: 'a', subject: 'one' },
+    ]);
+    expect(git).toHaveBeenLastCalledWith(
+      '/w',
+      expect.arrayContaining(['--no-walk', '--stdin']),
+      undefined,
+      'a',
+    );
+    for (const hashes of [undefined, 'a', ['main'], [1]]) {
+      await expect(ui.request('git.commits', { worktree: '/w', hashes })).rejects.toMatchObject({
+        code: ErrorCodes.InvalidParams,
+      });
+    }
+  });
+
   it('gives a file’s names through its renames, from a revision', async () => {
     // b.txt's one commit renamed it from a.txt, which has none before it.
     const { ui, git } = connect(

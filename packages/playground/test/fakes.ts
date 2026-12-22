@@ -33,7 +33,13 @@ export class FakeHost implements Host {
 
   request(method: string, params?: unknown): Promise<unknown> {
     this.asked.push({ method, params });
-    const answer = this.answers[method] ?? (method === 'git.graph' ? this.graph() : undefined);
+    const answer =
+      this.answers[method] ??
+      (method === 'git.graph'
+        ? this.graph()
+        : method === 'git.commits'
+          ? this.commitsByHash()
+          : undefined);
     if (!answer) return Promise.reject(new Error(`No answer for ${method}`));
     return Promise.resolve().then(() => answer(params as never));
   }
@@ -52,6 +58,21 @@ export class FakeHost implements Host {
         max: Number.MAX_SAFE_INTEGER,
       } as never)) as GraphOfCommit[];
       return graphOf(commits);
+    };
+  }
+
+  /** Commits by their hashes (`git.commits`), where a test answers the Log's pages alone. */
+  private commitsByHash(): Answer | undefined {
+    const log = this.answers['git.log'];
+    if (!log) return undefined;
+    return async (params: never) => {
+      const { worktree, hashes } = params as { worktree: string; hashes: string[] };
+      const commits = (await log({
+        worktree,
+        skip: 0,
+        max: Number.MAX_SAFE_INTEGER,
+      } as never)) as { hash: string }[];
+      return hashes.flatMap((hash) => commits.filter((commit) => commit.hash === hash));
     };
   }
 

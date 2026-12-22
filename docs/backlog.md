@@ -9,7 +9,6 @@ basic IDE before git and agent management").
 Ido (2026-12-17): "let's work now on what we're sure about, keep anything else until the end and
 then decide about it" (decision "Phase 1's end"). Phase 1 is this list, in no set order:
 
-- the Log's graph laid out as IntelliJ's: done but for Collapse and Expand Linear Branches (below);
 - a file's history in its own tab, with a revision's diff beside the list, and its rows' menu
   (the Not yet lists of "Git → Current File → Show History" and "… for Selection");
 - AI sessions in a side panel, each session a tab: designed with Ido first ("Several Claude
@@ -315,12 +314,13 @@ Directory after the filter, the branches pane's own action, so one setting group
 read from its source). IntelliJ's popup is a tree; Cerebro's is a searchable list (`openPicker`), so
 folders there need the popup built as a tree, with search over it: proposed first.
 
-### The Log's graph: Collapse and Expand Linear Branches (phase 1)
+### The Log's rows read by their hashes (to propose)
 
-The graph is laid out as IntelliJ's, with Long Edges (decision "The Git Log", 2026-12-18). Left
-of the Log decision's Not yet for the graph: Graph Options' Branch Actions, Collapse Linear
-Branches and Expand Linear Branches (`Vcs.Log.CollapseAll`, `Vcs.Log.ExpandAll`; IntelliJ's
-`collapsing` package), which hide a branch's commits between its ends behind a dotted edge.
+Claude's proposal (2026-12-21), with Collapse Linear Branches: the Log reads the whole graph before
+its first page, so its pages could always be read by their hashes, from the graph (the host's
+`git.commits`), as they are while linear branches are collapsed; `git.log`'s pages by position
+would go, and with them two ways of reading the rows. Not done: it reshapes the Log's reading and
+its tests (129 of them ask `git.log`), beyond what collapsing needed.
 
 ### Polish
 

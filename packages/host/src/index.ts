@@ -24,6 +24,7 @@ export {
   hashesIn,
   log,
   logGraph,
+  logCommits,
   type LogGraphCommits,
   parseLog,
   parseNameStatus,

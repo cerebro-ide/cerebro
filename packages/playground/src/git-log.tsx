@@ -239,6 +239,21 @@ function graphElement(element: PrintElement): Node {
       d += ` ${arrowHead(x1, middle, (x1 + x2) / 2, (middle + y2) / 2)}`;
     }
   }
+  if (element.kind === 'edge' && element.dotted && !element.arrow) {
+    // IntelliJ's dashes (`getDashLength`): over an edge's length, whole dashes and spaces of half a
+    // row less 2, starting half a dash in.
+    const length = to === element.position ? ROW : Math.hypot(x(to) - x1, ROW);
+    const space = ROW / 2 - 2;
+    const dash = length / Math.max(1, Math.floor(length / ROW)) - space;
+    return (
+      <path
+        class={`playground-log__line ${color}`}
+        d={d}
+        stroke-dasharray={`${String(dash)} ${String(space)}`}
+        stroke-dashoffset={String(dash / 2)}
+      />
+    );
+  }
   return <path class={`playground-log__line ${color}`} d={d} />;
 }
 
@@ -323,6 +338,11 @@ export class Log {
   private whole: GraphCommit[] = [];
   /** View Options' Long Edges, as IntelliJ's (`SHOW_LONG_EDGES`): kept, off to start with. */
   readonly longEdges = signal(readLongEdges());
+  /**
+   * Graph Options' Collapse Linear Branches, until Expand Linear Branches or the filters change:
+   * the rows are then the commits it leaves, read by their hashes.
+   */
+  readonly collapsed = signal(false);
   /** All there are, loaded. */
   private done = false;
   private loading: Promise<void> | undefined;
@@ -376,6 +396,13 @@ export class Log {
   }
 
   private async ask(skip: number): Promise<LogCommit[]> {
+    const layout = this.layout.peek();
+    if (this.collapsed.peek() && layout) {
+      return (await this.host.request('git.commits', {
+        worktree: this.worktree,
+        hashes: layout.shown.slice(skip, skip + PAGE),
+      })) as LogCommit[];
+    }
     const filter = await this.filters();
     return (await this.host.request('git.log', {
       worktree: this.worktree,
@@ -416,7 +443,31 @@ export class Log {
   showLongEdges(on: boolean): void {
     this.longEdges.set(on);
     saveLongEdges(on);
-    this.layout.set(new GraphLayout(this.whole, on));
+    this.lay(this.whole);
+  }
+
+  /**
+   * Whether linear branches can be collapsed, as IntelliJ's (its `CollapsedController`): in the
+   * graph sorted by date or topologically, with no filter but the Branch filter. Read reactively.
+   */
+  collapsible(): boolean {
+    return (
+      this.graphOptions.get() !== 'firstParent' &&
+      !this.noMerges.get() &&
+      [this.text, this.users, this.period, this.paths].every((filter) => filter.get() === undefined)
+    );
+  }
+
+  /** Collapse Linear Branches (on) or Expand Linear Branches: the rows read again. */
+  collapse(on: boolean): Promise<void> {
+    this.collapsed.set(on);
+    return this.reload(true);
+  }
+
+  /** The whole graph, laid out as the View and Graph Options have it. */
+  private lay(whole: GraphCommit[]): void {
+    this.whole = whole;
+    this.layout.set(new GraphLayout(whole, this.longEdges.peek(), this.collapsed.peek()));
   }
 
   private take(page: readonly LogCommit[], from: readonly LogCommit[]): void {
@@ -432,6 +483,13 @@ export class Log {
   async reload(replace = false): Promise<void> {
     const filtering = this.filtering;
     try {
+      // Collapsed, a page is of the commits the graph shows: the graph is read before it.
+      const collapsed = this.collapsed.peek();
+      if (collapsed) {
+        const whole = await this.askGraph();
+        if (this.filtering !== filtering) return;
+        this.lay(whole);
+      }
       const page = await this.ask(0);
       // Asked for before a filter changed: the new filter's is on its way.
       if (this.filtering !== filtering) return;
@@ -442,11 +500,12 @@ export class Log {
         (commit, i) =>
           before[i]?.hash === commit.hash && before[i].refs.join('\n') === commit.refs.join('\n'),
       );
-      if (replace || !(same && before.length >= page.length && this.loaded.peek())) {
-        const whole = await this.askGraph();
-        if (this.filtering !== filtering) return;
-        this.whole = whole;
-        this.layout.set(new GraphLayout(whole, this.longEdges.peek()));
+      if (replace || collapsed || !(same && before.length >= page.length && this.loaded.peek())) {
+        if (!collapsed) {
+          const whole = await this.askGraph();
+          if (this.filtering !== filtering) return;
+          this.lay(whole);
+        }
         this.take(page, []);
       }
     } catch (error) {
@@ -544,6 +603,8 @@ export class Log {
 
   private async refilter(): Promise<void> {
     this.filtering++;
+    // A new graph, as IntelliJ's visible graph made anew for new filters: expanded (a claim).
+    this.collapsed.set(false);
     // A page on its way, of the filter before, is dropped as these replace the list.
     await this.reload(true);
   }
@@ -591,6 +652,10 @@ export class Log {
    * filters cleared if they leave it out. Says whether it was found.
    */
   async select(hash: string): Promise<boolean> {
+    // A commit collapsed linear branches hide: they're expanded, where IntelliJ expands its own.
+    if (this.collapsed.peek() && this.layout.peek()?.rowOf(hash) === undefined) {
+      await this.collapse(false);
+    }
     const found =
       (await this.find(hash)) ||
       (this.filtered() && (await this.clearFilters(), await this.find(hash)));
@@ -1789,6 +1854,26 @@ export function setupLog(services: MenuServices, show: () => void): void {
   menus.contribute({ menu: GRAPH_MENU, item: { heading: 'Options' }, group: 'b' });
   for (const id of ['log.graph.firstParent', 'log.graph.noMerges']) {
     menus.contribute({ menu: GRAPH_MENU, item: { command: id }, group: 'b' });
+  }
+  // Its Branch Actions (`Vcs.Log.BranchActionsGroup`): Collapse and Expand Linear Branches, where
+  // IntelliJ's graph can collapse them, while the Log has commits.
+  for (const [id, label, on] of [
+    ['log.graph.collapse', 'Collapse Linear Branches', true],
+    ['log.graph.expand', 'Expand Linear Branches', false],
+  ] as const) {
+    commands.register({
+      id,
+      label,
+      enabled: (c) => {
+        const log = shown.get()?.log;
+        return here(c) && log !== undefined && log.collapsible() && log.commits.get().length > 0;
+      },
+      run: () => void showing().collapse(on),
+    });
+  }
+  menus.contribute({ menu: GRAPH_MENU, item: { heading: 'Branch Actions' }, group: 'c' });
+  for (const id of ['log.graph.collapse', 'log.graph.expand']) {
+    menus.contribute({ menu: GRAPH_MENU, item: { command: id }, group: 'c' });
   }
   // View Options, as IntelliJ's: its Show heading, with Long Edges (`Vcs.Log.ShowLongEdges`, off
   // while the Log is empty); IntelliJ's other items aren't here yet.

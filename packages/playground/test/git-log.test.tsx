@@ -2515,6 +2515,9 @@ describe('Graph Options', () => {
       ['Options', null],
       ['First Parent', 'false'],
       ['No Merges', 'false'],
+      ['Branch Actions', null],
+      ['Collapse Linear Branches', null],
+      ['Expand Linear Branches', null],
     ]);
     expect(asked()).toEqual([undefined, undefined]);
     // Badged, as IntelliJ's, while anything but the default is on.
@@ -2560,7 +2563,11 @@ describe('Graph Options', () => {
     await choose('No Merges');
     await expect.poll(asked).toEqual([undefined, true]);
     expect(button().querySelector('.playground-icon__badge')).not.toBeNull();
-    expect((await menu()).at(-1)?.getAttribute('aria-checked')).toBe('true');
+    expect(
+      (await menu())
+        .find((entry) => entry.textContent === 'No Merges')
+        ?.getAttribute('aria-checked'),
+    ).toBe('true');
     await userEvent.keyboard('{Escape}');
     await choose('No Merges');
     await expect.poll(asked).toEqual([undefined, undefined]);
@@ -2575,6 +2582,109 @@ describe('Graph Options', () => {
     await expect.poll(asked).toEqual([undefined, true]);
     showHistory('src/');
     await expect.poll(asked).toEqual([undefined, undefined]);
+  });
+
+  it('collapses linear branches behind a dotted edge, and expands them, as IntelliJ’s', async () => {
+    git.log = history(5, ['HEAD -> refs/heads/main']);
+    mount();
+    await expect.poll(subjects).toHaveLength(5);
+    const collapse = () => commands.isEnabled('log.graph.collapse', { source: 'log' });
+    expect(collapse()).toBe(true);
+    await choose('Collapse Linear Branches');
+    // c0 and c4 alone, those between hidden, the rows read by their hashes.
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 4']);
+    expect(host.params('git.commits').at(-1)).toEqual({ worktree: '/r', hashes: ['c0', 'c4'] });
+    // Dotted, as IntelliJ's dashes: half a row less 2 between, a row's length in all.
+    const line = (rows()[0] as HTMLElement).querySelector('.playground-log__line') as Element;
+    expect(line.getAttribute('d')).toBe('M8 12 L8 24');
+    expect(line.getAttribute('stroke-dasharray')).toBe('14 10');
+    expect(line.getAttribute('stroke-dashoffset')).toBe('7');
+    // Read again, still collapsed: the graph first, then the rows it shows.
+    const reads = host.params('git.commits').length;
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => host.params('git.commits').length).toBe(reads + 1);
+    expect(subjects()).toEqual(['Change 0', 'Change 4']);
+    await choose('Expand Linear Branches');
+    await expect.poll(subjects).toHaveLength(5);
+    // A commit they hide, shown in the Log: they're expanded for it.
+    await choose('Collapse Linear Branches');
+    await expect.poll(subjects).toHaveLength(2);
+    showInLog('c2', 'a.ts');
+    await expect.poll(subjects).toHaveLength(5);
+    // A filter changed: expanded, as IntelliJ's graph made anew.
+    await choose('Collapse Linear Branches');
+    await expect.poll(subjects).toHaveLength(2);
+    await choose('Topologically');
+    await expect.poll(subjects).toHaveLength(5);
+    // Not where IntelliJ's graph can't: under First Parent, or a filter but the Branch filter's.
+    await choose('First Parent');
+    await expect.poll(collapse).toBe(false);
+    await choose('First Parent');
+    await expect.poll(collapse).toBe(true);
+    await choose('No Merges');
+    await expect.poll(collapse).toBe(false);
+    expect(commands.isEnabled('log.graph.expand', { source: 'log' })).toBe(false);
+  });
+
+  it('fits a dotted edge’s dashes to its length across columns, as IntelliJ’s', async () => {
+    // feature's t runs down to b through x1 to x3, hidden; main's m to c passes t on the left.
+    const commit = (hash: string, parents: string[], refs: string[] = []) => ({
+      ...(history(1)[0] as LogCommit),
+      hash,
+      parents,
+      subject: hash,
+      refs,
+    });
+    git.log = [
+      commit('m', ['c'], ['HEAD -> refs/heads/main']),
+      commit('t', ['x1'], ['refs/heads/feature']),
+      commit('c', []),
+      commit('x1', ['x2']),
+      commit('x2', ['x3']),
+      commit('x3', ['b']),
+      commit('b', []),
+    ];
+    mount();
+    await expect.poll(subjects).toHaveLength(7);
+    await choose('Collapse Linear Branches');
+    await expect.poll(subjects).toEqual(['m', 't', 'c', 'b']);
+    // In c's row, t's edge comes down from the second column to b in the first.
+    const line = [...(rows()[2] as HTMLElement).querySelectorAll('.playground-log__line')].find(
+      (path) => path.getAttribute('stroke-dasharray') !== null,
+    ) as Element;
+    expect(line.getAttribute('d')).toBe('M25 12 L8 36');
+    const length = Math.hypot(17, 24);
+    expect(line.getAttribute('stroke-dasharray')).toBe(`${String(length - 10)} 10`);
+  });
+
+  it('drops a graph read collapsed before the filters changed', async () => {
+    git.log = history(3, ['HEAD -> refs/heads/main']);
+    const log = new Log(host, '/r');
+    await log.reload();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    host.answers['git.graph'] = async () => {
+      await held;
+      return graphAnswer(git.log);
+    };
+    try {
+      const collapsing = log.collapse(true);
+      await expect.poll(() => host.params('git.graph').length).toBe(2);
+      delete host.answers['git.graph'];
+      await log.filterMerges(true);
+      release();
+      await collapsing;
+      // No Merges' rows, not those collapsing would read.
+      expect(log.collapsed.peek()).toBe(false);
+      expect(log.commits.peek().map((commit) => commit.hash)).toEqual(['c0']);
+      expect(host.params('git.commits')).toEqual([]);
+      // The graph No Merges reads, not the one read before.
+      expect(log.graphRow('c1')).toBeUndefined();
+    } finally {
+      delete host.answers['git.graph'];
+    }
   });
 
   it('keeps by date where what’s kept is something else or can’t be read or written', () => {

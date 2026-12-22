@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  collapseLinearBranches,
   colorToken,
   compareElements,
   GraphLayout,
@@ -16,7 +17,7 @@ const shape = (elements: PrintElement[]) =>
       ? `n${String(e.position)}`
       : e.kind === 'terminal'
         ? `T${String(e.position)}${e.direction === 'down' ? 'v' : '^'}`
-        : `${e.direction === 'down' ? 'd' : 'u'}${String(e.position)}>${String(e.to)}${e.arrow ? '!' : ''}`,
+        : `${e.direction === 'down' ? 'd' : 'u'}${String(e.position)}>${String(e.to)}${e.arrow ? '!' : ''}${e.dotted ? '.' : ''}`,
   );
 
 describe('the Log’s graph, as IntelliJ’s', () => {
@@ -210,5 +211,71 @@ describe('the Log’s graph, as IntelliJ’s', () => {
       true,
     );
     for (const row of [1, 63, 64, 65, 130, 199]) expect(layout.row(row).width).toBe(2);
+  });
+});
+
+describe('Collapse Linear Branches, as IntelliJ’s', () => {
+  /** Each row's children, from their parents. */
+  const childrenOf = (parents: number[][]) => {
+    const children = parents.map((): number[] => []);
+    parents.forEach((rows, i) => {
+      for (const row of rows) children[row]?.push(i);
+    });
+    return children;
+  };
+  const collapse = (parents: number[][], pinned: number[]) => {
+    const { hidden, dotted } = collapseLinearBranches(
+      parents,
+      childrenOf(parents),
+      new Set(pinned),
+    );
+    return { hidden: [...hidden].sort((a, b) => a - b), dotted };
+  };
+
+  it('hides a line of commits between its head and its end', () => {
+    expect(collapse([[1], [2], [3], []], [0])).toEqual({ hidden: [1, 2], dotted: [[0, 3]] });
+  });
+
+  it('keeps a branch’s head: a line is hidden up to it, and from it no further', () => {
+    expect(collapse([[1], [2], [3], []], [0, 2])).toEqual({ hidden: [1], dotted: [[0, 2]] });
+  });
+
+  it('hides a merge’s two sides, both short, down to where they meet', () => {
+    // M (0) merges C (1) and B (2), both from A (3).
+    expect(collapse([[1, 2], [3], [3], []], [0])).toEqual({ hidden: [1, 2], dotted: [[0, 3]] });
+  });
+
+  it('keeps a merge whose side is too long for a fragment, and hides the side’s line alone', () => {
+    // M (0) merges 1 to 9, a line from A (10): ten commits and more between M and A.
+    const parents = [[10, 1], [2], [3], [4], [5], [6], [7], [8], [9], [10], []];
+    expect(collapse(parents, [0])).toEqual({
+      hidden: [2, 3, 4, 5, 6, 7, 8],
+      dotted: [[1, 9]],
+    });
+  });
+
+  it('keeps a merge whose side has a branch’s head, or a commit without parents', () => {
+    expect(collapse([[1, 2], [3], [3], []], [0, 1])).toEqual({ hidden: [], dotted: [] });
+    expect(collapse([[1, 2], [3], [], []], [0])).toEqual({ hidden: [], dotted: [] });
+  });
+
+  it('shows the commits left, joined by dotted edges, laid out as the whole graph', () => {
+    // b's tag doesn't keep it: tags aren't branches' heads, as IntelliJ's.
+    const commits = [
+      c('d', ['c'], ['HEAD -> refs/heads/main']),
+      c('c', ['b']),
+      c('b', ['a'], ['tag: refs/tags/v1']),
+      c('a'),
+    ];
+    const layout = new GraphLayout(commits, false, true);
+    expect(layout.shown).toEqual(['d', 'a']);
+    expect(layout.rowOf('a')).toBe(1);
+    expect(layout.rowOf('b')).toBeUndefined();
+    expect(shape(layout.row(0).elements)).toEqual(['d0>0.', 'n0']);
+    expect(shape(layout.row(1).elements)).toEqual(['u0>0.', 'n0']);
+    // On main's line still: its colour.
+    expect(layout.row(1).elements.every((e) => e.color === javaHash('main'))).toBe(true);
+    // Not collapsed: all of them.
+    expect(new GraphLayout(commits).shown).toEqual(['d', 'c', 'b', 'a']);
   });
 });

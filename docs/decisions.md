@@ -49,7 +49,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Quick Documentation (2026-11-03)](#quick-documentation-2026-11-03): the language server's hover, on the pointer resting on a symbol and on Ctrl+Q; its Markdown drawn as DOM, the definition highlighted; each keymap's keys; a symbol's link shows its documentation in place (changed 2026-11-16)
 - [JSON, CSS and HTML: a language server of Cerebro's own (2026-11-04)](#json-css-and-html-a-language-server-of-cerebros-own-2026-11-04): Microsoft's libraries behind LSP; schemas from the file or SchemaStore; plain text and per-file edits for Cerebro's client
 - [Parameter Info (2026-11-04)](#parameter-info-2026-11-04): what's called at the caret, above it, on Ctrl+P and as arguments are typed; Escape passes a list not shown
-- [The Git Log (2026-11-04)](#the-git-log-2026-11-04): the Git tool window's commits of every branch and tag, with IntelliJ's graph and ref colours, a page at a time; the selected commit's files, diffs and details; the branches pane, the Branch filter and Refresh; the text, User, Date and Paths filters; a toolbar that keeps to its width (changed 2026-11-07); a commit's right-click menu (changed 2026-11-11); Go To Hash/Branch/Tag (2026-11-11); Go to Parent and Child Commit (2026-11-11); the branches pane's toolbar (2026-11-12); the Log follows the refs (2026-11-12); refs that don't fit as one mark (2026-11-13); a merge's files, those it changes against every parent, as IntelliJ's (changed 2026-11-13), and Show Changes to Parents (2026-11-13); Compare Before with Local for a rename (2026-11-13); Graph Options (2026-11-13); Create Patch… (2026-11-13), from the Commit window and the Shelf too (2026-11-13); Open on GitHub in a commit's menu (2026-11-16), and for a file, opened or its link copied (2026-11-16); the graph laid out as IntelliJ's, the whole graph at once, with long edges cut short (changed 2026-12-18), and View Options' Long Edges (2026-12-18)
+- [The Git Log (2026-11-04)](#the-git-log-2026-11-04): the Git tool window's commits of every branch and tag, with IntelliJ's graph and ref colours, a page at a time; the selected commit's files, diffs and details; the branches pane, the Branch filter and Refresh; the text, User, Date and Paths filters; a toolbar that keeps to its width (changed 2026-11-07); a commit's right-click menu (changed 2026-11-11); Go To Hash/Branch/Tag (2026-11-11); Go to Parent and Child Commit (2026-11-11); the branches pane's toolbar (2026-11-12); the Log follows the refs (2026-11-12); refs that don't fit as one mark (2026-11-13); a merge's files, those it changes against every parent, as IntelliJ's (changed 2026-11-13), and Show Changes to Parents (2026-11-13); Compare Before with Local for a rename (2026-11-13); Graph Options (2026-11-13), with Collapse and Expand Linear Branches (2026-12-21); Create Patch… (2026-11-13), from the Commit window and the Shelf too (2026-11-13); Open on GitHub in a commit's menu (2026-11-16), and for a file, opened or its link copied (2026-11-16); the graph laid out as IntelliJ's, the whole graph at once, with long edges cut short (changed 2026-12-18), and View Options' Long Edges (2026-12-18)
 - [The Switcher (2026-11-04)](#the-switcher-2026-11-04): Ctrl+Tab's popup of tool windows and open tabs, as IntelliJ's; letting Ctrl go opens the one selected; IntelliJ's mnemonics
 - [The image viewer (2026-11-04)](#the-image-viewer-2026-11-04): image files in a viewer of their own, as IntelliJ's: its zoom, chessboard, grid, toolbar, keys and image line
 - [Prettier, the first plugin, and Settings → Plugins (2026-11-04)](#prettier-the-first-plugin-and-settings--plugins-2026-11-04): Reformat with Prettier from the editor's menu, on Ctrl+Alt+Shift+P and on save, with the project's own package; its settings where IntelliJ has them; a Plugins page, each on until turned off
@@ -2408,8 +2408,28 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   (`withIconBadge`, `IconBadge.SUCCESS`): a dot where IntelliJ's `BadgeDotProvider` puts it, cut
   into the icon. Its colour (`--cerebro-icon-badge-success`) is IntelliJ's from its source
   (`IconBadge.successBackground`, no theme overriding it), not measured. **Not yet:** Linearize
-  Merges (off in IntelliJ unless its registry turns it on), and the branch actions after Options
-  (Collapse and Expand Linear Branches).
+  Merges (off in IntelliJ unless its registry turns it on).
+- **Collapse and Expand Linear Branches** (added 2026-12-21), Graph Options' Branch Actions after
+  Options (`Vcs.Log.BranchActionsGroup`, `Vcs.Log.CollapseAll` and `ExpandAll`), read from
+  IntelliJ's source (the graph's `collapsing` package):
+  - Offered where IntelliJ's graph collapses (`PermanentGraphImpl` gives it a `CollapsedController`
+    then): sorted by date or topologically, with no filter but the Branch filter, and commits in the
+    Log. Off under First Parent, No Merges and the other filters.
+  - Collapse is `COLLAPSE_ALL`: from each commit shown, top down, the run of short fragments below
+    it (`LinearFragmentGenerator`: where every path down meets, under 10 commits, no branch's head
+    or end in between; HEAD's and branches' heads are kept, tags' aren't, as `VcsRefType.isBranch`)
+    is hidden behind a dotted edge. The layout stays the whole graph's, as IntelliJ's.
+  - Dotted as IntelliJ's painter draws it (`getDashLength`): spaces of half a row less 2, dashes
+    filling the edge's length, half a dash in; an edge with an arrow solid.
+  - Collapsed, the rows are the commits shown, read by their hashes (the host's `git.commits`), the
+    graph read before them; a page by position would read every commit hidden. Measured on
+    ag-charts (40,586 commits): 22,355 shown, collapsed in 218 ms.
+  - **Claims and Claude's choices, open to change:** expanded when the filters or Graph Options
+    change, as IntelliJ makes its visible graph anew; a hidden commit shown in the Log expands them
+    all (IntelliJ expands its own fragment); fragments' candidates tried in the rows' order (IntelliJ
+    walks a hash set); IntelliJ's joining fragments upward, used for a click, left out.
+  - **Not yet:** clicking the graph (a branch's line collapsed, a dotted edge expanded, hovering
+    highlighting it), as IntelliJ's.
 - **View Options** (added 2026-12-18), IntelliJ's presentation settings
   (`Vcs.Log.PresentationSettings`), from a button after Cherry-Pick (Group By's icon, as IntelliJ's): its Show heading with Long
   Edges (`Vcs.Log.ShowLongEdges`), off to start with, kept, and off while the Log is empty, as

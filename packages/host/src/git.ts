@@ -848,6 +848,25 @@ export async function log(
     : commits;
 }
 
+/**
+ * The commits named, in the order given, as `log` gives them: the Log's rows while its linear
+ * branches are collapsed, which leaves out commits a page by position would bring.
+ */
+export async function logCommits(
+  worktree: string,
+  hashes: readonly string[],
+  run: Git = git,
+): Promise<LogCommit[]> {
+  if (hashes.length === 0) return [];
+  const found = new Map(
+    parseLog(
+      await readLog(worktree, [...DETAILS, '--no-walk', '--stdin'], run, hashes.join('\n')),
+    ).map((commit) => [commit.hash, commit]),
+  );
+  // git fails on a hash it doesn't know, so each is found.
+  return hashes.map((hash) => found.get(hash) as LogCommit);
+}
+
 /** The Log's whole graph: each commit as `hash parent…` (its parents in the graph), and its refs. */
 export interface LogGraphCommits {
   commits: string[];
