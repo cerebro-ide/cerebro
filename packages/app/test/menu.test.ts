@@ -5,8 +5,18 @@ type Listener = (...args: unknown[]) => unknown;
 
 const electron = vi.hoisted(() => {
   const ipc = new Map<string, Listener>();
+  const appListeners = new Map<string, Listener>();
   return {
     ipc,
+    appListeners,
+    app: {
+      on: (event: string, listener: Listener) => {
+        appListeners.set(event, listener);
+      },
+    },
+    BrowserWindow: {
+      getFocusedWindow: vi.fn((): { webContents: unknown } | null => null),
+    },
     ipcMain: {
       on: (channel: string, listener: Listener) => {
         ipc.set(channel, listener);
@@ -19,7 +29,12 @@ const electron = vi.hoisted(() => {
   };
 });
 
-vi.mock('electron', () => ({ ipcMain: electron.ipcMain, Menu: electron.Menu }));
+vi.mock('electron', () => ({
+  app: electron.app,
+  BrowserWindow: electron.BrowserWindow,
+  ipcMain: electron.ipcMain,
+  Menu: electron.Menu,
+}));
 
 const { applicationMenu, EDIT, installMenu, MENU_COMMAND, SET_MENU, template } =
   await import('../src/menu.js');
@@ -31,6 +46,7 @@ function click(item: MenuItemConstructorOptions | undefined, triggeredByAccelera
 
 beforeEach(() => {
   electron.ipc.clear();
+  electron.appListeners.clear();
   electron.Menu.setApplicationMenu.mockClear();
 });
 
@@ -99,6 +115,37 @@ describe('installMenu', () => {
     installMenu('darwin');
     (electron.ipc.get(SET_MENU) as Listener)({ sender: { send: vi.fn() } }, []);
     expect(electron.Menu.setApplicationMenu).toHaveBeenCalledOnce();
+  });
+
+  it('shows the focused window’s menu, not the last one sent, on macOS', () => {
+    installMenu('darwin');
+    const send = electron.ipc.get(SET_MENU) as Listener;
+    const focus = electron.appListeners.get('browser-window-focus') as Listener;
+    const a = { webContents: { send: vi.fn() } };
+    const b = { webContents: { send: vi.fn() } };
+    /** The label shown, and the window its command goes to. */
+    const shown = () => {
+      const menu = electron.Menu.setApplicationMenu.mock.lastCall?.[0] as {
+        items: MenuItemConstructorOptions[];
+      };
+      click((menu.items[1]?.submenu as MenuItemConstructorOptions[])[0]);
+      return menu.items[1]?.label;
+    };
+    const items = (label: string) => [{ label, submenu: [{ label: 'Open', command: 'open' }] }];
+    electron.BrowserWindow.getFocusedWindow.mockReturnValue(a);
+    send({ sender: a.webContents }, items('A'));
+    // Another window's, sent behind it: kept for when it's focused.
+    send({ sender: b.webContents }, items('B'));
+    expect(shown()).toBe('A');
+    expect(b.webContents.send).not.toHaveBeenCalled();
+    focus({}, b);
+    expect(shown()).toBe('B');
+    expect(b.webContents.send).toHaveBeenCalledWith(MENU_COMMAND, 'open');
+    // A window that sent none leaves the menu as it is.
+    electron.Menu.setApplicationMenu.mockClear();
+    focus({}, { webContents: {} });
+    expect(electron.Menu.setApplicationMenu).not.toHaveBeenCalled();
+    electron.BrowserWindow.getFocusedWindow.mockReturnValue(null);
   });
 
   it('removes Electron’s default menu elsewhere, listening only for edit actions', () => {

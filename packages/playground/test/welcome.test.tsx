@@ -49,7 +49,7 @@ const highlighted = () =>
 // The window is made once, as it's imported: each test goes on from where the last left it.
 describe('the Welcome window', () => {
   it('lists the recent projects, one that’s gone said so, in the app’s look', () => {
-    expect(document.title).toBe('Welcome to Cerebro');
+    expect(document.title).toBe('Welcome to Cerebro IDE');
     expect(document.documentElement.classList).toContain('cerebro-platform-linux');
     expect(names()).toEqual(['alpha', 'beta', 'gamma']);
     expect(item('/p/beta').textContent).toContain('/p/beta (not found)');

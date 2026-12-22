@@ -297,7 +297,7 @@ function smartOperationDialog(
       <p class="cerebro-selectable">
         Your local changes to the following files would be overwritten by {operation}.
         <br />
-        Cerebro can {saved} the changes, {operation} and {restored} them after that.
+        Cerebro IDE can {saved} the changes, {operation} and {restored} them after that.
       </p>,
       <ul class="playground-rollback__files">
         {files.map((file) => (

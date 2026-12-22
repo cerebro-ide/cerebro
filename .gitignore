@@ -2,6 +2,8 @@ spike/work/
 spike/node_modules/
 node_modules/
 dist/
+packages/app/release/
+packages/servers/tools/
 coverage/
 *.tsbuildinfo
 .vitest/

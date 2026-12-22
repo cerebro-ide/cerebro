@@ -11,7 +11,7 @@ then decide about it" (decision "Phase 1's end"). Phase 1 is this list, in no se
 
 - AI sessions in a side panel, each session a tab: designed with Ido first ("Several Claude
   sessions, as tabs", below);
-- a release: the installer, the name "Cerebro IDE", binaries with the installer (below);
+- a release: the installer is made (decision "The installer"); left, marksman with it (below);
 - the known gaps that get in the way of daily use ("Known gaps", below).
 
 Everything else in this file, and every decision's Not yet list, waits for the end of phase 1,
@@ -227,24 +227,14 @@ project/worktree and so the changes window needs to be aware of this". Not to wo
 are listed per worktree, whichever session they came from; with several Claude sessions as tabs
 (above), the window needs to tell them apart.
 
-### The name "Cerebro IDE", with a release (phase 1)
+### Marksman with the installer (phase 1; needs Ido's word)
 
-Ido (2026-11-23): "please rename the app to Cerebro IDE - it currently says Electron", and not to
-patch much for development alone. The Dock's "Electron" is Electron's own bundle's name, which the
-app can't change at runtime; a release's bundle is named as the app is. With it: `productName`, the
-window and menu names, and the data folder, which moves with the name (projects, windows and
-passwords kept there): moved once, or kept where it is.
-
-### Binaries with the installer (phase 1)
-
-From Ido (2026-11-04): "regarding binary installs, remember that eventually we'll build an
-installer for the app, and in it we could also automatically install binaries". A tool that ships
-as a binary rather than an npm package isn't ruled out; the installer can put it in place. Waiting
-on it:
-- Markdown's language server, marksman (the plan's), left out as it isn't on npm;
-- a formatter for Python (basedpyright doesn't format);
-- shfmt, which bash-language-server formats with: without it, Reformat Code leaves bash files
-  as they are.
+Markdown's language server (the plan's), which Ido wants with the installer (2026-12-22: "yes"). Ruff
+and shfmt came with it (decision "Formatters with the installer"); marksman isn't on npm or PyPI,
+conda's build needs .NET installed (measured), and its own builds are on GitHub alone, their size
+and dates not looked at yet. To choose: those, pinned by hash, or Microsoft's
+`vscode-markdown-languageservice` from npm, in Cerebro's own server (`web.ts`), as JSON, CSS and
+HTML have theirs.
 
 ### Swap Branches in Show Diff with Working Tree (proposed: a reshaping, for Ido's word)
 
@@ -392,14 +382,6 @@ and the item's; then fix what they show.
   it, folded with it, and moved inside it (IntelliJ's `htmlUnclosed` mover test, kept as expected
   to fail). To report to Lezer, at Ido's word (it's outward-facing).
 
-- **Two fields still take the focus a frame after their dialog opens**: `branchField` (Merge,
-  Rebase, Pull) and the Log's values field (`log-filters.tsx`). Keys typed before that frame go to
-  the dialog's first control. Measured in the Shelve dialog, whose field did the same (#353's macOS
-  e2e, run 43579834672, 2026-11-14: "Aside" was lost and Shelve Changes stayed disabled). The dialogs
-  now focus a control marked `autofocus` as they open, and the Shelve, stash and Put Label dialogs
-  use it. These two also select their text, which `autofocus` doesn't do, and a dialog's field may
-  not be first; left for now.
-
 - **Browser test files that sometimes don't load in a full local run** (2026-11-16, #432's check
   in a worktree, 240 files): four files (playground's `git-log`, `main-app`; ui-editor's `editor`,
   `completions`) failed with "Vitest failed to find the runner" / "the current suite", or "The
@@ -422,6 +404,11 @@ and the item's; then fix what they show.
   one (`AbstractPopup.dispatchKeyEvent`). Ours take keys only through their focused search field
   (`ui-popup`'s `popup.tsx`), so Escape at the body leaves one open. Proposed, for Ido's word (a
   reshaping of `ui-popup`'s keys): keys reach the open popup wherever the focus is, as IntelliJ's.
+  Seen again on Windows in CI (#520, 2026-12-22, run 51057485190), without a second press: host.test
+  went to a definition with Ctrl+click, then listed usages with Alt+F7, and Escape 16 ms after the
+  popup showed didn't close it. It was still open behind Search Everywhere, where the next test
+  found four `use.ts` for one (its trace). That the jump's focus on the editor came after the popup
+  opened is a claim: the trace doesn't say where the focus was.
 - **Double Shift once didn't open Search Everywhere in main-app's Show History test** (CI, #221,
   2026-11-12; not reproduced in six local runs, three at once). Not measured why: double Shift
   wants its second tap within 400 ms of the first (`ModifierTaps`), and the window losing the focus
@@ -535,8 +522,6 @@ and the item's; then fix what they show.
   took over 10 s, its balloon then looked for within `expect.poll`'s 1 s, would fit; it's a guess.
   Each failure now says why as it happens (`packages/e2e/test/setup.ts`), and the traces are kept
   when a job runs out of time.
-- **The macOS menu bar with several windows** is the menu of the window that last sent one, not of
-  the focused one.
 - **The editor test "edits its document by real typing, with undo" failed once in CI** (Linux,
   2026-11-04, run 41836677496, on a change to the macOS native module alone): expected `'one'`,
   got `'one '`. Cause not found yet; not reproduced locally.

@@ -1,9 +1,11 @@
 // The language servers Cerebro runs, by language, and how each is started: the precise half of
 // navigation (the index's name matches are the other). Each server is a dependency of this
-// package, so it comes installed with Cerebro.
+// package, so it comes installed with Cerebro. Two formatters aren't npm packages: they're in this
+// package's `tools`, in an installed app, or once `npm run tools` has put them there.
 
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** A program to run, speaking LSP on its stdin and stdout. */
@@ -33,6 +35,8 @@ export interface ServerSpec {
   readyWhen?: RegExp;
   /** Its settings, by section, for when it asks (`workspace/configuration`); none otherwise. */
   settings?: Readonly<Record<string, unknown>>;
+  /** The server that formats its files, when it doesn't. */
+  formatter?: ServerSpec | undefined;
 }
 
 /** Resolves a module, as Node would: what tests replace. */
@@ -91,23 +95,43 @@ export function typescriptServer(
   };
 }
 
+/** Where the formatters that aren't npm packages are (`scripts/tools.mjs`), beside `src` or `dist`. */
+const TOOLS = fileURLToPath(new URL('../tools/', import.meta.url));
+
 /** Resolves from this package, where the servers written in JavaScript are installed. */
 const fromHere: Resolve = (id) => createRequire(import.meta.url).resolve(id);
 
+const pythonOf = (path: string) => {
+  const ext = extension(path);
+  return ext === '.py' || ext === '.pyi' ? 'python' : undefined;
+};
+
+/**
+ * Ruff's own server, which formats Python: whole files and ranges, as the project's Ruff settings
+ * say. Undefined where Ruff isn't.
+ */
+export function ruffServer(
+  tools: string = TOOLS,
+  platform: NodeJS.Platform = process.platform,
+): ServerSpec | undefined {
+  const command = join(tools, platform === 'win32' ? 'ruff.exe' : 'ruff');
+  if (!existsSync(command)) return undefined;
+  return { id: 'ruff', languageOf: pythonOf, command: () => ({ command, args: ['server'] }) };
+}
+
 /**
  * basedpyright's language server, for Python: pyright's, with its fixes. JavaScript, run by the
- * Node the host runs in (Electron's own binary, as Node, in the app).
+ * Node the host runs in (Electron's own binary, as Node, in the app). It doesn't format: Ruff does.
  */
 export function pythonServer(
   node: string = process.execPath,
   resolve: Resolve = fromHere,
+  formatter: ServerSpec | undefined = ruffServer(),
 ): ServerSpec {
   return {
     id: 'python',
-    languageOf: (path) => {
-      const ext = extension(path);
-      return ext === '.py' || ext === '.pyi' ? 'python' : undefined;
-    },
+    languageOf: pythonOf,
+    formatter,
     // Asked before it's found the folder's files, it answers as if there were none but the open
     // ones (measured: no usages in an unopened file at once, found 3 s later). It logs this then.
     readyWhen: /^(Found \d+ source files?|No source files found)/,
@@ -136,12 +160,14 @@ export function withoutWindowsFolders(
 
 /**
  * bash-language-server, for shell scripts: tree-sitter's, run by the Node the host runs in. It lists
- * the PATH's programs (for completions) before it answers anything.
+ * the PATH's programs (for completions) before it answers anything. It formats with the PATH's
+ * shfmt: the user's own, if there's one, else the one in `tools`.
  */
 export function bashServer(
   node: string = process.execPath,
   resolve: Resolve = fromHere,
   path: string = process.env['PATH'] ?? '',
+  tools: string = TOOLS,
 ): ServerSpec {
   return {
     id: 'bash',
@@ -155,7 +181,10 @@ export function bashServer(
     command: () => ({
       command: node,
       args: [resolve('bash-language-server/out/cli.js'), 'start'],
-      env: { PATH: withoutWindowsFolders(path) },
+      // An empty entry would be the current folder.
+      env: {
+        PATH: [withoutWindowsFolders(path), tools].filter((entry) => entry !== '').join(delimiter),
+      },
     }),
   };
 }

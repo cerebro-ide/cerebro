@@ -64,14 +64,24 @@ function format(view: EditorView, ask: AskFormat, words = INTELLIJ): void {
       return;
     }
     const { doc } = state;
-    const offset = (at: Place) => doc.line(at.line + 1).from + at.column;
-    // What a server gives as it was is no change.
+    // Past a line's end is its end, and past the last line the text's, as LSP has it: shfmt's edit,
+    // from bash-language-server, ends at line 2,147,483,647 (measured).
+    const offset = (at: Place) => {
+      if (at.line >= doc.lines) return doc.length;
+      const line = doc.line(at.line + 1);
+      return Math.min(line.from + at.column, line.to);
+    };
     const changes = ChangeSet.of(
       'text' in answer
         ? changesTo(doc, answer.text)
-        : answer
-            .map((e) => ({ from: offset(e.from), to: offset(e.to), insert: e.text }))
-            .filter((c) => doc.sliceString(c.from, c.to) !== c.insert),
+        : answer.flatMap((edit) => {
+            const [from, to] = [offset(edit.from), offset(edit.to)];
+            // The whole text's, as the text it makes: only what differs is changed.
+            if (from === 0 && to === doc.length) return changesTo(doc, edit.text);
+            // What a server gives as it was is no change.
+            const same = doc.sliceString(from, to) === edit.text;
+            return same ? [] : [{ from, to, insert: edit.text }];
+          }),
       doc.length,
     );
     if (changes.empty) {

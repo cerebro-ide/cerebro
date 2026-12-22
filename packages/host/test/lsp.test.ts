@@ -1,11 +1,19 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import type { ServerSpec } from '@cerebro-ide/servers';
+import { pythonServer, ruffServer, type ServerSpec } from '@cerebro-ide/servers';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   LanguageServer,
@@ -761,6 +769,15 @@ describe('formatting', () => {
     expect(await fails.format(root, file, options, range)).toEqual([]);
     expect(await fails.format(root, { path: `${root}/a.txt`, text: '' }, options)).toBeNull();
   });
+
+  it('is its formatter’s, for a server with one', async () => {
+    const both = pool([{ ...fake('links'), formatter: fake('formats') }]);
+    expect(await both.format(root, file, options)).toEqual([
+      { from: { line: 0, column: 0 }, to: { line: 0, column: 0 }, text: '  ' },
+    ]);
+    // Its own server answers everything else.
+    expect(both.size).toBe(2);
+  });
 });
 
 describe('folds', () => {
@@ -1372,7 +1389,7 @@ describe('formatting, by the real servers', () => {
     expect(applied(text, part)).toBe('function f( a:number ){\nreturn a+1}\nconst x = { a: 1 }\n');
   }, 60_000);
 
-  it('formats a YAML file; a Python file not, basedpyright doesn’t format', async () => {
+  it('formats a YAML file; a Python file not without Ruff, basedpyright doesn’t format', async () => {
     const yaml = { path: `${root}/yaml/messy.yaml`, text: 'a:   1\nb:\n    - x\n' };
     const { mkdirSync } = await import('node:fs');
     mkdirSync(`${root}/yaml`, { recursive: true });
@@ -1381,10 +1398,36 @@ describe('formatting, by the real servers', () => {
     const edits = (await servers.format(`${root}/yaml`, yaml, options)) as FileEdits['edits'];
     expect(applied(yaml.text, edits)).toBe('a: 1\nb:\n  - x\n');
     const python = { path: `${root}/py/messy.py`, text: 'x  =  1\n' };
-    expect(await servers.format(`${root}/py`, python, options)).toEqual({
-      refused: NO_FORMATTING,
-    });
+    const alone = { ...pythonServer(), formatter: undefined };
+    expect(await pool([alone], { patience: 60_000 }).format(`${root}/py`, python, options)).toEqual(
+      { refused: NO_FORMATTING },
+    );
   }, 60_000);
+
+  // Ruff is here once `npm run tools -w @cerebro-ide/servers` has put it there.
+  it.skipIf(!ruffServer())(
+    'formats a Python file with Ruff, or the lines selected',
+    async () => {
+      const { mkdirSync } = await import('node:fs');
+      mkdirSync(`${root}/ruff`, { recursive: true });
+      writeFileSync(join(root, 'ruff', 'ruff.toml'), '[format]\nquote-style = "single"\n');
+      const text = 'x  =  "1"\ny  =  "2"\n';
+      const python = { path: `${root}/ruff/messy.py`, text };
+      const servers = pool(undefined, { patience: 60_000 });
+      const all = (await servers.format(`${root}/ruff`, python, options)) as FileEdits['edits'];
+      // As the project's Ruff settings say.
+      expect(applied(text, all)).toBe("x = '1'\ny = '2'\n");
+      const second = { from: { line: 1, column: 0 }, to: { line: 1, column: 10 } };
+      const part = (await servers.format(
+        `${root}/ruff`,
+        python,
+        options,
+        second,
+      )) as FileEdits['edits'];
+      expect(applied(text, part)).toBe('x  =  "1"\ny = \'2\'\n');
+    },
+    60_000,
+  );
 
   it('formats a script through shfmt, and nothing without it', async () => {
     const { mkdirSync } = await import('node:fs');
@@ -1392,8 +1435,9 @@ describe('formatting, by the real servers', () => {
     const script = { path: `${root}/sh/messy.sh`, text: 'f() {\necho  hi\n}\n' };
     const servers = pool(undefined, { patience: 60_000 });
     const edits = (await servers.format(`${root}/sh`, script, options)) as FileEdits['edits'];
-    // Without shfmt on the PATH, bash-language-server answers no edits (measured).
+    // Without shfmt on the PATH, ours or the user's, bash-language-server answers no edits (measured).
     const shfmt =
+      existsSync(fileURLToPath(new URL('../../servers/tools/shfmt-LICENSE', import.meta.url))) ||
       spawnSync(process.platform === 'win32' ? 'where' : 'which', ['shfmt']).status === 0;
     expect(applied(script.text, edits)).toBe(shfmt ? 'f() {\n  echo hi\n}\n' : script.text);
   }, 60_000);

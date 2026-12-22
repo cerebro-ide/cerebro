@@ -78,6 +78,9 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Formatters with the installer (2026-12-22)](#formatters-with-the-installer-2026-12-22): Ruff for Python and shfmt for shell scripts, from PyPI, pinned by hash
+- [The installer (2026-12-22)](#the-installer-2026-12-22): electron-builder; NSIS for Windows, a disk image for macOS, an AppImage for Linux; unsigned for now; made and tested by a workflow run by hand
+- [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
@@ -690,7 +693,7 @@ new UI.
     main process rebuilds the menu each time, since Electron's docs say a set menu's items can't be
     added or removed;
   - the main process takes only known fields from the tree, never roles, and frames it with the
-    system's app menu (named from `productName`, "Cerebro") and Window menu;
+    system's app menu (named from `productName`) and Window menu;
   - a click sends the command back to the page, which runs it with the menu bar's context;
   - **shortcuts stay the page's**: the menu shows them, but clicks an accelerator triggers are
     ignored (Electron reports `triggeredByAccelerator`), so the keymap is the only thing that runs
@@ -853,7 +856,7 @@ global → repo → worktree".
   worktrees; a worktree in no project known is a repository of its own. The old key is removed
   as the app starts, what it held dropped (Ido, 2026-11-15).
 - **Where the files live** (Ido, 2026-10-25):
-  - global: the user's config directory (`~/.config/Cerebro/settings.json` on Linux);
+  - global: the user's config directory (`~/.config/Cerebro IDE/settings.json` on Linux);
   - repo: **in the repo, committed** (like `.vscode/` or `.idea/`), so it can be shared and travels
     with clones to other machines. Considered and rejected: the repo's git directory
     (`.git/cerebro/`), shared by its worktrees but lost with the clone, and impossible to share or
@@ -4392,6 +4395,82 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Formatters with the installer (2026-12-22)
+
+Ido (2026-11-04): "eventually we'll build an installer for the app, and in it we could also
+automatically install binaries"; asked (2026-12-22) whether it should bring marksman, shfmt and a
+formatter for Python, with Ruff suggested: "yes". The rest is Claude's choice, open to change.
+
+- **Ruff 0.17.6 and shfmt 3.14.1,** the programs in PyPI's `ruff` and `shfmt-py` packages, which
+  have each system's, each file pinned by its SHA-256 (`packages/servers/scripts/tools.mjs`), out
+  for over two weeks. The npm packages of those names are other projects'. Rejected: their
+  WebAssembly builds on npm, which don't read a project's Ruff or `.editorconfig` settings by
+  themselves (a claim). They add 28 MB unpacked, 12 MB to the AppImage (measured), with their
+  licences.
+- **`npm run installer` downloads them;** in development, `npm run tools -w @cerebro-ide/servers`
+  does, and without them Reformat Code is as it was.
+- **Python is formatted by Ruff's own language server** (`ruff server`), whole or a selection, as the
+  project's Ruff settings say, not the Code Style's indent: a server's spec can name another that
+  formats its files (`formatter`), as basedpyright doesn't. It starts at the first Reformat Code.
+- **Shell scripts by shfmt, through bash-language-server,** which runs the PATH's: the user's own if
+  there's one, else ours, put last on it. Its edit ends past the file's last line, which the editor
+  refused, so Reformat Code did nothing on a script with shfmt installed either (measured). A place
+  past the end is now the end, as LSP has it, and an edit of the whole file changes only what
+  differs.
+- **Not yet:** marksman, for Markdown: it's not on npm or PyPI, conda's needs .NET installed, and its
+  own builds are on GitHub alone (`docs/backlog.md`).
+
+## The installer (2026-12-22)
+
+Phase 1's release. Ido (2026-12-22), asked whether to use electron-builder: "Yes"; and whether to pay
+for code signing now: "No". The rest is Claude's choice, open to change.
+
+- **electron-builder** (26.18.1, a development dependency of the app's): it makes every format
+  needed, and finds the npm workspaces' packages by itself (measured). Rejected: Electron Forge
+  (users report hoisted workspaces not found; not measured here) and `@electron/packager`, which
+  makes no installers. `electron-winstaller`, which comes with it, keeps its install script off:
+  it's for Squirrel's format, not used.
+- **`npm run installer`** makes the one for the system it runs on, in `packages/app/release/`: a
+  Windows installer for the user alone, with no administrator asked for (NSIS); a macOS disk image,
+  for Apple silicon; an AppImage for Linux, which runs without installing. Each on its own system:
+  npm installs the TypeScript server's and ripgrep's programs for that one alone. No `.deb`: it needs
+  a maintainer's email address, published in it.
+- **Unsigned:** macOS and Windows warn of it, or block it at first. Apple silicon runs nothing
+  without a signature, so the Mac's app is signed ad hoc, with no certificate. That passwords kept in
+  the keychain may be asked for again after an update is a claim (Electron's docs: `safeStorage` may
+  behave inconsistently in an app signed so).
+- **Plain files, not an asar archive:** the host, the language servers, ripgrep and the terminals'
+  helpers run as programs of their own. Left out: sources, debug symbols, the grammars' C and
+  Chromium's other languages. On Linux it's 151 MB, about 400 MB unpacked (measured).
+- **TypeScript's library is copied apart:** electron-builder leaves every `.d.ts` out of the app's
+  files, and TypeScript's server answered nothing without its own (measured).
+- **Tested as packaged:** the end-to-end tests run on a packaged app when `CEREBRO_PACKAGED` names
+  its program. All of them passed on Linux's (measured, 2026-12-22). The Installers workflow makes
+  the three, runs the tests of what packaging can break, on Windows on the app as installed, and
+  keeps the installers for 14 days. It runs by hand, and on a pull request that changes how
+  they're made.
+- **The version is 0.1.0,** the app's package's.
+- **Not yet:** signing; updates from within the app; a Mac with an Intel processor.
+
+## The name "Cerebro IDE" (2026-12-22)
+
+Ido (2026-11-23): "please rename the app to Cerebro IDE - it currently says Electron"; on its data
+folder (2026-12-22): "Move.".
+
+- **The app's name** (`productName`, which Electron prefers over `name` for `app.name`: its docs),
+  and where it's shown: the Welcome window's title and name, Help → About, and a dialog's "Cerebro
+  IDE can shelve the changes…" (IntelliJ names itself there).
+- **Its data folder moves with it, once:** Electron names it after the app (`~/.config/Cerebro
+  IDE` on Linux), so the earlier name's (`Cerebro`), with the projects, windows, passwords and the
+  page's storage, is moved there as the app starts, before anything reads it. Only when the new
+  one holds nothing: Electron makes it, empty, before the app's main script runs (measured on Linux
+  and Windows, Electron 44; macOS not measured, a claim), and data there is never moved over. One
+  that can't be moved stays, and the app says why in its log. Not when the app is told another
+  folder (`CEREBRO_USER_DATA`, the tests'). Rejected: keeping the folder under the earlier name.
+- **Not yet:** the Dock's "Electron" in development is Electron's own bundle's name, which the app
+  can't change at runtime; the installer's bundle takes the app's name (decision "The
+  installer").
+
 ## Agent sessions (2026-12-22)
 
 The sessions design Ido approved (backlog, "Several Claude sessions, as tabs", points 1 to 4, and 6):
@@ -6218,8 +6297,10 @@ change.
   spaces; see "Code Style: the indent"). Measured:
   - TypeScript 7 formats whole files and ranges, as does YAML's server.
   - bash-language-server formats whole files only, through shfmt; with no shfmt on the PATH, it
-    answers with no edits, so the hint says the file's already formatted.
-  - basedpyright doesn't format: the hint says "Its language server doesn't format it."
+    answers with no edits, so the hint says the file's already formatted. The installer brings one
+    (2026-12-22, decision "Formatters with the installer").
+  - basedpyright doesn't format: the hint says "Its language server doesn't format it." Ruff does,
+    with the installer (2026-12-22).
   - A server that formats only whole files, given a selection: "Its language server formats only
     whole files: select nothing to format all of it."
   - Cerebro's own server now formats JSON, CSS (with SCSS and Less) and HTML, whole or a range,
@@ -6235,8 +6316,6 @@ change.
   - Visual Studio: Ctrl+K Ctrl+D and Ctrl+K Ctrl+F, with their one-Ctrl forms and Ctrl+Alt+Enter;
     on macOS, the same with Cmd.
 - **Not yet:**
-  - A formatter for bash without shfmt, and for Python: the installer could bring them (backlog,
-    "Binaries with the installer").
   - Formatting on save, IntelliJ's Reformat File dialog (optimize imports, rearrange), and
     formatting as one types.
   - Prettier: a plugin, later (backlog).
@@ -7044,8 +7123,10 @@ The first part of "A basic IDE before git and agent management": any folder, ope
   --no-require-git --hidden`, which respects `.gitignore` files and skips `.git`), and the index
   hashes them with `git hash-object`, which works outside a repository (measured). Git's list
   stays inside one: it knows what's tracked. Claude's choice, open to change.
-- **Not yet:** the macOS menu bar with several windows (it's the menu of
-  the window that last sent one, not of the focused one).
+- **The macOS menu bar with several windows** is the focused window's menu (changed 2026-12-22): the
+  app has one menu and each window's page sends its own, so it was the last one sent, and its
+  commands went to that window. Each window's is kept, and shown as the window is focused
+  (Electron's `browser-window-focus`); a window that sends none leaves the menu as it is.
 
 ## A basic IDE before git and agent management (2026-10-26)
 

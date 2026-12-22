@@ -482,10 +482,10 @@ export function setupCommands(
   }
   commands.register({
     id: 'help.about',
-    label: '&About Cerebro',
+    label: '&About Cerebro IDE',
     dialog: true,
     run: () => {
-      window.alert('Cerebro: an IDE for inspecting code and managing AI agents’ work.');
+      window.alert('Cerebro IDE: an IDE for inspecting code and managing AI agents’ work.');
     },
   });
 
