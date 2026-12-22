@@ -7408,6 +7408,12 @@ done, and its session resumes after the app restarts.
   that way run, with the session's id in their input. `UserPromptSubmit` and `PostToolUse` mean
   working, `Notification` waiting (a permission prompt, say), `Stop` done; `StopFailure` (an API
   error) and `SessionEnd` done too (2026-11-15).
+- **Waiting is told at once** (changed 2026-12-22), by the `PermissionRequest` hook: the notification
+  comes about six seconds after the question (measured on 2.1.355, and in Claude Code's hooks
+  reference). The notification still counts, as some questions have no such hook (a sandboxed
+  command's network request, an MCP server's form). One that isn't a question, as `idle_prompt` a
+  minute after a turn, no longer makes a finished session a waiting one. A gap: a tool that ends
+  while another waits for leave shows the agent as working, until the notification.
 - **A hook runs the host's own entry point** (`main.js hook <name>`, as Node in Electron), which
   sends the hook's input over a local socket (a named pipe on Windows) to the host that started the
   agent, with the agent's key from its environment, and waits until the host is done with it. It

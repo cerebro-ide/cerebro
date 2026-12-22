@@ -184,7 +184,8 @@ describe('the sessions', () => {
     const own = store.heard(hook({ event: 'Stop', state: 'done', running: ['a1'] }));
     expect(store.heard(inside)).toMatchObject({ state: 'done', cwd: own?.cwd, tasks: ['a1'] });
     // It asked for leave, was given it, and goes on.
-    store.heard(hook({ event: 'Notification', state: 'waiting' }));
+    const asked = { ...inside, event: 'PermissionRequest', state: 'waiting' as const };
+    expect(store.heard(asked)?.state).toBe('waiting');
     expect(store.heard(inside)?.state).toBe('working');
     await store.saved();
   });

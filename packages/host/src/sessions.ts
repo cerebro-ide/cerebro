@@ -118,14 +118,15 @@ export class SessionStore {
   /**
    * A hook was heard: its session made or updated, and kept. Undefined for a hook without a session
    * or a folder. A subagent's says little of its session: it's as its own agent left it, but for the
-   * leave the subagent waited for, and what it started.
+   * leave the subagent waits for, or waited for, and what it started.
    */
   heard(status: AgentStatus): Session | undefined {
     const { sessionId: id } = status;
     const before = id === undefined ? undefined : this.#sessions.get(id);
     const cwd = status.cwd ?? (status.subagent ? before?.cwd : undefined);
     if (id === undefined || cwd === undefined) return undefined;
-    const kept = status.subagent && before?.state !== 'waiting' ? before?.state : undefined;
+    const asking = [status.state, before?.state].includes('waiting');
+    const kept = status.subagent && !asking ? before?.state : undefined;
     const prompt = status.prompt === undefined ? '' : nameOf(status.prompt);
     const group = before ? before.group : this.#pending.get(id);
     const transcript = status.transcript ?? before?.transcript;
