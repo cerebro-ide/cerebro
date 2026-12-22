@@ -150,10 +150,11 @@ describe('the tab commands', () => {
   });
 
   it('keep a tab open when switching, after the close group, as IntelliJ’s Pin Tab', () => {
-    expect(entries('editor/tab').slice(0, 5)).toEqual([
+    expect(entries('editor/tab').slice(0, 6)).toEqual([
       'editor.close',
       'editor.closeOthers',
       'editor.closeAll',
+      'editor.closeAllButKept',
       '—',
       'editor.keepOpen',
     ]);
@@ -167,6 +168,30 @@ describe('the tab commands', () => {
     expect(workspace.keptIn('a.ts')).toBeUndefined();
     expect(commands().isChecked('editor.keepOpen')).toBe(false);
     commands().execute('editor.closeAll', context());
+  });
+
+  it('leave tabs kept open when switching, but Close All Tabs', () => {
+    const shown = (c?: ReturnType<typeof context>) =>
+      commands().get('editor.closeAllButKept')?.visible?.(c);
+    for (const path of ['a.ts', 'b.ts', 'c.ts']) editor()?.open(tabOf(path));
+    // None kept: nothing more to choose from.
+    expect(shown(context())).toBe(false);
+    commands().execute('editor.keepOpen', context());
+    expect(tabs()).toEqual(['c.ts', 'a.ts', 'b.ts']);
+    expect(shown(context())).toBe(true);
+    editor()?.open(tabOf('b.ts'));
+    commands().execute('editor.closeOthers', context());
+    expect(tabs()).toEqual(['c.ts', 'b.ts']);
+    expect(commands().isEnabled('editor.closeOthers', context())).toBe(false);
+    commands().execute('editor.closeAllButKept', context());
+    expect(tabs()).toEqual(['c.ts']);
+    // All kept, or no tab.
+    expect(shown(context())).toBe(false);
+    expect(shown()).toBe(false);
+    expect(commands().isEnabled('editor.closeAllButKept')).toBe(false);
+    commands().execute('editor.closeAll', context());
+    expect(tabs()).toEqual([]);
+    expect(workspace.keptIn('c.ts')).toBeUndefined();
   });
 
   it('split a tab in each direction', () => {
