@@ -3132,6 +3132,11 @@ describe('terminals', () => {
     expect(defaultHookCommand('/opt/My App/electron', "/it's/main.js")).toBe(
       `ELECTRON_RUN_AS_NODE=1 '/opt/My App/electron' '/it'\\''s/main.js' hook`,
     );
+    // cmd.exe's.
+    const own = ['C:\\Cerebro IDE\\app.exe', 'C:\\Cerebro IDE\\main.js'] as const;
+    expect(defaultHookCommand(...own, 'win32')).toBe(
+      `set "ELECTRON_RUN_AS_NODE=1"&& "${own[0]}" "${own[1]}" hook`,
+    );
     expect(defaultHookCommand()).toContain(shellWord(process.execPath));
     const argv = process.argv;
     process.argv = [argv[0] as string];

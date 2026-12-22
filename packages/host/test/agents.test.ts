@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  claudeVersion,
+  HOOK_COMMAND,
   HOOK_STATES,
   hookSettings,
   listenForHooks,
@@ -112,12 +112,6 @@ describe('agents’ hooks', () => {
     for (const version of [undefined, '2.1.334', '2.0.400', '1.9.900', '2.1']) {
       expect(interrupts(version)).not.toHaveProperty('Interrupt');
     }
-  });
-
-  it('ask the version of the program, undefined when it doesn’t say one', async () => {
-    // Node says "v24.1.0".
-    expect(await claudeVersion(process.execPath)).toBeUndefined();
-    expect(await claudeVersion('no-such-program')).toBeUndefined();
   });
 
   it('are followed by the terminal’s title: an answer has Claude work again', () => {
@@ -358,6 +352,19 @@ describe('agents’ hooks', () => {
     expect(settings.hooks['Stop']?.[0].hooks).toEqual([
       { type: 'command', command: 'run hook Stop' },
     ]);
+  });
+
+  it('has cmd.exe run them on Windows, without a shell, the command in the environment', () => {
+    const settings = JSON.parse(hookSettings('run hook', '2.1.335', 'win32')) as {
+      hooks: Record<string, [{ hooks: [unknown] }]>;
+    };
+    expect(Object.keys(settings.hooks)).toEqual(Object.keys(HOOK_STATES));
+    const stop = { type: 'command', args: ['/d', '/c', `%${HOOK_COMMAND}%`, 'Stop'] };
+    expect(settings.hooks['Stop']?.[0].hooks).toEqual([{ ...stop, command: 'cmd.exe' }]);
+    // Windows' own, where it says.
+    vi.stubEnv('ComSpec', 'C:\\Windows\\cmd.exe');
+    expect(hookSettings('run hook', '2.1.335', 'win32')).toContain('Windows');
+    vi.unstubAllEnvs();
   });
 
   it('reads the hook’s input, if it’s a JSON object', () => {
