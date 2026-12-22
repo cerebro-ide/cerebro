@@ -188,6 +188,13 @@ describe('review notes', () => {
       line: 1,
       older: true,
     });
+    // One gone shows where its line alone is, in a text it moved in.
+    const moved = notesInDiff('/d', '/d/x', {
+      original: '',
+      text: () => 'x\ny\ntwo',
+      now: () => '',
+    });
+    expect(shown(moved.notes())).toEqual([['Changed since', 2, false]]);
     // The file deleted since: what's said is of a line gone.
     now.set(undefined);
     diff.noteEvents.add(at(0, 'one'), 'Deleted');

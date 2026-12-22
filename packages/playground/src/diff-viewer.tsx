@@ -555,8 +555,8 @@ export function FileDiff(props: {
   /** A binary file's sides' names: the revision, or "Your version". */
   titles: readonly [string, string];
   document?: DiffDocument;
-  /** The worktree the file's in, for its review notes; none in a diff that takes none. */
-  worktree?: string;
+  /** The worktree the file's in, for its review notes. */
+  worktree: string;
   /** The file as it is, read reactively, where neither side is it: the notes are on its lines. */
   now?: () => string | undefined;
   version?: () => number;
@@ -569,7 +569,7 @@ export function FileDiff(props: {
   type Loaded = DiffSides | { error: string };
   const loaded = signal<Loaded | undefined>(undefined);
   const { worktree } = props;
-  const file = `${worktree ?? ''}/${props.path}`;
+  const file = `${worktree}/${props.path}`;
   /** What's typed in a note's field stays as the diff's made again. */
   const noteDraft = {};
   /** What's shown, as the diff's editors have it: an edit there isn't news. */
@@ -579,7 +579,7 @@ export function FileDiff(props: {
     if (key === shown) return;
     shown = key;
     // Its notes on their lines, in a text no editor followed them to.
-    if (worktree !== undefined && document && 'text' in next && !('binary' in next)) {
+    if (document && 'text' in next && !('binary' in next)) {
       settleNotes(worktree, file, next.text);
     }
     loaded.set(next);
@@ -620,10 +620,10 @@ export function FileDiff(props: {
     document?.edit(text);
   };
   /** The file's notes, for the texts shown: its right side the document, if there's one. */
-  const notesFor = (at: string, { original, text }: { original: string; text: string }) => {
+  const notesFor = ({ original, text }: { original: string; text: string }) => {
     const edited = () => document?.text();
     const asIs = untracked(edited) !== undefined;
-    return notesInDiff(at, file, {
+    return notesInDiff(worktree, file, {
       original,
       text: () => (asIs ? untracked(edited) : undefined) ?? text,
       ...(asIs ? {} : { now: () => props.now?.() }),
@@ -659,9 +659,7 @@ export function FileDiff(props: {
             {...(props.scrollTo ? { scrollTo: props.scrollTo } : {})}
             {...(props.focus ? { focus: true } : {})}
             {...(untracked(() => document?.text()) === undefined ? {} : { onEdit: edit })}
-            {...(worktree === undefined
-              ? {}
-              : { notes: { ...notesFor(worktree, state), noteDraft } })}
+            notes={{ ...notesFor(state), noteDraft }}
           />
         );
       }}

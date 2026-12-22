@@ -7,9 +7,9 @@ import { diffTab, revisionTab } from '../src/changes.js';
 import { compareTab } from '../src/compare-branches.js';
 import { icon } from '../src/icons.js';
 import { agentSessions } from '../src/agents.js';
-import { documentRead } from '../src/documents.js';
+import { documentFor, documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
-import { notesOf, type ReviewNote } from '../src/review-notes.js';
+import { addReviewNote, notesOf, removeNotes, type ReviewNote } from '../src/review-notes.js';
 import { runningAgent } from '../src/terminals.js';
 import { carets, changePlaces, history, recentTabs, reveals } from '../src/navigation.js';
 import { notifications } from '../src/notifications.js';
@@ -270,6 +270,17 @@ describe('a diff tab', () => {
         ?.shadowRoot?.querySelectorAll('.cm-content') ?? []),
     ];
     env().editor.open(diffTab('src/a.ts', { from: 'a1', to: 'b2' }));
+    await expect.poll(() => sides().map((side) => side.textContent)).toEqual(['a', 'b']);
+    // A note on a line of the file as it is, that was there then.
+    const file = (await documentFor('/r/src/a.ts')) as EditorDocument;
+    const before = file.text.peek().toString();
+    file.replace('new\nb\n');
+    addReviewNote('/r', '/r/src/a.ts', { line: 1, last: 1, quote: 'b' }, 'Why?');
+    await expect
+      .poll(() => sides()[1]?.querySelector('.cerebro-note__text')?.textContent)
+      .toBe('Why?');
+    removeNotes('/r', new Set(notesOf('/r').map(({ id }) => id)));
+    file.replace(before);
     await expect.poll(() => sides().map((side) => side.textContent)).toEqual(['a', 'b']);
     expect(host('/r').params('git.diff')).toContainEqual({
       path: '/r',
