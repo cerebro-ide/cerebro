@@ -2360,11 +2360,13 @@ render(
             <EditorAreaView
               area={env.editor}
               content={(tab) => {
+                // A kept tab's own worktree's, in every environment.
+                const at = workspace.keptIn(tab.id) ?? env.id;
                 const compared = compareRefs(tab.id);
                 if (compared) {
                   return (
                     <CompareBranches
-                      worktree={env.id}
+                      worktree={at}
                       {...compared}
                       services={services}
                       open={openTab}
@@ -2375,17 +2377,17 @@ render(
                 if (diff !== undefined) {
                   const line = tabLines.get(tab.id);
                   tabLines.delete(tab.id);
-                  return <Diff path={diff} env={env.id} range={diffRange(tab.id)} line={line} />;
+                  return <Diff path={diff} env={at} range={diffRange(tab.id)} line={line} />;
                 }
                 const version = revisionOf(tab.id);
                 if (version) {
-                  const settings = settingsFor(env.id);
+                  const settings = settingsFor(at);
                   const line = tabLines.get(tab.id);
                   tabLines.delete(tab.id);
                   return (
                     <RepositoryVersion
-                      host={hostFor(env.id)}
-                      worktree={env.id}
+                      host={hostFor(at)}
+                      worktree={at}
                       {...version}
                       line={line}
                       annotate={() => annotationFor(tab.id)}
@@ -2400,7 +2402,7 @@ render(
                 return isImage(tab.id) ? (
                   <ImageTab path={tab.id} services={services} />
                 ) : (
-                  <Code path={tab.id} env={env.id} />
+                  <Code path={tab.id} env={at} />
                 );
               }}
               icon={(tab) =>
@@ -2413,6 +2415,11 @@ render(
                 )
               }
               hasErrors={(tab) => hasErrors(tab.id)}
+              detail={(tab) => {
+                const at = workspace.keptIn(tab.id);
+                const owner = workspace.open.find((e) => e.id === at);
+                return owner && owner !== env ? envName(owner.id, owner.name) : undefined;
+              }}
               tabActions={(tab, group) =>
                 isMarkdownTab(tab.id)
                   ? markdownActions(services.commands, { group: group.id, tab: tab.id })

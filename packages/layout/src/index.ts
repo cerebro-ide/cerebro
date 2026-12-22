@@ -29,6 +29,7 @@ export {
   Environments,
   type EnvironmentSpec,
   type EnvironmentsState,
+  type KeptTab,
 } from './environments.js';
 export {
   ChangePlaces,

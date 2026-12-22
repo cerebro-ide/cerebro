@@ -124,7 +124,8 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    the follow toggle (4), View Options. Menu: Open, Rename, End Session, Resume. Agent Changes stays
    as it is, and learns which session a turn came from (the backlog's "Agent Changes, aware of
    several sessions").
-3. **Sticky tabs.** A tab can be made sticky (its menu: "Keep in Every Worktree", wording open): it
+3. **Sticky tabs** (any tab's part built 2026-12-22: decision "Tabs kept open when switching";
+   sessions' tabs, kept by default, come with them). A tab can be made sticky (its menu: "Keep in Every Worktree", wording open): it
    shows in every environment's editor area, at the start of the row, as the same view, so
    switching worktrees (or checking out a branch) never closes it. A session's tab is sticky by
    default; the menu turns it off. Any tab can be sticky, and only sessions' are by default (Ido,

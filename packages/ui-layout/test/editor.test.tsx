@@ -1,7 +1,7 @@
 import '@cerebro-ide/theme/themes.css';
 import '../src/styles.css';
 import { onCleanup, render } from '@cerebro-ide/jsx';
-import { ObservableSet } from '@cerebro-ide/reactive';
+import { ObservableMap, ObservableSet } from '@cerebro-ide/reactive';
 import { EditorArea, EditorGroup, type EditorNode } from '@cerebro-ide/layout';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SHOW_DELAY } from '@cerebro-ide/ui-tooltip';
@@ -27,6 +27,7 @@ function mount(
   options: {
     empty?: boolean;
     errors?: ObservableSet<string>;
+    detail?: (t: { id: string }) => string | undefined;
     tabActions?: (t: { id: string }) => Node | null;
   } = {},
 ) {
@@ -52,6 +53,7 @@ function mount(
             }
           : {})}
         {...(options.tabActions ? { tabActions: options.tabActions } : {})}
+        {...(options.detail ? { detail: options.detail } : {})}
       />
     ),
     container,
@@ -172,6 +174,26 @@ describe('rendering', () => {
     errors.add('a');
     expect(getComputedStyle(title('b')).textDecorationLine).toBe('none');
     expect(getComputedStyle(title('a')).textDecorationStyle).toBe('wavy');
+  });
+
+  it('shows a tab’s detail after its title, dimmed, as it changes', () => {
+    const details = new ObservableMap<string, string>([['b', 'other']]);
+    const { tabEl } = mount(['a', 'b'], { detail: (t) => details.get(t.id) });
+    const detail = (id: string) =>
+      tabEl(id).querySelector('.cerebro-editor-tab__detail')?.textContent;
+    expect(detail('b')).toBe('other');
+    expect(detail('a')).toBeUndefined();
+    const probe = document.createElement('i');
+    probe.style.color = 'var(--cerebro-text-muted)';
+    document.body.append(probe);
+    expect(
+      getComputedStyle(tabEl('b').querySelector('.cerebro-editor-tab__detail') as Element).color,
+    ).toBe(getComputedStyle(probe).color);
+    probe.remove();
+    details.delete('b');
+    details.set('a', 'more');
+    expect(detail('b')).toBeUndefined();
+    expect(detail('a')).toBe('more');
   });
 
   it('shows the empty content without tabs, or nothing without one', () => {

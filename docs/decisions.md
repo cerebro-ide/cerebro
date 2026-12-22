@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
 - [Mouse shortcuts in the keymaps (2026-11-16)](#mouse-shortcuts-in-the-keymaps-2026-11-16): IntelliJ's in each ready-made keymap (Ctrl+click, Ctrl+Alt+click, Back on the mouse's button), run as its dispatcher runs them; Add Mouse Shortcut on the Keymap page; the editor's caret put where they're pressed
@@ -4389,6 +4390,32 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Tabs kept open when switching (2026-12-22)
+
+The first piece of the sessions design Ido approved (backlog, "Several Claude sessions, as tabs",
+point 3), built on its own: Ido (2026-12-18), "We need to be able to configure tabs as sticky, and
+apply it by default to agent sessions tabs", and "Every tab should be able to be sticky, not just
+session tabs".
+
+- **Keep Open When Switching** (Ido's agreed wording, 2026-12-18), a checked item in an editor
+  tab's menu, after its close group, where IntelliJ's has Pin Tab: the tab shows in every open
+  environment's editor area, and in those opened later. It goes first in its group, after the tabs
+  kept before it, and first in the other areas' first group, without being made active there.
+  Choosing the item again releases the tab: it stays in the active environment's area alone.
+- **It belongs to its worktree:** its content is made for the environment it was kept from (a
+  repository version, a diff, a file's settings), and in the other environments' areas its title
+  is followed, dimmed, by that worktree's name. `Environments.kept` in `layout`, saved with the
+  open environments.
+- **Claude's choices, open to change:**
+  - Closed in one area, a kept tab closes in all and is no longer kept: it's one tab.
+  - It closes with the environment it belongs to.
+  - Each area makes its own view of the tab (an editor's text is the same document, its scroll and
+    caret its own); the design's "the same view" waits for sessions' tabs, whose terminal reattaches
+    by its key.
+- **Not yet:** sessions' tabs, kept by default (with the sessions); a mark on a kept tab (IntelliJ
+  pins show one); Close Others and Close All Tabs leaving kept tabs, as IntelliJ's can leave pinned
+  ones.
 
 ## Phase 1's end (2026-12-17)
 

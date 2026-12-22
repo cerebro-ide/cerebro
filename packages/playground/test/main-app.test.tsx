@@ -3473,6 +3473,41 @@ describe('the Switcher', () => {
   });
 });
 
+describe('a tab kept open when switching', () => {
+  it('shows in every worktree, as its own worktree’s, named after it in the others', async () => {
+    workspace.openOrActivate({ id: '/r/w', name: 'w', branch: 'w' });
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    answers.set('git.fileAt', { text: 'then\n' });
+    const id = revisionTab('src/a.ts', 'c0ffee').id;
+    env().editor.open(revisionTab('src/a.ts', 'c0ffee'));
+    const shown = () => document.querySelector('.cerebro-env-editor:not([hidden])') as HTMLElement;
+    const tab = () => shown().querySelector(`[data-tab="${id}"]`) as HTMLElement;
+    await userEvent.click(await vi.waitUntil(tab), { button: 'right' });
+    await menuItems();
+    await userEvent.click(menuItem('Keep Open When Switching'));
+    // In its own worktree, as it was.
+    expect(tab().querySelector('.cerebro-editor-tab__detail')).toBeNull();
+    workspace.activate('/r/w');
+    await expect
+      .poll(() => tab()?.querySelector('.cerebro-editor-tab__detail')?.textContent)
+      .toBe('r');
+    await userEvent.click(tab());
+    // Read from its own worktree.
+    await expect
+      .poll(() => host('/r').params('git.fileAt').at(-1))
+      .toEqual({ path: '/r', hash: 'c0ffee', file: 'src/a.ts' });
+    // Closed in one, closed in all.
+    (tab().querySelector('.cerebro-editor-tab__close') as HTMLElement).click();
+    expect(workspace.kept).toEqual([]);
+    expect(workspace.get('/r').editor.groups.flatMap((g) => g.tabs.map((t) => t.id))).not.toContain(
+      id,
+    );
+    workspace.activate('/r');
+    workspace.close('/r/w');
+    answers.delete('git.fileAt');
+  });
+});
+
 describe('saving', () => {
   const tabs = () => env().editor.groups.flatMap((group) => group.tabs.map((tab) => tab.id));
 

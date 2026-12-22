@@ -149,6 +149,26 @@ describe('the tab commands', () => {
     expect(tabs()).toEqual([]);
   });
 
+  it('keep a tab open when switching, after the close group, as IntelliJ’s Pin Tab', () => {
+    expect(entries('editor/tab').slice(0, 5)).toEqual([
+      'editor.close',
+      'editor.closeOthers',
+      'editor.closeAll',
+      '—',
+      'editor.keepOpen',
+    ]);
+    editor()?.open(tabOf('a.ts'));
+    expect(commands().isEnabled('editor.keepOpen')).toBe(false);
+    expect(commands().isChecked('editor.keepOpen', context())).toBe(false);
+    commands().execute('editor.keepOpen', context());
+    expect(workspace.keptIn('a.ts')).toBe('cerebro');
+    expect(commands().isChecked('editor.keepOpen', context())).toBe(true);
+    commands().execute('editor.keepOpen', context());
+    expect(workspace.keptIn('a.ts')).toBeUndefined();
+    expect(commands().isChecked('editor.keepOpen')).toBe(false);
+    commands().execute('editor.closeAll', context());
+  });
+
   it('split a tab in each direction', () => {
     expect(entries('editor/tab/split')).toEqual([
       'editor.split.right',
