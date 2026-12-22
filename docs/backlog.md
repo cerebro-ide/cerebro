@@ -139,8 +139,8 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    it isn't open), so the Project view, Commit, Local History and Agent Changes show what it's
    doing; with sticky tabs, the other sessions' tabs stay. If the session moves to another worktree
    while shown, the window moves with it. Off, nothing switches.
-5. **Two views of a session** (both, with Chat read-only for now, built 2026-12-22: decision
-   "Agent sessions"), switched by buttons at the tab row's end as a Markdown file's Editor
+5. **Two views of a session** (both, and Chat's prompt field, built 2026-12-22, but its popup:
+   decision "Agent sessions"), switched by buttons at the tab row's end as a Markdown file's Editor
    and Preview: **Terminal**, as today, and **Chat**, the conversation rendered as HTML (prompts,
    replies as Markdown, tool calls folded), from Claude Code's transcript (a JSONL file per session
    under `~/.claude/projects/`: a claim, to read and measure). Chat isn't read-only: it has a

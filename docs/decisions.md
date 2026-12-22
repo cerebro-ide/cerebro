@@ -4495,10 +4495,18 @@ sessions belong to the project, many to it, each knowing where it's working now.
   tab row's end switch the tab between Terminal and Chat, as a Markdown file's Editor and Preview;
   each tab keeps its own, and a new one takes the last chosen (Terminal at first). Claude's choices,
   open to change: what a folded line names, red for a failure, the last choice kept.
+- **A prompt sent from Chat** (the design: "Chat isn't read-only: it has a prompt field as Claude's
+  web app has it"): a field below the conversation, a rounded box with its send button at its end,
+  growing with its lines; Enter sends, Shift+Enter breaks the line, as the web app's. It goes into
+  the session's agent through its terminal, as a paste and then Enter: Claude Code turns on
+  bracketed paste, takes a pasted prompt with line breaks as one prompt, and sends it at the Enter
+  after it, in one write or two (measured on 2.1.354, in a terminal of its own). Its words, "Reply
+  to Claude…", are the web app's as seen there (a claim). Claude's choices, open to change: its
+  look, an arrow up for sending.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
-- **Not yet** (the design's, to come): Chat's prompt field and its popup (the model, the effort,
-  the context's use and the limits), and a prompt opening Chat at the prompt; the
+- **Not yet** (the design's, to come): the prompt field's popup (the model, the effort, the
+  context's use and the limits), and a prompt opening Chat at the prompt; the
   count of a session's background tasks (which hooks say so is to be measured); sessions started
   outside Cerebro (no hooks of its own reach them).
 
