@@ -3886,6 +3886,15 @@ IntelliJ's line bookmarks, which WebStorm has. Claude's choices, open to change.
   history, completion and folder chooser; the paths shortened as IntelliJ's (`shortenPath`); and
   the Move dialog's Preview. IntelliJ's menu's other groups (Find Usages, Compare With) aren't in
   it yet.
+- **Delete, and a menu, in the Bookmarks window** (added 2026-12-22, from Claude's own look over the
+  trees; Ido: "just go on"): Delete, on its key or from the menu, takes away the bookmarks of every
+  row selected, a file's lines' with it, and the row in the first one's place is selected, the
+  keyboard left in the tree. For that the tree stays as its bookmarks change, where it was made again
+  each time, its selection and closed files lost. The menu has Rename Bookmark…, the mnemonic's
+  chooser by what it does, Remove Mnemonic, and Delete Bookmark; with several rows, Delete alone.
+  Not asked first, as Toggle Bookmark isn't. IntelliJ's window has a menu and Delete too, from
+  memory; its items and whether it asks weren't read. Claude's choices, open to change: not on the
+  list's own row.
 - **Not yet:** more lists (and Add Bookmark to Another List), a folder bookmark's contents under
   it in the window (IntelliJ's `FolderNode` lists them), dragging the gutter's icon, and the
   window's toolbar.

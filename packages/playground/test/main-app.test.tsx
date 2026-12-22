@@ -1684,6 +1684,10 @@ describe('bookmarks', () => {
     // Opened, it's read again: the host's file is as it was, without the line added above, and
     // the bookmark goes up with its line.
     await expect.poll(() => linesOf('/r', '/r/src/marked.ts')).toEqual([0]);
+    // A row's menu, for its bookmark.
+    await userEvent.click(row('/r/src/marked.ts:1'), { button: 'right' });
+    expect(await menuItems()).toEqual(['Rename Bookmark…', 'Assign Mnemonic…', 'Delete Bookmark']);
+    await userEvent.keyboard('{Escape}');
     await userEvent.click(stripe('bookmarks'));
     toggleBookmark('/r', { path: '/r/src/marked.ts', line: 0 });
   });

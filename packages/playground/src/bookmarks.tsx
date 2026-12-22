@@ -13,7 +13,7 @@
 // per worktree.
 
 import { onCleanup } from '@cerebro-ide/jsx';
-import { signal, ObservableMap } from '@cerebro-ide/reactive';
+import { computed, effect, signal, ObservableMap, untracked } from '@cerebro-ide/reactive';
 import { openDialog, prompt } from '@cerebro-ide/ui-dialog';
 import type { BookmarkMark } from '@cerebro-ide/ui-editor';
 import {
@@ -22,6 +22,7 @@ import {
   type PickerItem,
   type PickerOptions,
 } from '@cerebro-ide/ui-popup';
+import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import { documentFor, documentRead } from './documents.js';
 import { active } from './environments.js';
@@ -600,15 +601,63 @@ type Node =
   | { kind: 'folder'; key: string; bookmark: Bookmark }
   | { kind: 'line'; key: string; bookmark: LineBookmark };
 
+/** What Delete takes away in the window's tree, while it's there. */
+interface Deleting {
+  /** The bookmarks of the rows selected: a file's lines' with it. */
+  selected: () => readonly Bookmark[];
+  delete: () => void;
+}
+
+/** The window's tree, while it has the keyboard: Delete's key then acts on it. */
+const focusedTree = signal<Deleting | undefined>(undefined);
+
+/** What the tree's menu gives its commands: the tree, and the bookmark of the row it's opened on. */
+export interface BookmarkRowContext {
+  tree: Deleting;
+  /** None with several rows selected, or on a file with lines' bookmarks alone. */
+  bookmark: Bookmark | undefined;
+}
+
+/** The menu of the window's rows. */
+const ROW_MENU = 'bookmarks/item';
+
+/** The window's Delete, and its rows' menu, as IntelliJ's (`BookmarksView`'s popup, a claim). */
+export function setupBookmarksView(services: MenuServices): void {
+  const { commands, menus, keymap } = services;
+  const treeOf = (context: unknown) =>
+    (context as Partial<BookmarkRowContext> | undefined)?.tree ?? focusedTree.get();
+  commands.register({
+    id: 'bookmarks.delete',
+    label: 'Delete Bookmark',
+    enabled: (context) => (treeOf(context)?.selected().length ?? 0) > 0,
+    run: (context) => {
+      (treeOf(context) as Deleting).delete();
+    },
+  });
+  keymap?.bindDefault('Delete', 'bookmarks.delete');
+  for (const [command, group] of [
+    ['bookmarks.rename', 'a'],
+    ['bookmarks.toggleMnemonic', 'a'],
+    ['bookmarks.removeMnemonic', 'a'],
+    ['bookmarks.delete', 'b'],
+  ] as const) {
+    menus.contribute({ menu: ROW_MENU, item: { command }, group });
+  }
+}
+
 /** The active worktree's bookmarks, as a tree. */
-export function BookmarksView(props: { go: GoTo }) {
+export function BookmarksView(props: { go: GoTo; services: MenuServices }) {
+  // The tree stays as its bookmarks change, its rows' selection and the keyboard with it.
+  const empty = computed(() => {
+    const env = active();
+    return env === undefined || bookmarksOf(env.id).length === 0;
+  });
   return (
     <div class="playground-occurrences">
       {() => {
         const env = active();
         if (!env) return null;
-        const list = bookmarksOf(env.id);
-        if (list.length === 0) {
+        if (empty.get()) {
           // IntelliJ's status text (BookmarkBundle).
           return (
             <div class="playground-project__empty">
@@ -617,30 +666,36 @@ export function BookmarksView(props: { go: GoTo }) {
             </div>
           );
         }
-        return <Tree env={env} list={list} go={props.go} />;
+        return <Tree env={env} go={props.go} services={props.services} />;
       }}
     </div>
   );
 }
 
-function Tree(props: { env: { id: string; name: string }; list: readonly Bookmark[]; go: GoTo }) {
-  const { env, list } = props;
+function Tree(props: { env: { id: string; name: string }; go: GoTo; services: MenuServices }) {
+  const { env } = props;
+  const listed = () => bookmarksOf(env.id);
   // Each file's and folder's node in the order of its first bookmark, as IntelliJ's grouping
   // (`prepareGroup`): a file's lines under it.
-  const tops = new Map<string, Node>();
-  for (const bookmark of list) {
-    const key = bookmark.path;
-    if (bookmark.folder) tops.set(key, { kind: 'folder', key, bookmark });
-    else if (!onLine(bookmark)) tops.set(key, { kind: 'file', key, path: key, bookmark });
-    else if (!tops.has(key)) tops.set(key, { kind: 'file', key, path: key, bookmark: undefined });
-  }
+  const topsOf = () => {
+    const tops = new Map<string, Node>();
+    for (const bookmark of listed()) {
+      const key = bookmark.path;
+      if (bookmark.folder) tops.set(key, { kind: 'folder', key, bookmark });
+      else if (!onLine(bookmark)) tops.set(key, { kind: 'file', key, path: key, bookmark });
+      else if (!tops.has(key)) tops.set(key, { kind: 'file', key, path: key, bookmark: undefined });
+    }
+    return [...tops.values()];
+  };
   const linesOf = (path: string) =>
-    list.filter((bookmark): bookmark is LineBookmark => bookmark.path === path && onLine(bookmark));
+    listed().filter(
+      (bookmark): bookmark is LineBookmark => bookmark.path === path && onLine(bookmark),
+    );
   const top: Node = { kind: 'list', key: 'list', name: env.name };
   const model = new TreeModel<Node>({
     children: (node) => {
       if (node === undefined) return [top];
-      if (node.kind === 'list') return [...tops.values()];
+      if (node.kind === 'list') return topsOf();
       return linesOf(node.key).map((bookmark) => ({
         kind: 'line' as const,
         key: `${bookmark.path}:${String(bookmark.line)}`,
@@ -654,14 +709,56 @@ function Tree(props: { env: { id: string; name: string }; list: readonly Bookmar
       node.kind === 'folder' ||
       (node.kind === 'file' && linesOf(node.key).length === 0),
   });
-  // Open, as IntelliJ's.
+  // Open, as IntelliJ's, a file as its first bookmark's added too; one closed stays so. Read again as
+  // the bookmarks change.
   model.expand(top);
-  for (const node of tops.values()) model.expand(node);
+  const seen = new Set<string>();
+  const watch = effect(() => {
+    const tops = topsOf();
+    untracked(() => {
+      for (const { key } of tops) {
+        if (!seen.has(key)) model.expanded.add(key);
+        seen.add(key);
+      }
+      void model.refresh();
+    });
+    return undefined;
+  });
+  const deleting: Deleting = {
+    selected: () =>
+      listed().filter((bookmark) =>
+        model.selectedNodes.some((node) =>
+          node.kind === 'list'
+            ? false
+            : node.kind === 'file'
+              ? node.path === bookmark.path
+              : node.bookmark === bookmark,
+        ),
+      ),
+    delete: () => {
+      const at = model.rows.findIndex((row) => model.selection.has(row.key));
+      const gone = new Set(deleting.selected());
+      keep(
+        env.id,
+        listed().filter((bookmark) => !gone.has(bookmark)),
+      );
+      // Then the row in the first one's place, for the keyboard to go on from.
+      void model.refresh().then(() => {
+        const { rows } = model;
+        model.select(rows[Math.min(at, rows.length - 1)]?.key);
+      });
+    },
+  };
+  onCleanup(() => {
+    watch.dispose();
+    if (focusedTree.peek() === deleting) focusedTree.set(undefined);
+  });
   // Next and Previous Occurrence, as IntelliJ's (`BookmarksView`, `BookmarkOccurrence`): the line
   // bookmarks, in the list's order (its snapshot's), from the selected node's bookmark; from a node
   // without one, the first or the last; no going round. Each selected, then opened.
-  const lines = list.filter(onLine);
   const step = (forward: boolean) => {
+    const list = listed();
+    const lines = list.filter(onLine);
     const node = model.rows.find((row) => row.key === model.selected)?.node;
     const from = node && node.kind !== 'list' && node.bookmark ? list.indexOf(node.bookmark) : -1;
     if (from < 0) return forward ? lines[0] : lines.at(-1);
@@ -681,53 +778,73 @@ function Tree(props: { env: { id: string; name: string }; list: readonly Bookmar
     }),
   );
   return (
-    <TreeView
-      model={model}
-      label="Bookmarks"
-      openParents
-      row={(node) => {
-        if (node.kind === 'list') {
-          return [
-            // IntelliJ's is its bookmark group icon (a claim: the bookmark's drawn in its place).
-            icon('bookmark'),
-            <b class="playground-occurrences__name">{node.name}</b>,
-            <span class="playground-occurrences__count">Default</span>,
-          ];
-        }
-        if (node.kind === 'line') {
-          // With the bookmark's icon, as IntelliJ's line nodes (`wrapIcon(null)`: its type's).
-          return [
-            bookmarkIcon(node.bookmark),
-            <span class="playground-occurrences__count">{`${String(node.bookmark.line + 1)}:`}</span>,
-            <span class="playground-occurrences__text">{() => descriptionOf(node.bookmark)}</span>,
-          ];
-        }
-        // As IntelliJ's `addTextTo`: the name, then the folder; with a description, it first, then
-        // the rest muted, the folder in brackets.
-        const bookmark = node.bookmark;
-        const { name, folder } = nameOf(env.id, bookmark ?? { path: node.key });
-        const description = bookmark?.description ?? '';
-        return [
-          bookmark ? bookmarkIcon(bookmark) : icon('file'),
-          description === '' ? (
-            <span class="playground-occurrences__name">{name}</span>
-          ) : (
-            [
-              <span class="playground-occurrences__name">{description}</span>,
-              <span class="playground-occurrences__count">{name}</span>,
-            ]
-          ),
-          folder === undefined ? null : (
-            <span class="playground-occurrences__count">
-              {description === '' ? folder : `(${folder})`}
-            </span>
-          ),
-        ];
+    <div
+      class="playground-bookmarks"
+      on:focusin={() => {
+        focusedTree.set(deleting);
       }}
-      onOpen={(node) => {
-        // A file without a bookmark of its own: opened, as a file bookmark is.
-        if (node.kind !== 'list') props.go(node.bookmark ?? { path: node.key });
+      on:focusout={() => {
+        focusedTree.set(undefined);
       }}
-    />
+    >
+      <TreeView
+        model={model}
+        onContextMenu={(event, node) => {
+          if (node.kind === 'list') return;
+          const context: BookmarkRowContext = {
+            tree: deleting,
+            bookmark: model.selection.size === 1 ? node.bookmark : undefined,
+          };
+          openContextMenu(props.services, ROW_MENU, event, context);
+        }}
+        label="Bookmarks"
+        openParents
+        row={(node) => {
+          if (node.kind === 'list') {
+            return [
+              // IntelliJ's is its bookmark group icon (a claim: the bookmark's drawn in its place).
+              icon('bookmark'),
+              <b class="playground-occurrences__name">{node.name}</b>,
+              <span class="playground-occurrences__count">Default</span>,
+            ];
+          }
+          if (node.kind === 'line') {
+            // With the bookmark's icon, as IntelliJ's line nodes (`wrapIcon(null)`: its type's).
+            return [
+              bookmarkIcon(node.bookmark),
+              <span class="playground-occurrences__count">{`${String(node.bookmark.line + 1)}:`}</span>,
+              <span class="playground-occurrences__text">
+                {() => descriptionOf(node.bookmark)}
+              </span>,
+            ];
+          }
+          // As IntelliJ's `addTextTo`: the name, then the folder; with a description, it first, then
+          // the rest muted, the folder in brackets.
+          const bookmark = node.bookmark;
+          const { name, folder } = nameOf(env.id, bookmark ?? { path: node.key });
+          const description = bookmark?.description ?? '';
+          return [
+            bookmark ? bookmarkIcon(bookmark) : icon('file'),
+            description === '' ? (
+              <span class="playground-occurrences__name">{name}</span>
+            ) : (
+              [
+                <span class="playground-occurrences__name">{description}</span>,
+                <span class="playground-occurrences__count">{name}</span>,
+              ]
+            ),
+            folder === undefined ? null : (
+              <span class="playground-occurrences__count">
+                {description === '' ? folder : `(${folder})`}
+              </span>
+            ),
+          ];
+        }}
+        onOpen={(node) => {
+          // A file without a bookmark of its own: opened, as a file bookmark is.
+          if (node.kind !== 'list') props.go(node.bookmark ?? { path: node.key });
+        }}
+      />
+    </div>
   );
 }

@@ -8,6 +8,8 @@ import {
   bookmarkAt,
   bookmarksOf,
   BookmarksView,
+  setupBookmarksView,
+  type BookmarkRowContext,
   chooseMnemonic,
   describe as describeBookmark,
   descriptionOf,
@@ -26,12 +28,25 @@ import {
 import { documentFor } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
 import { setupOccurrences } from '../src/occurrences.js';
-import { answer, closeAll, dialog, dialogText, popupItems, press } from './fakes.js';
+import { answer, closeAll, dialog, dialogText, menuItem, popupItems, press } from './fakes.js';
 
 const opened: unknown[] = [];
+const services = {
+  commands: new CommandRegistry(),
+  menus: new MenuRegistry(),
+  keymap: new Keymap('other'),
+};
 let dispose: (() => void) | undefined;
 
+/** What the row's menu gave Rename, which the page registers. */
+const renamed: unknown[] = [];
 beforeAll(() => {
+  setupBookmarksView(services);
+  services.commands.register<BookmarkRowContext>({
+    id: 'bookmarks.rename',
+    label: 'Rename Bookmark',
+    run: ({ bookmark }) => void renamed.push(bookmark),
+  });
   workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
 });
 
@@ -43,7 +58,7 @@ afterEach(() => {
 
 function mount(): void {
   const handle = render(
-    () => <BookmarksView go={(bookmark) => void opened.push(bookmark)} />,
+    () => <BookmarksView go={(bookmark) => void opened.push(bookmark)} services={services} />,
     document.body,
   );
   dispose = () => {
@@ -733,11 +748,6 @@ describe('the Bookmarks tool window', () => {
   });
 
   it('goes through the line bookmarks with Next and Previous Occurrence, as IntelliJ’s', async () => {
-    const services = {
-      commands: new CommandRegistry(),
-      menus: new MenuRegistry(),
-      keymap: new Keymap('other'),
-    };
     setupOccurrences(services);
     const { commands } = services;
     // In its tool window, as the app shows it.
@@ -746,7 +756,7 @@ describe('the Bookmarks tool window', () => {
     window.dataset.id = 'bookmarks';
     document.body.append(window);
     const handle = render(
-      () => <BookmarksView go={(bookmark) => void opened.push(bookmark)} />,
+      () => <BookmarksView go={(bookmark) => void opened.push(bookmark)} services={services} />,
       window,
     );
     dispose = () => {
@@ -779,6 +789,77 @@ describe('the Bookmarks tool window', () => {
     commands.execute('navigate.nextOccurrence');
     expect(opened.at(-1)).toEqual({ path: '/r/a.ts', line: 4 });
     for (const bookmark of bookmarksOf('/r')) toggleBookmark('/r', bookmark);
+  });
+
+  it('deletes the bookmarks of the rows selected, a file’s lines’ with it, the next row selected', async () => {
+    const { commands, keymap } = services;
+    for (const bookmark of bookmarksOf('/r')) toggleBookmark('/r', bookmark);
+    for (const [path, line] of [
+      ['/r/a.ts', 4],
+      ['/r/a.ts', 1],
+      ['/r/a.ts', 7],
+      ['/r/b.ts', 2],
+      ['/r/c.ts', 0],
+    ] as const) {
+      toggleBookmark('/r', { path, line });
+    }
+    toggleBookmark('/r', { path: '/r/top.ts' });
+    toggleBookmark('/r', { path: '/r/lib', folder: true });
+    mount();
+    await expect.poll(rows).toHaveLength(11);
+    // Off without the keyboard, or on the list itself.
+    expect(commands.isEnabled('bookmarks.delete')).toBe(false);
+    await userEvent.click(row('list'));
+    expect(commands.isEnabled('bookmarks.delete')).toBe(false);
+    expect(keymap.shortcutsFor('bookmarks.delete')).toEqual(['Delete']);
+    const tree = document.querySelector('.cerebro-tree');
+    // One line: the tree's the same, still with the keyboard, on the row that took its place.
+    await userEvent.click(row('/r/a.ts:4'));
+    commands.execute('bookmarks.delete');
+    await expect.poll(rows).toHaveLength(10);
+    expect(document.querySelector('.cerebro-tree')).toBe(tree);
+    expect(tree?.contains(document.activeElement)).toBe(true);
+    await expect.poll(() => row('/r/a.ts:1').getAttribute('aria-selected')).toBe('true');
+    // Several: a file with its lines, a line, and a file and a folder of their own.
+    await userEvent.click(row('/r/a.ts'));
+    await userEvent.keyboard('{Control>}');
+    for (const key of ['/r/b.ts:2', '/r/top.ts', '/r/lib']) await userEvent.click(row(key));
+    await userEvent.keyboard('{/Control}');
+    commands.execute('bookmarks.delete');
+    expect(bookmarksOf('/r')).toEqual([{ path: '/r/c.ts', line: 0 }]);
+    await expect.poll(() => row('/r/c.ts').getAttribute('aria-selected')).toBe('true');
+    // The last one, from a row closed: the window says there are none.
+    commands.execute('bookmarks.delete');
+    await expect
+      .poll(() => document.querySelector('.playground-occurrences')?.textContent)
+      .toContain('No bookmarks added.');
+    expect(commands.isEnabled('bookmarks.delete')).toBe(false);
+    // Added while it shows: a file open; one closed stays closed as others come.
+    toggleBookmark('/r', { path: '/r/a.ts', line: 4 });
+    await expect.poll(rows).toEqual(['rDefault', 'a.ts', '5:']);
+    await userEvent.click(row('/r/a.ts'));
+    await userEvent.keyboard('{ArrowLeft}');
+    toggleBookmark('/r', { path: '/r/b.ts', line: 2 });
+    await expect.poll(rows).toEqual(['rDefault', 'a.ts', 'b.ts', '3:']);
+  });
+
+  it('has a menu on its rows, but the list’s: the row’s bookmark, or Delete for several', async () => {
+    mount();
+    await expect.poll(rows).toEqual(['rDefault', 'a.ts', '5:', 'b.ts', '3:']);
+    await userEvent.click(row('list'), { button: 'right' });
+    expect(document.querySelector('.cerebro-menu-item')).toBeNull();
+    await userEvent.click(row('/r/a.ts:4'), { button: 'right' });
+    await userEvent.click(menuItem('Rename Bookmark'));
+    expect(renamed).toEqual([{ path: '/r/a.ts', line: 4 }]);
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('/r/b.ts:2'));
+    await userEvent.keyboard('{/Control}');
+    await userEvent.click(row('/r/b.ts:2'), { button: 'right' });
+    await userEvent.click(menuItem('Rename Bookmark'));
+    expect(renamed.at(-1)).toBeUndefined();
+    await userEvent.click(row('/r/b.ts:2'), { button: 'right' });
+    await userEvent.click(menuItem('Delete Bookmark'));
+    expect(bookmarksOf('/r')).toEqual([]);
   });
 
   it('shows nothing with no worktree open', () => {
