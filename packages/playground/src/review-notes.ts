@@ -162,7 +162,18 @@ export function linesOf({ gone, line, last }: ReviewNote): string {
 /** How many of a note's lines the prompt quotes: the agent can read the rest (a claim). */
 const QUOTED = 20;
 
-/** The prompt that sends notes: each with its place and its lines, then what's said about it all. */
+/** "a.ts", "a.ts and b.ts", "a.ts and 2 more files". */
+function filesOf(notes: readonly ReviewNote[]): string {
+  const names = [...byFile(notes).keys()].map((path) => path.slice(path.lastIndexOf('/') + 1));
+  const [first, second] = names as [string, string?];
+  if (second === undefined) return first;
+  return `${first} and ${names.length === 2 ? second : `${String(names.length - 1)} more files`}`;
+}
+
+/**
+ * The prompt that sends notes: each with its place and its lines, then what's said about it all. It
+ * starts with the files, as a session's named after the start of its first prompt.
+ */
 export function reviewPrompt(
   worktree: string,
   notes: readonly ReviewNote[],
@@ -182,7 +193,9 @@ export function reviewPrompt(
   });
   // Something about it all alone: as it is.
   if (notes.length === 0) return overall;
-  return ['Please address these review notes.', ...each, ...(overall === '' ? [] : [overall])].join(
-    '\n\n',
-  );
+  return [
+    `Review notes on ${filesOf(notes)}: please address them.`,
+    ...each,
+    ...(overall === '' ? [] : [overall]),
+  ].join('\n\n');
 }

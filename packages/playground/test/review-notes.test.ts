@@ -120,7 +120,7 @@ describe('review notes', () => {
     expect([...byFile(notes).keys()]).toEqual(['/r/src/a.ts', '/r/test/b.ts']);
     expect(reviewPrompt('/r', notes, 'Keep it small.')).toBe(
       [
-        'Please address these review notes.',
+        'Review notes on a.ts and b.ts: please address them.',
         '1. src/a.ts, lines 14-15:\n> a\n>   b\nBefore\nthe tax.',
         '2. src/a.ts, lines removed since:\n> x\nLater',
         '3. test/b.ts, line 40:\n> it()\nAdd a case.',
@@ -130,6 +130,8 @@ describe('review notes', () => {
     const long = Array.from({ length: 25 }, (_, i) => String(i)).join('\n');
     const prompt = reviewPrompt('/r', [note({ line: 0, last: 24, quote: long })], '');
     expect(prompt).toContain('> 19\n> … (5 more)\nWhy?');
+    const three = ['a', 'b', 'c'].map((name) => note({ path: `/r/${name}` }));
+    expect(reviewPrompt('/r', three, '')).toContain('Review notes on a and 2 more files:');
     expect(reviewPrompt('/r', [], 'Just this.')).toBe('Just this.');
   });
 });

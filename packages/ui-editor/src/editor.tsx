@@ -703,6 +703,8 @@ export const theme = EditorView.theme({
   '.cerebro-noted': {
     backgroundColor: `color-mix(in srgb, ${variable('accent')} 18%, transparent)`,
   },
+  // In the room at the line numbers' right, so the text stays where it is without it.
+  '.cm-gutter.cerebro-notes': { marginLeft: '-18px' },
   '.cerebro-notes .cm-gutterElement': {
     display: 'flex',
     alignItems: 'center',
@@ -730,7 +732,9 @@ export const theme = EditorView.theme({
   },
   '.cerebro-note': {
     boxSizing: 'border-box',
-    maxWidth: '720px',
+    position: 'sticky',
+    left: 'calc(var(--cerebro-note-left, 0px) + 6px)',
+    width: 'min(720px, var(--cerebro-note-room, 100%) - 24px)',
     margin: '4px 12px 8px 6px',
     padding: '8px 12px 10px',
     border: `1px solid ${variable('input-border')}`,

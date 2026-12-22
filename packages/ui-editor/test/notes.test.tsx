@@ -329,6 +329,64 @@ describe('review notes', () => {
     expect(editor.field()).toBeNull();
   });
 
+  it('take the keyboard back to one being typed out of sight, or under a folded part', async () => {
+    const editor = mount(new EditorDocument(`${'line\n'.repeat(400)}if (a) {\n  b();\n}\n`));
+    editor.add();
+    await userEvent.keyboard('Half');
+    editor.select(editor.view.state.doc.length);
+    editor.view.focus();
+    editor.view.scrollDOM.scrollTop = 1e6;
+    await expect.poll(editor.field).toBeNull();
+    editor.add();
+    await expect.poll(() => editor.root.activeElement?.className).toBe('cerebro-note__field');
+    expect(editor.field()?.value).toBe('Half');
+    await userEvent.keyboard('{Escape}');
+    // On a folded part's first line: under it, with the part still folded.
+    editor.select(2005);
+    runEditorAction(editor.view.contentDOM, 'fold');
+    editor.add();
+    await expect.poll(() => editor.root.activeElement?.className).toBe('cerebro-note__field');
+    await userEvent.keyboard('{Escape}');
+    // In a part folded since: unfolded.
+    runEditorAction(editor.view.contentDOM, 'unfold');
+    editor.select(2015);
+    editor.add();
+    await userEvent.keyboard('Half');
+    editor.select(2005);
+    editor.view.focus();
+    runEditorAction(editor.view.contentDOM, 'fold');
+    await expect.poll(editor.field).toBeNull();
+    editor.select(0);
+    editor.add();
+    expect(editor.root.activeElement).toBe(editor.field());
+    expect(editor.where()).toEqual(['line 402']);
+  });
+
+  it('show in what shows of a wide or long text, which only scrolls down for them', async () => {
+    const long = `${'wide '.repeat(100)}\n`.repeat(60);
+    const editor = mount(new EditorDocument(long), [note(0)]);
+    const { scrollDOM } = editor.view;
+    const card = () =>
+      (editor.root.querySelector('.cerebro-note') as HTMLElement).getBoundingClientRect();
+    const right = scrollDOM.getBoundingClientRect().right;
+    await expect.poll(() => card().right).toBeLessThan(right);
+    const { left } = card();
+    scrollDOM.scrollLeft = 300;
+    await expect.poll(() => card().left).toBe(left);
+    scrollDOM.scrollLeft = 0;
+    // The last line that shows: its field is below.
+    const bottom = scrollDOM.getBoundingClientRect().bottom;
+    editor.select(editor.view.posAtCoords({ x: left + 5, y: bottom - 25 }) as number);
+    editor.add();
+    expect(card().right).toBeLessThan(right);
+    const field = editor.field() as HTMLTextAreaElement;
+    expect((field.parentElement as HTMLElement).getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      bottom + 1,
+    );
+    expect(scrollDOM.scrollLeft).toBe(0);
+    expect(editor.root.activeElement).toBe(field);
+  });
+
   it('aren’t in an editor that keeps none', () => {
     const container = document.createElement('div');
     document.body.append(container);

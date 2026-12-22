@@ -327,15 +327,29 @@ class Field extends WidgetType {
   }
 }
 
-const focusField = (view: EditorView) => {
-  view.dom.querySelector<HTMLElement>('.cerebro-note__field')?.focus();
-};
+/**
+ * Gives the field the keyboard, scrolled to down or up alone: the browser's own way of showing what
+ * it focuses moves the text sideways too (seen in the app).
+ */
+function focusField(view: EditorView): void {
+  // Drawn: the editor was just scrolled to it.
+  const field = view.dom.querySelector('.cerebro-note__field') as HTMLElement;
+  field.focus({ preventScroll: true });
+  const card = (field.parentElement as HTMLElement).getBoundingClientRect();
+  const { top, bottom } = view.scrollDOM.getBoundingClientRect();
+  view.scrollDOM.scrollTop += Math.max(0, card.bottom - bottom) + Math.min(0, card.top - top);
+}
 
 /** Opens the field; one with something typed in it stays instead, shown. */
 function begin(view: EditorView, draft: Draft): void {
   const open = view.state.field(shown).draft;
-  const kept = open !== undefined && open.typed.text.trim() !== '' ? open : draft;
-  view.dispatch({ effects: [setDraft.of(kept), EditorView.scrollIntoView(kept.to)] });
+  const typing = open !== undefined && open.typed.text.trim() !== '';
+  const kept = typing ? open : draft;
+  view.dispatch({
+    // The caret there unfolds what it may be folded away in.
+    ...(typing ? { selection: { anchor: open.to } } : {}),
+    effects: [setDraft.of(kept), EditorView.scrollIntoView(kept.to)],
+  });
   focusField(view);
 }
 
@@ -460,8 +474,31 @@ export function reviewNotes(events: NoteEvents): Extension {
       },
     };
   });
+  // The cards are as wide as what shows of the text, and stay there as it's scrolled sideways.
+  const width = ViewPlugin.define((view) => {
+    const measure = {
+      key: 'cerebro-notes',
+      read: () => {
+        // There: the notes' is one of them.
+        const gutters = (view.dom.querySelector('.cm-gutters') as Element).getBoundingClientRect()
+          .width;
+        return { gutters, room: view.scrollDOM.clientWidth - gutters };
+      },
+      write: ({ gutters, room }: { gutters: number; room: number }) => {
+        view.dom.style.setProperty('--cerebro-note-left', `${String(gutters)}px`);
+        view.dom.style.setProperty('--cerebro-note-room', `${String(room)}px`);
+      },
+    };
+    view.requestMeasure(measure);
+    return {
+      update(update) {
+        if (update.geometryChanged) view.requestMeasure(measure);
+      },
+    };
+  });
   return [
     shown,
+    width,
     EditorView.decorations.compute([shown], (state) => decorate(state, events)),
     pointer,
     gutter({

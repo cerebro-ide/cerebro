@@ -1650,7 +1650,7 @@ describe('navigation in the editor', () => {
 
 describe('review notes', () => {
   const prompt = '1. src/reviewed.ts, line 2:\n> second\nWhy?';
-  const sentence = `Please address these review notes.\n\n${prompt}`;
+  const sentence = `Review notes on reviewed.ts: please address them.\n\n${prompt}`;
 
   it('are left in the editor, listed in Review, and sent to a new session in its tab', async () => {
     closeTabs();

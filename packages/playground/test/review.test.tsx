@@ -6,7 +6,7 @@ import { userEvent } from 'vitest/browser';
 import { agentSessions, type AgentState } from '../src/agents.js';
 import { documentFor } from '../src/documents.js';
 import { useProjects, workspace } from '../src/environments.js';
-import { followNotes, ReviewView, sessionFor, setupReview } from '../src/review.js';
+import { followNotes, ReviewView, sessionFor, setupReview, type SendTo } from '../src/review.js';
 import {
   addReviewNote,
   notesOf,
@@ -37,7 +37,7 @@ const services = {
   keymap: new Keymap('other'),
 };
 const went: ReviewNote[] = [];
-const send = vi.fn((session: string | undefined, _text: string) => session ?? 'made');
+const send = vi.fn<SendTo>((session) => session ?? 'made');
 let dispose: (() => void) | undefined;
 
 beforeAll(() => {
@@ -148,7 +148,7 @@ describe('the Review window', () => {
     await expect.poll(() => send.mock.calls.length).toBe(1);
     expect(send).toHaveBeenCalledWith(
       'old',
-      'Please address these review notes.\n\n1. b.ts, line 1:\n> x\nSay\n\n2. src/a.ts, line 1:\n> one\nFirst\n\nKeep it small.',
+      'Review notes on b.ts and a.ts: please address them.\n\n1. b.ts, line 1:\n> x\nSay\n\n2. src/a.ts, line 1:\n> one\nFirst\n\nKeep it small.',
     );
     expect(overall().value).toBe('');
     expect(sendButton().textContent).toBe('Send');
@@ -249,7 +249,7 @@ describe('the Review window', () => {
     doc.changedOnDisk('zero\none\ntwo\nthree');
     await expect.poll(shown).toBe('Why?a.ts · line 3');
     doc.changedOnDisk('zero\none\n2\nthree');
-    await expect.poll(shown).toBe('Why?a.ts · line 3 · changed since');
+    await expect.poll(shown).toBe('Why?changed since · a.ts · line 3');
     doc.changedOnDisk('zero');
     await expect.poll(shown).toBe('Why?a.ts · lines removed');
     stop();

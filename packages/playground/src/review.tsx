@@ -229,16 +229,18 @@ function Notes(props: {
   const { worktree } = props;
   const listed = () => notesOf(worktree);
   const noteOf = (id: string) => listed().find((note) => note.id === id);
-  const sentTo = (session: string) => listed().filter((note) => note.sent?.session === session);
-  const toSend = () => byFile(listed().filter((note) => !note.sent));
+  const inOrder = (notes: readonly ReviewNote[]) => [...byFile(notes).values()].flat();
   const under = (node: Node): readonly ReviewNote[] =>
     node.kind === 'file'
-      ? (toSend().get(node.key) ?? [])
+      ? inOrder(listed().filter((note) => !note.sent && note.path === node.key))
       : node.kind === 'session'
-        ? [...byFile(sentTo(node.session)).values()].flat()
+        ? inOrder(listed().filter((note) => note.sent?.session === node.session))
         : [noteOf(node.key)].filter((note) => note !== undefined);
   const tops = (): Node[] => [
-    ...[...toSend().keys()].map((path): Node => ({ kind: 'file', key: path })),
+    ...[...byFile(listed().filter((note) => !note.sent)).keys()].map((path): Node => ({
+      kind: 'file',
+      key: path,
+    })),
     ...[...new Set(listed().flatMap((note) => (note.sent ? [note.sent.session] : [])))].map(
       (session): Node => ({ kind: 'session', key: `sent:${session}`, session }),
     ),
@@ -292,8 +294,8 @@ function Notes(props: {
           openContextMenu(props.services, ROW_MENU, event, { review: selected });
         }}
         onOpen={(node) => {
-          const note = noteOf(node.key);
-          if (note) props.go(note);
+          // A file or a session opens in place: a note's.
+          props.go(noteOf(node.key) as ReviewNote);
         }}
         row={(node) => () => {
           if (node.kind === 'file') {
@@ -318,10 +320,10 @@ function Notes(props: {
             </span>,
             <span class="playground-review__lines">
               {[
+                // First, as the rest may be cut short. Said by its lines being gone, too.
+                ...(changedSince(note) && !note.gone ? ['changed since'] : []),
                 ...(note.sent ? [pathOf(note.path).name] : []),
                 linesOf(note),
-                // Said by its lines being gone.
-                ...(changedSince(note) && !note.gone ? ['changed since'] : []),
               ].join(' · ')}
             </span>,
           ];
