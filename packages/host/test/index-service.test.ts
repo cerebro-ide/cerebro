@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { Connection, ErrorCodes } from '@cerebro-ide/protocol';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { FRESH_FOR, git, IndexService, SAVE_AFTER, serveOn } from '../src/index.js';
-import { indexCacheFile } from '../src/host.js';
+import { repoFile } from '../src/host.js';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-index-service-')));
 const repo = join(root, 'repo');
@@ -70,9 +70,9 @@ describe('IndexService', () => {
   });
 
   it('names a repository’s cache file by its path', () => {
-    expect(indexCacheFile('/c', '/repo')).toBe(indexCacheFile('/c', '/repo'));
-    expect(indexCacheFile('/c', '/repo')).not.toBe(indexCacheFile('/c', '/other'));
-    expect(indexCacheFile('/c', '/repo')).toMatch(/[0-9a-f]{16}\.json$/);
+    expect(repoFile('/c', '/repo')).toBe(repoFile('/c', '/repo'));
+    expect(repoFile('/c', '/repo')).not.toBe(repoFile('/c', '/other'));
+    expect(repoFile('/c', '/repo')).toMatch(/[0-9a-f]{16}\.json$/);
   });
 
   it('reuses a fresh indexing, and indexes again once it’s older', async () => {
