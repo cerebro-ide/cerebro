@@ -219,8 +219,9 @@ Ido (2026-11-23): "I like some of the features in https://orca.dev/ - we should 
 integrating some of them into our IDE". Which ones isn't chosen yet: to look into, with Ido.
 Ido (2026-12-17): "for phase 2, orca is a great inspiration for the AI feature we'd like to
 support".
-Approved in outline (2026-12-22): `docs/phase-2-proposal.md`; the first piece's design, for Ido's word:
-`docs/design-review-notes.md`.
+Approved in outline (2026-12-22): `docs/phase-2-proposal.md`. The first piece is
+`docs/design-review-notes.md`; the next two designs wait for Ido's word:
+`docs/design-agent-changes.md` and `docs/design-needs-you.md`.
 
 ### Agent Changes, aware of several sessions
 
@@ -228,6 +229,7 @@ From Ido (2026-11-03), on the Agent Changes tool window: "we could have multiple
 project/worktree and so the changes window needs to be aware of this". Not to work on now. Turns
 are listed per worktree, whichever session they came from; with several Claude sessions as tabs
 (above), the window needs to tell them apart.
+Designed (2026-12-22), for Ido's word: `docs/design-agent-changes.md`.
 
 ### Swap Branches in Show Diff with Working Tree (proposed: a reshaping, for Ido's word)
 
@@ -337,6 +339,11 @@ The test now prints the editor's text, each find field's value and the count whe
 
 ## Known gaps
 
+- **A prompt sent from Chat while the session shows a permission question isn't taken** (measured with
+  Claude Code, 2026-12: a prompt pasted while it works is queued, one pasted while it asks is not).
+  Review notes ask first; Chat's own prompt doesn't yet.
+- **Long or multi-line prompts as an argument on Windows** aren't measured: a new session started with
+  review notes gets them that way.
 - **Two hover tooltips at once, in one full e2e run** (2026-11-18, fix/tab-switch-flicker): the
   Ctrl+Q test found `module "./lib"` beside its own; not seen in two more runs, nor in the app
   switching tabs by mouse or Ctrl+Tab with a hover showing (each closed it). The test now looks at
