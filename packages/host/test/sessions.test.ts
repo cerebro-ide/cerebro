@@ -135,6 +135,9 @@ describe('the sessions', () => {
     expect(store.removeGroup(b.id)).toEqual([expect.objectContaining({ id: 'new' })]);
     expect(store.list().find((s) => s.id === 'new')).not.toHaveProperty('group');
     expect(store.groups()).toEqual([{ id: a.id, name: 'Aa' }]);
+    // Saved before the folder's removed: a save still under way would make it again in the next
+    // test, where a file goes (CI, on #508: EISDIR there).
+    await store.saved();
   });
 
   it('say why they couldn’t be kept', async () => {
