@@ -11,7 +11,7 @@ then decide about it" (decision "Phase 1's end"). Phase 1 is this list, in no se
 
 - AI sessions in a side panel, each session a tab: designed with Ido first ("Several Claude
   sessions, as tabs", below);
-- a release: the installer, the name "Cerebro IDE", binaries with the installer (below);
+- a release: the installer, the bundle named "Cerebro IDE", binaries with the installer (below);
 - the known gaps that get in the way of daily use ("Known gaps", below).
 
 Everything else in this file, and every decision's Not yet list, waits for the end of phase 1,
@@ -230,10 +230,10 @@ are listed per worktree, whichever session they came from; with several Claude s
 ### The name "Cerebro IDE", with a release (phase 1)
 
 Ido (2026-11-23): "please rename the app to Cerebro IDE - it currently says Electron", and not to
-patch much for development alone. The Dock's "Electron" is Electron's own bundle's name, which the
-app can't change at runtime; a release's bundle is named as the app is. With it: `productName`, the
-window and menu names, and the data folder, which moves with the name (projects, windows and
-passwords kept there): moved once, or kept where it is.
+patch much for development alone. Done (2026-12-22, decision "The name 'Cerebro IDE'"): the app's
+name where it's shown, and its data folder moved once ("Move."). Left for the release: the Dock's
+"Electron" is Electron's own bundle's name, which the app can't change at runtime; a release's
+bundle is named as the app is.
 
 ### Binaries with the installer (phase 1)
 

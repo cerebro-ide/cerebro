@@ -23,6 +23,7 @@ import { installDisplayScale, zoomFor } from './display.js';
 import { installHosts, type Hosts } from './host.js';
 import { handle } from './ipc.js';
 import { allowCallStacks, logPage, PAGE_LOG, writeLog } from './log.js';
+import { moveEarlierData } from './data.js';
 import { installMenu } from './menu.js';
 import { installPasswords, PasswordStore } from './passwords.js';
 import { installScrollbars } from './scrollbars.js';
@@ -282,8 +283,10 @@ export function installProjects(
  * keeps its data in.
  */
 export function start(userData = process.env['CEREBRO_USER_DATA']): void {
-  // Somewhere else for the app's data, such as a throwaway folder for end-to-end tests.
+  // Somewhere else for the app's data, such as a throwaway folder for end-to-end tests; else its
+  // own, moved from the earlier name's.
   if (userData) app.setPath('userData', userData);
+  else moveEarlierData();
   // Before the app is ready: Chromium fixes the scale when it starts.
   forcedScale = installDisplayScale();
   installMenu();

@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
@@ -853,7 +854,7 @@ global → repo → worktree".
   worktrees; a worktree in no project known is a repository of its own. The old key is removed
   as the app starts, what it held dropped (Ido, 2026-11-15).
 - **Where the files live** (Ido, 2026-10-25):
-  - global: the user's config directory (`~/.config/Cerebro/settings.json` on Linux);
+  - global: the user's config directory (`~/.config/Cerebro IDE/settings.json` on Linux);
   - repo: **in the repo, committed** (like `.vscode/` or `.idea/`), so it can be shared and travels
     with clones to other machines. Considered and rejected: the repo's git directory
     (`.git/cerebro/`), shared by its worktrees but lost with the clone, and impossible to share or
@@ -4391,6 +4392,25 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## The name "Cerebro IDE" (2026-12-22)
+
+Ido (2026-11-23): "please rename the app to Cerebro IDE - it currently says Electron"; on its data
+folder (2026-12-22): "Move.".
+
+- **The app's name** (`productName`, which Electron prefers over `name` for `app.name`: its docs),
+  and where it's shown: the Welcome window's title and name, Help → About, and a dialog's "Cerebro
+  IDE can shelve the changes…" (IntelliJ names itself there).
+- **Its data folder moves with it, once:** Electron names it after the app (`~/.config/Cerebro
+  IDE` on Linux), so the earlier name's (`Cerebro`), with the projects, windows, passwords and the
+  page's storage, is moved there as the app starts, before anything reads it. Only when the new
+  one holds nothing: Electron makes it, empty, before the app's main script runs (measured on Linux
+  and Windows, Electron 44; macOS not measured, a claim), and data there is never moved over. One
+  that can't be moved stays, and the app says why in its log. Not when the app is told another
+  folder (`CEREBRO_USER_DATA`, the tests'). Rejected: keeping the folder under the earlier name.
+- **Not yet:** the Dock's "Electron" in development is Electron's own bundle's name, which the app
+  can't change at runtime; a release's bundle takes the app's name (with the installer, in the
+  backlog).
 
 ## Agent sessions (2026-12-22)
 

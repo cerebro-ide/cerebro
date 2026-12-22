@@ -25,7 +25,7 @@ const app = window.cerebro as NonNullable<Window['cerebro']>;
 const bridge = app.project;
 
 document.documentElement.classList.add('cerebro-app', `cerebro-platform-${app.platform}`);
-document.title = 'Welcome to Cerebro';
+document.title = 'Welcome to Cerebro IDE';
 effect(() => {
   applyTheme(themeIsDark(globalSettings));
   return undefined;
@@ -125,7 +125,7 @@ function Welcome(): Node {
       <div class="playground-welcome__titlebar" />
       <div class="playground-welcome__body">
         <aside class="playground-welcome__side">
-          <span class="playground-welcome__logo">Cerebro</span>
+          <span class="playground-welcome__logo">Cerebro IDE</span>
         </aside>
         <main class="playground-welcome__main">
           <div class="playground-welcome__actions">
