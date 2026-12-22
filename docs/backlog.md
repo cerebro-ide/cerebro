@@ -425,18 +425,6 @@ and the item's; then fix what they show.
   are made today, outside the menus): a change to a shared package, to be proposed before it's
   built. The Git submenu's Add to .gitignore needs it too (2026-11-16): IntelliJ's lists each
   .gitignore in the file's folder or above it.
-- **Two read marks for a variable read once** (measured 2026-11-11, #192's macOS e2e, run
-  43111846003: "goes to a usage when its mark on the scrollbar is clicked" found two
-  `.cerebro-usageMark` without `--write` in `long.ts`, whose `distant` is declared once and read
-  once). Why isn't known: that TypeScript's highlights came back empty and the references
-  fallback (`highlights` in `lsp.ts`) marked the declaration as read is a claim. The test now
-  prints each mark and each usage in the text when it fails. It came back on #403's macOS run
-  (2026-11-16, run 43817944365), whose output showed no marks and no editors: it queried the
-  document, and the marks are in the editors' shadow roots. It now looks in them too (#406).
-  Back on #506's macOS run (2026-12-22, run 50964643136, job 157348031878): `long.ts`'s editor had
-  two marks, at 2.4 px and 331.5 px (the declaration and the read at the bottom), both without
-  `--write`. So the declaration was marked as read rather than a mark found elsewhere, which fits
-  the claim above; why TypeScript's answer differed on that run is still not known.
 - **The e2e run's first app start can take over 5 s on macOS and Windows in CI** (measured
   2026-11-11, #179, run 43049756595: `app.test.ts`, the first file, timed out waiting 5 s for the
   window on both, its toolbar showing just then on macOS; the run's other starts took 0.2–0.9 s,
