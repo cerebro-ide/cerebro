@@ -448,6 +448,12 @@ and the item's; then fix what they show.
   it took. On Linux under xvfb (#202, 2026-11-12), the first launch took 4.9 s and 2.5 s to its
   first window, and showed it (Electron's `ready-to-show`) 1.7 s and 4.6 s after its page loaded;
   later launches, 0.3 s and 50 ms. The tests now wait for the window to show (testing.md).
+- **Windows in CI stalls for 5 s and more at times** (#517, job 157676585743, 2026-12-22): the
+  app's event loop was held up for 5,164 ms as a page reloaded, which app.test waits 5 s for, so it
+  failed. In the same run `git.rebase` took 5.9 s and `history.record` 5.7 and 6.6 s, each in
+  another process; `history.record` took 10.2 s in #515's (job 157588857527), whose pushes all
+  failed. What holds them up isn't known; that it's the machine, as separate processes stall in one
+  run, is a claim. The other jobs of both runs passed.
 - **Closing the app after host.test ran past the 60 s hook** (2026-11-16, a local full run under
   xvfb on #406's branch, other tests running beside it): all 23 of its tests passed, then its
   `afterAll` timed out. Which step (saving the trace, or the app's close) isn't known; each now
