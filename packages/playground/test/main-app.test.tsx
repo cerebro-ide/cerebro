@@ -3489,7 +3489,7 @@ describe('a tab kept open when switching', () => {
     expect(tab().querySelector('.cerebro-editor-tab__detail')).toBeNull();
     workspace.activate('/r/w');
     await expect
-      .poll(() => tab()?.querySelector('.cerebro-editor-tab__detail')?.textContent)
+      .poll(() => tab().querySelector('.cerebro-editor-tab__detail')?.textContent)
       .toBe('r');
     await userEvent.click(tab());
     // Read from its own worktree.
