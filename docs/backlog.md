@@ -11,7 +11,7 @@ then decide about it" (decision "Phase 1's end"). Phase 1 is this list, in no se
 
 - AI sessions in a side panel, each session a tab: designed with Ido first ("Several Claude
   sessions, as tabs", below);
-- a release: the installer is made (decision "The installer"); left, marksman with it (below);
+- a release: made by the Installers workflow (decision "The installer");
 - the known gaps that get in the way of daily use ("Known gaps", below).
 
 Everything else in this file, and every decision's Not yet list, waits for the end of phase 1,
@@ -226,15 +226,6 @@ From Ido (2026-11-03), on the Agent Changes tool window: "we could have multiple
 project/worktree and so the changes window needs to be aware of this". Not to work on now. Turns
 are listed per worktree, whichever session they came from; with several Claude sessions as tabs
 (above), the window needs to tell them apart.
-
-### Marksman with the installer (phase 1; needs Ido's word)
-
-Markdown's language server (the plan's), which Ido wants with the installer (2026-12-22: "yes"). Ruff
-and shfmt came with it (decision "Formatters with the installer"); marksman isn't on npm or PyPI,
-conda's build needs .NET installed (measured), and its own builds are on GitHub alone, their size
-and dates not looked at yet. To choose: those, pinned by hash, or Microsoft's
-`vscode-markdown-languageservice` from npm, in Cerebro's own server (`web.ts`), as JSON, CSS and
-HTML have theirs.
 
 ### Swap Branches in Show Diff with Working Tree (proposed: a reshaping, for Ido's word)
 

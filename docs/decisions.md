@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Markdown's language server (2026-12-22)](#markdowns-language-server-2026-12-22): Cerebro's own, on Microsoft's library: links, headings, renaming, links that go nowhere
 - [Formatters with the installer (2026-12-22)](#formatters-with-the-installer-2026-12-22): Ruff for Python and shfmt for shell scripts, from PyPI, pinned by hash
 - [The installer (2026-12-22)](#the-installer-2026-12-22): electron-builder; NSIS for Windows, a disk image for macOS, an AppImage for Linux; unsigned for now; made and tested by a workflow run by hand
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
@@ -2069,7 +2070,6 @@ editor, they give more. Claude's choices, open to change.
 - **Not yet:**
   - CSS and JavaScript inside HTML (`<style>`, `<script>`), which VS Code's HTML server serves
     by handing them to the other services.
-  - Markdown, for which no server is on npm (marksman isn't).
   - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.
 
@@ -4395,6 +4395,36 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Markdown's language server (2026-12-22)
+
+The plan had marksman; Ido (2026-12-22), of it or Microsoft's library from npm: "i go with your
+recommendations", the library. The rest is Claude's choice, open to change.
+
+- **Cerebro's own server** (`markdown.ts` in `servers`), on `vscode-markdown-languageservice` 0.5.0,
+  which VS Code's own server is made of, as JSON, CSS and HTML have theirs. In a process of its
+  own, started when a Markdown file is opened. Rejected: marksman, one more program to ship, its
+  builds on GitHub alone (decision "Formatters with the installer").
+- **Two dependencies more:** the library, and `markdown-it` 15.0.3, whose tokens it reads
+  (`@lezer/markdown`, the preview's parser, has another tree). `vscode-uri`, already installed with
+  others, is named as it's used directly. npm warns of `css-what` under the library's HTML
+  parser: its selectors, which the library doesn't use (read in its code).
+- **What it does** (measured on linked files before it was built): Ctrl+B on a link goes to its file
+  or heading; Alt+F7 on a heading finds the links to it; Shift+F6 renames a heading with the links
+  to it; a Markdown file moved or renamed takes the links to it and its own along; links' paths and
+  headings are completed; File Structure and folding, by heading.
+- **A link that goes nowhere is a warning:** a file, a heading, or a definition given twice. Not a
+  reference without a definition: "Ctrl+[ and Ctrl+]" reads as one (measured in this file).
+- **Elsewhere in the text, names are found by name, as before:** asked about a place that's neither
+  a link nor a heading, the server fails rather than find nothing, and Cerebro asks the index. A
+  function a document mentions is still a Ctrl+B away.
+- **The files are git's,** so not an ignored copy of the project (an agent's worktree inside it);
+  without git, all but `node_modules`' and hidden folders'. This repository's 20 were searched for
+  a heading's links in 160 ms (measured).
+- **A move is asked about before it's made,** and the library expects it made: the file is shown to
+  it where it goes meanwhile, and its edits are given for where it is.
+- **Not yet:** links in a Markdown file to a file of another kind that's renamed (its own
+  language's server is asked, not Markdown's); a link's web address opened from the editor.
+
 ## Formatters with the installer (2026-12-22)
 
 Ido (2026-11-04): "eventually we'll build an installer for the app, and in it we could also
@@ -4417,8 +4447,8 @@ formatter for Python, with Ruff suggested: "yes". The rest is Claude's choice, o
   refused, so Reformat Code did nothing on a script with shfmt installed either (measured). A place
   past the end is now the end, as LSP has it, and an edit of the whole file changes only what
   differs.
-- **Not yet:** marksman, for Markdown: it's not on npm or PyPI, conda's needs .NET installed, and its
-  own builds are on GitHub alone (`docs/backlog.md`).
+- **Not marksman,** for Markdown: it's not on npm or PyPI, conda's needs .NET installed, and its own
+  builds are on GitHub alone (decision "Markdown's language server").
 
 ## The installer (2026-12-22)
 
