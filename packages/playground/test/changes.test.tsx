@@ -2143,6 +2143,24 @@ describe('the Agent Changes window', () => {
     expect(chains.at(-1)).toEqual(['a.ts', 'b.ts']);
   });
 
+  it('keeps the keyboard, and what’s selected, as the agent adds a turn', async () => {
+    git.turns = TURNS.slice(1);
+    git.turnFiles = { 'a..b': [{ path: 'c.ts', status: 'modified' }] };
+    mount(AgentChangesView);
+    await expect.poll(rows).toHaveLength(2);
+    await userEvent.dblClick(row('turn:t1'));
+    await expect.poll(rows).toHaveLength(3);
+    await userEvent.click(row('turn:t1:c.ts'));
+    const tree = document.activeElement;
+    git.turns = TURNS;
+    commands.execute('changes.refresh', FROM_AGENT);
+    await expect.poll(rows).toHaveLength(4);
+    // The same tree, not one made again: Show Diff's key works still.
+    expect(document.activeElement).toBe(tree);
+    expect(tree?.isConnected).toBe(true);
+    expect(commands.isEnabled('changes.showDiff')).toBe(true);
+  });
+
   it('lists each turn, the latest first, with the files it changed, read once', async () => {
     git.turns = TURNS;
     git.turnFiles = {
