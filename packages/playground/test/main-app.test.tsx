@@ -1206,6 +1206,17 @@ describe('the Agent Sessions window', () => {
       .toMatchObject({ data: 'Go on\r' });
     await userEvent.click(button('Terminal'));
     await expect.poll(() => document.querySelector('.playground-chat')).toBeNull();
+    // A prompt opened from the tool window shows the Chat, there.
+    answers.set('sessions.prompts', [{ id: 'u1', text: 'Hi', time: 1 }]);
+    answers.set('sessions.chat', [{ kind: 'prompt', id: 'u1', text: 'Hi', time: 1 }]);
+    await userEvent.click(stripe('agentSessions'));
+    await userEvent.click(row('c').querySelector('.cerebro-tree-row__arrow') as Element);
+    await userEvent.dblClick(row('prompt:c:u1'));
+    await expect.poll(() => button('Chat').getAttribute('aria-pressed')).toBe('true');
+    await expect.poll(() => document.querySelector('[data-id="u1"]')).not.toBeNull();
+    await userEvent.click(stripe('agentSessions'));
+    // Left as it was: new tabs show their terminal.
+    await userEvent.click(button('Terminal'));
     // Another tab has no such buttons.
     closeTabs();
     env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });

@@ -46,6 +46,15 @@ export function chooseView(id: string, view: SessionView): void {
   localStorage.setItem(VIEW, view);
 }
 
+/** The prompt each session's Chat is to show, until it has: opened from the tool window. */
+const aimed = new ObservableMap<string, string>();
+
+/** Shows a session's Chat at one of its prompts, once it's read. */
+export function showPrompt(id: string, prompt: string): void {
+  chooseView(id, 'chat');
+  aimed.set(id, prompt);
+}
+
 /** What a tool was asked, in a line: its command, file, pattern or address; else its input. */
 export function asked(input: unknown): string {
   const fields = (input ?? {}) as Record<string, unknown>;
@@ -81,14 +90,31 @@ export function ChatView(props: { id: string; send: (text: string) => void }): N
         console.error('Reading the conversation failed', error);
       }
       if (atEnd) list.scrollTop = list.scrollHeight;
+      aim();
     });
     return undefined;
   });
+  /** Shows the prompt it's to show, if it has it: at the top, no longer following the end. */
+  const aim = () => {
+    // None aimed: "undefined" matches none.
+    const prompt = aimed.get(props.id);
+    const element = list.querySelector(`[data-id="${CSS.escape(String(prompt))}"]`);
+    if (!element) return;
+    aimed.delete(props.id);
+    element.scrollIntoView({ block: 'start' });
+    atEnd = false;
+  };
   onCleanup(() => {
     read.dispose();
   });
   const entry = (item: ChatEntry) => {
-    if (item.kind === 'prompt') return <div class="playground-chat__prompt">{item.text}</div>;
+    if (item.kind === 'prompt') {
+      return (
+        <div class="playground-chat__prompt" data-id={item.id}>
+          {item.text}
+        </div>
+      );
+    }
     if (item.kind === 'reply') return <MarkdownText text={item.text} />;
     return (
       <details
@@ -118,7 +144,7 @@ export function ChatView(props: { id: string; send: (text: string) => void }): N
     // Its reply shows at the end, followed there.
     atEnd = true;
   };
-  return (
+  const view = (
     <div class="playground-chat">
       <div
         class="playground-chat__list"
@@ -168,4 +194,13 @@ export function ChatView(props: { id: string; send: (text: string) => void }): N
       </div>
     </div>
   );
+  // Aimed while it shows, read already.
+  const aiming = effect(() => {
+    if (aimed.has(props.id)) untracked(aim);
+    return undefined;
+  });
+  onCleanup(() => {
+    aiming.dispose();
+  });
+  return view;
 }

@@ -4,7 +4,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useProjects, workspace } from '../src/environments.js';
 import { agentSessions } from '../src/agents.js';
 import { written } from '../src/sessions.js';
-import { asked, ChatView, chooseView, readView, viewOf, type ChatEntry } from '../src/chat.js';
+import {
+  asked,
+  ChatView,
+  chooseView,
+  readView,
+  showPrompt,
+  viewOf,
+  type ChatEntry,
+} from '../src/chat.js';
 import { FakeHost, project } from './fakes.js';
 
 let chat: ChatEntry[] = [];
@@ -147,6 +155,35 @@ describe('the Chat view', () => {
     await expect
       .poll(() => box.querySelector('.playground-code__note')?.textContent)
       .toBe('No conversation yet');
+  });
+});
+
+describe('a prompt shown from the tool window', () => {
+  it('is scrolled to once read, and again when shown while the Chat shows', async () => {
+    chat = Array.from({ length: 30 }, (_, i) => ({
+      kind: 'prompt',
+      id: `p${String(i)}`,
+      text: `Prompt ${String(i)}`,
+      time: i,
+    }));
+    session('a', '/r');
+    showPrompt('a', 'p5');
+    expect(viewOf('a')).toBe('chat');
+    const box = mount('a');
+    const list = () => box.querySelector('.playground-chat__list') as HTMLElement;
+    const top = (id: string) => {
+      const prompt = box.querySelector(`[data-id="${id}"]`) as HTMLElement;
+      return prompt.getBoundingClientRect().top - list().getBoundingClientRect().top;
+    };
+    await expect.poll(() => box.querySelector('[data-id="p5"]')).not.toBeNull();
+    await expect.poll(() => Math.round(top('p5'))).toBe(0);
+    // Not followed to the end as it grows.
+    chat = [...chat, { kind: 'reply', id: 'r', text: 'More' }];
+    session('a', '/r', 2);
+    await expect.poll(() => box.querySelectorAll('.cerebro-markdown-text').length).toBe(1);
+    expect(Math.round(top('p5'))).toBe(0);
+    showPrompt('a', 'p20');
+    await expect.poll(() => Math.round(top('p20'))).toBe(0);
   });
 });
 

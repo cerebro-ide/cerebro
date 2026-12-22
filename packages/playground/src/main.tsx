@@ -124,7 +124,7 @@ import {
 } from './changes.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
-import { ChatView, chooseView, viewOf } from './chat.js';
+import { ChatView, chooseView, showPrompt, viewOf } from './chat.js';
 import {
   AgentBadge,
   agentLabels,
@@ -2380,7 +2380,10 @@ function Content(props: { id: string }) {
   if (props.id === 'agentSessions')
     return (
       <AgentSessions
-        open={openSession}
+        open={(id, prompt) => {
+          if (prompt !== undefined) showPrompt(id, prompt);
+          openSession(id);
+        }}
         menu={(event, id) => {
           // Its menu's event, from inside its row.
           const row = (event.target as Element).closest('.cerebro-tree-row') as Element;
