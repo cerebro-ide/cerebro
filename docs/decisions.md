@@ -4449,10 +4449,14 @@ sessions belong to the project, many to it, each knowing where it's working now.
     is made of fixed items, and the window lists them already.
   - **A balloon** when a session in its tab needs input or finishes while the tab doesn't show, its name and
     state ("Claude is waiting for you"), with Open; a session's balloon replaces its last one.
+- **Grouped by status** from the window's View Options, Group By Status (Ido's "an option in View
+  Options, off by default"), kept in the page's storage: Needs Input, Working, Done, in that order
+  (what calls for the user first: Claude's choice, open to change), each with its count, a group
+  left empty not shown. Each group starts open; one closed stays closed while the window lives.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
-- **Not yet** (the design's, to come): the prompts under a session, the user's groups, grouping by
-  status, the Chat view, the count of a session's background tasks (which hooks say so is to be
+- **Not yet** (the design's, to come): the prompts under a session, the user's groups, the Chat
+  view, the count of a session's background tasks (which hooks say so is to be
   measured); sessions started outside Cerebro (no
   hooks of its own reach them).
 

@@ -2727,6 +2727,15 @@ body,
   height: 100%;
 }
 
+/* A status's group, its count after it, as the Commit window's change lists. */
+.playground-sessions__group {
+  font-weight: 600;
+}
+
+.playground-sessions__count {
+  color: var(--cerebro-text-muted);
+}
+
 /* Not seen since it was done: as an unread entry. */
 .playground-sessions__name--unseen {
   font-weight: 600;
