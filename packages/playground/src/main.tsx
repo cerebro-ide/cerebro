@@ -292,6 +292,7 @@ import {
   agentTerminal,
   endSession,
   sessionRunning,
+  sendPrompt,
   sessionTerminal,
   setLastShellClosed,
   setTerminalKeys,
@@ -2693,7 +2694,17 @@ render(
                     );
                   }
                   // Its terminal, kept as the view switches.
-                  return () => (viewOf(session) === 'chat' ? <ChatView id={session} /> : terminal);
+                  return () =>
+                    viewOf(session) === 'chat' ? (
+                      <ChatView
+                        id={session}
+                        send={(text) => {
+                          sendPrompt(session, text);
+                        }}
+                      />
+                    ) : (
+                      terminal
+                    );
                 }
                 const compared = compareRefs(tab.id);
                 if (compared) {

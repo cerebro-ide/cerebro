@@ -1198,6 +1198,12 @@ describe('the Agent Sessions window', () => {
       .poll(() => document.querySelector('.playground-chat .cerebro-markdown-text'))
       .not.toBeNull();
     expect(button('Chat').getAttribute('aria-pressed')).toBe('true');
+    // A prompt sent from it goes into its agent, as typed in its terminal.
+    await userEvent.click(q('.playground-chat__field'));
+    await userEvent.keyboard('Go on{Enter}');
+    await expect
+      .poll(() => host('/r').params('terminal.write').at(-1))
+      .toMatchObject({ data: 'Go on\r' });
     await userEvent.click(button('Terminal'));
     await expect.poll(() => document.querySelector('.playground-chat')).toBeNull();
     // Another tab has no such buttons.

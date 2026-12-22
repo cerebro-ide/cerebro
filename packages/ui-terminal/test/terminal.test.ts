@@ -406,6 +406,16 @@ describe('typing', () => {
     expect(host.written()).toBe('a\rb\x1b[200~c\rd\x1b[201~');
   });
 
+  it('submits text as a paste, then Enter', async () => {
+    const { host, view } = await started();
+    view.submit('a\nb');
+    expect(host.written()).toBe('a\rb\r');
+    host.output(1, '\x1b[?2004h');
+    await settle();
+    view.submit('c');
+    expect(host.written()).toBe('a\rb\r\x1b[200~c\x1b[201~\r');
+  });
+
   it('leaves Ctrl+V to the text field’s paste', async () => {
     const { view } = await started();
     const app = vi.fn();

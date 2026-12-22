@@ -152,6 +152,12 @@ export function sessionRunning(id: string): boolean {
   return views.has(`session:${id}`);
 }
 
+/** Sends a prompt into a session's agent, as typed in its terminal: from its Chat. */
+export function sendPrompt(id: string, text: string): void {
+  // Its tab made its terminal before showing its Chat.
+  (views.get(`session:${id}`) as TerminalView).submit(text);
+}
+
 /** Ends a session's agent, as its menu's End Session. */
 export function endSession(id: string): void {
   views.get(`session:${id}`)?.close();

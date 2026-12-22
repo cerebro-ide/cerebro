@@ -9,6 +9,7 @@ import { onCleanup } from '@cerebro-ide/jsx';
 import { effect, ObservableMap, signal, untracked } from '@cerebro-ide/reactive';
 import { MarkdownText } from '@cerebro-ide/ui-editor';
 import { agentSessions } from './agents.js';
+import { icon } from './icons.js';
 import { hostOf } from './sessions.js';
 
 /** An entry of a session's conversation, as the host gives it. */
@@ -56,8 +57,11 @@ export function asked(input: unknown): string {
   return input === undefined ? '' : JSON.stringify(input);
 }
 
-/** A session's conversation, read from its host as the session changes. */
-export function ChatView(props: { id: string }): Node {
+/**
+ * A session's conversation, read from its host as the session changes, with a field below to send
+ * it a prompt, as the web app's: Enter sends, Shift+Enter breaks the line.
+ */
+export function ChatView(props: { id: string; send: (text: string) => void }): Node {
   const entries = signal<readonly ChatEntry[]>([]);
   let list!: HTMLElement;
   /** Whether the view shows its end: it stays there as the conversation grows. */
@@ -103,24 +107,62 @@ export function ChatView(props: { id: string }): Node {
       </details>
     );
   };
+  const draft = signal('');
+  const send = () => {
+    const text = draft.get().trim();
+    if (text === '') return;
+    props.send(text);
+    draft.set('');
+    // Its reply shows at the end, followed there.
+    atEnd = true;
+  };
   return (
-    <div
-      class="playground-chat"
-      ref={(element) => {
-        list = element;
-      }}
-      on:scroll={() => {
-        atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 4;
-      }}
-    >
-      <div class="playground-chat__entries">
-        {() =>
-          entries.get().length === 0 ? (
-            <p class="playground-code__note">No conversation yet</p>
-          ) : (
-            entries.get().map(entry)
-          )
-        }
+    <div class="playground-chat">
+      <div
+        class="playground-chat__list"
+        ref={(element) => {
+          list = element;
+        }}
+        on:scroll={() => {
+          atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 4;
+        }}
+      >
+        <div class="playground-chat__entries">
+          {() =>
+            entries.get().length === 0 ? (
+              <p class="playground-code__note">No conversation yet</p>
+            ) : (
+              entries.get().map(entry)
+            )
+          }
+        </div>
+      </div>
+      <div class="playground-chat__composer">
+        <textarea
+          class="playground-chat__field"
+          // The web app's words (a claim: as seen there, not measured).
+          placeholder="Reply to Claude…"
+          aria-label="Prompt"
+          rows={1}
+          value={() => draft.get()}
+          on:input={(event) => {
+            draft.set((event.currentTarget as HTMLTextAreaElement).value);
+          }}
+          on:keydown={(event) => {
+            if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+            event.preventDefault();
+            send();
+          }}
+        />
+        <button
+          type="button"
+          class="playground-chat__send"
+          aria-label="Send"
+          disabled={() => draft.get().trim() === ''}
+          on:click={send}
+        >
+          {icon('send')}
+        </button>
       </div>
     </div>
   );

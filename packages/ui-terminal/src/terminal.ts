@@ -210,6 +210,15 @@ export class TerminalView {
     return text;
   }
 
+  /**
+   * Gives the program text as pasted, then Enter: a prompt sent from elsewhere. Claude Code takes a
+   * bracketed paste with line breaks as one prompt, and the Enter after it sends it, in one write
+   * or two (measured on 2.1.354).
+   */
+  submit(text: string): void {
+    this.type(`${this.pasted(text)}\r`);
+  }
+
   /** Removes the view; the process keeps running in the host, for a view made again. */
   dispose(): void {
     this.disposed = true;
@@ -404,6 +413,12 @@ export class TerminalView {
     else this.backend.write(this.id, data);
   }
 
+  /** Text as a paste gives it: line ends as Enter, bracketed when the program asks. */
+  private pasted(text: string): string {
+    const lines = text.replace(/\r?\n/g, '\r');
+    return this.terminal.modes.bracketedPasteMode ? `\x1b[200~${lines}\x1b[201~` : lines;
+  }
+
   private type(data: string): void {
     this.selection = undefined;
     this.follow = true;
@@ -438,9 +453,8 @@ export class TerminalView {
     });
     input.addEventListener('paste', (event) => {
       event.preventDefault();
-      const text = (event.clipboardData?.getData('text/plain') ?? '').replace(/\r?\n/g, '\r');
-      if (text === '') return;
-      this.type(this.terminal.modes.bracketedPasteMode ? `\x1b[200~${text}\x1b[201~` : text);
+      const text = event.clipboardData?.getData('text/plain') ?? '';
+      if (text !== '') this.type(this.pasted(text));
     });
     // Copy from elsewhere (the app's Edit → Copy): the selection, which isn't the text field's.
     input.addEventListener('copy', (event) => {
