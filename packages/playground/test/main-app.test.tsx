@@ -6,6 +6,7 @@ import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/b
 import { diffTab, revisionTab } from '../src/changes.js';
 import { compareTab } from '../src/compare-branches.js';
 import { icon } from '../src/icons.js';
+import { agentSessions } from '../src/agents.js';
 import { documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
 import { carets, changePlaces, history, recentTabs, reveals } from '../src/navigation.js';
@@ -1021,7 +1022,7 @@ describe('the Agent Sessions window', () => {
     });
     const tab = () => q('.cerebro-editor-group--active .cerebro-editor-tab--active');
     expect(tab().textContent).toContain('New session');
-    expect(tab().querySelector('.cerebro-editor-tab__icon')?.innerHTML).toBe(
+    expect(tab().querySelector('.cerebro-editor-tab__icon svg')?.outerHTML).toBe(
       (icon('agent') as Element).outerHTML,
     );
     // Its first prompt names it, and says where it works.
@@ -1095,6 +1096,79 @@ describe('the Agent Sessions window', () => {
     // Open, kept: closed everywhere.
     await end();
     await userEvent.click(stripe('agentSessions'));
+  });
+
+  it('shows what sessions call for: on the status bar, in a balloon, on their tab', async () => {
+    closeTabs();
+    // Those before, done and seen.
+    for (const session of agentSessions.values()) {
+      agentSessions.set(session.id, { ...session, state: 'done' });
+    }
+    const widget = () => q('.cerebro-statusbar__item[data-id="sessions"]');
+    notify('/r', 'sessions.changed', {
+      id: 'b',
+      name: 'Busy',
+      cwd: '/r',
+      state: 'working',
+      time: 0,
+    });
+    await expect.poll(() => widget().hidden).toBe(false);
+    expect(widget().textContent).toBe('1 working');
+    await userEvent.hover(widget());
+    await expect
+      .poll(tooltipText)
+      .toBe('The project’s agent sessions, in the Agent Sessions tool window');
+    await userEvent.unhover(widget());
+    // Running in its tab, which is closed.
+    const opened = host('/r').params('terminal.open').length;
+    env().editor.open({ id: 'session:b', title: 'Busy' });
+    await expect.poll(() => host('/r').params('terminal.open').length).toBe(opened + 1);
+    closeTabs();
+    // Needing input while its tab doesn't show: a balloon, whose Open shows it.
+    notify('/r', 'sessions.changed', {
+      id: 'b',
+      name: 'Busy',
+      cwd: '/r',
+      state: 'waiting',
+      time: 1,
+    });
+    /** The balloon of the session. */
+    const balloon = () =>
+      [...document.querySelectorAll<HTMLElement>('.cerebro-balloon')].find(
+        (b) => b.querySelector('.cerebro-notification__title')?.textContent === 'Busy',
+      );
+    await expect.poll(balloon).toBeDefined();
+    expect(balloon()?.textContent).toContain('Claude is waiting for you');
+    expect(widget().textContent).toBe('1 needs input');
+    await userEvent.click(
+      [...(balloon() as HTMLElement).querySelectorAll<HTMLElement>('button')].find(
+        (b) => b.textContent === 'Open',
+      ) as HTMLElement,
+    );
+    expect(env().editor.activeGroup.active).toBe('session:b');
+    const dot = () =>
+      q('.cerebro-editor-group--active .cerebro-editor-tab--active .playground-agent');
+    expect(dot().getAttribute('aria-label')).toBe('Claude is waiting for you');
+    // Done while it shows: seen, so no dot, and nothing to count.
+    notify('/r', 'sessions.changed', { id: 'b', name: 'Busy', cwd: '/r', state: 'done', time: 2 });
+    await expect.poll(dot).toBeNull();
+    expect(widget().hidden).toBe(true);
+    // The widget shows the window that lists them.
+    notify('/r', 'sessions.changed', {
+      id: 'b',
+      name: 'Busy',
+      cwd: '/r',
+      state: 'working',
+      time: 3,
+    });
+    await expect.poll(() => widget().hidden).toBe(false);
+    await userEvent.click(widget());
+    await expect
+      .poll(() => document.querySelector('.cerebro-tool-window[data-id="agentSessions"]'))
+      .not.toBeNull();
+    await userEvent.click(stripe('agentSessions'));
+    notify('/r', 'sessions.changed', { id: 'b', name: 'Busy', cwd: '/r', state: 'done', time: 4 });
+    closeTabs();
   });
 
   it('has Follow Session in its header, on by default, turned off and on', async () => {

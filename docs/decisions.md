@@ -78,7 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
-- [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu
+- [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
@@ -4394,7 +4394,7 @@ use needs them. Claude's choices below are open to change.
 
 ## Agent sessions (2026-12-22)
 
-The sessions design Ido approved (backlog, "Several Claude sessions, as tabs", points 1 to 4):
+The sessions design Ido approved (backlog, "Several Claude sessions, as tabs", points 1 to 4, and 6):
 sessions belong to the project, many to it, each knowing where it's working now.
 
 - **The host keeps them,** from the hooks of the agents it starts: each session's id, its name
@@ -4435,10 +4435,25 @@ sessions belong to the project, many to it, each knowing where it's working now.
   prompt doesn't name it again), End Session (its agent's process ended, its tab closed
   everywhere; enabled while it runs). The design's Resume is Open: a session's tab resumes it.
   Claude's choice, open to change.
+- **Indicators** (point 6), Claude's choices, open to change:
+  - **On a session's tab,** a dot on the agent's icon while it works or needs input, or is done and
+    not yet seen; none once seen, so a dot is always something to look at. Its row keeps its state's
+    dot, and its name is bold while it's done and not yet seen.
+  - **Not yet seen:** done while its tab didn't show (a tab active in a group of the active
+    environment); seen once it shows. Only a session running in a tab of its own: the Claude tool
+    window's agent says so on its worktree's tab and the status bar, as before (seen in QA: its
+    balloons and "done" counted beside the tab's own).
+  - **The status bar's widget,** after the agent's: the active project's sessions "2 working · 1
+    needs input · 1 done" (done: not yet seen), hidden when there are none; a click shows the Agent
+    Sessions window, which lists them. The design's popup listing them isn't built: a menu here
+    is made of fixed items, and the window lists them already.
+  - **A balloon** when a session in its tab needs input or finishes while the tab doesn't show, its name and
+    state ("Claude is waiting for you"), with Open; a session's balloon replaces its last one.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
 - **Not yet** (the design's, to come): the prompts under a session, the user's groups, grouping by
-  status, the Chat view, the indicators; sessions started outside Cerebro (no
+  status, the Chat view, the count of a session's background tasks (which hooks say so is to be
+  measured); sessions started outside Cerebro (no
   hooks of its own reach them).
 
 ## Tabs kept open when switching (2026-12-22)

@@ -5,6 +5,7 @@ import { formatCommitDate } from '../src/dates.js';
 import { projects, useProjects, workspace, type ProjectState } from '../src/environments.js';
 import { agentSessions, type Session } from '../src/agents.js';
 import {
+  activity,
   AgentSessions,
   followSession,
   placeOf,
@@ -14,6 +15,7 @@ import {
   setupFollow,
   setupSessions,
   toggleFollow,
+  unseen,
 } from '../src/sessions.js';
 import { FakeHost, project } from './fakes.js';
 
@@ -43,12 +45,18 @@ workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
 let listener: ((project: string, method: string, params: unknown) => void) | undefined;
 /** The projects told their sessions moved. */
 const moved: string[] = [];
+/** The sessions that called for attention, and why. */
+const calls: string[] = [];
 setupSessions(
   (l) => {
     listener = l;
     return () => undefined;
   },
-  (project) => moved.push(project),
+  {
+    moved: (project) => moved.push(project),
+    calls: (session) => calls.push(`${session.id} ${session.state}`),
+    running: (id) => id !== 'untabbed',
+  },
 );
 
 let dispose: (() => void) | undefined;
@@ -279,5 +287,70 @@ describe('Follow Session', () => {
     workspace.close(w);
     agentSessions.delete('f');
     toggleFollow();
+  });
+});
+
+describe('a session that calls for attention', () => {
+  it('says so when it needs input or finishes while its tab doesn’t show; done, it stays unseen until it shows', async () => {
+    calls.length = 0;
+    workspace.activate('/r');
+    const before = activity();
+    listener?.('/r', 'sessions.changed', session('i', '/r', 8000, 'Ind'));
+    // Working: nothing to say.
+    expect(calls).toEqual([]);
+    expect(activity()).not.toBe(before);
+    listener?.('/r', 'sessions.changed', { ...session('i', '/r', 8100, 'Ind'), state: 'waiting' });
+    // The same again: said once.
+    listener?.('/r', 'sessions.changed', { ...session('i', '/r', 8150, 'Ind'), state: 'waiting' });
+    listener?.('/r', 'sessions.changed', { ...session('i', '/r', 8200, 'Ind'), state: 'done' });
+    expect(calls).toEqual(['i waiting', 'i done']);
+    // One without a tab of its own (the Claude tool window's agent): its worktree's tab says so.
+    listener?.('/r', 'sessions.changed', session('untabbed', '/r', 8250));
+    listener?.('/r', 'sessions.changed', { ...session('untabbed', '/r', 8260), state: 'done' });
+    expect(calls).toHaveLength(2);
+    expect(unseen.has('untabbed')).toBe(false);
+    agentSessions.delete('untabbed');
+    expect(unseen.has('i')).toBe(true);
+    // Its row in bold.
+    const box = mount();
+    await expect
+      .poll(() =>
+        box
+          .querySelector('.cerebro-tree-row[data-key="i"] .playground-sessions__name')
+          ?.classList.contains('playground-sessions__name--unseen'),
+      )
+      .toBe(true);
+    // Seen once its tab shows; while it shows, nothing is said.
+    const env = workspace.get('/r');
+    env.editor.open(sessionTab('i'));
+    expect(unseen.has('i')).toBe(false);
+    listener?.('/r', 'sessions.changed', { ...session('i', '/r', 8300, 'Ind'), state: 'waiting' });
+    expect(calls).toHaveLength(2);
+    env.editor.close(env.editor.activeGroup.id, sessionTab('i').id);
+    dispose?.();
+    dispose = undefined;
+    agentSessions.delete('i');
+  });
+
+  it('is counted for the active project: working, needing input, done unseen', () => {
+    const saved = [...agentSessions.entries()];
+    agentSessions.clear();
+    unseen.clear();
+    workspace.activate('/r');
+    expect(activity()).toBe('');
+    const add = (id: string, state: Session['state'], project = '/r') =>
+      agentSessions.set(id, { ...session(id, '/r', 0), state, project });
+    add('w1', 'working');
+    add('w2', 'working');
+    add('n1', 'waiting');
+    add('d1', 'done');
+    add('elsewhere', 'working', '/s');
+    expect(activity()).toBe('2 working · 1 needs input');
+    add('n2', 'waiting');
+    unseen.add('d1');
+    expect(activity()).toBe('2 working · 2 need input · 1 done');
+    agentSessions.clear();
+    unseen.clear();
+    for (const [id, s] of saved) agentSessions.set(id, s);
   });
 });
