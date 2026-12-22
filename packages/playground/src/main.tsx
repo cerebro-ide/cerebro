@@ -1419,7 +1419,7 @@ if (currentHost()) {
     // A balloon, as IntelliJ's for a session that needs you.
     calls: (session) =>
       notifications.notify({
-        title: session.name || 'New session',
+        title: sessionTab(session.id).title,
         content: agentLabels[session.state],
         group: `agentSessions:${session.id}`,
         actions: [
