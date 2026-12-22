@@ -25,7 +25,7 @@ export interface Run {
   selected: boolean;
 }
 
-/** Columns [start, end) of a line that are selected. */
+/** Columns [start, end) of a line: those selected, or a link's. */
 export interface Span {
   start: number;
   end: number;
@@ -48,13 +48,16 @@ function colour(mode: 'fg' | 'bg', cell: IBufferCell): string | undefined {
   return undefined;
 }
 
-/** The line's cells as runs, up to `cols`; `cell` is reused while reading. */
+/** The line's cells as runs, up to `cols`, a link's underlined; `cell` is reused while reading. */
 export function runsOf(
   line: IBufferLine,
   cols: number,
   cell: IBufferCell,
   selection?: Span,
+  link?: Span,
 ): Run[] {
+  const within = (x: number, span: Span | undefined) =>
+    span !== undefined && x >= span.start && x < span.end;
   const runs: Run[] = [];
   let last: Run | undefined;
   for (let x = 0; x < cols; x++) {
@@ -79,9 +82,9 @@ export function runsOf(
       bold: cell.isBold() !== 0,
       italic: cell.isItalic() !== 0,
       dim: cell.isDim() !== 0,
-      underline: cell.isUnderline() !== 0,
+      underline: cell.isUnderline() !== 0 || within(x, link),
       strike: cell.isStrikethrough() !== 0,
-      selected: selection !== undefined && x >= selection.start && x < selection.end,
+      selected: within(x, selection),
     };
     if (last && !boxed && !last.boxed && same(last, run)) {
       last.text += run.text;

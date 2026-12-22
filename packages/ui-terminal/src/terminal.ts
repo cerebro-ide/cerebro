@@ -8,6 +8,7 @@
 
 import { Terminal, type IBufferCell, type IBufferLine } from '@xterm/headless';
 import { encodeKey } from './keys.js';
+import { linkAt } from './links.js';
 import { encodeMouse, type MouseReport } from './mouse.js';
 import { drawRuns, keyOf, runsOf, type Span } from './rows.js';
 
@@ -57,6 +58,11 @@ export interface TerminalOptions {
   passKey?: (event: KeyboardEvent) => boolean;
   /** Default: the system clipboard. */
   copy?: (text: string) => void;
+  /**
+   * What opens a web address or a file's path the pointer is over, if it can be: it's then shown as
+   * a link, and opened by a Ctrl+click (Cmd on macOS).
+   */
+  link?: (text: string) => Promise<(() => void) | undefined>;
 }
 
 /** Lines are this many times the font size apart, rounded to whole pixels. */
@@ -65,6 +71,18 @@ const LINE_HEIGHT = 1.2;
 interface Position {
   line: number;
   col: number;
+}
+
+/** From a cell to another, both included. */
+interface Range {
+  start: Position;
+  end: Position;
+}
+
+/** What may be a link under the pointer; one once the app says what opens it. */
+interface Link extends Range {
+  text: string;
+  open?: () => void;
 }
 
 interface Row {
@@ -99,6 +117,7 @@ export class TerminalView {
   private cursorVisible = true;
   private sgrMouse = false;
   private selection: { anchor: Position; focus: Position } | undefined;
+  private link: Link | undefined;
   private id: number | undefined;
   private starting = false;
   private exited = false;
@@ -203,7 +222,7 @@ export class TerminalView {
     if (!range) return '';
     let text = '';
     for (let y = range.start.line; y <= range.end.line; y++) {
-      const span = this.spanOn(y) as Span;
+      const span = this.spanOn(y, range) as Span;
       if (y > range.start.line && !this.line(y).isWrapped) text += '\n';
       text += this.line(y).translateToString(true, span.start, span.end);
     }
@@ -299,6 +318,7 @@ export class TerminalView {
     this.lastDrawn = performance.now();
     const buffer = this.terminal.buffer.active;
     const total = buffer.length;
+    this.dropOldLink(total);
     this.lines.style.height = `${String(total * this.rowHeight)}px`;
     this.lines.style.width = `${String(this.terminal.cols)}ch`;
     if (this.follow) this.viewport.scrollTop = this.viewport.scrollHeight;
@@ -314,7 +334,13 @@ export class TerminalView {
       }
     }
     for (let y = first; y < last; y++) {
-      const runs = runsOf(this.line(y), this.terminal.cols, this.cell, this.spanOn(y));
+      const runs = runsOf(
+        this.line(y),
+        this.terminal.cols,
+        this.cell,
+        this.spanOn(y, this.range()),
+        this.spanOn(y, this.link?.open && this.link),
+      );
       const key = keyOf(runs);
       let row = this.rows.get(y);
       if (!row) {
@@ -486,7 +512,12 @@ export class TerminalView {
       this.pointerDown(event);
     });
     viewport.addEventListener('pointermove', (event) => {
-      if (event.buttons === 0) this.report(event, 'move', -1);
+      if (event.buttons !== 0) return;
+      this.report(event, 'move', -1);
+      this.hover(this.linkUnder(event));
+    });
+    viewport.addEventListener('pointerleave', () => {
+      this.hover(undefined);
     });
     viewport.addEventListener('wheel', (event) => {
       this.wheel(event);
@@ -580,6 +611,12 @@ export class TerminalView {
     event.preventDefault();
     this.input.focus();
     if (this.rowHeight === 0) return;
+    // A link's Ctrl+click is the terminal's, also in a program that takes the mouse, as IntelliJ's.
+    const follows = event.button === 0 && (this.options.mac ? event.metaKey : event.ctrlKey);
+    if (follows && this.link?.open && this.linkUnder(event)?.text === this.link.text) {
+      this.link.open();
+      return;
+    }
     if (this.report(event, 'press', event.button)) {
       this.trackPointer(
         (move) => {
@@ -638,6 +675,80 @@ export class TerminalView {
     this.schedule();
   }
 
+  // Links
+
+  /** What may be a link at a cell, through the lines it's wrapped over. */
+  private linkFrom(at: Position): Link | undefined {
+    let first = at.line;
+    while (first > 0 && this.line(first).isWrapped) first--;
+    let text = '';
+    /** The cell each of the text's characters is in. */
+    const cells: Position[] = [];
+    let index = -1;
+    for (let line = first; line === first || this.wraps(line); line++) {
+      for (let col = 0; col < this.terminal.cols; col++) {
+        this.line(line).getCell(col, this.cell);
+        // A wide character's second half is none.
+        if (this.cell.getWidth() === 0) continue;
+        if (line === at.line && col <= at.col) index = text.length;
+        const chars = this.cell.getChars() || ' ';
+        text += chars;
+        for (let i = 0; i < chars.length; i++) cells.push({ line, col });
+      }
+    }
+    const found = linkAt(text, index);
+    return (
+      found && {
+        text: found.text,
+        start: cells[found.start] as Position,
+        end: cells[found.end - 1] as Position,
+      }
+    );
+  }
+
+  /** Whether a line is there, and goes on from the one before it. */
+  private wraps(line: number): boolean {
+    return line < this.terminal.buffer.active.length && this.line(line).isWrapped;
+  }
+
+  /** What may be a link under the pointer: nothing past a line's end, or with no one to ask. */
+  private linkUnder(event: MouseEvent): Link | undefined {
+    return this.options.link && this.rowHeight > 0
+      ? this.linkFrom(this.positionAt(event))
+      : undefined;
+  }
+
+  /** Shows what the pointer is over as a link, once the app says what opens it. */
+  private hover(link: Link | undefined): void {
+    const before = this.link;
+    const same =
+      link?.text === before?.text &&
+      link?.start.line === before?.start.line &&
+      link?.start.col === before?.start.col;
+    if (same) return;
+    this.link = link;
+    if (before?.open) this.showLink();
+    if (!link) return;
+    void this.options.link?.(link.text).then((open) => {
+      if (!open || this.link !== link) return;
+      link.open = open;
+      this.showLink();
+    });
+  }
+
+  /** Forgets the link when what the program wrote since isn't it any more. */
+  private dropOldLink(total: number): void {
+    const link = this.link;
+    if (!link || (link.start.line < total && this.linkFrom(link.start)?.text === link.text)) return;
+    this.link = undefined;
+    this.element.classList.remove('cerebro-terminal--link');
+  }
+
+  private showLink(): void {
+    this.element.classList.toggle('cerebro-terminal--link', this.link?.open !== undefined);
+    this.schedule();
+  }
+
   private wheel(event: WheelEvent): void {
     if (event.deltaY === 0) return;
     const up = event.deltaY < 0;
@@ -655,7 +766,7 @@ export class TerminalView {
 
   // Selection
 
-  private range(): { start: Position; end: Position } | undefined {
+  private range(): Range | undefined {
     const s = this.selection;
     if (!s) return undefined;
     const before =
@@ -664,9 +775,8 @@ export class TerminalView {
     return before ? { start: s.anchor, end: s.focus } : { start: s.focus, end: s.anchor };
   }
 
-  /** The selected columns of a line, if it has any. */
-  private spanOn(y: number): Span | undefined {
-    const range = this.range();
+  /** The columns of a line that a range has, if any. */
+  private spanOn(y: number, range: Range | undefined): Span | undefined {
     if (!range || y < range.start.line || y > range.end.line) return undefined;
     return {
       start: y === range.start.line ? range.start.col : 0,

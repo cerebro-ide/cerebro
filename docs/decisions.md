@@ -7665,6 +7665,20 @@ worktree, and a Claude tool window running `claude`.
   - **Not yet:** shells that take other arguments (csh, Nushell, PowerShell), which fail as above; not
     tried on macOS from the Dock.
   - Claude's choices, open to change.
+- **Links open with a Ctrl+click,** Cmd on macOS (2026-12-22), shown underlined, with the hand, under
+  the pointer, as WebStorm's (its help page "Terminal": paths "appear as hyperlinks" on hover, "Hold
+  Ctrl and click"). Claude's addition: Claude Code and the tools it runs print pull requests'
+  addresses and places in files, and none could be opened.
+  - A web address opens in the browser; a file at its line and column, as tools print them (`a.ts:12:5`,
+    TypeScript's `a.ts(12,5)`), in its worktree's editor.
+  - A path is from the folder the session works in, or the terminal was started in, or the root. It's
+    a link only when the file's there (the host is asked as the pointer comes over it) and in an open
+    project.
+  - One wrapped by the terminal is one link. A program that takes the mouse isn't told of the click,
+    and a link goes when the program writes over it.
+  - **Not yet:** paths from a folder the shell went to with `cd`, or a package's (Vitest prints them so);
+    a folder, which WebStorm shows in the Project view; its "Open link" in a tooltip; links a program
+    marks itself (OSC 8); one a program breaks into lines of its own, as Claude Code does.
 - **Not done:** small gaps between block characters at line height 1.2, and our cursor's outline
   showing over Claude's own input while unfocused.
 

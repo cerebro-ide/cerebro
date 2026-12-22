@@ -9,13 +9,13 @@ import {
   ChatView,
   chooseView,
   contextUse,
-  linkedFile,
   readView,
   showPrompt,
   showTerminal,
   viewOf,
   type ChatEntry,
 } from '../src/chat.js';
+import type { FilePlace } from '../src/links.js';
 import { dialogText, FakeHost, press, project } from './fakes.js';
 
 let chat: ChatEntry[] = [];
@@ -37,7 +37,7 @@ let sent: string[] = [];
 /** The commands whose lists it opened. */
 let picked: string[] = [];
 /** The files it opened. */
-let opened: { path: string; line: number }[] = [];
+let opened: FilePlace[] = [];
 let dispose: (() => void) | undefined;
 afterEach(() => {
   dispose?.();
@@ -161,22 +161,7 @@ describe('the Chat view', () => {
     for (const link of links()) await userEvent.click(link);
     delete window.cerebro;
     expect(browsed).toEqual(['https://x.y/pull/1']);
-    expect(opened).toEqual([{ path: '/r/src/a.ts', line: 11 }]);
-  });
-
-  it('knows the file and the line a link names', () => {
-    for (const [address, path, line] of [
-      ['src/a.ts', '/r/w/src/a.ts', 0],
-      ['./src/a.ts:12', '/r/w/src/a.ts', 11],
-      ['../a.ts:12:5', '/r/a.ts', 11],
-      ['src/a.ts#L7-L9', '/r/w/src/a.ts', 6],
-      ['/q/my%20a.ts:3', '/q/my a.ts', 2],
-      ['C:/q/a.ts:3', 'C:/q/a.ts', 2],
-    ] as const) {
-      expect(linkedFile('/r/w', address)).toEqual({ path, line });
-    }
-    expect(linkedFile('/r/w', 'mailto:a@b.c')).toBeUndefined();
-    expect(linkedFile('/r/w', '#part')).toBeUndefined();
+    expect(opened).toEqual([{ path: '/r/src/a.ts', line: 11, column: 0 }]);
   });
 
   it('keeps what’s there as it grows: a tool call unfolded, text selected', async () => {

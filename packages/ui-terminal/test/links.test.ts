@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { linkAt } from '../src/links.js';
+
+/** What's found with the pointer on the `^`, which isn't in the text. */
+const at = (marked: string) => linkAt(marked.replace('^', ''), marked.indexOf('^'))?.text;
+
+describe('a link in a terminal’s text', () => {
+  it('is a web address, without the punctuation around it', () => {
+    expect(at('See ^https://x.y/pull/1.')).toBe('https://x.y/pull/1');
+    expect(at('(https://x.^y/a?b=c#d), then')).toBe('https://x.y/a?b=c#d');
+    expect(at('https://x.y/^a_(b)')).toBe('https://x.y/a_(b)');
+    expect(at('│ http://localhost:5173/^│')).toBeUndefined();
+    expect(at('│ http://localhost:5173^/│')).toBe('http://localhost:5173/');
+    expect(at('See https://x.y/a^.')).toBeUndefined();
+  });
+
+  it('is a path to a file, with its line and column', () => {
+    expect(at(' ❯ src/^a.test.ts:12:5')).toBe('src/a.test.ts:12:5');
+    expect(at('src/a.ts(1^2,5): error TS2322')).toBe('src/a.ts(12,5)');
+    expect(at('    at run (/r/src/^a.ts:3:1)')).toBe('/r/src/a.ts:3:1');
+    expect(at('at file:///r/^a.mjs:3:1')).toBe('file:///r/a.mjs:3:1');
+    expect(at('C:\\r\\^a.ts:3')).toBe('C:\\r\\a.ts:3');
+    expect(at('Edit(^README.md)')).toBe('README.md');
+  });
+
+  it('is nothing else', () => {
+    expect(at('just ^words here')).toBeUndefined();
+    expect(at('src/a.ts ^ b')).toBeUndefined();
+  });
+});

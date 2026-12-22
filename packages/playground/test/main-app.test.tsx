@@ -1419,7 +1419,7 @@ describe('the Agent Sessions window', () => {
     closeTabs();
   });
 
-  it('opens a file a session’s Chat links to, at its line, if it’s in an open project', async () => {
+  it('opens a file a session’s Chat or terminal links to, at its line, if it’s in an open project', async () => {
     closeTabs();
     answers.set('fs.read', { text: 'one\ntwo\nthree\n' });
     answers.set('sessions.chat', {
@@ -1443,6 +1443,25 @@ describe('the Agent Sessions window', () => {
     await expect.poll(() => q('.cerebro-statusbar').textContent).toContain('3:1');
     env().editor.open({ id: 'session:n', title: 'N' });
     await userEvent.click(q('.cerebro-editor-group--active button[aria-label="Terminal"]'));
+    // And a file its terminal names, with a Ctrl+click.
+    answers.set('fs.exists', true);
+    const id = 9001;
+    answers.set('terminal.open', { id, buffer: 'src/other.ts:2:3', end: 16 });
+    notify('/r', 'sessions.changed', { id: 'o', name: 'O', cwd: '/r', state: 'done', time: 1 });
+    env().editor.open({ id: 'session:o', title: 'O' });
+    const named = () =>
+      [...document.querySelectorAll<HTMLElement>('.cerebro-terminal__row span')].find((span) =>
+        span.textContent.startsWith('src/other.ts'),
+      );
+    await expect.poll(named).toBeDefined();
+    await userEvent.hover(named() as Element, { position: { x: 10, y: 5 } });
+    await expect.poll(() => document.querySelector('.cerebro-terminal--link')).not.toBeNull();
+    await userEvent.click(named() as Element, {
+      position: { x: 10, y: 5 },
+      modifiers: ['Control'],
+    });
+    await expect.poll(tabs).toContain('/r/src/other.ts');
+    await expect.poll(() => q('.cerebro-statusbar').textContent).toContain('2:3');
     closeTabs();
   });
 
