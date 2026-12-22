@@ -198,8 +198,8 @@ const fileName = (path: string) => path.split('/').at(-1) as string;
 /** Whether the Problems tool window's tree has the keyboard: F4 then acts on it. */
 const inside = signal(false);
 
-/** The problem selected in the Problems tool window, while it lists some. */
-let selected: () => readonly ProblemRow[] = () => [];
+/** The problems selected in the Problems tool window: set as it lists some, before it has the keys. */
+let selected!: () => readonly ProblemRow[];
 
 export interface ProblemsSetup {
   /** Opens a file at a line and column, zero-based, focusing the editor. */
@@ -411,7 +411,6 @@ function FileProblems(props: {
   // The list it replaces, for another file, has gone first.
   onCleanup(() => {
     watch.dispose();
-    selected = () => [];
     inside.set(false);
   });
   // Only a problem is opened: the file's row folds.

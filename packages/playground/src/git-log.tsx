@@ -1077,8 +1077,6 @@ export interface FileTarget {
   worktree: string;
   /** Opens a tab: a file, or a diff, through the files of `chain`. */
   open: (tab: Tab, chain?: readonly string[]) => void;
-  /** Whether several rows are selected. */
-  several: () => boolean;
   /**
    * The files the selected rows stand for, a folder's with it, each once, in the order they show,
    * as IntelliJ's changes browser's selected changes; none if they can't be opened.
@@ -1301,7 +1299,6 @@ export function CommitFiles(props: {
   };
   const several = () => files.selection.size > 1;
   const target: FilesTarget = {
-    several,
     selected: () => {
       // Read again as the rows change.
       changes.get();
@@ -2172,7 +2169,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
         const { from, to } = files.range() as Required<Range>;
         const tab = diffTab(paths[0] as string, { from: before ? from : to });
         // Through them all, with several.
-        if (files.several()) files.open(tab, paths);
+        if (paths.length > 1) files.open(tab, paths);
         else files.open(tab);
       },
     });
@@ -2263,7 +2260,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
     label: 'History Up to Here',
     icon: 'history',
     // One file's: off with several.
-    enabled: (context) => atCommit(context) && filesOf(context)?.several() === false,
+    enabled: (context) => atCommit(context) && filesOf(context)?.chosen().length === 1,
     run: (context) => {
       const files = filesOf(context) as FileTarget;
       showHistory((files.selected() as Change).path, files.range().to);

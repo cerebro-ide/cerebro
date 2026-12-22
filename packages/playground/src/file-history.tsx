@@ -242,7 +242,6 @@ function FileHistoryView(props: {
       return change ? [change] : [];
     },
     compared: () => target.chosen(),
-    several: () => false,
     get: () => getRevision(host, worktree, (picked.peek() as Picked).commit.hash, target.chosen()),
     createPatch: () => {
       const { commit } = picked.peek() as Picked;
