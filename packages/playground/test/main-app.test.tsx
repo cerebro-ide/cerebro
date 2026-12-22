@@ -82,10 +82,13 @@ const closeTabs = () => {
     for (const tab of group.tabs) env().editor.close(group.id, tab.id);
   }
 };
-const row = (key: string) =>
-  [...document.querySelectorAll('.cerebro-tree-row')].find((r) =>
-    r.getAttribute('data-key')?.endsWith(key),
-  ) as HTMLElement;
+const row = (key: string) => {
+  const rows = [...document.querySelectorAll('.cerebro-tree-row')];
+  const keyed = (is: (rowKey: string) => boolean) =>
+    rows.find((r) => is(r.getAttribute('data-key') ?? ''));
+  // Its own key first: `c` is also how one session's random id in 16 ends.
+  return (keyed((k) => k === key) ?? keyed((k) => k.endsWith(key))) as HTMLElement;
+};
 
 describe('the page in the app', () => {
   it('opens the window’s project as it was left, named after it, in the app’s look', async () => {
