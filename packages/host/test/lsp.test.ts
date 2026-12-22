@@ -159,6 +159,10 @@ describe('paths and locations', () => {
   it('reads references in one file as highlights, or none', () => {
     const range = { start: { line: 1, character: 2 }, end: { line: 1, character: 5 } };
     expect(referencesIn('/a.ts', null, null, 'linux')).toEqual([]);
+    // None but the declaration, which some servers answer with null.
+    expect(referencesIn('/a.ts', [{ uri: 'file:///a.ts', range }], null, 'linux')).toEqual([
+      { from: { line: 1, column: 2 }, to: { line: 1, column: 5 }, write: true },
+    ]);
     expect(
       referencesIn(
         '/a.ts',

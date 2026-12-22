@@ -291,7 +291,7 @@ export function referencesIn(
   if (!Array.isArray(result)) return [];
   type Reference = { uri: string; range: Range };
   const keyOf = ({ uri, range }: Reference) => JSON.stringify([uri, range.start]);
-  const read = new Set(((undeclared ?? []) as Reference[]).map(keyOf));
+  const read = new Set((undeclared as Reference[] | null)?.map(keyOf));
   return (result as Reference[])
     .filter(({ uri }) => pathOf(uri, platform) === path)
     .map((reference) => ({ ...spanOf(reference.range), write: !read.has(keyOf(reference)) }));
