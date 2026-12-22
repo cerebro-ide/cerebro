@@ -4668,9 +4668,20 @@ its source).
 - **Through the file's renames** (added 2026-11-29), as Show History: each commit's version read
   under the name it had then (the host's `git.fileNames`, the latest first: a name that isn't in a
   commit gives way to the one before it).
-- **Not yet:** the rows' menu (Compare, Compare with Local, …) and the details beside the message
-  (IntelliJ's git shows the commit's); IntelliJ's selections of a method or class
-  (`VcsSelectionProvider`, which WebStorm's JavaScript doesn't give, a claim).
+- **The rows' menu** (added 2026-12-22), IntelliJ's `VcsSelectionHistoryDialog.Popup`, what
+  Cerebro has of it in its order: Compare (`MyDiffAction`: the commit's change to the file, as Show
+  Diff's), Compare with Local (`MyDiffAfterWithLocalAction`), Copy Revision Number, Show in Git Log
+  (the Log's `Vcs.Log.SelectInLog`, which IntelliJ adds after Copy Revision Number) and, last,
+  View in browser (git's hosting group). The row right-clicked is selected first; on Local Changes
+  all but View in browser are off, as IntelliJ's. Each acts on the file under its name in that
+  commit. The diffs open in a window of their own, over the dialog, in the app.
+  - Claude's choice, open to change: Show in Git Log closes the dialog, which is modal here;
+    IntelliJ's is a frame of its own, and stays.
+- **No details beside the message:** IntelliJ's git gives this dialog none
+  (`GitHistoryProvider.getUICustomization` returns only columns, none, read from its source).
+  Corrected 2026-12-22: this entry's Not yet said IntelliJ's git shows the commit's details.
+- **Not yet:** Show All Affected Files in the rows' menu; IntelliJ's selections of a method or
+  class (`VcsSelectionProvider`, which WebStorm's JavaScript doesn't give, a claim).
 
 ## Git → Current File → Compare with Revision (2026-11-12)
 

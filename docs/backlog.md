@@ -9,9 +9,6 @@ basic IDE before git and agent management").
 Ido (2026-12-17): "let's work now on what we're sure about, keep anything else until the end and
 then decide about it" (decision "Phase 1's end"). Phase 1 is this list, in no set order:
 
-- Show History for Selection's rows' menu and the details beside its message (that decision's
-  Not yet); a file's history in its own tab, with the revision's diff beside the list and its rows'
-  menu, is done (2026-12-21), but for its decision's Not yet;
 - AI sessions in a side panel, each session a tab: designed with Ido first ("Several Claude
   sessions, as tabs", below);
 - a release: the installer, the name "Cerebro IDE", binaries with the installer (below);
