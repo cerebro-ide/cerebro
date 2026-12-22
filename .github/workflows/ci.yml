@@ -81,11 +81,13 @@ jobs:
       - run: npx vitest run --merge-reports --coverage
 
   e2e-linux:
-    # The built app's end-to-end tests on Linux, under xvfb, in shards.
+    # The built app's end-to-end tests on Linux, under xvfb, in shards. Vitest splits files by a hash
+    # of their paths, not by time: in two, one shard's tests took 125 s and the other's 45 s
+    # (measured); in three, by the same times, 67, 81 and 17 s.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -96,7 +98,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: xvfb-run --auto-servernum npm run e2e -- -- --shard=${{ matrix.shard }}/2
+      - run: xvfb-run --auto-servernum npm run e2e -- -- --shard=${{ matrix.shard }}/3
       # The end-to-end tests' traces, when they fail: what each action waited for, with screenshots.
       - if: failure()
         uses: actions/upload-artifact@v7
