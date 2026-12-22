@@ -979,6 +979,7 @@ describe('the Agent Changes window', () => {
 describe('the Agent Sessions window', () => {
   it('lists the sessions the project’s host tells of', async () => {
     answers.set('sessions.list', []);
+    answers.set('groups.list', []);
     await userEvent.click(stripe('agentSessions'));
     notify('/r', 'sessions.changed', {
       id: 's',
@@ -1067,7 +1068,7 @@ describe('the Agent Sessions window', () => {
       .toContain('Nothing found');
     await userEvent.keyboard('{Escape}');
     await userEvent.click(row('s'), { button: 'right' });
-    expect(await menuItems()).toEqual(['Open', 'Rename…', 'End Session']);
+    expect(await menuItems()).toEqual(['Open', 'Rename…', 'Move to Group…', 'End Session']);
     await userEvent.keyboard('{Escape}');
     // Still running from before, its tab closed.
     await end();
@@ -1179,6 +1180,141 @@ describe('the Agent Sessions window', () => {
     await expect.poll(() => follow.getAttribute('aria-pressed')).toBe('false');
     await userEvent.click(follow);
     await expect.poll(() => follow.getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(stripe('agentSessions'));
+  });
+
+  it('has the user’s groups: made, named, deleted, sessions moved and started in them', async () => {
+    closeTabs();
+    let groups: { id: string; name: string }[] = [];
+    const tell = () => {
+      notify('/r', 'groups.changed', groups);
+    };
+    answers.set('groups.add', (params: { name: string }) => {
+      const group = { id: `g${String(groups.length + 1)}`, name: params.name };
+      groups = [...groups, group];
+      tell();
+      return group;
+    });
+    answers.set('groups.rename', (params: { id: string; name: string }) => {
+      groups = groups.map((g) => (g.id === params.id ? { ...g, name: params.name } : g));
+      tell();
+      return null;
+    });
+    answers.set('groups.remove', (params: { id: string }) => {
+      groups = groups.filter((g) => g.id !== params.id);
+      tell();
+      return null;
+    });
+    answers.set('sessions.group', (params: { id: string; group: string | null }) => {
+      const session = agentSessions.get(params.id);
+      if (!session) return null;
+      const moved: Record<string, unknown> = { ...session };
+      delete moved['project'];
+      if (params.group === null) delete moved['group'];
+      else moved['group'] = params.group;
+      notify('/r', 'sessions.changed', moved);
+      return moved;
+    });
+    const grouped = () => host('/r').params('sessions.group');
+    await userEvent.click(stripe('agentSessions'));
+    /** Move to Group on session s: the items listed. */
+    const move = async () => {
+      await userEvent.click(row('s'), { button: 'right' });
+      await userEvent.click(menuItem('Move to Group…'));
+      return popupItems();
+    };
+    // In none, and no groups: only a new one; cancelled, nothing.
+    expect(await move()).toEqual(['New Group…']);
+    await userEvent.keyboard('{Enter}');
+    await dialog();
+    await press('Cancel');
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    expect(host('/r').params('groups.add')).toEqual([]);
+    expect(grouped()).toEqual([]);
+    // Into a new group.
+    await move();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.type(
+      (await dialog()).querySelector('input') as HTMLInputElement,
+      'Front{Enter}',
+    );
+    await expect.poll(grouped).toEqual([{ id: 's', group: 'g1' }]);
+    await expect.poll(() => agentSessions.get('s')?.group).toBe('g1');
+    await expect
+      .poll(() => document.querySelector('.cerebro-tree-row[data-key="group:g1"]'))
+      .not.toBeNull();
+    // In it: out to none; dismissed, nothing.
+    expect(await move()).toEqual(['No Group', 'New Group…']);
+    await userEvent.keyboard('{Escape}');
+    expect(grouped()).toHaveLength(1);
+    await move();
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(grouped).toEqual([
+      { id: 's', group: 'g1' },
+      { id: 's', group: null },
+    ]);
+    // Into one there is.
+    expect(await move()).toEqual(['Front', 'New Group…']);
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => grouped().at(-1)).toEqual({ id: 's', group: 'g1' });
+    // A group's menu.
+    const group = () => row('group:g1');
+    await userEvent.click(group(), { button: 'right' });
+    expect(await menuItems()).toEqual([
+      'New Session',
+      'New Group…',
+      'Rename Group…',
+      'Delete Group',
+    ]);
+    // New Session in it: put in it before it starts.
+    const opened = host('/r').params('terminal.open').length;
+    await userEvent.click(menuItem('New Session'));
+    await expect.poll(() => host('/r').params('terminal.open').length).toBe(opened + 1);
+    const started = grouped().at(-1) as { id: string; group: string };
+    expect(started.group).toBe('g1');
+    expect(env().editor.activeGroup.active).toBe(`session:${started.id}`);
+    closeTabs();
+    // The toolbar's New Session: in the selected group, or in none.
+    await userEvent.click(group());
+    await userEvent.click(q('button[aria-label="New Session"]'));
+    await expect.poll(() => grouped().length).toBe(5);
+    expect((grouped().at(-1) as { group: string }).group).toBe('g1');
+    closeTabs();
+    // New Group, cancelled: nothing; made: a group.
+    await userEvent.click(group(), { button: 'right' });
+    await userEvent.click(menuItem('New Group…'));
+    await dialog();
+    await press('Cancel');
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    await userEvent.click(group(), { button: 'right' });
+    await userEvent.click(menuItem('New Group…'));
+    await userEvent.type((await dialog()).querySelector('input') as HTMLInputElement, 'Two{Enter}');
+    await expect.poll(() => host('/r').params('groups.add').at(-1)).toEqual({ name: 'Two' });
+    // Renamed, from its name; cancelled, not.
+    await userEvent.click(group(), { button: 'right' });
+    await userEvent.click(menuItem('Rename Group…'));
+    await dialog();
+    await press('Cancel');
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    expect(host('/r').params('groups.rename')).toEqual([]);
+    await userEvent.click(group(), { button: 'right' });
+    await userEvent.click(menuItem('Rename Group…'));
+    const field = (await dialog()).querySelector('input') as HTMLInputElement;
+    expect(field.value).toBe('Front');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Back{Enter}');
+    await expect
+      .poll(() => host('/r').params('groups.rename'))
+      .toEqual([{ id: 'g1', name: 'Back' }]);
+    // Deleted.
+    for (const id of ['g1', 'g2']) {
+      await userEvent.click(row(`group:${id}`), { button: 'right' });
+      await userEvent.click(menuItem('Delete Group'));
+      await expect.poll(() => host('/r').params('groups.remove').at(-1)).toEqual({ id });
+    }
+    await expect
+      .poll(() => document.querySelector('.cerebro-tree-row[data-key^="group:"]'))
+      .toBeNull();
     await userEvent.click(stripe('agentSessions'));
   });
 

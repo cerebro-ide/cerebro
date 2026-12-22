@@ -1,6 +1,6 @@
 // The Agent Sessions tool window (decision "Agent sessions"): the project's Claude Code sessions,
-// the latest first, not grouped (Ido: "by default every work tree would have only a single session,
-// so grouping doesn't make a lot of sense"), each with its status, its name (its first prompt), the
+// the latest first, not grouped by worktree (Ido: "by default every work tree would have only a
+// single session, so grouping doesn't make a lot of sense") but in the user's own groups, each with its status, its name (its first prompt), the
 // worktree and branch it's working in now, and when it was last active. The host keeps them, from
 // the hooks of the agents it starts (`sessions.list`, `sessions.changed`). A session opens in an
 // editor tab of its own, kept open when switching; with Follow Session on, the window shows the
@@ -11,7 +11,14 @@ import { computed, effect, ObservableSet, signal, untracked } from '@cerebro-ide
 import { onCleanup } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
-import { agentLabels, agentSessions, type AgentState, type Session } from './agents.js';
+import {
+  agentLabels,
+  agentSessions,
+  sessionGroups,
+  type AgentState,
+  type Session,
+  type SessionGroup,
+} from './agents.js';
 import { formatCommitDate } from './dates.js';
 import {
   activeProject,
@@ -91,12 +98,16 @@ async function load(project: ProjectState): Promise<void> {
   if (asked.has(project.path)) return;
   asked.add(project.path);
   try {
-    const list = (await project.host?.request('sessions.list')) as Session[] | undefined;
+    const [list, groups] = (await Promise.all([
+      project.host?.request('sessions.list'),
+      project.host?.request('groups.list'),
+    ])) as [Session[] | undefined, SessionGroup[] | undefined];
     for (const session of list ?? []) {
       if (!agentSessions.has(session.id)) {
         agentSessions.set(session.id, { ...session, project: project.path });
       }
     }
+    if (!sessionGroups.has(project.path)) sessionGroups.set(project.path, groups ?? []);
   } catch (error) {
     console.error('Reading the sessions failed', error);
   }
@@ -119,6 +130,7 @@ export function setupSessions(
   },
 ): void {
   onNotification((project, method, params) => {
+    if (method === 'groups.changed') sessionGroups.set(project, params as SessionGroup[]);
     if (method !== 'sessions.changed') return;
     const session = params as Session;
     const before = agentSessions.get(session.id);
@@ -200,7 +212,55 @@ const GROUP_NAMES: Readonly<Record<AgentState, string>> = {
   working: 'Working',
   done: 'Done',
 };
-const GROUP = 'status:';
+/** A status's row: `status:<state>`, or `status:<state>:<group>` in a group of the user's. */
+const STATUS = 'status:';
+/** A group of the user's row: `group:<id>`. */
+const GROUP = 'group:';
+
+/** The group of the selected row: a group of the user's, or the one its session or status is in. */
+export const selectedGroup = signal<string | undefined>(undefined);
+
+/** The active project's host, which keeps its sessions and groups. */
+function activeHost() {
+  return activeProject()?.host;
+}
+
+/** A new group, last, in the active project. */
+export async function addGroup(name: string): Promise<SessionGroup | undefined> {
+  return (await activeHost()?.request('groups.add', { name })) as SessionGroup | undefined;
+}
+
+/** Names a group of the active project. */
+export async function renameGroup(id: string, name: string): Promise<void> {
+  await activeHost()?.request('groups.rename', { id, name });
+}
+
+/** Deletes a group of the active project; its sessions are left in none. */
+export async function removeGroup(id: string): Promise<void> {
+  await activeHost()?.request('groups.remove', { id });
+}
+
+/**
+ * Puts a session of the active project in a group, or none: a new one, not heard of yet, is in it
+ * from its first prompt.
+ */
+export async function setSessionGroup(id: string, group: string | undefined): Promise<void> {
+  await activeHost()?.request('sessions.group', { id, group: group ?? null });
+}
+
+/** The active project's groups, in their order: none until read. */
+export function activeGroups(): readonly SessionGroup[] {
+  // Asked while the window shows, which it does for a project.
+  return sessionGroups.get((activeProject() as ProjectState).path) ?? [];
+}
+
+/** A group of the active project, by its id. */
+export function groupNamed(id: string): SessionGroup | undefined {
+  return activeGroups().find((g) => g.id === id);
+}
+
+/** A group's menu, in the Agent Sessions window. */
+export const GROUP_MENU = 'agentSessions/group';
 
 /** A session's menu, in the Agent Sessions window. */
 export const SESSION_MENU = 'agentSessions/session';
@@ -213,10 +273,14 @@ export async function renameSession(id: string, name: string): Promise<void> {
   await host?.request('sessions.rename', { id, name });
 }
 
-/** The project's sessions; `open` opens one's tab, `menu` opens one's menu. */
+/**
+ * The project's sessions; `open` opens one's tab, `menu` opens one's menu, `groupMenu` a group's
+ * of the user's.
+ */
 export function AgentSessions(props: {
   open: (id: string) => void;
   menu: (event: MouseEvent, id: string) => void;
+  groupMenu: (event: MouseEvent, group: string) => void;
 }): Node {
   const project = computed(() => activeProject());
   const shown = computed(() => {
@@ -226,37 +290,84 @@ export function AgentSessions(props: {
       .sort((a, b) => b.time - a.time)
       .map((s) => s.id);
   });
-  /** A status's sessions, in the order shown. */
-  const inGroup = (state: string) =>
-    shown.get().filter((id) => agentSessions.get(id)?.state === state);
-  // Grouped, the statuses that have sessions, each expanded until collapsed.
+  const groups = computed(activeGroups);
+  /** The sessions in a group of the user's, or in none (''), in the order shown. */
+  const inGroup = (group: string) =>
+    shown.get().filter((id) => (agentSessions.get(id)?.group ?? '') === group);
+  /** Of those, a status's. */
+  const inStatus = (state: string, group: string) =>
+    inGroup(group).filter((id) => agentSessions.get(id)?.state === state);
+  /** A level's rows: its sessions, or grouped by status, the statuses that have sessions. */
+  const level = (group: string): string[] =>
+    byStatus.get()
+      ? GROUPS.filter((state) => inStatus(state, group).length > 0).map((state) =>
+          group === '' ? `${STATUS}${state}` : `${STATUS}${state}:${group}`,
+        )
+      : inGroup(group);
+  /** A status row's state and group. */
+  const statusOf = (key: string): [AgentState, string] => {
+    const [state, group = ''] = key.slice(STATUS.length).split(':') as [AgentState, string?];
+    return [state, group];
+  };
+  // The user's groups first, in their order, then the sessions in none, as IntelliJ's changelists
+  // over the changes Group By sorts.
   const model = new TreeModel<string>({
-    children: (node) =>
-      node !== undefined
-        ? inGroup(node.slice(GROUP.length))
-        : byStatus.get()
-          ? GROUPS.filter((state) => inGroup(state).length > 0).map((state) => `${GROUP}${state}`)
-          : shown.get(),
+    children: (node) => {
+      if (node === undefined) return [...groups.get().map((g) => `${GROUP}${g.id}`), ...level('')];
+      if (node.startsWith(GROUP)) return level(node.slice(GROUP.length));
+      const [state, group] = statusOf(node);
+      return inStatus(state, group);
+    },
     key: (node) => node,
-    isLeaf: (node) => !node.startsWith(GROUP),
+    isLeaf: (node) => !node.startsWith(STATUS) && !node.startsWith(GROUP),
   });
-  for (const state of GROUPS) model.expanded.add(`${GROUP}${state}`);
+  /** Groups seen: each is expanded when first seen, and stays as the user leaves it. */
+  const seen = new Set<string>();
   const sync = effect(() => {
     // A window always has a project.
     void load(project.get() as ProjectState);
     shown.get();
     byStatus.get();
+    const keys = groups.get().map((g) => g.id);
+    for (const group of ['', ...keys]) {
+      const statuses = GROUPS.map((state) =>
+        group === '' ? `${STATUS}${state}` : `${STATUS}${state}:${group}`,
+      );
+      for (const key of [...(group === '' ? [] : [`${GROUP}${group}`]), ...statuses]) {
+        if (seen.has(key)) continue;
+        seen.add(key);
+        untracked(() => model.expanded.add(key));
+      }
+    }
     // Read again as the list changes; not as part of this effect, which the reading would run again.
     void untracked(() => model.refresh());
     return undefined;
   });
+  // The group New Session starts in.
+  const chosen = effect(() => {
+    const key = [...model.selection].find((k) => k === model.selected);
+    const group =
+      key === undefined
+        ? undefined
+        : key.startsWith(GROUP)
+          ? key.slice(GROUP.length)
+          : key.startsWith(STATUS)
+            ? statusOf(key)[1] || undefined
+            : agentSessions.get(key)?.group;
+    untracked(() => {
+      selectedGroup.set(group);
+    });
+    return undefined;
+  });
   onCleanup(() => {
     sync.dispose();
+    chosen.dispose();
+    selectedGroup.set(undefined);
   });
   return (
     <div class="playground-sessions">
       {() =>
-        shown.get().length === 0 ? (
+        shown.get().length === 0 && groups.get().length === 0 ? (
           // Its words for none, as the Commit window's.
           <p class="playground-code__note">No sessions yet</p>
         ) : null
@@ -268,15 +379,27 @@ export function AgentSessions(props: {
           props.open(id);
         }}
         onContextMenu={(event, id) => {
-          // A group has none.
-          if (!id.startsWith(GROUP)) props.menu(event, id);
+          // A status has none.
+          if (id.startsWith(GROUP)) props.groupMenu(event, id.slice(GROUP.length));
+          else if (!id.startsWith(STATUS)) props.menu(event, id);
         }}
         row={(id) => () => {
           if (id.startsWith(GROUP)) {
-            const state = id.slice(GROUP.length) as AgentState;
+            const group = id.slice(GROUP.length);
+            return [
+              <span class="playground-sessions__group">
+                {groups.get().find((g) => g.id === group)?.name}
+              </span>,
+              <span class="playground-sessions__count">{String(inGroup(group).length)}</span>,
+            ];
+          }
+          if (id.startsWith(STATUS)) {
+            const [state, group] = statusOf(id);
             return [
               <span class="playground-sessions__group">{GROUP_NAMES[state]}</span>,
-              <span class="playground-sessions__count">{String(inGroup(state).length)}</span>,
+              <span class="playground-sessions__count">
+                {String(inStatus(state, group).length)}
+              </span>,
             ];
           }
           // Shown, so known.

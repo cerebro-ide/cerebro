@@ -50,6 +50,13 @@ function isSession(value: unknown): value is Session {
   );
 }
 
+/** A session in no group. */
+function ungrouped(session: Session): Session {
+  const copy = { ...session };
+  delete copy.group;
+  return copy;
+}
+
 /** A prompt as a name: its first line, cut short. */
 export function nameOf(prompt: string): string {
   // Split, a text has a line, if empty.
@@ -156,9 +163,7 @@ export class SessionStore {
   /** Deletes a group, its sessions left in none; those sessions, as they are now. */
   removeGroup(id: string): Session[] {
     this.#groups = this.#groups.filter((g) => g.id !== id);
-    const freed = [...this.#sessions.values()]
-      .filter((s) => s.group === id)
-      .map(({ group: _, ...session }) => session);
+    const freed = [...this.#sessions.values()].filter((s) => s.group === id).map(ungrouped);
     for (const session of freed) this.#sessions.set(session.id, session);
     this.#save();
     return freed;
@@ -177,8 +182,7 @@ export class SessionStore {
       else this.#pending.set(id, known);
       return undefined;
     }
-    const { group: _, ...rest } = before;
-    const session = known === undefined ? rest : { ...rest, group: known };
+    const session = known === undefined ? ungrouped(before) : { ...before, group: known };
     this.#sessions.set(id, session);
     this.#save();
     return session;

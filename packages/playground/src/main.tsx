@@ -124,15 +124,30 @@ import {
 } from './changes.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
-import { AgentBadge, agentLabels, agentSessions, agentText, setupAgents } from './agents.js';
+import {
+  AgentBadge,
+  agentLabels,
+  agentSessions,
+  agentText,
+  setupAgents,
+  type SessionGroup,
+} from './agents.js';
 import {
   activity,
   AgentSessions,
   followSession,
   placeOf,
   renameSession,
+  GROUP_MENU,
   SESSION_MENU,
+  activeGroups,
   SESSIONS_VIEW,
+  addGroup,
+  groupNamed,
+  removeGroup,
+  renameGroup,
+  selectedGroup,
+  setSessionGroup,
   byStatus,
   toggleByStatus,
   sessionOf,
@@ -2008,13 +2023,31 @@ services.commands.register({
   label: 'New Session',
   enabled: () => active() !== undefined,
   run: () => {
-    openSession(crypto.randomUUID());
+    newSession(selectedGroup.peek());
   },
 });
 
-/** A session, for its menu's commands. */
+/**
+ * A new session, in its own tab, in a group of the user's if given (Ido: "sessions are created
+ * within the selected group, unless no group is selected then they are ungrouped").
+ */
+function newSession(group: string | undefined): void {
+  const id = crypto.randomUUID();
+  // Asked before the session starts, so the host has it in the group from its first prompt.
+  if (group !== undefined) void setSessionGroup(id, group);
+  openSession(id);
+}
+
+/** A new group of sessions, named by the user. */
+async function newGroup(): Promise<string | undefined> {
+  const name = await prompt({ title: 'New Group', label: 'Group name:', value: '' });
+  return name ? (await addGroup(name))?.id : undefined;
+}
+
+/** A session, for its menu's commands: its row, which Move to Group's list shows under. */
 interface SessionContext {
   id: string;
+  row?: Element;
 }
 // A session's menu in the Agent Sessions window: Open shows its tab, resuming it if it isn't
 // running; Rename asks for a name, as the Terminal's Rename Session; End Session ends its agent and
@@ -2055,12 +2088,97 @@ services.commands.register<SessionContext | undefined>({
     }
   },
 });
+// Move to Group, as IntelliJ's Move to Another Changelist: the groups, none, or a new one.
+services.commands.register<SessionContext | undefined>({
+  id: 'agentSessions.moveToGroup',
+  label: 'Move to Group…',
+  enabled: (c) => c?.row !== undefined,
+  run: async (c) => {
+    const { id, row } = c as Required<SessionContext>;
+    const current = agentSessions.get(id)?.group;
+    const groups = activeGroups();
+    const chosen = await openPicker<{ label: string; to: string | null | undefined }>({
+      label: 'Move to Group',
+      position: { below: row },
+      placeholder: 'Filter',
+      items: (query) =>
+        fuzzyFilter(
+          [
+            ...groups.filter((g) => g.id !== current).map((g) => ({ label: g.name, to: g.id })),
+            ...(current === undefined ? [] : [{ label: 'No Group', to: null }]),
+            { label: 'New Group…', to: undefined },
+          ],
+          query,
+        ),
+    }).result;
+    if (!chosen) return;
+    const group = chosen.to === undefined ? await newGroup() : chosen.to;
+    if (group !== undefined) await setSessionGroup(id, group ?? undefined);
+  },
+});
 for (const [command, group] of [
   ['agentSessions.open', 'a'],
   ['agentSessions.rename', 'b'],
+  ['agentSessions.moveToGroup', 'b'],
   ['agentSessions.end', 'c'],
 ] as const) {
   services.menus.contribute({ menu: SESSION_MENU, item: { command }, group });
+}
+
+/** A group of the user's, for its menu's commands. */
+interface GroupContext {
+  group: string;
+}
+// A group's menu: New Session in it, New Group, Rename Group, Delete Group (its sessions left in
+// none, as IntelliJ's changelist's changes go to another).
+services.commands.register<GroupContext | undefined>({
+  id: 'agentSessions.newInGroup',
+  label: 'New Session',
+  enabled: (c) => c !== undefined,
+  run: (c) => {
+    newSession((c as GroupContext).group);
+  },
+});
+services.commands.register({
+  id: 'agentSessions.newGroup',
+  label: 'New Group',
+  dialog: true,
+  enabled: () => activeProject() !== undefined,
+  run: async () => {
+    await newGroup();
+  },
+});
+services.commands.register<GroupContext | undefined>({
+  id: 'agentSessions.renameGroup',
+  label: 'Rename Group',
+  dialog: true,
+  enabled: (c) => c !== undefined,
+  run: async (c) => {
+    const { group } = c as GroupContext;
+    const name = await prompt({
+      title: 'Rename Group',
+      label: 'Group name:',
+      // Its menu's, from its row, so known.
+      value: (groupNamed(group) as SessionGroup).name,
+    });
+    if (name) await renameGroup(group, name);
+  },
+});
+services.commands.register<GroupContext | undefined>({
+  id: 'agentSessions.deleteGroup',
+  label: 'Delete Group',
+  enabled: (c) => c !== undefined,
+  run: async (c) => {
+    await removeGroup((c as GroupContext).group);
+  },
+});
+for (const [command, group] of [
+  ['agentSessions.newInGroup', 'a'],
+  ['agentSessions.newGroup', 'a'],
+  ['agentSessions.renameGroup', 'b'],
+  ['agentSessions.deleteGroup', 'b'],
+] as const) {
+  services.menus.contribute({ menu: GROUP_MENU, item: { command }, group });
 }
 
 // View Options: Group by Status, off by default.
@@ -2246,7 +2364,12 @@ function Content(props: { id: string }) {
       <AgentSessions
         open={openSession}
         menu={(event, id) => {
-          openContextMenu(services, SESSION_MENU, event, { id });
+          // Its menu's event, from inside its row.
+          const row = (event.target as Element).closest('.cerebro-tree-row') as Element;
+          openContextMenu(services, SESSION_MENU, event, { id, row });
+        }}
+        groupMenu={(event, group) => {
+          openContextMenu(services, GROUP_MENU, event, { group });
         }}
       />
     );
