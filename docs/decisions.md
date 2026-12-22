@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Review notes (2026-12-22)](#review-notes-2026-12-22): notes on lines of an agent's work, in the editor and a Review window, sent to a session as one prompt; how a prompt reaches a session
 - [Markdown's language server (2026-12-22)](#markdowns-language-server-2026-12-22): Cerebro's own, on Microsoft's library: links, headings, renaming, links that go nowhere
 - [Keys go to the open popup (2026-12-22)](#keys-go-to-the-open-popup-2026-12-22): wherever the focus is, the topmost first, as IntelliJ's
 - [Formatters with the installer (2026-12-22)](#formatters-with-the-installer-2026-12-22): Ruff for Python and shfmt for shell scripts, from PyPI, pinned by hash
@@ -4420,6 +4421,34 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Review notes (2026-12-22)
+
+Phase 2's first piece: notes left on an agent's work, sent to it as one prompt. Designed in
+`docs/design-review-notes.md`, with Claude's recommendations for its three questions; Orca's Annotate
+AI Diff is the inspiration (its docs, not tried).
+
+- **Cards between the lines**, folding to an icon in the gutter; the keyboard's in the field, where
+  Enter adds, as in Chat. The gutter's in the room at the line numbers' right, so the text doesn't
+  move for it.
+- **A Review window of its own,** not a part of Agent Changes: a note can be on any code. Its notes are
+  rows of a tree, each its first line and its place, not the mock-up's rows of two lines: so it has the
+  other windows' keys, selection and menu. Claude's choice, open to change.
+- **Notes follow their lines:** through an editor's edits; and, in a file changed with none, to where
+  the lines they were on are now, the nearest. Lines rewritten in place stay the note's: that's what
+  "changed since" tells. One whose lines are gone stays listed, and is back if they alone are.
+- **How a prompt reaches a session** (measured on Claude Code 2.1.355): one that works queues it, for
+  after its turn, or for the turn's next step when it's using tools. One that isn't running is started,
+  or resumed, with the prompt as its argument: typed at its SessionStart hook, it was lost, and it could
+  meet the question whether the folder's trusted. The Claude tool window's agent gets its own session's
+  notes in its terminal: a tab would run that session twice.
+- **Send asks first when the session's waiting for you:** one showing a permission's question didn't
+  take the prompt (measured, once). It isn't refused, as no hook tells that a turn was interrupted: a
+  session can say it's waiting when it isn't asking.
+- **The prompt starts with the files,** "Review notes on checkout.ts: please address them.", as a
+  session's named after its first prompt. It quotes 20 lines of a note's at most (a claim that it's
+  enough: the agent can read the rest).
+- **Not yet:** notes in diffs (the design's third step, and the working tree's).
 
 ## Markdown's language server (2026-12-22)
 
