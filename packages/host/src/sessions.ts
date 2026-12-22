@@ -93,6 +93,16 @@ export class SessionStore {
     return session;
   }
 
+  /** Names a session, as its menu's Rename; undefined for one not kept. */
+  rename(id: string, name: string): Session | undefined {
+    const before = this.#sessions.get(id);
+    if (!before) return undefined;
+    const session = { ...before, name };
+    this.#sessions.set(id, session);
+    this.#save();
+    return session;
+  }
+
   /** Done once what was asked to be kept is written. */
   saved(): Promise<void> {
     return this.#saving;

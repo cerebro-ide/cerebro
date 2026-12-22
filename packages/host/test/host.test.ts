@@ -2662,8 +2662,14 @@ describe('terminals', () => {
     });
     expect(changed).toHaveBeenCalledTimes(1);
     expect(await ui.request('sessions.list', {})).toEqual([session]);
+    // Renamed, and told; one not kept, neither.
+    const renamed = { ...session, name: 'Mine' };
+    expect(await ui.request('sessions.rename', { id: 's', name: 'Mine' })).toEqual(renamed);
+    expect(changed).toHaveBeenLastCalledWith(renamed);
+    expect(await ui.request('sessions.rename', { id: 'none', name: 'x' })).toBeNull();
+    expect(changed).toHaveBeenCalledTimes(2);
     await stop();
-    expect(JSON.parse(readFileSync(repoFile(folder, '/r'), 'utf8'))).toEqual([session]);
+    expect(JSON.parse(readFileSync(repoFile(folder, '/r'), 'utf8'))).toEqual([renamed]);
     rmSync(folder, { recursive: true, force: true });
   });
 

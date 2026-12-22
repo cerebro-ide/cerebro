@@ -129,6 +129,8 @@ import {
   AgentSessions,
   followSession,
   placeOf,
+  renameSession,
+  SESSION_MENU,
   sessionOf,
   sessionTab,
   setupFollow,
@@ -267,6 +269,8 @@ import type { Pointed } from './editor-actions.js';
 import { editorKeys, editorMouse } from './keymaps.js';
 import {
   agentTerminal,
+  endSession,
+  sessionRunning,
   sessionTerminal,
   setLastShellClosed,
   setTerminalKeys,
@@ -1953,6 +1957,57 @@ services.commands.register({
   },
 });
 
+/** A session, for its menu's commands. */
+interface SessionContext {
+  id: string;
+}
+// A session's menu in the Agent Sessions window: Open shows its tab, resuming it if it isn't
+// running; Rename asks for a name, as the Terminal's Rename Session; End Session ends its agent and
+// closes its tab. Only with a session: Find Action lists them without one.
+services.commands.register<SessionContext | undefined>({
+  id: 'agentSessions.open',
+  label: 'Open',
+  enabled: (c) => c !== undefined,
+  run: (c) => {
+    openSession((c as SessionContext).id);
+  },
+});
+services.commands.register<SessionContext | undefined>({
+  id: 'agentSessions.rename',
+  label: 'Rename',
+  dialog: true,
+  enabled: (c) => c !== undefined,
+  run: async (c) => {
+    const { id } = c as SessionContext;
+    const name = await prompt({
+      title: 'Rename Session',
+      label: 'Session name:',
+      value: sessionTab(id).title,
+    });
+    if (name !== undefined) await renameSession(id, name);
+  },
+});
+services.commands.register<SessionContext | undefined>({
+  id: 'agentSessions.end',
+  label: 'End Session',
+  enabled: (c) => c !== undefined && sessionRunning(c.id),
+  run: (c) => {
+    const { id } = c as SessionContext;
+    endSession(id);
+    const tab = sessionTab(id).id;
+    for (const env of workspace.open) {
+      for (const group of env.editor.groups) env.editor.close(group.id, tab);
+    }
+  },
+});
+for (const [command, group] of [
+  ['agentSessions.open', 'a'],
+  ['agentSessions.rename', 'b'],
+  ['agentSessions.end', 'c'],
+] as const) {
+  services.menus.contribute({ menu: SESSION_MENU, item: { command }, group });
+}
+
 // Follow Session, as the Project view's Always Select Opened File: a toggle, on by default.
 services.commands.register({
   id: 'agentSessions.follow',
@@ -2117,7 +2172,15 @@ function Content(props: { id: string }) {
   }
   if (props.id === 'vcsChanges') return <DiffWithWorkingTree services={services} open={openTab} />;
   if (props.id === 'claude') return <TerminalPane kind="claude" />;
-  if (props.id === 'agentSessions') return <AgentSessions open={openSession} />;
+  if (props.id === 'agentSessions')
+    return (
+      <AgentSessions
+        open={openSession}
+        menu={(event, id) => {
+          openContextMenu(services, SESSION_MENU, event, { id });
+        }}
+      />
+    );
   if (props.id === 'notifications') return <NotificationsTimeline notifications={notifications} />;
   if (props.id === 'problems') {
     return (

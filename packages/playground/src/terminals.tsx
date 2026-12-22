@@ -147,6 +147,17 @@ export function sessionTerminal(id: string, worktree: string): TerminalView | un
   );
 }
 
+/** Whether a session's agent runs in its tab (or ended there, not yet closed). */
+export function sessionRunning(id: string): boolean {
+  return views.has(`session:${id}`);
+}
+
+/** Ends a session's agent, as its menu's End Session. */
+export function endSession(id: string): void {
+  views.get(`session:${id}`)?.close();
+  views.delete(`session:${id}`);
+}
+
 /** Where the Terminal tool window's tabs are kept between runs, by worktree. */
 const SAVED = 'cerebro.terminals';
 

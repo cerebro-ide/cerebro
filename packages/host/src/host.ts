@@ -1861,6 +1861,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     options.sessions === undefined ? undefined : repoFile(options.sessions, options.repo),
   );
   connection.onRequest('sessions.list', async () => (await sessions).list());
+  connection.onRequest('sessions.rename', async (params) => {
+    const session = (await sessions).rename(text(params, 'id'), text(params, 'name'));
+    if (session) connection.notify('sessions.changed', session);
+    return session ?? null;
+  });
   const hookServer = listenForHooks(hooks, async (status) => {
     connection.notify('agent.status', status);
     const session = (await sessions).heard(status);

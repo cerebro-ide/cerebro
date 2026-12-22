@@ -5,6 +5,8 @@ import { useProjects } from '../src/environments.js';
 import {
   agentTerminal,
   closeTerminals,
+  endSession,
+  sessionRunning,
   sessionTerminal,
   Shells,
   setLastShellClosed,
@@ -103,6 +105,15 @@ describe('a session’s terminal', () => {
       await shown((sessionTerminal('k1', '/r') as NonNullable<typeof view>).element),
     ).toMatchObject({ key: 'session:k1', cwd: '/r/.claude/worktrees/x', args: ['--resume', 'k1'] });
     agentSessions.delete('k1');
+    // Ended: its process closed, and a new one next time.
+    expect(sessionRunning('n1')).toBe(true);
+    endSession('n1');
+    endSession('n1');
+    expect(sessionRunning('n1')).toBe(false);
+    expect(host('/r').params('terminal.close').length).toBeGreaterThan(0);
+    expect(sessionTerminal('n1', '/r/w')).not.toBe(view);
+    endSession('n1');
+    endSession('k1');
   });
 });
 
