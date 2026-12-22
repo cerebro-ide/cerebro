@@ -2461,8 +2461,11 @@ export function AgentChangesView(props: {
         onCleanup(() => {
           follow.dispose();
         });
+        // Only whether there are any: the tree itself follows the rows. Made again as a turn's added,
+        // it lost the keyboard.
+        const none = computed(() => turnsModel.rows.length === 0);
         return () =>
-          turnsModel.rows.length === 0 ? (
+          none.get() ? (
             <p class="playground-project__empty">No turns yet</p>
           ) : (
             <TreeView
