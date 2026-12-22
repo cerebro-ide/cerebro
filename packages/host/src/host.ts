@@ -1863,7 +1863,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   const turns = new TurnRecorder(git);
   /** The worktree an agent opened in one folder is in, working in another: asked of git once. */
   const places = new Map<string, Promise<string | undefined>>();
-  const workingIn = (folder: string, opened: string) => {
+  const workingIn = async (folder: string | undefined, opened: string | undefined) => {
+    if (folder === undefined || opened === undefined) return undefined;
     const key = JSON.stringify([folder, opened]);
     const known = places.get(key) ?? worktreeAt(folder, opened, git);
     places.set(key, known);
@@ -1944,10 +1945,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (session) connection.notify('sessions.changed', session);
     const opened = agents.get(status.key);
     // The worktree it's working in now: a session may have entered one of its own.
-    const place =
-      opened === undefined || status.cwd === undefined
-        ? undefined
-        : await workingIn(status.cwd, opened);
+    const place = await workingIn(status.cwd, opened);
     // The agent waits for the snapshot before its turn, so the turn's changes come after it; and,
     // in another worktree, for the one before what it changes there.
     if (status.event === 'UserPromptSubmit' && opened !== undefined) {
