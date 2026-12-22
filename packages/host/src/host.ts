@@ -52,6 +52,7 @@ import {
   createScratch,
   exists,
   listFolder,
+  fileStamp,
   readFileBytes,
   isBinary,
   decodeText,
@@ -588,10 +589,15 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   };
   const read = (path: string) => refusing(readTextFile(path));
   connection.onRequest('fs.read', async (params) => ({ text: await read(text(params, 'path')) }));
-  // An image's bytes, in base64: JSON carries no bytes.
-  connection.onRequest('fs.readBytes', async (params) => ({
-    data: Buffer.from(await refusing(readFileBytes(text(params, 'path')))).toString('base64'),
-  }));
+  // An image's bytes, in base64: JSON carries no bytes. With the file's stamp, taken before it's
+  // read, so what's written meanwhile is read next time; null when it's still the one in `unless`.
+  connection.onRequest('fs.readBytes', async (params) => {
+    const path = text(params, 'path');
+    const stamp = await fileStamp(path);
+    if ((params as { unless?: unknown }).unless === stamp) return null;
+    const bytes = await refusing(readFileBytes(path));
+    return { data: Buffer.from(bytes).toString('base64'), stamp };
+  });
   // Whether a file that couldn't be read was deleted: the page closes its tabs, as IntelliJ.
   connection.onRequest('fs.exists', (params) => exists(text(params, 'path')));
   // Rename and Move in the Project view: a file or folder, over a file only when asked.

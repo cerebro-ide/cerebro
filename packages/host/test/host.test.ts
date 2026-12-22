@@ -2207,8 +2207,14 @@ describe('files', () => {
       code: ErrorCodes.InternalError,
     });
     // An image's bytes, in base64.
-    expect(await ui.request('fs.readBytes', { path: join(dir, 'b.bin') })).toEqual({
-      data: 'AAE=',
+    const bytes = { path: join(dir, 'b.bin') };
+    const first = (await ui.request('fs.readBytes', bytes)) as { data: string; stamp: string };
+    expect(first.data).toBe('AAE=');
+    // Asked again: nothing until it's written.
+    expect(await ui.request('fs.readBytes', { ...bytes, unless: first.stamp })).toBeNull();
+    writeFileSync(bytes.path, new Uint8Array([0, 1, 2]));
+    expect(await ui.request('fs.readBytes', { ...bytes, unless: first.stamp })).toMatchObject({
+      data: 'AAEC',
     });
     await expect(ui.request('fs.readBytes', { path: join(dir, 'none') })).rejects.toMatchObject({
       code: ErrorCodes.InternalError,

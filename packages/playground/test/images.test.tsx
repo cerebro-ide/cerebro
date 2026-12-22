@@ -3,31 +3,45 @@ import { render } from '@cerebro-ide/jsx';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { reloadAll, setupSaving } from '../src/documents.js';
 import { useProjects } from '../src/environments.js';
 import { ImageTab, isImage, setupImages } from '../src/images.js';
 import { focusing } from '../src/navigation.js';
 import { FakeHost, project } from './fakes.js';
 
 /** A 100x50 PNG, in base64, as the host gives a file's bytes. */
-const PNG = (() => {
+const pngOf = (width: number, height: number) => {
   const canvas = document.createElement('canvas');
-  canvas.width = 100;
-  canvas.height = 50;
+  canvas.width = width;
+  canvas.height = height;
   return canvas.toDataURL('image/png').split(',')[1] as string;
-})();
+};
+const PNG = pngOf(100, 50);
 const PNG_SIZE = atob(PNG).length;
 
+/** The files written since the start: their bytes, or why they can't be read. */
+const disk = new Map<string, string | Error>();
 const host = new FakeHost({
-  'fs.readBytes': ({ path }: { path: string }) => {
-    if (path.endsWith('bad.png')) throw new Error('it’s gone');
-    return { data: PNG };
+  'fs.readBytes': ({ path, unless }: { path: string; unless?: string }) => {
+    const data = disk.get(path) ?? (path.endsWith('bad.png') ? new Error('it’s gone') : PNG);
+    if (data instanceof Error) throw data;
+    return data === unless ? null : { data, stamp: data };
   },
+  'fs.exists': ({ path }: { path: string }) => !path.endsWith('deleted.png'),
 });
+const closed: string[] = [];
 const commands = new CommandRegistry();
 const services: MenuServices = { commands, menus: new MenuRegistry(), keymap: new Keymap('other') };
 
 beforeAll(() => {
   setupImages(services);
+  setupSaving(
+    () => undefined,
+    () => Promise.resolve(),
+    (path) => closed.push(path),
+    () => undefined,
+    () => '\n',
+  );
   useProjects([project('/r', host), project('/s', undefined)]);
 });
 
@@ -37,6 +51,7 @@ afterEach(() => {
   dispose?.();
   dispose = undefined;
   document.body.replaceChildren();
+  disk.clear();
   localStorage.removeItem('cerebro.images');
   vi.restoreAllMocks();
 });
@@ -170,5 +185,60 @@ describe('an image’s tab', () => {
     expect(document.querySelector('.playground-code__note')?.textContent).toBe(
       'Images show in the desktop app.',
     );
+  });
+
+  it('is read again as the open files are, its zoom and the keyboard kept', async () => {
+    mount();
+    await loaded();
+    viewer().focus();
+    const [shown, picture] = [viewer(), img()];
+    await reloadAll();
+    // Not written: nothing sent, nothing changed.
+    expect(host.params('fs.readBytes').at(-1)).toEqual({ path: '/r/a.png', unless: PNG });
+    await userEvent.click(button('image.zoomIn'));
+    disk.set('/r/a.png', pngOf(60, 40));
+    // Asked twice at once: read once.
+    const before = host.params('fs.readBytes').length;
+    await Promise.all([reloadAll(), reloadAll()]);
+    expect(host.params('fs.readBytes')).toHaveLength(before + 1);
+    await expect.poll(info).toMatch(/^60x40 PNG /);
+    expect(img().width).toBe(240);
+    expect(img()).toBe(picture);
+    expect(document.activeElement).toBe(shown);
+  });
+
+  it('shows again once it can be read, after one half written or unreadable', async () => {
+    disk.set('/r/bad.png', new Error('locked'));
+    mount('/r/bad.png');
+    await expect
+      .poll(() => document.querySelector('.playground-code__note')?.textContent)
+      .toBe('Can’t open /r/bad.png: locked');
+    disk.set('/r/bad.png', btoa('half'));
+    await reloadAll();
+    await expect
+      .poll(() => document.querySelector('.cerebro-image__error')?.textContent)
+      .toBe('Image not loaded');
+    disk.set('/r/bad.png', PNG);
+    await reloadAll();
+    await loaded();
+    expect(document.querySelector('.cerebro-image__error')).toBeNull();
+    // Unreadable now: it keeps what it shows.
+    disk.set('/r/bad.png', new Error('locked'));
+    await reloadAll();
+    expect(info()).toMatch(/^100x50 PNG /);
+    expect(closed).toEqual([]);
+  });
+
+  it('closes when its file’s deleted, and isn’t read once closed', async () => {
+    mount('/r/deleted.png');
+    await loaded();
+    disk.set('/r/deleted.png', new Error('it’s gone'));
+    await reloadAll();
+    expect(closed).toEqual(['/r/deleted.png']);
+    dispose?.();
+    dispose = undefined;
+    const before = host.params('fs.readBytes').length;
+    await reloadAll();
+    expect(host.params('fs.readBytes')).toHaveLength(before);
   });
 });

@@ -95,6 +95,19 @@ describe('the zoom', () => {
     expect(view.zoom).toBeCloseTo((1 / 1.5) ** 8);
   });
 
+  it('is kept for an image read again when changed by hand, else fitted', () => {
+    const view = loaded(800, 600);
+    view.load(200, 200);
+    expect(view.zoom).toBe(1);
+    view.zoomIn();
+    view.load(800, 600);
+    expect(view.zoom).toBe(2);
+    view.fail();
+    expect([view.failed, view.loaded]).toEqual([true, false]);
+    view.retry();
+    expect(view.failed).toBe(false);
+  });
+
   it('isn’t fitted again once changed by hand, until Fit', () => {
     const view = loaded(800, 600);
     expect(view.zoom).toBeCloseTo(296 / 600);
