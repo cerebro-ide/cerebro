@@ -2645,6 +2645,53 @@ describe('terminals', () => {
     await stop();
   });
 
+  it('has a session done when its agent’s process ends without a hook, told before its end', async () => {
+    const { pty } = fake();
+    const spawn = vi.fn(() => pty);
+    const { ui, stop } = connect(undefined, spawn);
+    const told: unknown[] = [];
+    ui.onNotification('sessions.changed', (session) => {
+      const { id, state, cwd } = session as { id: string; state: string; cwd: string };
+      told.push({ id, state, cwd });
+    });
+    for (const method of ['agent.status', 'terminal.exit'])
+      ui.onNotification(method, () => told.push(method));
+    const open = async (key: string) => {
+      await ui.request('terminal.open', { key, cwd: '/w', agent: true });
+      const { env } = (spawn.mock.lastCall as unknown as [string, string[], { env: object }])[2];
+      const ended = pty.onExit.mock.lastCall?.[0] as (event: { exitCode: number }) => void;
+      const hook = (event: string) =>
+        sendHook((env as Record<string, string>)['CEREBRO_HOOK_SOCKET'] as string, {
+          key,
+          event,
+          input: { session_id: key, cwd: '/w' },
+        });
+      return { hook, ended };
+    };
+    const asking = await open('asking');
+    await asking.hook('PermissionRequest');
+    asking.ended({ exitCode: 1 });
+    const now = (state: string) => ({ id: 'asking', state, cwd: '/w' });
+    await vi.waitFor(() => {
+      expect(told).toEqual([
+        'agent.status',
+        now('waiting'),
+        'agent.status',
+        'terminal.exit',
+        now('done'),
+      ]);
+    });
+    // One that said it's done, or nothing at all, has nothing more to say.
+    const done = await open('done');
+    await done.hook('Stop');
+    told.length = 0;
+    done.ended({ exitCode: 0 });
+    (await open('silent')).ended({ exitCode: 1 });
+    await ui.request('sessions.list');
+    expect(told).toEqual(['terminal.exit', 'terminal.exit']);
+    await stop();
+  });
+
   it('gives a session’s prompts, from the transcript its hooks tell', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'cerebro-host-prompts-'));
     const transcript = join(folder, 's.jsonl');
@@ -2724,8 +2771,8 @@ describe('terminals', () => {
       event: 'PermissionRequest',
       input: { session_id: 's', cwd: '/r/w' },
     });
-    // Without a folder: no session.
-    await sendHook(socket, { key: 'claude:/r', event: 'Stop', input: { session_id: 's' } });
+    // One not known, without a folder: no session.
+    await sendHook(socket, { key: 'claude:/r', event: 'Stop', input: { session_id: 't' } });
     const session = {
       id: 's',
       name: '',
