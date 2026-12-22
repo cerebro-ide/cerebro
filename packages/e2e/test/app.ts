@@ -320,7 +320,16 @@ export async function launch(env: Record<string, string> = {}): Promise<Running>
     app.on('window', (window) => {
       watch(window, window.url().replace(/^.*#/, '#').slice(0, 40));
     });
-    app.process().stderr?.on('data', (chunk: Buffer) => output.push(chunk.toString()));
+    // What's slow or held up is said as it comes, from every run: a stall's cause (the backlog). A job
+    // that runs out of time never reaches a file's end, where it was said (measured: #547's Windows
+    // run, 2026-12-22, a page that stopped answering).
+    let rest = '';
+    app.process().stderr?.on('data', (chunk: Buffer) => {
+      output.push(chunk.toString());
+      const lines = (rest + chunk.toString()).split('\n');
+      rest = lines.pop() as string;
+      for (const line of lines) if (/^(Slow|Blocked): /.test(line)) report(line);
+    });
   };
   const first = await start(data, env);
   listen(first);
@@ -345,12 +354,7 @@ export async function launch(env: Record<string, string> = {}): Promise<Running>
     },
     async close() {
       await stop(running.app);
-      // What was slow or held up, from any test of the file: a stall's cause (the backlog).
-      const reported = output
-        .join('')
-        .split('\n')
-        .filter((line) => /^(Slow|Blocked): /.test(line));
-      for (const line of [...reported, ...seen]) report(line);
+      for (const line of seen) report(line);
       await rm(data, { recursive: true, force: true });
     },
   };
