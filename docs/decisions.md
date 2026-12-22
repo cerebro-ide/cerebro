@@ -4436,8 +4436,7 @@ each definitions"; the other two are "Code vision".
   Measured: TypeScript 7's gives none until its settings ask for each kind; basedpyright gives
   types and parameters' names unasked. Files whose server has none show none.
 - **Asked for the whole file,** as the file opens and once an edit has settled, as code vision is.
-  Measured with TypeScript's: `git-log.tsx`, over 3,000 lines, has 973 hints, given in 273 ms,
-  the project being read included; the next file's 911 in 117 ms.
+  Measured with TypeScript's: `git-log.tsx`, over 3,000 lines, has 973 hints, given in 273 ms half a second after it's opened; the next file's 911 in 117 ms.
 - **A parameter's name for a literal or a function only,** WebStorm's default for JavaScript (its
   documentation), in TypeScript's words `literals`; none for an argument that's named as its
   parameter. basedpyright has no such choice: every argument's.
