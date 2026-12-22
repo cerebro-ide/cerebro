@@ -35,7 +35,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # electron-builder signs nothing on a pull request, to keep a certificate from it. There's none
+      # here: the Mac's ad hoc signature, without which Apple silicon won't run the app.
       - run: npm run installer
+        env:
+          CSC_FOR_PULL_REQUEST: true
       - uses: actions/upload-artifact@v7
         with:
           name: cerebro-ide-${{ runner.os }}
