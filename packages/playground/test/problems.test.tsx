@@ -198,6 +198,13 @@ describe('the Problems tool window', () => {
     expect(new KeyDispatcher(keymap, commands).press('F4')).toBe('handled');
     expect(opened.at(-1)).toEqual({ path: '/w/a.ts', line: 0, column: 3 });
     expect(opened).toHaveLength(3);
+    // Several: each in turn, the last one shown.
+    await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}');
+    commands.execute('problems.jumpToSource');
+    expect(opened.slice(3)).toHaveLength(2);
+    expect(opened[3]).toEqual({ path: '/w/a.ts', line: 0, column: 3 });
+    opened.length = 3;
+    await userEvent.keyboard('{ArrowUp}');
     // On the file's row, nothing to go to.
     await userEvent.keyboard('{ArrowUp}');
     expect(commands.isEnabled('problems.jumpToSource')).toBe(false);

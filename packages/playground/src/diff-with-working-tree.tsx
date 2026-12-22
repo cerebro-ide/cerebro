@@ -197,7 +197,9 @@ function showDiffWithLocal(
     get: {
       label: 'Get',
       run: async (change) => {
-        await getRevision(host, worktree, ref, change.path, change.from ?? change.path);
+        await getRevision(host, worktree, ref, [
+          { path: change.path, source: change.from ?? change.path },
+        ]);
         shown.set({ ...diff });
       },
     },
@@ -287,7 +289,7 @@ export function setupDiffWithWorkingTree(services: MenuServices, show: () => voi
 async function getFromBranch(diff: WorkingTreeDiff, change: Change): Promise<void> {
   const { host, worktree, ref } = diff;
   try {
-    if (!(await replacing(host, worktree, change.path, `Get from Branch '${ref}'`))) return;
+    if (!(await replacing(host, worktree, [change.path], `Get from Branch '${ref}'`))) return;
     await saveBeforeGit();
     await host.request('git.getFrom', {
       path: worktree,

@@ -746,25 +746,35 @@ export function commitTarget(show: () => void): SelectInTarget {
 }
 
 /**
- * Whether to go on making `path` as a commit or branch has it: at once where it has no change here,
- * else as answered when asked, in IntelliJ's words (`ReplaceFileConfirmationDialog`), its changes
- * being lost. `title` is the action's. An edit not saved yet is a change, as IntelliJ's file status
+ * Whether to go on making files as a commit or branch has them: at once where none has a change here,
+ * else as answered when asked, in IntelliJ's words (`ReplaceFileConfirmationDialog`; for several, a
+ * claim), their changes being lost. `title` is the action's. An edit not saved yet is a change, as IntelliJ's file status
  * has it (`FileStatusManagerImpl`, a modified document's file MODIFIED).
  */
 export async function replacing(
   host: Host,
   worktree: string,
-  path: string,
+  paths: readonly string[],
   title: string,
 ): Promise<boolean> {
-  if (!unsavedFiles().includes(`${worktree}/${path}`)) {
+  const unsaved = unsavedFiles();
+  let modified = paths.filter((path) => unsaved.includes(`${worktree}/${path}`));
+  if (modified.length < paths.length) {
     const here = (await host.request('git.changes', { path: worktree })) as Change[];
-    if (!here.some((c) => c.path === path)) return true;
+    modified = paths.filter((path) => modified.includes(path) || here.some((c) => c.path === path));
   }
+  if (modified.length === 0) return true;
+  const one = modified.length === 1;
   const overwrite = await openDialog<true>({
     title,
-    content: () => <p class="cerebro-selectable">File {path} has been locally modified.</p>,
-    ok: { label: 'Overwrite Modified File', accept: () => true },
+    content: () => (
+      <p class="cerebro-selectable">
+        {one
+          ? `File ${String(modified[0])} has been locally modified.`
+          : `${String(modified.length)} files have been locally modified.`}
+      </p>
+    ),
+    ok: { label: `Overwrite Modified ${one ? 'File' : 'Files'}`, accept: () => true },
   }).result;
   return overwrite === true;
 }
@@ -775,7 +785,7 @@ export async function refreshChanges(worktree: string): Promise<void> {
 }
 
 /** How many files Jump to Source opens at most, as IntelliJ's. */
-const OPENED_AT_MOST = 100;
+export const OPENED_AT_MOST = 100;
 
 /** A file to open: not one that's gone, nor a folder git ignores whole. */
 function openable(

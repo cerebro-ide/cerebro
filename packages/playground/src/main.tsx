@@ -2058,29 +2058,33 @@ async function newGroup(): Promise<string | undefined> {
   return name ? (await addGroup(name))?.id : undefined;
 }
 
-/** A session, for its menu's commands: its row, which Move to Group's list shows under. */
+/**
+ * The sessions selected, for their menu's commands, and the row it's opened on, which Move to
+ * Group's list shows under.
+ */
 interface SessionContext {
-  id: string;
-  row?: Element;
+  ids: readonly string[];
+  row: Element;
 }
-// A session's menu in the Agent Sessions window: Open shows its tab, resuming it if it isn't
-// running; Rename asks for a name, as the Terminal's Rename Session; End Session ends its agent and
-// closes its tab. Only with a session: Find Action lists them without one.
+// The menu of the sessions selected in the Agent Sessions window: Open shows each one's tab,
+// resuming it if it isn't running; Rename asks for one's name, as the Terminal's Rename Session; End
+// Session ends the agents of those running and closes their tabs. Only with a session: Find Action
+// lists them without one.
 services.commands.register<SessionContext | undefined>({
   id: 'agentSessions.open',
   label: 'Open',
   enabled: (c) => c !== undefined,
   run: (c) => {
-    openSession((c as SessionContext).id);
+    for (const id of (c as SessionContext).ids) openSession(id);
   },
 });
 services.commands.register<SessionContext | undefined>({
   id: 'agentSessions.rename',
   label: 'Rename',
   dialog: true,
-  enabled: (c) => c !== undefined,
+  enabled: (c) => c?.ids.length === 1,
   run: async (c) => {
-    const { id } = c as SessionContext;
+    const [id] = (c as SessionContext).ids as [string];
     const name = await prompt({
       title: 'Rename Session',
       label: 'Session name:',
@@ -2092,24 +2096,27 @@ services.commands.register<SessionContext | undefined>({
 services.commands.register<SessionContext | undefined>({
   id: 'agentSessions.end',
   label: 'End Session',
-  enabled: (c) => c !== undefined && sessionRunning(c.id),
+  enabled: (c) => c?.ids.some(sessionRunning) === true,
   run: (c) => {
-    const { id } = c as SessionContext;
-    endSession(id);
-    const tab = sessionTab(id).id;
-    for (const env of workspace.open) {
-      for (const group of env.editor.groups) env.editor.close(group.id, tab);
+    for (const id of (c as SessionContext).ids.filter(sessionRunning)) {
+      endSession(id);
+      const tab = sessionTab(id).id;
+      for (const env of workspace.open) {
+        for (const group of env.editor.groups) env.editor.close(group.id, tab);
+      }
     }
   },
 });
-// Move to Group, as IntelliJ's Move to Another Changelist: the groups, none, or a new one.
+// Move to Group, as IntelliJ's Move to Another Changelist: the groups, none, or a new one; not one
+// they're all in already.
 services.commands.register<SessionContext | undefined>({
   id: 'agentSessions.moveToGroup',
   label: 'Move to Group…',
-  enabled: (c) => c?.row !== undefined,
+  enabled: (c) => c !== undefined,
   run: async (c) => {
-    const { id, row } = c as Required<SessionContext>;
-    const current = agentSessions.get(id)?.group;
+    const { ids, row } = c as SessionContext;
+    const inAll = (group: string | undefined) =>
+      ids.every((id) => agentSessions.get(id)?.group === group);
     const groups = activeGroups();
     const chosen = await openPicker<{ label: string; to: string | null | undefined }>({
       label: 'Move to Group',
@@ -2118,8 +2125,8 @@ services.commands.register<SessionContext | undefined>({
       items: (query) =>
         fuzzyFilter(
           [
-            ...groups.filter((g) => g.id !== current).map((g) => ({ label: g.name, to: g.id })),
-            ...(current === undefined ? [] : [{ label: 'No Group', to: null }]),
+            ...groups.filter((g) => !inAll(g.id)).map((g) => ({ label: g.name, to: g.id })),
+            ...(inAll(undefined) ? [] : [{ label: 'No Group', to: null }]),
             { label: 'New Group…', to: undefined },
           ],
           query,
@@ -2127,7 +2134,8 @@ services.commands.register<SessionContext | undefined>({
     }).result;
     if (!chosen) return;
     const group = chosen.to === undefined ? await newGroup() : chosen.to;
-    if (group !== undefined) await setSessionGroup(id, group ?? undefined);
+    if (group === undefined) return;
+    for (const id of ids) await setSessionGroup(id, group ?? undefined);
   },
 });
 for (const [command, group] of [
@@ -2396,10 +2404,10 @@ function Content(props: { id: string }) {
           if (prompt !== undefined) showPrompt(id, prompt);
           openSession(id);
         }}
-        menu={(event, id) => {
+        menu={(event, ids) => {
           // Its menu's event, from inside its row.
           const row = (event.target as Element).closest('.cerebro-tree-row') as Element;
-          openContextMenu(services, SESSION_MENU, event, { id, row });
+          openContextMenu(services, SESSION_MENU, event, { ids, row });
         }}
         groupMenu={(event, group) => {
           openContextMenu(services, GROUP_MENU, event, { group });

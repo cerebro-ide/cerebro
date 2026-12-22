@@ -1375,6 +1375,50 @@ describe('the Agent Sessions window', () => {
     expect(await move()).toEqual(['Front', 'New Group…']);
     await userEvent.keyboard('{Enter}');
     await expect.poll(() => grouped().at(-1)).toEqual({ id: 's', group: 'g1' });
+    // Several selected: all of them, to where they aren't all already.
+    notify('/r', 'sessions.changed', {
+      id: 'z',
+      name: 'Zed',
+      cwd: '/r',
+      state: 'done',
+      time: 1,
+    });
+    await expect.poll(() => row('z')).toBeDefined();
+    const both = async () => {
+      await userEvent.click(row('z'));
+      await userEvent.keyboard('{Control>}');
+      await userEvent.click(row('s'));
+      await userEvent.keyboard('{/Control}');
+      await userEvent.click(row('s'), { button: 'right' });
+    };
+    await both();
+    expect(menuItem('Rename…').getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(menuItem('Move to Group…'));
+    expect(await popupItems()).toEqual(['Front', 'No Group', 'New Group…']);
+    await userEvent.keyboard('{Enter}');
+    await expect
+      .poll(() => grouped().slice(-2))
+      .toEqual(
+        expect.arrayContaining([
+          { id: 's', group: 'g1' },
+          { id: 'z', group: 'g1' },
+        ]),
+      );
+    await expect.poll(() => agentSessions.get('z')?.group).toBe('g1');
+    // Open, a tab each; End Session, those running: not one whose tab hasn't shown, so not started.
+    await both();
+    await userEvent.click(menuItem('Open'));
+    const tabs = () =>
+      env()
+        .editor.groups.flatMap((g) => g.tabs.map((t) => t.id))
+        .filter((t) => t.startsWith('session:'));
+    expect(tabs()).toEqual(expect.arrayContaining(['session:s', 'session:z']));
+    await both();
+    await userEvent.click(menuItem('End Session'));
+    await expect.poll(tabs).not.toContain('session:s');
+    expect(tabs()).toContain('session:z');
+    closeTabs();
+    const moved = grouped().length;
     // A group's menu.
     const group = () => row('group:g1');
     await userEvent.click(group(), { button: 'right' });
@@ -1395,7 +1439,7 @@ describe('the Agent Sessions window', () => {
     // The toolbar's New Session: in the selected group, or in none.
     await userEvent.click(group());
     await userEvent.click(q('button[aria-label="New Session"]'));
-    await expect.poll(() => grouped().length).toBe(5);
+    await expect.poll(() => grouped().length).toBe(moved + 2);
     expect((grouped().at(-1) as { group: string }).group).toBe('g1');
     closeTabs();
     // New Group, cancelled: nothing; made: a group.
@@ -1434,6 +1478,7 @@ describe('the Agent Sessions window', () => {
       .poll(() => document.querySelector('.cerebro-tree-row[data-key^="group:"]'))
       .toBeNull();
     await userEvent.click(stripe('agentSessions'));
+    agentSessions.delete('z');
   });
 
   it('groups its sessions by status from View Options, and back', async () => {

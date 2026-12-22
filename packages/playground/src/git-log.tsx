@@ -42,6 +42,7 @@ import {
   revisionTab,
   type Change,
   type Range,
+  OPENED_AT_MOST,
 } from './changes.js';
 import { createPatch, patchPaths } from './create-patch.js';
 import { directoryTree } from './directory-tree.js';
@@ -1029,28 +1030,29 @@ const VIEW_MENU = 'log/viewOptions';
 const GRAPH_MENU = 'log/graphOptions';
 
 /**
- * Makes the file at `path` as `revision` has it at `source` (where it was, if renamed since): a
- * commit's hash, or a branch or a tag in full (`refs/heads/main`),
- * or deletes it where the commit hasn't it, as IntelliJ's Get (`GetVersionAction`): asked first
- * where the file has a change here, untracked or not saved yet too, then the edits saved; then read
- * again.
+ * Makes each file as `revision` (a commit's hash, or a branch or a tag in full: `refs/heads/main`)
+ * has it at `source` (where it was, if renamed since), or deletes it where the commit hasn't it, as
+ * IntelliJ's Get (`GetVersionAction`): asked first, once, where any has a change here, untracked or
+ * not saved yet too, then the edits saved; then read again. One that can't be got stops the rest.
  */
 export async function getRevision(
   host: Host,
   worktree: string,
   revision: string,
-  path: string,
-  source = path,
+  files: readonly { path: string; source?: string }[],
 ): Promise<void> {
-  if (!(await replacing(host, worktree, path, 'Get Revision'))) return;
+  const paths = files.map((file) => file.path);
+  if (!(await replacing(host, worktree, paths, 'Get Revision'))) return;
   await saveBeforeGit();
   try {
-    await host.request('git.getVersion', {
-      path: worktree,
-      ...(revision.startsWith('refs/') ? { ref: revision } : { hash: revision }),
-      file: path,
-      ...(source === path ? {} : { source }),
-    });
+    for (const { path, source = path } of files) {
+      await host.request('git.getVersion', {
+        path: worktree,
+        ...(revision.startsWith('refs/') ? { ref: revision } : { hash: revision }),
+        file: path,
+        ...(source === path ? {} : { source }),
+      });
+    }
   } catch (error) {
     // IntelliJ's words.
     showError('Get Revision Content', `Cannot load revision: ${(error as Error).message}`);
@@ -1059,31 +1061,35 @@ export async function getRevision(
 }
 
 /**
- * A file at a commit, as the commands for one act on it: the file selected in a commit's files, or
- * a file history's selected revision.
+ * Files at a commit, as the commands for them act on them: those selected in a commit's files, or a
+ * file history's file at its selected revision.
  */
 export interface FileTarget {
   /** The file selected, if any and it can be opened. */
   selected: () => Change | undefined;
-  /** Opens the selected file's diff, with one selected. */
+  /** Opens the selected file's diff, or the first of `compared` with several rows, through them. */
   showDiff: () => void;
   /**
-   * What the selected file differs between: the commit's, or under "Changes to …" a merge's parent
-   * and it. Without `to`, the working tree. Asked only while a file is selected.
+   * What the selected file, or `compared`, differ between: the commit's, or under "Changes to …" a
+   * merge's parent and it. Without `to`, the working tree. Asked only while a file is selected.
    */
   range: () => Range;
   worktree: string;
-  /** Opens a tab: a file, or a diff. */
-  open: (tab: Tab) => void;
+  /** Opens a tab: a file, or a diff, through the files of `chain`. */
+  open: (tab: Tab, chain?: readonly string[]) => void;
+  /** Whether several rows are selected. */
+  several: () => boolean;
   /**
    * The files the selected rows stand for, a folder's with it, each once, in the order they show,
    * as IntelliJ's changes browser's selected changes; none if they can't be opened.
    */
   chosen: () => Change[];
-  /** Makes a file as the commit left it: Get from Revision. */
-  get: (change: Change) => Promise<void>;
-  /** Create Patch… of what the commit changed in one. */
-  createPatch: (change: Change) => Promise<void>;
+  /** Those chosen that differ between the same two as the first: a diff window shows one range. */
+  compared: () => Change[];
+  /** Makes those chosen as the commit left them: Get from Revision. */
+  get: () => Promise<void>;
+  /** Create Patch… of what the commit changed in those of `compared`. */
+  createPatch: () => Promise<void>;
 }
 
 /** A commit's files' list, as its commands act on it. */
@@ -1113,6 +1119,14 @@ const listOf = (context: unknown): FilesTarget | undefined => {
 const chosenAtCommit = (context: unknown) => {
   const files = filesOf(context);
   return files !== undefined && files.chosen().length > 0 && files.range().to !== undefined;
+};
+
+/** The files a diff shows: the one selected, or with several rows, those they compare. */
+const toCompare = (context: unknown): Change[] => {
+  const files = filesOf(context);
+  if (files?.several()) return files.compared();
+  const change = files?.selected();
+  return change ? [change] : [];
 };
 
 /** Whether a file is selected in a commit's files, not the working tree's. */
@@ -1282,7 +1296,14 @@ export function CommitFiles(props: {
     const all = files.selectedNodes.flatMap(under);
     return all.filter((node, at) => all.findIndex((other) => other === node) === at);
   };
+  /** Those that differ between the same two as the first: under one parent of a merge, or none. */
+  const comparedFiles = () => {
+    const [first, ...rest] = chosenFiles();
+    return first ? [first, ...rest.filter((node) => node.parent === first.parent)] : [];
+  };
+  const several = () => files.selection.size > 1;
   const target: FilesTarget = {
+    several,
     selected: () => {
       // Read again as the rows change.
       changes.get();
@@ -1290,12 +1311,18 @@ export function CommitFiles(props: {
       return open ? selectedFile()?.change : undefined;
     },
     showDiff: () => {
-      showDiff(selectedFile() as Extract<ChangeNode, { kind: 'file' }>);
+      if (!several()) {
+        showDiff(selectedFile() as Extract<ChangeNode, { kind: 'file' }>);
+        return;
+      }
+      const paths = target.compared().map((change) => change.path);
+      open?.(diffTab(paths[0] as string, target.range()), paths);
     },
-    range: () => rangeFor(selectedFile()),
+    range: () => rangeFor(several() ? comparedFiles()[0] : selectedFile()),
     worktree: props.worktree,
-    open: (tab) => open?.(tab),
+    open: (tab, chain) => open?.(tab, chain),
     chosen: () => chosenFiles().map((node) => node.change),
+    compared: () => comparedFiles().map((node) => node.change),
     apply: async (reverse) => {
       const chosen = chosenFiles();
       // As IntelliJ's, which saves all documents first.
@@ -1323,13 +1350,19 @@ export function CommitFiles(props: {
       }
       await refreshAll(props.worktree);
     },
-    get: (change) => getRevision(props.host, props.worktree, range.to as string, change.path),
-    createPatch: (change) => {
-      const paths = patchPaths(change);
+    get: () =>
+      getRevision(
+        props.host,
+        props.worktree,
+        range.to as string,
+        chosenFiles().map((node) => ({ path: node.change.path })),
+      ),
+    createPatch: () => {
+      const paths = target.compared().flatMap(patchPaths);
       return createPatch({
         host: props.host,
         worktree: props.worktree,
-        from: rangeFor(selectedFile()).from,
+        from: rangeFor(comparedFiles()[0]).from,
         to: range.to as string,
         files: paths,
         changed: paths,
@@ -2108,7 +2141,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
     id: 'log.files.showDiff',
     label: 'Show Diff',
     icon: 'diff',
-    enabled: (context) => filesOf(context)?.selected() !== undefined,
+    enabled: (context) => toCompare(context).length > 0,
     run: (context) => {
       const files = filesOf(context) as FileTarget;
       files.showDiff();
@@ -2120,6 +2153,8 @@ export function setupLog(services: MenuServices, show: () => void): void {
   // for a version the commit hasn't: it deleted the file, or added it. A rename's version before is
   // at its old path: the host finds the rename to the working tree, as IntelliJ compares the old
   // path's version with the file renamed.
+  const having = (context: unknown, before: boolean) =>
+    toCompare(context).filter((change) => change.status !== (before ? 'added' : 'deleted'));
   for (const [id, label, before] of [
     ['log.files.compareWithLocal', 'Compare with Local', false],
     ['log.files.compareBeforeWithLocal', 'Compare Before with Local', true],
@@ -2127,30 +2162,32 @@ export function setupLog(services: MenuServices, show: () => void): void {
     commands.register({
       id,
       label,
-      enabled: (context) => {
-        const status = filesOf(context)?.selected()?.status;
-        return atCommit(context) && status !== (before ? 'added' : 'deleted');
-      },
+      enabled: (context) =>
+        having(context, before).length > 0 && filesOf(context)?.range().to !== undefined,
       run: (context) => {
         const files = filesOf(context) as FileTarget;
-        const { path } = files.selected() as Change;
+        const paths = having(context, before).map((change) => change.path);
         const { from, to } = files.range() as Required<Range>;
-        files.open(diffTab(path, { from: before ? from : to }));
+        const tab = diffTab(paths[0] as string, { from: before ? from : to });
+        // Through them all, with several.
+        if (files.several()) files.open(tab, paths);
+        else files.open(tab);
       },
     });
   }
-  // The file itself, as IntelliJ's Edit Source (Vcs.EditSource), on F4 as the Commit window's Jump
-  // to Source; not one the commit deleted.
+  // The files themselves, as IntelliJ's Edit Source (Vcs.EditSource), on F4 as the Commit window's
+  // Jump to Source: each in turn, the last shown, a hundred at most; not one the commit deleted.
+  const there = (context: unknown) =>
+    (filesOf(context)?.chosen() ?? []).filter((change) => change.status !== 'deleted');
   commands.register({
     id: 'log.files.editSource',
     label: 'Edit Source',
-    enabled: (context) => {
-      const status = filesOf(context)?.selected()?.status;
-      return status !== undefined && status !== 'deleted';
-    },
+    enabled: (context) => there(context).length > 0,
     run: (context) => {
       const files = filesOf(context) as FileTarget;
-      files.open(fileTab(files.worktree, (files.selected() as Change).path));
+      for (const { path } of there(context).slice(0, OPENED_AT_MOST)) {
+        files.open(fileTab(files.worktree, path));
+      }
     },
   });
   keymap?.bindDefault('F4', 'log.files.editSource');
@@ -2159,36 +2196,28 @@ export function setupLog(services: MenuServices, show: () => void): void {
   commands.register({
     id: 'log.files.get',
     label: 'Get from Revision',
-    enabled: atCommit,
-    run: (context) => {
-      const files = filesOf(context) as FileTarget;
-      return files.get(files.selected() as Change);
-    },
+    enabled: chosenAtCommit,
+    run: (context) => (filesOf(context) as FileTarget).get(),
   });
-  // Create Patch… of the file selected, as IntelliJ's (ChangesView.CreatePatchFromChanges in
-  // Vcs.RepositoryChangesBrowserMenu): what the commit changed in it.
+  // Create Patch… of the files selected, as IntelliJ's (ChangesView.CreatePatchFromChanges in
+  // Vcs.RepositoryChangesBrowserMenu): what the commit changed in them.
   commands.register({
     id: 'log.files.createPatch',
     label: 'Create Patch…',
-    enabled: (context) => atCommit(context),
-    run: (context) => {
-      const files = filesOf(context) as FileTarget;
-      return files.createPatch(files.selected() as Change);
-    },
+    enabled: chosenAtCommit,
+    run: (context) => (filesOf(context) as FileTarget).createPatch(),
   });
   // The files as the commit left them, read-only, a tab each, as IntelliJ's Open Repository
   // Version (Vcs.OpenRepositoryVersion): those chosen, a folder's too, but not ones the commit
   // deleted; on while there's one.
   // Asked only where files are chosen at a commit.
-  const versions = (context: unknown) =>
-    (filesOf(context) as FileTarget).chosen().filter((change) => change.status !== 'deleted');
   commands.register({
     id: 'log.files.openRepositoryVersion',
     label: 'Open Repository Version',
-    enabled: (context) => chosenAtCommit(context) && versions(context).length > 0,
+    enabled: (context) => chosenAtCommit(context) && there(context).length > 0,
     run: (context) => {
       const files = filesOf(context) as FileTarget;
-      for (const { path } of versions(context)) {
+      for (const { path } of there(context)) {
         files.open(revisionTab(path, files.range().to as string));
       }
     },
@@ -2231,7 +2260,8 @@ export function setupLog(services: MenuServices, show: () => void): void {
     id: 'log.files.showHistory',
     label: 'History Up to Here',
     icon: 'history',
-    enabled: atCommit,
+    // One file's: off with several.
+    enabled: (context) => atCommit(context) && filesOf(context)?.several() === false,
     run: (context) => {
       const files = filesOf(context) as FileTarget;
       showHistory((files.selected() as Change).path, files.range().to);

@@ -375,6 +375,15 @@ describe('the Shelf tab', () => {
     expect(opened).toHaveLength(2);
     expect(chains[1]).toEqual(chains[0]);
     expect(keymap.shortcutsFor('shelf.showDiff')).toEqual(['Ctrl+D']);
+    // Several: through those, a list among them left out.
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('shelf:s1:src/b.ts'));
+    await userEvent.click(row('shelf:s1'));
+    await userEvent.keyboard('{/Control}');
+    commands.execute('shelf.showDiff');
+    expect(opened).toHaveLength(3);
+    expect(opened[2]).toEqual(opened[1]);
+    expect(chains[2]).toEqual(['src/a.ts', 'src/b.ts']);
     // Not on a list, nor once the keyboard left.
     await userEvent.click(row('shelf:s1'));
     expect(commands.isEnabled('shelf.showDiff')).toBe(false);

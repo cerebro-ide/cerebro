@@ -340,11 +340,12 @@ function promptSession(key: string): string {
 
 /**
  * The project's sessions; `open` opens one's tab (at one of its prompts, from its row), `menu` opens
- * one's menu, `groupMenu` a group's of the user's.
+ * the menu of those selected, `groupMenu` a group's of the user's.
  */
 export function AgentSessions(props: {
   open: (id: string, prompt?: string) => void;
-  menu: (event: MouseEvent, id: string) => void;
+  /** The menu of a session's row, for every session selected. */
+  menu: (event: MouseEvent, ids: readonly string[]) => void;
   groupMenu: (event: MouseEvent, group: string) => void;
 }): Node {
   const project = computed(() => activeProject());
@@ -502,7 +503,7 @@ export function AgentSessions(props: {
         onContextMenu={(event, id) => {
           // A status and a prompt have none.
           if (id.startsWith(GROUP)) props.groupMenu(event, id.slice(GROUP.length));
-          else if (isSession(id)) props.menu(event, id);
+          else if (isSession(id)) props.menu(event, model.selectedNodes.filter(isSession));
         }}
         row={(id) => () => {
           if (id.startsWith(GROUP)) {
