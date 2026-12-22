@@ -1163,6 +1163,22 @@ describe('the Agent Sessions window', () => {
       time: 3,
     });
     await expect.poll(() => widget().hidden).toBe(false);
+    // Its background tasks running, counted after its icon.
+    const tasks = () =>
+      document.querySelector(
+        '.cerebro-editor-tab--active .playground-session-icon .playground-tasks',
+      );
+    expect(tasks()).toBeNull();
+    notify('/r', 'sessions.changed', {
+      id: 'b',
+      name: 'Busy',
+      cwd: '/r',
+      state: 'working',
+      time: 3,
+      tasks: ['t1', 't2'],
+    });
+    await expect.poll(() => tasks()?.textContent).toBe('2');
+    expect(tasks()?.getAttribute('title')).toBe('2 background tasks running');
     await userEvent.click(widget());
     await expect
       .poll(() => document.querySelector('.cerebro-tool-window[data-id="agentSessions"]'))

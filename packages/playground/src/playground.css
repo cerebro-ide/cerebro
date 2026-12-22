@@ -2741,6 +2741,26 @@ body,
   font-weight: 600;
 }
 
+/* A session's background tasks running, counted in a pill: after its name in the Agent Sessions
+   window, after its icon on its tab. */
+.playground-tasks {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--cerebro-hover);
+  color: var(--cerebro-text-muted);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.playground-session-icon .playground-tasks {
+  margin-left: 4px;
+}
+
 /* A session's state on its tab's icon, at its lower right. */
 .playground-session-icon {
   position: relative;

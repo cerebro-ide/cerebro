@@ -60,6 +60,48 @@ describe('agents’ hooks', () => {
     server.close();
   });
 
+  it('tells of background tasks started and ended, from the hooks’ fields (measured, 2.1.354)', async () => {
+    const path = socketPath();
+    const statuses: AgentStatus[] = [];
+    const server = listenForHooks(path, (status) => {
+      statuses.push(status);
+    });
+    const send = (event: string, input: object) =>
+      sendHook(path, { key: 'k', event, input: { session_id: 's', ...input } });
+    // Started: a tool's result with its id.
+    await send('PostToolUse', {
+      tool_name: 'Bash',
+      tool_response: { stdout: '', backgroundTaskId: 'b1', backgroundOutputPath: '/t/b1.output' },
+    });
+    // Ended: told to the session as a prompt, or stopped.
+    await send('UserPromptSubmit', {
+      prompt: '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>',
+    });
+    await send('PostToolUse', {
+      tool_name: 'TaskStop',
+      tool_response: { message: 'Successfully stopped task: b2', task_id: 'b2' },
+    });
+    // Neither: a prompt, another tool's result, none, and a result that isn't an object.
+    await send('UserPromptSubmit', { prompt: 'Fix it' });
+    await send('PostToolUse', { tool_name: 'Read', tool_response: { task_id: 'b3' } });
+    await send('PostToolUse', { tool_name: 'Bash' });
+    await send('PostToolUse', { tool_name: 'Bash', tool_response: 'text' });
+    await vi.waitFor(() => {
+      expect(statuses).toHaveLength(7);
+    });
+    expect(statuses.map((s) => [s.started, s.ended])).toEqual([
+      ['b1', undefined],
+      [undefined, 'b1'],
+      [undefined, 'b2'],
+      [undefined, undefined],
+      [undefined, undefined],
+      [undefined, undefined],
+      [undefined, undefined],
+    ]);
+    expect(statuses[0]).not.toHaveProperty('ended');
+    server.close();
+  });
+
   it('answers a hook sent as a line once done with it, the client’s side left open', async () => {
     // On Windows a named pipe closed for writing is closed both ways, so the host can't wait for
     // the client's end (measured: the hook client went on 60 ms in, the host done at 570 ms).

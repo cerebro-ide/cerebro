@@ -146,6 +146,25 @@ describe('the sessions', () => {
     await store.saved();
   });
 
+  it('keep their background tasks running, until they end or the session does; none from a file', async () => {
+    const file = join(dir, 'x', 'sessions.json');
+    const store = await SessionStore.open(file);
+    store.heard(hook({ started: 'b1' }));
+    store.heard(hook({ started: 'b2' }));
+    expect(store.heard(hook({}))?.tasks).toEqual(['b1', 'b2']);
+    expect(store.heard(hook({ ended: 'b1' }))?.tasks).toEqual(['b2']);
+    expect(store.heard(hook({ ended: 'gone' }))?.tasks).toEqual(['b2']);
+    await store.saved();
+    // Kept in the file, but not read back: they ended with the agent.
+    expect(readFileSync(file, 'utf8')).toContain('"tasks":["b2"]');
+    expect((await SessionStore.open(file)).list()[0]).not.toHaveProperty('tasks');
+    // The session ended: its tasks with it.
+    expect(store.heard(hook({ event: 'SessionEnd', state: 'done' }))).not.toHaveProperty('tasks');
+    store.heard(hook({ started: 'b3' }));
+    expect(store.heard(hook({ ended: 'b3' }))).not.toHaveProperty('tasks');
+    await store.saved();
+  });
+
   it('say why they couldn’t be kept', async () => {
     // A folder where the file goes.
     const file = join(dir, 'x', 'folder');

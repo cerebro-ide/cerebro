@@ -174,6 +174,24 @@ export function setupSessions(
  */
 export const written = new ObservableMap<string, number>();
 
+/** How many background tasks a session has running, beside it; nothing when none. */
+export function TaskCount(props: { id: string }): Node {
+  return (
+    <>
+      {() => {
+        const count = agentSessions.get(props.id)?.tasks?.length ?? 0;
+        if (count === 0) return null;
+        const words = `${String(count)} background ${count === 1 ? 'task' : 'tasks'} running`;
+        return (
+          <span class="playground-tasks" title={words} aria-label={words}>
+            {String(count)}
+          </span>
+        );
+      }}
+    </>
+  );
+}
+
 /** Sessions done since their tab last showed. */
 export const unseen = new ObservableSet<string>();
 
@@ -526,6 +544,7 @@ export function AgentSessions(props: {
             >
               {session.name || 'New session'}
             </span>,
+            <TaskCount id={id} />,
             <span class="playground-sessions__place">{placeOf(session)}</span>,
             <span class="playground-sessions__time">{formatCommitDate(session.time)}</span>,
           ];
