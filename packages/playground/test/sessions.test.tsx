@@ -225,7 +225,7 @@ describe('Follow Session', () => {
     const made = '/r/.claude/worktrees/made';
     listener?.('/r', 'sessions.changed', session('f', made, 7150, 'Follow me'));
     expect(workspace.activeId).toBe('/r');
-    const r = projects.get()[0] as typeof projects extends { get(): (infer P)[] } ? P : never;
+    const r = projects.get()[0] as ProjectState;
     r.worktrees.set([...r.worktrees.get(), { id: made, name: 'made', branch: 'worktree-made' }]);
     expect(workspace.activeId).toBe(made);
     workspace.activate('/r');
