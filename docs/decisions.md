@@ -4653,6 +4653,18 @@ sessions belong to the project, many to it, each knowing where it's working now.
       Code's question whether to trust the folder isn't counted: no hook tells it (seen in QA).
   - **A balloon** when a session in its tab needs input or finishes while the tab doesn't show, its name and
     the list's line ("Wants to run: npm test"), with Open; a session's balloon replaces its last one.
+  - **The system's notification** (2026-12-22, the design's second part) when a session needs you or
+    finishes while no window of Cerebro is in use: its name, and the list's line. A click brings its project's
+    window to the front, on its tab. The next of a session takes the place of its last.
+    - In Settings, Notifications: "A session needs you" and "A session finished", both on, for every
+      project.
+    - Not told: a turn's end while its background tasks run (their end starts another turn), a
+      subagent's, or one first heard of as it ends.
+    - The main process shows it, as it knows whether any window's in use; a page knows only its own.
+    - On Windows the installed app takes the id of its installer's shortcut. One run from the
+      sources is given a shortcut named Electron by Electron itself (measured on 44.9.3).
+    - **Not measured:** on macOS, Electron's documentation says a notification needs a signed app, and
+      Cerebro's is signed ad hoc. When the system refuses one, Cerebro says why in a balloon, once a run.
   - **Its background tasks running,** counted in a pill after its name on its row and after its icon
     on its tab ("2 background tasks running" in words), none shown when none. The host keeps them
     from the hooks (measured on 2.1.354): one starts at a PostToolUse whose `tool_response` has its

@@ -1,10 +1,12 @@
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { agentSessions, type Session } from '../src/agents.js';
-import { activity, lastWords, setupAtWork, showAtWork } from '../src/at-work.js';
+import { activity, lastWords, notifySystem, setupAtWork, showAtWork } from '../src/at-work.js';
 import type { SessionAtWork } from '../src/bridge.js';
 import { useProjects } from '../src/environments.js';
+import { notifications } from '../src/notifications.js';
 import { unseen } from '../src/sessions.js';
+import { globalSettings } from '../src/settings.js';
 import { popupItems, project } from './fakes.js';
 
 useProjects([project('/r', undefined), project('/s', undefined)]);
@@ -12,25 +14,29 @@ useProjects([project('/r', undefined), project('/s', undefined)]);
 /** What this window told the others last, and what they'd tell it. */
 let told: readonly SessionAtWork[] = [];
 let others: (sessions: readonly SessionAtWork[]) => void = () => undefined;
+const notified: string[][] = [];
+let refused: Error | undefined;
 let asked: (id: string) => void = () => undefined;
 const shown: string[] = [];
-setupAtWork(
-  {
-    tell: (sessions) => {
-      told = sessions;
-    },
-    onOthers: (listener) => {
-      others = listener;
-      return () => undefined;
-    },
-    show: () => Promise.resolve(),
-    onShow: (listener) => {
-      asked = listener;
-      return () => undefined;
-    },
+const sessions: NonNullable<Window['cerebro']>['sessions'] = {
+  tell: (sessions) => {
+    told = sessions;
   },
-  (id) => shown.push(id),
-);
+  onOthers: (listener) => {
+    others = listener;
+    return () => undefined;
+  },
+  show: () => Promise.resolve(),
+  onShow: (listener) => {
+    asked = listener;
+    return () => undefined;
+  },
+  notify: (...args: string[]) => {
+    notified.push(args);
+    return refused ? Promise.reject(refused) : Promise.resolve();
+  },
+};
+setupAtWork(sessions, (id) => shown.push(id));
 
 afterEach(() => {
   agentSessions.clear();
@@ -82,6 +88,52 @@ describe('the sessions at work', () => {
     expect(lastWords({ state: 'done', last: { tool: 'Read', text: 'a.ts' } })).toBe(
       'Claude is done',
     );
+  });
+
+  it('have the system tell what they ask and answered, as the settings say, and why it can’t', async () => {
+    const tell = (state: Session['state'], more: Partial<Session> = {}) => {
+      const session = {
+        id: 't',
+        name: 'Fix it',
+        cwd: '/r',
+        state,
+        time: 0,
+        project: '/r',
+        ...more,
+      };
+      agentSessions.set('t', session);
+      notifySystem(sessions, session);
+    };
+    const asks = { tool: 'Bash', text: 'npm test' };
+    tell('waiting', { last: asks });
+    tell('done', { last: { text: 'Fixed.' } });
+    // Not while its background tasks run; what it asks is told all the same.
+    tell('done', { tasks: ['b1'] });
+    const both = [
+      ['/r', 't', 'Fix it', 'Wants to run: npm test'],
+      ['/r', 't', 'Fix it', 'Fixed.'],
+    ];
+    expect(notified).toEqual(both);
+    globalSettings.layers.global.set('notifications.needsYou', false);
+    tell('waiting', { last: asks });
+    expect(notified).toHaveLength(2);
+    tell('done');
+    expect(notified).toHaveLength(3);
+    globalSettings.layers.global.set('notifications.needsYou', true);
+    globalSettings.layers.global.set('notifications.finished', false);
+    tell('done');
+    expect(notified).toHaveLength(3);
+    refused = new Error('not signed');
+    tell('waiting', { tasks: ['b1'] });
+    await expect
+      .poll(() => notifications.all.toArray().map((n) => [n.title, n.content]))
+      .toContainEqual(['The System Can’t Show Notifications', 'not signed']);
+    // Once.
+    tell('waiting', { tasks: ['b1'] });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(notifications.all.toArray()).toHaveLength(1);
+    refused = undefined;
+    globalSettings.layers.global.set('notifications.finished', true);
   });
 
   it('are listed over the status bar, the longest wait first, narrowed by typing, to go to one', async () => {

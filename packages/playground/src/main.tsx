@@ -79,7 +79,7 @@ import { setupUpdate, updating } from './update.js';
 import { fetching, pullingFrom, setupFetchPull } from './fetch-pull.js';
 import { setupFontSize } from './font-size.js';
 import { setupOptimizeImports } from './optimize-imports.js';
-import { activity, lastWords, setupAtWork, showAtWork } from './at-work.js';
+import { activity, lastWords, notifySystem, setupAtWork, showAtWork } from './at-work.js';
 import { annotationFor, setupBlame } from './blame.js';
 import { setupConflicts } from './conflicts.js';
 import { setupMergeRebase } from './merge-rebase.js';
@@ -1481,6 +1481,9 @@ if (currentHost()) {
   setupSessions((listener) => app.host.onNotification(listener), {
     moved: (project) => void environments.readWorktrees(project),
     running: sessionRunning,
+    turned: (session) => {
+      notifySystem(app.sessions, session);
+    },
     // A balloon, as IntelliJ's for a session that needs you.
     calls: (session) =>
       notifications.notify({

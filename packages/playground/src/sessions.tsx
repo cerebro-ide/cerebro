@@ -169,6 +169,8 @@ export function setupSessions(
     moved: (project: string) => void;
     /** A session in its tab needs input, or finished, while the tab doesn't show. */
     calls: (session: Session) => void;
+    /** A session needs input, or finished, wherever it runs and whatever shows. */
+    turned: (session: Session & { project: string }) => void;
     /** Whether a session runs in a tab of its own. */
     running: (id: string) => boolean;
   },
@@ -187,6 +189,8 @@ export function setupSessions(
     agentSessions.set(session.id, { ...session, project });
     // A session in a tab of its own: the Claude tool window's agent says so on its worktree's tab.
     const calling = session.state !== 'working' && session.state !== before?.state;
+    // Not one first heard of as it ends: it was never at work.
+    if (calling && before) setup.turned({ ...session, project });
     if (calling && setup.running(session.id) && !shown(session.id)) {
       if (session.state === 'done') unseen.add(session.id);
       setup.calls(session);

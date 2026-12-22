@@ -225,6 +225,44 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
     await expect.poll(() => widget.textContent(), { timeout: 5000 }).toContain('1 working');
   });
 
+  it('has the system tell what a session asks while another app is in use, a click going to it', async () => {
+    const { app, page } = running;
+    // No notification reaches this system, whose window can't be left either under a test's display:
+    // kept instead of shown, as if no window were in use.
+    await app.evaluate(({ BrowserWindow, Notification }) => {
+      const kept: Electron.Notification[] = [];
+      Object.assign(globalThis, { kept });
+      Notification.isSupported = () => true;
+      Notification.prototype.show = function (this: Electron.Notification) {
+        kept.push(this);
+        this.emit('show');
+      };
+      BrowserWindow.getFocusedWindow = () => null;
+    });
+    const told = () =>
+      app.evaluate(() =>
+        (globalThis as unknown as { kept: Electron.Notification[] }).kept.map((n) => [
+          n.title,
+          n.body,
+        ]),
+      );
+    const active = page.locator('.cerebro-editor-group--active');
+    await active.locator('.cerebro-terminal').click();
+    await page.keyboard.type('ask\n');
+    await expect
+      .poll(told, { timeout: 15_000 })
+      .toEqual([['Write a file', 'Wants to run: npm test']]);
+    await active.locator('.cerebro-editor-tab--active .cerebro-editor-tab__close').click();
+    await app.evaluate(() => {
+      (globalThis as unknown as { kept: Electron.Notification[] }).kept[0]?.emit('click');
+    });
+    await expect
+      .poll(() => active.locator('.cerebro-editor-tab--active').textContent())
+      .toContain('Write a file');
+    await active.locator('.cerebro-terminal').click();
+    await page.keyboard.type('yes\n');
+  });
+
   it('sends a review note left on its turn’s diff to a new session, as its first prompt', async () => {
     const page = running.page;
     await page.locator('.cerebro-stripe-button[data-id="agentChanges"]').click();

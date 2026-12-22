@@ -29,6 +29,7 @@ import {
 } from '../src/main.js';
 import { EDIT, MENU_COMMAND, SET_MENU } from '../src/menu.js';
 import { PROJECT_ADDED, PROJECT_SHOW, SESSIONS_OTHERS, SESSIONS_SHOWN } from '../src/projects.js';
+import { SESSIONS_NOTIFY } from '../src/system-notifications.js';
 import { PASSWORD_GET, PASSWORD_SET } from '../src/passwords.js';
 import { SCROLLBARS_JUMP } from '../src/scrollbars.js';
 import { BROWSE, REVEAL, TRASH } from '../src/shell.js';
@@ -115,6 +116,14 @@ describe('the preload', () => {
     expect(call('project', 'forget', '/r')).toEqual(['invoke', PROJECT_FORGET, '/r']);
     expect(call('sessions', 'tell', [])).toEqual(['invoke', SESSIONS_TELL, []]);
     expect(call('sessions', 'show', '/r', 's')).toEqual(['invoke', SESSIONS_SHOW, '/r', 's']);
+    expect(call('sessions', 'notify', '/r', 's', 'Fix it', 'Fixed.')).toEqual([
+      'invoke',
+      SESSIONS_NOTIFY,
+      '/r',
+      's',
+      'Fix it',
+      'Fixed.',
+    ]);
     expect(call('diff', 'open', { path: 'a' })).toEqual(['invoke', DIFF_OPEN, { path: 'a' }]);
     expect(call('diff', 'jump', { line: 1 })).toEqual(['invoke', DIFF_JUMP, { line: 1 }]);
     expect(call('diff', 'toTab', { path: 'a' })).toEqual([

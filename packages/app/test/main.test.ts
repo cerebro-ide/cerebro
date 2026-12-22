@@ -97,6 +97,9 @@ vi.mock('electron', () => ({
   session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn() } } },
 }));
 
+const system = vi.hoisted(() => ({ installSystemNotifications: vi.fn() }));
+vi.mock('../src/system-notifications.js', () => system);
+
 const bounds = vi.hoisted(() => ({
   get: vi.fn((): unknown => undefined),
   keep: vi.fn(),
@@ -413,6 +416,12 @@ describe('installProjects', () => {
     await ask(SESSIONS_SHOW, second, a, 's');
     expect(first.webContents.send).toHaveBeenLastCalledWith(SESSIONS_SHOWN, 's');
     await expect(ask(SESSIONS_SHOW, second, a)).rejects.toThrow('id must be');
+    // As a click on the system's notification of one does.
+    const [show] = system.installSystemNotifications.mock.lastCall as [
+      (project: string, id: string) => void,
+    ];
+    show(b, 't');
+    expect(second.webContents.send).toHaveBeenLastCalledWith(SESSIONS_SHOWN, 't');
   });
 
   it('tells a page its projects, lists the recent ones, and forgets one', async () => {

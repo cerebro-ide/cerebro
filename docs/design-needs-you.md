@@ -1,6 +1,7 @@
 # Knowing what needs you: a design
 
-**Approved by Ido (2026-12-22)** as recommended below. The list is built; the notifications come next.
+**Approved by Ido (2026-12-22)** as recommended below. Built (decision
+"Agent sessions").
 Claude's design for phase 2's third piece (`docs/phase-2-proposal.md`).
 
 The status bar says "1 needs input". It doesn't say which session, nor what it asks; and with Cerebro
@@ -43,10 +44,12 @@ front of you.
 1. The list.
 2. The notifications and their settings.
 
-## To measure first
+## Measured
 
-Notifications from an app that isn't installed: on Windows they need the app's id, on macOS a signed app
-may be needed (both claims, from memory). Where one can't show, the setting says so.
+Notifications from an app that isn't installed: on Windows, Electron 44.9.3 gives itself an id and a
+Start menu shortcut, and Windows takes them (its `show` event, no `failed`). On macOS only a signed app's
+are shown (Electron's documentation), and Cerebro's is signed ad hoc: not measured. Where one can't show,
+Cerebro says why, once.
 
 ## For Ido
 

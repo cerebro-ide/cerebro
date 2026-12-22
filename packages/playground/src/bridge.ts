@@ -110,6 +110,11 @@ declare global {
         onOthers(listener: (sessions: readonly SessionAtWork[]) => void): () => void;
         /** Shows another window's session there, the window in front. */
         show(project: string, id: string): Promise<void>;
+        /**
+         * The system notifies of one of the window's own, a click showing it, unless a window of the
+         * app is in use. Fails, saying why, if it can't.
+         */
+        notify(project: string, id: string, title: string, body: string): Promise<void>;
         /** One of the window's own is asked for in another: show it. */
         onShow(listener: (id: string) => void): () => void;
       };

@@ -37,6 +37,8 @@ const PROJECT_CLOSE = 'cerebro:project:close';
 const PROJECT_FORGET = 'cerebro:project:forget';
 const SESSIONS_TELL = 'cerebro:sessions:tell';
 const SESSIONS_SHOW = 'cerebro:sessions:show';
+// Kept in step with system-notifications.ts.
+const SESSIONS_NOTIFY = 'cerebro:sessions:notify';
 // Kept in step with diff-windows.ts.
 const DIFF_OPEN = 'cerebro:diff:open';
 const DIFF_JUMP = 'cerebro:diff:jump';
@@ -141,6 +143,9 @@ electron.contextBridge.exposeInMainWorld('cerebro', {
     onOthers: (listener: (sessions: unknown) => void) => listen(SESSIONS_OTHERS, listener),
     /** Shows a session of a project in its window, in front. */
     show: (project: string, id: string): Promise<unknown> => invoke(SESSIONS_SHOW, project, id),
+    /** The system notifies of a session, unless a window of the app is in use. */
+    notify: (project: string, id: string, title: string, body: string): Promise<unknown> =>
+      invoke(SESSIONS_NOTIFY, project, id, title, body),
     /** Calls `listener` with a session of this window's asked for in another: show it. */
     onShow: (listener: (id: unknown) => void) => listen(SESSIONS_SHOWN, listener),
   },

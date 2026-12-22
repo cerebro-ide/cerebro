@@ -28,6 +28,7 @@ import { installMenu } from './menu.js';
 import { installPasswords, PasswordStore } from './passwords.js';
 import { installScrollbars } from './scrollbars.js';
 import { installShell } from './shell.js';
+import { installSystemNotifications } from './system-notifications.js';
 import { ProjectStore, ProjectWindows, projectName, type ProjectWindow } from './projects.js';
 import { DOCK_ICON, sizeFrom, WELCOME_SIZE, windowOptions } from './window.js';
 
@@ -278,6 +279,9 @@ export function installProjects(
   });
   handle(SESSIONS_SHOW, (_event, project: unknown, id: unknown) => {
     windows.showSession(text(project, 'project'), text(id, 'id'));
+  });
+  installSystemNotifications((project, id) => {
+    windows.showSession(project, id);
   });
   app.on('before-quit', () => {
     quitting = true;

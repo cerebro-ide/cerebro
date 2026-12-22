@@ -183,6 +183,10 @@ export function installBridge(platform: string, menu: unknown = {}): void {
         calls.push(['session', project, id]);
         return Promise.resolve();
       },
+      notify: (...args: string[]) => {
+        calls.push(['notify', ...args]);
+        return Promise.resolve();
+      },
       onShow: (listener: typeof onSession) => {
         onSession = listener;
         return () => undefined;

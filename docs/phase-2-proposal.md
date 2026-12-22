@@ -93,7 +93,7 @@ when its tab is shown. Worth it only if several idle sessions cost much memory: 
 ## Order, and what's needed from Ido
 
 1, 2, then 3, each a pull request or a few, each designed with Ido first where it shows something new.
-The designs of 2 and 3 wait for Ido's word: `docs/design-agent-changes.md`, `docs/design-needs-you.md`.
+2 and 3 are approved and built (2026-12-22): `docs/design-agent-changes.md`, `docs/design-needs-you.md`.
 
 1. Is the order right: review notes first? **Yes:** the design is `docs/design-review-notes.md`.
 2. Does "a session's changes as one" come back, having been dropped from phase 1? **Yes.**

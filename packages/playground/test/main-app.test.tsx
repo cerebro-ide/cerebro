@@ -1189,6 +1189,8 @@ describe('the Agent Sessions window', () => {
     await expect.poll(balloon).toBeDefined();
     expect(balloon()?.textContent).toContain('Wants to run: npm test');
     expect(widget().textContent).toBe('1 needs input');
+    // The system's told too: the app shows it only while none of its windows is in use.
+    expect(calls).toContainEqual(['notify', '/r', 'b', 'Busy', 'Wants to run: npm test']);
     await userEvent.click(
       [...(balloon() as HTMLElement).querySelectorAll<HTMLElement>('button')].find(
         (b) => b.textContent === 'Open',

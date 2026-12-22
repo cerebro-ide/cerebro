@@ -5,10 +5,12 @@
 
 import { computed, effect, signal } from '@cerebro-ide/reactive';
 import { fuzzyFilter, openPicker, type PickerHandle } from '@cerebro-ide/ui-popup';
-import { agentLabels, agentSessions, type AgentState } from './agents.js';
+import { agentLabels, agentSessions, type AgentState, type Session } from './agents.js';
 import type { SessionAtWork } from './bridge.js';
 import { projects } from './environments.js';
+import { notifications } from './notifications.js';
 import { sessionTab, unseen } from './sessions.js';
+import { globalSettings } from './settings.js';
 
 /** This window's sessions at work. */
 const own = computed<SessionAtWork[]>(() =>
@@ -77,6 +79,32 @@ export function lastWords({ state, last }: Pick<SessionAtWork, 'state' | 'last'>
   if (tool === 'ExitPlanMode') return 'Asks you to approve its plan';
   const wants = tool === 'Bash' || tool === 'PowerShell' ? 'Wants to run' : `Wants to use ${tool}`;
   return text === '' ? wants : `${wants}: ${text}`;
+}
+
+/** Whether it was said why the system can't show notifications: once is enough. */
+let toldWhyNot = false;
+
+/**
+ * Has the system tell that a session needs you, or finished, as the settings say; the app shows it
+ * only while none of its windows is in use. A turn's end while its background tasks run isn't told:
+ * their end starts another.
+ */
+export function notifySystem(
+  sessions: NonNullable<Window['cerebro']>['sessions'],
+  session: Session & { project: string },
+): void {
+  const { id, project, state, tasks = [] } = session;
+  if (state === 'done' && tasks.length > 0) return;
+  const setting = state === 'done' ? 'notifications.finished' : 'notifications.needsYou';
+  if (globalSettings.get(setting) !== true) return;
+  sessions.notify(project, id, sessionTab(id).title, lastWords(session)).catch((error: unknown) => {
+    if (toldWhyNot) return;
+    toldWhyNot = true;
+    notifications.notify({
+      title: 'The System Can’t Show Notifications',
+      content: (error as Error).message,
+    });
+  });
 }
 
 /** The longest name shown whole, in characters: what the session says needs the room. */
