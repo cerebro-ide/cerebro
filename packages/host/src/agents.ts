@@ -38,6 +38,8 @@ export interface HookMessage {
     model?: unknown;
     effort?: unknown;
     context_window?: unknown;
+    background_tasks?: unknown;
+    agent_id?: unknown;
   };
 }
 
@@ -64,6 +66,16 @@ export interface AgentStatus {
    * stopped with TaskStop, which tells none (measured, 2.1.354).
    */
   ended?: string;
+  /**
+   * The background tasks running as a turn ends, by id: every kind, subagents and monitors too (the
+   * Stop hook's `background_tasks`: Claude Code's hooks reference).
+   */
+  running?: string[];
+  /**
+   * Whether a subagent's hook told it (its input has an `agent_id`: Claude Code's hooks reference).
+   * The model, the effort and the folder are then the subagent's, and aren't given.
+   */
+  subagent?: true;
   /**
    * The model, its effort and its context window's size in tokens, as the session runs now: in
    * every hook's input but the prompt's (measured, 2.1.353: `model` is its id, `effort.level`,
@@ -120,7 +132,13 @@ export function listenForHooks(
     const started = result.backgroundTaskId;
     const stopped = message.input.tool_name === 'TaskStop' ? result.task_id : undefined;
     const ended = typeof prompt === 'string' ? NOTIFIED.exec(prompt)?.[1] : stopped;
-    const { model } = message.input;
+    const { model, background_tasks: tasks } = message.input;
+    const own = typeof message.input.agent_id !== 'string';
+    const running = Array.isArray(tasks)
+      ? (tasks as ({ id?: unknown } | null)[]).flatMap((task) =>
+          typeof task?.id === 'string' ? [task.id] : [],
+        )
+      : undefined;
     const effort = (message.input.effort as { level?: unknown } | null | undefined)?.level;
     const window = (
       message.input.context_window as { context_window_size?: unknown } | null | undefined
@@ -131,13 +149,15 @@ export function listenForHooks(
       sessionId: typeof id === 'string' ? id : undefined,
       event: message.event,
       ...(typeof prompt === 'string' ? { prompt } : {}),
-      ...(typeof cwd === 'string' ? { cwd } : {}),
+      ...(own ? {} : { subagent: true as const }),
+      ...(own && typeof cwd === 'string' ? { cwd } : {}),
       ...(typeof transcript === 'string' ? { transcript } : {}),
       ...(typeof started === 'string' ? { started } : {}),
       ...(typeof ended === 'string' ? { ended } : {}),
-      ...(typeof model === 'string' ? { model } : {}),
-      ...(typeof effort === 'string' ? { effort } : {}),
-      ...(typeof window === 'number' ? { window } : {}),
+      ...(running ? { running } : {}),
+      ...(own && typeof model === 'string' ? { model } : {}),
+      ...(own && typeof effort === 'string' ? { effort } : {}),
+      ...(own && typeof window === 'number' ? { window } : {}),
     });
     return '';
   };
