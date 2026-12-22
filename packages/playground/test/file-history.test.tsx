@@ -19,16 +19,7 @@ import {
   type LogCommit,
 } from '../src/git-log.js';
 import { readState } from '../src/repository-state.js';
-import { closeAll, FakeHost, menuItem, menuItems, project } from './fakes.js';
-
-const patches = vi.hoisted(() => [] as unknown[]);
-vi.mock('../src/create-patch.js', async (original) => ({
-  ...(await original<typeof import('../src/create-patch.js')>()),
-  createPatch: (options: unknown) => {
-    patches.push(options);
-    return Promise.resolve();
-  },
-}));
+import { closeAll, dialog, FakeHost, menuItem, menuItems, press, project } from './fakes.js';
 
 /** `count` commits, the newest first, each the parent of the one before. */
 function history(count: number, prefix = 'h'): LogCommit[] {
@@ -430,14 +421,24 @@ describe('a file history’s rows’ menu, as IntelliJ’s', () => {
     expect(opened.at(-1)?.id).toContain('a.ts');
     await choose('Open Repository Version');
     expect(opened.at(-1)?.id).toContain('h0');
+    host.answers['fs.exists'] = (params: { path: string }) => params.path === '/r';
+    host.answers['git.createPatch'] = () => null;
     await choose('Create Patch…');
-    expect(patches.at(-1)).toMatchObject({
-      worktree: '/r',
-      from: 'h1',
-      to: 'h0',
-      files: ['a.ts'],
-      message: 'Change 0',
-    });
+    await dialog();
+    await press('OK');
+    await press('Close');
+    expect(host.params('git.createPatch')).toEqual([
+      {
+        path: '/r',
+        from: 'h1',
+        to: 'h0',
+        base: '/r',
+        reverse: false,
+        message: 'Change 0',
+        file: '/r/Change_0.patch',
+        files: ['a.ts'],
+      },
+    ]);
     host.answers['git.getVersion'] = () => null;
     await choose('Get from Revision');
     await expect
