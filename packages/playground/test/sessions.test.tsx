@@ -11,6 +11,7 @@ import {
   byStatus,
   followSession,
   groupNamed,
+  moveGroup,
   placeOf,
   removeGroup,
   renameGroup,
@@ -41,6 +42,7 @@ const host = new FakeHost({
   'groups.add': (params: { name: string }) => ({ id: 'new', name: params.name }),
   'groups.rename': () => null,
   'groups.remove': () => null,
+  'groups.move': () => null,
   'sessions.group': () => null,
 });
 const other = new FakeHost({
@@ -430,6 +432,8 @@ describe('the user’s groups', () => {
     expect(await addGroup('A')).toEqual({ id: 'new', name: 'A' });
     await renameGroup('new', 'B');
     await removeGroup('new');
+    await moveGroup('g0', 0);
+    expect(host.params('groups.move')).toEqual([{ id: 'g0', index: 0 }]);
     await setSessionGroup('a', 'g0');
     await setSessionGroup('a', undefined);
     expect(host.params('groups.add')).toEqual([{ name: 'A' }]);
@@ -528,6 +532,80 @@ describe('the user’s groups', () => {
     dispose = undefined;
     workspace.activate('/r');
     sessionGroups.set('/r', []);
+    for (const [id, s] of saved) agentSessions.set(id, s);
+  });
+});
+
+describe('dragging in the Agent Sessions window', () => {
+  it('moves sessions into a group and out, and a group among the others', async () => {
+    const saved = [...agentSessions.entries()];
+    agentSessions.clear();
+    workspace.activate('/r');
+    const add = (id: string, time: number, group?: string) =>
+      agentSessions.set(id, {
+        ...session(id, '/r', time, id),
+        project: '/r',
+        ...(group === undefined ? {} : { group }),
+      });
+    listener?.('/r', 'groups.changed', [
+      { id: 'g1', name: 'Front' },
+      { id: 'g2', name: 'Back' },
+    ]);
+    add('a1', 3, 'g1');
+    add('b1', 2);
+    add('b2', 1);
+    const box = mount();
+    const row = (key: string) =>
+      box.querySelector(`.cerebro-tree-row[data-key="${key}"]`) as HTMLElement;
+    await expect
+      .poll(() => rows(box).map((r) => r.split('|')[1]))
+      .toEqual(['Front', 'a1', 'Back', 'b1', 'b2']);
+    const grouped = () => host.params('sessions.group');
+    const moved = () => host.params('groups.move');
+    const before = grouped().length;
+    const drag = (from: string, to: Element, y = 12) =>
+      userEvent.dragAndDrop(row(from), to, { targetPosition: { x: 60, y } });
+    // Onto a group: into it; onto a session in none, or below the rows: out of all.
+    await drag('b1', row('group:g1'));
+    await drag('a1', row('b2'));
+    await drag('a1', box.querySelector('.cerebro-tree') as Element, 250);
+    // Where it is already: nothing.
+    await drag('a1', row('group:g1'));
+    await drag('b2', row('b1'));
+    expect(grouped().slice(before)).toEqual([
+      { id: 'b1', group: 'g1' },
+      { id: 'a1', group: null },
+      { id: 'a1', group: null },
+    ]);
+    // A group before or after another; not into one, onto itself, or onto a session.
+    await drag('group:g2', row('group:g1'), 3);
+    await drag('group:g1', row('group:g2'), 21);
+    await drag('group:g1', row('group:g2'));
+    await drag('group:g1', row('group:g1'), 3);
+    await drag('group:g1', row('b1'), 3);
+    expect(moved().slice(-2)).toEqual([
+      { id: 'g2', index: 0 },
+      { id: 'g1', index: 1 },
+    ]);
+    expect(moved()).toHaveLength(3);
+    // A group with a session, or with another group: nowhere.
+    await userEvent.click(row('a1'));
+    await userEvent.click(row('group:g2'), { modifiers: ['Control'] });
+    await drag('a1', row('b1'));
+    await userEvent.click(row('group:g1'));
+    await userEvent.click(row('group:g2'), { modifiers: ['Control'] });
+    await drag('group:g1', row('group:g2'), 3);
+    expect(grouped()).toHaveLength(before + 3);
+    expect(moved()).toHaveLength(3);
+    // A status can't be dragged.
+    toggleByStatus();
+    await expect.poll(() => row('status:working')).not.toBeNull();
+    expect(row('status:working').draggable).toBe(false);
+    toggleByStatus();
+    dispose?.();
+    dispose = undefined;
+    sessionGroups.set('/r', []);
+    agentSessions.clear();
     for (const [id, s] of saved) agentSessions.set(id, s);
   });
 });
