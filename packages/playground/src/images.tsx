@@ -14,7 +14,7 @@ import { imageFormat, imageInfo, ImageView, ImageViewer } from '@cerebro-ide/ui-
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
 import { deleted, readWithDocuments } from './documents.js';
-import { hostFor } from './environments.js';
+import { hostFor, type Host } from './environments.js';
 import { icon } from './icons.js';
 import { focusing } from './navigation.js';
 
@@ -184,22 +184,38 @@ interface Content {
   info: (view: ImageView) => string;
 }
 
+/** An image being shown: what's read of it, and how it's looked at. */
+class Showing {
+  readonly view = new ImageView(readDefaults());
+  readonly content = signal<Content | undefined>(undefined);
+  /** Why it couldn't be read. */
+  readonly failure = signal<string | undefined>(undefined);
+  /** Whether there's an image to show: one read again changes it in place. */
+  readonly shown = computed(() => this.content.get() !== undefined);
+
+  constructor(readonly path: string) {}
+
+  /** Shows these bytes, in base64. */
+  show(data: string): void {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const format = imageFormat(bytes);
+    this.content.set({
+      src: `data:${imageType(this.path) as string};base64,${data}`,
+      info: (view) => imageInfo(view, format, bytes.length),
+    });
+    this.view.retry();
+  }
+}
+
 /**
- * An image file's tab: the toolbar, the image's line, and the image. It's read again when the open
- * text files are, as an agent may write it while it's looked at: the zoom, the scroll and the
- * keyboard stay as they are.
+ * An image file's tab. It's read again when the open text files are, as an agent may write it while
+ * it's looked at: the zoom, the scroll and the keyboard stay as they are.
  */
 export function ImageTab(props: { path: string; services: MenuServices }): Node {
   const { path, services } = props;
   const host = hostFor(path);
   if (!host) return <p class="playground-code__note">Images show in the desktop app.</p>;
-  const content = signal<Content | undefined>(undefined);
-  const failure = signal<string | undefined>(undefined);
-  const view = new ImageView(readDefaults());
-  /** Whether there's an image to show: one read again changes it in place. */
-  const shown = computed(() => content.get() !== undefined);
-  // Asked only where it's shown.
-  const current = () => content.get() as Content;
+  const image = new Showing(path);
   let stamp: string | undefined;
   let reading = false;
   const read = async () => {
@@ -213,22 +229,52 @@ export function ImageTab(props: { path: string; services: MenuServices }): Node 
       })) as { data: string; stamp: string } | null;
       if (!result) return;
       stamp = result.stamp;
-      const bytes = Uint8Array.from(atob(result.data), (c) => c.charCodeAt(0));
-      const format = imageFormat(bytes);
-      content.set({
-        src: `data:${imageType(path) as string};base64,${result.data}`,
-        info: (view) => imageInfo(view, format, bytes.length),
-      });
-      view.retry();
+      image.show(result.data);
     } catch (error) {
       // Deleted while it's shown, its tabs closed; or unreadable now: it keeps what it shows.
-      if (!shown.peek() || !(await deleted(path))) failure.set((error as Error).message);
+      if (!image.shown.peek() || !(await deleted(path))) {
+        image.failure.set((error as Error).message);
+      }
     } finally {
       reading = false;
     }
   };
-  const stop = readWithDocuments(read);
+  onCleanup(readWithDocuments(read));
   void read();
+  return <ImagePane image={image} tab={path} services={services} />;
+}
+
+/** An image as it was at a commit, as Open Repository Version opens it: `tab` is its tab's id. */
+export function RepositoryImage(props: {
+  host: Host | undefined;
+  worktree: string;
+  path: string;
+  hash: string;
+  tab: string;
+  services: MenuServices;
+}): Node {
+  const { host, worktree, path, hash } = props;
+  if (!host) return <p class="playground-code__note">Images show in the desktop app.</p>;
+  const image = new Showing(path);
+  host.request('git.fileAt', { path: worktree, hash, file: path, bytes: true }).then(
+    (result) => {
+      const file = result as { data: string } | null;
+      if (file) image.show(file.data);
+      else image.failure.set(`it isn’t in ${hash}`);
+    },
+    (error: unknown) => {
+      image.failure.set((error as Error).message);
+    },
+  );
+  return <ImagePane image={image} tab={props.tab} services={props.services} />;
+}
+
+/** The toolbar, the image's line, and the image; or why there's none. */
+function ImagePane(props: { image: Showing; tab: string; services: MenuServices }): Node {
+  const { image, tab, services } = props;
+  const { view, shown, failure, path } = image;
+  // Asked only where it's shown.
+  const current = () => image.content.get() as Content;
   const shortcut = (command: string) => () => {
     const keymap = services.keymap;
     const key = keymap?.shortcutsFor(command)[0];
@@ -280,7 +326,7 @@ export function ImageTab(props: { path: string; services: MenuServices }): Node 
   views.set(element, view);
   // Opened from a list, it takes the keyboard, as a code editor does: once it's shown.
   const focus = effect(() => {
-    if (focusing.get(path) === undefined || !shown.get()) return undefined;
+    if (focusing.get(tab) === undefined || !shown.get()) return undefined;
     // After the current task: a new tab isn't in the document yet.
     queueMicrotask(() => {
       element.querySelector<HTMLElement>('.cerebro-image')?.focus();
@@ -289,7 +335,6 @@ export function ImageTab(props: { path: string; services: MenuServices }): Node 
   });
   onCleanup(() => {
     focus.dispose();
-    stop();
   });
   return element;
 }

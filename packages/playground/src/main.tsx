@@ -184,7 +184,7 @@ import {
   sideTitles,
   type DiffSides,
 } from './diff-viewer.js';
-import { ImageTab, isImage, setupImages } from './images.js';
+import { ImageTab, isImage, RepositoryImage, setupImages } from './images.js';
 import {
   active,
   activeProject,
@@ -2843,6 +2843,17 @@ render(
                   return <Diff path={diff} env={at} range={diffRange(tab.id)} line={line} />;
                 }
                 const version = revisionOf(tab.id);
+                if (version && isImage(version.path)) {
+                  return (
+                    <RepositoryImage
+                      host={hostFor(at)}
+                      worktree={at}
+                      {...version}
+                      tab={tab.id}
+                      services={services}
+                    />
+                  );
+                }
                 if (version) {
                   const settings = settingsFor(at);
                   const line = tabLines.get(tab.id);

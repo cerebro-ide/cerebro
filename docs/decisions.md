@@ -2613,8 +2613,9 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   file's name and the revision, "a.ts (hash)". Off for a file the commit deleted. The host reads it
   (`git.fileAt`: `git show hash:path`). With several chosen (changed 2026-12-04), a tab for each,
   a folder's files too, leaving out those deleted, and on while one is left, as IntelliJ's
-  (`OpenRepositoryVersionAction.hasValidChanges`, read from its source). **Not yet:** a binary
-  file (an image) only says it's binary, where IntelliJ opens its viewer.
+  (`OpenRepositoryVersionAction.hasValidChanges`, read from its source). An image opens in the
+  image viewer (added 2026-12-22), as IntelliJ's opens its own, so an image an agent committed is
+  seen as it was then; another binary file says it's binary.
 - **Compare with Local in a commit's menu** (added 2026-11-13), after Copy Revision Number and
   Cherry-Pick, as IntelliJ's (`Vcs.ShowDiffWithLocal` in `Vcs.Log.ContextMenu`;
   `ShowDiffAfterWithLocalFromLogActionProvider`, `GitLogDiffHandler.showDiffForPaths`,
