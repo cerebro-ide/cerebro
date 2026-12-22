@@ -1563,8 +1563,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const decode = (side: Uint8Array | undefined) => (side === undefined ? '' : decodeText(side));
     return { original: decode(original), text: decode(current) };
   });
-  // A file as it was at a commit, for Open Repository Version: its text, or that it's binary;
-  // null where the commit hasn't it.
+  // A file as it was at a commit, for Open Repository Version: its text, or that it's binary; or
+  // its bytes, in base64, when asked (`bytes: true`, an image); null where the commit hasn't it.
   connection.onRequest('git.fileAt', async (params) => {
     const bytes = await bytesAt(
       text(params, 'path'),
@@ -1573,6 +1573,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       gitBytes,
     );
     if (bytes === undefined) return null;
+    if ((params as { bytes?: unknown }).bytes === true) {
+      return { data: Buffer.from(bytes).toString('base64') };
+    }
     return isBinary(bytes) ? { binary: true } : { text: decodeText(bytes) };
   });
   connection.onRequest('git.ignored', (params) => listIgnored(text(params, 'path'), git));

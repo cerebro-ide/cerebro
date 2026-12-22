@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { reloadAll, setupSaving } from '../src/documents.js';
 import { useProjects } from '../src/environments.js';
-import { ImageTab, isImage, setupImages } from '../src/images.js';
+import { ImageTab, isImage, RepositoryImage, setupImages } from '../src/images.js';
 import { focusing } from '../src/navigation.js';
 import { FakeHost, project } from './fakes.js';
 
@@ -26,6 +26,10 @@ const host = new FakeHost({
     const data = disk.get(path) ?? (path.endsWith('bad.png') ? new Error('it’s gone') : PNG);
     if (data instanceof Error) throw data;
     return data === unless ? null : { data, stamp: data };
+  },
+  'git.fileAt': ({ hash }: { hash: string }) => {
+    if (hash === 'bad') throw new Error('no such commit');
+    return hash === 'before' ? null : { data: PNG };
   },
   'fs.exists': ({ path }: { path: string }) => !path.endsWith('deleted.png'),
 });
@@ -57,11 +61,16 @@ afterEach(() => {
 });
 
 function mount(path = '/r/a.png', withServices = services) {
+  show(() => <ImageTab path={path} services={withServices} />);
+}
+
+/** Shows an image's tab in an area of its own. */
+function show(tab: () => Node) {
   const box = document.createElement('div');
   box.style.height = '400px';
   box.style.width = '600px';
   document.body.append(box);
-  const handle = render(() => <ImageTab path={path} services={withServices} />, box);
+  const handle = render(tab, box);
   dispose = () => {
     handle.dispose();
   };
@@ -240,5 +249,59 @@ describe('an image’s tab', () => {
     const before = host.params('fs.readBytes').length;
     await reloadAll();
     expect(host.params('fs.readBytes')).toHaveLength(before);
+  });
+});
+
+describe('an image at a commit', () => {
+  const at = (hash: string) => {
+    const tab = `rev@${hash}:img/a.png`;
+    show(() => (
+      <RepositoryImage
+        host={host}
+        worktree="/r"
+        path="img/a.png"
+        hash={hash}
+        tab={tab}
+        services={services}
+      />
+    ));
+    return tab;
+  };
+  const note = () => document.querySelector('.playground-code__note')?.textContent;
+
+  it('is shown as a file’s, with its toolbar, and takes the keyboard from a list', async () => {
+    const tab = at('c0ffee');
+    focusing.set(tab, {});
+    await loaded();
+    expect(host.params('git.fileAt')).toEqual([
+      { path: '/r', hash: 'c0ffee', file: 'img/a.png', bytes: true },
+    ]);
+    await expect.poll(() => document.activeElement).toBe(viewer());
+    focusing.delete(tab);
+    commands.execute('image.zoomIn');
+    expect(img().width).toBe(400);
+  });
+
+  it('says why it can’t be shown', async () => {
+    at('before');
+    await expect.poll(note).toBe('Can’t open img/a.png: it isn’t in before');
+    dispose?.();
+    document.body.replaceChildren();
+    at('bad');
+    await expect.poll(note).toBe('Can’t open img/a.png: no such commit');
+  });
+
+  it('shows in the app alone', () => {
+    show(() => (
+      <RepositoryImage
+        host={undefined}
+        worktree="/r"
+        path="a.png"
+        hash="c0ffee"
+        tab="rev@c0ffee:a.png"
+        services={services}
+      />
+    ));
+    expect(note()).toBe('Images show in the desktop app.');
   });
 });

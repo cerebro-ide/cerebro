@@ -669,6 +669,9 @@ describe('changes', () => {
     const at = (file: string) => ui.request('git.fileAt', { path: '/w', hash: 'c0ffee', file });
     expect(await at('a.ts')).toEqual({ text: 'then' });
     expect(await at('b.bin')).toEqual({ binary: true });
+    expect(
+      await ui.request('git.fileAt', { path: '/w', hash: 'c0ffee', file: 'b.bin', bytes: true }),
+    ).toEqual({ data: 'AAE=' });
     expect(await at('gone.ts')).toBeNull();
     expect(git).toHaveBeenCalledWith('/w', ['show', 'c0ffee:a.ts']);
     await expect(

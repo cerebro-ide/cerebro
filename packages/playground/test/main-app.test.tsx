@@ -261,6 +261,18 @@ describe('a repository version’s tab', () => {
     env().editor.close(env().editor.activeGroup.id, revisionTab('src/a.ts', 'c0ffee').id);
     answers.delete('git.fileAt');
   });
+
+  it('shows an image as it was at the commit in the image viewer', async () => {
+    const canvas = document.createElement('canvas');
+    answers.set('git.fileAt', { data: canvas.toDataURL('image/png').split(',')[1] });
+    const tab = revisionTab('src/logo.png', 'c0ffee');
+    env().editor.open(tab);
+    await expect
+      .poll(() => document.querySelector('.playground-image__info')?.textContent)
+      .toMatch(/^300x150 PNG /);
+    env().editor.close(env().editor.activeGroup.id, tab.id);
+    answers.delete('git.fileAt');
+  });
 });
 
 describe('a diff tab', () => {
