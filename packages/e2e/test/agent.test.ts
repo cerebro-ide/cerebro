@@ -47,13 +47,17 @@ const run = (event, more) => {
 console.log('pretend claude: ' + args.filter((_, i) => i !== at && i !== at + 1).join(' '));
 run('UserPromptSubmit');
 writeFileSync('agent.txt', 'written by the agent\\n');
-setTimeout(() => run('Stop'), 500);
-// Sent "ask", it asks for a permission, its title as Claude Code's; sent anything else, it's answered.
+const stopped = new Promise((resolve) => {
+  setTimeout(() => resolve(run('Stop')), 500);
+});
+// Sent "ask", once its turn is over, it asks for a permission, its title as Claude Code's; sent anything else, it's answered.
 const title = (sign) => process.stdout.write('\\x1b]0;' + sign + ' Pretend\\x07');
 process.stdin.on('data', (data) => {
   if (String(data).trim() === 'ask') {
-    run('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'npm test' } });
-    title('✳');
+    void stopped.then(() => {
+      run('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'npm test' } });
+      title('✳');
+    });
   } else title('◐');
 });
 `;
