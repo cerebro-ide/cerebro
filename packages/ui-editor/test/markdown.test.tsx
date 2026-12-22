@@ -60,9 +60,41 @@ describe('Markdown drawn as a page', () => {
     expect(page('[x]: https://x.y "Title"\n\nText').innerHTML).toBe('<p>Text</p>');
   });
 
+  it('gives a link by reference its definition’s address, wherever and however it’s written', () => {
+    const body = page(
+      '[full][The  Site], [the site][], [the site] and *[in it][THE SITE]*\n\n' +
+        '> [the site]: https://a.b "Title"\n\n[the site]: https://late.r\n',
+    );
+    const links = [...body.querySelectorAll('.cerebro-doc__link')] as HTMLElement[];
+    // The first definition is the one, as CommonMark has it.
+    expect(links.map((link) => [link.textContent, link.title])).toEqual([
+      ['full', 'https://a.b'],
+      ['the site', 'https://a.b'],
+      ['the site', 'https://a.b'],
+      ['in it', 'https://a.b'],
+    ]);
+    expect(body.querySelector('p')?.textContent).toBe('full, the site, the site and in it');
+  });
+
+  it('shows a reference without a definition as the text it is, an image’s too', () => {
+    const text = 'Ctrl+[ and Ctrl+], a[0], [x][y], [z][], ![no][where] and [an *em*]';
+    const body = page(text);
+    expect(body.querySelector('.cerebro-doc__link')).toBeNull();
+    expect(body.innerHTML).toBe(`<p>${text.replace('*em*', '<em>em</em>')}</p>`);
+    const loaded: string[] = [];
+    const image = (address: string) => {
+      loaded.push(address);
+      return Promise.resolve(undefined);
+    };
+    expect(
+      page('![no][where] ![a cat][cat]\n\n[cat]: cat.png', { ...style, image }).textContent,
+    ).toBe('![no][where] a cat');
+    expect(loaded).toEqual(['cat.png']);
+  });
+
   it('opens a link’s address when it’s pressed, if it’s told how; not one without an address', () => {
     const opened: string[] = [];
-    const body = page('[a](a.md) https://c.d [ref][x]', {
+    const body = page('[a](a.md) https://c.d [ref]()', {
       ...style,
       link: (to) => opened.push(to),
     });
@@ -85,7 +117,7 @@ describe('Markdown drawn as a page', () => {
       if (address === 'gone.png') return Promise.reject(new Error('gone'));
       return Promise.resolve(address === 'cat.png' ? 'data:image/png;base64,AA==' : undefined);
     };
-    const body = page('![a cat](cat.png) ![a dog](dog.png) ![gone](gone.png) ![ref][x]', {
+    const body = page('![a cat](cat.png) ![a dog](dog.png) ![gone](gone.png) ![ref]()', {
       ...style,
       image,
     });
