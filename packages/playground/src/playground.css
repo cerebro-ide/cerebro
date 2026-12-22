@@ -1253,6 +1253,11 @@ body,
   flex-direction: column;
 }
 
+/* Only there to know the keyboard's in the tree. */
+.playground-bookmarks {
+  display: contents;
+}
+
 .playground-problems__tree {
   display: flex;
   flex: auto;

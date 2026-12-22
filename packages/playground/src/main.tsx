@@ -235,6 +235,8 @@ import {
   bookmarkMarks,
   bookmarksOf,
   BookmarksView,
+  setupBookmarksView,
+  type BookmarkRowContext,
   bookmarkWith,
   chooseMnemonic,
   goToMnemonic,
@@ -943,8 +945,8 @@ for (const [id, label, key, asking] of [
   services.menus.contribute({ menu: 'main/navigate', item: { command: id }, group: 'b' });
 }
 // What the bookmarks' commands act on, as IntelliJ's `contextBookmark`: the gutter's line, from its
-// menu (`LOGICAL_LINE_AT_CURSOR`), none in an editor that doesn't say (a repository version's); a
-// tab's file, from its menu, none for a tab of no file of its own (a diff's); the file or folder
+// menu (`LOGICAL_LINE_AT_CURSOR`), none in an editor that doesn't say (a repository version's); the
+// Bookmarks window's row's, from its menu, none with several rows selected; a tab's file, from its menu, none for a tab of no file of its own (a diff's); the file or folder
 // selected in the Project tool window while it has the focus; else the caret's line, in the active
 // file. None with no file.
 const bookmarkTarget = (context?: unknown): BookmarkPlace | undefined => {
@@ -956,6 +958,7 @@ const bookmarkTarget = (context?: unknown): BookmarkPlace | undefined => {
     const tab = menu.tab as string;
     return tabPath(tab) === tab ? { path: tab } : undefined;
   }
+  if (menu && 'bookmark' in menu) return (context as BookmarkRowContext).bookmark;
   const node = projectNode();
   if (node !== undefined) {
     return node === null
@@ -1015,6 +1018,7 @@ services.commands.register({
   },
 });
 services.keymap.bindDefault('F11', 'bookmarks.toggle');
+setupBookmarksView(services);
 // In IntelliJ's Edit menu, after Macros (`EditBookmarksGroup`), which Cerebro hasn't: after Find.
 services.menus.contribute({
   menu: 'main/edit',
@@ -2393,7 +2397,7 @@ function Content(props: { id: string }) {
     );
   }
   if (props.id === 'bookmarks') {
-    return <BookmarksView go={goToBookmark} />;
+    return <BookmarksView go={goToBookmark} services={services} />;
   }
   if (props.id === 'vcsChanges') return <DiffWithWorkingTree services={services} open={openTab} />;
   if (props.id === 'claude') return <TerminalPane kind="claude" />;
