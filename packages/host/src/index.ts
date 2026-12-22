@@ -67,6 +67,7 @@ export {
   HOOK_COMMAND,
   hookSettings,
   HOOK_STATES,
+  MODEL_HOOK,
   listenForHooks,
   parseHookInput,
   sendHook,

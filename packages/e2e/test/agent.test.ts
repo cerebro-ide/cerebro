@@ -50,12 +50,15 @@ console.log('pretend claude: ' + args.filter((_, i) => i !== at && i !== at + 1)
 run('UserPromptSubmit');
 writeFileSync('agent.txt', 'written by the agent\\n');
 const stopped = new Promise((resolve) => {
-  setTimeout(() => resolve(run('Stop')), 500);
+  const now = { model: 'pretend-1', effort: { level: 'medium' } };
+  setTimeout(() => resolve(run('Stop', now)), 500);
 });
+// Sent "/model", it takes another at once, as when one's picked from Claude Code's list.
 // Sent "ask", once its turn is over, it asks for a permission, its title as Claude Code's; sent anything else, it's answered.
 const title = (sign) => process.stdout.write('\\x1b]0;' + sign + ' Pretend\\x07');
 process.stdin.on('data', (data) => {
-  if (String(data).trim() === 'ask') {
+  if (String(data).trim() === '/model') run('PostModelSwitch', { to_model: 'pretend-2' });
+  else if (String(data).trim() === 'ask') {
     void stopped.then(() => {
       run('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'npm test' } });
       title('✳');
@@ -240,6 +243,24 @@ describe('the agent', () => {
       .poll(() => tab.locator('.cerebro-editor-tab__title').textContent())
       .toBe('Write a file');
     expect(await tab.locator('.cerebro-editor-tab__detail').textContent()).toBe('project · main');
+  });
+
+  it('shows its model in its Chat, and changes it in its terminal, as /model does', async () => {
+    const page = running.page;
+    const active = page.locator('.cerebro-editor-group--active');
+    const view = (name: string) => active.locator(`button[aria-label="${name}"]`);
+    const model = active.locator('.playground-chat__model');
+    await view('Chat').click();
+    await expect.poll(() => model.textContent(), { timeout: 15_000 }).toBe('pretend-1');
+    await model.click();
+    // Its terminal shows, with the keyboard: Claude Code's list is there.
+    const focused = () =>
+      active.locator('.cerebro-terminal').evaluate((at) => at.contains(document.activeElement));
+    await expect.poll(focused).toBe(true);
+    await expect.poll(shown, { timeout: 15_000 }).toContain('hook PostModelSwitch ran');
+    await view('Chat').click();
+    await expect.poll(() => model.textContent(), { timeout: 15_000 }).toBe('pretend-2');
+    await view('Terminal').click();
   });
 
   it('lists what a session asks over the status bar, goes to it, and hears it answered', async () => {

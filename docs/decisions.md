@@ -4750,11 +4750,22 @@ sessions belong to the project, many to it, each knowing where it's working now.
   choices, open to change: a ring and a tooltip, not a popup (Cerebro's popups are lists: a popup
   that holds controls is a proposed reshaping), the share rounded, the model by its id (the hooks
   don't give its name).
+- **The model and the effort are changed in Claude Code's own lists** (2026-12-22): clicked below
+  Chat's field, each sends `/model` or `/effort` and shows the session's terminal, where the list
+  is, with the keyboard; Chat is a click away again. Measured on 2.1.356: both lists open while
+  Claude works too, and their footers say `s` is for this session only and Enter saves the choice
+  as every new session's; chosen with `s`, the user's settings file stayed as it was. Rejected, a
+  list of Cerebro's own: `/model <name>` and `/effort <level>` typed always save the user's default
+  (Claude Code's model configuration page), only the lists know the models the account has, and
+  driving them unseen by their screen would break with any change of it. So the choice isn't made in
+  Chat itself, as the design has it: Claude's choice, open to change (`docs/questions.md`). A model
+  switched is told by the PostModelSwitch hook at once (from 2.1.251 on; an earlier one isn't given
+  it, as it warns of hooks it doesn't know); the effort has no hook of its own, so Chat shows a new
+  one from the session's next hook that tells it.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
-- **Not yet** (the design's, to come): choosing the model and the effort from Chat; the usage
-  limits (the status line's alone); sessions started
-  outside Cerebro (no hooks of its own reach them).
+- **Not yet** (the design's, to come): the usage limits (the status line's alone); sessions
+  started outside Cerebro (no hooks of its own reach them).
 
 ## Tabs kept open when switching (2026-12-22)
 

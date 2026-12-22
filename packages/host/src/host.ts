@@ -1992,7 +1992,10 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (status.state === 'done') void record(turns.ended(status.key));
     return undefined;
   };
-  const hookServer = listenForHooks(hooks, heard);
+  const hookServer = listenForHooks(hooks, heard, async (id, model) => {
+    const session = (await sessions).switched(id, model);
+    if (session) connection.notify('sessions.changed', session);
+  });
   /** An agent works again: if it was asking, it was answered. */
   const resumed = (key: string) => {
     const asked = latest.get(key);

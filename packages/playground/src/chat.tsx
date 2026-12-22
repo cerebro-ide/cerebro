@@ -53,6 +53,11 @@ export function chooseView(id: string, view: SessionView): void {
   localStorage.setItem(VIEW, view);
 }
 
+/** Shows a session's terminal, for what's answered there: new tabs' view stays as it was. */
+export function showTerminal(id: string): void {
+  views.set(id, 'terminal');
+}
+
 /** The prompt each session's Chat is to show, until it has: opened from the tool window. */
 const aimed = new ObservableMap<string, string>();
 
@@ -114,9 +119,15 @@ function ContextRing(props: { tokens: number; window: number }): Node {
 
 /**
  * A session's conversation, read from its host as the session changes, with a field below to send
- * it a prompt, as the web app's: Enter sends, Shift+Enter breaks the line.
+ * it a prompt, as the web app's: Enter sends, Shift+Enter breaks the line. `pick` opens Claude
+ * Code's own list for a command (`/model`, `/effort`), in the session's terminal: it alone knows the
+ * models the account has, and whether a choice is the session's or every new one's too.
  */
-export function ChatView(props: { id: string; send: (text: string) => void }): Node {
+export function ChatView(props: {
+  id: string;
+  send: (text: string) => void;
+  pick: (command: string) => void;
+}): Node {
   const entries = signal<readonly ChatEntry[]>([]);
   const context = signal<number | undefined>(undefined);
   let list!: HTMLElement;
@@ -192,6 +203,22 @@ export function ChatView(props: { id: string; send: (text: string) => void }): N
     // Its reply shows at the end, followed there.
     atEnd = true;
   };
+  const pick = async (command: string) => {
+    if (await takesPrompt(props.id, command)) props.pick(command);
+  };
+  /** What the session runs with, as a button that opens the list it's chosen from. */
+  const choice = (name: string, value: string, command: string) => (
+    <button
+      type="button"
+      class={`playground-chat__choice playground-chat__${name}`}
+      ref={tooltip({ text: () => `Change the ${name}`, placement: 'above' })}
+      on:click={() => {
+        void pick(command);
+      }}
+    >
+      {value}
+    </button>
+  );
   const view = (
     <div class="playground-chat">
       <div
@@ -236,12 +263,8 @@ export function ChatView(props: { id: string; send: (text: string) => void }): N
             const session = agentSessions.get(props.id);
             const tokens = context.get();
             return [
-              session?.model === undefined ? null : (
-                <span class="playground-chat__model">{session.model}</span>
-              ),
-              session?.effort === undefined ? null : (
-                <span class="playground-chat__effort">{session.effort}</span>
-              ),
+              session?.model === undefined ? null : choice('model', session.model, '/model'),
+              session?.effort === undefined ? null : choice('effort', session.effort, '/effort'),
               <span class="playground-chat__spacer" />,
               tokens === undefined || session?.window === undefined ? null : (
                 <ContextRing tokens={tokens} window={session.window} />
