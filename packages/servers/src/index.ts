@@ -59,11 +59,22 @@ const TYPESCRIPT: Readonly<Record<string, string>> = {
   '.jsx': 'javascriptreact',
 };
 
-/**
- * Rename renames what's renamed, everywhere, as IntelliJ's does: without it, renaming an imported
- * name at a usage gives the import an alias (`tally as count`), as VS Code's default (measured).
- */
-const TYPESCRIPT_SETTINGS = { preferences: { useAliasesForRenames: false } };
+const TYPESCRIPT_SETTINGS = {
+  // Rename renames what's renamed, everywhere, as IntelliJ's does: without it, renaming an imported
+  // name at a usage gives the import an alias (`tally as count`), as VS Code's default (measured).
+  preferences: { useAliasesForRenames: false },
+  // Every inlay hint, none of which it gives unasked; the app shows those its settings say. A
+  // parameter's name for a literal or a function only, as WebStorm's to start with (its
+  // documentation), and nothing that repeats a name.
+  inlayHints: {
+    parameterNames: { enabled: 'literals', suppressWhenArgumentMatchesName: true },
+    parameterTypes: { enabled: true },
+    variableTypes: { enabled: true, suppressWhenTypeMatchesName: true },
+    propertyDeclarationTypes: { enabled: true },
+    functionLikeReturnTypes: { enabled: true },
+    enumMemberValues: { enabled: true },
+  },
+};
 
 /**
  * TypeScript 7's own language server (`tsc --lsp --stdio`): the native compiler, which serves

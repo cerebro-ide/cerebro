@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Inlay hints (2026-12-22)](#inlay-hints-2026-12-22): types, parameters’ names and enum values the code leaves out, shown in it, from the language server; Settings → Editor → Inlay Hints
 - [Review notes (2026-12-22)](#review-notes-2026-12-22): notes on lines of an agent's work, in the editor and a Review window, sent to a session as one prompt; how a prompt reaches a session
 - [Markdown's language server (2026-12-22)](#markdowns-language-server-2026-12-22): Cerebro's own, on Microsoft's library: links, headings, renaming, links that go nowhere
 - [Keys go to the open popup (2026-12-22)](#keys-go-to-the-open-popup-2026-12-22): wherever the focus is, the topmost first, as IntelliJ's
@@ -4422,6 +4423,36 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Inlay hints (2026-12-22)
+
+The last of what Ido (2026-11-14) found missing in the editor, "usages, type hint, and who authored
+each definitions"; the other two are "Code vision".
+
+- **What the code leaves out, shown in it,** as IntelliJ's: the types of variables, fields, parameters
+  and what functions return, an argument's parameter, an enum member's value. They aren't in the
+  text: the caret steps over them, and copying leaves them out.
+- **From the language server** (`textDocument/inlayHint`), as WebStorm's for TypeScript (its
+  documentation, "TypeScript": "inlay hints are retrieved from the TypeScript language service").
+  Measured: TypeScript 7's gives none until its settings ask for each kind; basedpyright gives
+  types and parameters' names unasked. Files whose server has none show none.
+- **Asked for the whole file,** as the file opens and once an edit has settled, as code vision is.
+  Measured with TypeScript's: `git-log.tsx`, over 3,000 lines, has 973 hints, given in 273 ms,
+  the project being read included; the next file's 911 in 117 ms.
+- **A parameter's name for a literal or a function only,** WebStorm's default for JavaScript (its
+  documentation), in TypeScript's words `literals`; none for an argument that's named as its
+  parameter. basedpyright has no such choice: every argument's.
+- **Settings → Editor → Inlay Hints,** in WebStorm's groups and words: Parameter names, Types, Values.
+  All are on. That WebStorm has Parameter names and Values on to start with is in its documentation;
+  Types isn't said, and is on as Ido asked for them by name. Claude's choice, open to change.
+- **Written as code would be,** `total: number[]`, cut at 40 characters (Claude's choice: half are
+  under 12, the longest measured was 349). In code vision's colour and size; IntelliJ's have a
+  background behind them too, not measured, so left out.
+- **One way of asking:** gutter markers, folds and code vision each had their own copy of asking as
+  the editor opens and after an edit; hints would have been the fourth, so they share `asking.ts`.
+- **Not yet:** a hint as a link to its type or parameter (TypeScript's server says where each is); the
+  menu on a hint that turns its kind off; the hints' background; which contexts of a kind show
+  (WebStorm's checkboxes under each language); types in a chain of calls; the Exclude list.
+
 ## Review notes (2026-12-22)
 
 Phase 2's first piece: notes left on an agent's work, sent to it as one prompt. Designed in
@@ -4871,7 +4902,7 @@ each definitions are missing too", and the list of what to work on (2026-12-03).
   a line holds the block widgets above it, so the highlight covered the code vision line too
   (measured in the app: 44 px from the code vision's top, for a 22 px line).
 - **Not yet:** IntelliJ's settings for it (on or off, which entries, where it goes); the author's
-  icon; the "More" entry and its menu; inlay type hints (in the backlog).
+  icon; the "More" entry and its menu. (Inlay type hints: decision "Inlay hints".)
 
 ## Mouse shortcuts in the keymaps (2026-11-16)
 

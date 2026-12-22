@@ -6,7 +6,8 @@
 // and contributors): their shapes, in its colours through the theme's tokens.
 
 import { RangeSet, StateEffect, StateField, type Extension } from '@codemirror/state';
-import { gutter, GutterMarker, ViewPlugin, type ViewUpdate } from '@codemirror/view';
+import { gutter, GutterMarker } from '@codemirror/view';
+import { asking } from './asking.js';
 
 /** What a gutter marker says: up, to what a member implements or overrides; down, to what does. */
 export type MarkerKind = 'implements' | 'overrides' | 'implemented' | 'overridden';
@@ -147,27 +148,8 @@ export function gutterMarkers(
   open: (mark: Mark) => void,
   after = MARKS_AFTER,
 ): Extension {
-  const asker = ViewPlugin.define((view) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const request = () => {
-      const { doc } = view.state;
-      void ask(doc.toString()).then((found) => {
-        // Edited since: a later question answers.
-        if (view.state.doc !== doc) return;
-        view.dispatch({ effects: setMarks.of(found ?? []) });
-      });
-    };
-    request();
-    return {
-      update(update: ViewUpdate) {
-        if (!update.docChanged) return;
-        clearTimeout(timer);
-        timer = setTimeout(request, after);
-      },
-      destroy() {
-        clearTimeout(timer);
-      },
-    };
+  const asker = asking(ask, after, (view, found) => {
+    view.dispatch({ effects: setMarks.of(found ?? []) });
   });
   return [
     marksField,

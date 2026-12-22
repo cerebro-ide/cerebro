@@ -19,6 +19,7 @@ registry.registerPage({ id: 'editor/general', title: 'General', parent: 'editor'
 registry.registerPage({ id: 'editor/font', title: 'Font', parent: 'editor', order: 2 });
 // IntelliJ's Code Style, for every language (IntelliJ has a page per language too).
 registry.registerPage({ id: 'editor/codeStyle', title: 'Code Style', parent: 'editor', order: 3 });
+registry.registerPage({ id: 'editor/inlays', title: 'Inlay Hints', parent: 'editor', order: 4 });
 registry.registerPage({ id: 'keymap', title: 'Keymap', order: 3 });
 // The plugins, theirs to turn on or off, after Keymap as IntelliJ's.
 registry.registerPage({ id: 'plugins', title: 'Plugins', order: 4 });
@@ -190,6 +191,25 @@ registry.register({
   max: 72,
   integer: true,
 });
+// WebStorm's groups of them, by its names (its documentation).
+for (const [kind, title, description] of [
+  ['parameter', 'Parameter names', 'Before an argument that’s a literal or a function.'],
+  [
+    'type',
+    'Types',
+    'Of variables, fields, parameters and what functions return, where not written.',
+  ],
+  ['value', 'Values', 'Of enum members, where not written.'],
+] as const) {
+  registry.register({
+    id: `editor.inlays.${kind}`,
+    title,
+    description,
+    page: 'editor/inlays',
+    type: 'boolean',
+    default: true,
+  });
+}
 // The system's notifications of agent sessions, while no window of Cerebro is in use
 // (docs/design-needs-you.md).
 registry.register({

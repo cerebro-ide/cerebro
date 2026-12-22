@@ -1584,6 +1584,33 @@ describe('navigation in the editor', () => {
     }
   });
 
+  it('shows the inlay hints of the kinds Settings → Editor → Inlay Hints has on', async () => {
+    closeTabs();
+    answers.set('lsp.inlays', [
+      { line: 0, column: 0, text: 'T', kind: 'type' },
+      { line: 0, column: 0, text: 'P', kind: 'parameter' },
+      { line: 0, column: 0, text: 'V', kind: 'value' },
+    ]);
+    const { global } = globalSettings.layers;
+    try {
+      env().editor.open({ id: '/r/src/c.ts', title: 'c.ts' });
+      const shown = () =>
+        [...(editorRoot()?.querySelectorAll('.cerebro-inlay') ?? [])]
+          .map((hint) => hint.textContent)
+          .sort()
+          .join('');
+      await expect.poll(shown).toBe('PTV');
+      global.set('editor.inlays.type', false);
+      await expect.poll(shown).toBe('PV');
+      global.set('editor.inlays.parameter', false);
+      global.set('editor.inlays.value', false);
+      await expect.poll(shown).toBe('');
+    } finally {
+      for (const kind of ['type', 'parameter', 'value']) global.reset(`editor.inlays.${kind}`);
+      answers.delete('lsp.inlays');
+    }
+  });
+
   it('focuses the editor as it jumps to an open file, not once the file’s read again', async () => {
     closeTabs();
     answers.set('fs.read', { text: 'const a = 1;\nconst b = 2;\n' });
