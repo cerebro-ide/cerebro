@@ -7746,6 +7746,10 @@ Ido: the UI behaves like an application, not a website.
 - **No text selection by default.** It's enabled only where it makes sense: text inputs, and
   content marked `.cerebro-selectable`, such as editors, logs and terminals. Nothing is selected
   while dragging or resizing.
+- **Text selected on the page is what Edit acts on** (added 2026-12-22): Copy, and Ctrl+C, copied
+  from the last editor or field to have the focus, and moved the focus there, as a click on such
+  text gives the focus to nothing (measured in the app, with a commit's details). A Markdown file's
+  preview can be selected too, as in IntelliJ, where it's a browser's page (a claim).
 - **App cursors, never the pointing hand:**
   - the arrow on buttons, tabs, stripe icons and menu items;
   - resize cursors on splitters;

@@ -53,7 +53,13 @@ export function slug(heading: string): string {
 
 /** The page's look, from the theme's variables. A claim: not measured from IntelliJ's. */
 const STYLES = `
-:host { display: block; overflow: auto; background: var(--cerebro-background); }
+:host {
+  display: block;
+  overflow: auto;
+  background: var(--cerebro-background);
+  cursor: text;
+  user-select: text;
+}
 .cerebro-markdown {
   box-sizing: border-box;
   max-width: 900px;
