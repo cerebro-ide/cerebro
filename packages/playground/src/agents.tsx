@@ -87,9 +87,14 @@ export function setupAgents(
   });
 }
 
+/** The session of the worktree's agent: running, or its last. */
+export function agentSession(worktree: string): string | undefined {
+  return sessions()[worktree];
+}
+
 /** The agent's arguments: resuming its last session, if it had one. */
 export function agentArgs(worktree: string): string[] {
-  const id = sessions()[worktree];
+  const id = agentSession(worktree);
   return id === undefined ? [] : ['--resume', id];
 }
 

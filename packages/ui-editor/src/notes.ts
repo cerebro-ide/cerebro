@@ -1,0 +1,519 @@
+// Review notes on lines, after GitHub's and Orca's (docs/design-review-notes.md): a card under a
+// note's lines, folding to its icon in a gutter after the line numbers, where a "+" shows on the
+// line under the pointer. The "+", or the Add Review Note action, opens a field under the line, or
+// under the selected lines. The notes move with their lines as the text's edited, and say where
+// they've moved to, so whoever keeps them can.
+
+import {
+  RangeSet,
+  StateEffect,
+  StateField,
+  type ChangeDesc,
+  type EditorState,
+  type Extension,
+  type Range,
+  type Text,
+} from '@codemirror/state';
+import {
+  Decoration,
+  EditorView,
+  gutter,
+  GutterMarker,
+  ViewPlugin,
+  WidgetType,
+  type DecorationSet,
+} from '@codemirror/view';
+
+/** The lines a note's on, zero-based, the last included, and their text. */
+export interface NotePlace {
+  line: number;
+  last: number;
+  quote: string;
+}
+
+/** A note, as an editor shows it. */
+export interface LineNote extends Pick<NotePlace, 'line' | 'last'> {
+  id: string;
+  text: string;
+  /** Shown as its icon alone. */
+  folded?: boolean | undefined;
+  /** Sent to an agent already; and whether its lines have changed since. */
+  sent?: 'same' | 'changed' | undefined;
+}
+
+/** What's done with the notes, for whoever keeps them. */
+export interface NoteEvents {
+  add(at: NotePlace, text: string): void;
+  change(id: string, text: string): void;
+  fold(id: string, folded: boolean): void;
+  /** Deleted; or, one sent, resolved. */
+  remove(id: string): void;
+  /** One sent, to be sent again. */
+  resend(id: string): void;
+  /** Where the notes are once an edit has moved them or changed their lines; none, once removed. */
+  moved(places: ReadonlyMap<string, NotePlace | undefined>): void;
+}
+
+/** A stretch of whole lines: from the first's start to the last's end. */
+export interface Span {
+  from: number;
+  to: number;
+}
+
+/** What's typed in the field, kept as it's drawn again: a new note's, or note `id`'s. */
+export interface Typed {
+  id?: string;
+  text: string;
+}
+
+export type Draft = Span & { typed: Typed };
+
+/** What an editor shows of them. */
+export interface Shown {
+  notes: readonly (Span & { note: LineNote })[];
+  draft: Draft | undefined;
+  /** The line under the pointer, by its start. */
+  over: number | undefined;
+}
+
+const setNotes = StateEffect.define<readonly LineNote[]>();
+const setDraft = StateEffect.define<Draft | undefined>();
+const setOver = StateEffect.define<number | undefined>();
+
+const linesAt = (doc: Text, from: number, to: number): Span => ({
+  from: doc.lineAt(from).from,
+  to: doc.lineAt(to).to,
+});
+
+/**
+ * Lines after an edit: with what was typed in them, or in place of them; none once they're deleted
+ * with a line break, so not when a line's emptied to be typed again.
+ */
+function mapped(span: Span, changes: ChangeDesc, doc: Text): Span | undefined {
+  let [before, after, gone] = [1, -1, false];
+  changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+    // Deleted across an end: what's in its place is the lines' now.
+    if (fromA <= span.from && toA > span.from) before = -1;
+    if (fromA < span.to && toA >= span.to) after = 1;
+    if (fromA <= span.from && toA >= span.to && toA - fromA > span.to - span.from) {
+      gone = fromB === toB;
+    }
+  }, true);
+  if (gone) return undefined;
+  const from = changes.mapPos(span.from, before);
+  return linesAt(doc, from, Math.max(from, changes.mapPos(span.to, after)));
+}
+
+const placeOf = (doc: Text, { from, to }: Span): NotePlace => ({
+  line: doc.lineAt(from).number - 1,
+  last: doc.lineAt(to).number - 1,
+  quote: doc.sliceString(from, to),
+});
+
+const shown = StateField.define<Shown>({
+  create: () => ({ notes: [], draft: undefined, over: undefined }),
+  update(value, tr) {
+    let next = value;
+    if (tr.docChanged) {
+      const { doc } = tr.state;
+      const draft = value.draft && mapped(value.draft, tr.changes, doc);
+      next = {
+        notes: value.notes.flatMap((each) => {
+          const span = mapped(each, tr.changes, doc);
+          return span ? [{ ...span, note: each.note }] : [];
+        }),
+        // Its lines gone, what's typed isn't: on the line they were at.
+        draft: value.draft && {
+          ...(draft ??
+            linesAt(doc, tr.changes.mapPos(value.draft.from), tr.changes.mapPos(value.draft.from))),
+          typed: value.draft.typed,
+        },
+        over: undefined,
+      };
+    }
+    for (const effect of tr.effects) {
+      if (effect.is(setNotes)) {
+        const { doc } = tr.state;
+        next = {
+          ...next,
+          notes: effect.value
+            .filter((note) => note.last < doc.lines)
+            .map((note) => ({
+              from: doc.line(note.line + 1).from,
+              to: doc.line(note.last + 1).to,
+              note,
+            })),
+        };
+      } else if (effect.is(setDraft)) next = { ...next, draft: effect.value };
+      else if (effect.is(setOver)) next = { ...next, over: effect.value };
+    }
+    return next;
+  },
+  // Between a document's editors, the field with what's typed in it: the notes are given again.
+  toJSON: ({ draft }) => draft ?? null,
+  fromJSON: (draft: Draft | null) => ({ notes: [], draft: draft ?? undefined, over: undefined }),
+});
+
+/** The field an editor's state is kept with between editors (`KEPT`). */
+export const notesField = shown;
+
+/** "line 21", "lines 14–15". */
+const whichLines = (doc: Text, span: Span) => {
+  const { line, last } = placeOf(doc, span);
+  return line === last
+    ? `line ${String(line + 1)}`
+    : `lines ${String(line + 1)}–${String(last + 1)}`;
+};
+
+function button(name: string, className: string, run: () => void): HTMLButtonElement {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.className = className;
+  element.textContent = name;
+  element.addEventListener('click', run);
+  return element;
+}
+
+/** A card's box and its first row: what it is, and its lines. */
+function card(title: string, where: string, className: string) {
+  const box = document.createElement('div');
+  box.className = className;
+  // The text's menu isn't the card's.
+  box.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  const head = document.createElement('div');
+  head.className = 'cerebro-note__head';
+  const name = document.createElement('b');
+  name.textContent = title;
+  const lines = document.createElement('span');
+  lines.className = 'cerebro-note__lines';
+  lines.textContent = where;
+  head.append(name, lines);
+  box.append(head);
+  return { box, head };
+}
+
+class Card extends WidgetType {
+  constructor(
+    readonly note: LineNote,
+    readonly where: string,
+    readonly events: NoteEvents,
+  ) {
+    super();
+  }
+
+  override eq(other: Card): boolean {
+    return (
+      other.note.id === this.note.id &&
+      other.note.text === this.note.text &&
+      other.note.sent === this.note.sent &&
+      other.where === this.where
+    );
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const { id, text, sent } = this.note;
+    const { box, head } = card(
+      sent ? 'Sent' : 'Note',
+      sent === 'changed' ? `${this.where} · changed since` : this.where,
+      `cerebro-note${sent ? ' cerebro-note--sent' : ''}`,
+    );
+    head.append(
+      sent
+        ? button('Send Again', 'cerebro-note__action', () => {
+            this.events.resend(id);
+          })
+        : button('Edit', 'cerebro-note__action', () => {
+            const at = view.state.field(shown).notes.find(({ note }) => note.id === id) as Span;
+            begin(view, { from: at.from, to: at.to, typed: { id, text } });
+          }),
+      button(sent ? 'Resolve' : 'Delete', 'cerebro-note__action', () => {
+        this.events.remove(id);
+        view.focus();
+      }),
+    );
+    const body = document.createElement('div');
+    body.className = 'cerebro-note__text';
+    body.textContent = text;
+    box.append(body);
+    return box;
+  }
+}
+
+/** Closes the field; the keyboard goes back to the text. */
+function close(view: EditorView): void {
+  view.dispatch({ effects: setDraft.of(undefined) });
+  view.focus();
+}
+
+class Field extends WidgetType {
+  constructor(
+    readonly typed: Typed,
+    readonly where: string,
+    readonly events: NoteEvents,
+  ) {
+    super();
+  }
+
+  override eq(other: Field): boolean {
+    return other.typed === this.typed && other.where === this.where;
+  }
+
+  /** Its lines' numbers changed: the field stays, with its caret. */
+  override updateDOM(dom: HTMLElement, _view: EditorView, from: this): boolean {
+    if (from.typed !== this.typed) return false;
+    (dom.querySelector('.cerebro-note__lines') as HTMLElement).textContent = this.where;
+    return true;
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const { typed, events } = this;
+    const adding = typed.id === undefined;
+    const { box } = card(
+      adding ? 'New note' : 'Note',
+      this.where,
+      'cerebro-note cerebro-note--field',
+    );
+    const field = document.createElement('textarea');
+    field.className = 'cerebro-note__field';
+    field.setAttribute('aria-label', 'Review note');
+    field.rows = 2;
+    field.value = typed.text;
+    const accept = () => {
+      const text = typed.text.trim();
+      if (text === '') return;
+      // Drawn, so there.
+      const draft = view.state.field(shown).draft as Draft;
+      close(view);
+      if (typed.id === undefined) events.add(placeOf(view.state.doc, draft), text);
+      else events.change(typed.id, text);
+    };
+    const ok = button(
+      adding ? 'Add Note' : 'Save',
+      'cerebro-note__button cerebro-note__button--default',
+      accept,
+    );
+    const cancel = button('Cancel', 'cerebro-note__button', () => {
+      close(view);
+    });
+    const allow = () => {
+      ok.disabled = typed.text.trim() === '';
+    };
+    allow();
+    field.addEventListener('input', () => {
+      typed.text = field.value;
+      allow();
+      // It grows with its text.
+      view.requestMeasure();
+    });
+    box.addEventListener('keydown', (event) => {
+      if (event.isComposing) return;
+      if (event.key === 'Escape') close(view);
+      else if (event.key === 'Enter' && event.target === field && !event.shiftKey) accept();
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    const buttons = document.createElement('div');
+    buttons.className = 'cerebro-note__buttons';
+    const hint = document.createElement('span');
+    hint.className = 'cerebro-note__lines';
+    hint.textContent = `Enter ${adding ? 'adds' : 'saves'}, Shift+Enter breaks the line`;
+    buttons.append(ok, cancel, hint);
+    box.append(field, buttons);
+    return box;
+  }
+}
+
+const focusField = (view: EditorView) => {
+  view.dom.querySelector<HTMLElement>('.cerebro-note__field')?.focus();
+};
+
+/** Opens the field; one with something typed in it stays instead, shown. */
+function begin(view: EditorView, draft: Draft): void {
+  const open = view.state.field(shown).draft;
+  const kept = open !== undefined && open.typed.text.trim() !== '' ? open : draft;
+  view.dispatch({ effects: [setDraft.of(kept), EditorView.scrollIntoView(kept.to)] });
+  focusField(view);
+}
+
+/** The selection's lines: not the one it ends at the start of. */
+function selectedLines({ doc, selection: { main } }: EditorState): Span {
+  const last = doc.lineAt(main.to);
+  return linesAt(doc, main.from, !main.empty && main.to === last.from ? main.to - 1 : main.to);
+}
+
+/** Add Review Note: a field for one on the caret's line, or the selection's. */
+export function addNote(view: EditorView): boolean {
+  begin(view, { ...selectedLines(view.state), typed: { text: '' } });
+  return true;
+}
+
+/** IntelliJ's balloon icon's shape (a claim: drawn after it, not its own drawing). */
+const SHAPE = 'M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z';
+
+/** The line's "+", or its notes' icon, which folds and unfolds them. */
+class Mark extends GutterMarker {
+  constructor(readonly notes: readonly LineNote[]) {
+    super();
+  }
+
+  override eq(other: Mark): boolean {
+    return (
+      other.notes.length === this.notes.length &&
+      other.notes.every(({ id, folded }, i) => {
+        const mine = this.notes[i] as LineNote;
+        return mine.id === id && mine.folded === folded;
+      })
+    );
+  }
+
+  override toDOM(): Node {
+    const element = document.createElement('span');
+    if (this.notes.length === 0) {
+      element.className = 'cerebro-noteAdd';
+      element.title = 'Add Review Note';
+      element.textContent = '+';
+    } else {
+      element.className = 'cerebro-noteIcon';
+      element.title = this.notes.some(({ folded }) => folded) ? 'Show Note' : 'Hide Note';
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '1 1.5 14 13');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', SHAPE);
+      svg.append(path);
+      element.append(svg);
+    }
+    element.setAttribute('role', 'button');
+    element.setAttribute('aria-label', element.title);
+    return element;
+  }
+}
+
+const NOTED = Decoration.line({ class: 'cerebro-noted' });
+
+/** The cards, the field, and the noted lines' colour. */
+function decorate(state: EditorState, events: NoteEvents): DecorationSet {
+  const { notes, draft } = state.field(shown);
+  const { doc } = state;
+  const lines = new Set<number>();
+  const cards: Range<Decoration>[] = [];
+  const add = (span: Span, widget: WidgetType) => {
+    cards.push(Decoration.widget({ widget, block: true, side: 1 }).range(span.to));
+  };
+  const colour = (span: Span) => {
+    for (let at = span.from; at <= span.to; at = doc.lineAt(at).to + 1) lines.add(at);
+  };
+  for (const each of notes) {
+    if (each.note.folded || each.note.id === draft?.typed.id) continue;
+    colour(each);
+    add(each, new Card(each.note, whichLines(doc, each), events));
+  }
+  if (draft) {
+    colour(draft);
+    add(draft, new Field(draft.typed, whichLines(doc, draft), events));
+  }
+  return Decoration.set([...[...lines].map((at) => NOTED.range(at)), ...cards], true);
+}
+
+/** Each noted line's icon, on its last line, and the "+" on the line under the pointer. */
+function marksOf(state: EditorState): RangeSet<GutterMarker> {
+  const { notes, over } = state.field(shown);
+  const byLine = new Map<number, LineNote[]>(over === undefined ? [] : [[over, []]]);
+  for (const { to, note } of notes) {
+    const at = state.doc.lineAt(to).from;
+    byLine.set(at, [...(byLine.get(at) ?? []), note]);
+  }
+  return RangeSet.of(
+    [...byLine].map(([at, on]) => new Mark(on).range(at)),
+    true,
+  );
+}
+
+/** Shows `notes` in `view`, in place of those it shows. */
+export function showNotes(view: EditorView, notes: readonly LineNote[]): void {
+  view.dispatch({ effects: setNotes.of(notes) });
+}
+
+/** The notes' cards and gutter; `events` is told what's done with them. */
+export function reviewNotes(events: NoteEvents): Extension {
+  const pointer = ViewPlugin.define((view) => {
+    const over = (at: number | undefined) => {
+      if (view.state.field(shown).over !== at) view.dispatch({ effects: setOver.of(at) });
+    };
+    const move = (event: MouseEvent) => {
+      const height = event.clientY - view.documentTop;
+      // Below the last line, none.
+      over(height > view.contentHeight ? undefined : view.lineBlockAtHeight(height).from);
+    };
+    const leave = () => {
+      over(undefined);
+    };
+    view.dom.addEventListener('mousemove', move);
+    view.dom.addEventListener('mouseleave', leave);
+    return {
+      destroy() {
+        view.dom.removeEventListener('mousemove', move);
+        view.dom.removeEventListener('mouseleave', leave);
+      },
+    };
+  });
+  return [
+    shown,
+    EditorView.decorations.compute([shown], (state) => decorate(state, events)),
+    pointer,
+    gutter({
+      class: 'cerebro-notes',
+      markers: (view) => marksOf(view.state),
+      // Its width kept with nothing in it.
+      initialSpacer: () => new Mark([]),
+      domEventHandlers: {
+        mousedown(view, line, event) {
+          const pressed = event.target as Element;
+          if ((event as MouseEvent).button !== 0) return false;
+          const { doc } = view.state;
+          if (pressed.closest('.cerebro-noteAdd')) {
+            const selected = selectedLines(view.state);
+            const on =
+              !view.state.selection.main.empty &&
+              selected.from <= line.from &&
+              line.from <= selected.to;
+            begin(view, {
+              ...(on ? selected : linesAt(doc, line.from, line.from)),
+              typed: { text: '' },
+            });
+          } else if (pressed.closest('.cerebro-noteIcon')) {
+            const on = view.state
+              .field(shown)
+              .notes.filter(({ to }) => doc.lineAt(to).from === line.from)
+              .map(({ note }) => note);
+            const folded = !on.some((note) => note.folded);
+            for (const { id } of on) events.fold(id, folded);
+          } else return false;
+          event.preventDefault();
+          return true;
+        },
+      },
+    }),
+    EditorView.updateListener.of((update) => {
+      if (!update.docChanged) return;
+      const before = update.startState.field(shown).notes;
+      const after = new Map(
+        update.state
+          .field(shown)
+          .notes.map((each) => [each.note.id, placeOf(update.state.doc, each)]),
+      );
+      const moved = new Map<string, NotePlace | undefined>();
+      for (const each of before) {
+        const was = placeOf(update.startState.doc, each);
+        const now = after.get(each.note.id);
+        if (now?.line !== was.line || now.last !== was.last || now.quote !== was.quote) {
+          moved.set(each.note.id, now);
+        }
+      }
+      if (moved.size > 0) events.moved(moved);
+    }),
+  ];
+}

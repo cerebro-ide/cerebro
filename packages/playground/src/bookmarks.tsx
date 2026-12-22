@@ -13,7 +13,7 @@
 // per worktree.
 
 import { onCleanup } from '@cerebro-ide/jsx';
-import { computed, effect, signal, ObservableMap, untracked } from '@cerebro-ide/reactive';
+import { computed, effect, signal, untracked } from '@cerebro-ide/reactive';
 import { openDialog, prompt } from '@cerebro-ide/ui-dialog';
 import type { BookmarkMark } from '@cerebro-ide/ui-editor';
 import {
@@ -28,6 +28,7 @@ import { documentFor, documentRead } from './documents.js';
 import { active } from './environments.js';
 import { Preview } from './find.js';
 import { icon } from './icons.js';
+import { KeptLists } from './kept-lists.js';
 import { provideOccurrences } from './occurrences.js';
 
 /**
@@ -61,39 +62,16 @@ const isAt = (bookmark: Bookmark, at: BookmarkPlace) =>
 /** The mnemonics a bookmark can have, in IntelliJ's order (`BookmarkType`'s): 1 to 9, 0, A to Z. */
 export const MNEMONICS: readonly string[] = '1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
-/** Each worktree's bookmarks, in the order added, by its path, once changed in this run. */
-const lists = new ObservableMap<string, readonly Bookmark[]>();
+/** Each worktree's bookmarks, in the order added. */
+const lists = new KeptLists<Bookmark>('cerebro.bookmarks');
 
-/**
- * Each worktree's bookmarks as an earlier run kept them, once read: not observable, as they're read
- * where nothing may be written (a popup's list).
- */
-const stored = new Map<string, readonly Bookmark[]>();
-
-const key = (worktree: string) => `cerebro.bookmarks:${worktree}`;
-
-/** A worktree's bookmarks: as kept by an earlier run, the first time; none when unreadable. */
+/** A worktree's bookmarks: as kept by an earlier run, the first time. */
 export function bookmarksOf(worktree: string): readonly Bookmark[] {
-  const known = lists.get(worktree) ?? stored.get(worktree);
-  if (known) return known;
-  let kept: readonly Bookmark[] = [];
-  try {
-    const read = JSON.parse(localStorage.getItem(key(worktree)) ?? '[]') as unknown;
-    if (Array.isArray(read)) kept = read as Bookmark[];
-  } catch {
-    // Unreadable: none.
-  }
-  stored.set(worktree, kept);
-  return kept;
+  return lists.of(worktree);
 }
 
 function keep(worktree: string, list: readonly Bookmark[]): void {
-  lists.set(worktree, list);
-  try {
-    localStorage.setItem(key(worktree), JSON.stringify(list));
-  } catch {
-    // Storage may be full or blocked: they just aren't kept.
-  }
+  lists.keep(worktree, list);
 }
 
 /** A file's bookmarks, as its editor shows them: their lines, zero-based, and mnemonics. */

@@ -1258,6 +1258,67 @@ body,
   display: contents;
 }
 
+.playground-review,
+.playground-review__notes {
+  display: flex;
+  flex: auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.playground-review {
+  height: 100%;
+}
+
+/* A note's row: its first line, cut short, then where it is; a session's, muted. */
+.playground-review__text {
+  flex: 0 1 auto;
+  margin-right: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playground-review__lines {
+  flex: none;
+  color: var(--cerebro-text-muted);
+  white-space: nowrap;
+}
+
+.playground-review__sent {
+  overflow: hidden;
+  color: var(--cerebro-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Below them, as the Commit window's message and buttons. */
+.playground-review__sending {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid var(--cerebro-separator);
+}
+
+.playground-review__to {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.playground-review__to > .cerebro-dialog__button--primary {
+  flex: none;
+}
+
+.playground-review__session {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .playground-problems__tree {
   display: flex;
   flex: auto;

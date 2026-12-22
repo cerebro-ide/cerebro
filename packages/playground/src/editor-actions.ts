@@ -51,6 +51,7 @@ const LABELS: Readonly<Record<Exclude<EditorAction, 'rename'>, string>> = {
   startNewLineBefore: 'Start New Line Before Current',
   splitLine: 'Split Line',
   joinLines: 'Join Lines',
+  addNote: 'Add Review &Note',
   toggleCase: 'Toggle Case',
   expandWord: 'Cyclic &Expand Word',
   expandWordBackward: 'Cyclic &Expand Word (Backward)',
@@ -187,6 +188,8 @@ function contributeMenus(menus: MenuRegistry): void {
   add('main/code', 'lineComment', 'c');
   add('main/code', 'blockComment', 'c');
   add('main/code', 'format', 'c');
+  // Cerebro's own, after the comments a file keeps.
+  add('main/code', 'addNote', 'c2');
   // `CodeMenu`'s move group: the statement's, then the line's.
   add('main/code', 'moveStatementDown', 'd');
   add('main/code', 'moveStatementUp', 'd');
@@ -251,6 +254,8 @@ function contributeMenus(menus: MenuRegistry): void {
     group: 'a1',
     order: 1,
   });
+  // Cerebro's own: where IntelliJ's has nothing for an agent's work.
+  add('editor/content', 'addNote', 'a2');
   add('editor/content', 'findUsages', 'b0');
   submenu('editor/content', 'editor/content/goTo', 'Go To', 'b0');
   add('editor/content/goTo', 'goToDefinition', 'a', '&Declaration or Usages');

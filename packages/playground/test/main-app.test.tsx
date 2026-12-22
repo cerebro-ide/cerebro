@@ -9,6 +9,8 @@ import { icon } from '../src/icons.js';
 import { agentSessions } from '../src/agents.js';
 import { documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
+import { notesOf, type ReviewNote } from '../src/review-notes.js';
+import { runningAgent } from '../src/terminals.js';
 import { carets, changePlaces, history, recentTabs, reveals } from '../src/navigation.js';
 import { notifications } from '../src/notifications.js';
 import { RECENT_LANGUAGES } from '../src/scratches.js';
@@ -1643,6 +1645,84 @@ describe('navigation in the editor', () => {
     await vi.waitUntil(() => editorRoot()?.querySelector('.cerebro-quickDef'));
     await userEvent.keyboard('{F4}');
     await expect.poll(active).toBe('/r/src/b.ts');
+  });
+});
+
+describe('review notes', () => {
+  const prompt = '1. src/reviewed.ts, line 2:\n> second\nWhy?';
+  const sentence = `Please address these review notes.\n\n${prompt}`;
+
+  it('are left in the editor, listed in Review, and sent to a new session in its tab', async () => {
+    closeTabs();
+    answers.set('fs.read', { text: 'first\nsecond\n' });
+    env().editor.open({ id: '/r/src/reviewed.ts', title: 'reviewed.ts' });
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{Home}{/Control}{ArrowDown}');
+    await userEvent.keyboard('{Control>}{Alt>}c{/Alt}{/Control}');
+    await userEvent.keyboard('Why{Enter}');
+    const cards = () =>
+      [...(editorRoot()?.querySelectorAll('.cerebro-note__text') ?? [])].map((c) => c.textContent);
+    await expect.poll(cards).toEqual(['Why']);
+    const press = (name: string) =>
+      userEvent.click(
+        [...(editorRoot()?.querySelectorAll('.cerebro-note button') ?? [])].find(
+          (b) => b.textContent === name,
+        ) as HTMLElement,
+      );
+    await press('Edit');
+    await userEvent.keyboard('{End}?{Enter}');
+    await expect.poll(cards).toEqual(['Why?']);
+    const icon = () => editorRoot()?.querySelector('.cerebro-noteIcon') as HTMLElement;
+    await userEvent.click(icon());
+    await expect.poll(cards).toEqual([]);
+    await userEvent.click(icon());
+    await userEvent.click(stripe('review'));
+    const [note] = notesOf('/r') as [ReviewNote];
+    await vi.waitUntil(() => row(note.id));
+    await userEvent.dblClick(row(note.id));
+    await expect.poll(() => reveals.get('/r/src/reviewed.ts')).toEqual({ line: 1, column: 0 });
+    // To a new session: started with it, in its tab.
+    await userEvent.click(q('button[aria-label="Session"]'));
+    await popupItems();
+    await userEvent.keyboard('New Session{Enter}');
+    const opened = host('/r').params('terminal.open').length;
+    await userEvent.click(q('.playground-review__to .cerebro-dialog__button--primary'));
+    await expect.poll(() => host('/r').params('terminal.open').length).toBe(opened + 1);
+    const session = notesOf('/r')[0]?.sent?.session as string;
+    expect(env().editor.activeGroup.active).toBe(`session:${session}`);
+    expect(host('/r').params('terminal.open').at(-1)).toMatchObject({
+      args: ['--session-id', session, sentence],
+    });
+    // Sent again and resolved from its card.
+    env().editor.open({ id: '/r/src/reviewed.ts', title: 'reviewed.ts' });
+    await vi.waitUntil(() => cards().length === 1);
+    await press('Send Again');
+    expect(notesOf('/r')[0]?.sent).toBeUndefined();
+    // To the Claude tool window's own session: into its terminal, not a second one of it.
+    notify('/r', 'agent.status', { key: 'claude:/r', state: 'done', sessionId: 'tool' });
+    notify('/r', 'sessions.changed', {
+      id: 'tool',
+      name: 'Tool',
+      cwd: '/r',
+      state: 'done',
+      time: 9e15,
+    });
+    await userEvent.click(q('button[aria-label="Session"]'));
+    await popupItems();
+    await userEvent.keyboard('Tool{Enter}');
+    if (!runningAgent('/r')) await userEvent.click(stripe('claude'));
+    await vi.waitUntil(() => runningAgent('/r'));
+    const starts = host('/r').params('terminal.open').length;
+    await userEvent.click(q('.playground-review__to .cerebro-dialog__button--primary'));
+    await expect
+      .poll(() => JSON.stringify(host('/r').params('terminal.write').at(-1)))
+      .toContain('second');
+    expect(host('/r').params('terminal.open')).toHaveLength(starts);
+    expect(env().editor.activeGroup.active).toBe('/r/src/reviewed.ts');
+    await press('Resolve');
+    expect(notesOf('/r')).toEqual([]);
+    await userEvent.click(stripe('review'));
+    closeTabs();
   });
 });
 
@@ -3895,6 +3975,7 @@ describe('the Switcher', () => {
       // Call Hierarchy's window, there since it ran.
       '|Hierarchy||H',
       '|Notes||N',
+      '|Review||R',
       // Agent Changes took A.
       '|Agent Sessions||S',
       '|Terminal||T',

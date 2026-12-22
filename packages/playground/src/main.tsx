@@ -128,6 +128,7 @@ import { ChatView, chooseView, showPrompt, viewOf } from './chat.js';
 import {
   AgentBadge,
   agentLabels,
+  agentSession,
   agentSessions,
   agentText,
   setupAgents,
@@ -254,6 +255,16 @@ import {
   type BookmarkPlace,
   type LineBookmark,
 } from './bookmarks.js';
+import {
+  addReviewNote,
+  foldNote,
+  moveNotes,
+  notesIn,
+  removeNotes,
+  resendNotes,
+  rewordNote,
+} from './review-notes.js';
+import { followNotes, ReviewView, setupReview } from './review.js';
 import { HierarchyView, setupCallHierarchy, showHierarchy } from './hierarchy.js';
 import { setupOccurrences } from './occurrences.js';
 import {
@@ -298,6 +309,7 @@ import {
   endSession,
   sessionRunning,
   sendPrompt,
+  runningAgent,
   sessionTerminal,
   setLastShellClosed,
   setTerminalKeys,
@@ -334,6 +346,7 @@ const windows: ToolWindowSpec[] = [
   { id: 'project', title: 'Project', anchor: 'left', icon: 'folder' },
   { id: 'commit', title: 'Commit', anchor: 'left', icon: 'commit' },
   { id: 'agentChanges', title: 'Agent Changes', anchor: 'left', icon: 'agent' },
+  { id: 'review', title: 'Review', anchor: 'left', icon: 'review' },
   { id: 'agentSessions', title: 'Agent Sessions', anchor: 'left', icon: 'agent' },
   { id: 'structure', title: 'Structure', anchor: 'left', slot: 'secondary', icon: 'structure' },
   { id: 'bookmarks', title: 'Bookmarks', anchor: 'left', slot: 'secondary', icon: 'bookmark' },
@@ -1019,6 +1032,8 @@ services.commands.register({
 });
 services.keymap.bindDefault('F11', 'bookmarks.toggle');
 setupBookmarksView(services);
+setupReview(services);
+followNotes();
 // In IntelliJ's Edit menu, after Macros (`EditBookmarksGroup`), which Cerebro hasn't: after Find.
 services.menus.contribute({
   menu: 'main/edit',
@@ -2056,6 +2071,26 @@ function newSession(group: string | undefined): void {
   openSession(id);
 }
 
+/**
+ * Sends a review to a session, or a new one, and shows it there; gives the session's id. The Claude
+ * tool window's agent's own goes to it: a tab would run the session twice.
+ */
+function sendReview(session: string | undefined, text: string): string {
+  const own = workspace.open.find(
+    (env) => session !== undefined && agentSession(env.id) === session,
+  );
+  const agent = own && runningAgent(own.id);
+  if (agent) {
+    agent(text);
+    layout.toolWindows.show('claude');
+    return session as string;
+  }
+  const id = session ?? crypto.randomUUID();
+  sendPrompt(id, text);
+  openSession(id);
+  return id;
+}
+
 /** A new group of sessions, named by the user. */
 async function newGroup(): Promise<string | undefined> {
   const name = await prompt({ title: 'New Group', label: 'Group name:', value: '' });
@@ -2391,6 +2426,17 @@ function Content(props: { id: string }) {
   if (props.id === 'bookmarks') {
     return <BookmarksView go={goToBookmark} services={services} />;
   }
+  if (props.id === 'review') {
+    return (
+      <ReviewView
+        go={(note) => {
+          navigation.openAt({ path: note.path, line: note.line, column: 0 });
+        }}
+        send={sendReview}
+        services={services}
+      />
+    );
+  }
   if (props.id === 'vcsChanges') return <DiffWithWorkingTree services={services} open={openTab} />;
   if (props.id === 'claude') return <TerminalPane kind="claude" />;
   if (props.id === 'agentSessions')
@@ -2521,6 +2567,27 @@ function Code(props: { path: string; env: string }) {
             }}
             onBookmarksMoved={(lines) => {
               moveBookmarks(props.env, props.path, lines);
+            }}
+            notes={() => notesIn(props.env, props.path)}
+            noteEvents={{
+              add: (at, text) => {
+                addReviewNote(props.env, props.path, at, text);
+              },
+              change: (id, text) => {
+                rewordNote(props.env, id, text);
+              },
+              fold: (id, folded) => {
+                foldNote(props.env, id, folded);
+              },
+              remove: (id) => {
+                removeNotes(props.env, new Set([id]));
+              },
+              resend: (id) => {
+                resendNotes(props.env, new Set([id]));
+              },
+              moved: (places) => {
+                moveNotes(props.env, places);
+              },
             }}
             {...(navigation.available()
               ? {

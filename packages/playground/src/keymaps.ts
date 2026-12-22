@@ -60,6 +60,7 @@ export const EDITOR_ACTIONS = {
   startNewLineBefore: 'editor.startNewLineBefore',
   splitLine: 'editor.splitLine',
   joinLines: 'editor.joinLines',
+  addNote: 'editor.addReviewNote',
   toggleCase: 'editor.toggleCase',
   expandWord: 'editor.cyclicExpandWord',
   expandWordBackward: 'editor.cyclicExpandWordBackward',
@@ -220,6 +221,8 @@ export const INTELLIJ: KeymapPreset = {
     [EDITOR_ACTIONS.extendSelection]: ['Ctrl+W'],
     [EDITOR_ACTIONS.shrinkSelection]: ['Ctrl+Shift+W'],
     [EDITOR_ACTIONS.joinLines]: ['Ctrl+Shift+J'],
+    // Cerebro's own: neither IntelliJ nor WebStorm has review notes to an agent.
+    [EDITOR_ACTIONS.addNote]: ['Ctrl+Alt+C'],
     [EDITOR_ACTIONS.toggleCase]: ['Ctrl+Shift+U'],
     [EDITOR_ACTIONS.scrollUp]: ['Ctrl+Up'],
     [EDITOR_ACTIONS.scrollDown]: ['Ctrl+Down'],
@@ -398,6 +401,8 @@ export const INTELLIJ_MAC: KeymapPreset = {
     [EDITOR_ACTIONS.extendSelection]: ['Alt+Up'],
     [EDITOR_ACTIONS.shrinkSelection]: ['Alt+Down'],
     [EDITOR_ACTIONS.joinLines]: ['Ctrl+Shift+J'],
+    // Cerebro's own: neither IntelliJ nor WebStorm has review notes to an agent.
+    [EDITOR_ACTIONS.addNote]: ['Meta+Alt+C'],
     [EDITOR_ACTIONS.toggleCase]: ['Meta+Shift+U'],
     [EDITOR_ACTIONS.scrollUp]: [],
     [EDITOR_ACTIONS.scrollDown]: [],

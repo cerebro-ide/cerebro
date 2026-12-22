@@ -13,9 +13,13 @@ import { diff } from '@codemirror/merge';
 import { ChangeSet, Text, type StateEffect } from '@codemirror/state';
 import { computed, signal, type Computed, type Signal } from '@cerebro-ide/reactive';
 import { historyNames } from './history.js';
+import { notesField } from './notes.js';
 
-/** The fields an editor's state is kept with between editors: the undo history with the rest. */
-export const KEPT = { history: historyField, historyNames };
+/**
+ * The fields an editor's state is kept with between editors: the undo history, and a review note
+ * being typed, with the rest.
+ */
+export const KEPT = { history: historyField, historyNames, notes: notesField };
 
 export class EditorDocument {
   /** The text in the editor. */

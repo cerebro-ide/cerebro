@@ -6,6 +6,8 @@ import {
   agentTerminal,
   closeTerminals,
   endSession,
+  runningAgent,
+  sendPrompt,
   sessionRunning,
   sessionTerminal,
   Shells,
@@ -117,6 +119,60 @@ describe('a session’s terminal', () => {
   });
 });
 
+describe('a prompt sent', () => {
+  const written = () =>
+    host('/r')
+      .params('terminal.write')
+      .map((params) => (params as { data: string }).data);
+
+  it('starts a session that isn’t running, once, and is typed into one that is', async () => {
+    window.cerebro = bridge;
+    const before = written().length;
+    sendPrompt('p1', 'Fix\nthis');
+    const view = sessionTerminal('p1', '/r');
+    expect(await shown(view?.element as HTMLElement)).toMatchObject({
+      args: ['--session-id', 'p1', 'Fix\nthis'],
+    });
+    const id = ids;
+    await expect.poll(() => view?.text()).toBe('started');
+    expect(written().slice(before)).toEqual([]);
+    sendPrompt('p1', 'Then that');
+    await expect.poll(() => written().slice(before)).toEqual(['Then that\r']);
+    // Ended in its tab: started again with it, and with none the next time.
+    const opened = () => host('/r').params('terminal.open').length;
+    const starts = opened();
+    notify('/r', 'terminal.exit', { id, exitCode: 0 });
+    sendPrompt('p1', 'Again');
+    await expect.poll(opened).toBe(starts + 1);
+    expect(host('/r').params('terminal.open').at(-1)).toMatchObject({
+      args: ['--session-id', 'p1', 'Again'],
+    });
+    await expect.poll(() => view?.running).toBe(true);
+    notify('/r', 'terminal.exit', { id: ids, exitCode: 0 });
+    view?.restart();
+    await expect.poll(opened).toBe(starts + 2);
+    expect(host('/r').params('terminal.open').at(-1)).toMatchObject({
+      args: ['--session-id', 'p1'],
+    });
+    endSession('p1');
+  });
+
+  it('goes to the Claude tool window’s agent while it runs', async () => {
+    window.cerebro = bridge;
+    expect(runningAgent('/r')).toBeUndefined();
+    const view = agentTerminal('/r');
+    // Not shown yet: it hasn't started.
+    expect(runningAgent('/r')).toBeUndefined();
+    await shown(view?.element as HTMLElement);
+    const before = written().length;
+    runningAgent('/r')?.('Do it');
+    await expect.poll(() => written().slice(before)).toEqual(['Do it\r']);
+    notify('/r', 'terminal.exit', { id: ids, exitCode: 0 });
+    expect(runningAgent('/r')).toBeUndefined();
+    closeTerminals('/r');
+  });
+});
+
 describe('the agent’s terminal', () => {
   it('is only in the desktop app, for a worktree of a project open', () => {
     expect(agentTerminal('/r')).toBeUndefined();
@@ -160,6 +216,7 @@ describe('the agent’s terminal', () => {
       if (event.key === 'F12') passed.push(event.key);
       return event.key === 'F12';
     });
+    const before = host('/r').params('terminal.write').length;
     const view = agentTerminal('/r') as NonNullable<ReturnType<typeof agentTerminal>>;
     await shown(view.element);
     view.focus();
@@ -169,6 +226,7 @@ describe('the agent’s terminal', () => {
       .poll(() =>
         host('/r')
           .params('terminal.write')
+          .slice(before)
           .map((p) => (p as { data: string }).data),
       )
       .toEqual(['x']);

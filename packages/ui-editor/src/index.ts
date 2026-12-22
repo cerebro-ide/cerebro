@@ -135,3 +135,4 @@ export {
   type MarkdownTextProps,
 } from './markdown-preview.js';
 export type { BookmarkMark } from './bookmarks.js';
+export type { LineNote, NoteEvents, NotePlace } from './notes.js';
