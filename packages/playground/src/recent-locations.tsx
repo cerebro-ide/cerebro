@@ -24,6 +24,7 @@ import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { match, openPicker, type PickerHandle, type PickerItem } from '@cerebro-ide/ui-popup';
 import { documentFor } from './documents.js';
 import { changePlaces, goToPlace, history } from './navigation.js';
+import { tabTitle } from './sessions.js';
 
 /** The most places listed, as IntelliJ's (`recentLocationsLimit`). */
 export const LIMIT = 25;
@@ -152,7 +153,7 @@ async function recentLocations(services: MenuServices, edited: boolean): Promise
     ),
     items: (typed) =>
       listed().flatMap((place) => {
-        const name = place.tab.title;
+        const name = tabTitle(place.tab);
         const { shown, body } = rowOf(place);
         const matched = found(typed, name, shown);
         if (!matched) return [];

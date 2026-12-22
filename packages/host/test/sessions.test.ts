@@ -49,6 +49,15 @@ describe('the sessions', () => {
       time: 4,
     });
     expect(store.list().map((s) => s.id)).toEqual(['s', 't']);
+    // Renamed: kept so; a prompt after it doesn't name it again.
+    expect(store.rename('t', 'Mine')?.name).toBe('Mine');
+    expect(store.heard(hook({ sessionId: 't', prompt: 'Later' }))?.name).toBe('Mine');
+    expect(store.rename('none', 'x')).toBeUndefined();
+    // Its transcript, once told, kept as hooks come without it.
+    store.heard(hook({ sessionId: 't', transcript: '/t.jsonl' }));
+    expect(store.heard(hook({ sessionId: 't' }))?.transcript).toBe('/t.jsonl');
+    expect(store.get('t')?.transcript).toBe('/t.jsonl');
+    expect(store.get('none')).toBeUndefined();
     await store.saved();
     const again = await SessionStore.open(file);
     expect(again.list()).toEqual(store.list());
@@ -59,21 +68,30 @@ describe('the sessions', () => {
     const good = { id: 's', name: '', cwd: '/r', state: 'done', time: 1 };
     writeFileSync(
       file,
-      JSON.stringify([
-        null,
-        { ...good, id: 1 },
-        { ...good, name: 1 },
-        { ...good, cwd: 1 },
-        { ...good, state: 'gone' },
-        { ...good, time: 'now' },
-        { ...good, id: 'w', state: 'working' },
-        { ...good, id: 'a', state: 'waiting' },
-        good,
-      ]),
+      JSON.stringify({
+        groups: [null, { id: 1, name: 'x' }, { id: 'g', name: 2 }, { id: 'g', name: 'G' }],
+        sessions: [
+          null,
+          { ...good, id: 1 },
+          { ...good, name: 1 },
+          { ...good, cwd: 1 },
+          { ...good, state: 'gone' },
+          { ...good, time: 'now' },
+          { ...good, id: 'w', state: 'working' },
+          { ...good, group: 1 },
+          { ...good, transcript: 1 },
+          { ...good, id: 'a', state: 'waiting', group: 'g' },
+          good,
+        ],
+      }),
     );
-    expect((await SessionStore.open(file)).list().map((s) => s.id)).toEqual(['w', 'a', 's']);
-    writeFileSync(file, JSON.stringify({ sessions: [] }));
+    const read = await SessionStore.open(file);
+    expect(read.list().map((s) => s.id)).toEqual(['w', 'a', 's']);
+    expect(read.groups()).toEqual([{ id: 'g', name: 'G' }]);
+    writeFileSync(file, JSON.stringify([good]));
     expect((await SessionStore.open(file)).list()).toEqual([]);
+    writeFileSync(file, 'null');
+    expect((await SessionStore.open(file)).groups()).toEqual([]);
     writeFileSync(file, '{');
     expect((await SessionStore.open(file)).list()).toEqual([]);
     expect((await SessionStore.open(join(dir, 'none.json'))).list()).toEqual([]);
@@ -81,6 +99,80 @@ describe('the sessions', () => {
     store.heard(hook({}));
     await store.saved();
     expect(store.list()).toHaveLength(1);
+  });
+
+  it('are put in the user’s groups, in their order, and kept so', async () => {
+    const file = join(dir, 'x', 'groups.json');
+    const store = await SessionStore.open(file, () => 1);
+    store.heard(hook({}));
+    const a = store.addGroup('A');
+    const b = store.addGroup('B');
+    expect(store.groups()).toEqual([a, b]);
+    expect(store.setGroup('s', a.id)).toMatchObject({ id: 's', group: a.id });
+    // To none, or to a group not kept: none.
+    expect(store.setGroup('s', undefined)).not.toHaveProperty('group');
+    expect(store.setGroup('s', 'gone')).not.toHaveProperty('group');
+    // One not heard of yet: in it from its first hook, and staying there.
+    expect(store.setGroup('new', b.id)).toBeUndefined();
+    expect(store.heard(hook({ sessionId: 'new' }))?.group).toBe(b.id);
+    expect(store.heard(hook({ sessionId: 'new' }))?.group).toBe(b.id);
+    // Asked again for none before then: in none.
+    store.setGroup('later', b.id);
+    store.setGroup('later', undefined);
+    expect(store.heard(hook({ sessionId: 'later' }))).not.toHaveProperty('group');
+    expect(store.renameGroup(a.id, 'Aa')).toBe(true);
+    expect(store.renameGroup('gone', 'x')).toBe(false);
+    // Moved among the others: to the start, past the end (last), and back.
+    const c = store.addGroup('C');
+    expect(store.moveGroup(c.id, 0)).toBe(true);
+    expect(store.groups().map((g) => g.name)).toEqual(['C', 'Aa', 'B']);
+    store.moveGroup(c.id, 9);
+    expect(store.groups().map((g) => g.name)).toEqual(['Aa', 'B', 'C']);
+    store.moveGroup(c.id, -1);
+    store.moveGroup(c.id, 2);
+    expect(store.groups().map((g) => g.name)).toEqual(['Aa', 'B', 'C']);
+    expect(store.moveGroup('gone', 0)).toBe(false);
+    store.removeGroup(c.id);
+    await store.saved();
+    const again = await SessionStore.open(file);
+    expect(again.groups()).toEqual([{ id: a.id, name: 'Aa' }, b]);
+    expect(again.list().find((s) => s.id === 'new')?.group).toBe(b.id);
+    // Deleted, its sessions in none.
+    expect(store.removeGroup(b.id)).toEqual([expect.objectContaining({ id: 'new' })]);
+    expect(store.list().find((s) => s.id === 'new')).not.toHaveProperty('group');
+    expect(store.groups()).toEqual([{ id: a.id, name: 'Aa' }]);
+    // Saved before the folder's removed: a save still under way would make it again in the next
+    // test, where a file goes (CI, on #508: EISDIR there).
+    await store.saved();
+  });
+
+  it('keep their background tasks running, until they end or the session does; none from a file', async () => {
+    const file = join(dir, 'x', 'sessions.json');
+    const store = await SessionStore.open(file);
+    store.heard(hook({ started: 'b1' }));
+    store.heard(hook({ started: 'b2' }));
+    expect(store.heard(hook({}))?.tasks).toEqual(['b1', 'b2']);
+    expect(store.heard(hook({ ended: 'b1' }))?.tasks).toEqual(['b2']);
+    expect(store.heard(hook({ ended: 'gone' }))?.tasks).toEqual(['b2']);
+    await store.saved();
+    // Kept in the file, but not read back: they ended with the agent.
+    expect(readFileSync(file, 'utf8')).toContain('"tasks":["b2"]');
+    expect((await SessionStore.open(file)).list()[0]).not.toHaveProperty('tasks');
+    // The session ended: its tasks with it.
+    expect(store.heard(hook({ event: 'SessionEnd', state: 'done' }))).not.toHaveProperty('tasks');
+    store.heard(hook({ started: 'b3' }));
+    expect(store.heard(hook({ ended: 'b3' }))).not.toHaveProperty('tasks');
+    await store.saved();
+  });
+
+  it('keep the model, its effort and its window, through a hook that doesn’t tell them', async () => {
+    const store = await SessionStore.open(join(dir, 'm', 'sessions.json'));
+    expect(store.heard(hook({}))).not.toHaveProperty('model');
+    const told = { model: 'claude-haiku-5-5', effort: 'medium', window: 1000000 };
+    expect(store.heard(hook(told))).toMatchObject(told);
+    expect(store.heard(hook({ event: 'UserPromptSubmit', prompt: 'Go' }))).toMatchObject(told);
+    expect(store.heard(hook({ effort: 'high' }))).toMatchObject({ ...told, effort: 'high' });
+    await store.saved();
   });
 
   it('say why they couldn’t be kept', async () => {

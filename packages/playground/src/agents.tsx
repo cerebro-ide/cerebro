@@ -23,10 +23,27 @@ export interface Session {
   state: AgentState;
   /** When it was last active, in milliseconds since the epoch. */
   time: number;
+  /** The user's group it's in, if any. */
+  group?: string;
+  /** Its background tasks running, by id, if any. */
+  tasks?: string[];
+  /** The model it runs, its effort and its context window's size, as its last hook told them. */
+  model?: string;
+  effort?: string;
+  window?: number;
 }
 
 /** The sessions, by id, each with the project whose host keeps it. */
 export const agentSessions = new ObservableMap<string, Session & { project: string }>();
+
+/** A group of sessions, the user's own. */
+export interface SessionGroup {
+  id: string;
+  name: string;
+}
+
+/** Each project's groups of sessions, in their order. */
+export const sessionGroups = new ObservableMap<string, readonly SessionGroup[]>();
 
 /** Each state in words. */
 export const agentLabels: Record<AgentState, string> = {

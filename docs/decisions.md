@@ -79,7 +79,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
-- [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session
+- [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
@@ -134,7 +134,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Changes and diffs (2026-10-26)](#changes-and-diffs-2026-10-26): the Commit tool window, side-by-side diffs; F4 from a diff to the code
 - [Terminals and the Claude tool window (2026-10-26)](#terminals-and-the-claude-tool-window-2026-10-26): xterm's headless core, Cerebro's renderer
 - [The look: WebStorm's Islands theme (2026-10-26)](#the-look-webstorms-islands-theme-2026-10-26): matched to WebStorm, pixel by pixel
-- [CI: quick, and few minutes (2026-10-26)](#ci-quick-and-few-minutes-2026-10-26): one Linux job first, then macOS and Windows
+- [CI: quick, and few minutes (2026-10-26)](#ci-quick-and-few-minutes-2026-10-26): the Linux checks in parallel jobs and shards first (changed 2026-12-22), then macOS and Windows
 - [End-to-end tests (2026-10-25)](#end-to-end-tests-2026-10-25): the built app, driven by Playwright
 - [Desktop conventions in the UI (2026-10-25)](#desktop-conventions-in-the-ui-2026-10-25): an application, not a website
 - [CodeMirror 6, not Monaco (2026-10-25)](#codemirror-6-not-monaco-2026-10-25): why CodeMirror
@@ -4407,14 +4407,14 @@ folder (2026-12-22): "Move.".
   one holds nothing: Electron makes it, empty, before the app's main script runs (measured on Linux
   and Windows, Electron 44; macOS not measured, a claim), and data there is never moved over. One
   that can't be moved stays, and the app says why in its log. Not when the app is told another
-  folder (`CEREBRO_USER_DATA`, the tests'). Kept: rejected, a folder named as the app was before.
+  folder (`CEREBRO_USER_DATA`, the tests'). Rejected: keeping the folder under the earlier name.
 - **Not yet:** the Dock's "Electron" in development is Electron's own bundle's name, which the app
   can't change at runtime; a release's bundle takes the app's name (with the installer, in the
   backlog).
 
 ## Agent sessions (2026-12-22)
 
-The sessions design Ido approved (backlog, "Several Claude sessions, as tabs", points 1 to 4):
+The sessions design Ido approved (backlog, "Several Claude sessions, as tabs", points 1 to 4, and 6):
 sessions belong to the project, many to it, each knowing where it's working now.
 
 - **The host keeps them,** from the hooks of the agents it starts: each session's id, its name
@@ -4437,6 +4437,10 @@ sessions belong to the project, many to it, each knowing where it's working now.
   running (End Session, to come, ends it), and opening it again shows the same terminal. The tab
   runs `claude --resume <id>` in the folder the session was last in, so it's found there; named as
   the session, with where it works after the name, and the agent's icon.
+  The tab is found by the session's id (`session:<id>`); its name is read as it's shown, through
+  the editor area's `title` (changed 2026-12-22): it was put in a new tab of the same id at each
+  rename, and the editor area made that tab's content again, so a first prompt or a rename emptied
+  a half-typed reply and scrolled the Chat back to its end (measured in main-app).
 - **New Session** (the window's header, +): `claude` in the active worktree, in a new tab, started
   with `--session-id` and an id of Cerebro's (`crypto.randomUUID()`; the flag read from `claude
   --help`, 2.1.354), so the tab knows its session before any hook. A session the host never heard
@@ -4450,11 +4454,107 @@ sessions belong to the project, many to it, each knowing where it's working now.
 - **A worktree a session makes** (Claude Code's EnterWorktree) wasn't known to the window: nothing
   read the worktrees again but a checkout. A session that moves now has its project's worktrees
   read again, and Follow Session goes there once the worktree is known.
+- **A session's menu** (its row's): Open (its tab, resuming it if it isn't running), Rename (as the
+  Terminal's Rename Session, "Session name:"; kept by the host, `sessions.rename`, and a later
+  prompt doesn't name it again), End Session (its agent's process ended, its tab closed
+  everywhere; enabled while it runs). The design's Resume is Open: a session's tab resumes it.
+  Claude's choice, open to change.
+- **Indicators** (point 6), Claude's choices, open to change:
+  - **On a session's tab,** a dot on the agent's icon while it works or needs input, or is done and
+    not yet seen; none once seen, so a dot is always something to look at. Its row keeps its state's
+    dot, and its name is bold while it's done and not yet seen.
+  - **Not yet seen:** done while its tab didn't show (a tab active in a group of the active
+    environment); seen once it shows. Only a session running in a tab of its own: the Claude tool
+    window's agent says so on its worktree's tab and the status bar, as before (seen in QA: its
+    balloons and "done" counted beside the tab's own).
+  - **The status bar's widget,** after the agent's: the active project's sessions "2 working · 1
+    needs input · 1 done" (done: not yet seen), hidden when there are none; a click shows the Agent
+    Sessions window, which lists them. The design's popup listing them isn't built: a menu here
+    is made of fixed items, and the window lists them already.
+  - **A balloon** when a session in its tab needs input or finishes while the tab doesn't show, its name and
+    state ("Claude is waiting for you"), with Open; a session's balloon replaces its last one.
+  - **Its background tasks running,** counted in a pill after its name on its row and after its icon
+    on its tab ("2 background tasks running" in words), none shown when none. The host keeps them
+    from the hooks (measured on 2.1.354): one starts at a PostToolUse whose `tool_response` has its
+    `backgroundTaskId`; it ends at a UserPromptSubmit whose prompt is a `<task-notification>` with
+    its `<task-id>`, or at TaskStop's PostToolUse (`tool_response.task_id`), which tells no
+    notification; all end with the session (SessionEnd), and none are read back from the file, as
+    they end with the agent (a claim). An end is told at the session's next step, not as it ends
+    (measured: a task ended during a 12 s foreground command was told after it). Subagents and
+    Monitor run in the background too, not measured, so not counted.
+- **Grouped by status** from the window's View Options, Group By Status (Ido's "an option in View
+  Options, off by default"), kept in the page's storage: Needs Input, Working, Done, in that order
+  (what calls for the user first: Claude's choice, open to change), each with its count, a group
+  left empty not shown. Each group starts open; one closed stays closed while the window lives.
+- **The user's groups** (Ido: "users should be able to create their own groups, move sessions to
+  the groups, and then expand and collapse those groups"), kept by the host with the sessions, in
+  their order; a session is in one at most. They come first in the window, each with its count,
+  then the sessions in none; with Group By Status on, the statuses sit within each group, as
+  IntelliJ's Group By within its changelists. A group's menu: New Session (in it), New Group…,
+  Rename Group…, Delete Group (its sessions left in none, nothing asked: nothing is lost).
+  **Dragged** (Ido: "moved by drag and drop and from a menu, both"): sessions onto a group, or a
+  session in it, go into it; onto a session in none, or below the rows, out of all; a group before
+  or after another moves among them. The tree marks where they'd go as a dragged tab's places are
+  marked: an area for into, a line for before and after. A session's menu: Move to Group…, a
+  list as IntelliJ's Move to Another Changelist: the other groups, No Group, New Group…. New Session starts in the selected group (Ido: "unless no group is
+  selected then they are ungrouped"): the selected row's, a session's or a status's within a group
+  counting as that group's (Claude's choice, open to change). The host has it in the group from its
+  first prompt: asked before it starts. Each group starts open, and stays as the user leaves it
+  while the window lives.
+- **A session's prompts under it** (the design: "Expanded, a session lists its prompts"), read by
+  the host from Claude Code's transcript as the session is expanded, and again as it changes. The
+  transcript's path comes from the hooks (`transcript_path`, Claude Code's hooks reference): it
+  moves with the session (measured: a session that entered a worktree had its transcript under the
+  worktree's folder in `~/.claude/projects`, not the one it started in). A prompt, measured on
+  2.1.354: a `user` entry whose content is a string or text (and image) blocks, not `isMeta` (a
+  skill's text), not `isSidechain` (a subagent's); tool results are `user` entries of
+  `tool_result` blocks; a background task's end comes as a `<task-notification>…` prompt (measured),
+  not listed. Slash commands (`<command-name>…`) aren't listed: Claude's choice, open to
+  change. Each shows its first line and when it was sent. A double click on a session opens it
+  rather than expanding it, as a file's does; on a prompt, it opens its session's Chat, scrolled to
+  the prompt (the design: "A prompt clicked in the tool window opens Chat at it"); the Chat then
+  stays there as the conversation grows, rather than following its end.
+- **A session's Chat view** (the design: "Two views of a session"), its conversation as Claude's
+  web app shows it (Ido: "EXACTLY LIKE CLAUDE'S WEB APP"), read by the host from the same
+  transcript and again as the session changes and as the transcript is written: the host watches
+  it once a Chat asks, and tells of each change (`sessions.transcript`) once the writes pause for
+  100 ms. The hooks alone don't do: Claude Code writes the reply to the transcript after its Stop
+  hook has run (measured on 2.1.354: read as the Stop hook told of it, the transcript had the
+  prompt and not yet the reply). Drawn as: its prompts set apart at the right, its replies
+  drawn as Markdown (as the Markdown preview draws a page), each tool call folded to a line of its
+  name and what it was asked (its command, file or pattern), its input and result inside, a failed
+  one in red. Measured on 2.1.354: a reply is an `assistant` entry's `text` blocks (its `thinking`
+  isn't shown), a tool call its `tool_use` blocks (`id`, `name`, `input`), and its result the
+  `tool_result` block of the same `tool_use_id`, with `is_error` when it failed. Two buttons at the
+  tab row's end switch the tab between Terminal and Chat, as a Markdown file's Editor and Preview;
+  each tab keeps its own, and a new one takes the last chosen (Terminal at first). Claude's choices,
+  open to change: what a folded line names, red for a failure, the last choice kept.
+- **A prompt sent from Chat** (the design: "Chat isn't read-only: it has a prompt field as Claude's
+  web app has it"): a field below the conversation, a rounded box with its send button at its end,
+  growing with its lines; Enter sends, Shift+Enter breaks the line, as the web app's. It goes into
+  the session's agent through its terminal, as a paste and then Enter: Claude Code turns on
+  bracketed paste, takes a pasted prompt with line breaks as one prompt, and sends it at the Enter
+  after it, in one write or two (measured on 2.1.354, in a terminal of its own). Its words, "Reply
+  to Claude…", are the web app's as seen there (a claim). Claude's choices, open to change: its
+  look, an arrow up for sending.
+- **The model, its effort and the context's use** (the design's popup, without the breakdown:
+  Ido, 2026-12-18), shown below the field, as the web app's composer shows its model: the model's
+  id and the effort as words, and the context as a ring filled by its share, its tokens of the
+  window's and the share in its tooltip ("26,507 of 200,000 tokens used (13%)"). From the hooks
+  and the transcript alone: Ido (2026-12-22), "Don't override the users status line", which alone
+  is given the limits, so they aren't shown. Measured on 2.1.353: every hook's input but the
+  prompt's has `model` (its id), `effort.level` and `context_window.context_window_size`, kept on
+  the session as its last hook told them; the context is the last answer's `message.usage` in the
+  transcript, `input_tokens` with `cache_creation_input_tokens` and `cache_read_input_tokens`, whose
+  sum was the status line's `total_input_tokens` (26,507), given there as 3% of 1,000,000. Claude's
+  choices, open to change: a ring and a tooltip, not a popup (Cerebro's popups are lists: a popup
+  that holds controls is a proposed reshaping), the share rounded, the model by its id (the hooks
+  don't give its name).
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
-- **Not yet** (the design's, to come): the prompts under a session, Rename, End Session, Resume, the user's groups, grouping by
-  status, the Chat view, the indicators; sessions started outside Cerebro (no
-  hooks of its own reach them).
+- **Not yet** (the design's, to come): choosing the model and the effort from Chat; the usage
+  limits (the status line's alone); background subagents and Monitor in the count; sessions started
+  outside Cerebro (no hooks of its own reach them).
 
 ## Tabs kept open when switching (2026-12-22)
 
@@ -7243,9 +7343,19 @@ $0.006, Windows $0.010 and macOS $0.062 (GitHub's billing docs). Choices of Clau
   Playwright's Chromium and libraries took 11 s to 10 minutes (measured), waiting on apt.
 - **Pull requests only:** a pull request's run tests its merge into main, so main isn't run again
   after merging. Markdown-only changes don't run.
-- **One Linux job** for the checks, the build and the Linux end-to-end tests: one install and one
-  rounded-up minute fewer than two jobs.
-- **macOS and Windows only after the check passes,** so their dearer minutes aren't spent on a
+- **The Linux checks in parallel jobs (changed 2026-12-22):** Ido, "Can you lower the time
+  instead? Using more shards, running things in parallel?", when the one Linux job neared its
+  10-minute timeout (measured: about 7.5 minutes, of which `npm ci` 50 s, format 10 s, lint 40 s,
+  types 43 s, the unit and browser tests 157 s, the Linux end-to-end tests 145 s). Now `static`
+  (format, lint, types), `test` in three shards, `coverage`, and `e2e-linux` in three shards, at
+  once. Coverage is 100% per file over all the tests, so each shard keeps its coverage unchecked
+  (`--reporter=blob`, the threshold off), and `coverage` merges them (`vitest --merge-reports
+  --coverage`) and checks it: measured, two shards of three fail it. Vitest splits files by a
+  hash of their paths, not by time: the end-to-end tests in two shards took 125 s and 45 s, in
+  three 59 to 117 s (measured). Measured on #513: the Linux stage done 133 s after it started,
+  against 425 s in one job, for 15 billed Linux minutes against 8 (each job's install and
+  rounded-up minute). Before: one job, one install and one rounded-up minute fewer than two.
+- **macOS and Windows only after the Linux jobs pass,** so their dearer minutes aren't spent on a
   change that fails anyway. It makes a run about a minute longer when everything passes.
 - **10-minute timeouts** on every job, instead of GitHub's default of 6 hours, so a hang can't
   use up the month.

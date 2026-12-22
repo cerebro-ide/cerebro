@@ -12,6 +12,7 @@ import { Terminals, type SpawnPty } from './terminals.js';
 import { hookSettings, listenForHooks, socketPath } from './agents.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { SessionStore } from './sessions.js';
+import { readChat, readPrompts, TranscriptWatch } from './transcripts.js';
 import { listTurns, TurnRecorder } from './turns.js';
 import {
   fileHistory,
@@ -1861,6 +1862,67 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     options.sessions === undefined ? undefined : repoFile(options.sessions, options.repo),
   );
   connection.onRequest('sessions.list', async () => (await sessions).list());
+  connection.onRequest('sessions.rename', async (params) => {
+    const session = (await sessions).rename(text(params, 'id'), text(params, 'name'));
+    if (session) connection.notify('sessions.changed', session);
+    return session ?? null;
+  });
+  // A session's prompts, from its transcript: none for one not kept, or not yet told its transcript.
+  connection.onRequest('sessions.prompts', async (params) => {
+    const transcript = (await sessions).get(text(params, 'id'))?.transcript;
+    return transcript === undefined ? [] : readPrompts(transcript);
+  });
+  // A session's conversation, for its Chat view, from its transcript: none until it has one. Its
+  // transcript watched from then on, each change told.
+  const transcripts = new TranscriptWatch((id) => {
+    connection.notify('sessions.transcript', { id });
+  });
+  connection.onRequest('sessions.chat', async (params) => {
+    const id = text(params, 'id');
+    const transcript = (await sessions).get(id)?.transcript;
+    if (transcript === undefined) return { entries: [] };
+    transcripts.watch(id, transcript);
+    return readChat(transcript);
+  });
+  // The user's groups: each change told as the whole list, in order.
+  const groupsChanged = async () => {
+    connection.notify('groups.changed', (await sessions).groups());
+  };
+  connection.onRequest('groups.list', async () => (await sessions).groups());
+  connection.onRequest('groups.add', async (params) => {
+    const group = (await sessions).addGroup(text(params, 'name'));
+    await groupsChanged();
+    return group;
+  });
+  connection.onRequest('groups.rename', async (params) => {
+    if ((await sessions).renameGroup(text(params, 'id'), text(params, 'name')))
+      await groupsChanged();
+    return null;
+  });
+  connection.onRequest('groups.move', async (params) => {
+    const index = (params as { index?: unknown } | null)?.index;
+    if (typeof index !== 'number' || !Number.isInteger(index)) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'index must be an integer');
+    }
+    if ((await sessions).moveGroup(text(params, 'id'), index)) await groupsChanged();
+    return null;
+  });
+  connection.onRequest('groups.remove', async (params) => {
+    const freed = (await sessions).removeGroup(text(params, 'id'));
+    await groupsChanged();
+    for (const session of freed) connection.notify('sessions.changed', session);
+    return null;
+  });
+  // A session into a group, or none (`group` null).
+  connection.onRequest('sessions.group', async (params) => {
+    const group = (params as { group?: unknown } | null)?.group;
+    const session = (await sessions).setGroup(
+      text(params, 'id'),
+      group === null ? undefined : text(params, 'group'),
+    );
+    if (session) connection.notify('sessions.changed', session);
+    return session ?? null;
+  });
   const hookServer = listenForHooks(hooks, async (status) => {
     connection.notify('agent.status', status);
     const session = (await sessions).heard(status);
@@ -1923,6 +1985,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     ]);
     clearTimeout(late);
     terminals.closeAll();
+    transcripts.closeAll();
     hookServer.close();
     askServer.close();
     rmSync(scripts.folder, { recursive: true, force: true });

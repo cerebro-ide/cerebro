@@ -119,9 +119,9 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    sessions to the groups, and then expand and collapse those groups and rearrange them however
    they see fit"). Grouping by status "could be a nice feature. Some people might like it, like
    knowing what's active, what's not, and what's waiting for a response": an option in View
-   Options, off by default. Each row: status, name, worktree
-   and branch, when last active. Expanded, a session lists its prompts; clicking one opens the
-   session at that prompt. Toolbar: New Session (in the active worktree, and in the selected group),
+   Options, off by default (built 2026-12-22: decision "Agent sessions"). Each row: status, name, worktree
+   and branch, when last active. Expanded, a session lists its prompts (built 2026-12-22: decision
+   "Agent sessions"); clicking one opens the session's Chat at that prompt (built 2026-12-22). Toolbar: New Session (in the active worktree, and in the selected group),
    the follow toggle (4), View Options. Menu: Open, Rename, End Session, Resume. Agent Changes stays
    as it is, and learns which session a turn came from (the backlog's "Agent Changes, aware of
    several sessions").
@@ -138,7 +138,8 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    it isn't open), so the Project view, Commit, Local History and Agent Changes show what it's
    doing; with sticky tabs, the other sessions' tabs stay. If the session moves to another worktree
    while shown, the window moves with it. Off, nothing switches.
-5. **Two views of a session,** switched by buttons at the tab row's end as a Markdown file's Editor
+5. **Two views of a session** (both, and Chat's prompt field, built 2026-12-22, but its popup:
+   decision "Agent sessions"), switched by buttons at the tab row's end as a Markdown file's Editor
    and Preview: **Terminal**, as today, and **Chat**, the conversation rendered as HTML (prompts,
    replies as Markdown, tool calls folded), from Claude Code's transcript (a JSONL file per session
    under `~/.claude/projects/`: a claim, to read and measure). Chat isn't read-only: it has a
@@ -148,7 +149,8 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    Claude Code gives for each (its `/context`, `/model`, effort and `/usage`, through the same
    process) is to be measured. A prompt clicked in the tool window
    opens Chat at it; Terminal can't be placed at a prompt reliably (its buffer is the last 256 KB).
-6. **Indicators,** as IntelliJ's: on a session's tab and row, its status (working, needs input,
+6. **Indicators,** as IntelliJ's (built 2026-12-22, the background tasks' count without subagents
+   and Monitor: decision "Agent sessions"): on a session's tab and row, its status (working, needs input,
    done and not yet seen) and the count of its background tasks; on the status bar, a widget with
    the counts ("2 working · 1 needs input") whose popup lists them; a balloon when a session not
    shown needs input or finishes. Background tasks from hooks or the transcript: which ones say so
@@ -159,7 +161,7 @@ Ido (2026-12-18), on what was still open:
 - **Names:** "It's not just worktrees, it's branches too": the sticky tab's and the follow toggle's
   names can't speak of worktrees alone. Agreed the same day: the tab's menu item "Keep Open When
   Switching", and the toggle "Follow Session".
-- **Groups:** moved by drag and drop and from a menu, both; a session is in one group at most;
+- **Groups** (built 2026-12-22: decision "Agent sessions"): moved by drag and drop and from a menu, both; a session is in one group at most;
   "sessions are created within the selected group, unless no group is selected then they are ungrouped".
 - **Agreed:** grouping by status as a View Options choice, off by default; sticky tabs first in the
   tab row; the status bar widget with the counts; a balloon when a session not shown needs input or
@@ -175,6 +177,9 @@ Ido (2026-12-18), on what was still open:
   and the limits. The breakdown by category is only `/context`'s, which shows in the session if
   run there; a separate `claude -p /context` in its folder would estimate it with nothing left
   behind (no transcript from those runs, measured): to review later.
+  Built (2026-12-22) below Chat's field from the hooks and the transcript, without the limits: Ido,
+  "Don't override the users status line", the only place they're given (decision "Agent
+  sessions").
 
 #### Measured (2026-12-18, Claude Code 2.1.353, on a throwaway repository)
 
@@ -348,9 +353,12 @@ target).
   called it "not visible". The trace's DOM snapshot has the menu open with the item in it; it has
   no screenshots.
 
-Next time either fails: the find test should print the editor's text and the find field's value
-when the count is wrong, and the log test the menu's bounding box and the item's; then fix what
-they show.
+The find test failed again on #510's macOS job (2026-12-22, run 50973646312), differently: the
+count was right, and the file was saved as `import { Form } from './apeshape';`, an `ape` typed into
+the editor before `shape`. That fits "Sh" reaching the find field (3 matches, so the count passed)
+and "ape" the editor, though why isn't known. The test now prints the editor's text, each find
+field's value and the count when it fails. The log test still should print the menu's bounding box
+and the item's; then fix what they show.
 
 ## Known gaps
 

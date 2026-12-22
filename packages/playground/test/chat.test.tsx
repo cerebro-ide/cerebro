@@ -1,0 +1,283 @@
+import { render } from '@cerebro-ide/jsx';
+import { userEvent } from 'vitest/browser';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useProjects, workspace } from '../src/environments.js';
+import { agentSessions } from '../src/agents.js';
+import { written } from '../src/sessions.js';
+import {
+  asked,
+  ChatView,
+  chooseView,
+  contextUse,
+  readView,
+  showPrompt,
+  viewOf,
+  type ChatEntry,
+} from '../src/chat.js';
+import { FakeHost, project } from './fakes.js';
+
+let chat: ChatEntry[] = [];
+let context: number | undefined;
+const host = new FakeHost({ 'sessions.chat': () => ({ entries: chat, context }) });
+const broken = new FakeHost({
+  'sessions.chat': () => {
+    throw new Error('gone');
+  },
+});
+useProjects([project('/r', host), project('/s', broken), project('/t', undefined)]);
+workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+
+const session = (id: string, project: string, time = 1) =>
+  agentSessions.set(id, { id, name: id, cwd: project, state: 'working', time, project });
+
+/** The prompts the view sent. */
+let sent: string[] = [];
+let dispose: (() => void) | undefined;
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+});
+
+const mount = (id: string) => {
+  const box = document.createElement('div');
+  box.style.height = '200px';
+  document.body.append(box);
+  const handle = render(() => <ChatView id={id} send={(text) => sent.push(text)} />, box);
+  dispose = () => {
+    handle.dispose();
+    box.remove();
+  };
+  return box;
+};
+
+describe('a session’s view', () => {
+  it('is the terminal to start with; one chosen is its tab’s, and new tabs take it', () => {
+    expect(viewOf('a')).toBe('terminal');
+    chooseView('a', 'chat');
+    expect(viewOf('a')).toBe('chat');
+    expect(viewOf('new')).toBe('chat');
+    expect(localStorage.getItem('cerebro.sessions.view')).toBe('chat');
+    chooseView('b', 'terminal');
+    expect(viewOf('a')).toBe('chat');
+    expect(viewOf('new')).toBe('terminal');
+    // Kept for the next run.
+    expect(readView()).toBe('terminal');
+    chooseView('a', 'chat');
+    expect(readView()).toBe('chat');
+  });
+});
+
+describe('what a tool was asked', () => {
+  it('is its command, file, pattern or address; else its input', () => {
+    expect(asked({ command: 'ls -la' })).toBe('ls -la');
+    expect(asked({ file_path: '/r/a.ts', limit: 3 })).toBe('/r/a.ts');
+    expect(asked({ pattern: 'TODO' })).toBe('TODO');
+    expect(asked({ todos: [1] })).toBe('{"todos":[1]}');
+    expect(asked(undefined)).toBe('');
+  });
+});
+
+describe('the Chat view', () => {
+  it('shows the conversation: prompts, replies as Markdown, tool calls folded; read as it changes', async () => {
+    chat = [];
+    session('c', '/r');
+    const box = mount('c');
+    await expect
+      .poll(() => box.querySelector('.playground-code__note')?.textContent)
+      .toBe('No conversation yet');
+    chat = [
+      { kind: 'prompt', id: 'p', text: 'Fix the bug\nin a.ts', time: 1 },
+      { kind: 'reply', id: 'r', text: 'Looking **now**.' },
+      { kind: 'tool', id: 't', name: 'Bash', input: { command: 'ls' }, result: 'a.ts' },
+      { kind: 'tool', id: 'e', name: 'Read', input: { file_path: '/x' }, error: true },
+    ];
+    session('c', '/r', 2);
+    await expect
+      .poll(() => box.querySelector('.playground-chat__prompt')?.textContent)
+      .toBe('Fix the bug\nin a.ts');
+    const reply = box.querySelector('.cerebro-markdown-text') as HTMLElement;
+    expect(reply.shadowRoot?.querySelector('strong')?.textContent).toBe('now');
+    const [bash, read] = [...box.querySelectorAll('details')];
+    expect(bash?.open).toBe(false);
+    expect(bash?.querySelector('summary')?.textContent).toBe('Bashls');
+    expect(read?.className).toContain('playground-chat__tool--error');
+    expect(read?.querySelector('.playground-chat__tool-result')).toBeNull();
+    // Unfolded: what it was given, and what came back.
+    await userEvent.click(bash?.querySelector('summary') as Element);
+    expect(bash?.open).toBe(true);
+    expect(bash?.querySelector('.playground-chat__tool-input')?.textContent).toBe(
+      JSON.stringify({ command: 'ls' }, null, 2),
+    );
+    expect(bash?.querySelector('.playground-chat__tool-result')?.textContent).toBe('a.ts');
+    // Its transcript written, the session the same: a reply written after the turn's end.
+    chat = [...chat, { kind: 'reply', id: 'r2', text: 'Done.' }];
+    written.set('c', 1);
+    await expect.poll(() => box.querySelectorAll('.cerebro-markdown-text').length).toBe(2);
+  });
+
+  it('stays at its end as it grows, unless scrolled up', async () => {
+    const long = (n: number): ChatEntry[] =>
+      Array.from({ length: n }, (_, i) => ({
+        kind: 'prompt',
+        id: `p${String(i)}`,
+        text: 'x',
+        time: i,
+      }));
+    chat = long(30);
+    session('l', '/r');
+    const box = mount('l');
+    const view = box.querySelector('.playground-chat__list') as HTMLElement;
+    const atEnd = () => view.scrollTop + view.clientHeight >= view.scrollHeight - 4;
+    await expect.poll(() => box.querySelectorAll('.playground-chat__prompt').length).toBe(30);
+    await expect.poll(atEnd).toBe(true);
+    chat = long(40);
+    session('l', '/r', 2);
+    await expect.poll(() => box.querySelectorAll('.playground-chat__prompt').length).toBe(40);
+    await expect.poll(atEnd).toBe(true);
+    // Scrolled up: kept there.
+    view.scrollTop = 0;
+    view.dispatchEvent(new Event('scroll'));
+    chat = long(45);
+    session('l', '/r', 3);
+    await expect.poll(() => box.querySelectorAll('.playground-chat__prompt').length).toBe(45);
+    expect(view.scrollTop).toBe(0);
+  });
+
+  it('says why it couldn’t read, and shows none without a host', async () => {
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    session('s1', '/s');
+    mount('s1');
+    await vi.waitFor(() => {
+      expect(failed).toHaveBeenCalledWith('Reading the conversation failed', expect.anything());
+    });
+    failed.mockRestore();
+    dispose?.();
+    session('t1', '/t');
+    const box = mount('t1');
+    await expect
+      .poll(() => box.querySelector('.playground-code__note')?.textContent)
+      .toBe('No conversation yet');
+  });
+});
+
+describe('a session’s model, effort and context', () => {
+  it('are in words: the context’s tokens of its window’s, and the share rounded', () => {
+    expect(contextUse(26507, 1000000)).toBe('26,507 of 1,000,000 tokens used (3%)');
+    expect(contextUse(1000, 200000)).toBe('1,000 of 200,000 tokens used (1%)');
+  });
+
+  it('show below the field, as its last hook told them, the context as a ring once answered', async () => {
+    chat = [];
+    context = undefined;
+    agentSessions.set('m1', {
+      id: 'm1',
+      name: 'm1',
+      cwd: '/r',
+      state: 'working',
+      time: 1,
+      project: '/r',
+      model: 'claude-haiku-5-5',
+      effort: 'medium',
+      window: 1000000,
+    });
+    const box = mount('m1');
+    const text = (selector: string) => box.querySelector(selector)?.textContent;
+    const ring = () => box.querySelector('.playground-chat__context');
+    await expect.poll(() => text('.playground-chat__model')).toBe('claude-haiku-5-5');
+    expect(text('.playground-chat__effort')).toBe('medium');
+    // Not answered yet: no context to show.
+    expect(ring()).toBeNull();
+    context = 250000;
+    written.set('m1', 1);
+    await expect
+      .poll(() => ring()?.getAttribute('aria-label'))
+      .toBe('Context: 250,000 of 1,000,000 tokens used (25%)');
+    // Its words in its tooltip too.
+    await userEvent.hover(ring() as Element);
+    await expect
+      .poll(() => document.querySelector('.cerebro-tooltip')?.textContent, { timeout: 2000 })
+      .toBe('Context: 250,000 of 1,000,000 tokens used (25%)');
+    await userEvent.unhover(ring() as Element);
+    // A quarter of the ring.
+    const used = box.querySelector('.playground-chat__context-used') as SVGCircleElement;
+    const [filled, around] = (used.getAttribute('stroke-dasharray') ?? '').split(' ').map(Number);
+    expect((filled as number) / (around as number)).toBeCloseTo(0.25);
+    // A session whose hooks haven't told them: none.
+    agentSessions.set('m1', {
+      id: 'm1',
+      name: 'm1',
+      cwd: '/r',
+      state: 'working',
+      time: 2,
+      project: '/r',
+    });
+    await expect.poll(ring).toBeNull();
+    expect(box.querySelector('.playground-chat__model')).toBeNull();
+    expect(box.querySelector('.playground-chat__effort')).toBeNull();
+    agentSessions.delete('m1');
+    context = undefined;
+  });
+});
+
+describe('a prompt shown from the tool window', () => {
+  it('is scrolled to once read, and again when shown while the Chat shows', async () => {
+    // At the top, below its scroll margin.
+    chat = Array.from({ length: 30 }, (_, i) => ({
+      kind: 'prompt',
+      id: `p${String(i)}`,
+      text: `Prompt ${String(i)}`,
+      time: i,
+    }));
+    session('a', '/r');
+    showPrompt('a', 'p5');
+    expect(viewOf('a')).toBe('chat');
+    const box = mount('a');
+    const list = () => box.querySelector('.playground-chat__list') as HTMLElement;
+    const top = (id: string) => {
+      const prompt = box.querySelector(`[data-id="${id}"]`) as HTMLElement;
+      return prompt.getBoundingClientRect().top - list().getBoundingClientRect().top;
+    };
+    await expect.poll(() => box.querySelector('[data-id="p5"]')).not.toBeNull();
+    await expect.poll(() => Math.round(top('p5'))).toBe(16);
+    // Not followed to the end as it grows.
+    chat = [...chat, { kind: 'reply', id: 'r', text: 'More' }];
+    session('a', '/r', 2);
+    await expect.poll(() => box.querySelectorAll('.cerebro-markdown-text').length).toBe(1);
+    expect(Math.round(top('p5'))).toBe(16);
+    showPrompt('a', 'p20');
+    await expect.poll(() => Math.round(top('p20'))).toBe(16);
+  });
+});
+
+describe('the Chat’s prompt field', () => {
+  it('sends with Enter or its button, breaks lines with Shift+Enter, and sends nothing empty', async () => {
+    session('f', '/r');
+    chat = [];
+    sent = [];
+    const box = mount('f');
+    const field = box.querySelector('textarea') as HTMLTextAreaElement;
+    const button = box.querySelector('button[aria-label="Send"]') as HTMLButtonElement;
+    expect(field.placeholder).toBe('Reply to Claude…');
+    expect(button.disabled).toBe(true);
+    await userEvent.click(field);
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('  ');
+    await userEvent.keyboard('{Enter}');
+    expect(sent).toEqual([]);
+    await userEvent.keyboard('one{Shift>}{Enter}{/Shift}two');
+    expect(field.value).toBe('  one\ntwo');
+    expect(button.disabled).toBe(false);
+    await userEvent.keyboard('{Enter}');
+    expect(sent).toEqual(['one\ntwo']);
+    expect(field.value).toBe('');
+    expect(button.disabled).toBe(true);
+    await userEvent.keyboard('three');
+    await userEvent.click(button);
+    expect(sent).toEqual(['one\ntwo', 'three']);
+    expect(field.value).toBe('');
+    // Enter while a word is composed (an IME's) chooses it, sending nothing.
+    await userEvent.keyboard('four');
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
+    expect(sent).toHaveLength(2);
+  });
+});

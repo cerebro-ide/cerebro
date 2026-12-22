@@ -26,8 +26,9 @@ Ido merges; Claude never merges. Markdown-only changes skip all this: commit and
    if there's one.
 6. **Watch CI** in the background, without polling by hand:
    `sleep 30; gh pr checks <N> --watch --interval 60 >/dev/null 2>&1; gh pr checks <N>`.
-   The `check` job runs first (Linux, everything including e2e under xvfb); the macOS and Windows
-   e2e jobs run only after it passes.
+   The Linux jobs run first, at once: `static` (format, lint, types), `test` in shards, then
+   `coverage` (their coverage merged and checked), and `e2e-linux` in shards under xvfb; the macOS
+   and Windows e2e jobs run only after they all pass.
 7. **When a job fails,** read why: `gh run view <run id> --log-failed | grep -E "FAIL|Error|×"`.
    - A real failure: fix it, with a test, and push.
    - A flake: find its cause before rerunning. Known ones (`.claude/rules/testing.md`): clicks

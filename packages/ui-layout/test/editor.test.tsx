@@ -28,6 +28,7 @@ function mount(
     empty?: boolean;
     errors?: ObservableSet<string>;
     detail?: (t: { id: string }) => string | undefined;
+    title?: (t: { id: string; title: string }) => string;
     tabActions?: (t: { id: string }) => Node | null;
   } = {},
 ) {
@@ -54,6 +55,7 @@ function mount(
           : {})}
         {...(options.tabActions ? { tabActions: options.tabActions } : {})}
         {...(options.detail ? { detail: options.detail } : {})}
+        {...(options.title ? { title: options.title } : {})}
       />
     ),
     container,
@@ -174,6 +176,23 @@ describe('rendering', () => {
     errors.add('a');
     expect(getComputedStyle(title('b')).textDecorationLine).toBe('none');
     expect(getComputedStyle(title('a')).textDecorationStyle).toBe('wavy');
+  });
+
+  it('shows a tab’s title as given, as it changes, its content kept', () => {
+    const titles = new ObservableMap<string, string>([['b', 'Named']]);
+    const { tabEl, content } = mount(['a', 'b'], { title: (t) => titles.get(t.id) ?? t.title });
+    const title = (id: string) =>
+      tabEl(id).querySelector('.cerebro-editor-tab__title')?.textContent;
+    const close = (id: string) =>
+      tabEl(id).querySelector('.cerebro-editor-tab__close')?.getAttribute('aria-label');
+    expect(title('a')).toBe('a');
+    expect(title('b')).toBe('Named');
+    expect(close('b')).toBe('Close Named');
+    const made = content.mock.calls.length;
+    titles.set('b', 'Renamed');
+    expect(title('b')).toBe('Renamed');
+    expect(close('b')).toBe('Close Renamed');
+    expect(content.mock.calls.length).toBe(made);
   });
 
   it('shows a tab’s detail after its title, dimmed, as it changes', () => {

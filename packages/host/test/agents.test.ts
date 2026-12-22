@@ -37,7 +37,7 @@ describe('agents’ hooks', () => {
     await sendHook(path, {
       key: 'claude:/w',
       event: 'UserPromptSubmit',
-      input: { session_id: 's1', prompt: 'Fix it' },
+      input: { session_id: 's1', prompt: 'Fix it', transcript_path: '/t/s1.jsonl' },
     });
     await sendHook(path, { key: 'claude:/w', event: 'Stop', input: {} });
     await sendHook(path, { key: 'claude:/w', event: 'PreCompact', input: {} });
@@ -53,9 +53,84 @@ describe('agents’ hooks', () => {
         sessionId: 's1',
         event: 'UserPromptSubmit',
         prompt: 'Fix it',
+        transcript: '/t/s1.jsonl',
       },
       { key: 'claude:/w', state: 'done', sessionId: undefined, event: 'Stop' },
     ]);
+    server.close();
+  });
+
+  it('tells of background tasks started and ended, from the hooks’ fields (measured, 2.1.354)', async () => {
+    const path = socketPath();
+    const statuses: AgentStatus[] = [];
+    const server = listenForHooks(path, (status) => {
+      statuses.push(status);
+    });
+    const send = (event: string, input: object) =>
+      sendHook(path, { key: 'k', event, input: { session_id: 's', ...input } });
+    // Started: a tool's result with its id.
+    await send('PostToolUse', {
+      tool_name: 'Bash',
+      tool_response: { stdout: '', backgroundTaskId: 'b1', backgroundOutputPath: '/t/b1.output' },
+    });
+    // Ended: told to the session as a prompt, or stopped.
+    await send('UserPromptSubmit', {
+      prompt: '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>',
+    });
+    await send('PostToolUse', {
+      tool_name: 'TaskStop',
+      tool_response: { message: 'Successfully stopped task: b2', task_id: 'b2' },
+    });
+    // Neither: a prompt, another tool's result, none, and a result that isn't an object.
+    await send('UserPromptSubmit', { prompt: 'Fix it' });
+    await send('PostToolUse', { tool_name: 'Read', tool_response: { task_id: 'b3' } });
+    await send('PostToolUse', { tool_name: 'Bash' });
+    await send('PostToolUse', { tool_name: 'Bash', tool_response: 'text' });
+    await vi.waitFor(() => {
+      expect(statuses).toHaveLength(7);
+    });
+    expect(statuses.map((s) => [s.started, s.ended])).toEqual([
+      ['b1', undefined],
+      [undefined, 'b1'],
+      [undefined, 'b2'],
+      [undefined, undefined],
+      [undefined, undefined],
+      [undefined, undefined],
+      [undefined, undefined],
+    ]);
+    expect(statuses[0]).not.toHaveProperty('ended');
+    server.close();
+  });
+
+  it('tells the model, its effort and its window, from the hooks’ fields (measured, 2.1.353)', async () => {
+    const path = socketPath();
+    const statuses: AgentStatus[] = [];
+    const server = listenForHooks(path, (status) => {
+      statuses.push(status);
+    });
+    const send = (input: object) =>
+      sendHook(path, { key: 'k', event: 'Stop', input: { session_id: 's', ...input } });
+    await send({
+      model: 'claude-haiku-5-5',
+      effort: { level: 'medium' },
+      context_window: { context_window_size: 1000000 },
+    });
+    // None (the prompt's hook), and garbled.
+    await send({});
+    await send({ model: 5, effort: null, context_window: { context_window_size: '1M' } });
+    await vi.waitFor(() => {
+      expect(statuses).toHaveLength(3);
+    });
+    expect(statuses[0]).toMatchObject({
+      model: 'claude-haiku-5-5',
+      effort: 'medium',
+      window: 1000000,
+    });
+    for (const status of statuses.slice(1)) {
+      expect(status).not.toHaveProperty('model');
+      expect(status).not.toHaveProperty('effort');
+      expect(status).not.toHaveProperty('window');
+    }
     server.close();
   });
 

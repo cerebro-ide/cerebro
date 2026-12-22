@@ -124,16 +124,41 @@ import {
 } from './changes.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
-import { AgentBadge, agentSessions, agentText, setupAgents } from './agents.js';
+import { ChatView, chooseView, showPrompt, viewOf } from './chat.js';
 import {
+  AgentBadge,
+  agentLabels,
+  agentSessions,
+  agentText,
+  setupAgents,
+  type SessionGroup,
+} from './agents.js';
+import {
+  activity,
   AgentSessions,
   followSession,
   placeOf,
+  renameSession,
+  GROUP_MENU,
+  SESSION_MENU,
+  activeGroups,
+  SESSIONS_VIEW,
+  addGroup,
+  groupNamed,
+  removeGroup,
+  renameGroup,
+  selectedGroup,
+  setSessionGroup,
+  byStatus,
+  toggleByStatus,
   sessionOf,
   sessionTab,
   setupFollow,
   setupSessions,
   toggleFollow,
+  TaskCount,
+  tabTitle,
+  unseen,
 } from './sessions.js';
 import {
   carets,
@@ -267,6 +292,9 @@ import type { Pointed } from './editor-actions.js';
 import { editorKeys, editorMouse } from './keymaps.js';
 import {
   agentTerminal,
+  endSession,
+  sessionRunning,
+  sendPrompt,
   sessionTerminal,
   setLastShellClosed,
   setTerminalKeys,
@@ -1401,16 +1429,31 @@ if (currentHost()) {
   // Indexing and agents are known by their worktree, whichever host they come from.
   // Only the app's projects have hosts.
   const app = window.cerebro as NonNullable<Window['cerebro']>;
-  const notifications = (listener: (method: string, params: unknown) => void) =>
+  const fromHosts = (listener: (method: string, params: unknown) => void) =>
     app.host.onNotification((_project, method, params) => {
       listener(method, params);
     });
-  setupIndexing(notifications);
-  setupAgents(notifications);
-  setupSessions(
-    (listener) => app.host.onNotification(listener),
-    (project) => void environments.readWorktrees(project),
-  );
+  setupIndexing(fromHosts);
+  setupAgents(fromHosts);
+  setupSessions((listener) => app.host.onNotification(listener), {
+    moved: (project) => void environments.readWorktrees(project),
+    running: sessionRunning,
+    // A balloon, as IntelliJ's for a session that needs you.
+    calls: (session) =>
+      notifications.notify({
+        title: sessionTab(session.id).title,
+        content: agentLabels[session.state],
+        group: `agentSessions:${session.id}`,
+        actions: [
+          {
+            label: 'Open',
+            run: () => {
+              openSession(session.id);
+            },
+          },
+        ],
+      }),
+  });
   setupCredentials(app);
 } else {
   const timer = setInterval(() => {
@@ -1539,6 +1582,18 @@ status.add({
   text: () => agentText(active()?.id),
   tooltip: () => 'The worktree’s agent, in the Claude tool window',
   command: 'view.tool.claude',
+});
+// The project's sessions at work, as IntelliJ's Agent Activity counts; they're listed in the Agent
+// Sessions tool window.
+status.add({
+  id: 'sessions',
+  side: 'left',
+  order: 3,
+  icon: 'agent',
+  text: activity,
+  tooltip: () => 'The project’s agent sessions, in the Agent Sessions tool window',
+  command: 'view.tool.agentSessions',
+  hidden: () => activity() === '',
 });
 // The active editor's file, as IntelliJ's widgets for it: shown for a text editor's file once it's
 // read (PositionPanel, LineSeparatorPanel, EncodingPanel, the indent's CodeStyleStatusBarWidget),
@@ -1925,6 +1980,30 @@ function Header() {
   );
 }
 
+/**
+ * A session's tab's icon: the agent's, with a dot while its session works or needs input, or is done
+ * and not yet seen; then the count of its background tasks running.
+ */
+function SessionIcon(props: { id: string }) {
+  return (
+    <span class="playground-session-icon">
+      {icon('agent')}
+      {() => {
+        const state = agentSessions.get(props.id)?.state;
+        if (state === undefined || (state === 'done' && !unseen.has(props.id))) return null;
+        return (
+          <span
+            class={`playground-agent playground-agent--${state}`}
+            role="img"
+            aria-label={agentLabels[state]}
+          />
+        );
+      }}
+      <TaskCount id={props.id} />
+    </span>
+  );
+}
+
 function Files() {
   return (
     <div class="playground-files">
@@ -1949,8 +2028,192 @@ services.commands.register({
   label: 'New Session',
   enabled: () => active() !== undefined,
   run: () => {
-    openSession(crypto.randomUUID());
+    newSession(selectedGroup.peek());
   },
+});
+
+/**
+ * A new session, in its own tab, in a group of the user's if given (Ido: "sessions are created
+ * within the selected group, unless no group is selected then they are ungrouped").
+ */
+function newSession(group: string | undefined): void {
+  const id = crypto.randomUUID();
+  // Asked before the session starts, so the host has it in the group from its first prompt.
+  if (group !== undefined) void setSessionGroup(id, group);
+  openSession(id);
+}
+
+/** A new group of sessions, named by the user. */
+async function newGroup(): Promise<string | undefined> {
+  const name = await prompt({ title: 'New Group', label: 'Group name:', value: '' });
+  return name ? (await addGroup(name))?.id : undefined;
+}
+
+/** A session, for its menu's commands: its row, which Move to Group's list shows under. */
+interface SessionContext {
+  id: string;
+  row?: Element;
+}
+// A session's menu in the Agent Sessions window: Open shows its tab, resuming it if it isn't
+// running; Rename asks for a name, as the Terminal's Rename Session; End Session ends its agent and
+// closes its tab. Only with a session: Find Action lists them without one.
+services.commands.register<SessionContext | undefined>({
+  id: 'agentSessions.open',
+  label: 'Open',
+  enabled: (c) => c !== undefined,
+  run: (c) => {
+    openSession((c as SessionContext).id);
+  },
+});
+services.commands.register<SessionContext | undefined>({
+  id: 'agentSessions.rename',
+  label: 'Rename',
+  dialog: true,
+  enabled: (c) => c !== undefined,
+  run: async (c) => {
+    const { id } = c as SessionContext;
+    const name = await prompt({
+      title: 'Rename Session',
+      label: 'Session name:',
+      value: sessionTab(id).title,
+    });
+    if (name !== undefined) await renameSession(id, name);
+  },
+});
+services.commands.register<SessionContext | undefined>({
+  id: 'agentSessions.end',
+  label: 'End Session',
+  enabled: (c) => c !== undefined && sessionRunning(c.id),
+  run: (c) => {
+    const { id } = c as SessionContext;
+    endSession(id);
+    const tab = sessionTab(id).id;
+    for (const env of workspace.open) {
+      for (const group of env.editor.groups) env.editor.close(group.id, tab);
+    }
+  },
+});
+// Move to Group, as IntelliJ's Move to Another Changelist: the groups, none, or a new one.
+services.commands.register<SessionContext | undefined>({
+  id: 'agentSessions.moveToGroup',
+  label: 'Move to Group…',
+  enabled: (c) => c?.row !== undefined,
+  run: async (c) => {
+    const { id, row } = c as Required<SessionContext>;
+    const current = agentSessions.get(id)?.group;
+    const groups = activeGroups();
+    const chosen = await openPicker<{ label: string; to: string | null | undefined }>({
+      label: 'Move to Group',
+      position: { below: row },
+      placeholder: 'Filter',
+      items: (query) =>
+        fuzzyFilter(
+          [
+            ...groups.filter((g) => g.id !== current).map((g) => ({ label: g.name, to: g.id })),
+            ...(current === undefined ? [] : [{ label: 'No Group', to: null }]),
+            { label: 'New Group…', to: undefined },
+          ],
+          query,
+        ),
+    }).result;
+    if (!chosen) return;
+    const group = chosen.to === undefined ? await newGroup() : chosen.to;
+    if (group !== undefined) await setSessionGroup(id, group ?? undefined);
+  },
+});
+for (const [command, group] of [
+  ['agentSessions.open', 'a'],
+  ['agentSessions.rename', 'b'],
+  ['agentSessions.moveToGroup', 'b'],
+  ['agentSessions.end', 'c'],
+] as const) {
+  services.menus.contribute({ menu: SESSION_MENU, item: { command }, group });
+}
+
+/** A group of the user's, for its menu's commands. */
+interface GroupContext {
+  group: string;
+}
+// A group's menu: New Session in it, New Group, Rename Group, Delete Group (its sessions left in
+// none, as IntelliJ's changelist's changes go to another).
+services.commands.register<GroupContext | undefined>({
+  id: 'agentSessions.newInGroup',
+  label: 'New Session',
+  enabled: (c) => c !== undefined,
+  run: (c) => {
+    newSession((c as GroupContext).group);
+  },
+});
+services.commands.register({
+  id: 'agentSessions.newGroup',
+  label: 'New Group',
+  dialog: true,
+  enabled: () => activeProject() !== undefined,
+  run: async () => {
+    await newGroup();
+  },
+});
+services.commands.register<GroupContext | undefined>({
+  id: 'agentSessions.renameGroup',
+  label: 'Rename Group',
+  dialog: true,
+  enabled: (c) => c !== undefined,
+  run: async (c) => {
+    const { group } = c as GroupContext;
+    const name = await prompt({
+      title: 'Rename Group',
+      label: 'Group name:',
+      // Its menu's, from its row, so known.
+      value: (groupNamed(group) as SessionGroup).name,
+    });
+    if (name) await renameGroup(group, name);
+  },
+});
+services.commands.register<GroupContext | undefined>({
+  id: 'agentSessions.deleteGroup',
+  label: 'Delete Group',
+  enabled: (c) => c !== undefined,
+  run: async (c) => {
+    await removeGroup((c as GroupContext).group);
+  },
+});
+for (const [command, group] of [
+  ['agentSessions.newInGroup', 'a'],
+  ['agentSessions.newGroup', 'a'],
+  ['agentSessions.renameGroup', 'b'],
+  ['agentSessions.deleteGroup', 'b'],
+] as const) {
+  services.menus.contribute({ menu: GROUP_MENU, item: { command }, group });
+}
+
+// A session tab's views, as a Markdown file's layouts: its terminal, or its Chat.
+for (const [view, label] of [
+  ['terminal', 'Terminal'],
+  ['chat', 'Chat'],
+] as const) {
+  services.commands.register<TabContext | undefined>({
+    id: `agentSessions.view.${view}`,
+    label,
+    enabled: (c) => c !== undefined && sessionOf(c.tab) !== undefined,
+    checked: (c) => c !== undefined && viewOf(sessionOf(c.tab) as string) === view,
+    run: (c) => {
+      chooseView(sessionOf((c as TabContext).tab) as string, view);
+    },
+  });
+}
+
+// View Options: Group by Status, off by default.
+services.commands.register({
+  id: 'agentSessions.byStatus',
+  label: 'Status',
+  checked: () => byStatus.get(),
+  run: toggleByStatus,
+});
+services.menus.contribute({ menu: SESSIONS_VIEW, item: { heading: 'Group By' }, group: 'a' });
+services.menus.contribute({
+  menu: SESSIONS_VIEW,
+  item: { command: 'agentSessions.byStatus' },
+  group: 'a',
 });
 
 // Follow Session, as the Project view's Always Select Opened File: a toggle, on by default.
@@ -2117,7 +2380,23 @@ function Content(props: { id: string }) {
   }
   if (props.id === 'vcsChanges') return <DiffWithWorkingTree services={services} open={openTab} />;
   if (props.id === 'claude') return <TerminalPane kind="claude" />;
-  if (props.id === 'agentSessions') return <AgentSessions open={openSession} />;
+  if (props.id === 'agentSessions')
+    return (
+      <AgentSessions
+        open={(id, prompt) => {
+          if (prompt !== undefined) showPrompt(id, prompt);
+          openSession(id);
+        }}
+        menu={(event, id) => {
+          // Its menu's event, from inside its row.
+          const row = (event.target as Element).closest('.cerebro-tree-row') as Element;
+          openContextMenu(services, SESSION_MENU, event, { id, row });
+        }}
+        groupMenu={(event, group) => {
+          openContextMenu(services, GROUP_MENU, event, { group });
+        }}
+      />
+    );
   if (props.id === 'notifications') return <NotificationsTimeline notifications={notifications} />;
   if (props.id === 'problems') {
     return (
@@ -2409,16 +2688,30 @@ render(
           editor={(env) => (
             <EditorAreaView
               area={env.editor}
+              title={tabTitle}
               content={(tab) => {
                 // A kept tab's own worktree's, in every environment.
                 const at = workspace.keptIn(tab.id) ?? env.id;
                 const session = sessionOf(tab.id);
                 if (session !== undefined) {
-                  return (
-                    sessionTerminal(session, at)?.element ?? (
+                  const terminal = sessionTerminal(session, at)?.element;
+                  if (!terminal) {
+                    return (
                       <p class="playground-project__empty">Sessions run in the desktop app.</p>
-                    )
-                  );
+                    );
+                  }
+                  // Its terminal, kept as the view switches.
+                  return () =>
+                    viewOf(session) === 'chat' ? (
+                      <ChatView
+                        id={session}
+                        send={(text) => {
+                          sendPrompt(session, text);
+                        }}
+                      />
+                    ) : (
+                      terminal
+                    );
                 }
                 const compared = compareRefs(tab.id);
                 if (compared) {
@@ -2464,14 +2757,16 @@ render(
                 );
               }}
               icon={(tab) =>
-                icon(
-                  sessionOf(tab.id) !== undefined
-                    ? 'agent'
-                    : diffPath(tab.id) !== undefined || compareRefs(tab.id)
+                sessionOf(tab.id) !== undefined ? (
+                  <SessionIcon id={sessionOf(tab.id) as string} />
+                ) : (
+                  icon(
+                    diffPath(tab.id) !== undefined || compareRefs(tab.id)
                       ? 'diff'
                       : isImage(tab.id)
                         ? 'image'
                         : 'file',
+                  )
                 )
               }
               hasErrors={(tab) => hasErrors(tab.id)}
@@ -2486,7 +2781,16 @@ render(
               tabActions={(tab, group) =>
                 isMarkdownTab(tab.id)
                   ? markdownActions(services.commands, { group: group.id, tab: tab.id })
-                  : null
+                  : sessionOf(tab.id) !== undefined
+                    ? (['terminal', 'chat'] as const).map((view) => (
+                        <ToolbarButton
+                          commands={services.commands}
+                          command={`agentSessions.view.${view}`}
+                          icon={() => icon(view)}
+                          context={() => ({ group: group.id, tab: tab.id })}
+                        />
+                      ))
+                    : null
               }
               empty={() => <Empty />}
               onTabContextMenu={(event, group, tab) =>
@@ -2508,7 +2812,8 @@ render(
           environments={workspace}
           badge={(env) => <AgentBadge worktree={env.id} />}
           label={(env) => () => {
-            const file = env.editor.activeGroup.activeTab?.title;
+            const tab = env.editor.activeGroup.activeTab;
+            const file = tab && tabTitle(tab);
             const name = envName(env.id, env.name);
             return file === undefined ? name : `${name} – ${file}`;
           }}
@@ -2581,6 +2886,7 @@ render(
                     command="agentSessions.follow"
                     icon={icon('locate')}
                   />,
+                  menuButton('View Options', SESSIONS_VIEW, 'groupBy'),
                 ]
               : id === 'structure'
                 ? [

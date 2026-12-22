@@ -28,8 +28,21 @@ export const HOOK_STATES: Readonly<Record<string, AgentState>> = {
 export interface HookMessage {
   key: string;
   event: string;
-  input: { session_id?: unknown; prompt?: unknown; cwd?: unknown };
+  input: {
+    session_id?: unknown;
+    prompt?: unknown;
+    cwd?: unknown;
+    transcript_path?: unknown;
+    tool_name?: unknown;
+    tool_response?: unknown;
+    model?: unknown;
+    effort?: unknown;
+    context_window?: unknown;
+  };
 }
+
+/** A background task's end, as Claude Code tells it to the session: as a prompt (measured, 2.1.354). */
+const NOTIFIED = /^<task-notification>\s*<task-id>([^<]+)<\/task-id>/;
 
 /** An agent's status, as the UI hears it. */
 export interface AgentStatus {
@@ -42,6 +55,23 @@ export interface AgentStatus {
   event: string;
   /** For a prompt sent: the prompt. */
   prompt?: string;
+  /** The session's transcript (Claude Code's `transcript_path`). */
+  transcript?: string;
+  /** A background task it started: a tool's result has its id (`backgroundTaskId`). */
+  started?: string;
+  /**
+   * A background task that ended: told to the session as a `<task-notification>` prompt, or
+   * stopped with TaskStop, which tells none (measured, 2.1.354).
+   */
+  ended?: string;
+  /**
+   * The model, its effort and its context window's size in tokens, as the session runs now: in
+   * every hook's input but the prompt's (measured, 2.1.353: `model` is its id, `effort.level`,
+   * `context_window.context_window_size`).
+   */
+  model?: string;
+  effort?: string;
+  window?: number;
 }
 
 let sockets = 0;
@@ -82,7 +112,19 @@ export function listenForHooks(
     }
     const state = HOOK_STATES[message.event];
     if (state === undefined || typeof message.key !== 'string') return '';
-    const { session_id: id, prompt, cwd } = message.input;
+    const { session_id: id, prompt, cwd, transcript_path: transcript } = message.input;
+    const result = (message.input.tool_response ?? {}) as {
+      backgroundTaskId?: unknown;
+      task_id?: unknown;
+    };
+    const started = result.backgroundTaskId;
+    const stopped = message.input.tool_name === 'TaskStop' ? result.task_id : undefined;
+    const ended = typeof prompt === 'string' ? NOTIFIED.exec(prompt)?.[1] : stopped;
+    const { model } = message.input;
+    const effort = (message.input.effort as { level?: unknown } | null | undefined)?.level;
+    const window = (
+      message.input.context_window as { context_window_size?: unknown } | null | undefined
+    )?.context_window_size;
     await notify({
       key: message.key,
       state,
@@ -90,6 +132,12 @@ export function listenForHooks(
       event: message.event,
       ...(typeof prompt === 'string' ? { prompt } : {}),
       ...(typeof cwd === 'string' ? { cwd } : {}),
+      ...(typeof transcript === 'string' ? { transcript } : {}),
+      ...(typeof started === 'string' ? { started } : {}),
+      ...(typeof ended === 'string' ? { ended } : {}),
+      ...(typeof model === 'string' ? { model } : {}),
+      ...(typeof effort === 'string' ? { effort } : {}),
+      ...(typeof window === 'number' ? { window } : {}),
     });
     return '';
   };

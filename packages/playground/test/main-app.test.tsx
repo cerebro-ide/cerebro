@@ -6,6 +6,7 @@ import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/b
 import { diffTab, revisionTab } from '../src/changes.js';
 import { compareTab } from '../src/compare-branches.js';
 import { icon } from '../src/icons.js';
+import { agentSessions } from '../src/agents.js';
 import { documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
 import { carets, changePlaces, history, recentTabs, reveals } from '../src/navigation.js';
@@ -978,6 +979,7 @@ describe('the Agent Changes window', () => {
 describe('the Agent Sessions window', () => {
   it('lists the sessions the project’s host tells of', async () => {
     answers.set('sessions.list', []);
+    answers.set('groups.list', []);
     await userEvent.click(stripe('agentSessions'));
     notify('/r', 'sessions.changed', {
       id: 's',
@@ -1021,7 +1023,7 @@ describe('the Agent Sessions window', () => {
     });
     const tab = () => q('.cerebro-editor-group--active .cerebro-editor-tab--active');
     expect(tab().textContent).toContain('New session');
-    expect(tab().querySelector('.cerebro-editor-tab__icon')?.innerHTML).toBe(
+    expect(tab().querySelector('.cerebro-editor-tab__icon svg')?.outerHTML).toBe(
       (icon('agent') as Element).outerHTML,
     );
     // Its first prompt names it, and says where it works.
@@ -1044,6 +1046,148 @@ describe('the Agent Sessions window', () => {
     await userEvent.click(stripe('agentSessions'));
   });
 
+  it('has a menu on each session: Open, Rename, End Session', async () => {
+    closeTabs();
+    await userEvent.click(stripe('agentSessions'));
+    /** Ends the session from its menu: its agent's process closed, its tab with it. */
+    const end = async () => {
+      const closed = host('/r').params('terminal.close').length;
+      await userEvent.click(row('s'), { button: 'right' });
+      await userEvent.click(menuItem('End Session'));
+      await expect.poll(() => host('/r').params('terminal.close').length).toBe(closed + 1);
+      expect(workspace.keptIn('session:s')).toBeUndefined();
+      expect(env().editor.groups.some((g) => g.tabs.some((t) => t.id === 'session:s'))).toBe(false);
+    };
+    // Asked for by Search Everywhere without a session: disabled, so not shown (measured before:
+    // End Session's state threw, and the popup never opened).
+    await userEvent.keyboard('{Shift}{Shift}');
+    await popupItems();
+    await userEvent.keyboard('End Session');
+    await expect
+      .poll(() => document.querySelector('.cerebro-popup')?.textContent)
+      .toContain('Nothing found');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(row('s'), { button: 'right' });
+    expect(await menuItems()).toEqual(['Open', 'Rename…', 'Move to Group…', 'End Session']);
+    await userEvent.keyboard('{Escape}');
+    // Still running from before, its tab closed.
+    await end();
+    // Not running: nothing to end.
+    await userEvent.click(row('s'), { button: 'right' });
+    expect(menuItem('End Session').getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(menuItem('Open'));
+    expect(env().editor.activeGroup.active).toBe('session:s');
+    // Renamed through the host, which tells of it; not if cancelled.
+    answers.set('sessions.rename', null);
+    await userEvent.click(row('s'), { button: 'right' });
+    await userEvent.click(menuItem('Rename…'));
+    await dialog();
+    await press('Cancel');
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    expect(host('/r').params('sessions.rename')).toEqual([]);
+    await userEvent.click(row('s'), { button: 'right' });
+    await userEvent.click(menuItem('Rename…'));
+    const field = (await dialog()).querySelector('input') as HTMLInputElement;
+    expect(field.value).toBe('Fix it');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Mine{Enter}');
+    await expect
+      .poll(() => host('/r').params('sessions.rename').at(-1))
+      .toEqual({ id: 's', name: 'Mine' });
+    // Open, kept: closed everywhere.
+    await end();
+    await userEvent.click(stripe('agentSessions'));
+  });
+
+  it('shows what sessions call for: on the status bar, in a balloon, on their tab', async () => {
+    closeTabs();
+    // Those before, done and seen.
+    for (const session of agentSessions.values()) {
+      agentSessions.set(session.id, { ...session, state: 'done' });
+    }
+    const widget = () => q('.cerebro-statusbar__item[data-id="sessions"]');
+    notify('/r', 'sessions.changed', {
+      id: 'b',
+      name: 'Busy',
+      cwd: '/r',
+      state: 'working',
+      time: 0,
+    });
+    await expect.poll(() => widget().hidden).toBe(false);
+    expect(widget().textContent).toBe('1 working');
+    await userEvent.hover(widget());
+    await expect
+      .poll(tooltipText)
+      .toBe('The project’s agent sessions, in the Agent Sessions tool window');
+    await userEvent.unhover(widget());
+    // Running in its tab, which is closed.
+    const opened = host('/r').params('terminal.open').length;
+    env().editor.open({ id: 'session:b', title: 'Busy' });
+    await expect.poll(() => host('/r').params('terminal.open').length).toBe(opened + 1);
+    closeTabs();
+    // Needing input while its tab doesn't show: a balloon, whose Open shows it.
+    notify('/r', 'sessions.changed', {
+      id: 'b',
+      name: 'Busy',
+      cwd: '/r',
+      state: 'waiting',
+      time: 1,
+    });
+    /** The balloon of the session. */
+    const balloon = () =>
+      [...document.querySelectorAll<HTMLElement>('.cerebro-balloon')].find(
+        (b) => b.querySelector('.cerebro-notification__title')?.textContent === 'Busy',
+      );
+    await expect.poll(balloon).toBeDefined();
+    expect(balloon()?.textContent).toContain('Claude is waiting for you');
+    expect(widget().textContent).toBe('1 needs input');
+    await userEvent.click(
+      [...(balloon() as HTMLElement).querySelectorAll<HTMLElement>('button')].find(
+        (b) => b.textContent === 'Open',
+      ) as HTMLElement,
+    );
+    expect(env().editor.activeGroup.active).toBe('session:b');
+    const dot = () =>
+      q('.cerebro-editor-group--active .cerebro-editor-tab--active .playground-agent');
+    expect(dot().getAttribute('aria-label')).toBe('Claude is waiting for you');
+    // Done while it shows: seen, so no dot, and nothing to count.
+    notify('/r', 'sessions.changed', { id: 'b', name: 'Busy', cwd: '/r', state: 'done', time: 2 });
+    await expect.poll(dot).toBeNull();
+    expect(widget().hidden).toBe(true);
+    // The widget shows the window that lists them.
+    notify('/r', 'sessions.changed', {
+      id: 'b',
+      name: 'Busy',
+      cwd: '/r',
+      state: 'working',
+      time: 3,
+    });
+    await expect.poll(() => widget().hidden).toBe(false);
+    // Its background tasks running, counted after its icon.
+    const tasks = () =>
+      document.querySelector(
+        '.cerebro-editor-tab--active .playground-session-icon .playground-tasks',
+      );
+    expect(tasks()).toBeNull();
+    notify('/r', 'sessions.changed', {
+      id: 'b',
+      name: 'Busy',
+      cwd: '/r',
+      state: 'working',
+      time: 3,
+      tasks: ['t1', 't2'],
+    });
+    await expect.poll(() => tasks()?.textContent).toBe('2');
+    expect(tasks()?.getAttribute('title')).toBe('2 background tasks running');
+    await userEvent.click(widget());
+    await expect
+      .poll(() => document.querySelector('.cerebro-tool-window[data-id="agentSessions"]'))
+      .not.toBeNull();
+    await userEvent.click(stripe('agentSessions'));
+    notify('/r', 'sessions.changed', { id: 'b', name: 'Busy', cwd: '/r', state: 'done', time: 4 });
+    closeTabs();
+  });
+
   it('has Follow Session in its header, on by default, turned off and on', async () => {
     await userEvent.click(stripe('agentSessions'));
     const follow = q('button[aria-label="Follow Session"]');
@@ -1052,6 +1196,230 @@ describe('the Agent Sessions window', () => {
     await expect.poll(() => follow.getAttribute('aria-pressed')).toBe('false');
     await userEvent.click(follow);
     await expect.poll(() => follow.getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(stripe('agentSessions'));
+  });
+
+  it('shows a session’s terminal or its Chat, from the buttons at its tab row’s end', async () => {
+    closeTabs();
+    answers.set('sessions.chat', { entries: [{ kind: 'reply', id: 'r', text: 'Hello' }] });
+    notify('/r', 'sessions.changed', { id: 'c', name: 'Chat', cwd: '/r', state: 'done', time: 1 });
+    await expect.poll(() => agentSessions.has('c')).toBe(true);
+    env().editor.open({ id: 'session:c', title: 'Chat' });
+    const button = (label: string) =>
+      q(`.cerebro-editor-group--active button[aria-label="${label}"]`);
+    await expect.poll(() => button('Terminal').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Chat').getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(button('Chat'));
+    await expect
+      .poll(() => document.querySelector('.playground-chat .cerebro-markdown-text'))
+      .not.toBeNull();
+    expect(button('Chat').getAttribute('aria-pressed')).toBe('true');
+    // A prompt sent from it goes into its agent, as typed in its terminal.
+    await userEvent.click(q('.playground-chat__field'));
+    await userEvent.keyboard('Go on{Enter}');
+    await expect
+      .poll(() => host('/r').params('terminal.write').at(-1))
+      .toMatchObject({ data: 'Go on\r' });
+    await userEvent.click(button('Terminal'));
+    await expect.poll(() => document.querySelector('.playground-chat')).toBeNull();
+    // A prompt opened from the tool window shows the Chat, there.
+    answers.set('sessions.prompts', [{ id: 'u1', text: 'Hi', time: 1 }]);
+    answers.set('sessions.chat', { entries: [{ kind: 'prompt', id: 'u1', text: 'Hi', time: 1 }] });
+    await userEvent.click(stripe('agentSessions'));
+    await userEvent.click(row('c').querySelector('.cerebro-tree-row__arrow') as Element);
+    await userEvent.dblClick(row('prompt:c:u1'));
+    await expect.poll(() => button('Chat').getAttribute('aria-pressed')).toBe('true');
+    await expect.poll(() => document.querySelector('[data-id="u1"]')).not.toBeNull();
+    await userEvent.click(stripe('agentSessions'));
+    // Left as it was: new tabs show their terminal.
+    await userEvent.click(button('Terminal'));
+    // A session's Chat, kept as the session changes: what's typed in it stays.
+    closeTabs();
+    notify('/r', 'sessions.changed', { id: 'k', name: 'Kept', cwd: '/r', state: 'done', time: 1 });
+    await expect.poll(() => agentSessions.has('k')).toBe(true);
+    env().editor.open({ id: 'session:k', title: 'Kept' });
+    await userEvent.click(button('Chat'));
+    await userEvent.click(q('.playground-chat__field'));
+    await userEvent.keyboard('Half typed');
+    notify('/r', 'sessions.changed', {
+      id: 'k',
+      name: 'Kept',
+      cwd: '/r',
+      state: 'working',
+      time: 2,
+    });
+    await expect.poll(() => agentSessions.get('k')?.state).toBe('working');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect((q('.playground-chat__field') as HTMLTextAreaElement).value).toBe('Half typed');
+    // Named (renamed, or a new session's first prompt): its tab takes the name, its Chat kept.
+    notify('/r', 'sessions.changed', {
+      id: 'k',
+      name: 'Fresh',
+      cwd: '/r',
+      state: 'working',
+      time: 3,
+    });
+    await expect
+      .poll(() => q('.cerebro-editor-tab--active .cerebro-editor-tab__title').textContent)
+      .toBe('Fresh');
+    expect((q('.playground-chat__field') as HTMLTextAreaElement).value).toBe('Half typed');
+    await userEvent.click(button('Terminal'));
+    // Another tab has no such buttons.
+    closeTabs();
+    env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
+    await expect
+      .poll(() => document.querySelector('.cerebro-editor-group button[aria-label="Chat"]'))
+      .toBeNull();
+    closeTabs();
+  });
+
+  it('has the user’s groups: made, named, deleted, sessions moved and started in them', async () => {
+    closeTabs();
+    let groups: { id: string; name: string }[] = [];
+    const tell = () => {
+      notify('/r', 'groups.changed', groups);
+    };
+    answers.set('groups.add', (params: { name: string }) => {
+      const group = { id: `g${String(groups.length + 1)}`, name: params.name };
+      groups = [...groups, group];
+      tell();
+      return group;
+    });
+    answers.set('groups.rename', (params: { id: string; name: string }) => {
+      groups = groups.map((g) => (g.id === params.id ? { ...g, name: params.name } : g));
+      tell();
+      return null;
+    });
+    answers.set('groups.remove', (params: { id: string }) => {
+      groups = groups.filter((g) => g.id !== params.id);
+      tell();
+      return null;
+    });
+    answers.set('sessions.group', (params: { id: string; group: string | null }) => {
+      const session = agentSessions.get(params.id);
+      if (!session) return null;
+      const moved: Record<string, unknown> = { ...session };
+      delete moved['project'];
+      if (params.group === null) delete moved['group'];
+      else moved['group'] = params.group;
+      notify('/r', 'sessions.changed', moved);
+      return moved;
+    });
+    const grouped = () => host('/r').params('sessions.group');
+    await userEvent.click(stripe('agentSessions'));
+    /** Move to Group on session s: the items listed. */
+    const move = async () => {
+      await userEvent.click(row('s'), { button: 'right' });
+      await userEvent.click(menuItem('Move to Group…'));
+      return popupItems();
+    };
+    // In none, and no groups: only a new one; cancelled, nothing.
+    expect(await move()).toEqual(['New Group…']);
+    await userEvent.keyboard('{Enter}');
+    await dialog();
+    await press('Cancel');
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    expect(host('/r').params('groups.add')).toEqual([]);
+    expect(grouped()).toEqual([]);
+    // Into a new group.
+    await move();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.type(
+      (await dialog()).querySelector('input') as HTMLInputElement,
+      'Front{Enter}',
+    );
+    await expect.poll(grouped).toEqual([{ id: 's', group: 'g1' }]);
+    await expect.poll(() => agentSessions.get('s')?.group).toBe('g1');
+    await expect
+      .poll(() => document.querySelector('.cerebro-tree-row[data-key="group:g1"]'))
+      .not.toBeNull();
+    // In it: out to none; dismissed, nothing.
+    expect(await move()).toEqual(['No Group', 'New Group…']);
+    await userEvent.keyboard('{Escape}');
+    expect(grouped()).toHaveLength(1);
+    await move();
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(grouped).toEqual([
+      { id: 's', group: 'g1' },
+      { id: 's', group: null },
+    ]);
+    // Into one there is.
+    expect(await move()).toEqual(['Front', 'New Group…']);
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => grouped().at(-1)).toEqual({ id: 's', group: 'g1' });
+    // A group's menu.
+    const group = () => row('group:g1');
+    await userEvent.click(group(), { button: 'right' });
+    expect(await menuItems()).toEqual([
+      'New Session',
+      'New Group…',
+      'Rename Group…',
+      'Delete Group',
+    ]);
+    // New Session in it: put in it before it starts.
+    const opened = host('/r').params('terminal.open').length;
+    await userEvent.click(menuItem('New Session'));
+    await expect.poll(() => host('/r').params('terminal.open').length).toBe(opened + 1);
+    const started = grouped().at(-1) as { id: string; group: string };
+    expect(started.group).toBe('g1');
+    expect(env().editor.activeGroup.active).toBe(`session:${started.id}`);
+    closeTabs();
+    // The toolbar's New Session: in the selected group, or in none.
+    await userEvent.click(group());
+    await userEvent.click(q('button[aria-label="New Session"]'));
+    await expect.poll(() => grouped().length).toBe(5);
+    expect((grouped().at(-1) as { group: string }).group).toBe('g1');
+    closeTabs();
+    // New Group, cancelled: nothing; made: a group.
+    await userEvent.click(group(), { button: 'right' });
+    await userEvent.click(menuItem('New Group…'));
+    await dialog();
+    await press('Cancel');
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    await userEvent.click(group(), { button: 'right' });
+    await userEvent.click(menuItem('New Group…'));
+    await userEvent.type((await dialog()).querySelector('input') as HTMLInputElement, 'Two{Enter}');
+    await expect.poll(() => host('/r').params('groups.add').at(-1)).toEqual({ name: 'Two' });
+    // Renamed, from its name; cancelled, not.
+    await userEvent.click(group(), { button: 'right' });
+    await userEvent.click(menuItem('Rename Group…'));
+    await dialog();
+    await press('Cancel');
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    expect(host('/r').params('groups.rename')).toEqual([]);
+    await userEvent.click(group(), { button: 'right' });
+    await userEvent.click(menuItem('Rename Group…'));
+    const field = (await dialog()).querySelector('input') as HTMLInputElement;
+    expect(field.value).toBe('Front');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Back{Enter}');
+    await expect
+      .poll(() => host('/r').params('groups.rename'))
+      .toEqual([{ id: 'g1', name: 'Back' }]);
+    // Deleted.
+    for (const id of ['g1', 'g2']) {
+      await userEvent.click(row(`group:${id}`), { button: 'right' });
+      await userEvent.click(menuItem('Delete Group'));
+      await expect.poll(() => host('/r').params('groups.remove').at(-1)).toEqual({ id });
+    }
+    await expect
+      .poll(() => document.querySelector('.cerebro-tree-row[data-key^="group:"]'))
+      .toBeNull();
+    await userEvent.click(stripe('agentSessions'));
+  });
+
+  it('groups its sessions by status from View Options, and back', async () => {
+    await userEvent.click(stripe('agentSessions'));
+    await userEvent.click(q('button[aria-label="View Options"]'));
+    expect(await menuItems()).toEqual(['Status']);
+    await userEvent.click(menuItem('Status'));
+    await expect.poll(() => localStorage.getItem('cerebro.sessions.byStatus')).toBe('true');
+    await expect
+      .poll(() => document.querySelector('.playground-sessions__group')?.textContent)
+      .toBeTruthy();
+    await userEvent.click(q('button[aria-label="View Options"]'));
+    await userEvent.click(menuItem('Status'));
+    await expect.poll(() => localStorage.getItem('cerebro.sessions.byStatus')).toBe('false');
     await userEvent.click(stripe('agentSessions'));
   });
 });

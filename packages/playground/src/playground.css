@@ -2727,6 +2727,53 @@ body,
   height: 100%;
 }
 
+/* A status's group, its count after it, as the Commit window's change lists. */
+.playground-sessions__group {
+  font-weight: 600;
+}
+
+.playground-sessions__count {
+  color: var(--cerebro-text-muted);
+}
+
+/* Not seen since it was done: as an unread entry. */
+.playground-sessions__name--unseen {
+  font-weight: 600;
+}
+
+/* A session's background tasks running, counted in a pill: after its name in the Agent Sessions
+   window, after its icon on its tab. */
+.playground-tasks {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--cerebro-hover);
+  color: var(--cerebro-text-muted);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.playground-session-icon .playground-tasks {
+  margin-left: 4px;
+}
+
+/* A session's state on its tab's icon, at its lower right. */
+.playground-session-icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.playground-session-icon .playground-agent {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  margin: 0;
+}
+
 .playground-sessions .playground-agent {
   flex: none;
 }
@@ -2745,6 +2792,13 @@ body,
   flex: 0 1 auto;
 }
 
+/* A prompt under its session: its first line, cut short, then when it was sent. */
+.playground-sessions__prompt {
+  flex: 1 1 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .playground-sessions__place {
   flex: 1 1 0;
 }
@@ -2757,4 +2811,168 @@ body,
 .playground-sessions__time {
   flex: none;
   white-space: nowrap;
+}
+
+/* A session's Chat view, as Claude's web app lays out a conversation (Ido: "exactly the same way
+   that it appears on Claude web interface"): a column in the middle, the prompts in a box at its
+   right, the replies across it, the tool calls folded to muted lines. Its measures are a claim, not
+   taken from the web app; colours are the theme's. */
+.playground-chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--cerebro-background);
+}
+
+.playground-chat__list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The prompt field, as the web app's: a rounded box below the conversation, its send button at its
+   end; it grows with its lines up to a third of the view. */
+.playground-chat__composer {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 4px;
+  width: calc(100% - 48px);
+  max-width: 712px;
+  margin: 0 auto 16px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--cerebro-input-border);
+  border-radius: 12px;
+}
+
+.playground-chat__composer:focus-within {
+  border-color: var(--cerebro-accent);
+}
+
+.playground-chat__field {
+  max-height: 33vh;
+  padding: 4px 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--cerebro-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: none;
+  field-sizing: content;
+}
+
+/* Below the field, as the web app's: the model and its effort, the context's use, and Send. */
+.playground-chat__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cerebro-text-muted);
+  font-size: 12px;
+}
+
+.playground-chat__spacer {
+  flex: 1;
+}
+
+.playground-chat__context {
+  display: flex;
+}
+
+.playground-chat__context circle {
+  fill: none;
+  stroke-width: 2;
+}
+
+.playground-chat__context-track {
+  stroke: var(--cerebro-input-border);
+}
+
+.playground-chat__context-used {
+  stroke: var(--cerebro-accent);
+}
+
+.playground-chat__send {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: var(--cerebro-accent);
+  /* As the dialogs' default button. */
+  color: #ffffff;
+}
+
+.playground-chat__send:disabled {
+  opacity: 0.4;
+}
+
+.playground-chat__entries {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.playground-chat__prompt {
+  /* Shown from the tool window: at the top, with room above it. */
+  scroll-margin-top: 16px;
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--cerebro-hover);
+  color: var(--cerebro-text);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.playground-chat__tool {
+  color: var(--cerebro-text-muted);
+  font-size: 13px;
+}
+
+.playground-chat__tool > summary {
+  display: flex;
+  gap: 8px;
+  overflow: hidden;
+  cursor: default;
+  white-space: nowrap;
+}
+
+.playground-chat__tool-name {
+  flex: none;
+  font-weight: 600;
+}
+
+.playground-chat__tool--error .playground-chat__tool-name {
+  color: var(--cerebro-error);
+}
+
+.playground-chat__tool-asked {
+  overflow: hidden;
+  font-family: var(--cerebro-font-mono);
+  text-overflow: ellipsis;
+}
+
+.playground-chat__tool-input,
+.playground-chat__tool-result {
+  max-height: 240px;
+  margin: 6px 0 0 16px;
+  padding: 8px 12px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--cerebro-hover);
+  font-family: var(--cerebro-font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
 }

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
+  appendFileSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -2625,6 +2626,62 @@ describe('terminals', () => {
     await stop();
   });
 
+  it('gives a session’s prompts, from the transcript its hooks tell', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'cerebro-host-prompts-'));
+    const transcript = join(folder, 's.jsonl');
+    writeFileSync(
+      transcript,
+      `${JSON.stringify({
+        type: 'user',
+        uuid: 'u1',
+        timestamp: '2026-12-22T03:00:00.000Z',
+        message: { content: 'Fix it' },
+      })}\n`,
+    );
+    const spawn = vi.fn(() => fake().pty);
+    // eslint-disable-next-line prefer-const -- the two refer to each other
+    let host: Connection;
+    const ui = new Connection((line) => {
+      host.receive(line);
+    });
+    host = new Connection((line) => {
+      ui.receive(line);
+    });
+    const stop = serveOn(host, { repo: '/r', pty: spawn, hookCommand: 'h' });
+    await ui.request('terminal.open', { key: 'claude:/r', cwd: '/r', agent: true });
+    const socket = (spawn.mock.calls[0] as unknown as [string, string[], { env: Env }])[2].env[
+      'CEREBRO_HOOK_SOCKET'
+    ] as string;
+    const changed = vi.fn();
+    ui.onNotification('sessions.changed', changed);
+    await sendHook(socket, {
+      key: 'claude:/r',
+      event: 'UserPromptSubmit',
+      input: { session_id: 's', cwd: '/r', prompt: 'Fix it', transcript_path: transcript },
+    });
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenCalled();
+    });
+    expect(await ui.request('sessions.prompts', { id: 's' })).toEqual([
+      { id: 'u1', text: 'Fix it', time: Date.parse('2026-12-22T03:00:00.000Z') },
+    ]);
+    expect(await ui.request('sessions.chat', { id: 's' })).toEqual({
+      entries: [
+        { kind: 'prompt', id: 'u1', text: 'Fix it', time: Date.parse('2026-12-22T03:00:00.000Z') },
+      ],
+    });
+    expect(await ui.request('sessions.chat', { id: 'none' })).toEqual({ entries: [] });
+    // Its transcript watched once asked for: a reply written after its Stop hook is told of.
+    const written = vi.fn();
+    ui.onNotification('sessions.transcript', written);
+    appendFileSync(transcript, '{}\n');
+    await vi.waitFor(() => {
+      expect(written).toHaveBeenCalledWith({ id: 's' });
+    });
+    await stop();
+    rmSync(folder, { recursive: true, force: true });
+  });
+
   it('keeps the project’s sessions from their hooks, in its file, and lists them', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'cerebro-host-sessions-'));
     const spawn = vi.fn(() => fake().pty);
@@ -2662,8 +2719,57 @@ describe('terminals', () => {
     });
     expect(changed).toHaveBeenCalledTimes(1);
     expect(await ui.request('sessions.list', {})).toEqual([session]);
+    // Its prompts: none until a hook tells its transcript; none for one not kept.
+    expect(await ui.request('sessions.prompts', { id: 's' })).toEqual([]);
+    expect(await ui.request('sessions.prompts', { id: 'none' })).toEqual([]);
+    // Renamed, and told; one not kept, neither.
+    const renamed = { ...session, name: 'Mine' };
+    expect(await ui.request('sessions.rename', { id: 's', name: 'Mine' })).toEqual(renamed);
+    expect(changed).toHaveBeenLastCalledWith(renamed);
+    expect(await ui.request('sessions.rename', { id: 'none', name: 'x' })).toBeNull();
+    expect(changed).toHaveBeenCalledTimes(2);
+    // Groups: made, named, a session put in one and out, and deleted, each change told.
+    const groups = vi.fn();
+    ui.onNotification('groups.changed', groups);
+    const group = (await ui.request('groups.add', { name: 'A' })) as { id: string; name: string };
+    expect(group).toEqual({ id: expect.any(String) as string, name: 'A' });
+    expect(groups).toHaveBeenLastCalledWith([group]);
+    expect(await ui.request('groups.list', {})).toEqual([group]);
+    await ui.request('groups.rename', { id: group.id, name: 'B' });
+    expect(groups).toHaveBeenLastCalledWith([{ ...group, name: 'B' }]);
+    await ui.request('groups.rename', { id: 'none', name: 'C' });
+    expect(groups).toHaveBeenCalledTimes(2);
+    // Moved: told; one not kept, not; a place that isn't a number, refused.
+    const other = (await ui.request('groups.add', { name: 'O' })) as { id: string };
+    await ui.request('groups.move', { id: other.id, index: 0 });
+    expect(groups).toHaveBeenLastCalledWith([other, { ...group, name: 'B' }]);
+    await ui.request('groups.move', { id: 'none', index: 0 });
+    expect(groups).toHaveBeenCalledTimes(4);
+    await expect(ui.request('groups.move', { id: other.id, index: 0.5 })).rejects.toThrow(
+      'index must be an integer',
+    );
+    await expect(ui.request('groups.move', { id: other.id })).rejects.toThrow(
+      'index must be an integer',
+    );
+    await ui.request('groups.remove', { id: other.id });
+    const grouped = { ...renamed, group: group.id };
+    expect(await ui.request('sessions.group', { id: 's', group: group.id })).toEqual(grouped);
+    expect(changed).toHaveBeenLastCalledWith(grouped);
+    expect(await ui.request('sessions.group', { id: 'later', group: group.id })).toBeNull();
+    expect(changed).toHaveBeenCalledTimes(3);
+    await expect(ui.request('sessions.group', { id: 's', group: 1 })).rejects.toThrow(
+      'group must be a non-empty string',
+    );
+    await ui.request('groups.remove', { id: group.id });
+    expect(groups).toHaveBeenLastCalledWith([]);
+    expect(changed).toHaveBeenLastCalledWith(renamed);
+    await ui.request('sessions.group', { id: 's', group: null });
+    expect(changed).toHaveBeenCalledTimes(5);
     await stop();
-    expect(JSON.parse(readFileSync(repoFile(folder, '/r'), 'utf8'))).toEqual([session]);
+    expect(JSON.parse(readFileSync(repoFile(folder, '/r'), 'utf8'))).toEqual({
+      sessions: [renamed],
+      groups: [],
+    });
     rmSync(folder, { recursive: true, force: true });
   });
 

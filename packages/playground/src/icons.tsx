@@ -34,6 +34,10 @@ const PATHS: Record<string, string> = {
   autoscroll: 'M1.5 8h7M6 5.5L8.5 8 6 10.5M10.5 2.5h3v11h-3',
   note: 'M3.5 2.5h9v11h-9zM5.5 5.5h5M5.5 8h5M5.5 10.5h3',
   terminal: 'M2.5 3.5h11v9h-11zM5 6.5l2 1.5-2 1.5M8.5 10h2.5',
+  // A speech bubble: a session's Chat view (a claim: not IntelliJ's drawing).
+  // An arrow up, as the web app's send button (a claim: not its drawing).
+  send: 'M8 13V3.5M4 7.5l4-4 4 4',
+  chat: 'M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z',
   problems: 'M8 2.5l6 10.5H2zM8 6.5v3M8 11.2v.3',
   // A light bulb: a context action, as IntelliJ's.
   bulb: 'M8 2a4 4 0 0 0-2.5 7.1v1.9h5V9.1A4 4 0 0 0 8 2zM6 13.5h4',
