@@ -56,6 +56,8 @@ describe('a repository version’s tab', () => {
     expect(tab).toEqual({ id: 'rev@c0ffee:src/a.ts', title: 'a.ts (c0ffee)' });
     expect(revisionOf(tab.id)).toEqual({ path: 'src/a.ts', hash: 'c0ffee' });
     expect(tabPath(tab.id)).toBe('src/a.ts');
+    // An agent session's shows none.
+    expect(tabPath('session:x')).toBeUndefined();
     expect(revisionOf('/r/src/a.ts')).toBeUndefined();
   });
 });

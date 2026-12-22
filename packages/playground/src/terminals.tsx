@@ -1,12 +1,12 @@
 // Terminals in the active worktree, run by its project's host: the Terminal tool window's shells, as
-// tabs, and the Claude tool window's agent. Each worktree keeps its own, running while another is shown;
+// tabs, the Claude tool window's agent, and the agent sessions' tabs. Each worktree keeps its own, running while another is shown;
 // a view made again for the same worktree (switching back, or after a reload) shows the same
 // process.
 
 import { makeObservable } from '@cerebro-ide/reactive';
 import { TerminalView, type TerminalBackend, type TerminalOptions } from '@cerebro-ide/ui-terminal';
 import type { SelectInTarget } from './select-in.js';
-import { agentArgs, agentEnded } from './agents.js';
+import { agentArgs, agentEnded, agentSessions } from './agents.js';
 
 type Listener<T extends unknown[]> = (...args: T) => void;
 
@@ -128,6 +128,23 @@ export function agentTerminal(worktree: string): TerminalView | undefined {
       agentEnded(worktree, exitCode);
     },
   });
+}
+
+/**
+ * A session's agent, in its tab, on the host of `worktree`'s project: resuming the session where it
+ * last was if the host knows it, else starting it under its id (Claude Code's `--session-id`).
+ */
+export function sessionTerminal(id: string, worktree: string): TerminalView | undefined {
+  return terminal(
+    worktree,
+    `session:${id}`,
+    {
+      command: 'claude',
+      args: () => (agentSessions.has(id) ? ['--resume', id] : ['--session-id', id]),
+      agent: true,
+    },
+    agentSessions.get(id)?.cwd,
+  );
 }
 
 /** Where the Terminal tool window's tabs are kept between runs, by worktree. */

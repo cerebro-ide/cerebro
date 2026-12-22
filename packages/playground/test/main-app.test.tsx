@@ -991,6 +991,48 @@ describe('the Agent Sessions window', () => {
       .toBe('Fix it');
     await userEvent.click(stripe('agentSessions'));
   });
+
+  it('opens a session in its tab, kept open when switching, and starts new ones', async () => {
+    closeTabs();
+    await userEvent.click(stripe('agentSessions'));
+    const opened = host('/r').params('terminal.open').length;
+    await userEvent.click(q('button[aria-label="New Session"]'));
+    const id = env().editor.activeGroup.active as string;
+    expect(id).toMatch(/^session:/);
+    expect(workspace.keptIn(id)).toBe('/r');
+    const session = id.slice('session:'.length);
+    await expect.poll(() => host('/r').params('terminal.open').length).toBe(opened + 1);
+    expect(host('/r').params('terminal.open').at(-1)).toMatchObject({
+      key: id,
+      cwd: '/r',
+      command: 'claude',
+      args: ['--session-id', session],
+      agent: true,
+    });
+    const tab = () => q('.cerebro-editor-group--active .cerebro-editor-tab--active');
+    expect(tab().textContent).toContain('New session');
+    expect(tab().querySelector('.cerebro-editor-tab__icon')?.innerHTML).toBe(
+      (icon('agent') as Element).outerHTML,
+    );
+    // Its first prompt names it, and says where it works.
+    notify('/r', 'sessions.changed', {
+      id: session,
+      name: 'Do it',
+      cwd: '/r',
+      state: 'working',
+      time: 1,
+    });
+    await expect.poll(() => tab().textContent).toContain('Do it');
+    expect(tab().querySelector('.cerebro-editor-tab__detail')?.textContent).toBe('r · main');
+    // One from the list, resumed.
+    await userEvent.dblClick(row('s'));
+    expect(env().editor.activeGroup.active).toBe('session:s');
+    await expect.poll(() => host('/r').params('terminal.open').length).toBe(opened + 2);
+    expect(host('/r').params('terminal.open').at(-1)).toMatchObject({ args: ['--resume', 's'] });
+    closeTabs();
+    expect(workspace.kept).toEqual([]);
+    await userEvent.click(stripe('agentSessions'));
+  });
 });
 
 describe('Local History', () => {

@@ -47,6 +47,7 @@ import { projectTarget } from './project.js';
 import { formatCommitDate } from './dates.js';
 import type { LogCommit } from './git-log.js';
 import { compareRefs } from './compare-branches.js';
+import { sessionOf } from './sessions.js';
 import { branchName, natural } from './git-refs.js';
 import { isFavorite, repositoryOf } from './branch-favorites.js';
 import { directoryTree } from './directory-tree.js';
@@ -134,10 +135,11 @@ export function revisionOf(tabId: string): { path: string; hash: string } | unde
 
 /**
  * The file a tab shows: its own (its id), its diff's, or the one a repository version is of; none
- * for a comparison of branches.
+ * for a comparison of branches or an agent session.
  */
 export function tabPath(tabId: string): string | undefined {
-  return compareRefs(tabId) ? undefined : (diffPath(tabId) ?? revisionOf(tabId)?.path ?? tabId);
+  if (compareRefs(tabId) || sessionOf(tabId) !== undefined) return undefined;
+  return diffPath(tabId) ?? revisionOf(tabId)?.path ?? tabId;
 }
 
 /** The commits a diff tab compares, if it compares two. */

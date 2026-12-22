@@ -1,14 +1,10 @@
 import { render } from '@cerebro-ide/jsx';
+import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatCommitDate } from '../src/dates.js';
 import { projects, useProjects, workspace } from '../src/environments.js';
-import {
-  agentSessions,
-  AgentSessions,
-  placeOf,
-  setupSessions,
-  type Session,
-} from '../src/sessions.js';
+import { agentSessions, type Session } from '../src/agents.js';
+import { AgentSessions, placeOf, sessionOf, sessionTab, setupSessions } from '../src/sessions.js';
 import { FakeHost, project } from './fakes.js';
 
 const session = (id: string, cwd: string, time: number, name = ''): Session => ({
@@ -45,11 +41,11 @@ afterEach(() => {
   dispose?.();
 });
 
-const mount = () => {
+const mount = (open: (id: string) => void = () => undefined) => {
   const box = document.createElement('div');
   box.style.height = '300px';
   document.body.append(box);
-  const handle = render(() => <AgentSessions />, box);
+  const handle = render(() => <AgentSessions open={open} />, box);
   dispose = () => {
     handle.dispose();
     box.remove();
@@ -127,5 +123,62 @@ describe('the Agent Sessions window', () => {
     workspace.openOrActivate({ id: '/t', name: 't', branch: 'main' });
     await expect.poll(() => rows(box)).toEqual([]);
     workspace.activate('/r');
+  });
+});
+
+describe('a session’s row', () => {
+  it('cuts where it works short before its name, and keeps its dot', async () => {
+    listener?.('/r', 'sessions.changed', session('long', '/r/.claude/worktrees/w', 9000, 'Named'));
+    const box = mount();
+    box.style.width = '270px';
+    const row = () => box.querySelector('.cerebro-tree-row[data-key="long"]');
+    await expect.poll(row).not.toBeNull();
+    const width = (part: string) =>
+      (row()?.querySelector(part) as HTMLElement).getBoundingClientRect().width;
+    // Measured without the rules: the name was 0 pixels wide (the dot too, 50 pixels narrower).
+    expect(width('.playground-agent')).toBeGreaterThan(0);
+    // The name whole (a width in fractions of a pixel, the text's in whole ones).
+    expect(
+      (row()?.querySelector('.playground-sessions__name') as HTMLElement).scrollWidth,
+    ).toBeLessThanOrEqual(Math.ceil(width('.playground-sessions__name')));
+    expect(width('.playground-sessions__place')).toBeLessThan(
+      (row()?.querySelector('.playground-sessions__place') as HTMLElement).scrollWidth,
+    );
+    // Not shown when it's gone: nothing removes a session yet.
+    dispose?.();
+    dispose = undefined;
+    agentSessions.delete('long');
+  });
+});
+
+describe('a session’s tab', () => {
+  it('is known by its id, and named as the session, once it has a name', () => {
+    expect(sessionTab('a')).toEqual({ id: 'session:a', title: 'Fix the bug' });
+    expect(sessionTab('none')).toEqual({ id: 'session:none', title: 'New session' });
+    expect(sessionOf('session:a')).toBe('a');
+    expect(sessionOf('/r/a.ts')).toBeUndefined();
+  });
+
+  it('takes the session’s name when it gets one, in every environment', () => {
+    const env = workspace.get('/r');
+    env.editor.open(sessionTab('t'));
+    workspace.keep(sessionTab('t'), '/r');
+    listener?.('/r', 'sessions.changed', session('t', '/r', 5000));
+    expect(env.editor.activeGroup.tabs.find((t) => t.id === 'session:t')?.title).toBe(
+      'New session',
+    );
+    listener?.('/r', 'sessions.changed', session('t', '/r', 6000, 'Named now'));
+    expect(env.editor.activeGroup.tabs.find((t) => t.id === 'session:t')?.title).toBe('Named now');
+    expect(workspace.kept.find((k) => k.tab.id === 'session:t')?.tab.title).toBe('Named now');
+    env.editor.close(env.editor.activeGroup.id, 'session:t');
+    agentSessions.delete('t');
+  });
+
+  it('opens from its row', async () => {
+    const opened: string[] = [];
+    const box = mount((id) => opened.push(id));
+    await expect.poll(() => rows(box).length).toBeGreaterThan(0);
+    await userEvent.dblClick(box.querySelector('.cerebro-tree-row[data-key="a"]') as Element);
+    expect(opened).toEqual(['a']);
   });
 });

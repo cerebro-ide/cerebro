@@ -1,6 +1,7 @@
 // Each worktree's agent (the Claude tool window's `claude`): its status, from the host's
 // `agent.status` notifications (Claude Code's hooks), shown on the environment tabs and in the
-// status bar; and its session, kept so the agent resumes it after the app restarts.
+// status bar; and its session, kept so the agent resumes it after the app restarts. And the
+// projects' sessions, as their hosts keep them (decision "Agent sessions").
 
 import { ObservableMap } from '@cerebro-ide/reactive';
 
@@ -11,6 +12,21 @@ export const agentKey = (worktree: string) => `claude:${worktree}`;
 
 /** Each worktree's agent's state, while it has one. */
 export const agentStates = new ObservableMap<string, AgentState>();
+
+/** A session, as the host keeps it. */
+export interface Session {
+  id: string;
+  /** Its first prompt, cut short; empty until it has one. */
+  name: string;
+  /** The folder it's working in now. */
+  cwd: string;
+  state: AgentState;
+  /** When it was last active, in milliseconds since the epoch. */
+  time: number;
+}
+
+/** The sessions, by id, each with the project whose host keeps it. */
+export const agentSessions = new ObservableMap<string, Session & { project: string }>();
 
 /** Each state in words. */
 export const agentLabels: Record<AgentState, string> = {

@@ -15,13 +15,15 @@ const { writeFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 const at = args.indexOf('--settings');
 const hooks = JSON.parse(args[at + 1]).hooks;
+// The session's id: the one it was started under, else always the same.
+const id = args.includes('--session-id') ? args[args.indexOf('--session-id') + 1] : 'fake-session';
 // Each hook's end, or its error, shown in its terminal: the test prints that when it fails.
 const run = (event) => {
   const started = Date.now();
   try {
     execSync(hooks[event][0].hooks[0].command, {
       // As Claude Code's, with the folder it's working in.
-      input: JSON.stringify({ session_id: 'fake-session', prompt: 'Write a file', cwd: process.cwd() }),
+      input: JSON.stringify({ session_id: id, prompt: 'Write a file', cwd: process.cwd() }),
     });
     console.log('hook ' + event + ' ran in ' + (Date.now() - started) + ' ms.');
   } catch (error) {
@@ -140,5 +142,21 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
     await expect.poll(() => row.allTextContents()).toHaveLength(1);
     expect(await row.locator('.playground-sessions__name').textContent()).toBe('Write a file');
     expect(await row.locator('.playground-sessions__place').textContent()).toBe('project · main');
+  });
+
+  it('starts a new session in a tab of its own, named from its first prompt', async () => {
+    const page = running.page;
+    await page.locator('button[aria-label="New Session"]').click();
+    const tab = page.locator('.cerebro-editor-group--active .cerebro-editor-tab--active');
+    await expect
+      .poll(shown, { timeout: 15_000 })
+      .toMatch(/pretend claude: --session-id [0-9a-f-]{36}/);
+    const row = page.locator('.playground-sessions .cerebro-tree-row');
+    // Each hook runs the host's entry as Node: slow, in CI more than a poll's second.
+    await expect.poll(() => row.count(), { timeout: 15_000 }).toBe(2);
+    await expect
+      .poll(() => tab.locator('.cerebro-editor-tab__title').textContent())
+      .toBe('Write a file');
+    expect(await tab.locator('.cerebro-editor-tab__detail').textContent()).toBe('project · main');
   });
 });

@@ -84,6 +84,12 @@ export class Environments {
     for (const env of this.open) if (env.id !== this.activeId) closeEverywhere(env, id);
   }
 
+  /** Puts `tab` in the place of the tab `id` in every environment, kept if it was. */
+  replaceTab(id: string, tab: Tab): void {
+    this.kept = this.kept.map((k) => (k.tab.id === id ? { tab, env: k.env } : k));
+    for (const env of this.open) env.editor.replaceTab(id, tab);
+  }
+
   /** Where a kept tab goes among `tabs`: after the kept tabs at their start. */
   #keptBefore(tabs: readonly Tab[], tab: Tab): number {
     const rest = tabs.filter((t) => t.id !== tab.id);

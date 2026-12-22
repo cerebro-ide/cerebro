@@ -2,29 +2,34 @@
 // the latest first, not grouped (Ido: "by default every work tree would have only a single session,
 // so grouping doesn't make a lot of sense"), each with its status, its name (its first prompt), the
 // worktree and branch it's working in now, and when it was last active. The host keeps them, from
-// the hooks of the agents it starts (`sessions.list`, `sessions.changed`).
+// the hooks of the agents it starts (`sessions.list`, `sessions.changed`). A session opens in an
+// editor tab of its own, kept open when switching.
 
-import { computed, effect, ObservableMap, untracked } from '@cerebro-ide/reactive';
+import { computed, effect, untracked } from '@cerebro-ide/reactive';
 import { onCleanup } from '@cerebro-ide/jsx';
+import type { Tab } from '@cerebro-ide/layout';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
-import { agentLabels, type AgentState } from './agents.js';
+import { agentLabels, agentSessions, type Session } from './agents.js';
 import { formatCommitDate } from './dates.js';
-import { activeProject, projects, worktreeHolding, type ProjectState } from './environments.js';
+import {
+  activeProject,
+  projects,
+  workspace,
+  worktreeHolding,
+  type ProjectState,
+} from './environments.js';
 
-/** A session, as the host keeps it. */
-export interface Session {
-  id: string;
-  /** Its first prompt, cut short; empty until it has one. */
-  name: string;
-  /** The folder it's working in now. */
-  cwd: string;
-  state: AgentState;
-  /** When it was last active, in milliseconds since the epoch. */
-  time: number;
+const TAB = 'session:';
+
+/** A session's tab, named as the session is. */
+export function sessionTab(id: string): Tab {
+  return { id: `${TAB}${id}`, title: agentSessions.get(id)?.name || 'New session' };
 }
 
-/** The sessions, by id, each with the project whose host keeps it. */
-export const agentSessions = new ObservableMap<string, Session & { project: string }>();
+/** The session a tab shows; undefined for another tab. */
+export function sessionOf(tabId: string): string | undefined {
+  return tabId.startsWith(TAB) ? tabId.slice(TAB.length) : undefined;
+}
 
 /** Projects whose sessions were asked for. */
 const asked = new Set<string>();
@@ -54,7 +59,13 @@ export function setupSessions(
   onNotification((project, method, params) => {
     if (method !== 'sessions.changed') return;
     const session = params as Session;
+    const named = agentSessions.get(session.id)?.name !== session.name;
     agentSessions.set(session.id, { ...session, project });
+    // Its tab takes its name, wherever it's open.
+    if (named) {
+      const tab = sessionTab(session.id);
+      workspace.replaceTab(tab.id, tab);
+    }
   });
 }
 
@@ -69,7 +80,8 @@ export function placeOf(session: Session): string {
   return spec.branch === '' ? spec.name : `${spec.name} · ${spec.branch}`;
 }
 
-export function AgentSessions(): Node {
+/** The project's sessions; `open` opens one's tab. */
+export function AgentSessions(props: { open: (id: string) => void }): Node {
   const project = computed(() => activeProject());
   const shown = computed(() => {
     const path = project.get()?.path;
@@ -105,6 +117,9 @@ export function AgentSessions(): Node {
       <TreeView
         model={model}
         label="Agent Sessions"
+        onOpen={(id) => {
+          props.open(id);
+        }}
         row={(id) => () => {
           // Shown, so known.
           const session = agentSessions.get(id) as Session;

@@ -158,6 +158,22 @@ describe('tabs kept open when switching', () => {
     expect(tabs(envs, 'b')).toEqual([['k']]);
   });
 
+  it('are replaced in every environment, still kept', () => {
+    const envs = new Environments();
+    const a = envs.openOrActivate(spec('a'));
+    const b = envs.openOrActivate(spec('b'));
+    a.editor.open(tab('k'));
+    b.editor.open(tab('x'));
+    envs.keep(tab('k'), 'a');
+    envs.replaceTab('k', { id: 'k', title: 'Named' });
+    expect(envs.kept).toEqual([{ tab: { id: 'k', title: 'Named' }, env: 'a' }]);
+    expect(a.editor.activeGroup.tabs[0]?.title).toBe('Named');
+    expect(b.editor.activeGroup.tabs.map((t) => t.title)).toEqual(['Named', 'x']);
+    // Others aren't.
+    envs.replaceTab('x', { id: 'x', title: 'X' });
+    expect(envs.kept.map((k) => k.tab.title)).toEqual(['Named']);
+  });
+
   it('are saved, and restored in every editor area where their environment still is', () => {
     const envs = new Environments();
     const a = envs.openOrActivate(spec('a'));
