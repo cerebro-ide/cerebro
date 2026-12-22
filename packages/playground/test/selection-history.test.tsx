@@ -1,10 +1,15 @@
 import { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
-import { afterEach, describe, expect, it } from 'vitest';
+import type { Tab } from '@cerebro-ide/layout';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { formatCommitDate } from '../src/dates.js';
-import type { LogCommit } from '../src/git-log.js';
-import { changedRevisions, showSelectionHistory } from '../src/selection-history.js';
-import { closeAll, dialog, FakeHost } from './fakes.js';
+import { setupLog, type LogCommit } from '../src/git-log.js';
+import {
+  changedRevisions,
+  setupSelectionHistory,
+  showSelectionHistory,
+} from '../src/selection-history.js';
+import { closeAll, dialog, FakeHost, menuItem, menuItems } from './fakes.js';
 
 const commit = (hash: string, subject: string, body = ''): LogCommit => ({
   hash: hash.repeat(40),
@@ -42,6 +47,15 @@ const host = new FakeHost({
   },
 });
 const services = { commands: new CommandRegistry(), menus: new MenuRegistry() };
+const opened: Tab[] = [];
+const shownInLog: string[] = [];
+setupLog(services, () => {});
+setupSelectionHistory(services, {
+  open: (tab) => opened.push(tab),
+  showInLog: (hash, path) => shownInLog.push(`${hash.slice(0, 1)} ${path}`),
+});
+// The hosting group's, as GitHub's when the repository is on it (tested in open-on-github's).
+services.commands.register({ id: 'github.openInBrowser', label: 'Open on GitHub', run: () => {} });
 /** The lines a line lower than in c3, and changed. */
 const open = (text = 'y\nx\nA2\nB\nz\n', first = 2, last = 3) =>
   void showSelectionHistory(services, {
@@ -60,6 +74,8 @@ afterEach(async () => {
   failing = undefined;
   names = ['src/a.ts'];
   nameAt = {};
+  opened.length = 0;
+  shownInLog.length = 0;
 });
 
 const rows = () =>
@@ -250,5 +266,85 @@ describe('History for Selection', () => {
     open('only\n', 0, 0);
     await expect.poll(status).toBe('');
     expect(host.params('git.log').map((p) => (p as { skip: number }).skip)).toEqual([0, 500]);
+  });
+});
+
+describe('a revision’s menu, as IntelliJ’s', () => {
+  const row = (n: number) =>
+    document.querySelectorAll('.playground-selection-history__row[aria-selected]')[n] as Element;
+  const enabled = () =>
+    [...document.querySelectorAll('.cerebro-menu-item')].map(
+      (item) => item.getAttribute('aria-disabled') !== 'true',
+    );
+
+  it('has what Cerebro has of IntelliJ’s, in its order, off on Local Changes', async () => {
+    // c0, before c1, isn't read: the lines were gone already.
+    commits = [...COMMITS, commit('0', 'Zero')];
+    open();
+    await expect.poll(status).toBe('');
+    await userEvent.click(row(1), { button: 'right' });
+    // The row right-clicked is selected first.
+    expect(selected()).toBe('22222222');
+    expect(await menuItems()).toEqual([
+      'Compare',
+      'Compare with Local',
+      'Copy Revision Number',
+      'Show in Git Log',
+      'View in browser',
+    ]);
+    expect(enabled()).toEqual([true, true, true, true, true]);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(row(0), { button: 'right' });
+    expect(selected()).toBe('Local Changes');
+    expect(await menuItems()).toEqual([
+      'Compare',
+      'Compare with Local',
+      'Copy Revision Number',
+      'Show in Git Log',
+      'View in browser',
+    ]);
+    expect(enabled()).toEqual([false, false, false, false, true]);
+    expect(document.querySelector('.cerebro-dialog')).not.toBeNull();
+    await userEvent.keyboard('{Escape}');
+    // A commit not read, the lines gone before it: under the file's name as it is.
+    await userEvent.click(
+      document.querySelector('.playground-selection-history__bar input') as Element,
+    );
+    await userEvent.click(row(4), { button: 'right' });
+    await menuItems();
+    await userEvent.click(menuItem('Compare'));
+    expect(opened.at(-1)?.id).toContain('src/a.ts');
+    expect(opened.at(-1)?.id).toContain('0'.repeat(40));
+    await userEvent.click(
+      document.querySelector('.playground-selection-history__bar input') as Element,
+    );
+  });
+
+  it('acts on the commit, under the file’s name in it', async () => {
+    // c3 renamed old/a.ts to src/a.ts: c2 has it under its old name.
+    names = ['src/a.ts', 'old/a.ts'];
+    nameAt = { [COMMITS[1]?.hash as string]: 'old/a.ts' };
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    open();
+    await expect.poll(status).toBe('');
+    const choose = async (label: string) => {
+      await userEvent.click(row(1), { button: 'right' });
+      await menuItems();
+      await userEvent.click(menuItem(label));
+    };
+    // Its change to the file, as Show Diff.
+    await choose('Compare');
+    expect(opened.at(-1)?.id).toContain('old/a.ts');
+    expect(opened.at(-1)?.id).toContain(COMMITS[1]?.hash);
+    await choose('Compare with Local');
+    expect(opened).toHaveLength(2);
+    expect(opened.at(-1)?.id).not.toBe(opened[0]?.id);
+    await choose('Copy Revision Number');
+    expect(write).toHaveBeenCalledWith(COMMITS[1]?.hash);
+    write.mockRestore();
+    // The dialog closes, the commit shown in the Log.
+    await choose('Show in Git Log');
+    expect(shownInLog).toEqual(['2 old/a.ts']);
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
   });
 });

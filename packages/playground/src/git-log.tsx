@@ -2339,12 +2339,14 @@ export function setupLog(services: MenuServices, show: () => void): void {
   // A commit's menu, first in IntelliJ's (Vcs.Log.ContextMenu): the full hash, as its own copies;
   // every commit's selected, the oldest first, with spaces between (`CopyRevisionNumberAction`,
   // to give them to git).
-  commands.register<LogCommitContext>({
+  // Off without one (History for Selection's Local Changes).
+  commands.register<LogCommitContext | undefined>({
     id: 'log.copyRevision',
     label: 'Copy Revision Number',
+    enabled: (c) => c !== undefined,
     run: (c) =>
       navigator.clipboard.writeText(
-        c.commits
+        (c as LogCommitContext).commits
           .map((commit) => commit.hash)
           .reverse()
           .join(' '),

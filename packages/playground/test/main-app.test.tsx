@@ -855,6 +855,43 @@ describe('Git → Current File → Show History', () => {
   });
 });
 
+describe('Git → Current File → Show History for Selection', () => {
+  it('has a revision’s menu: its diff in a window, Show in Git Log in the Git window', async () => {
+    answers.set('git.log', [
+      { hash: 'c0', parents: [], author: 'Ada', email: '', time: 0, subject: 'First', refs: [] },
+    ]);
+    answers.set('git.fileNames', ['src/a.ts']);
+    answers.set('git.fileAt', { text: 'then\n' });
+    env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Shift}{Shift}');
+    await popupItems();
+    await userEvent.keyboard('Show History for Selection');
+    await expect.poll(popupItems).toContain('Show History for Selection…');
+    await userEvent.keyboard('{Enter}');
+    const revision = () =>
+      [...document.querySelectorAll('.playground-selection-history__row[aria-selected]')].find(
+        (row) => row.firstElementChild?.textContent === 'c0',
+      );
+    await userEvent.click(await vi.waitUntil(revision), { button: 'right' });
+    await menuItems();
+    await userEvent.click(menuItem('Compare'));
+    expect(calls.at(-1)).toMatchObject([
+      'diff',
+      { project: '/r', env: '/r', path: 'src/a.ts', range: { to: 'c0' } },
+    ]);
+    await userEvent.click(revision() as Element, { button: 'right' });
+    await menuItems();
+    await userEvent.click(menuItem('Show in Git Log'));
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    await expect
+      .poll(() => document.querySelector('.cerebro-tool-window[data-id="git"]'))
+      .not.toBeNull();
+    answers.delete('git.fileAt');
+    await userEvent.keyboard('{Alt>}9{/Alt}');
+  });
+});
+
 describe('Git → Current File → Compare with Branch or Tag…', () => {
   it('opens the file against the branch chosen, in a window named after the current branch', async () => {
     answers.set('git.branches', [

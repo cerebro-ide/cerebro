@@ -3,15 +3,94 @@
 // lines compared with the next one's. The latest first, the file as it is ("Local Changes") before
 // them; with Changes only (IntelliJ's default), just the commits that changed the lines.
 
-import type { MenuServices } from '@cerebro-ide/ui-menu';
+import type { Tab } from '@cerebro-ide/layout';
+import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { computed, signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import { previousBlock, type Block } from '@cerebro-ide/ui-editor';
+import { diffTab } from './changes.js';
 import { formatCommitDate } from './dates.js';
 import { DiffViewer } from './diff-viewer.js';
 import type { Host } from './environments.js';
-import type { LogCommit } from './git-log.js';
+import { rangeOf, type LogCommit } from './git-log.js';
 import { settingsFor } from './settings.js';
+
+/** A revision's menu, on its row. */
+export const SELECTION_HISTORY_MENU = 'selectionHistory/revision';
+
+/**
+ * What a revision's menu acts on: the commit right-clicked, with what the Log's commit menu has
+ * (`LogCommitContext`), the file's name in it, and the dialog, closed by Show in Git Log.
+ */
+interface RevisionContext {
+  commit: LogCommit;
+  commits: readonly LogCommit[];
+  worktree: string;
+  host: Host;
+  path: string;
+  close: () => void;
+}
+
+/**
+ * The menu's commands, as IntelliJ's `VcsSelectionHistoryDialog.Popup` (its own Compare and Compare
+ * with Local, `MyDiffAction` and `MyDiffAfterWithLocalAction`), with Show in Git Log after Copy
+ * Revision Number (the Log's `Vcs.Log.SelectInLog`) and git's hosting group last: what Cerebro has
+ * of them, in their order. `open` opens a diff (in a window of its own, in the app); `showInLog`
+ * shows a commit in the Log, its file selected.
+ */
+export function setupSelectionHistory(
+  services: MenuServices,
+  setup: { open: (tab: Tab) => void; showInLog: (hash: string, path: string) => void },
+): void {
+  const { commands, menus } = services;
+  // Off on Local Changes, which has no commit, as IntelliJ's.
+  const enabled = (c: RevisionContext | undefined) => c?.commit !== undefined;
+  commands.register<RevisionContext | undefined>({
+    id: 'selectionHistory.compare',
+    // IntelliJ's text for Show Diff here (`action.name.compare`): the commit's change to the file.
+    label: 'Compare',
+    icon: 'diff',
+    enabled,
+    run: (c) => {
+      const { commit, path } = c as RevisionContext;
+      setup.open(diffTab(path, rangeOf(commit)));
+    },
+  });
+  commands.register<RevisionContext | undefined>({
+    id: 'selectionHistory.compareWithLocal',
+    label: 'Compare with Local',
+    enabled,
+    run: (c) => {
+      const { commit, path } = c as RevisionContext;
+      setup.open(diffTab(path, { from: commit.hash }));
+    },
+  });
+  commands.register<RevisionContext | undefined>({
+    id: 'selectionHistory.showInLog',
+    label: 'Show in Git Log',
+    icon: 'commit',
+    enabled,
+    run: (c) => {
+      const { commit, path, close } = c as RevisionContext;
+      // Claude's choice, open to change: IntelliJ's dialog isn't modal, and stays.
+      close();
+      setup.showInLog(commit.hash, path);
+    },
+  });
+  for (const command of [
+    'selectionHistory.compare',
+    'selectionHistory.compareWithLocal',
+    'log.copyRevision',
+    'selectionHistory.showInLog',
+  ]) {
+    menus.contribute({ menu: SELECTION_HISTORY_MENU, item: { command } });
+  }
+  menus.contribute({
+    menu: SELECTION_HISTORY_MENU,
+    item: { command: 'github.openInBrowser', label: 'View in browser' },
+    group: 'zz-hosting',
+  });
+}
 
 /** What the dialog is for: a file's lines, from 0, `last` included, as its editor has them. */
 export interface SelectionHistoryOf {
@@ -71,6 +150,8 @@ export async function showSelectionHistory(
   const failed = signal<string | undefined>(undefined);
   const selected = signal<Revision | null>(null);
   const onlyChanged = signal(changesOnly);
+  /** Each commit's name for the file, as it was read under it. */
+  const named = new Map<string, string>();
   const shown = () =>
     onlyChanged.get() ? changedRevisions(revisions.get(), blocks.get()) : revisions.get();
 
@@ -113,6 +194,7 @@ export async function showSelectionHistory(
         name += 1;
         read = await fileAt(commit.hash);
       }
+      if (read !== null) named.set(commit.hash, names[name] as string);
       const before = read?.text ?? '';
       block = read === null ? { start: 0, end: 0 } : previousBlock(text, before, block);
       blocks.set([
@@ -198,7 +280,7 @@ export async function showSelectionHistory(
     const at = rows.indexOf(current() as Revision);
     selected.set(rows[Math.min(Math.max(at + by, 0), rows.length - 1)]);
   };
-  await openDialog<never>({
+  const handle = openDialog<never>({
     // IntelliJ's words (`show.history.dialog.title.template`, `action.name.show.history.for.selection`).
     title: 'History for Selection',
     width: 1100,
@@ -256,6 +338,26 @@ export async function showSelectionHistory(
                 on:click={() => {
                   selected.set(row);
                 }}
+                // Selected first, as IntelliJ's table selects the row right-clicked.
+                on:contextmenu={(event: MouseEvent) => {
+                  event.preventDefault();
+                  selected.set(row);
+                  openContextMenu(
+                    services,
+                    SELECTION_HISTORY_MENU,
+                    event,
+                    row && {
+                      commit: row,
+                      commits: [row],
+                      worktree,
+                      host,
+                      path: named.get(row.hash) ?? path,
+                      close: () => {
+                        handle.close();
+                      },
+                    },
+                  );
+                }}
               >
                 <span role="gridcell">{row ? row.hash.slice(0, 8) : 'Local Changes'}</span>
                 <span role="gridcell">{row ? formatCommitDate(row.time) : ''}</span>
@@ -277,5 +379,6 @@ export async function showSelectionHistory(
         </div>
       </div>
     ),
-  }).result;
+  });
+  await handle.result;
 }

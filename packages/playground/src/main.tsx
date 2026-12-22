@@ -107,6 +107,7 @@ import {
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
+import { setupSelectionHistory } from './selection-history.js';
 import { setupRecentLocations } from './recent-locations.js';
 import { setupSwitcher } from './switcher.js';
 import {
@@ -541,6 +542,15 @@ setupBlame(services, {
     showInLog(hash, path);
   },
   showHistory,
+});
+setupSelectionHistory(services, {
+  open: (tab) => {
+    openTab(tab);
+  },
+  showInLog: (hash, path) => {
+    layout.toolWindows.show('git');
+    showInLog(hash, path);
+  },
 });
 /** Opens a file at a place with its editor focused: from a list, as IntelliJ's Jump to Source. */
 const jumpTo = (at: { path: string; line: number; column: number }) => {
