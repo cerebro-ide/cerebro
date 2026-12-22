@@ -7568,8 +7568,21 @@ worktree, and a Claude tool window running `claude`.
   worktree. The e2e tests that click in the editor hide it, since it narrows the editor.
 - **The 16 ANSI colours** are theme tokens (`--cerebro-terminal-ansi-0..15`); their values are not
   measured from WebStorm, a claim to check.
-- **Not done:** the PATH of an app started from the macOS desktop, small gaps between block characters
-  at line height 1.2, and our cursor's outline showing over Claude's own input while unfocused.
+- **The environment is the user's shell's** (2026-12-22) in an app started from the desktop, whose own
+  PATH is the system's alone: `claude` wasn't found in it, nor a key exported in a startup file.
+  - The host asks the shell (`$SHELL -i -l -c`, as VS Code does: its `shellEnv.ts`) before it serves,
+    and takes what it adds or changes, but the shell's own variables (as IntelliJ's
+    `EnvironmentUtil`). What the UI asks meanwhile waits. So everything it runs has it: agents,
+    terminals, git and the language servers.
+  - Only without `TERM`, which a terminal sets (that no desktop does is a claim), and not on
+    Windows. It took 100 to 180 ms with this machine's bash (measured, five times).
+  - A shell that fails, or takes over 10 s (VS Code's limit), leaves the environment as it was, and
+    the log says so. Each project's host asks for itself: hosts elsewhere (remote mode) will need to.
+  - **Not yet:** shells that take other arguments (csh, Nushell, PowerShell), which fail as above; not
+    tried on macOS from the Dock.
+  - Claude's choices, open to change.
+- **Not done:** small gaps between block characters at line height 1.2, and our cursor's outline
+  showing over Claude's own input while unfocused.
 
 ## The look: WebStorm's Islands theme (2026-10-26)
 

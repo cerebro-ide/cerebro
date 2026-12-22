@@ -23,6 +23,8 @@ const lsp = vi.hoisted(() => ({
 vi.mock('../src/lsp.js', () => lsp);
 const slow = vi.hoisted(() => ({ watchEventLoop: vi.fn() }));
 vi.mock('../src/slow.js', () => slow);
+const shell = vi.hoisted(() => ({ shellEnvironment: vi.fn(() => Promise.resolve({})) }));
+vi.mock('../src/shell-environment.js', () => shell);
 
 it('serves over stdio, for CEREBRO_REPO or the folder it started in', async () => {
   vi.stubEnv('CEREBRO_REPO', '/chosen');
@@ -43,6 +45,20 @@ it('serves over stdio, for CEREBRO_REPO or the folder it started in', async () =
     process.stdout,
     expect.objectContaining({ repo: process.cwd() }),
   );
+});
+
+it('has the environment of the user’s shell before it serves', async () => {
+  vi.resetModules();
+  vi.stubEnv('CEREBRO_TEST_KEY', 'the app’s');
+  shell.shellEnvironment.mockResolvedValueOnce({ CEREBRO_TEST_KEY: 'the shell’s' });
+  let served: string | undefined;
+  host.serve.mockImplementationOnce(() => {
+    served = process.env['CEREBRO_TEST_KEY'];
+    return { stop: () => new Promise<void>(() => undefined) };
+  });
+  await import('../src/main.js');
+  vi.unstubAllEnvs();
+  expect(served).toBe('the shell’s');
 });
 
 it('stops on SIGTERM as when its input ends, then exits', async () => {
