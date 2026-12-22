@@ -3413,6 +3413,8 @@ describe('the Switcher', () => {
       // Call Hierarchy's window, there since it ran.
       '|Hierarchy||H',
       '|Notes||N',
+      // Agent Changes took A.
+      '|Agent Sessions||S',
       '|Terminal||T',
     ]);
     await userEvent.keyboard('{/Control}');
