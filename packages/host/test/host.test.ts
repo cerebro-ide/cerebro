@@ -2879,6 +2879,13 @@ describe('terminals', () => {
       original: '',
       text: 'a since',
     });
+    // Rolled back: not where the file changed since, then where it didn't.
+    const rollBack = (file: string) =>
+      ui.request('agent.rollBack', { path: own, from: turn.start, to: turn.end, files: [file] });
+    expect(await rollBack('a.txt')).toEqual(['a.txt']);
+    expect(await rollBack('b.txt')).toEqual([]);
+    expect(existsSync(join(own, 'a.txt'))).toBe(true);
+    expect(existsSync(join(own, 'b.txt'))).toBe(false);
     await stop();
     rmSync(dir, { recursive: true, force: true });
   });
