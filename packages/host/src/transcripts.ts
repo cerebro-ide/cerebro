@@ -7,6 +7,7 @@
 // as `<command-name>…` (after a `<local-command-caveat>…`, marked `isMeta`), a background task's end
 // as `<task-notification>…`.
 
+import { watch, type FSWatcher } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
 /** A prompt the user sent in a session. */
@@ -152,5 +153,48 @@ export async function readPrompts(file: string): Promise<Prompt[]> {
     return promptsOf(await readFile(file, 'utf8'));
   } catch {
     return [];
+  }
+}
+
+/** How long a transcript's writes pause before a change is told: a turn writes dozens of entries. */
+const GATHER = 100;
+
+/**
+ * Tells of changes to sessions' transcripts as they're written. The hooks don't do for this: Claude
+ * Code writes a reply to its transcript after its Stop hook has run (measured on 2.1.354: read as
+ * the Stop hook told of it, the transcript didn't have the reply yet).
+ */
+export class TranscriptWatch {
+  readonly #watched = new Map<string, { file: string; watcher: FSWatcher }>();
+
+  constructor(private readonly changed: (id: string) => void) {}
+
+  /** Watches a session's transcript, if not already: the one it now has, if it moved. */
+  watch(id: string, file: string): void {
+    const before = this.#watched.get(id);
+    if (before?.file === file) return;
+    before?.watcher.close();
+    this.#watched.delete(id);
+    let gathering: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // Told once the writes pause: Claude Code writes an entry at a time (a claim).
+      const watcher = watch(file, () => {
+        clearTimeout(gathering);
+        gathering = setTimeout(() => {
+          this.changed(id);
+        }, GATHER);
+      });
+      watcher.on('close', () => {
+        clearTimeout(gathering);
+      });
+      this.#watched.set(id, { file, watcher });
+    } catch {
+      // Not there (yet): read again as the session's hooks tell of it.
+    }
+  }
+
+  closeAll(): void {
+    for (const { watcher } of this.#watched.values()) watcher.close();
+    this.#watched.clear();
   }
 }

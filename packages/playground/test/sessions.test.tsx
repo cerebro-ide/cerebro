@@ -25,6 +25,7 @@ import {
   toggleByStatus,
   toggleFollow,
   unseen,
+  written,
 } from '../src/sessions.js';
 import { FakeHost, project } from './fakes.js';
 
@@ -124,6 +125,10 @@ describe('the Agent Sessions window', () => {
     listener?.('/r', 'sessions.changed', session('h', '/r', 900, 'Heard'));
     // So are its groups.
     listener?.('/r', 'groups.changed', []);
+    // A transcript written, counted.
+    listener?.('/r', 'sessions.transcript', { id: 'h' });
+    listener?.('/r', 'sessions.transcript', { id: 'h' });
+    expect(written.get('h')).toBe(2);
     const box = mount();
     await expect
       .poll(() => rows(box))

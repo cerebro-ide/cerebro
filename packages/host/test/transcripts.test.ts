@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { chatOf, promptsOf, readChat, readPrompts } from '../src/transcripts.js';
+import { describe, expect, it, vi } from 'vitest';
+import { chatOf, promptsOf, readChat, readPrompts, TranscriptWatch } from '../src/transcripts.js';
 
 /** A transcript entry, as Claude Code writes them (measured, 2.1.354). */
 const user = (uuid: string, content: unknown, extra: object = {}) =>
@@ -121,5 +121,44 @@ describe('a session’s conversation', () => {
     expect((await readChat(file)).map((e) => e.kind)).toEqual(['prompt']);
     expect(await readChat(join(dir, 'none.jsonl'))).toEqual([]);
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('watching transcripts', () => {
+  it('tells of a transcript’s writes, gathered, and of the new one once it moves', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'cerebro-transcripts-'));
+    const first = join(folder, 'a.jsonl');
+    const moved = join(folder, 'b.jsonl');
+    writeFileSync(first, '');
+    writeFileSync(moved, '');
+    const changed = vi.fn();
+    const watch = new TranscriptWatch(changed);
+    watch.watch('s', first);
+    watch.watch('s', first);
+    appendFileSync(first, 'one\n');
+    appendFileSync(first, 'two\n');
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenCalledWith('s');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(changed).toHaveBeenCalledTimes(1);
+    // Moved: the old one no longer watched.
+    watch.watch('s', moved);
+    appendFileSync(first, 'three\n');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(changed).toHaveBeenCalledTimes(1);
+    appendFileSync(moved, 'one\n');
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenCalledTimes(2);
+    });
+    // Not there: nothing watched, nothing thrown.
+    watch.watch('t', join(folder, 'none.jsonl'));
+    // Closed while gathering: nothing told after.
+    appendFileSync(moved, 'two\n');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    watch.closeAll();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(changed).toHaveBeenCalledTimes(2);
+    rmSync(folder, { recursive: true, force: true });
   });
 });

@@ -10,7 +10,7 @@ import { effect, ObservableMap, signal, untracked } from '@cerebro-ide/reactive'
 import { MarkdownText } from '@cerebro-ide/ui-editor';
 import { agentSessions } from './agents.js';
 import { icon } from './icons.js';
-import { hostOf } from './sessions.js';
+import { hostOf, written } from './sessions.js';
 
 /** An entry of a session's conversation, as the host gives it. */
 export type ChatEntry =
@@ -67,8 +67,10 @@ export function ChatView(props: { id: string; send: (text: string) => void }): N
   /** Whether the view shows its end: it stays there as the conversation grows. */
   let atEnd = true;
   const read = effect(() => {
-    // Read again as the session changes: a prompt, a tool used, a reply.
+    // Read again as the session changes (its transcript may have moved), and as its transcript is
+    // written: a reply is written after the hook that says the turn ended.
     agentSessions.get(props.id);
+    written.get(props.id);
     void untracked(async () => {
       try {
         const host = hostOf(props.id);

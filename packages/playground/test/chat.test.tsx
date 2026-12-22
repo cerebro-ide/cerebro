@@ -3,6 +3,7 @@ import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useProjects, workspace } from '../src/environments.js';
 import { agentSessions } from '../src/agents.js';
+import { written } from '../src/sessions.js';
 import { asked, ChatView, chooseView, readView, viewOf, type ChatEntry } from '../src/chat.js';
 import { FakeHost, project } from './fakes.js';
 
@@ -98,6 +99,10 @@ describe('the Chat view', () => {
       JSON.stringify({ command: 'ls' }, null, 2),
     );
     expect(bash?.querySelector('.playground-chat__tool-result')?.textContent).toBe('a.ts');
+    // Its transcript written, the session the same: a reply written after the turn's end.
+    chat = [...chat, { kind: 'reply', id: 'r2', text: 'Done.' }];
+    written.set('c', 1);
+    await expect.poll(() => box.querySelectorAll('.cerebro-markdown-text').length).toBe(2);
   });
 
   it('stays at its end as it grows, unless scrolled up', async () => {
