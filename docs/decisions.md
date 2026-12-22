@@ -4448,13 +4448,15 @@ AI Diff is the inspiration (its docs, not tried).
 - **The prompt starts with the files,** "Review notes on checkout.ts: please address them.", as a
   session's named after its first prompt. It quotes 20 lines of a note's at most (a claim that it's
   enough: the agent can read the rest).
-- **In diffs too,** on the side that's the file as it is: side by side and unified, in the diff's window
-  and its tab. A unified diff's removed lines have none. A note's lines aren't folded away with the
-  unchanged ones. One being typed stays, with the keyboard, when the file changes under it (an agent
-  at work), though the diff's made again. The windows tell each other of the notes through the page's
-  storage, as they're kept there.
-- **Not yet:** notes in the diffs of an agent's turn and of a commit, and on removed lines (the design's
-  third step).
+- **In diffs too,** side by side and unified, in the diff's window and its tab, and in a file's
+  history. A note's lines aren't folded away with the unchanged ones. One being typed stays, with the
+  keyboard, when the file changes under it (an agent at work), though the diff's made again. The
+  windows tell each other of the notes through the page's storage, as they're kept there.
+- **A note is on the file as it is,** wherever it's left: in a diff of a commit or of an agent's turn,
+  it goes to where its line is now, so the editor shows it too. A line that isn't there any more keeps
+  its words, and the note's listed as of lines removed. One on a removed line, on a diff's older side,
+  is said to be ("line 12, removed"), and isn't looked for in the file: another line may say the same.
+  Each diff shows the notes whose lines it has, by what they say.
 
 ## Markdown's language server (2026-12-22)
 

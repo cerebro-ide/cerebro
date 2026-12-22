@@ -66,6 +66,8 @@ note moves with its lines as the file's edited. When its lines are gone, it stay
 2. Sent notes: changed since, resolve, send again.
 3. Notes in an agent's turn's diff and a commit's, removed lines too.
 
+All three are built (2026-12-22).
+
 ## Left out
 
 Replies from the agent under a note (it answers in its session), notes shared with other people, and
