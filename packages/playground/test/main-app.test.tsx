@@ -1004,7 +1004,9 @@ describe('the Commit window', () => {
 
 describe('the Agent Changes window', () => {
   it('opens a file a turn changed', async () => {
-    answers.set('agent.turns', [{ id: 't2', start: 'b', end: 'c', prompt: 'Fix it', session: 's', time: 0 }]);
+    answers.set('agent.turns', [
+      { id: 't2', start: 'b', end: 'c', prompt: 'Fix it', session: 's', time: 0 },
+    ]);
     answers.set('git.changes', ({ from }: { from?: string }) =>
       from === undefined ? [] : [{ path: 'src/t.ts', status: 'modified' }],
     );
