@@ -6,6 +6,7 @@
 import { createConnection, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { toSlashes } from './files.js';
 import { listenForLines } from './line-socket.js';
 
 export type AgentState = 'working' | 'waiting' | 'done';
@@ -91,7 +92,7 @@ export interface AgentStatus {
   key: string;
   state: AgentState;
   sessionId: string | undefined;
-  /** The folder the session is working in (Claude Code's `cwd`). */
+  /** The folder the session is working in (Claude Code's `cwd`), with `/`, as worktrees' paths. */
   cwd?: string;
   /** The hook that told it. */
   event: string;
@@ -279,7 +280,7 @@ export function listenForHooks(
       ...(typeof prompt === 'string' ? { prompt } : {}),
       ...(last ? { last } : {}),
       ...(own ? {} : { subagent: true as const }),
-      ...(own && typeof cwd === 'string' ? { cwd } : {}),
+      ...(own && typeof cwd === 'string' ? { cwd: toSlashes(cwd, platform) } : {}),
       ...(typeof transcript === 'string' ? { transcript } : {}),
       ...(typeof started === 'string' ? { started } : {}),
       ...(typeof ended === 'string' ? { ended } : {}),
