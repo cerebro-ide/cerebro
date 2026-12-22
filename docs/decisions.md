@@ -7446,6 +7446,9 @@ done, and its session resumes after the app restarts.
     to change, a session would say it's waiting until the command ends, as before.
   - Rejected: `PreToolUse`, a process more for each tool Claude uses.
   - A session kept from an earlier run is done, whatever it was at: its agent ended with the app.
+  - So is one whose agent's process ended without a hook: killed or crashed, or its
+    terminal closed on Windows, where that kills it (a claim). The host tells it as the terminal ends; before, it said it was working, or needed you,
+    until the next start.
 - **A hook runs the host's own entry point** (`main.js hook <name>`, as Node in Electron), which
   sends the hook's input over a local socket (a named pipe on Windows) to the host that started the
   agent, with the agent's key from its environment, and waits until the host is done with it. It

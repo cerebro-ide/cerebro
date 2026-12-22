@@ -1964,11 +1964,10 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (session) connection.notify('sessions.changed', session);
     return session ?? null;
   });
-  /** What each agent asked, by its key, until it's heard to work again. */
-  const asking = new Map<string, AgentStatus>();
+  /** The last heard of each agent, by its key. */
+  const latest = new Map<string, AgentStatus>();
   const heard = async (status: AgentStatus) => {
-    if (status.state === 'waiting') asking.set(status.key, status);
-    else asking.delete(status.key);
+    latest.set(status.key, status);
     connection.notify('agent.status', status);
     const session = (await sessions).heard(status);
     if (session) connection.notify('sessions.changed', session);
@@ -1992,8 +1991,18 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   const hookServer = listenForHooks(hooks, heard);
   /** An agent works again: if it was asking, it was answered. */
   const resumed = (key: string) => {
-    const asked = asking.get(key);
-    if (asked) void heard({ ...asked, state: 'working', event: 'Answered' });
+    const asked = latest.get(key);
+    if (asked?.state === 'waiting') void heard({ ...asked, state: 'working', event: 'Answered' });
+  };
+  /**
+   * An agent's process ended. One killed or crashed runs no hook (as on Windows when
+   * its terminal's closed, a claim): its session would go on working, or asking, for good.
+   */
+  const gone = (key: string) => {
+    const { state, sessionId } = latest.get(key) ?? {};
+    latest.delete(key);
+    if (state === undefined || state === 'done') return;
+    void heard({ key, state: 'done', sessionId, event: 'SessionEnd' });
   };
   const hookCommand = options.hookCommand ?? defaultHookCommand();
   let version: Promise<string | undefined> | undefined;
@@ -2015,6 +2024,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
             onData: watchTitle(() => {
               resumed(key);
             }),
+            onExit: () => {
+              gone(key);
+            },
           }
         : Array.isArray(p.args)
           ? { args }
