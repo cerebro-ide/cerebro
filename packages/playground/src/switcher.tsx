@@ -38,6 +38,7 @@ import { diffPath, tabPath } from './changes.js';
 import { active } from './environments.js';
 import { icon } from './icons.js';
 import { recentTabs } from './navigation.js';
+import { tabTitle } from './sessions.js';
 import { settingsFor } from './settings.js';
 
 /** The most files listed, as IntelliJ's. */
@@ -125,11 +126,12 @@ function tabEntries(area: EditorArea | undefined, count: number): Entry[] {
   };
   return tabs.slice(0, LIMIT).map((tab) => {
     const { full, relative } = folders(tab);
-    const twin = tabs.some((other) => other !== tab && other.title === tab.title);
+    const title = tabTitle(tab);
+    const twin = tabs.some((other) => other !== tab && tabTitle(other) === title);
     return {
       kind: 'tab',
       tab,
-      label: tab.title,
+      label: title,
       icon: () => icon('file'),
       ...(twin && relative !== '' ? { detail: relative } : {}),
       status: full,

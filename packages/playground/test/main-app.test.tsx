@@ -1251,6 +1251,18 @@ describe('the Agent Sessions window', () => {
     await expect.poll(() => agentSessions.get('k')?.state).toBe('working');
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect((q('.playground-chat__field') as HTMLTextAreaElement).value).toBe('Half typed');
+    // Named (renamed, or a new session's first prompt): its tab takes the name, its Chat kept.
+    notify('/r', 'sessions.changed', {
+      id: 'k',
+      name: 'Fresh',
+      cwd: '/r',
+      state: 'working',
+      time: 3,
+    });
+    await expect
+      .poll(() => q('.cerebro-editor-tab--active .cerebro-editor-tab__title').textContent)
+      .toBe('Fresh');
+    expect((q('.playground-chat__field') as HTMLTextAreaElement).value).toBe('Half typed');
     await userEvent.click(button('Terminal'));
     // Another tab has no such buttons.
     closeTabs();

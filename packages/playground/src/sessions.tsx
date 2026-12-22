@@ -43,6 +43,15 @@ export function sessionTab(id: string): Tab {
   return { id: `${TAB}${id}`, title: agentSessions.get(id)?.name || 'New session' };
 }
 
+/**
+ * A tab's title as shown: a session's its session's name as it is now, the tab staying the same as
+ * it changes (a tab put in its place would have its Chat made again); another's its own.
+ */
+export function tabTitle(tab: Tab): string {
+  const session = sessionOf(tab.id);
+  return session === undefined ? tab.title : sessionTab(session).title;
+}
+
 /** The session a tab shows; undefined for another tab. */
 export function sessionOf(tabId: string): string | undefined {
   return tabId.startsWith(TAB) ? tabId.slice(TAB.length) : undefined;
@@ -147,13 +156,8 @@ export function setupSessions(
     const session = params as Session;
     const before = agentSessions.get(session.id);
     if (before && before.cwd !== session.cwd) setup.moved(project);
-    const named = before?.name !== session.name;
+    // Its tab takes its name as it's shown (`tabTitle`).
     agentSessions.set(session.id, { ...session, project });
-    // Its tab takes its name, wherever it's open.
-    if (named) {
-      const tab = sessionTab(session.id);
-      workspace.replaceTab(tab.id, tab);
-    }
     // A session in a tab of its own: the Claude tool window's agent says so on its worktree's tab.
     const calling = session.state !== 'working' && session.state !== before?.state;
     if (calling && setup.running(session.id) && !shown(session.id)) {
