@@ -90,17 +90,33 @@ it('finds and replaces in the open file, with the find bar', async () => {
   await page().keyboard.press('ControlOrMeta+f');
   await page().keyboard.type('Shape');
   const count = () => page().locator('.cerebro-find__count').textContent();
-  // Case ignored, `./shape` too.
-  await expect.poll(count).toMatch(/^\d\/3$/);
-  await page().keyboard.press('Alt+KeyC');
-  await expect.poll(count).toMatch(/^\d\/2$/);
-  await page().keyboard.press('ControlOrMeta+r');
-  await page().keyboard.type('Form');
-  await page().locator('.cerebro-find__button', { hasText: 'Replace All' }).click();
-  await page().keyboard.press('ControlOrMeta+s');
-  await expect
-    .poll(() => readFileSync(join(repo, 'src', 'use.ts'), 'utf8'))
-    .toBe("import { Form } from './shape';\nnew Form();\n");
+  try {
+    // Case ignored, `./shape` too.
+    await expect.poll(count).toMatch(/^\d\/3$/);
+    await page().keyboard.press('Alt+KeyC');
+    await expect.poll(count).toMatch(/^\d\/2$/);
+    await page().keyboard.press('ControlOrMeta+r');
+    await page().keyboard.type('Form');
+    await page().locator('.cerebro-find__button', { hasText: 'Replace All' }).click();
+    await page().keyboard.press('ControlOrMeta+s');
+    await expect
+      .poll(() => readFileSync(join(repo, 'src', 'use.ts'), 'utf8'))
+      .toBe("import { Form } from './shape';\nnew Form();\n");
+  } catch (error) {
+    // Failed twice on macOS only, once with a wrong count and once with `./apeshape` saved
+    // (backlog: "Two macOS-only e2e failures on #486"): where the typed keys went.
+    const fields = page().locator('.cerebro-find input');
+    console.log({
+      editor: await page().locator('.cm-content:visible').textContent(),
+      fields: await fields.evaluateAll((inputs) =>
+        inputs.map(
+          (i) => `${i.getAttribute('aria-label') ?? ''}: ${(i as HTMLInputElement).value}`,
+        ),
+      ),
+      count: await count(),
+    });
+    throw error;
+  }
   await page().keyboard.press('Escape');
   expect(await page().locator('.cerebro-find').count()).toBe(0);
 });

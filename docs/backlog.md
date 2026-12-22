@@ -348,9 +348,12 @@ target).
   called it "not visible". The trace's DOM snapshot has the menu open with the item in it; it has
   no screenshots.
 
-Next time either fails: the find test should print the editor's text and the find field's value
-when the count is wrong, and the log test the menu's bounding box and the item's; then fix what
-they show.
+The find test failed again on #510's macOS job (2026-12-22, run 50973646312), differently: the
+count was right, and the file was saved as `import { Form } from './apeshape';`, an `ape` typed into
+the editor before `shape`. That fits "Sh" reaching the find field (3 matches, so the count passed)
+and "ape" the editor, though why isn't known. The test now prints the editor's text, each find
+field's value and the count when it fails. The log test still should print the menu's bounding box
+and the item's; then fix what they show.
 
 ## Known gaps
 
