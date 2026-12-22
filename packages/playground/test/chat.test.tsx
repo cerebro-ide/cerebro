@@ -43,6 +43,8 @@ afterEach(() => {
 
 const mount = (id: string) => {
   const box = document.createElement('div');
+  // As in the app: only what's marked so can be selected.
+  box.className = 'cerebro-editor-area';
   box.style.height = '200px';
   document.body.append(box);
   const handle = render(
@@ -126,6 +128,45 @@ describe('the Chat view', () => {
     chat = [...chat, { kind: 'reply', id: 'r2', text: 'Done.' }];
     written.set('c', 1);
     await expect.poll(() => box.querySelectorAll('.cerebro-markdown-text').length).toBe(2);
+  });
+
+  it('keeps what’s there as it grows: a tool call unfolded, text selected', async () => {
+    const tool = (result?: string): ChatEntry => ({
+      kind: 'tool',
+      id: 't',
+      name: 'Bash',
+      input: { command: 'npm test' },
+      ...(result === undefined ? {} : { result }),
+    });
+    const prompt: ChatEntry = { kind: 'prompt', id: 'p', text: 'Fix the bug', time: 1 };
+    chat = [prompt, tool()];
+    session('k', '/r');
+    const box = mount('k');
+    const details = () => box.querySelector('details') as HTMLDetailsElement;
+    await expect.poll(details).not.toBeNull();
+    details().open = true;
+    const asked = box.querySelector('.playground-chat__prompt') as HTMLElement;
+    getSelection()?.selectAllChildren(asked);
+    // Its result arrives, then a reply.
+    chat = [prompt, tool('passed')];
+    written.set('k', 1);
+    await expect
+      .poll(() => box.querySelector('.playground-chat__tool-result')?.textContent)
+      .toBe('passed');
+    expect(details().open).toBe(true);
+    const shown = details();
+    chat = [...chat, { kind: 'reply', id: 'r', text: 'Done.' }];
+    written.set('k', 2);
+    await expect.poll(() => box.querySelector('.cerebro-markdown-text')).not.toBeNull();
+    expect(details()).toBe(shown);
+    expect(box.querySelector('.playground-chat__prompt')).toBe(asked);
+    expect(String(getSelection())).toBe('Fix the bug');
+    // Fewer (compacted, or another transcript): those left out go.
+    chat = [prompt];
+    written.set('k', 3);
+    await expect.poll(() => box.querySelector('details')).toBeNull();
+    expect(box.querySelector('.cerebro-markdown-text')).toBeNull();
+    expect(box.querySelector('.playground-chat__prompt')).toBe(asked);
   });
 
   it('stays at its end as it grows, unless scrolled up', async () => {

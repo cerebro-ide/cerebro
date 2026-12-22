@@ -4775,6 +4775,10 @@ sessions belong to the project, many to it, each knowing where it's working now.
   tab row's end switch the tab between Terminal and Chat, as a Markdown file's Editor and Preview;
   each tab keeps its own, and a new one takes the last chosen (Terminal at first). Claude's choices,
   open to change: what a folded line names, red for a failure, the last choice kept.
+  Its text can be selected and copied. Read again with each thing Claude does, it draws only the
+  entries that changed (changed 2026-12-22): drawn whole, it folded a tool call you had opened and
+  dropped the text you had selected, and took 200 ms for each new entry in a conversation of 1,500,
+  now 9 ms (measured in the tests' Chromium).
 - **A prompt sent from Chat** (the design: "Chat isn't read-only: it has a prompt field as Claude's
   web app has it"): a field below the conversation, a rounded box with its send button at its end,
   growing with its lines; Enter sends, Shift+Enter breaks the line, as the web app's. It goes into
