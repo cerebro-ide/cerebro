@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -116,5 +116,29 @@ describe('a session’s changes as one', () => {
     expect(await contentOf('thing/inside.ts')).toBe(first);
     write('thing/inside.ts', 'changed');
     expect(await contentOf('thing/inside.ts')).not.toBe(first);
+  });
+
+  it('leave out a file of its own that a folder or a link took the place of since', async () => {
+    const { repo, write, remove, turn, changes } = repository('replaced', { 'a.ts': '1' });
+    await turn('s', () => {
+      write('config', 'a file');
+      write('src/lib/deep.ts', 'deep');
+      write('stays.ts', 'stays');
+      // A repository inside, which git adds as one.
+      write('inner/file.ts', 'inner');
+      run(join(repo, 'inner'), 'init', '-q');
+      run(join(repo, 'inner'), 'add', '.');
+      const as = ['-c', 'user.name=t', '-c', 'user.email=t@t'];
+      run(join(repo, 'inner'), ...as, 'commit', '-qm', 'inner');
+    });
+    remove('config');
+    write('config/main.ts', 'yours');
+    remove('src/lib');
+    write('elsewhere/deep.ts', 'another');
+    symlinkSync(join(repo, 'elsewhere'), join(repo, 'src/lib'), 'junction');
+    expect(await changes('s')).toEqual([
+      { path: 'inner', status: 'added' },
+      { path: 'stays.ts', status: 'added' },
+    ]);
   });
 });
