@@ -213,6 +213,27 @@ Ido (2026-12-18), on what was still open:
 Ido (2026-12-18): "My only correction is that it shouldn't be grouped by work tree"; his answers
 on sticky tabs, the Chat view's prompt and groups are in 2, 3 and 5.
 
+### Claude on Windows (for Ido's word)
+
+Claude doesn't start in Cerebro on Windows, in the Claude tool window or a session's tab: a decision's
+"Not done" since the terminals were built. All of phase 2 rests on it there. Measured on Windows with
+the host's node-pty and a pretend `claude` (2026-12-22):
+
+- **The bare name `claude`,** which Cerebro runs, isn't found as `claude.exe` ("File not found"), nor
+  started as npm's (`claude` beside `claude.cmd`: "Cannot create process, error code: 2").
+- **`claude.exe` by its full name** starts, and gets a prompt whole as its argument: several lines,
+  quotes, backslashes and `%`, and 30,000 characters. 40,000 is over Windows' limit (error 206).
+- **`claude.cmd` by its full name** starts, but `cmd.exe` cuts the prompt at its first line's end, and
+  refuses one of 8,400 characters ("The command line is too long").
+
+Its hooks are written for a POSIX shell. Claude Code's docs say Windows runs them in Git Bash, or in
+PowerShell when that isn't installed, and that a hook with `args` runs its program with no shell.
+
+Proposed: find `claude.exe` or `claude.cmd` on the PATH; hooks without a shell; a prompt too long for
+an argument, or any for a `.cmd`, typed in once Claude takes it. Then the agent's e2e tests run on
+Windows too. To try it whole, Claude Code has to be installed and signed in on Windows; it isn't on
+the machine measured.
+
 ### Features from Orca (phase 2)
 
 Ido (2026-11-23): "I like some of the features in https://orca.dev/ - we should look into
