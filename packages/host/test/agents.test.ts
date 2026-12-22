@@ -139,6 +139,25 @@ describe('agents’ hooks', () => {
     expect(resumed).toHaveBeenCalledTimes(2);
   });
 
+  it('tells an agent asks at once, and not by a notification that isn’t a question', async () => {
+    const path = socketPath();
+    const heard: string[] = [];
+    const server = listenForHooks(path, ({ event, state }) => {
+      heard.push(`${event} ${state}`);
+    });
+    const notify = (type?: string) =>
+      sendHook(path, { key: 'k', event: 'Notification', input: { notification_type: type } });
+    await sendHook(path, { key: 'k', event: 'PermissionRequest', input: {} });
+    await notify('idle_prompt');
+    await notify('elicitation_response');
+    expect(heard).toEqual(['PermissionRequest waiting']);
+    // One of a type not known, or that doesn't say, may be.
+    await notify('permission_prompt');
+    await notify();
+    expect(heard).toHaveLength(3);
+    server.close();
+  });
+
   it('tells of background tasks started and ended, from the hooks’ fields (measured, 2.1.354)', async () => {
     const path = socketPath();
     const statuses: AgentStatus[] = [];
