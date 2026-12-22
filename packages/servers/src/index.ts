@@ -242,12 +242,34 @@ export function webServer(
 }
 
 /**
+ * Cerebro's own server for Markdown (`markdown.ts`), run by the host's Node from the entry built
+ * beside this file.
+ */
+export function markdownServer(
+  node: string = process.execPath,
+  entry: string = fileURLToPath(new URL('./markdown-main.js', import.meta.url)),
+): ServerSpec {
+  return {
+    id: 'markdown',
+    languageOf: (path) => (extension(path) === '.md' ? 'markdown' : undefined),
+    command: () => ({ command: node, args: [entry] }),
+  };
+}
+
+/**
  * The servers that run, in the order they're asked whether they serve a file: every one, or those
  * named in `only` (ids, comma-separated; empty for none), as CEREBRO_LANGUAGE_SERVERS says, for
  * tests of what shows without them, and to rule a server out when something's wrong.
  */
 export function servers(only?: string): ServerSpec[] {
-  const all = [typescriptServer(), pythonServer(), bashServer(), yamlServer(), webServer()];
+  const all = [
+    typescriptServer(),
+    pythonServer(),
+    bashServer(),
+    yamlServer(),
+    webServer(),
+    markdownServer(),
+  ];
   if (only === undefined) return all;
   const ids = new Set(only.split(',').map((id) => id.trim()));
   return all.filter((spec) => ids.has(spec.id));

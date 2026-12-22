@@ -30,7 +30,7 @@ it('serves over stdio, for CEREBRO_REPO or the folder it started in', async () =
   vi.unstubAllEnvs();
   expect(host.serve).toHaveBeenCalledWith(process.stdin, process.stdout, {
     repo: '/chosen',
-    languageServers: { ids: ['typescript', 'python', 'bash', 'yaml', 'web'] },
+    languageServers: { ids: ['typescript', 'python', 'bash', 'yaml', 'web', 'markdown'] },
   });
   // Saying on its standard error when its event loop is held up.
   expect(slow.watchEventLoop).toHaveBeenCalled();

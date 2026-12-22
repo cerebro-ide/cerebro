@@ -4,6 +4,7 @@ import { delimiter, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   bashServer,
+  markdownServer,
   pythonServer,
   ruffServer,
   serverFor,
@@ -138,6 +139,19 @@ describe('bashServer', () => {
   });
 });
 
+describe('markdownServer', () => {
+  it('serves Markdown, by extension, from its entry, with the host’s Node', () => {
+    const spec = markdownServer('/node', '/m/markdown-main.js');
+    expect(spec.languageOf('/a/README.md')).toBe('markdown');
+    expect(spec.languageOf('/a/B.MD')).toBe('markdown');
+    expect(spec.languageOf('/a/b.txt')).toBeUndefined();
+    expect(spec.command()).toEqual({ command: '/node', args: ['/m/markdown-main.js'] });
+    const { command, args } = markdownServer().command();
+    expect(command).toBe(process.execPath);
+    expect(args[0]).toMatch(/markdown-main\.js$/);
+  });
+});
+
 describe('yamlServer', () => {
   it('serves YAML, by extension', () => {
     const spec = yamlServer();
@@ -189,7 +203,14 @@ describe('webServer', () => {
 
 describe('servers', () => {
   it('runs every server, or only those named, or none', () => {
-    expect(servers().map((s) => s.id)).toEqual(['typescript', 'python', 'bash', 'yaml', 'web']);
+    expect(servers().map((s) => s.id)).toEqual([
+      'typescript',
+      'python',
+      'bash',
+      'yaml',
+      'web',
+      'markdown',
+    ]);
     expect(servers('python').map((s) => s.id)).toEqual(['python']);
     expect(servers(' python , typescript').map((s) => s.id)).toEqual(['typescript', 'python']);
     expect(servers('')).toEqual([]);
@@ -204,6 +225,13 @@ describe('serverFor', () => {
     expect(serverFor('/a/b.yml')?.spec.id).toBe('yaml');
     expect(serverFor('/a/b.css')?.spec.id).toBe('web');
     expect(serverFor('/a/b.txt')).toBeUndefined();
-    expect(servers().map((s) => s.id)).toEqual(['typescript', 'python', 'bash', 'yaml', 'web']);
+    expect(servers().map((s) => s.id)).toEqual([
+      'typescript',
+      'python',
+      'bash',
+      'yaml',
+      'web',
+      'markdown',
+    ]);
   });
 });

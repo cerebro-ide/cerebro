@@ -258,6 +258,9 @@ beforeAll(async () => {
   );
   // A file to format, and one to format with Prettier: this repo's, as `npm install` puts it.
   writeFileSync(join(repo, 'unformatted.ts'), 'const  x=1;\n');
+  writeFileSync(join(repo, 'guide.md'), '# Guide\n\n## First steps\n');
+  writeFileSync(join(repo, 'notes.md'), 'See [steps](guide.md#first-steps)\n\nCalls mentioned\n');
+  writeFileSync(join(repo, 'mentioned.ts'), 'export function mentioned() {}\n');
   writeFileSync(join(repo, 'unformatted.py'), 'spaced  =  1\n');
   writeFileSync(join(repo, 'unformatted.sh'), 'echo   spaced\n');
   writeFileSync(join(repo, 'pretty.js'), "const  y = 'a'\n");
@@ -375,6 +378,33 @@ it('does the same for shell scripts, following what a script sources', async () 
     return at.tab === 'lib.sh' && at.line === 'greet() {';
   });
 });
+
+it('follows a Markdown link to its heading, and renames the heading with the link', async () => {
+  await openAt('notes.md', 'See');
+  await page().keyboard.press('End');
+  for (let n = 0; n < 3; n++) await page().keyboard.press('ArrowLeft');
+  try {
+    await untilAnswered('ControlOrMeta+b', async () => {
+      const at = await where();
+      return at.tab === 'guide.md' && at.line === '## First steps';
+    });
+  } catch (error) {
+    await explain(error, 'notes.md', 0, 30, ['lsp.definitions']);
+  }
+  await page().keyboard.press('End');
+  const box = page().locator('.cerebro-rename');
+  await untilAnswered('Shift+F6', async () => (await box.count()) > 0);
+  expect(await box.textContent()).toBe('First steps');
+  await page().keyboard.type('Getting going');
+  await page().keyboard.press('Enter');
+  await expect
+    .poll(() => readFileSync(join(repo, 'notes.md'), 'utf8'), { timeout: 15_000 })
+    .toContain('[steps](guide.md#getting-going)');
+  // A name in the text is still found by name.
+  await openAt('notes.md', 'Calls');
+  await page().keyboard.press('End');
+  await untilAnswered('ControlOrMeta+b', async () => (await where()).tab === 'mentioned.ts');
+}, 60_000);
 
 it('highlights the symbol at the caret where it is, not another of its name', async () => {
   // Into a's `return extra;`, inside the name.

@@ -53,7 +53,7 @@ work:
 |---|---|
 | TypeScript / JavaScript | vtsls or typescript-language-server (both wrap tsserver) |
 | HTML, CSS, JSON | the VS Code language servers (vscode-langservers-extracted) |
-| Markdown | marksman |
+| Markdown | Cerebro’s own, on Microsoft’s library |
 | Bash | bash-language-server |
 | Python | basedpyright or pyright |
 | YAML | yaml-language-server |
