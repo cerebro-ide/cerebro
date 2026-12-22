@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [The installer (2026-12-22)](#the-installer-2026-12-22): electron-builder; NSIS for Windows, a disk image for macOS, an AppImage for Linux; unsigned for now; made and tested by a workflow run by hand
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
@@ -4393,6 +4394,39 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## The installer (2026-12-22)
+
+Phase 1's release. Ido (2026-12-22), asked whether to use electron-builder: "Yes"; and whether to pay
+for code signing now: "No". The rest is Claude's choice, open to change.
+
+- **electron-builder** (26.18.1, a development dependency of the app's): it makes every format
+  needed, and finds the npm workspaces' packages by itself (measured). Rejected: Electron Forge
+  (users report hoisted workspaces not found; not measured here) and `@electron/packager`, which
+  makes no installers. `electron-winstaller`, which comes with it, keeps its install script off:
+  it's for Squirrel's format, not used.
+- **`npm run installer`** makes the one for the system it runs on, in `packages/app/release/`: a
+  Windows installer for the user alone, with no administrator asked for (NSIS); a macOS disk image,
+  for Apple silicon; an AppImage for Linux, which runs without installing. Each on its own system:
+  npm installs the TypeScript server's and ripgrep's programs for that one alone. No `.deb`: it needs
+  a maintainer's email address, published in it.
+- **Unsigned:** macOS and Windows warn of it, or block it at first. Apple silicon runs nothing
+  without a signature, so the Mac's app is signed ad hoc, with no certificate. That passwords kept in
+  the keychain may be asked for again after an update is a claim (Electron's docs: `safeStorage` may
+  behave inconsistently in an app signed so).
+- **Plain files, not an asar archive:** the host, the language servers, ripgrep and the terminals'
+  helpers run as programs of their own. Left out: sources, debug symbols, the grammars' C and
+  Chromium's other languages. On Linux it's 151 MB, about 400 MB unpacked (measured).
+- **TypeScript's library is copied apart:** electron-builder leaves every `.d.ts` out of the app's
+  files, and TypeScript's server answered nothing without its own (measured).
+- **Tested as packaged:** the end-to-end tests run on a packaged app when `CEREBRO_PACKAGED` names
+  its program. All of them passed on Linux's (measured, 2026-12-22). The Installers workflow makes
+  the three, runs the tests of what packaging can break, on Windows on the app as installed, and
+  keeps the installers for 14 days. It runs by hand, and on a pull request that changes how
+  they're made.
+- **The version is 0.1.0,** the app's package's.
+- **Not yet:** signing; updates from within the app; a Mac with an Intel processor; binaries with
+  the installer (`docs/backlog.md`).
+
 ## The name "Cerebro IDE" (2026-12-22)
 
 Ido (2026-11-23): "please rename the app to Cerebro IDE - it currently says Electron"; on its data
@@ -4409,8 +4443,8 @@ folder (2026-12-22): "Move.".
   that can't be moved stays, and the app says why in its log. Not when the app is told another
   folder (`CEREBRO_USER_DATA`, the tests'). Rejected: keeping the folder under the earlier name.
 - **Not yet:** the Dock's "Electron" in development is Electron's own bundle's name, which the app
-  can't change at runtime; a release's bundle takes the app's name (with the installer, in the
-  backlog).
+  can't change at runtime; the installer's bundle takes the app's name (decision "The
+  installer").
 
 ## Agent sessions (2026-12-22)
 

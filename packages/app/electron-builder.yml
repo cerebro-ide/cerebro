@@ -1,0 +1,57 @@
+# The app's installers (decision "The installer"): `npm run installer`, for the system it runs on.
+# The language servers' and ripgrep's binaries are installed for that system alone, so each system
+# makes its own, for its own processor.
+appId: io.github.cerebro-ide
+directories:
+  output: release
+artifactName: cerebro-ide-${version}-${os}-${arch}.${ext}
+
+# Plain files, not an archive: the host, the language servers, ripgrep and the terminals' helpers run
+# as programs of their own.
+asar: false
+# The one module built on install, node-pty, is Node-API: the same in Node and in Electron.
+npmRebuild: false
+electronLanguages: [en-US]
+
+files:
+  - dist/**
+  - icons/**
+  # What runs needs none of these: sources, types, debug symbols, and the grammars' C (their WASM
+  # and queries are what's read).
+  - '!**/*.{map,pdb,tsbuildinfo}'
+  - '!**/node_modules/@cerebro-ide/*/{src,test}/**'
+  - '!**/node_modules/tree-sitter-*/{src,bindings,prebuilds,typescript,tsx,common}/**'
+  - '!**/node_modules/node-pty/{src,deps,third_party,scripts}/**'
+# The page, where the app looks for it in development too: `../../playground/dist` from its `dist`.
+extraResources:
+  - from: ../playground/dist
+    to: playground/dist
+  # TypeScript's own library, which its server reads: electron-builder leaves every `.d.ts` out of
+  # `files`, whatever's asked (measured: the server then answered nothing).
+  - from: ../../node_modules/@typescript
+    to: app/node_modules/@typescript
+    filter: ['*/lib/*.d.ts']
+
+# Unsigned for now (Ido, 2026-12-22). Apple silicon runs nothing without a signature, so the Mac's
+# app is signed ad hoc ("-"), with no certificate.
+mac:
+  target: [dmg]
+  icon: icons/cerebro-macos.png
+  category: public.app-category.developer-tools
+  identity: '-'
+  hardenedRuntime: false
+  notarize: false
+# For the user alone: no administrator asked for.
+win:
+  target: [nsis]
+  icon: icons/cerebro.ico
+nsis:
+  oneClick: true
+  perMachine: false
+linux:
+  target: [AppImage]
+  executableName: cerebro-ide
+  # Its windows under its own entry in the desktop (`desktopName` in package.json).
+  syncDesktopName: true
+  icon: icons/cerebro.png
+  category: Development

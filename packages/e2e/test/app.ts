@@ -14,6 +14,8 @@ import { expect } from 'vitest';
 
 /** The app's package, which Electron runs. */
 export const APP = fileURLToPath(new URL('../../app', import.meta.url));
+/** A packaged app's program, to run the tests on it in place of the built one (installer.yml). */
+const PACKAGED = process.env['CEREBRO_PACKAGED'];
 const TRACES = fileURLToPath(new URL('../traces', import.meta.url));
 
 /**
@@ -272,7 +274,7 @@ async function start(
   env: Record<string, string>,
 ): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await _electron.launch({
-    args: [APP],
+    ...(PACKAGED ? { executablePath: PACKAGED, args: [] } : { args: [APP] }),
     env: { ...process.env, CEREBRO_USER_DATA: data, ...env },
   });
   processes.set(app, app.process());

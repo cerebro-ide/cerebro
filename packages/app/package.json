@@ -1,7 +1,8 @@
 {
   "name": "@cerebro-ide/app",
   "productName": "Cerebro IDE",
-  "version": "0.0.0",
+  "desktopName": "cerebro-ide.desktop",
+  "version": "0.1.0",
   "private": true,
   "description": "The Electron app: a window around Cerebro's UI.",
   "type": "module",
@@ -11,10 +12,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dev": "node scripts/dev.mjs",
     "start": "electron .",
-    "icons": "node scripts/icons.mjs"
+    "icons": "node scripts/icons.mjs",
+    "installer": "electron-builder --publish never"
   },
   "devDependencies": {
-    "electron": "44.9.3"
+    "electron": "44.9.3",
+    "electron-builder": "26.18.1"
   },
   "dependencies": {
     "@cerebro-ide/host": "0.0.0",

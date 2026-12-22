@@ -14,7 +14,8 @@
       "cerebro-source": "./src/slow.ts",
       "types": "./dist/slow.d.ts",
       "default": "./dist/slow.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist"

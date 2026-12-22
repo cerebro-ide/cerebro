@@ -1,0 +1,72 @@
+name: Installers
+
+# The app's installers, each made on its own system and kept as the run's artifacts. Run by hand
+# (Actions, Installers, Run workflow), and on a pull request that changes how they're made: macOS'
+# and Windows' minutes are dear (ci.yml).
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/installer.yml
+      - packages/app/electron-builder.yml
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            app: packages/app/release/linux-unpacked/cerebro-ide
+          - os: macos-latest
+            app: packages/app/release/mac-arm64/Cerebro IDE.app/Contents/MacOS/Cerebro IDE
+          - os: windows-latest
+            app: installed/Cerebro IDE.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # electron-builder signs nothing on a pull request, to keep a certificate from it. There's none
+      # here: the Mac's ad hoc signature, without which Apple silicon won't run the app.
+      - run: npm run installer
+        env:
+          CSC_FOR_PULL_REQUEST: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cerebro-ide-${{ runner.os }}
+          path: packages/app/release/cerebro-ide-*.*
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
+      - if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict --verbose=2 "packages/app/release/mac-arm64/Cerebro IDE.app"
+      # Installed as a user would, without its window (/S), in a folder of the test's (/D, last).
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-Item packages/app/release/cerebro-ide-*.exe
+          Start-Process $setup.FullName -ArgumentList '/S', "/D=$pwd\installed" -Wait
+          Get-Item 'installed/Cerebro IDE.exe'
+      # The end-to-end tests of what packaging can break: the host, the terminals, ripgrep, the
+      # index, the language servers, the agents' hooks and git's password prompt.
+      - run: >-
+          ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum' || '' }}
+          npm test -w @cerebro-ide/e2e -- host language-servers agent commit find quit
+        env:
+          CEREBRO_PACKAGED: ${{ github.workspace }}/${{ matrix.app }}
+      - if: failure() || cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-traces-${{ runner.os }}
+          path: packages/e2e/traces/
+          retention-days: 7
+          if-no-files-found: ignore
