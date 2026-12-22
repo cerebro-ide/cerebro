@@ -9,6 +9,7 @@ import { icon } from '../src/icons.js';
 import { agentSessions } from '../src/agents.js';
 import { documentFor, documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
+import { readState } from '../src/repository-state.js';
 import { addReviewNote, notesOf, removeNotes, type ReviewNote } from '../src/review-notes.js';
 import { runningAgent } from '../src/terminals.js';
 import { carets, changePlaces, history, recentTabs, reveals } from '../src/navigation.js';
@@ -338,6 +339,32 @@ describe('a diff tab', () => {
           )?.textContent,
       )
       .toBe('Can’t show the changes to src/b.ts: no such file');
+  });
+
+  it('follows a commit, and what’s written over an image, as it’s read again', async () => {
+    const statuses = () =>
+      [
+        ...document.querySelectorAll(
+          '.cerebro-editor-group--active .cerebro-editor-tab-content--active .cerebro-image-diff__status',
+        ),
+      ].map((e) => e.textContent);
+    const image = (last: string) => btoa(`\x89PNG\r\n\x1a\n\0${last}`);
+    answers.set('git.diff', { binary: true, original: image('a'), text: image('b') });
+    const tab = diffTab('art/followed.png');
+    env().editor.open(tab);
+    await expect.poll(statuses).toEqual(['Files contents are different']);
+    // Written over, by an agent say: seen with the focus back, as in a diff's window.
+    answers.set('git.diff', { binary: true, original: image('a'), text: image('a') });
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(statuses).toEqual(['Files contents are identical']);
+    // Another commit: HEAD's side is that one's.
+    answers.set('git.diff', { binary: true, original: image('c'), text: image('a') });
+    answers.set('git.state', { conflicts: false, refs: 'another commit' });
+    await readState('/r');
+    await expect.poll(statuses).toEqual(['Files contents are different']);
+    env().editor.close(env().editor.activeGroup.id, tab.id);
+    answers.delete('git.state');
+    answers.delete('git.diff');
   });
 
   it('shows an image’s two versions in the image diff, and says whether another binary differs', async () => {

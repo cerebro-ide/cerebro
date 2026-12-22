@@ -1,4 +1,4 @@
-import { render } from '@cerebro-ide/jsx';
+import { onCleanup, render } from '@cerebro-ide/jsx';
 import { PluginRegistry, ViewRegistry } from '@cerebro-ide/plugin-api';
 import { installAppScrollbars } from './scrollbars.js';
 import { notesPlugin } from './notes-plugin.js';
@@ -92,7 +92,7 @@ import { setupCommitEditing } from './commit-editing.js';
 import { setupApplyChanges } from './apply-changes.js';
 import { setupOpenOnGitHub } from './open-on-github.js';
 import { setupRemotes } from './remotes.js';
-import { watchState } from './repository-state.js';
+import { stateOf, watchState } from './repository-state.js';
 import { setupHistory } from './history.js';
 import { setupEditorGitMenu } from './editor-git-menu.js';
 import { setupNewFile } from './new-file.js';
@@ -2738,10 +2738,24 @@ function Diff(props: {
             documentRead(file)?.replace(text);
           },
         };
+  // Read again as a commit's made, whoever made it, for HEAD's side; and with the focus back, as in a
+  // diff's window, for a file that's no document: an image an agent wrote over.
+  const refs = computed(() => stateOf(props.env).refs);
+  const focused = signal(0);
+  const refocus = () => {
+    focused.set(focused.peek() + 1);
+  };
+  if (document) {
+    window.addEventListener('focus', refocus);
+    onCleanup(() => {
+      window.removeEventListener('focus', refocus);
+    });
+  }
   return (
     <FileDiff
       services={services}
       path={props.path}
+      {...(document ? { version: () => [refs.get(), focused.get()] } : {})}
       read={async () => {
         const diff = host.request('git.diff', {
           path: props.env,

@@ -5771,7 +5771,10 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   - The same diff opened again brings its window to the front; another file's opens another
     window (Claude's choice, open to change; that IntelliJ opens a new one each time is a claim).
   - With the focus back, it reads the diff again, and shows it again only if it changed, so the
-    caret stays where it was. A tab was read again as it showed.
+    caret stays where it was. A tab was read again as it showed. Since 2026-12-22 a tab does
+    both while it shows, for a diff with the file as it is: its left side is read again as a commit
+    is made, whoever makes it (the repository's refs, read every 2 s), and an image written over is
+    seen with the focus back. Before, it kept showing what it was first read as (a test shows it).
   - Escape closes it (added 2026-11-12, Ido: "a sub window such as the diff window, pressing esc
     on the keyboard should close it"), as IntelliJ's diff window, a dialog, closes; not when
     something in it takes the key first (a popup, a shortcut, the editor). Dialogs already closed on
