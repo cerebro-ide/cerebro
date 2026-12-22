@@ -1075,8 +1075,14 @@ describe('the Agent Sessions window', () => {
     expect(menuItem('End Session').getAttribute('aria-disabled')).toBe('true');
     await userEvent.click(menuItem('Open'));
     expect(env().editor.activeGroup.active).toBe('session:s');
-    // Renamed through the host, which tells of it.
+    // Renamed through the host, which tells of it; not if cancelled.
     answers.set('sessions.rename', null);
+    await userEvent.click(row('s'), { button: 'right' });
+    await userEvent.click(menuItem('Rename…'));
+    await dialog();
+    await press('Cancel');
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    expect(host('/r').params('sessions.rename')).toEqual([]);
     await userEvent.click(row('s'), { button: 'right' });
     await userEvent.click(menuItem('Rename…'));
     const field = (await dialog()).querySelector('input') as HTMLInputElement;
