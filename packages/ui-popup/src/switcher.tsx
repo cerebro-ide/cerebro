@@ -18,6 +18,7 @@
 
 import { type Child, focusedElement, render } from '@cerebro-ide/jsx';
 import { makeObservable } from '@cerebro-ide/reactive';
+import { takeStrayKeys } from './keys.js';
 import { match } from './match.js';
 import { highlighted } from './popup.js';
 
@@ -135,6 +136,7 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
   private readonly element: HTMLElement;
   private readonly restoreFocus: HTMLElement;
   private readonly dispose: () => void;
+  private readonly releaseKeys: () => void;
   private readonly held: readonly Modifier[];
 
   constructor(private readonly options: SwitcherOptions<T>) {
@@ -157,6 +159,7 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
     };
     this.place();
     this.element.addEventListener('keydown', this.onKeyDown);
+    this.releaseKeys = takeStrayKeys(this.element, this.element, this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp, true);
     window.addEventListener('pointerdown', this.onPointerDown, true);
     window.addEventListener('blur', this.onBlur);
@@ -177,6 +180,7 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
   private finish(result: T | undefined): void {
     if (!this.open) return;
     this.open = false;
+    this.releaseKeys();
     window.removeEventListener('keyup', this.onKeyUp, true);
     window.removeEventListener('pointerdown', this.onPointerDown, true);
     window.removeEventListener('blur', this.onBlur);

@@ -387,25 +387,6 @@ and the item's; then fix what they show.
   testing rule's measured cause (Chrome's `ERR_NETWORK_CHANGED`) isn't ruled out. Next time: run
   `ip monitor address` with timestamps through the run, and Chrome's `--log-net-log`.
 
-- **A popup stays open when the focus moves to the editor in code** (measured on macOS in CI,
-  #233, run 43315646427, 2026-11-12): language-servers' Python test pressed Ctrl+B again while an
-  earlier press could still be answered; one press opened a chooser of walk's definitions, another's
-  answer opened lib.py and focused its editor, and the chooser stayed open without the focus, where
-  Escape, sent to the body, didn't close it, so every later test failed behind it (as in #228's
-  run). The test now waits for each press's answer, or the host's name matches, before pressing
-  again. The app's side isn't decided: IntelliJ's choosers close on a click outside and when the
-  window is left, as ours. Read from IntelliJ's source (2026-11-16): they don't close when the
-  focus moves elsewhere (AbstractPopup's ChildFocusWatcher only marks the popup inactive), but
-  every key goes to the open popups first, the topmost first, wherever the focus is
-  (IdePopupManager's dispatch stack; a list popup's through PopupDispatcher), and Escape cancels
-  one (`AbstractPopup.dispatchKeyEvent`). Ours take keys only through their focused search field
-  (`ui-popup`'s `popup.tsx`), so Escape at the body leaves one open. Proposed, for Ido's word (a
-  reshaping of `ui-popup`'s keys): keys reach the open popup wherever the focus is, as IntelliJ's.
-  Seen again on Windows in CI (#520, 2026-12-22, run 51057485190), without a second press: host.test
-  went to a definition with Ctrl+click, then listed usages with Alt+F7, and Escape 16 ms after the
-  popup showed didn't close it. It was still open behind Search Everywhere, where the next test
-  found four `use.ts` for one (its trace). That the jump's focus on the editor came after the popup
-  opened is a claim: the trace doesn't say where the focus was.
 - **Double Shift once didn't open Search Everywhere in main-app's Show History test** (CI, #221,
   2026-11-12; not reproduced in six local runs, three at once). Not measured why: double Shift
   wants its second tap within 400 ms of the first (`ModifierTaps`), and the window losing the focus
