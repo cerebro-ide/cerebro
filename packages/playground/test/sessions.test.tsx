@@ -231,6 +231,22 @@ describe('a session’s tab', () => {
     agentSessions.delete('t');
   });
 
+  it('counts a session’s background tasks running after its name', async () => {
+    const box = mount();
+    const row = () => box.querySelector('.cerebro-tree-row[data-key="b"]') as HTMLElement;
+    const count = () => row().querySelector('.playground-tasks');
+    await expect.poll(row).not.toBeNull();
+    expect(count()).toBeNull();
+    const before = agentSessions.get('b') as Session & { project: string };
+    agentSessions.set('b', { ...before, tasks: ['t1'] });
+    await expect.poll(() => count()?.textContent).toBe('1');
+    expect(count()?.getAttribute('aria-label')).toBe('1 background task running');
+    agentSessions.set('b', { ...before, tasks: ['t1', 't2', 't3'] });
+    await expect.poll(() => count()?.getAttribute('title')).toBe('3 background tasks running');
+    agentSessions.set('b', before);
+    await expect.poll(count).toBeNull();
+  });
+
   it('opens from its row, which has a menu', async () => {
     const opened: string[] = [];
     const menus: string[] = [];

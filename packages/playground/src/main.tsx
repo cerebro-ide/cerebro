@@ -156,6 +156,7 @@ import {
   setupFollow,
   setupSessions,
   toggleFollow,
+  TaskCount,
   unseen,
 } from './sessions.js';
 import {
@@ -1980,7 +1981,7 @@ function Header() {
 
 /**
  * A session's tab's icon: the agent's, with a dot while its session works or needs input, or is done
- * and not yet seen.
+ * and not yet seen; then the count of its background tasks running.
  */
 function SessionIcon(props: { id: string }) {
   return (
@@ -1997,6 +1998,7 @@ function SessionIcon(props: { id: string }) {
           />
         );
       }}
+      <TaskCount id={props.id} />
     </span>
   );
 }

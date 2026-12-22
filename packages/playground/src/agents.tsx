@@ -25,6 +25,8 @@ export interface Session {
   time: number;
   /** The user's group it's in, if any. */
   group?: string;
+  /** Its background tasks running, by id, if any. */
+  tasks?: string[];
 }
 
 /** The sessions, by id, each with the project whose host keeps it. */

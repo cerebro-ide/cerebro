@@ -4449,6 +4449,15 @@ sessions belong to the project, many to it, each knowing where it's working now.
     is made of fixed items, and the window lists them already.
   - **A balloon** when a session in its tab needs input or finishes while the tab doesn't show, its name and
     state ("Claude is waiting for you"), with Open; a session's balloon replaces its last one.
+  - **Its background tasks running,** counted in a pill after its name on its row and after its icon
+    on its tab ("2 background tasks running" in words), none shown when none. The host keeps them
+    from the hooks (measured on 2.1.354): one starts at a PostToolUse whose `tool_response` has its
+    `backgroundTaskId`; it ends at a UserPromptSubmit whose prompt is a `<task-notification>` with
+    its `<task-id>`, or at TaskStop's PostToolUse (`tool_response.task_id`), which tells no
+    notification; all end with the session (SessionEnd), and none are read back from the file, as
+    they end with the agent (a claim). An end is told at the session's next step, not as it ends
+    (measured: a task ended during a 12 s foreground command was told after it). Subagents and
+    Monitor run in the background too, not measured, so not counted.
 - **Grouped by status** from the window's View Options, Group By Status (Ido's "an option in View
   Options, off by default"), kept in the page's storage: Needs Input, Working, Done, in that order
   (what calls for the user first: Claude's choice, open to change), each with its count, a group
@@ -4507,8 +4516,7 @@ sessions belong to the project, many to it, each knowing where it's working now.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
 - **Not yet** (the design's, to come): the prompt field's popup (the model, the effort, the
-  context's use and the limits); the
-  count of a session's background tasks (which hooks say so is to be measured); sessions started
+  context's use and the limits); background subagents and Monitor in the count; sessions started
   outside Cerebro (no hooks of its own reach them).
 
 ## Tabs kept open when switching (2026-12-22)

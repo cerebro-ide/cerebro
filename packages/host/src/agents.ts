@@ -28,8 +28,18 @@ export const HOOK_STATES: Readonly<Record<string, AgentState>> = {
 export interface HookMessage {
   key: string;
   event: string;
-  input: { session_id?: unknown; prompt?: unknown; cwd?: unknown; transcript_path?: unknown };
+  input: {
+    session_id?: unknown;
+    prompt?: unknown;
+    cwd?: unknown;
+    transcript_path?: unknown;
+    tool_name?: unknown;
+    tool_response?: unknown;
+  };
 }
+
+/** A background task's end, as Claude Code tells it to the session: as a prompt (measured, 2.1.354). */
+const NOTIFIED = /^<task-notification>\s*<task-id>([^<]+)<\/task-id>/;
 
 /** An agent's status, as the UI hears it. */
 export interface AgentStatus {
@@ -44,6 +54,13 @@ export interface AgentStatus {
   prompt?: string;
   /** The session's transcript (Claude Code's `transcript_path`). */
   transcript?: string;
+  /** A background task it started: a tool's result has its id (`backgroundTaskId`). */
+  started?: string;
+  /**
+   * A background task that ended: told to the session as a `<task-notification>` prompt, or
+   * stopped with TaskStop, which tells none (measured, 2.1.354).
+   */
+  ended?: string;
 }
 
 let sockets = 0;
@@ -85,6 +102,13 @@ export function listenForHooks(
     const state = HOOK_STATES[message.event];
     if (state === undefined || typeof message.key !== 'string') return '';
     const { session_id: id, prompt, cwd, transcript_path: transcript } = message.input;
+    const result = (message.input.tool_response ?? {}) as {
+      backgroundTaskId?: unknown;
+      task_id?: unknown;
+    };
+    const started = result.backgroundTaskId;
+    const stopped = message.input.tool_name === 'TaskStop' ? result.task_id : undefined;
+    const ended = typeof prompt === 'string' ? NOTIFIED.exec(prompt)?.[1] : stopped;
     await notify({
       key: message.key,
       state,
@@ -93,6 +117,8 @@ export function listenForHooks(
       ...(typeof prompt === 'string' ? { prompt } : {}),
       ...(typeof cwd === 'string' ? { cwd } : {}),
       ...(typeof transcript === 'string' ? { transcript } : {}),
+      ...(typeof started === 'string' ? { started } : {}),
+      ...(typeof ended === 'string' ? { ended } : {}),
     });
     return '';
   };

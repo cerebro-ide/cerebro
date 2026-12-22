@@ -27,6 +27,8 @@ export interface Session {
   group?: string;
   /** Its transcript, once a hook has told it. */
   transcript?: string;
+  /** Its background tasks running, by id; none kept from an earlier run, as they end with it. */
+  tasks?: string[];
 }
 
 /** A group of sessions, the user's own. */
@@ -94,6 +96,8 @@ export class SessionStore {
       const list = (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : []);
       store.#groups = list(saved?.groups).filter(isGroup);
       for (const session of list(saved?.sessions).filter(isSession)) {
+        // Its agent ended with the last run, and its tasks with it (a claim).
+        delete session.tasks;
         store.#sessions.set(session.id, session);
       }
     } catch {
@@ -118,6 +122,10 @@ export class SessionStore {
     const prompt = status.prompt === undefined ? '' : nameOf(status.prompt);
     const group = before ? before.group : this.#pending.get(id);
     const transcript = status.transcript ?? before?.transcript;
+    // Its tasks end with it.
+    const tasks = new Set(status.event === 'SessionEnd' ? [] : before?.tasks);
+    if (status.started !== undefined) tasks.add(status.started);
+    if (status.ended !== undefined) tasks.delete(status.ended);
     this.#pending.delete(id);
     const session: Session = {
       id,
@@ -127,6 +135,7 @@ export class SessionStore {
       time: this.now(),
       ...(group === undefined ? {} : { group }),
       ...(transcript === undefined ? {} : { transcript }),
+      ...(tasks.size === 0 ? {} : { tasks: [...tasks] }),
     };
     this.#sessions.set(id, session);
     this.#save();
