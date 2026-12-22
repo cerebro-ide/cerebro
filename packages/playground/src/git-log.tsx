@@ -1067,7 +1067,7 @@ export async function getRevision(
 export interface FileTarget {
   /** The file selected, if any and it can be opened. */
   selected: () => Change | undefined;
-  /** Opens the selected file's diff, or the first of `compared` with several rows, through them. */
+  /** Opens the first of `compared`'s diff, with one: through them, if several rows are selected. */
   showDiff: () => void;
   /**
    * What the selected file, or `compared`, differ between: the commit's, or under "Changes to …" a
@@ -1084,7 +1084,10 @@ export interface FileTarget {
    * as IntelliJ's changes browser's selected changes; none if they can't be opened.
    */
   chosen: () => Change[];
-  /** Those chosen that differ between the same two as the first: a diff window shows one range. */
+  /**
+   * What a diff shows: the file selected, or with several rows, those chosen that differ between the
+   * same two as the first, as a diff window shows one range.
+   */
   compared: () => Change[];
   /** Makes those chosen as the commit left them: Get from Revision. */
   get: () => Promise<void>;
@@ -1121,13 +1124,8 @@ const chosenAtCommit = (context: unknown) => {
   return files !== undefined && files.chosen().length > 0 && files.range().to !== undefined;
 };
 
-/** The files a diff shows: the one selected, or with several rows, those they compare. */
-const toCompare = (context: unknown): Change[] => {
-  const files = filesOf(context);
-  if (files?.several()) return files.compared();
-  const change = files?.selected();
-  return change ? [change] : [];
-};
+/** The files a diff shows, for a command. */
+const toCompare = (context: unknown): Change[] => filesOf(context)?.compared() ?? [];
 
 /** Whether a file is selected in a commit's files, not the working tree's. */
 const atCommit = (context: unknown) => {
@@ -1298,8 +1296,8 @@ export function CommitFiles(props: {
   };
   /** Those that differ between the same two as the first: under one parent of a merge, or none. */
   const comparedFiles = () => {
-    const [first, ...rest] = chosenFiles();
-    return first ? [first, ...rest.filter((node) => node.parent === first.parent)] : [];
+    const all = chosenFiles();
+    return all.filter((node) => node.parent === all[0]?.parent);
   };
   const several = () => files.selection.size > 1;
   const target: FilesTarget = {
@@ -1322,7 +1320,11 @@ export function CommitFiles(props: {
     worktree: props.worktree,
     open: (tab, chain) => open?.(tab, chain),
     chosen: () => chosenFiles().map((node) => node.change),
-    compared: () => comparedFiles().map((node) => node.change),
+    compared: () => {
+      if (several()) return comparedFiles().map((node) => node.change);
+      const change = target.selected();
+      return change ? [change] : [];
+    },
     apply: async (reverse) => {
       const chosen = chosenFiles();
       // As IntelliJ's, which saves all documents first.
@@ -1358,7 +1360,7 @@ export function CommitFiles(props: {
         chosenFiles().map((node) => ({ path: node.change.path })),
       ),
     createPatch: () => {
-      const paths = target.compared().flatMap(patchPaths);
+      const paths = comparedFiles().flatMap((node) => patchPaths(node.change));
       return createPatch({
         host: props.host,
         worktree: props.worktree,

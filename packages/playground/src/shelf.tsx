@@ -277,12 +277,10 @@ const viewOf = (context: unknown): View | undefined => {
 const modelOf = (lists: Lists, view: View) =>
   view === 'shelf' ? lists.shelfModel : lists.stashModel;
 
-/** The selected row in a tab's tree. */
-function selected(view: View | undefined): Item | undefined {
-  const lists = current();
-  if (!lists || !view) return undefined;
-  const model = modelOf(lists, view);
-  return model.rows.find((row) => row.key === model.selected)?.node;
+/** The selected row in the shelf's tree, once it's read. */
+function selectedInShelf(): Item | undefined {
+  const { shelfModel } = current() as Lists;
+  return shelfModel.rows.find((row) => row.key === shelfModel.selected)?.node;
 }
 
 /**
@@ -642,7 +640,7 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
       enabled: (c) => selectedShelf(c) !== undefined,
       run: async (c) => {
         const shelf = selectedShelf(c) as Shelf;
-        const item = selected('shelf') as Item;
+        const item = selectedInShelf() as Item;
         const path = worktree();
         const host = hostFor(path) as Host;
         const range = { from: shelf.base, to: shelf.commit };

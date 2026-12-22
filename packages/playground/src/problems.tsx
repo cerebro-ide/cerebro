@@ -199,7 +199,7 @@ const fileName = (path: string) => path.split('/').at(-1) as string;
 const inside = signal(false);
 
 /** The problem selected in the Problems tool window, while it lists some. */
-let selected: (() => readonly ProblemRow[]) | undefined;
+let selected: () => readonly ProblemRow[] = () => [];
 
 export interface ProblemsSetup {
   /** Opens a file at a line and column, zero-based, focusing the editor. */
@@ -212,7 +212,7 @@ export function setupProblems(services: MenuServices, setup: ProblemsSetup): voi
   /** From its context menu, or a shortcut while it has the keyboard. */
   const target = (context: unknown) =>
     (context as { source?: string } | undefined)?.source === 'problems' || inside.get()
-      ? (selected?.() ?? [])
+      ? selected()
       : [];
   commands.register({
     id: 'problems.jumpToSource',
@@ -411,7 +411,7 @@ function FileProblems(props: {
   // The list it replaces, for another file, has gone first.
   onCleanup(() => {
     watch.dispose();
-    selected = undefined;
+    selected = () => [];
     inside.set(false);
   });
   // Only a problem is opened: the file's row folds.
