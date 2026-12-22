@@ -6,8 +6,7 @@
 import { makeObservable } from '@cerebro-ide/reactive';
 import { TerminalView, type TerminalBackend, type TerminalOptions } from '@cerebro-ide/ui-terminal';
 import type { SelectInTarget } from './select-in.js';
-import { agentArgs, agentEnded } from './agents.js';
-import { agentSessions } from './sessions.js';
+import { agentArgs, agentEnded, agentSessions } from './agents.js';
 
 type Listener<T extends unknown[]> = (...args: T) => void;
 

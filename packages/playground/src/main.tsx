@@ -124,15 +124,8 @@ import {
 } from './changes.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
-import { AgentBadge, agentText, setupAgents } from './agents.js';
-import {
-  AgentSessions,
-  agentSessions,
-  placeOf,
-  sessionOf,
-  sessionTab,
-  setupSessions,
-} from './sessions.js';
+import { AgentBadge, agentSessions, agentText, setupAgents } from './agents.js';
+import { AgentSessions, placeOf, sessionOf, sessionTab, setupSessions } from './sessions.js';
 import {
   carets,
   focusing,

@@ -2727,16 +2727,34 @@ body,
   height: 100%;
 }
 
-.playground-sessions__name {
-  flex: 1;
+.playground-sessions .playground-agent {
+  flex: none;
+}
+
+/* The name first: where the session works takes only the room left (its basis 0), so it's cut
+   short before the name is. */
+.playground-sessions__name,
+.playground-sessions__place {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.playground-sessions__name {
+  flex: 0 1 auto;
+}
+
+.playground-sessions__place {
+  flex: 1 1 0;
+}
+
 .playground-sessions__place,
 .playground-sessions__time {
   color: var(--cerebro-text-muted);
+}
+
+.playground-sessions__time {
+  flex: none;
   white-space: nowrap;
 }

@@ -13,7 +13,7 @@ import {
   terminalTarget,
 } from '../src/terminals.js';
 import { FakeHost, project } from './fakes.js';
-import { agentSessions } from '../src/sessions.js';
+import { agentSessions } from '../src/agents.js';
 
 type Bridge = NonNullable<Window['cerebro']>;
 type Notify = (project: string, method: string, params: unknown) => void;

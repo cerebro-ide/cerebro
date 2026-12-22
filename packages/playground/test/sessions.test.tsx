@@ -3,15 +3,8 @@ import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatCommitDate } from '../src/dates.js';
 import { projects, useProjects, workspace } from '../src/environments.js';
-import {
-  agentSessions,
-  AgentSessions,
-  placeOf,
-  sessionOf,
-  sessionTab,
-  setupSessions,
-  type Session,
-} from '../src/sessions.js';
+import { agentSessions, type Session } from '../src/agents.js';
+import { AgentSessions, placeOf, sessionOf, sessionTab, setupSessions } from '../src/sessions.js';
 import { FakeHost, project } from './fakes.js';
 
 const session = (id: string, cwd: string, time: number, name = ''): Session => ({
@@ -130,6 +123,31 @@ describe('the Agent Sessions window', () => {
     workspace.openOrActivate({ id: '/t', name: 't', branch: 'main' });
     await expect.poll(() => rows(box)).toEqual([]);
     workspace.activate('/r');
+  });
+});
+
+describe('a session’s row', () => {
+  it('cuts where it works short before its name, and keeps its dot', async () => {
+    listener?.('/r', 'sessions.changed', session('long', '/r/.claude/worktrees/w', 9000, 'Named'));
+    const box = mount();
+    box.style.width = '270px';
+    const row = () => box.querySelector('.cerebro-tree-row[data-key="long"]');
+    await expect.poll(row).not.toBeNull();
+    const width = (part: string) =>
+      (row()?.querySelector(part) as HTMLElement).getBoundingClientRect().width;
+    // Measured without the rules: the name was 0 pixels wide (the dot too, 50 pixels narrower).
+    expect(width('.playground-agent')).toBeGreaterThan(0);
+    // The name whole (a width in fractions of a pixel, the text's in whole ones).
+    expect(
+      (row()?.querySelector('.playground-sessions__name') as HTMLElement).scrollWidth,
+    ).toBeLessThanOrEqual(Math.ceil(width('.playground-sessions__name')));
+    expect(width('.playground-sessions__place')).toBeLessThan(
+      (row()?.querySelector('.playground-sessions__place') as HTMLElement).scrollWidth,
+    );
+    // Not shown when it's gone: nothing removes a session yet.
+    dispose?.();
+    dispose = undefined;
+    agentSessions.delete('long');
   });
 });
 

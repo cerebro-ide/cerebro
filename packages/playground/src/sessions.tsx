@@ -5,11 +5,11 @@
 // the hooks of the agents it starts (`sessions.list`, `sessions.changed`). A session opens in an
 // editor tab of its own, kept open when switching.
 
-import { computed, effect, ObservableMap, untracked } from '@cerebro-ide/reactive';
+import { computed, effect, untracked } from '@cerebro-ide/reactive';
 import { onCleanup } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
-import { agentLabels, type AgentState } from './agents.js';
+import { agentLabels, agentSessions, type Session } from './agents.js';
 import { formatCommitDate } from './dates.js';
 import {
   activeProject,
@@ -18,21 +18,6 @@ import {
   worktreeHolding,
   type ProjectState,
 } from './environments.js';
-
-/** A session, as the host keeps it. */
-export interface Session {
-  id: string;
-  /** Its first prompt, cut short; empty until it has one. */
-  name: string;
-  /** The folder it's working in now. */
-  cwd: string;
-  state: AgentState;
-  /** When it was last active, in milliseconds since the epoch. */
-  time: number;
-}
-
-/** The sessions, by id, each with the project whose host keeps it. */
-export const agentSessions = new ObservableMap<string, Session & { project: string }>();
 
 const TAB = 'session:';
 
