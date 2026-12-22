@@ -213,6 +213,14 @@ Ido (2026-12-18), on what was still open:
 Ido (2026-12-18): "My only correction is that it shouldn't be grouped by work tree"; his answers
 on sticky tabs, the Chat view's prompt and groups are in 2, 3 and 5.
 
+### Claude on Windows: what's left
+
+Built (2026-12-22, #547; decision "Agent status and resuming", On Windows). Left:
+
+- **A prompt over about 30,000 characters** doesn't start there: it's over Windows' limit for a command
+  (error 206, measured). Proposed: typed in once Claude takes it.
+- **The real Claude Code on Windows** hasn't been tried, only a pretend one (`docs/questions.md`).
+
 ### Features from Orca (phase 2)
 
 Ido (2026-11-23): "I like some of the features in https://orca.dev/ - we should look into
@@ -324,10 +332,15 @@ its tests (129 of them ask `git.log`), beyond what collapsing needed.
   find field (3 matches, so the count passed) and "ape" the editor, though why isn't known.
 The test now prints the editor's text, each find field's value and the count when it fails.
 
+### The rename test failed once under load, cause not found
+
+`main-app.test.tsx`, "renames the name at the caret on Shift+F6 in every file its server says, saved",
+failed once in a full local run on a busy machine (2026-12-22); its message wasn't kept. Not seen
+again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints what was written
+(`fs.write`'s requests), so the next one's log says more: keep it.
+
 ## Known gaps
 
-- **Long or multi-line prompts as an argument on Windows** aren't measured: a new session started with
-  review notes gets them that way.
 - **Two hover tooltips at once, in one full e2e run** (2026-11-18, fix/tab-switch-flicker): the
   Ctrl+Q test found `module "./lib"` beside its own; not seen in two more runs, nor in the app
   switching tabs by mouse or Ctrl+Tab with a hover showing (each closed it). The test now looks at
