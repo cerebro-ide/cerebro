@@ -477,6 +477,12 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   took over 10 s, its balloon then looked for within `expect.poll`'s 1 s, would fit; it's a guess.
   Each failure now says why as it happens (`packages/e2e/test/setup.ts`), and the traces are kept
   when a job runs out of time.
+  It came again the same day (#547, job 158103423975), with a trace: the main window's page had
+  stopped, not slowed. At the end of "edits the file from its diff window", once what was typed in
+  the diff's window was taken back with six Backspaces, a plain read of the main page never
+  returned, and the page answered nothing after; the pushes failing later follow from that. What
+  stopped it isn't known: 12 runs of the file on a real Windows machine all passed. From #547 on,
+  the tests print where a stuck page is (its call stack) as it happens, so the next one says.
 - **The editor test "edits its document by real typing, with undo" failed once in CI** (Linux,
   2026-11-04, run 41836677496, on a change to the macOS native module alone): expected `'one'`,
   got `'one '`. Cause not found yet; not reproduced locally.
