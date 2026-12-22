@@ -1010,7 +1010,9 @@ describe('the Agent Changes window', () => {
     answers.set('git.changes', ({ from }: { from?: string }) =>
       from === undefined ? [] : [{ path: 'src/t.ts', status: 'modified' }],
     );
+    answers.set('agent.changes', [{ path: 'src/t.ts', status: 'modified', content: '1' }]);
     await userEvent.click(stripe('agentChanges'));
+    await expect.poll(() => row('all:s:src/t.ts')).toBeDefined();
     await expect.poll(() => row('turn:t2')).toBeDefined();
     await userEvent.dblClick(row('turn:t2'));
     await expect.poll(() => row('turn:t2:src/t.ts')).toBeDefined();

@@ -101,7 +101,10 @@ const host = new FakeHost({
     fails('agent.rollBack');
     return git.blocked;
   },
-  'agent.changes': ({ session }: { session: string }) => git.sessionFiles[session] ?? [],
+  'agent.changes': ({ session }: { session: string }) => {
+    fails('agent.changes');
+    return git.sessionFiles[session] ?? [];
+  },
   'git.branches': () => [
     { ref: 'refs/heads/main', current: true },
     { ref: 'refs/heads/feature-10', current: false },
@@ -2304,6 +2307,15 @@ describe('the Agent Changes window', () => {
     await expect.poll(state).toEqual(['some', true, true, true, false]);
     // The marks are kept with the worktree.
     expect(JSON.parse(localStorage.getItem(`cerebro.reviewed:${wt}`) as string)).toHaveLength(3);
+    // Not read: its turns show all the same.
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    git.failing = 'agent.changes';
+    vi.advanceTimersByTime(REFRESH_MS);
+    await expect.poll(rows).toHaveLength(2);
+    expect(logged.mock.calls[0]?.[0]).toBe('Reading a session’s changes failed');
+    git.failing = undefined;
+    vi.advanceTimersByTime(REFRESH_MS);
+    await expect.poll(rows).toHaveLength(7);
     // Put back as it was: nothing to show but the turn.
     git.sessionFiles = {};
     vi.advanceTimersByTime(REFRESH_MS);
