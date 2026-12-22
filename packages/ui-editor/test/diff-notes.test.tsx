@@ -214,6 +214,19 @@ describe.each(['side by side', 'unified'] as const)('review notes in a diff, %s'
     expect(diff.all('.cerebro-notes')).toEqual([]);
   });
 
+  it('keep their actions in the card in a narrow pane', () => {
+    const diff = open(viewer, [note(0)]);
+    diff.show('a', 'b');
+    const container = diff.root().host.parentElement as HTMLElement;
+    container.style.width = viewer === 'unified' ? '260px' : '420px';
+    const [card, ...actions] = diff.all('.cerebro-note, .cerebro-note__action');
+    const right = (element: HTMLElement | undefined) =>
+      (element as HTMLElement).getBoundingClientRect().right;
+    return expect
+      .poll(() => right(card) < right(container) && actions.every((a) => right(a) <= right(card)))
+      .toBe(true);
+  });
+
   it('go unmoved past the text’s end', async () => {
     const diff = open(viewer, [note(9)]);
     diff.show('a', 'b');

@@ -752,8 +752,9 @@ export const theme = EditorView.theme({
     cursor: 'default',
   },
   '.cerebro-note--sent': { borderLeftColor: variable('text-muted') },
-  '.cerebro-note__head': { display: 'flex', alignItems: 'center', gap: '8px' },
-  '.cerebro-note__head .cerebro-note__lines': { flex: '1' },
+  // Its actions below in a narrow pane.
+  '.cerebro-note__head': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 8px' },
+  '.cerebro-note__head .cerebro-note__lines': { flex: '1', whiteSpace: 'nowrap' },
   '.cerebro-note__lines': { color: variable('text-muted'), fontSize: '12px' },
   '.cerebro-note__action': {
     padding: '0',
