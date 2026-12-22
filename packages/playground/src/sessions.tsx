@@ -317,11 +317,11 @@ function promptSession(key: string): string {
 }
 
 /**
- * The project's sessions; `open` opens one's tab, `menu` opens one's menu, `groupMenu` a group's
- * of the user's.
+ * The project's sessions; `open` opens one's tab (at one of its prompts, from its row), `menu` opens
+ * one's menu, `groupMenu` a group's of the user's.
  */
 export function AgentSessions(props: {
-  open: (id: string) => void;
+  open: (id: string, prompt?: string) => void;
   menu: (event: MouseEvent, id: string) => void;
   groupMenu: (event: MouseEvent, group: string) => void;
 }): Node {
@@ -470,8 +470,12 @@ export function AgentSessions(props: {
         // A session opens on a double click, as a file does; a group expands.
         openParents={isSession}
         onOpen={(id) => {
-          // A prompt opens its session.
-          props.open(id.startsWith(PROMPT) ? promptSession(id) : id);
+          // A prompt opens its session, there.
+          if (!id.startsWith(PROMPT)) props.open(id);
+          else {
+            const session = promptSession(id);
+            props.open(session, id.slice(PROMPT.length + session.length + 1));
+          }
         }}
         onContextMenu={(event, id) => {
           // A status and a prompt have none.

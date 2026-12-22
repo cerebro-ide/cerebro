@@ -87,7 +87,7 @@ afterEach(() => {
 });
 
 const mount = (
-  open: (id: string) => void = () => undefined,
+  open: (id: string, prompt?: string) => void = () => undefined,
   menu: (event: MouseEvent, id: string) => void = () => undefined,
   groupMenu: (event: MouseEvent, group: string) => void = () => undefined,
 ) => {
@@ -630,7 +630,7 @@ describe('a session’s prompts', () => {
     const opened: string[] = [];
     const menus: string[] = [];
     const box = mount(
-      (id) => opened.push(id),
+      (id, at) => opened.push(at === undefined ? id : `${id} at ${at}`),
       (_event, id) => menus.push(id),
     );
     const row = (key: string) =>
@@ -643,10 +643,11 @@ describe('a session’s prompts', () => {
     await userEvent.click(row('p').querySelector('.cerebro-tree-row__arrow') as Element);
     await expect.poll(names).toEqual(['Front', 'Asked', 'Fix the bug', 'Other']);
     expect(rows(box)[2]).toBe(`|Fix the bug|${formatCommitDate(5000)}`);
-    // A prompt opens its session; it has no menu, can't be dragged, and is in its session's group.
+    // A prompt opens its session there; it has no menu, can't be dragged, and is in its session's
+    // group.
     const prompt = 'prompt:p:u1';
     await userEvent.dblClick(row(prompt));
-    expect(opened).toEqual(['p', 'p']);
+    expect(opened).toEqual(['p', 'p at u1']);
     await userEvent.click(row(prompt), { button: 'right' });
     expect(menus).toEqual([]);
     expect(row(prompt).draggable).toBe(false);

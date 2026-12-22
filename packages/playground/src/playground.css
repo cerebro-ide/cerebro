@@ -2798,9 +2798,68 @@ body,
    right, the replies across it, the tool calls folded to muted lines. Its measures are a claim, not
    taken from the web app; colours are the theme's. */
 .playground-chat {
+  display: flex;
+  flex-direction: column;
   height: 100%;
-  overflow: auto;
   background: var(--cerebro-background);
+}
+
+.playground-chat__list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The prompt field, as the web app's: a rounded box below the conversation, its send button at its
+   end; it grows with its lines up to a third of the view. */
+.playground-chat__composer {
+  display: flex;
+  box-sizing: border-box;
+  align-items: flex-end;
+  gap: 8px;
+  width: calc(100% - 48px);
+  max-width: 712px;
+  margin: 0 auto 16px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--cerebro-input-border);
+  border-radius: 12px;
+}
+
+.playground-chat__composer:focus-within {
+  border-color: var(--cerebro-accent);
+}
+
+.playground-chat__field {
+  flex: 1;
+  max-height: 33vh;
+  padding: 4px 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--cerebro-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: none;
+  field-sizing: content;
+}
+
+.playground-chat__send {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: var(--cerebro-accent);
+  /* As the dialogs' default button. */
+  color: #ffffff;
+}
+
+.playground-chat__send:disabled {
+  opacity: 0.4;
 }
 
 .playground-chat__entries {
@@ -2814,6 +2873,8 @@ body,
 }
 
 .playground-chat__prompt {
+  /* Shown from the tool window: at the top, with room above it. */
+  scroll-margin-top: 16px;
   align-self: flex-end;
   max-width: 85%;
   padding: 8px 14px;

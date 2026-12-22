@@ -9,6 +9,7 @@ import { onCleanup } from '@cerebro-ide/jsx';
 import { effect, ObservableMap, signal, untracked } from '@cerebro-ide/reactive';
 import { MarkdownText } from '@cerebro-ide/ui-editor';
 import { agentSessions } from './agents.js';
+import { icon } from './icons.js';
 import { hostOf, written } from './sessions.js';
 
 /** An entry of a session's conversation, as the host gives it. */
@@ -45,6 +46,15 @@ export function chooseView(id: string, view: SessionView): void {
   localStorage.setItem(VIEW, view);
 }
 
+/** The prompt each session's Chat is to show, until it has: opened from the tool window. */
+const aimed = new ObservableMap<string, string>();
+
+/** Shows a session's Chat at one of its prompts, once it's read. */
+export function showPrompt(id: string, prompt: string): void {
+  chooseView(id, 'chat');
+  aimed.set(id, prompt);
+}
+
 /** What a tool was asked, in a line: its command, file, pattern or address; else its input. */
 export function asked(input: unknown): string {
   const fields = (input ?? {}) as Record<string, unknown>;
@@ -56,8 +66,11 @@ export function asked(input: unknown): string {
   return input === undefined ? '' : JSON.stringify(input);
 }
 
-/** A session's conversation, read from its host as the session changes. */
-export function ChatView(props: { id: string }): Node {
+/**
+ * A session's conversation, read from its host as the session changes, with a field below to send
+ * it a prompt, as the web app's: Enter sends, Shift+Enter breaks the line.
+ */
+export function ChatView(props: { id: string; send: (text: string) => void }): Node {
   const entries = signal<readonly ChatEntry[]>([]);
   let list!: HTMLElement;
   /** Whether the view shows its end: it stays there as the conversation grows. */
@@ -77,14 +90,31 @@ export function ChatView(props: { id: string }): Node {
         console.error('Reading the conversation failed', error);
       }
       if (atEnd) list.scrollTop = list.scrollHeight;
+      aim();
     });
     return undefined;
   });
+  /** Shows the prompt it's to show, if it has it: at the top, no longer following the end. */
+  const aim = () => {
+    // None aimed: "undefined" matches none.
+    const prompt = aimed.get(props.id);
+    const element = list.querySelector(`[data-id="${CSS.escape(String(prompt))}"]`);
+    if (!element) return;
+    aimed.delete(props.id);
+    element.scrollIntoView({ block: 'start' });
+    atEnd = false;
+  };
   onCleanup(() => {
     read.dispose();
   });
   const entry = (item: ChatEntry) => {
-    if (item.kind === 'prompt') return <div class="playground-chat__prompt">{item.text}</div>;
+    if (item.kind === 'prompt') {
+      return (
+        <div class="playground-chat__prompt" data-id={item.id}>
+          {item.text}
+        </div>
+      );
+    }
     if (item.kind === 'reply') return <MarkdownText text={item.text} />;
     return (
       <details
@@ -105,25 +135,72 @@ export function ChatView(props: { id: string }): Node {
       </details>
     );
   };
-  return (
-    <div
-      class="playground-chat"
-      ref={(element) => {
-        list = element;
-      }}
-      on:scroll={() => {
-        atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 4;
-      }}
-    >
-      <div class="playground-chat__entries">
-        {() =>
-          entries.get().length === 0 ? (
-            <p class="playground-code__note">No conversation yet</p>
-          ) : (
-            entries.get().map(entry)
-          )
-        }
+  const draft = signal('');
+  const send = () => {
+    const text = draft.get().trim();
+    if (text === '') return;
+    props.send(text);
+    draft.set('');
+    // Its reply shows at the end, followed there.
+    atEnd = true;
+  };
+  const view = (
+    <div class="playground-chat">
+      <div
+        class="playground-chat__list"
+        ref={(element) => {
+          list = element;
+        }}
+        on:scroll={() => {
+          atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 4;
+        }}
+      >
+        <div class="playground-chat__entries">
+          {() =>
+            entries.get().length === 0 ? (
+              <p class="playground-code__note">No conversation yet</p>
+            ) : (
+              entries.get().map(entry)
+            )
+          }
+        </div>
+      </div>
+      <div class="playground-chat__composer">
+        <textarea
+          class="playground-chat__field"
+          // The web app's words (a claim: as seen there, not measured).
+          placeholder="Reply to Claude…"
+          aria-label="Prompt"
+          rows={1}
+          value={() => draft.get()}
+          on:input={(event) => {
+            draft.set((event.currentTarget as HTMLTextAreaElement).value);
+          }}
+          on:keydown={(event) => {
+            if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+            event.preventDefault();
+            send();
+          }}
+        />
+        <button
+          type="button"
+          class="playground-chat__send"
+          aria-label="Send"
+          disabled={() => draft.get().trim() === ''}
+          on:click={send}
+        >
+          {icon('send')}
+        </button>
       </div>
     </div>
   );
+  // Aimed while it shows, read already.
+  const aiming = effect(() => {
+    if (aimed.has(props.id)) untracked(aim);
+    return undefined;
+  });
+  onCleanup(() => {
+    aiming.dispose();
+  });
+  return view;
 }

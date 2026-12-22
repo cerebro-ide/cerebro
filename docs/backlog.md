@@ -121,8 +121,7 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    knowing what's active, what's not, and what's waiting for a response": an option in View
    Options, off by default (built 2026-12-22: decision "Agent sessions"). Each row: status, name, worktree
    and branch, when last active. Expanded, a session lists its prompts (built 2026-12-22: decision
-   "Agent sessions"); clicking one opens the session at that prompt (at the prompt once Chat is
-   built). Toolbar: New Session (in the active worktree, and in the selected group),
+   "Agent sessions"); clicking one opens the session's Chat at that prompt (built 2026-12-22). Toolbar: New Session (in the active worktree, and in the selected group),
    the follow toggle (4), View Options. Menu: Open, Rename, End Session, Resume. Agent Changes stays
    as it is, and learns which session a turn came from (the backlog's "Agent Changes, aware of
    several sessions").
@@ -139,8 +138,8 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    it isn't open), so the Project view, Commit, Local History and Agent Changes show what it's
    doing; with sticky tabs, the other sessions' tabs stay. If the session moves to another worktree
    while shown, the window moves with it. Off, nothing switches.
-5. **Two views of a session** (both, with Chat read-only for now, built 2026-12-22: decision
-   "Agent sessions"), switched by buttons at the tab row's end as a Markdown file's Editor
+5. **Two views of a session** (both, and Chat's prompt field, built 2026-12-22, but its popup:
+   decision "Agent sessions"), switched by buttons at the tab row's end as a Markdown file's Editor
    and Preview: **Terminal**, as today, and **Chat**, the conversation rendered as HTML (prompts,
    replies as Markdown, tool calls folded), from Claude Code's transcript (a JSONL file per session
    under `~/.claude/projects/`: a claim, to read and measure). Chat isn't read-only: it has a
@@ -275,6 +274,18 @@ decision "Language servers, first part"): a script changed or made on disk after
 seen until it's restarted, so usages miss them. Opening each changed script in it and closing it
 again would give it the text (its `onDidClose` keeps what it analysed: read from its code, not
 measured). It's a special case for one server, so it's proposed before it's done.
+
+### A tab's title that changes in place (proposed: a reshaping, for Ido's word)
+
+A session's tab is renamed by putting a tab of the same id in its place (`replaceTab`), and the
+editor area makes a replaced tab's content again, as it should for a diff reopened at a line
+(`openTab`). So when a session is first named (at its first prompt) or renamed, its Chat is made
+again: a prompt half typed in its field is lost, and the conversation scrolls back to its end
+(measured 2026-12-22 in main-app: the field emptied when a new session's first hook named it; kept
+through a change of state, which replaces nothing). Proposed: the editor area takes a tab's title
+the way it takes its icon and detail, from a function read reactively (`title?: (tab) => string`,
+in `ui-layout`, used in the tab, the hidden tabs' list, its close button's label and its drag), so
+a session's name changes its tab without replacing it.
 
 ### Several rows selected in a tree: the rest of the actions
 

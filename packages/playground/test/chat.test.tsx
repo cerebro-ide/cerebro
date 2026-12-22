@@ -4,7 +4,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useProjects, workspace } from '../src/environments.js';
 import { agentSessions } from '../src/agents.js';
 import { written } from '../src/sessions.js';
-import { asked, ChatView, chooseView, readView, viewOf, type ChatEntry } from '../src/chat.js';
+import {
+  asked,
+  ChatView,
+  chooseView,
+  readView,
+  showPrompt,
+  viewOf,
+  type ChatEntry,
+} from '../src/chat.js';
 import { FakeHost, project } from './fakes.js';
 
 let chat: ChatEntry[] = [];
@@ -20,6 +28,8 @@ workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
 const session = (id: string, project: string, time = 1) =>
   agentSessions.set(id, { id, name: id, cwd: project, state: 'working', time, project });
 
+/** The prompts the view sent. */
+let sent: string[] = [];
 let dispose: (() => void) | undefined;
 afterEach(() => {
   dispose?.();
@@ -30,7 +40,7 @@ const mount = (id: string) => {
   const box = document.createElement('div');
   box.style.height = '200px';
   document.body.append(box);
-  const handle = render(() => <ChatView id={id} />, box);
+  const handle = render(() => <ChatView id={id} send={(text) => sent.push(text)} />, box);
   dispose = () => {
     handle.dispose();
     box.remove();
@@ -114,7 +124,7 @@ describe('the Chat view', () => {
     chat = long(30);
     session('l', '/r');
     const box = mount('l');
-    const view = box.querySelector('.playground-chat') as HTMLElement;
+    const view = box.querySelector('.playground-chat__list') as HTMLElement;
     const atEnd = () => view.scrollTop + view.clientHeight >= view.scrollHeight - 4;
     await expect.poll(() => box.querySelectorAll('.playground-chat__prompt').length).toBe(30);
     await expect.poll(atEnd).toBe(true);
@@ -145,5 +155,68 @@ describe('the Chat view', () => {
     await expect
       .poll(() => box.querySelector('.playground-code__note')?.textContent)
       .toBe('No conversation yet');
+  });
+});
+
+describe('a prompt shown from the tool window', () => {
+  it('is scrolled to once read, and again when shown while the Chat shows', async () => {
+    // At the top, below its scroll margin.
+    chat = Array.from({ length: 30 }, (_, i) => ({
+      kind: 'prompt',
+      id: `p${String(i)}`,
+      text: `Prompt ${String(i)}`,
+      time: i,
+    }));
+    session('a', '/r');
+    showPrompt('a', 'p5');
+    expect(viewOf('a')).toBe('chat');
+    const box = mount('a');
+    const list = () => box.querySelector('.playground-chat__list') as HTMLElement;
+    const top = (id: string) => {
+      const prompt = box.querySelector(`[data-id="${id}"]`) as HTMLElement;
+      return prompt.getBoundingClientRect().top - list().getBoundingClientRect().top;
+    };
+    await expect.poll(() => box.querySelector('[data-id="p5"]')).not.toBeNull();
+    await expect.poll(() => Math.round(top('p5'))).toBe(16);
+    // Not followed to the end as it grows.
+    chat = [...chat, { kind: 'reply', id: 'r', text: 'More' }];
+    session('a', '/r', 2);
+    await expect.poll(() => box.querySelectorAll('.cerebro-markdown-text').length).toBe(1);
+    expect(Math.round(top('p5'))).toBe(16);
+    showPrompt('a', 'p20');
+    await expect.poll(() => Math.round(top('p20'))).toBe(16);
+  });
+});
+
+describe('the Chat’s prompt field', () => {
+  it('sends with Enter or its button, breaks lines with Shift+Enter, and sends nothing empty', async () => {
+    session('f', '/r');
+    chat = [];
+    sent = [];
+    const box = mount('f');
+    const field = box.querySelector('textarea') as HTMLTextAreaElement;
+    const button = box.querySelector('button[aria-label="Send"]') as HTMLButtonElement;
+    expect(field.placeholder).toBe('Reply to Claude…');
+    expect(button.disabled).toBe(true);
+    await userEvent.click(field);
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('  ');
+    await userEvent.keyboard('{Enter}');
+    expect(sent).toEqual([]);
+    await userEvent.keyboard('one{Shift>}{Enter}{/Shift}two');
+    expect(field.value).toBe('  one\ntwo');
+    expect(button.disabled).toBe(false);
+    await userEvent.keyboard('{Enter}');
+    expect(sent).toEqual(['one\ntwo']);
+    expect(field.value).toBe('');
+    expect(button.disabled).toBe(true);
+    await userEvent.keyboard('three');
+    await userEvent.click(button);
+    expect(sent).toEqual(['one\ntwo', 'three']);
+    expect(field.value).toBe('');
+    // Enter while a word is composed (an IME's) chooses it, sending nothing.
+    await userEvent.keyboard('four');
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
+    expect(sent).toHaveLength(2);
   });
 });

@@ -35,6 +35,8 @@ const PATHS: Record<string, string> = {
   note: 'M3.5 2.5h9v11h-9zM5.5 5.5h5M5.5 8h5M5.5 10.5h3',
   terminal: 'M2.5 3.5h11v9h-11zM5 6.5l2 1.5-2 1.5M8.5 10h2.5',
   // A speech bubble: a session's Chat view (a claim: not IntelliJ's drawing).
+  // An arrow up, as the web app's send button (a claim: not its drawing).
+  send: 'M8 13V3.5M4 7.5l4-4 4 4',
   chat: 'M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z',
   problems: 'M8 2.5l6 10.5H2zM8 6.5v3M8 11.2v.3',
   // A light bulb: a context action, as IntelliJ's.
