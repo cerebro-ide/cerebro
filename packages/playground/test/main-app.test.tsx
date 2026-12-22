@@ -1114,6 +1114,11 @@ describe('the Agent Sessions window', () => {
     });
     await expect.poll(() => widget().hidden).toBe(false);
     expect(widget().textContent).toBe('1 working');
+    await userEvent.hover(widget());
+    await expect
+      .poll(tooltipText)
+      .toBe('The project’s agent sessions, in the Agent Sessions tool window');
+    await userEvent.unhover(widget());
     // Running in its tab, which is closed.
     const opened = host('/r').params('terminal.open').length;
     env().editor.open({ id: 'session:b', title: 'Busy' });
