@@ -28,6 +28,8 @@ export interface OpenOptions {
   env?: Record<string, string>;
   cols: number;
   rows: number;
+  /** Told of its output as it comes. */
+  onData?: (data: string) => void;
 }
 
 /**
@@ -144,6 +146,7 @@ export class Terminals {
     this.byId.set(terminal.id, terminal);
     this.byKey.set(terminal.key, terminal);
     pty.onData((data) => {
+      options.onData?.(data);
       const { chunks } = terminal;
       chunks.push(data);
       terminal.kept += data.length;

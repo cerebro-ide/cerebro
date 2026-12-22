@@ -47,6 +47,7 @@ describe('the sessions', () => {
       cwd: '/r/.claude/worktrees/w',
       state: 'working',
       time: 4,
+      since: 2,
     });
     expect(store.list().map((s) => s.id)).toEqual(['s', 't']);
     // Renamed: kept so; a prompt after it doesn't name it again.
@@ -60,7 +61,7 @@ describe('the sessions', () => {
     expect(store.get('none')).toBeUndefined();
     await store.saved();
     const again = await SessionStore.open(file);
-    expect(again.list()).toEqual(store.list());
+    expect(again.list()).toEqual(store.list().map((s) => ({ ...s, state: 'done' })));
   });
 
   it('are none from a file that can’t be read, and kept while the host runs without one', async () => {
@@ -87,7 +88,12 @@ describe('the sessions', () => {
     );
     const read = await SessionStore.open(file);
     expect(read.list().map((s) => s.id)).toEqual(['w', 'a', 's']);
+    // Their agents ended with the last run.
+    expect(read.list().map((s) => s.state)).toEqual(['done', 'done', 'done']);
     expect(read.groups()).toEqual([{ id: 'g', name: 'G' }]);
+    // Kept by a version that didn't say since when: not said until its state changes.
+    expect(read.heard(hook({ state: 'done' }))).not.toHaveProperty('since');
+    expect(read.heard(hook({}))).toHaveProperty('since');
     writeFileSync(file, JSON.stringify([good]));
     expect((await SessionStore.open(file)).list()).toEqual([]);
     writeFileSync(file, 'null');
@@ -187,6 +193,22 @@ describe('the sessions', () => {
     store.heard(hook({ event: 'Notification', state: 'waiting' }));
     expect(store.heard(inside)?.state).toBe('working');
     await store.saved();
+  });
+
+  it('keep what they ask, and since when, until something else is heard', async () => {
+    let time = 0;
+    const store = await SessionStore.open(undefined, () => ++time);
+    const asks = { tool: 'Bash', text: 'npm test' };
+    const request = { event: 'PermissionRequest', state: 'waiting' } as const;
+    expect(store.heard(hook({ ...request, last: asks }))).toMatchObject({ last: asks, since: 1 });
+    // The same question, six seconds later: its notification says less.
+    const told = { event: 'Notification', state: 'waiting', last: { text: 'Permission' } } as const;
+    expect(store.heard(hook(told))).toMatchObject({ last: asks, since: 1, time: 2 });
+    expect(store.heard(hook({ last: undefined }))).toMatchObject({ last: asks, since: 3 });
+    // Not what a subagent does; but what it asks.
+    const inside = { subagent: true, last: { tool: 'Read', text: 'a.ts' } } as const;
+    expect(store.heard(hook(inside))).toMatchObject({ last: asks, since: 3 });
+    expect(store.heard(hook(told))).toMatchObject({ last: told.last, since: 5 });
   });
 
   it('keep the model, its effort and its window, through a hook that doesn’t tell them', async () => {

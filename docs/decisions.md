@@ -4443,8 +4443,8 @@ AI Diff is the inspiration (its docs, not tried).
   meet the question whether the folder's trusted. The Claude tool window's agent gets its own session's
   notes in its terminal: a tab would run that session twice.
 - **Send asks first when the session's waiting for you:** one showing a permission's question didn't
-  take the prompt (measured, once). It isn't refused, as no hook tells that a turn was interrupted: a
-  session can say it's waiting when it isn't asking.
+  take the prompt (measured, once). It isn't refused: with a Claude Code before 2.1.335, whose hooks
+  don't tell that a turn was interrupted, a session can say it's waiting when it isn't asking.
 - **The prompt starts with the files,** "Review notes on checkout.ts: please address them.", as a
   session's named after its first prompt. It quotes 20 lines of a note's at most (a claim that it's
   enough: the agent can read the rest).
@@ -7344,9 +7344,9 @@ changed, in a tool window of its own (the Commit tool window's, until 2026-11-03
   hook for an interrupt, so a turn the user cut short was replaced by the next prompt's, its
   changes in no turn (measured by the review). A prompt for an agent with a turn open now keeps
   that turn first, under its own prompt, and the one snapshot is its end and the new turn's start.
-  `SessionEnd` isn't waited for: its hooks have 1.5 s between them (the reference). What the
-  agent's status shows after an interrupt (it stays "working" until another hook comes) isn't
-  measured with the real CLI yet.
+  `SessionEnd` isn't waited for: its hooks have 1.5 s between them (the reference). Since
+  2026-12-22 a turn ends with `Interrupt` too, which Claude Code has had since 2.1.335 ("Agent status
+  and resuming").
 - **A snapshot is a commit** of every file git doesn't ignore, made through a copy of the
   worktree's index (`GIT_INDEX_FILE`), so what the user staged is untouched (measured), with
   Cerebro as its author, whoever the user is. Each turn's end is kept by a ref under
@@ -7416,6 +7416,21 @@ done, and its session resumes after the app restarts.
   that way run, with the session's id in their input. `UserPromptSubmit` and `PostToolUse` mean
   working, `Notification` waiting (a permission prompt, say), `Stop` done; `StopFailure` (an API
   error) and `SessionEnd` done too (2026-11-15).
+- **What it asks, at once** (2026-12-22, for the sessions that need you; measured on Claude Code
+  2.1.356):
+  - `PermissionRequest` comes as a permission or a question is asked, with the tool and what for;
+    the `Notification`, which it was known by before, six seconds later. Both mean waiting.
+  - Of the notifications, only those that ask: `idle_prompt`, a minute after a turn's end, had a
+    session that was done say it needs you (Claude Code's hooks reference; not measured).
+  - `Interrupt` ends a turn the user cut short, or a permission refused with Escape. It's given only
+    to a Claude Code that has it (2.1.335), as `claude --version` says (10 ms): an earlier one
+    opens with a warning of a hook it doesn't know.
+  - **No hook tells the answer:** a command given leave is heard of once it's done, minutes later
+    perhaps. The terminal's title does: it starts with ✳ while Claude asks, and ◐ or ◑ while it
+    works, back within 80 ms of the answer. The host reads it in the agent's output. Were the title
+    to change, a session would say it's waiting until the command ends, as before.
+  - Rejected: `PreToolUse`, a process more for each tool Claude uses.
+  - A session kept from an earlier run is done, whatever it was at: its agent ended with the app.
 - **A hook runs the host's own entry point** (`main.js hook <name>`, as Node in Electron), which
   sends the hook's input over a local socket (a named pipe on Windows) to the host that started the
   agent, with the agent's key from its environment, and waits until the host is done with it. It

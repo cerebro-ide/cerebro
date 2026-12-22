@@ -2580,7 +2580,7 @@ describe('terminals', () => {
   });
 
   it('runs an agent with Cerebro’s hooks, telling the UI its status', async () => {
-    const { pty } = fake();
+    const { pty, output } = fake();
     const spawn = vi.fn(() => pty);
     // eslint-disable-next-line prefer-const -- the two refer to each other
     let host: Connection;
@@ -2590,7 +2590,13 @@ describe('terminals', () => {
     host = new Connection((line) => {
       ui.receive(line);
     });
-    const stop = serveOn(host, { repo: '/r', pty: spawn, hookCommand: 'hook-client' });
+    const versions = vi.fn(() => Promise.resolve('2.1.356'));
+    const stop = serveOn(host, {
+      repo: '/r',
+      pty: spawn,
+      hookCommand: 'hook-client',
+      claudeVersion: versions,
+    });
     await ui.request('terminal.open', {
       key: 'claude:/w',
       cwd: '/w',
@@ -2603,27 +2609,39 @@ describe('terminals', () => {
       string[],
       { env: Record<string, string> },
     ];
-    expect(args.slice(0, 2)).toEqual(['--settings', hookSettings('hook-client')]);
+    expect(args.slice(0, 2)).toEqual(['--settings', hookSettings('hook-client', '2.1.356')]);
     expect(args.slice(2)).toEqual(['--resume', 's']);
     expect(options.env['CEREBRO_AGENT_KEY']).toBe('claude:/w');
     const statuses = vi.fn();
     ui.onNotification('agent.status', statuses);
+    // A title before it asks anything answers nothing.
+    output('\x1b]0;✳ Claude Code\x07\x1b]0;◐ Claude Code\x07');
     await sendHook(options.env['CEREBRO_HOOK_SOCKET'] as string, {
       key: 'claude:/w',
-      event: 'Notification',
-      input: { session_id: 's' },
+      event: 'PermissionRequest',
+      input: { session_id: 's', tool_name: 'Bash', tool_input: { command: 'npm test' } },
     });
+    const asked = {
+      key: 'claude:/w',
+      state: 'waiting',
+      sessionId: 's',
+      event: 'PermissionRequest',
+      last: { tool: 'Bash', text: 'npm test' },
+    };
     await vi.waitFor(() => {
-      expect(statuses).toHaveBeenCalledWith({
-        key: 'claude:/w',
-        state: 'waiting',
-        sessionId: 's',
-        event: 'Notification',
-      });
+      expect(statuses.mock.calls).toEqual([[asked]]);
+    });
+    // Its title tells the answer.
+    output('\x1b]0;✳ Claude Code\x07');
+    output('\x1b]0;◐ Claude Code\x07');
+    await vi.waitFor(() => {
+      expect(statuses).toHaveBeenLastCalledWith({ ...asked, state: 'working', event: 'Answered' });
     });
     // An agent without arguments of its own.
     await ui.request('terminal.open', { key: 'claude:/v', cwd: '/v', agent: true });
     expect((spawn.mock.calls[1] as unknown as [string, string[]])[1]).toHaveLength(2);
+    // Asked once.
+    expect(versions).toHaveBeenCalledTimes(1);
     await stop();
   });
 
@@ -2703,7 +2721,7 @@ describe('terminals', () => {
     ui.onNotification('sessions.changed', changed);
     await sendHook(socket, {
       key: 'claude:/r',
-      event: 'Notification',
+      event: 'PermissionRequest',
       input: { session_id: 's', cwd: '/r/w' },
     });
     // Without a folder: no session.
@@ -2714,6 +2732,7 @@ describe('terminals', () => {
       cwd: '/r/w',
       state: 'waiting',
       time: expect.any(Number) as number,
+      since: expect.any(Number) as number,
     };
     await vi.waitFor(() => {
       expect(changed).toHaveBeenCalledWith(session);

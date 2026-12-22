@@ -68,7 +68,7 @@ export function sessionShown(): string | undefined {
 /**
  * Whether to type a prompt to a session: asked when it's waiting for the user, as one asking
  * something (a permission) doesn't take it (measured on 2.1.355). It may not be asking: no hook
- * tells an interrupted turn's end. `what` is what wouldn't reach it, in words.
+ * of a Claude Code before 2.1.335 tells an interrupted turn's end. `what` is what wouldn't reach it, in words.
  */
 export async function takesPrompt(id: string, what: string): Promise<boolean> {
   if (agentSessions.get(id)?.state !== 'waiting') return true;

@@ -23,6 +23,13 @@ export interface Session {
   state: AgentState;
   /** When it was last active, in milliseconds since the epoch. */
   time: number;
+  /** Since when it's in its state, as `time`, if known. */
+  since?: number;
+  /**
+   * The last thing heard of it, in a line: the tool it asks to use or used last, and what for; or,
+   * without a tool, the prompt it was sent, or its answer's start.
+   */
+  last?: { tool?: string; text: string };
   /** The user's group it's in, if any. */
   group?: string;
   /** Its background tasks running, by id, if any. */

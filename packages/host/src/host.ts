@@ -9,7 +9,14 @@ import { Connection, ErrorCodes, LineReader, ResponseError } from '@cerebro-ide/
 import { TimedConnection } from './slow.js';
 import { spawn as spawnPty } from 'node-pty';
 import { Terminals, type SpawnPty } from './terminals.js';
-import { hookSettings, listenForHooks, socketPath } from './agents.js';
+import {
+  claudeVersion,
+  hookSettings,
+  listenForHooks,
+  socketPath,
+  watchTitle,
+  type AgentStatus,
+} from './agents.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { SessionStore } from './sessions.js';
 import { readChat, readPrompts, TranscriptWatch } from './transcripts.js';
@@ -196,6 +203,8 @@ export interface HostOptions {
   pty?: SpawnPty;
   /** The command an agent's hooks run, the hook's name after it. Default: this host's entry. */
   hookCommand?: string;
+  /** Claude Code's version, for the hooks it has. Default: what `claude --version` says. */
+  claudeVersion?: () => Promise<string | undefined>;
   /**
    * The command git runs as its editors in an interactive rebase, `sequence` or `message` and a file
    * after it. Default: this host's entry, as `rebase-editor`.
@@ -1955,7 +1964,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (session) connection.notify('sessions.changed', session);
     return session ?? null;
   });
-  const hookServer = listenForHooks(hooks, async (status) => {
+  /** What each agent asked, by its key, until it's heard to work again. */
+  const asking = new Map<string, AgentStatus>();
+  const heard = async (status: AgentStatus) => {
+    if (status.state === 'waiting') asking.set(status.key, status);
+    else asking.delete(status.key);
     connection.notify('agent.status', status);
     const session = (await sessions).heard(status);
     if (session) connection.notify('sessions.changed', session);
@@ -1975,20 +1988,33 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     // Not waited for: SessionEnd's hooks have 1.5 s between them (Claude Code's hooks reference).
     if (status.state === 'done') void record(turns.ended(status.key));
     return undefined;
-  });
+  };
+  const hookServer = listenForHooks(hooks, heard);
+  /** An agent works again: if it was asking, it was answered. */
+  const resumed = (key: string) => {
+    const asked = asking.get(key);
+    if (asked) void heard({ ...asked, state: 'working', event: 'Answered' });
+  };
   const hookCommand = options.hookCommand ?? defaultHookCommand();
-  connection.onRequest('terminal.open', (params) => {
+  let version: Promise<string | undefined> | undefined;
+  connection.onRequest('terminal.open', async (params) => {
     const p = params as { command?: unknown; args?: unknown; agent?: unknown };
     const key = text(params, 'key');
     const cwd = text(params, 'cwd');
     const args = Array.isArray(p.args) ? p.args.map(String) : [];
-    if (p.agent === true) agents.set(key, cwd);
+    if (p.agent === true) {
+      agents.set(key, cwd);
+      version ??= (options.claudeVersion ?? claudeVersion)();
+    }
     // An agent (Claude Code) runs with Cerebro's hooks, which say which agent they're from.
     const agent =
       p.agent === true
         ? {
-            args: ['--settings', hookSettings(hookCommand), ...args],
+            args: ['--settings', hookSettings(hookCommand, await version), ...args],
             env: { CEREBRO_HOOK_SOCKET: hooks, CEREBRO_AGENT_KEY: key },
+            onData: watchTitle(() => {
+              resumed(key);
+            }),
           }
         : Array.isArray(p.args)
           ? { args }

@@ -64,14 +64,17 @@ export {
   type Worktree,
 } from './git.js';
 export {
+  claudeVersion,
   hookSettings,
   HOOK_STATES,
   listenForHooks,
   parseHookInput,
   sendHook,
   socketPath,
+  watchTitle,
   type AgentState,
   type AgentStatus,
+  type Heard,
   type HookMessage,
 } from './agents.js';
 export {
