@@ -1,4 +1,4 @@
-import type { Project, RecentProject } from '../src/bridge.js';
+import type { Project, RecentProject, SessionAtWork } from '../src/bridge.js';
 import { FakeHost, graphOf } from './fakes.js';
 
 // The desktop app's bridge, for the page as the app shows it: a window with the project `/r`, and
@@ -89,6 +89,8 @@ export const calls: unknown[][] = [];
 type Added = (project: Project & { replaces?: string }) => void;
 let onAdded: Added = () => undefined;
 let onShow: (path: string) => void = () => undefined;
+let onSessions: (sessions: readonly SessionAtWork[]) => void = () => undefined;
+let onSession: (id: string) => void = () => undefined;
 let onJump: (at: unknown) => void = () => undefined;
 let onTab: (spec: unknown) => void = () => undefined;
 let onDocumentAsked: (path: unknown, text: unknown) => void = () => undefined;
@@ -99,6 +101,16 @@ export const added: Added = (project) => {
 /** A project of the window is asked to open again. */
 export const shownAgain = (path: string): void => {
   onShow(path);
+};
+/** The sessions at work this window told of last. */
+export let told: readonly SessionAtWork[] = [];
+/** The other windows tell of their sessions at work. */
+export const othersAtWork = (sessions: readonly SessionAtWork[]): void => {
+  onSessions(sessions);
+};
+/** A session of this window's is asked for in another. */
+export const sessionAsked = (id: string): void => {
+  onSession(id);
 };
 /** Jump to Source from a diff window this window opened. */
 export const jumped = (at: unknown): void => {
@@ -156,6 +168,23 @@ export function installBridge(platform: string, menu: unknown = {}): void {
       },
       onShow: (listener: typeof onShow) => {
         onShow = listener;
+        return () => undefined;
+      },
+    },
+    sessions: {
+      tell: (sessions: readonly SessionAtWork[]) => {
+        told = sessions;
+      },
+      onOthers: (listener: typeof onSessions) => {
+        onSessions = listener;
+        return () => undefined;
+      },
+      show: (project: string, id: string) => {
+        calls.push(['session', project, id]);
+        return Promise.resolve();
+      },
+      onShow: (listener: typeof onSession) => {
+        onSession = listener;
         return () => undefined;
       },
     },

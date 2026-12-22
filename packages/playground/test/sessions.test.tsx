@@ -5,7 +5,6 @@ import { formatCommitDate } from '../src/dates.js';
 import { projects, useProjects, workspace, type ProjectState } from '../src/environments.js';
 import { agentSessions, sessionGroups, type Session } from '../src/agents.js';
 import {
-  activity,
   addGroup,
   AgentSessions,
   byStatus,
@@ -348,11 +347,9 @@ describe('a session that calls for attention', () => {
   it('says so when it needs input or finishes while its tab doesn’t show; done, it stays unseen until it shows', async () => {
     calls.length = 0;
     workspace.activate('/r');
-    const before = activity();
     listener?.('/r', 'sessions.changed', session('i', '/r', 8000, 'Ind'));
     // Working: nothing to say.
     expect(calls).toEqual([]);
-    expect(activity()).not.toBe(before);
     listener?.('/r', 'sessions.changed', { ...session('i', '/r', 8100, 'Ind'), state: 'waiting' });
     // The same again: said once.
     listener?.('/r', 'sessions.changed', { ...session('i', '/r', 8150, 'Ind'), state: 'waiting' });
@@ -384,28 +381,6 @@ describe('a session that calls for attention', () => {
     dispose?.();
     dispose = undefined;
     agentSessions.delete('i');
-  });
-
-  it('is counted for the active project: working, needing input, done unseen', () => {
-    const saved = [...agentSessions.entries()];
-    agentSessions.clear();
-    unseen.clear();
-    workspace.activate('/r');
-    expect(activity()).toBe('');
-    const add = (id: string, state: Session['state'], project = '/r') =>
-      agentSessions.set(id, { ...session(id, '/r', 0), state, project });
-    add('w1', 'working');
-    add('w2', 'working');
-    add('n1', 'waiting');
-    add('d1', 'done');
-    add('elsewhere', 'working', '/s');
-    expect(activity()).toBe('2 working · 1 needs input');
-    add('n2', 'waiting');
-    unseen.add('d1');
-    expect(activity()).toBe('2 working · 2 need input · 1 done');
-    agentSessions.clear();
-    unseen.clear();
-    for (const [id, s] of saved) agentSessions.set(id, s);
   });
 });
 

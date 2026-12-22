@@ -232,21 +232,6 @@ function shown(id: string): boolean {
   return workspace.active?.editor.groups.some((g) => g.active === tab) === true;
 }
 
-/** The active project's sessions working, needing input, and done unseen, in words; empty if none. */
-export function activity(): string {
-  const path = activeProject()?.path;
-  const mine = [...agentSessions.values()].filter((s) => s.project === path);
-  const count = (n: number, words: string) => (n === 0 ? [] : [`${String(n)} ${words}`]);
-  return [
-    ...count(mine.filter((s) => s.state === 'working').length, 'working'),
-    ...count(
-      mine.filter((s) => s.state === 'waiting').length,
-      mine.filter((s) => s.state === 'waiting').length === 1 ? 'needs input' : 'need input',
-    ),
-    ...count(mine.filter((s) => unseen.has(s.id)).length, 'done'),
-  ].join(' · ');
-}
-
 /** Where a session is working: its worktree's name and branch, else its folder's name. */
 export function placeOf(session: Session): string {
   const worktree = worktreeHolding(session.cwd);

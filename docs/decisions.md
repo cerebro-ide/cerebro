@@ -4635,12 +4635,24 @@ sessions belong to the project, many to it, each knowing where it's working now.
     environment); seen once it shows. Only a session running in a tab of its own: the Claude tool
     window's agent says so on its worktree's tab and the status bar, as before (seen in QA: its
     balloons and "done" counted beside the tab's own).
-  - **The status bar's widget,** after the agent's: the active project's sessions "2 working · 1
-    needs input · 1 done" (done: not yet seen), hidden when there are none; a click shows the Agent
-    Sessions window, which lists them. The design's popup listing them isn't built: a menu here
-    is made of fixed items, and the window lists them already.
+  - **The status bar's widget,** after the agent's: the sessions at work in every open project, "2
+    working · 1 needs input · 1 done" (done: not yet seen), hidden when there are none. (Until later
+    on 2026-12-22, the active project's alone, a click showing the Agent Sessions window.)
+  - **A click lists them,** in a popup over it (`docs/design-needs-you.md`, approved by Ido
+    2026-12-22; Find Action has it as Sessions at Work): those that need you, the longest wait first, those
+    working, then those finished and not yet seen, the latest first. Each has its name, one line, and
+    its project. Typing narrows the list, and Enter or a click goes to the session's tab, or to the Claude tool
+    window for its agent's own.
+    - The line is what it asks ("Wants to run: npm test", a question's text), what it did last or is
+      running ("Bash: npm test"), or its answer's first line. The hooks tell it ("Agent status and
+      resuming"), so nothing is read when the list opens.
+    - **Other windows' sessions too:** each window tells the main process of its own as they change,
+      which passes them on; going to one brings its window to the front.
+    - The popup opens above its button and grows upwards, which the picker couldn't do before.
+    - **Not yet:** a permission can't be answered from the list, as the design says. A session showing Claude
+      Code's question whether to trust the folder isn't counted: no hook tells it (seen in QA).
   - **A balloon** when a session in its tab needs input or finishes while the tab doesn't show, its name and
-    state ("Claude is waiting for you"), with Open; a session's balloon replaces its last one.
+    the list's line ("Wants to run: npm test"), with Open; a session's balloon replaces its last one.
   - **Its background tasks running,** counted in a pill after its name on its row and after its icon
     on its tab ("2 background tasks running" in words), none shown when none. The host keeps them
     from the hooks (measured on 2.1.354): one starts at a PostToolUse whose `tool_response` has its

@@ -79,6 +79,7 @@ import { setupUpdate, updating } from './update.js';
 import { fetching, pullingFrom, setupFetchPull } from './fetch-pull.js';
 import { setupFontSize } from './font-size.js';
 import { setupOptimizeImports } from './optimize-imports.js';
+import { activity, lastWords, setupAtWork, showAtWork } from './at-work.js';
 import { annotationFor, setupBlame } from './blame.js';
 import { setupConflicts } from './conflicts.js';
 import { setupMergeRebase } from './merge-rebase.js';
@@ -135,7 +136,6 @@ import {
   type SessionGroup,
 } from './agents.js';
 import {
-  activity,
   AgentSessions,
   followSession,
   placeOf,
@@ -471,6 +471,29 @@ function openSession(id: string): void {
   navigation.open(tab);
   // There's one: New Session needs it, and the list is of its project's sessions.
   workspace.keep(tab, (active() as Environment).id);
+}
+
+/** The worktree whose Claude tool window runs a session, and what sends its agent a prompt. */
+function toolWindowRunning(id: string) {
+  const env = workspace.open.find((e) => agentSession(e.id) === id);
+  const send = env && runningAgent(env.id);
+  return send && { env: env.id, send };
+}
+
+/**
+ * Goes to a session of any of the window's projects: its project shows, then its tab; or the Claude
+ * tool window, for its agent's own (a tab would run the session twice).
+ */
+function goToSession(id: string): void {
+  const project = agentSessions.get(id)?.project;
+  if (project !== undefined && project !== activeProject()?.path) environments.showProject(project);
+  const own = toolWindowRunning(id);
+  if (!own) {
+    openSession(id);
+    return;
+  }
+  workspace.activate(own.env);
+  layout.toolWindows.show('claude');
 }
 
 const services = setupCommands(editor, layout.toolWindows, FILES, tabOf, {
@@ -1462,18 +1485,19 @@ if (currentHost()) {
     calls: (session) =>
       notifications.notify({
         title: sessionTab(session.id).title,
-        content: agentLabels[session.state],
+        content: lastWords(session),
         group: `agentSessions:${session.id}`,
         actions: [
           {
             label: 'Open',
             run: () => {
-              openSession(session.id);
+              goToSession(session.id);
             },
           },
         ],
       }),
   });
+  setupAtWork(app.sessions, goToSession);
   setupCredentials(app);
 } else {
   const timer = setInterval(() => {
@@ -1603,16 +1627,15 @@ status.add({
   tooltip: () => 'The worktree’s agent, in the Claude tool window',
   command: 'view.tool.claude',
 });
-// The project's sessions at work, as IntelliJ's Agent Activity counts; they're listed in the Agent
-// Sessions tool window.
+// The sessions at work in every open project, as IntelliJ's Agent Activity counts; listed over it.
 status.add({
   id: 'sessions',
   side: 'left',
   order: 3,
   icon: 'agent',
   text: activity,
-  tooltip: () => 'The project’s agent sessions, in the Agent Sessions tool window',
-  command: 'view.tool.agentSessions',
+  tooltip: () => 'The agent sessions at work, in every open project',
+  command: 'agentSessions.atWork',
   hidden: () => activity() === '',
 });
 // The active editor's file, as IntelliJ's widgets for it: shown for a text editor's file once it's
@@ -2041,6 +2064,19 @@ function Files() {
   );
 }
 
+// The sessions at work, over the status bar's count of them, if there are any.
+services.commands.register({
+  id: 'agentSessions.atWork',
+  label: 'Sessions at Work',
+  run: () => {
+    const button = document.querySelector('.cerebro-statusbar__item[data-id="sessions"]');
+    showAtWork(activity() === '' ? null : button, ({ project, id }) => {
+      if (agentSessions.has(id)) goToSession(id);
+      else void window.cerebro?.sessions.show(project, id);
+    });
+  },
+});
+
 // New Session: an agent in the active worktree, under an id of Cerebro's, so its tab knows it from
 // the start.
 services.commands.register({
@@ -2068,12 +2104,9 @@ function newSession(group: string | undefined): void {
  * tool window's agent's own goes to it: a tab would run the session twice.
  */
 function sendReview(session: string | undefined, text: string): string {
-  const own = workspace.open.find(
-    (env) => session !== undefined && agentSession(env.id) === session,
-  );
-  const agent = own && runningAgent(own.id);
-  if (agent) {
-    agent(text);
+  const own = session === undefined ? undefined : toolWindowRunning(session);
+  if (own) {
+    own.send(text);
     layout.toolWindows.show('claude');
     return session as string;
   }

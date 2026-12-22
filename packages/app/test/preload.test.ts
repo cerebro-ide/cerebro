@@ -24,9 +24,11 @@ import {
   PROJECT_OPEN,
   PROJECT_PICK,
   PROJECT_RECENT,
+  SESSIONS_SHOW,
+  SESSIONS_TELL,
 } from '../src/main.js';
 import { EDIT, MENU_COMMAND, SET_MENU } from '../src/menu.js';
-import { PROJECT_ADDED, PROJECT_SHOW } from '../src/projects.js';
+import { PROJECT_ADDED, PROJECT_SHOW, SESSIONS_OTHERS, SESSIONS_SHOWN } from '../src/projects.js';
 import { PASSWORD_GET, PASSWORD_SET } from '../src/passwords.js';
 import { SCROLLBARS_JUMP } from '../src/scrollbars.js';
 import { BROWSE, REVEAL, TRASH } from '../src/shell.js';
@@ -111,6 +113,8 @@ describe('the preload', () => {
     ]);
     expect(call('project', 'close', '/r')).toEqual(['invoke', PROJECT_CLOSE, '/r']);
     expect(call('project', 'forget', '/r')).toEqual(['invoke', PROJECT_FORGET, '/r']);
+    expect(call('sessions', 'tell', [])).toEqual(['invoke', SESSIONS_TELL, []]);
+    expect(call('sessions', 'show', '/r', 's')).toEqual(['invoke', SESSIONS_SHOW, '/r', 's']);
     expect(call('diff', 'open', { path: 'a' })).toEqual(['invoke', DIFF_OPEN, { path: 'a' }]);
     expect(call('diff', 'jump', { line: 1 })).toEqual(['invoke', DIFF_JUMP, { line: 1 }]);
     expect(call('diff', 'toTab', { path: 'a' })).toEqual([
@@ -157,6 +161,8 @@ describe('the preload', () => {
     const stops = [
       api['project']?.['onAdded']?.((p: unknown) => void heard.push(['added', p])),
       api['project']?.['onShow']?.((p: unknown) => void heard.push(['show', p])),
+      api['sessions']?.['onOthers']?.((s: unknown) => void heard.push(['others', s])),
+      api['sessions']?.['onShow']?.((id: unknown) => void heard.push(['session', id])),
       api['menu']?.['onCommand']?.((c: unknown) => void heard.push(['command', c])),
       api['diff']?.['onJump']?.((at: unknown) => void heard.push(['jump', at])),
       api['diff']?.['onTab']?.((spec: unknown) => void heard.push(['tab', spec])),
@@ -170,6 +176,8 @@ describe('the preload', () => {
     const emit = (channel: string, ...args: unknown[]) => listeners.get(channel)?.({}, ...args);
     emit(PROJECT_ADDED, { path: '/r' });
     emit(PROJECT_SHOW, '/r');
+    emit(SESSIONS_OTHERS, ['s']);
+    emit(SESSIONS_SHOWN, 's');
     emit(MENU_COMMAND, 'file.open');
     emit(DIFF_JUMPED, { line: 1 });
     emit(DIFF_TABBED, { path: 'a' });
@@ -183,6 +191,8 @@ describe('the preload', () => {
     expect(heard).toEqual([
       ['added', { path: '/r' }],
       ['show', '/r'],
+      ['others', ['s']],
+      ['session', 's'],
       ['command', 'file.open'],
       ['jump', { line: 1 }],
       ['tab', { path: 'a' }],

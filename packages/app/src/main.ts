@@ -55,6 +55,9 @@ export const PROJECT_PICK = 'cerebro:project:pick';
 export const PROJECT_OPEN = 'cerebro:project:open';
 export const PROJECT_CLOSE = 'cerebro:project:close';
 export const PROJECT_FORGET = 'cerebro:project:forget';
+/** A page's agent sessions at work, for the other windows; and to show another window's. */
+export const SESSIONS_TELL = 'cerebro:sessions:tell';
+export const SESSIONS_SHOW = 'cerebro:sessions:show';
 
 /** Loads a window's page: the dev server's, or the built one; with a hash, what it's to show. */
 async function load(
@@ -268,6 +271,13 @@ export function installProjects(
   });
   handle(PROJECT_FORGET, (_event, path: unknown) => {
     store.forget(text(path, 'path'));
+  });
+  handle(SESSIONS_TELL, (event, sessions: unknown) => {
+    if (!Array.isArray(sessions)) throw new Error('sessions must be a list');
+    windows.tellSessions(event.sender.id, sessions);
+  });
+  handle(SESSIONS_SHOW, (_event, project: unknown, id: unknown) => {
+    windows.showSession(text(project, 'project'), text(id, 'id'));
   });
   app.on('before-quit', () => {
     quitting = true;

@@ -116,6 +116,11 @@ export const PROJECT_ADDED = 'cerebro:project:added';
 /** Tells a page to show one of its projects, asked to open again: its path. */
 export const PROJECT_SHOW = 'cerebro:project:show';
 
+/** Tells a page of the other windows' sessions at work: a list, as their pages told it. */
+export const SESSIONS_OTHERS = 'cerebro:sessions:others';
+/** Tells a page to show one of its sessions, asked for in another window: its id. */
+export const SESSIONS_SHOWN = 'cerebro:sessions:shown';
+
 /** A window, as projects need it. */
 export interface ProjectWindow {
   /** Its contents' id: what IPC messages from its page carry. */
@@ -152,6 +157,8 @@ interface Entry {
   window: ProjectWindow;
   /** Its projects, in the order they were opened; none for the Welcome window. */
   projects: string[];
+  /** Its agent sessions at work, as its page last told them: only passed on. */
+  sessions: readonly unknown[];
 }
 
 /** The windows and the projects they show. */
@@ -243,6 +250,33 @@ export class ProjectWindows {
     entry.window.close();
   }
 
+  /** A window's sessions at work, as they are now: each other window is told. */
+  tellSessions(id: number, sessions: readonly unknown[]): void {
+    const entry = this.windows.get(id);
+    if (!entry) return;
+    entry.sessions = sessions;
+    this.shareSessions();
+  }
+
+  /** Shows a session of a project in its window, in front. */
+  showSession(project: string, id: string): void {
+    for (const { window, projects } of this.windows.values()) {
+      if (!projects.includes(project)) continue;
+      window.focus();
+      window.send(SESSIONS_SHOWN, id);
+    }
+  }
+
+  private shareSessions(): void {
+    for (const { window } of this.windows.values()) {
+      const others = [...this.windows.values()].filter((other) => other.window !== window);
+      window.send(
+        SESSIONS_OTHERS,
+        others.flatMap(({ sessions }) => sessions),
+      );
+    }
+  }
+
   /** The app is quitting: the projects open now stay open for the next start. */
   quit(): void {
     this.quitting = true;
@@ -274,11 +308,12 @@ export class ProjectWindows {
   }
 
   private track(window: ProjectWindow, projects: string[]): ProjectWindow {
-    const entry: Entry = { window, projects: [...projects] };
+    const entry: Entry = { window, projects: [...projects], sessions: [] };
     this.windows.set(window.id, entry);
     window.onClosed(() => {
       this.windows.delete(window.id);
       this.deps.hosts.detach(window);
+      this.shareSessions();
       if (this.quitting || entry.projects.length === 0) return;
       // Closing one of several forgets its projects. The last: on macOS, its projects close and the
       // Welcome window shows; elsewhere the app quits (main.ts), and they reopen next time.

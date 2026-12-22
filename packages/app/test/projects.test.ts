@@ -7,6 +7,8 @@ import {
   PROJECT_SHOW,
   ProjectStore,
   ProjectWindows,
+  SESSIONS_OTHERS,
+  SESSIONS_SHOWN,
   type ProjectWindow,
 } from '../src/projects.js';
 
@@ -141,6 +143,25 @@ describe('ProjectWindows', () => {
     expect(none.shown()).toEqual(['welcome']);
     expect(none.projects.projectsOf(1)).toEqual([]);
     expect(none.hosts.attach).not.toHaveBeenCalled();
+  });
+
+  it('passes each window’s sessions at work to the others, and shows one where it is', () => {
+    const { projects, windows } = setup([[a], [b]]);
+    projects.start();
+    const [first, second] = windows as [FakeWindow, FakeWindow];
+    projects.tellSessions(first.id, ['s1']);
+    projects.tellSessions(second.id, ['s2', 's3']);
+    // A window not known (a diff's): nobody's told.
+    projects.tellSessions(99, ['s4']);
+    expect(first.send).toHaveBeenLastCalledWith(SESSIONS_OTHERS, ['s2', 's3']);
+    expect(second.send).toHaveBeenLastCalledWith(SESSIONS_OTHERS, ['s1']);
+    projects.showSession(b, 's2');
+    expect(second.focus).toHaveBeenCalledTimes(1);
+    expect(second.send).toHaveBeenLastCalledWith(SESSIONS_SHOWN, 's2');
+    expect(first.focus).not.toHaveBeenCalled();
+    // Closed, its sessions go.
+    second.closeNow();
+    expect(first.send).toHaveBeenLastCalledWith(SESSIONS_OTHERS, []);
   });
 
   it('opens a project as more tabs, or in the active one’s place, and shows one already open', () => {

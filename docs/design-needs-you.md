@@ -1,7 +1,7 @@
 # Knowing what needs you: a design
 
-**For Ido to decide on;** nothing is built. Claude's design for phase 2's third piece
-(`docs/phase-2-proposal.md`).
+**Approved by Ido (2026-12-22)** as recommended below. The list is built; the notifications come next.
+Claude's design for phase 2's third piece (`docs/phase-2-proposal.md`).
 
 The status bar says "1 needs input". It doesn't say which session, nor what it asks; and with Cerebro
 behind another window, nothing does.
