@@ -125,6 +125,9 @@ const host = vi.hoisted(() => {
 });
 vi.mock('../src/host.js', () => host);
 
+const data = vi.hoisted(() => ({ moveEarlierData: vi.fn() }));
+vi.mock('../src/data.js', () => data);
+
 const menu = vi.hoisted(() => ({ installMenu: vi.fn() }));
 vi.mock('../src/menu.js', () => menu);
 vi.mock('../src/colours.js', () => ({ installWindowColours: vi.fn() }));
@@ -526,11 +529,18 @@ describe('start', () => {
     expect(electron.app.setPath.mock.invocationCallOrder[0]).toBeLessThan(
       display.installDisplayScale.mock.invocationCallOrder[0] as number,
     );
+    // Told where: nothing moved there.
+    expect(data.moveEarlierData).not.toHaveBeenCalled();
     electron.app.setPath.mockClear();
     vi.stubEnv('CEREBRO_USER_DATA', '');
     start();
     vi.unstubAllEnvs();
     expect(electron.app.setPath).not.toHaveBeenCalled();
+    // Its own: moved from the earlier name's, before the display scale reads it.
+    expect(data.moveEarlierData).toHaveBeenCalledOnce();
+    expect(data.moveEarlierData.mock.invocationCallOrder[0]).toBeLessThan(
+      display.installDisplayScale.mock.invocationCallOrder.at(-1) as number,
+    );
   });
 
   it('zooms its windows as the display scale forced asks', async () => {

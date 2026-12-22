@@ -143,7 +143,7 @@ it('closes the window with its last project, and shows the Welcome window', asyn
   const page = await welcome;
   await shown(running.app, page);
   await page.locator('.playground-welcome').waitFor();
-  await expect.poll(titles).toEqual(['Welcome to Cerebro']);
+  await expect.poll(titles).toEqual(['Welcome to Cerebro IDE']);
   // The recent projects, the latest first.
   await expect
     .poll(() => page.locator('.playground-welcome__name').allTextContents())

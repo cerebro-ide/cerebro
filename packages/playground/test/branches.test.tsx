@@ -764,7 +764,7 @@ describe('Checkout', () => {
       const box = await dialog();
       expect(box.querySelector('.cerebro-dialog__title')?.textContent).toBe('Git Checkout Problem');
       expect(box.querySelector('p')?.textContent).toBe(
-        'Your local changes to the following files would be overwritten by checkout.Cerebro can shelve the changes, checkout and unshelve them after that.',
+        'Your local changes to the following files would be overwritten by checkout.Cerebro IDE can shelve the changes, checkout and unshelve them after that.',
       );
       expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
         'a.ts',
@@ -782,7 +782,7 @@ describe('Checkout', () => {
       try {
         await choose('feature', 'Checkout');
         expect((await dialog()).querySelector('p')?.textContent).toContain(
-          'Cerebro can stash the changes, checkout and unstash them after that.',
+          'Cerebro IDE can stash the changes, checkout and unstash them after that.',
         );
         await press('Smart Checkout');
         await expect.poll(() => last()?.content).toBe('Checked out feature');
@@ -1617,7 +1617,7 @@ describe('Merge into Current', () => {
       const box = await merge();
       expect(box.querySelector('.cerebro-dialog__title')?.textContent).toBe('Git Merge Problem');
       expect(box.querySelector('p')?.textContent).toBe(
-        'Your local changes to the following files would be overwritten by merge.Cerebro can shelve the changes, merge and unshelve them after that.',
+        'Your local changes to the following files would be overwritten by merge.Cerebro IDE can shelve the changes, merge and unshelve them after that.',
       );
       expect(
         [...box.querySelectorAll('.cerebro-dialog__button')].map((b) => b.textContent),

@@ -339,7 +339,7 @@ describe('the main menu', () => {
     const alert = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
     commands().execute('help.about');
     expect(alert).toHaveBeenCalledWith(
-      'Cerebro: an IDE for inspecting code and managing AI agents’ work.',
+      'Cerebro IDE: an IDE for inspecting code and managing AI agents’ work.',
     );
   });
 
