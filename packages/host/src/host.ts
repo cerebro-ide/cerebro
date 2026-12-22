@@ -1881,6 +1881,14 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       await groupsChanged();
     return null;
   });
+  connection.onRequest('groups.move', async (params) => {
+    const index = (params as { index?: unknown } | null)?.index;
+    if (typeof index !== 'number' || !Number.isInteger(index)) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'index must be an integer');
+    }
+    if ((await sessions).moveGroup(text(params, 'id'), index)) await groupsChanged();
+    return null;
+  });
   connection.onRequest('groups.remove', async (params) => {
     const freed = (await sessions).removeGroup(text(params, 'id'));
     await groupsChanged();

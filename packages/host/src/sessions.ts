@@ -160,6 +160,17 @@ export class SessionStore {
     return true;
   }
 
+  /** Moves a group to a place among the others (its index once taken out); false for one not kept. */
+  moveGroup(id: string, index: number): boolean {
+    const group = this.#groups.find((g) => g.id === id);
+    if (!group) return false;
+    const others = this.#groups.filter((g) => g !== group);
+    others.splice(Math.max(0, Math.min(index, others.length)), 0, group);
+    this.#groups = others;
+    this.#save();
+    return true;
+  }
+
   /** Deletes a group, its sessions left in none; those sessions, as they are now. */
   removeGroup(id: string): Session[] {
     this.#groups = this.#groups.filter((g) => g.id !== id);
