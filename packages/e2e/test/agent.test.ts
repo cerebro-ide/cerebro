@@ -231,6 +231,10 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
 
   it('rolls back a turn: the file it wrote is gone', async () => {
     const page = running.page;
+    // The session the note went to writes the file too: once it's done, nothing else does.
+    await expect
+      .poll(shown, { timeout: 15_000 })
+      .toMatch(/Say which agent\.(?:(?!pretend claude).)*hook Stop ran/);
     await page.locator('.cerebro-stripe-button[data-id="agentChanges"]').click();
     // The first run's, expanded above: the one that wrote the file.
     const file = page.locator('.cerebro-tree-row[data-key^="turn:"][data-key$=":agent.txt"]');
