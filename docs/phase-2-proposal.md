@@ -1,7 +1,7 @@
 # Phase 2: a proposal
 
-**Not approved.** Claude's proposal (2026-12-22), for Ido to change or turn down; nothing in it is
-built. Ido's starting points:
+**Approved in outline** (Ido, 2026-12-22: "yes to all", to the four questions at the end). Each piece
+is still designed with Ido before it's built. Ido's starting points:
 
 - "The gist is to create an IDE that isn't focused around writting code but instead around inspecting
   code and managing AI agents work" (the first brainstorm);
@@ -94,7 +94,8 @@ when its tab is shown. Worth it only if several idle sessions cost much memory: 
 
 1, 2, then 3, each a pull request or a few, each designed with Ido first where it shows something new.
 
-1. Is the order right: review notes first?
-2. Does "a session's changes as one" come back, having been dropped from phase 1?
-3. Should rolling back a turn exist, as WebStorm has nothing like it?
-4. Is the board in phase 2, or after it?
+1. Is the order right: review notes first? **Yes:** the design is `docs/design-review-notes.md`.
+2. Does "a session's changes as one" come back, having been dropped from phase 1? **Yes.**
+3. Should rolling back a turn exist, as WebStorm has nothing like it? **Yes;** where a later change is
+   in the way, it says so and changes nothing.
+4. Is the board in phase 2, or after it? **In it,** designed after the first three.
