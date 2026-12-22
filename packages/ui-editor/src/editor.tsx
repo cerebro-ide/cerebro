@@ -97,6 +97,7 @@ import { textAnnotations, type AskAnnotation } from './annotations.js';
 import { variable } from './variable.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { codeVision, type AskVision } from './code-vision.js';
+import { inlayHints, type AskInlays } from './inlays.js';
 import { columnMode, toggleColumnMode } from './column-mode.js';
 import { goToProblem, problemHighlights, type AskProblems } from './problems.js';
 import { definitionLinks, usageHighlights, type AskDefinition, type AskUsages } from './usages.js';
@@ -223,6 +224,12 @@ export interface CodeEditorProps {
   codeVision?: AskVision;
   /** A click on a definition's author in its code vision: Annotate, in the app. */
   onCodeAuthor?: () => void;
+  /**
+   * The file's inlay hints, given its text: types, parameters' names and values the code leaves
+   * out, shown in it. Asked as it opens, once an edit has settled, and when what's asked changes (a
+   * setting); none while it gives nothing to ask.
+   */
+  inlays?: () => AskInlays | undefined;
   /**
    * The file's problems, given its text: errors and warnings, highlighted as IntelliJ's. Asked as
    * it opens, and once an edit has settled. None: no problems shown.
@@ -820,6 +827,13 @@ export const theme = EditorView.theme({
   '.cerebro-vision__entry': { fontSize: 'calc(1em - 1px)', cursor: 'pointer' },
   '.cerebro-vision__entry + .cerebro-vision__entry': { marginLeft: '1.5ch' },
   '.cerebro-vision__entry:hover': { color: variable('link') },
+  // Inlay hints: as code vision's words. (IntelliJ's have a background too, not measured.)
+  '.cerebro-inlay': {
+    color: variable('editor-inlay'),
+    fontSize: 'calc(1em - 1px)',
+    whiteSpace: 'pre',
+    userSelect: 'none',
+  },
   '.cerebro-marker--i': {
     '--marker': variable('editor-marker-i'),
     '--marker-disc': variable('editor-marker-i-disc'),
@@ -1481,6 +1495,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
   // Shown by the effect below as it first runs: read here too, a new ask each time, they'd be asked
   // twice.
   let annotated: AskAnnotation | undefined;
+  const hinting = new Compartment();
   const indenting = new Compartment();
   /** The indent last told, as `unit detected`. */
   let told: string | undefined;
@@ -1514,6 +1529,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
           onAuthor: () => props.onCodeAuthor?.(),
         })
       : [],
+    hinting.of([]),
     folding(props.folds, [theme, syntaxHighlighting(highlight)]),
     scrollbarPreview([theme, syntaxHighlighting(highlight)]),
     gutterObstacle,
@@ -1665,6 +1681,12 @@ export function CodeEditor(props: CodeEditorProps): Node {
     view.dispatch({ effects: annotating.reconfigure(ask ? textAnnotations(ask) : []) });
     return undefined;
   });
+  // Hints shown or not, or others asked for.
+  const hints = effect(() => {
+    const ask = props.inlays?.();
+    view.dispatch({ effects: hinting.reconfigure(ask ? inlayHints(ask) : []) });
+    return undefined;
+  });
   // The settings apply as they change, without rebuilding the editor.
   const watch = effect(() => {
     view.dispatch({ effects: [settings.reconfigure(configure()), keyed.reconfigure(actions())] });
@@ -1748,6 +1770,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     }
     watch.dispose();
     annotations.dispose();
+    hints.dispose();
     revealing.dispose();
     focusing.dispose();
     bookmarking.dispose();

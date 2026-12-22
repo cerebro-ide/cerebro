@@ -24,6 +24,8 @@ import type {
   Fold,
   FormatEdit,
   Indent,
+  Inlay,
+  InlayKind,
   Mark,
   MarkerKind,
   Problem,
@@ -634,6 +636,20 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
           .catch(() => null) as Promise<Blame | null>,
       ]);
       return definitions && visionOf(definitions, blame, text);
+    },
+
+    /** A file's inlay hints of these kinds, from its language server; none without one. */
+    async inlays(path: string, text: string, kinds: readonly InlayKind[]): Promise<Inlay[] | null> {
+      const env = active();
+      const host = env ? hostFor(env.id) : undefined;
+      if (!env || !host) return null;
+      try {
+        const found = (await host.request('lsp.inlays', { worktree: env.id, path, text })) as
+          Inlay[] | null;
+        return found && found.filter(({ kind }) => kinds.includes(kind));
+      } catch {
+        return null;
+      }
     },
 
     /** Where a file folds, from its language server; none without one, and its grammar's then. */

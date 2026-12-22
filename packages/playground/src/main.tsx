@@ -2657,6 +2657,14 @@ function Code(props: { path: string; env: string }) {
                     navigation.hasDefinition(name, asked(state, at)),
                   marks: (text: string) => navigation.markers(props.path, text),
                   codeVision: (text: string) => navigation.codeVision(props.path, text),
+                  inlays: () => {
+                    const kinds = (['parameter', 'type', 'value'] as const).filter((kind) =>
+                      settings.get(`editor.inlays.${kind}`),
+                    );
+                    return kinds.length === 0
+                      ? undefined
+                      : (text: string) => navigation.inlays(props.path, text, kinds);
+                  },
                   // As IntelliJ's click on a definition's author: Annotate.
                   onCodeAuthor: () => void services.commands.execute('vcs.annotate'),
                   folds: (text: string) => navigation.folds(props.path, text),

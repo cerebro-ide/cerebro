@@ -28,17 +28,10 @@ import {
   unfoldEffect,
 } from '@codemirror/language';
 import { EditorState, StateEffect, StateField, type Extension } from '@codemirror/state';
-import {
-  EditorView,
-  keymap,
-  showTooltip,
-  ViewPlugin,
-  type Rect,
-  type Tooltip,
-  type ViewUpdate,
-} from '@codemirror/view';
+import { EditorView, keymap, showTooltip, type Rect, type Tooltip } from '@codemirror/view';
 import type { Place } from './usages.js';
 import { actionKeys } from './actions.js';
+import { asking } from './asking.js';
 
 /** A part of the text that folds; what it shows folded, if it says. */
 export interface Fold {
@@ -191,27 +184,8 @@ function chevron(open: boolean): HTMLElement {
  */
 export function folding(ask?: AskFolds, look: Extension = [], after = FOLDS_AFTER): Extension {
   const asker = ask
-    ? ViewPlugin.define((view) => {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const request = () => {
-          const { doc } = view.state;
-          void ask(doc.toString()).then((found) => {
-            // Edited since: a later question answers.
-            if (view.state.doc !== doc) return;
-            view.dispatch({ effects: setFolds.of(found ?? null) });
-          });
-        };
-        request();
-        return {
-          update(update: ViewUpdate) {
-            if (!update.docChanged) return;
-            clearTimeout(timer);
-            timer = setTimeout(request, after);
-          },
-          destroy() {
-            clearTimeout(timer);
-          },
-        };
+    ? asking(ask, after, (view, found) => {
+        view.dispatch({ effects: setFolds.of(found ?? null) });
       })
     : [];
   return [
