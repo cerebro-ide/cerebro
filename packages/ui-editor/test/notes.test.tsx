@@ -342,6 +342,10 @@ describe('review notes', () => {
 
   it('take the keyboard back to one being typed out of sight, or under a folded part', async () => {
     const editor = mount(new EditorDocument(`${'line\n'.repeat(400)}if (a) {\n  b();\n}\n`));
+    // Nothing folds until the text's parsed, which takes a slow machine a while (measured, the
+    // parser's time run out at once).
+    const fold = () =>
+      expect.poll(() => runEditorAction(editor.view.contentDOM, 'fold')).toBe(true);
     editor.add();
     await userEvent.keyboard('Half');
     editor.select(editor.view.state.doc.length);
@@ -354,7 +358,7 @@ describe('review notes', () => {
     await userEvent.keyboard('{Escape}');
     // On a folded part's first line: under it, with the part still folded.
     editor.select(2005);
-    runEditorAction(editor.view.contentDOM, 'fold');
+    await fold();
     editor.add();
     await expect.poll(() => editor.root.activeElement?.className).toBe('cerebro-note__field');
     await userEvent.keyboard('{Escape}');
@@ -365,7 +369,7 @@ describe('review notes', () => {
     await userEvent.keyboard('Half');
     editor.select(2005);
     editor.view.focus();
-    runEditorAction(editor.view.contentDOM, 'fold');
+    await fold();
     await expect.poll(editor.field).toBeNull();
     editor.select(0);
     editor.add();
