@@ -1217,6 +1217,92 @@ describe('a commit’s pane', () => {
     ]);
   });
 
+  it('acts on every file selected, a folder’s with it: its diff, itself, a patch, Get; not its history', async () => {
+    git.log = history(1);
+    git.changes[`${EMPTY_TREE}..c0`] = [
+      { path: 'src/a.ts', status: 'modified' },
+      { path: 'src/new.ts', status: 'added' },
+      { path: 'gone.ts', status: 'deleted' },
+      { path: 'last.ts', status: 'modified' },
+    ];
+    let here: { path: string; status: string }[] = [];
+    const committed = host.answers['git.changes'] as (params: never) => unknown;
+    host.answers['git.changes'] = (params: { from?: string }) =>
+      params.from === undefined ? here : committed(params as never);
+    host.answers['git.getVersion'] = () => null;
+    host.answers['git.createPatch'] = () => 'patch';
+    mount();
+    await expect.poll(subjects).toEqual(['Change 0']);
+    await userEvent.click(rows()[0] as HTMLElement);
+    await expect.poll(files).toHaveLength(5);
+    const file = (name: string) =>
+      fileRows().find((row) => row.textContent.includes(name)) as HTMLElement;
+    const select = async (...names: string[]) => {
+      await userEvent.click(file(names[0] as string));
+      await userEvent.keyboard('{Control>}');
+      for (const name of names.slice(1)) await userEvent.click(file(name));
+      await userEvent.keyboard('{/Control}');
+    };
+    const since = async (command: string) => {
+      const at = opened.length;
+      commands.execute(command);
+      await Promise.resolve();
+      return opened.slice(at).map((tab) => tab.id);
+    };
+    // The folder's two, and the one deleted; last.ts isn't among them.
+    await select('gone.ts', 'src');
+    expect(await since('log.files.showDiff')).toEqual([`diff@${EMPTY_TREE}..c0:src/a.ts`]);
+    expect(chains.at(-1)).toEqual(['src/a.ts', 'src/new.ts', 'gone.ts']);
+    // Not a deleted one, which has no file, nor one the commit's version of isn't there.
+    expect(await since('log.files.editSource')).toEqual(['/r/src/a.ts', '/r/src/new.ts']);
+    expect(await since('log.files.compareWithLocal')).toEqual(['diff@c0..:src/a.ts']);
+    expect(chains.at(-1)).toEqual(['src/a.ts', 'src/new.ts']);
+    expect(await since('log.files.compareBeforeWithLocal')).toEqual([
+      `diff@${EMPTY_TREE}..:src/a.ts`,
+    ]);
+    expect(chains.at(-1)).toEqual(['src/a.ts', 'gone.ts']);
+    // A history is one file's.
+    expect(commands.isEnabled('log.files.showHistory')).toBe(false);
+    // Got at once, unchanged here.
+    commands.execute('log.files.get');
+    const got = () => host.params('git.getVersion').map((p) => (p as { file: string }).file);
+    await expect.poll(got).toEqual(['src/a.ts', 'src/new.ts', 'gone.ts']);
+    // Asked once for all those changed here.
+    here = [
+      { path: 'src/a.ts', status: 'modified' },
+      { path: 'gone.ts', status: 'modified' },
+      { path: 'last.ts', status: 'modified' },
+    ];
+    commands.execute('log.files.get');
+    expect(await dialogText()).toBe('2 files have been locally modified.');
+    await press('Overwrite Modified Files');
+    await expect.poll(got).toHaveLength(6);
+    // One that can't be got stops the rest, and says why.
+    host.answers['git.getVersion'] = () => {
+      throw new Error('fatal: bad object');
+    };
+    here = [];
+    commands.execute('log.files.get');
+    expect(await dialogText()).toBe('Cannot load revision: fatal: bad object');
+    expect(got()).toHaveLength(7);
+    await closeAll();
+    host.answers['fs.exists'] = (params: { path: string }) => params.path === '/r';
+    commands.execute('log.files.createPatch');
+    await dialog();
+    await press('OK');
+    await press('Close');
+    expect(host.params('git.createPatch').at(-1)).toMatchObject({
+      files: ['src/a.ts', 'src/new.ts', 'gone.ts'],
+    });
+    delete host.answers['fs.exists'];
+    // The deleted alone has nothing to open.
+    await userEvent.click(file('gone.ts'));
+    expect(commands.isEnabled('log.files.editSource')).toBe(false);
+    host.answers['git.changes'] = committed;
+    delete host.answers['git.getVersion'];
+    delete host.answers['git.createPatch'];
+  });
+
   it('gets a file as the commit left it, asking first over a local change, as IntelliJ’s Get', async () => {
     git.log = history(1);
     git.changes[`${EMPTY_TREE}..c0`] = [

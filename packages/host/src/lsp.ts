@@ -278,20 +278,23 @@ export function highlighted(result: unknown): Highlight[] {
   }));
 }
 
-/** A server's references that are in one file, as highlights: reads, as references can't tell. */
+/**
+ * A server's references that are in one file, as highlights. References can't tell a read from a
+ * write, but the ones that go without the declaration (`undeclared`) tell where that is, a write.
+ */
 export function referencesIn(
   path: string,
   result: unknown,
+  undeclared: unknown = result,
   platform: NodeJS.Platform = process.platform,
 ): Highlight[] {
   if (!Array.isArray(result)) return [];
-  return (result as { uri: string; range: Range }[])
+  type Reference = { uri: string; range: Range };
+  const keyOf = ({ uri, range }: Reference) => JSON.stringify([uri, range.start]);
+  const read = new Set((undeclared as Reference[] | null)?.map(keyOf));
+  return (result as Reference[])
     .filter(({ uri }) => pathOf(uri, platform) === path)
-    .map(({ range }) => ({
-      from: { line: range.start.line, column: range.start.character },
-      to: { line: range.end.line, column: range.end.character },
-      write: false,
-    }));
+    .map((reference) => ({ ...spanOf(reference.range), write: !read.has(keyOf(reference)) }));
 }
 
 const SEVERITIES: Readonly<Record<number, Severity>> = {
@@ -1073,12 +1076,14 @@ export class LanguageServer {
     if (found.length > 0) return found;
     // TypeScript 7 has none for a name reached through a module's exports, though it finds its
     // references (measured: eslint-plugin-react-hooks' `configs`, from an eslint.config.js).
-    return referencesIn(
-      file.path,
-      await this.#ask('textDocument/references', file, languageId, at, {
-        context: { includeDeclaration: true },
-      }),
+    const [all, undeclared] = await Promise.all(
+      [true, false].map((includeDeclaration) =>
+        this.#ask('textDocument/references', file, languageId, at, {
+          context: { includeDeclaration },
+        }),
+      ),
     );
+    return referencesIn(file.path, all, undeclared);
   }
 
   /** What the server says of the symbol at a place: its definition and documentation. */

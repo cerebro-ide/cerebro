@@ -385,13 +385,20 @@ describe('Find in Files', () => {
     await userEvent.type(field, '*.ts, !*.test.ts');
     await expect.poll(count).toBe('3 matches in 1 file');
     expect(searches().at(-1)?.masks).toEqual(['*.ts', '!*.test.ts']);
-    // The fields keep their keys from the app's: Alt+C still toggles, Enter searches again.
-    const before = searches().length;
+    // The fields keep their keys from the app's: Alt+C still toggles.
     await userEvent.keyboard('{Alt>}c{/Alt}');
     expect(toggle('Match Case (Alt+C)').getAttribute('aria-pressed')).toBe('true');
-    await userEvent.keyboard('{Alt>}c{/Alt}{Enter}');
-    // Each search waits for the keys to pause: one, for the three.
+    await expect.poll(() => searches().at(-1)?.matchCase).toBe(true);
+    // Each search waits for the keys to pause: one, for three. Pressed in one go, as real ones can
+    // come further apart than the pause when the machine is busy (measured: 200 ms apart, three).
+    const before = searches().length;
+    const alt = { key: 'c', code: 'KeyC', altKey: true };
+    for (const key of [alt, alt, { key: 'Enter' }]) {
+      field.dispatchEvent(new KeyboardEvent('keydown', { ...key, bubbles: true }));
+    }
     await expect.poll(() => searches().length).toBe(before + 1);
+    await userEvent.keyboard('{Alt>}c{/Alt}');
+    await expect.poll(() => searches().at(-1)?.matchCase).toBe(false);
     await userEvent.click(q('.playground-find__mask input'));
     await expect.poll(count).toBe('5 matches in 3 files');
     await userEvent.keyboard('{Escape}');

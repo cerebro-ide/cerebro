@@ -84,10 +84,13 @@ const closeTabs = () => {
     for (const tab of group.tabs) env().editor.close(group.id, tab.id);
   }
 };
-const row = (key: string) =>
-  [...document.querySelectorAll('.cerebro-tree-row')].find((r) =>
-    r.getAttribute('data-key')?.endsWith(key),
-  ) as HTMLElement;
+const row = (key: string) => {
+  const rows = [...document.querySelectorAll('.cerebro-tree-row')];
+  const keyed = (is: (rowKey: string) => boolean) =>
+    rows.find((r) => is(r.getAttribute('data-key') ?? ''));
+  // Its own key first: `c` is also how one session's random id in 16 ends.
+  return (keyed((k) => k === key) ?? keyed((k) => k.endsWith(key))) as HTMLElement;
+};
 
 describe('the page in the app', () => {
   it('opens the window’s project as it was left, named after it, in the app’s look', async () => {
@@ -1377,6 +1380,50 @@ describe('the Agent Sessions window', () => {
     expect(await move()).toEqual(['Front', 'New Group…']);
     await userEvent.keyboard('{Enter}');
     await expect.poll(() => grouped().at(-1)).toEqual({ id: 's', group: 'g1' });
+    // Several selected: all of them, to where they aren't all already.
+    notify('/r', 'sessions.changed', {
+      id: 'z',
+      name: 'Zed',
+      cwd: '/r',
+      state: 'done',
+      time: 1,
+    });
+    await expect.poll(() => row('z')).toBeDefined();
+    const both = async () => {
+      await userEvent.click(row('z'));
+      await userEvent.keyboard('{Control>}');
+      await userEvent.click(row('s'));
+      await userEvent.keyboard('{/Control}');
+      await userEvent.click(row('s'), { button: 'right' });
+    };
+    await both();
+    expect(menuItem('Rename…').getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(menuItem('Move to Group…'));
+    expect(await popupItems()).toEqual(['Front', 'No Group', 'New Group…']);
+    await userEvent.keyboard('{Enter}');
+    await expect
+      .poll(() => grouped().slice(-2))
+      .toEqual(
+        expect.arrayContaining([
+          { id: 's', group: 'g1' },
+          { id: 'z', group: 'g1' },
+        ]),
+      );
+    await expect.poll(() => agentSessions.get('z')?.group).toBe('g1');
+    // Open, a tab each; End Session, those running: not one whose tab hasn't shown, so not started.
+    await both();
+    await userEvent.click(menuItem('Open'));
+    const tabs = () =>
+      env()
+        .editor.groups.flatMap((g) => g.tabs.map((t) => t.id))
+        .filter((t) => t.startsWith('session:'));
+    expect(tabs()).toEqual(expect.arrayContaining(['session:s', 'session:z']));
+    await both();
+    await userEvent.click(menuItem('End Session'));
+    await expect.poll(tabs).not.toContain('session:s');
+    expect(tabs()).toContain('session:z');
+    closeTabs();
+    const moved = grouped().length;
     // A group's menu.
     const group = () => row('group:g1');
     await userEvent.click(group(), { button: 'right' });
@@ -1397,7 +1444,7 @@ describe('the Agent Sessions window', () => {
     // The toolbar's New Session: in the selected group, or in none.
     await userEvent.click(group());
     await userEvent.click(q('button[aria-label="New Session"]'));
-    await expect.poll(() => grouped().length).toBe(5);
+    await expect.poll(() => grouped().length).toBe(moved + 2);
     expect((grouped().at(-1) as { group: string }).group).toBe('g1');
     closeTabs();
     // New Group, cancelled: nothing; made: a group.
@@ -1436,6 +1483,7 @@ describe('the Agent Sessions window', () => {
       .poll(() => document.querySelector('.cerebro-tree-row[data-key^="group:"]'))
       .toBeNull();
     await userEvent.click(stripe('agentSessions'));
+    agentSessions.delete('z');
   });
 
   it('groups its sessions by status from View Options, and back', async () => {
@@ -1506,6 +1554,43 @@ describe('navigation in the editor', () => {
       answers.delete('lsp.codeVision');
       answers.delete('git.blame');
     }
+  });
+
+  it('focuses the editor as it jumps to an open file, not once the file’s read again', async () => {
+    closeTabs();
+    answers.set('fs.read', { text: 'const a = 1;\nconst b = 2;\n' });
+    const to = { ...b, path: '/r/src/jumped.ts', line: 1, column: 6 };
+    answers.set('index.definitions', [to]);
+    env().editor.open({ id: '/r/src/jumped.ts', title: 'jumped.ts' });
+    await expect.poll(() => documentRead('/r/src/jumped.ts')).toBeDefined();
+    await onA();
+    // Its read as the disk stalls.
+    let read: () => void = () => undefined;
+    const stalled = new Promise<void>((resolve) => {
+      read = resolve;
+    });
+    answers.set('fs.read', async () => {
+      await stalled;
+      return { text: 'const a = 1;\nconst b = 2;\n' };
+    });
+    await userEvent.keyboard('{Control>}b{/Control}');
+    await expect.poll(active).toBe('/r/src/jumped.ts');
+    await expect
+      .poll(() => editorRoot()?.activeElement?.classList.contains('cm-content'))
+      .toBe(true);
+    // The find bar's opened meanwhile, and keeps what's typed.
+    await userEvent.keyboard('{Control>}f{/Control}');
+    await userEvent.keyboard('Sh');
+    read();
+    const field = () => editorRoot()?.querySelector<HTMLInputElement>('.cerebro-find__field');
+    // There now, as the caret went to the definition.
+    await expect.poll(status).toContain('2:7');
+    await userEvent.keyboard('ape');
+    expect(field()?.value).toBe('Shape');
+    expect((documentRead('/r/src/jumped.ts') as EditorDocument).modified.get()).toBe(false);
+    await userEvent.keyboard('{Escape}');
+    answers.delete('fs.read');
+    closeTabs();
   });
 
   it('goes to a definition, finds usages, and goes where a gutter mark says', async () => {
@@ -1593,7 +1678,7 @@ describe('navigation in the editor', () => {
     await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
     await expect
       .poll(() => reveals.get('/r/src/c.ts'))
-      .toEqual({ line: 2, column: 1, scroll: 'centerDown' });
+      .toMatchObject({ line: 2, column: 1, scroll: 'centerDown' });
     // Call Hierarchy: the Hierarchy tool window, with what calls the function at the caret.
     await closeAll();
     answers.set('lsp.prepareCalls', [
@@ -1760,7 +1845,7 @@ describe('bookmarks', () => {
       // Its line's text, its description.
       .toEqual(['rDefault', 'marked.tssrc', '2:// /r/src/marked.ts']);
     await userEvent.dblClick(row('/r/src/marked.ts:1'));
-    await expect.poll(() => reveals.get('/r/src/marked.ts')).toEqual({ line: 1, column: 0 });
+    await expect.poll(() => reveals.get('/r/src/marked.ts')).toMatchObject({ line: 1, column: 0 });
     // Opened, it's read again: the host's file is as it was, without the line added above, and
     // the bookmark goes up with its line.
     await expect.poll(() => linesOf('/r', '/r/src/marked.ts')).toEqual([0]);
@@ -1800,7 +1885,7 @@ describe('bookmarks', () => {
     }
     await run('Next Line Bookmark');
     await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/b.ts');
-    await expect.poll(() => reveals.get('/r/src/b.ts')).toEqual({ line: 1, column: 0 });
+    await expect.poll(() => reveals.get('/r/src/b.ts')).toMatchObject({ line: 1, column: 0 });
     // From the caret's line: the one before it.
     env().editor.open({ id: '/r/src/d.ts', title: 'd.ts' });
     await run('Previous Line Bookmark');
@@ -1929,7 +2014,7 @@ describe('mnemonic bookmarks', () => {
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}3{/Control}');
     await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/c.ts');
-    await expect.poll(() => reveals.get('/r/src/c.ts')).toEqual({ line: 1, column: 0 });
+    await expect.poll(() => reveals.get('/r/src/c.ts')).toMatchObject({ line: 1, column: 0 });
     // Taken for another line, without asking (as told): the first's gone.
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}{Home}{/Control}{Control>}{Shift>}3{/Shift}{/Control}');
@@ -1993,7 +2078,7 @@ describe('mnemonic bookmarks', () => {
     await expect.poll(popupItems).toEqual(['const a = 1;']);
     await userEvent.keyboard('m');
     await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/c.ts');
-    await expect.poll(() => reveals.get('/r/src/c.ts')).toEqual({ line: 1, column: 0 });
+    await expect.poll(() => reveals.get('/r/src/c.ts')).toMatchObject({ line: 1, column: 0 });
     // Renamed, then its mnemonic removed, from Find Action.
     const run = async (name: string) => {
       await userEvent.click(q('.cerebro-statusbar'));

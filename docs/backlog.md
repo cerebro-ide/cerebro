@@ -202,7 +202,7 @@ Ido (2026-12-18), on what was still open:
   `resets_at`), the cost, and `prompt_cache`: live, for each session, with nothing written to it.
   The context's breakdown by category (system prompt, tools, skills, messages, free space, the
   autocompact buffer) is `/context`'s alone; run on a session (`claude -p --resume <id>
-  /context`), it adds 13 entries to that session's transcript, so it's not to be run beside a live
+/context`), it adds 13 entries to that session's transcript, so it's not to be run beside a live
   one. `/usage` gives the same limits as text. Hooks' inputs also carry `model`, `effort` and the
   window's size.
 - **Background tasks:** no hook of their own. One starts in a PostToolUse whose `tool_input` has
@@ -219,6 +219,8 @@ Ido (2026-11-23): "I like some of the features in https://orca.dev/ - we should 
 integrating some of them into our IDE". Which ones isn't chosen yet: to look into, with Ido.
 Ido (2026-12-17): "for phase 2, orca is a great inspiration for the AI feature we'd like to
 support".
+Approved in outline (2026-12-22): `docs/phase-2-proposal.md`; the first piece's design, for Ido's word:
+`docs/design-review-notes.md`.
 
 ### Agent Changes, aware of several sessions
 
@@ -268,8 +270,10 @@ Commit window's and Agent Changes' Jump to Source, a commit's files' Revert and 
 Selected Changes, and Enter in the Project view, Structure, the
 hierarchies, Problems and the Find window.
 In the Log, Copy Revision Number takes them all, and the actions for one commit are off with
-several; Cherry-Pick, Revert and Drop take them all, and Squash Commits makes them one. Left: the other
-trees' actions.
+several; Cherry-Pick, Revert and Drop take them all, and Squash Commits makes them one. Since
+2026-12-22, so do the rest of a commit's files' actions, the shelf's Show Diff, Problems' Jump to
+Source and Agent Sessions' menu, which was every tree with an action left. Bookmarks' tree has no
+menu and no Delete yet, for one or several. Left, the two below, for Ido's word.
 
 Rollback in Agent Changes (for Ido's word, 2026-12-04): the window has no Rollback at all (its menu
 is Show Diff, Jump to Source and Refresh), and the Commit window's leaves turns' files out. Rolling
@@ -321,49 +325,23 @@ its tests (129 of them ask `git.log`), beyond what collapsing needed.
   done (see the decision); IntelliJ's inlay type hints are left. Both servers offer them
   (`inlayHintProvider`, measured 2026-12-03).
 
-### Two macOS-only e2e failures on #486, cause not found
+### Find's e2e test types beside its field on macOS, cause not found
 
-Seen on 2026-12-04, on #486's macOS e2e job, each once, in successive attempts at the same commit
-(a87d740), the other platforms green; neither test touches what #486 changed (Select In's Commit
-target).
-- `find.test.ts`, "finds and replaces in the open file, with the find bar": the find bar counted
-  `1/4` for "Shape" in `src/use.ts`, which has 3; the Find window's test after it then failed
-  because the replace hadn't happened. Not seen in the 50 failed runs before it.
-- `log.test.ts`, "resets the branch to the commit right-clicked…": Playwright resolved Reset
-  Current Branch to Here… in the open `log/commit` menu (at 412, 71 in a 1024×677 window), then
-  called it "not visible". The trace's DOM snapshot has the menu open with the item in it; it has
-  no screenshots.
-
-The find test failed again on #510's macOS job (2026-12-22, run 50973646312), differently: the
-count was right, and the file was saved as `import { Form } from './apeshape';`, an `ape` typed into
-the editor before `shape`. That fits "Sh" reaching the find field (3 matches, so the count passed)
-and "ape" the editor, though why isn't known. The test now prints the editor's text, each find
-field's value and the count when it fails. The log test still should print the menu's bounding box
-and the item's; then fix what they show.
+`find.test.ts`, "finds and replaces in the open file, with the find bar", twice on macOS in CI:
+- #486 (2026-12-04): the find bar counted `1/4` for "Shape" in `src/use.ts`, which has 3; the Find
+  window's test after it then failed, as the replace hadn't happened.
+- #510 (2026-12-22, run 50973646312): the count was right, and the file was saved as `import { Form }
+  from './apeshape';`, an `ape` typed into the editor before `shape`. That fits "Sh" reaching the
+  find field (3 matches, so the count passed) and "ape" the editor, though why isn't known.
+The test now prints the editor's text, each find field's value and the count when it fails.
 
 ## Known gaps
 
-- **The Log's commit menu item "not visible" as it was clicked, once on macOS in CI** (#455, run
-  45271665375, 2026-11-23): log.test's "resets the branch to the commit right-clicked" found
-  "Reset Current Branch to Here…" but Playwright's forced click said "Element is not visible". The
-  trace's DOM snapshot as the click began holds no menu; the one after it, the menu open at the
-  row's right-click with the item in it, as the screenshot shows. So the menu was opened, or opened
-  again, during the click; why, not found. The same code passed on #456 and #457, and none of the
-  60 failed runs before it had this error.
-  Seen again on #510's macOS job (2026-12-22, run 50973646312, its third attempt): log.test's
-  "shows a file's history up to a commit in a tab of its own" read the History tab's rows' text
-  (`On the side`, `First`), then its forced click on the first row said "Element is not visible"
-  after scrolling it into view, so the row had no box just then though it was in the DOM. Neither
-  sighting touches what its PR changed. Next time: print the row's bounding box, its tool window's
-  and whether the History tab's content is the shown one, as the click fails.
 - **Two hover tooltips at once, in one full e2e run** (2026-11-18, fix/tab-switch-flicker): the
   Ctrl+Q test found `module "./lib"` beside its own; not seen in two more runs, nor in the app
   switching tabs by mouse or Ctrl+Tab with a hover showing (each closed it). The test now looks at
   the shown editor's and, failing, prints each editor's tooltips and whether it's shown.
 
-- **The Markdown preview draws a reference without a definition as a link** (seen 2026-12-22 in the
-  app): "Ctrl+[ and Ctrl+]" shows "and Ctrl+" as a link, its brackets gone. CommonMark has
-  `[text]` as a link only when the document defines it (`[text]: address`), else as the text it is.
 - **Lezer's HTML reads a tag's name without its digits** (`@lezer/html` 1.3.13, `nameChar`,
   measured 2026-11-16): `<h2>` is read as `h`, so its rules for closing an open `<p>` (`closeOnOpen`)
   never match a heading. A heading after a `<p>` left open is the paragraph's child: indented in
@@ -397,18 +375,6 @@ and the item's; then fix what they show.
   are made today, outside the menus): a change to a shared package, to be proposed before it's
   built. The Git submenu's Add to .gitignore needs it too (2026-11-16): IntelliJ's lists each
   .gitignore in the file's folder or above it.
-- **Two read marks for a variable read once** (measured 2026-11-11, #192's macOS e2e, run
-  43111846003: "goes to a usage when its mark on the scrollbar is clicked" found two
-  `.cerebro-usageMark` without `--write` in `long.ts`, whose `distant` is declared once and read
-  once). Why isn't known: that TypeScript's highlights came back empty and the references
-  fallback (`highlights` in `lsp.ts`) marked the declaration as read is a claim. The test now
-  prints each mark and each usage in the text when it fails. It came back on #403's macOS run
-  (2026-11-16, run 43817944365), whose output showed no marks and no editors: it queried the
-  document, and the marks are in the editors' shadow roots. It now looks in them too (#406).
-  Back on #506's macOS run (2026-12-22, run 50964643136, job 157348031878): `long.ts`'s editor had
-  two marks, at 2.4 px and 331.5 px (the declaration and the read at the bottom), both without
-  `--write`. So the declaration was marked as read rather than a mark found elsewhere, which fits
-  the claim above; why TypeScript's answer differed on that run is still not known.
 - **The e2e run's first app start can take over 5 s on macOS and Windows in CI** (measured
   2026-11-11, #179, run 43049756595: `app.test.ts`, the first file, timed out waiting 5 s for the
   window on both, its toolbar showing just then on macOS; the run's other starts took 0.2–0.9 s,
@@ -429,10 +395,6 @@ and the item's; then fix what they show.
   says if it's still running after 20 s. The next time, that line shows which. A ui-tree test failed
   once beside it as well ("selects the row clicked when the click focuses it, scrolled": its row
   not drawn 20 ms after the scroll), and passed 5 of 5 alone; that the load was why is a claim.
-- **The editor tabs' e2e test fails in a full local run under xvfb** (2026-11-12, and with main's
-  harness too; passes in CI): "scrolls tabs that don't fit…" finds "Show Hidden Tabs" still shown
-  after its 16 tabs are closed. The local window is 854×682, CI's 1280×900; that the size is why
-  is a claim.
 - **Find Action didn't list "Unstash Changes" once in a full local e2e run** (2026-11-11,
   feat/diff-window: the shelf test "unstashes the stash chosen", right after the test before it
   closed a diff window; the file alone passed five times). The trace was overwritten before it was
@@ -445,8 +407,7 @@ and the item's; then fix what they show.
   modified then, which the test prints when it fails.
 - **The agent's e2e test "lists its turn … and shows its diff" failed once in five runs**
   (2026-11-11, on the diff viewer's branch, in a full local run; the file alone passed four times):
-  which assertion wasn't kept. The next failure's message will say. On macOS in CI (#169, run
-  43007945845) it counted one "Write a file" turn in 15 s, not the two of the runs before and after
+  which assertion wasn't kept. The next failure's message will say. On macOS in CI (#169, run 43007945845) it counted one "Write a file" turn in 15 s, not the two of the runs before and after
   the restart; it now prints the rows, the status bar, the agent's terminal and the app's standard
   error when that fails. Again on macOS (#184, run 43081109016): one turn, the status bar "Claude is
   done", the terminal "pretend claude: --resume fake-session" (the second run started), nothing in
@@ -500,13 +461,6 @@ and the item's; then fix what they show.
 - **The editor test "edits its document by real typing, with undo" failed once in CI** (Linux,
   2026-11-04, run 41836677496, on a change to the macOS native module alone): expected `'one'`,
   got `'one '`. Cause not found yet; not reproduced locally.
-- **Two Find in Files tests failed in a full local run** (2026-11-07, on feat/log-filters; they
-  pass alone): "searches only files the File mask takes" saw a search for each of three keys where
-  it expects one, and "opens what it finds in the Find window" failed after it. That the keys
-  came further apart than the search's 150 ms delay under the run's load is a claim, not measured;
-  the earlier fix (ed7bffc) measured that for the test of typing.
-  Again on 2026-11-08 (feat/indent, a full run while the machine's network kept changing): 4
-  searches where 2 were expected; it passed alone 3 times.
 - **A Log e2e test sometimes finds its toolbar's » hidden in a full local run** (WSLg; never alone,
   never in CI). Most of these failures were the test resizing the window after launch, before
   WSLg's window manager placed it, which undid the size (measured 2026-11-09: 1024×768, then back to
@@ -521,10 +475,6 @@ and the item's; then fix what they show.
   full local run), another way: nothing printed, so the » showed when checked, then hover found it
   hidden ("Element is not visible"): the row's fit changed between the two. What changed it isn't
   known yet.
-- **The agent e2e test's turn sometimes didn't expand** (3 runs in 9 locally: its file row never
-  showed; cause not found). The test double-clicks again until the turn shows expanded. If it's a
-  real bug, users could hit it too. Again on 2026-11-15 (once in four local runs, the turn shown,
-  its file row not after 5 s of double-clicks), so the retry doesn't hide it either.
 - **The Python e2e test's go to definition sometimes fails on Windows in CI** (#78 twice, #82 once):
   Ctrl+B never reaches lib.py in 30 s, while the host, asked directly then, answers the definition
   in 1 ms. The test now also prints where the page is (tab, line, focus, popup) when it fails.

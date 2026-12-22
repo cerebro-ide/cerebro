@@ -277,12 +277,21 @@ const viewOf = (context: unknown): View | undefined => {
 const modelOf = (lists: Lists, view: View) =>
   view === 'shelf' ? lists.shelfModel : lists.stashModel;
 
-/** The selected row in a tab's tree. */
-function selected(view: View | undefined): Item | undefined {
+/** The selected row in the shelf's tree, once it's read. */
+function selectedInShelf(): Item | undefined {
+  const { shelfModel } = current() as Lists;
+  return shelfModel.rows.find((row) => row.key === shelfModel.selected)?.node;
+}
+
+/**
+ * The files Show Diff shows: the one selected, or with several rows, those selected of the first
+ * one's stash or part, as a diff window shows one range.
+ */
+function toShow(view: View | undefined): Extract<Item, { kind: 'file' }>[] {
   const lists = current();
-  if (!lists || !view) return undefined;
-  const model = modelOf(lists, view);
-  return model.rows.find((row) => row.key === model.selected)?.node;
+  if (!lists || !view) return [];
+  const files = modelOf(lists, view).selectedNodes.filter((node) => node.kind === 'file');
+  return files.filter((file) => file.under === files[0]?.under);
 }
 
 /** Opens a file's diff, through its list's files, as IntelliJ's shelf. */
@@ -523,11 +532,17 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
     id: 'shelf.showDiff',
     label: 'Show &Diff',
     icon: 'diff',
-    enabled: (c) => selected(viewOf(c))?.kind === 'file',
+    enabled: (c) => toShow(viewOf(c)).length > 0,
     run: (c) => {
       const view = viewOf(c) as View;
-      const file = selected(view) as Extract<Item, { kind: 'file' }>;
-      openDiff(setup.open, modelOf(current() as Lists, view), file);
+      const files = toShow(view);
+      const file = files[0] as Extract<Item, { kind: 'file' }>;
+      if (files.length === 1) openDiff(setup.open, modelOf(current() as Lists, view), file);
+      else
+        setup.open(
+          diffTab(file.change.path, file.range),
+          files.map((each) => each.change.path),
+        );
     },
   });
   commands.register({
@@ -625,7 +640,7 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
       enabled: (c) => selectedShelf(c) !== undefined,
       run: async (c) => {
         const shelf = selectedShelf(c) as Shelf;
-        const item = selected('shelf') as Item;
+        const item = selectedInShelf() as Item;
         const path = worktree();
         const host = hostFor(path) as Host;
         const range = { from: shelf.base, to: shelf.commit };

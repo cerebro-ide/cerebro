@@ -90,7 +90,7 @@ afterEach(() => {
 
 const mount = (
   open: (id: string, prompt?: string) => void = () => undefined,
-  menu: (event: MouseEvent, id: string) => void = () => undefined,
+  menu: (event: MouseEvent, ids: readonly string[]) => void = () => undefined,
   groupMenu: (event: MouseEvent, group: string) => void = () => undefined,
 ) => {
   const box = document.createElement('div');
@@ -252,17 +252,23 @@ describe('a session’s tab', () => {
 
   it('opens from its row, which has a menu', async () => {
     const opened: string[] = [];
-    const menus: string[] = [];
+    const menus: (readonly string[])[] = [];
     const box = mount(
       (id) => opened.push(id),
-      (_event, id) => menus.push(id),
+      (_event, ids) => menus.push(ids),
     );
     await expect.poll(() => rows(box).length).toBeGreaterThan(0);
     const row = box.querySelector('.cerebro-tree-row[data-key="a"]') as Element;
     await userEvent.dblClick(row);
     expect(opened).toEqual(['a']);
     await userEvent.click(row, { button: 'right' });
-    expect(menus).toEqual(['a']);
+    expect(menus).toEqual([['a']]);
+    // Of every session selected.
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(box.querySelector('.cerebro-tree-row[data-key="b"]') as Element);
+    await userEvent.keyboard('{/Control}');
+    await userEvent.click(row, { button: 'right' });
+    expect([...(menus[1] ?? [])].sort()).toEqual(['a', 'b']);
   });
 
   it('is renamed through its host', async () => {
@@ -414,7 +420,7 @@ describe('Group by Status', () => {
     add('d1', 'done', 2);
     add('n1', 'waiting', 1);
     const menus: string[] = [];
-    const box = mount(undefined, (_event, id) => menus.push(id));
+    const box = mount(undefined, (_event, ids) => menus.push(...ids));
     const names = () => rows(box).map((r) => r.split('|')[1]);
     await expect.poll(names).toEqual(['w1', 'd1', 'n1']);
     expect(byStatus.get()).toBe(false);
@@ -494,7 +500,7 @@ describe('the user’s groups', () => {
     const menus: string[] = [];
     const box = mount(
       undefined,
-      (_event, id) => menus.push(`session ${id}`),
+      (_event, ids) => menus.push(`session ${ids.join()}`),
       (_event, id) => menus.push(`group ${id}`),
     );
     const names = () => rows(box).map((r) => r.split('|')[1]);
@@ -650,7 +656,7 @@ describe('a session’s prompts', () => {
     const menus: string[] = [];
     const box = mount(
       (id, at) => opened.push(at === undefined ? id : `${id} at ${at}`),
-      (_event, id) => menus.push(id),
+      (_event, ids) => menus.push(...ids),
     );
     const row = (key: string) =>
       box.querySelector(`.cerebro-tree-row[data-key="${key}"]`) as HTMLElement;

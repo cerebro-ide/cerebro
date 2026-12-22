@@ -118,16 +118,20 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
       throw error;
     }
     const file = page.locator('.cerebro-tree-row[data-key^="turn:"][data-key$=":agent.txt"]');
-    // Double-clicked again until it's seen expanded: right after the turn showed, its file
-    // sometimes never did (3 runs in 9 locally; why isn't known yet).
-    await expect
-      .poll(async () => {
-        if ((await turns.last().getAttribute('aria-expanded')) !== 'true') {
-          await turns.last().dblclick();
-        }
-        return file.count();
-      })
-      .toBe(1);
+    // Once: it was double-clicked until it expanded, as it sometimes didn't, and 20 runs of 20 under
+    // load then did at once (2026-12-22). What the rows are says more if it's back.
+    await turns.last().dblclick();
+    try {
+      await expect.poll(() => file.count(), { timeout: 5000 }).toBe(1);
+    } catch (error) {
+      const rows = await page
+        .locator('.cerebro-tree-row')
+        .evaluateAll((all) =>
+          all.map((row) => [row.getAttribute('data-key'), row.getAttribute('aria-expanded')]),
+        );
+      console.log('The rows after a double click on the turn:', JSON.stringify(rows));
+      throw error;
+    }
     await file.click();
     const diff = await diffWindow(running, () => page.keyboard.press('ControlOrMeta+d'));
     const added = diff.locator('.cerebro-editor-diff .cm-diff-b .cm-diff-line');

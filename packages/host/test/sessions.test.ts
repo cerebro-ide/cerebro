@@ -165,6 +165,30 @@ describe('the sessions', () => {
     await store.saved();
   });
 
+  it('have the tasks a turn’s end tells of, whatever was heard of before', async () => {
+    const store = await SessionStore.open(join(dir, 'r', 'sessions.json'));
+    store.heard(hook({ started: 'b1' }));
+    const stop = { event: 'Stop', state: 'done' } as const;
+    expect(store.heard(hook({ ...stop, running: ['a1', 'm1'] }))?.tasks).toEqual(['a1', 'm1']);
+    // Ended since, as the session is told.
+    expect(store.heard(hook({ ended: 'a1' }))?.tasks).toEqual(['m1']);
+    expect(store.heard(hook({ ...stop, running: [] }))).not.toHaveProperty('tasks');
+    await store.saved();
+  });
+
+  it('are as their own agent left them while a subagent works', async () => {
+    const store = await SessionStore.open(join(dir, 's', 'sessions.json'));
+    const inside = hook({ subagent: true, cwd: undefined });
+    // Not heard of yet, without a folder: nothing to keep.
+    expect(store.heard(inside)).toBeUndefined();
+    const own = store.heard(hook({ event: 'Stop', state: 'done', running: ['a1'] }));
+    expect(store.heard(inside)).toMatchObject({ state: 'done', cwd: own?.cwd, tasks: ['a1'] });
+    // It asked for leave, was given it, and goes on.
+    store.heard(hook({ event: 'Notification', state: 'waiting' }));
+    expect(store.heard(inside)?.state).toBe('working');
+    await store.saved();
+  });
+
   it('keep the model, its effort and its window, through a hook that doesn’t tell them', async () => {
     const store = await SessionStore.open(join(dir, 'm', 'sessions.json'));
     expect(store.heard(hook({}))).not.toHaveProperty('model');

@@ -3337,7 +3337,10 @@ choose between the "code" the "view" or a side by side display of both". From In
   GitHub's anchor (lower case, punctuation dropped, spaces as hyphens). Claude's choice, open to
   change: every link shows the pointer. A web one (`http:`, `https:`) opens its page in the
   system's browser (added 2026-11-16), as Quick Documentation's (decision "Quick Documentation").
-  A link's definition (`[x]: https://x.y`) draws nothing, as on GitHub. **Not yet:** another
+  A link's definition (`[x]: https://x.y`) draws nothing, as on GitHub. A link that names it
+  (`[text][x]`, `[x]`) goes to its address, in any case, and a reference nothing defines is the text
+  it is, as CommonMark has both (fixed 2026-12-22: each was drawn as a link that went nowhere, "Ctrl+[
+  and Ctrl+]" too). **Not yet:** another
   file's anchor, and paths from the repository's root.
 - **Not yet:** IntelliJ's setting to turn the auto-scroll off; HTML drawn;
   IntelliJ's Find Action names ("View as Editor"…); its Split Layout menu.
@@ -4245,6 +4248,19 @@ trees take several rows, and `ui-tree` took one.
   Reset Current Branch to Here (`GitOneCommitPerRepoLogAction`, one a repository), Undo Commit,
   Edit Commit Message, Fixup, Squash Into, Interactively Rebase from Here, Push All up to Here;
   Compare with Local and Open on GitHub too (Claude's choice, not read).
+- **A commit's files' actions take them all** (added 2026-12-22), a folder's files with it, as its
+  Revert and Open Repository Version did: Edit Source opens each in turn, a hundred at most, as the
+  Commit window's; Get from Revision makes each as the commit left it, asking once for those with
+  changes here ("2 files have been locally modified.", Overwrite Modified Files: IntelliJ's words
+  for several from memory, a claim), and one that can't be got stops the rest; Create Patch is of
+  them all. Show Diff, Compare with Local and Compare Before with Local go through them, from the
+  first; under a merge's "Changes to …", through those of the first one's parent, as a diff window
+  shows one range. History Up to Here is one file's, off with several (Claude's choice, not read).
+- **The shelf's Show Diff** (added 2026-12-22) goes through the files selected, of the first one's
+  list; **Problems' Jump to Source** goes to each in turn, as Enter does there.
+- **Agent Sessions' menu takes every session selected** (added 2026-12-22; Cerebro's own, so Claude's
+  choices, open to change): Open, a tab each; Move to Group, to any group they aren't all in; End
+  Session, those running. Rename is one's.
 - **Create Patch… of several commits** (added 2026-12-04; it was off with several), as IntelliJ's
   Log (`VcsLogCreatePatchActionProvider`, on for any selection, read from its source): their
   changes zipped (`VcsLogUtil.collectChanges`, `CommittedChangesTreeBrowser.zipChanges`), oldest
@@ -4595,8 +4611,15 @@ sessions belong to the project, many to it, each knowing where it's working now.
     its `<task-id>`, or at TaskStop's PostToolUse (`tool_response.task_id`), which tells no
     notification; all end with the session (SessionEnd), and none are read back from the file, as
     they end with the agent (a claim). An end is told at the session's next step, not as it ends
-    (measured: a task ended during a 12 s foreground command was told after it). Subagents and
-    Monitor run in the background too, not measured, so not counted.
+    (measured: a task ended during a 12 s foreground command was told after it). As a turn ends, the
+    Stop hook lists every task still running, subagents and monitors too (`background_tasks`: Claude
+    Code's hooks reference), and the count is that list (added 2026-12-22): a subagent or a monitor
+    is counted from the end of the turn it started in.
+  - **A subagent's hooks aren't its session's** (2026-12-22): they have an `agent_id`, and their
+    model, effort and folder are the subagent's (the hooks reference, for the model). So they leave
+    the session's as they are: it showed a subagent's model under Chat's field, and could have
+    followed one into a worktree of its own. Nor do they make a finished session work again; they
+    only end the wait for leave the subagent asked for.
 - **Grouped by status** from the window's View Options, Group By Status (Ido's "an option in View
   Options, off by default"), kept in the page's storage: Needs Input, Working, Done, in that order
   (what calls for the user first: Claude's choice, open to change), each with its count, a group
@@ -4668,7 +4691,7 @@ sessions belong to the project, many to it, each knowing where it's working now.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
 - **Not yet** (the design's, to come): choosing the model and the effort from Chat; the usage
-  limits (the status line's alone); background subagents and Monitor in the count; sessions started
+  limits (the status line's alone); sessions started
   outside Cerebro (no hooks of its own reach them).
 
 ## Tabs kept open when switching (2026-12-22)
@@ -7064,7 +7087,10 @@ choices below are Claude's, after IntelliJ, open to change.
   2 seconds is a claim of small cost, not measured. A jump to a place in an open file (Jump to
   Source from a diff, a usage, a declaration) reads it again first, and goes there once it's read
   (added 2026-11-13): a diff read from disk named lines the editor didn't have yet, and F4 put the
-  caret in its old text (measured). A jump to a file that isn't open goes at once.
+  caret in its old text (measured). A jump to a file that isn't open goes at once. The editor gets
+  the focus as the jump's made, and the caret moves once the file's read (changed 2026-12-22): the
+  focus came with the caret, so with reads of 150 ms, keys pressed until then were lost, and those
+  after went in the file, taken from the find bar opened meanwhile (measured in the app).
   A file is also read again as its tab is shown, a diff's too (added 2026-12-22): switched to just
   after it was written, it showed its old text for up to 1.7 s, and now about 5 ms (measured in the
   app). A hidden tab's file is read every 2 s as a shown one's.
@@ -7469,7 +7495,8 @@ $0.006, Windows $0.010 and macOS $0.062 (GitHub's billing docs). Choices of Clau
   types 43 s, the unit and browser tests 157 s, the Linux end-to-end tests 145 s). Now `static`
   (format, lint, types), `test` in three shards, `coverage`, and `e2e-linux` in three shards, at
   once. Coverage is 100% per file over all the tests, so each shard keeps its coverage unchecked
-  (`--reporter=blob`, the threshold off), and `coverage` merges them (`vitest --merge-reports
+  (`--reporter=blob`, the threshold off; beside the default one, as the blob alone says nothing in a
+  failing job's log, seen on #526), and `coverage` merges them (`vitest --merge-reports
   --coverage`) and checks it: measured, two shards of three fail it. Vitest splits files by a
   hash of their paths, not by time: the end-to-end tests in two shards took 125 s and 45 s, in
   three 59 to 117 s (measured). Measured on #513: the Linux stage done 133 s after it started,

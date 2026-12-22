@@ -35,6 +35,8 @@ jobs:
     # The unit and browser tests, in shards. Coverage is 100% per file over all the tests, so a
     # shard keeps its coverage, unchecked, for the coverage job to merge and check.
     strategy:
+      # A shard that fails doesn't stop the others: they may fail too, and say more.
+      fail-fast: false
       matrix:
         shard: [1, 2, 3]
     runs-on: ubuntu-latest
@@ -48,9 +50,10 @@ jobs:
       - run: npm ci
       # Nothing to install: GitHub's Ubuntu runner comes with Google Chrome, for the browser tests,
       # and with Chromium's libraries and xvfb, for Electron. Installing Playwright's Chromium and
-      # its libraries took 11 s to 10 minutes, waiting on apt.
+      # its libraries took 11 s to 10 minutes, waiting on apt. Both reporters: the blob alone is for
+      # the coverage job, and says nothing here when a test fails.
       - run: >-
-          npx vitest run --shard=${{ matrix.shard }}/3 --reporter=blob
+          npx vitest run --shard=${{ matrix.shard }}/3 --reporter=default --reporter=blob
           --coverage --coverage.thresholds.100=false
         env:
           CEREBRO_BROWSER_CHANNEL: chrome

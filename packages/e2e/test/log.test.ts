@@ -136,12 +136,12 @@ it('lists the commits newest first, with the graph and the refs at each', async 
 
 it('shows a commit’s files and message, and opens a file’s diff between it and its parent', async () => {
   const log = page().locator('.cerebro-tool-window[data-id="git"]');
-  await log.locator('.cerebro-tree-row', { hasText: 'On the side' }).click({ force: true });
+  await log.locator('.cerebro-tree-row', { hasText: 'On the side' }).click();
   const file = log.locator('.playground-log__files .cerebro-tree-row', { hasText: 'file.txt' });
   await file.waitFor(HOST);
   expect(await log.locator('.playground-log__details-subject').textContent()).toBe('On the side');
   // The diff, in a window of its own: the first commit's text on the left, the side's on the right.
-  const diff = await diffWindow(running, () => file.dblclick({ force: true }));
+  const diff = await diffWindow(running, () => file.dblclick());
   const added = diff.locator('.cerebro-editor-diff .cm-diff-b .cm-diff-line');
   await expect.poll(() => added.allTextContents(), HOST).toEqual(['On the side']);
   expect(await diff.title()).toMatch(/^file\.txt \([0-9a-f]{8}\.\.[0-9a-f]{8}\)$/);
@@ -156,39 +156,39 @@ it('filters by the branch double-clicked in its pane, or chosen in the toolbar, 
   const log = page().locator('.cerebro-tool-window[data-id="git"]');
   const branch = log.locator('.playground-log__branches .cerebro-tree-row', { hasText: /^side$/ });
   await branch.waitFor(HOST);
-  await branch.dblclick({ force: true });
+  await branch.dblclick();
   await expect.poll(subjects, HOST).toEqual(['On the side', 'First']);
   const filter = await inToolbar('.cerebro-toolbar-dropdown[aria-label^="Branch:"]');
   expect(await filter.textContent()).toBe('Branch: side');
-  await filter.click({ force: true });
+  await filter.click();
   await page().locator('.cerebro-popup-item', { hasText: 'All' }).first().waitFor();
   await page().keyboard.press('Enter');
   await expect.poll(subjects, HOST).toHaveLength(5);
   // A commit made outside the app shows on Refresh.
   commit('After refresh');
-  await (await inToolbar('[data-command="log.refresh"]')).click({ force: true });
+  await (await inToolbar('[data-command="log.refresh"]')).click();
   await expect.poll(async () => (await subjects())[0], HOST).toBe('After refresh');
   // Away from the popup: it goes.
-  await page().locator('.cerebro-statusbar').click({ force: true });
+  await page().locator('.cerebro-statusbar').click();
   await expect.poll(() => page().locator('.cerebro-toolbar-row__popup').count()).toBe(0);
 });
 
 it('filters by text on Enter, in any case or as typed, and by a hash', async () => {
   const log = page().locator('.cerebro-tool-window[data-id="git"]');
   const field = log.locator('.playground-log__search-field');
-  await field.click({ force: true });
+  await field.click();
   await field.fill('on');
   await page().keyboard.press('Enter');
   // In any case, in the messages of every branch.
   await expect.poll(subjects, HOST).toEqual(['On main', 'On the side']);
-  await log.locator('.playground-log__search [aria-label="Match Case"]').click({ force: true });
+  await log.locator('.playground-log__search [aria-label="Match Case"]').click();
   await expect.poll(subjects, HOST).toEqual([]);
-  await log.locator('.playground-log__search [aria-label="Match Case"]').click({ force: true });
+  await log.locator('.playground-log__search [aria-label="Match Case"]').click();
   const hash = git('rev-parse', '--short', 'HEAD~1').trim();
   await field.fill(hash);
   await page().keyboard.press('Enter');
   await expect.poll(subjects, HOST).toEqual(['Later']);
-  await log.locator('.playground-log__search-clear').click({ force: true });
+  await log.locator('.playground-log__search-clear').click();
   await expect.poll(subjects, HOST).toHaveLength(6);
 });
 
@@ -204,27 +204,27 @@ it('filters by user and by date, each cleared with its X', async () => {
     '-m',
     'By Bob',
   );
-  await (await inToolbar('[data-command="log.refresh"]')).click({ force: true });
+  await (await inToolbar('[data-command="log.refresh"]')).click();
   await expect.poll(async () => (await subjects())[0], HOST).toBe('By Bob');
-  await (await inToolbar('.cerebro-toolbar-dropdown[aria-label^="User"]')).click({ force: true });
+  await (await inToolbar('.cerebro-toolbar-dropdown[aria-label^="User"]')).click();
   await page().keyboard.type('bob');
   await page().locator('.cerebro-popup-item', { hasText: 'Bob' }).first().waitFor(HOST);
   await page().keyboard.press('Enter');
   await expect.poll(subjects, HOST).toEqual(['By Bob']);
-  await (await inToolbar('[aria-label="Clear User"]')).click({ force: true });
+  await (await inToolbar('[aria-label="Clear User"]')).click();
   await expect.poll(subjects, HOST).toHaveLength(7);
   // The commits here were made in 2023: none in the last 24 hours.
-  await (await inToolbar('.cerebro-toolbar-dropdown[aria-label^="Date"]')).click({ force: true });
+  await (await inToolbar('.cerebro-toolbar-dropdown[aria-label^="Date"]')).click();
   await page().locator('.cerebro-popup-item', { hasText: 'Last 24 hours' }).waitFor();
   await page().keyboard.press('ArrowDown');
   await page().keyboard.press('Enter');
   await expect.poll(subjects, HOST).toEqual([]);
-  await (await inToolbar('[aria-label="Clear Date"]')).click({ force: true });
+  await (await inToolbar('[aria-label="Clear Date"]')).click();
   await expect.poll(subjects, HOST).toHaveLength(7);
 });
 
 it('filters by paths typed or checked in the tree, cleared with its X', async () => {
-  await (await inToolbar('.cerebro-toolbar-dropdown[aria-label^="Paths"]')).click({ force: true });
+  await (await inToolbar('.cerebro-toolbar-dropdown[aria-label^="Paths"]')).click();
   await page().locator('.cerebro-popup-item', { hasText: 'Select…' }).waitFor();
   await page().keyboard.press('Enter');
   await page().locator('.playground-values__field:focus').waitFor();
@@ -232,26 +232,26 @@ it('filters by paths typed or checked in the tree, cleared with its X', async ()
   await page().keyboard.press('ControlOrMeta+Enter');
   await expect.poll(subjects, HOST).toEqual(['On main']);
   // In the tree: other.txt unchecked, file.txt checked.
-  await (await inToolbar('.cerebro-toolbar-dropdown[aria-label^="Paths"]')).click({ force: true });
+  await (await inToolbar('.cerebro-toolbar-dropdown[aria-label^="Paths"]')).click();
   await page().locator('.cerebro-popup-item', { hasText: 'Select in Tree…' }).waitFor();
   await page().keyboard.press('ArrowDown');
   await page().keyboard.press('Enter');
   const box = (name: string) => page().locator(`.playground-paths input[aria-label="${name}"]`);
   await box('other.txt').waitFor(HOST);
-  await box('other.txt').click({ force: true });
-  await box('file.txt').click({ force: true });
-  await page().locator('.cerebro-dialog__button--primary').click({ force: true });
+  await box('other.txt').click();
+  await box('file.txt').click();
+  await page().locator('.cerebro-dialog__button--primary').click();
   // The merge leaves file.txt as the side has it: git simplifies it away.
   await expect.poll(subjects, HOST).toEqual(['After refresh', 'Later', 'On the side', 'First']);
-  await (await inToolbar('[aria-label="Clear Paths"]')).click({ force: true });
+  await (await inToolbar('[aria-label="Clear Paths"]')).click();
   await expect.poll(subjects, HOST).toHaveLength(7);
 });
 
 it('tags the commit right-clicked, from its menu’s New Tag…, and shows the tag at it', async () => {
   const log = page().locator('.cerebro-tool-window[data-id="git"]');
   const row = log.locator('.playground-log__list .cerebro-tree-row', { hasText: 'On the side' });
-  await row.click({ button: 'right', force: true });
-  await page().locator('.cerebro-menu-item', { hasText: 'New Tag…' }).click({ force: true });
+  await row.click({ button: 'right' });
+  await page().locator('.cerebro-menu-item', { hasText: 'New Tag…' }).click();
   const box = page().locator('.cerebro-dialog');
   expect(await box.locator('.cerebro-dialog__title').textContent()).toBe(
     `Create New Tag On ${git('rev-parse', 'side').trim()}`,
@@ -270,10 +270,8 @@ it('resets the branch to the commit right-clicked, from Reset Current Branch to 
   const log = page().locator('.cerebro-tool-window[data-id="git"]');
   const later = git('log', '-1', '--format=%H', '--grep=^Later$').trim();
   const row = log.locator('.playground-log__list .cerebro-tree-row', { hasText: 'Later' });
-  await row.click({ button: 'right', force: true });
-  await page()
-    .locator('.cerebro-menu-item', { hasText: 'Reset Current Branch to Here…' })
-    .click({ force: true });
+  await row.click({ button: 'right' });
+  await page().locator('.cerebro-menu-item', { hasText: 'Reset Current Branch to Here…' }).click();
   const box = page().locator('.cerebro-dialog');
   expect(await box.locator('.cerebro-dialog__title').textContent()).toBe('Git Reset');
   // Mixed, IntelliJ's default: the branch moved, the file as it was.
@@ -287,13 +285,11 @@ it('shows a file’s history up to a commit in a tab of its own, the selected re
   const window = page().locator('.cerebro-tool-window[data-id="git"]');
   await window
     .locator('.playground-log__list .cerebro-tree-row', { hasText: 'On the side' })
-    .click({ force: true });
+    .click();
   const file = window.locator('.playground-log__files .cerebro-tree-row', { hasText: 'file.txt' });
   await file.waitFor(HOST);
-  await file.click({ button: 'right', force: true });
-  await page()
-    .locator('.cerebro-menu-item', { hasText: 'History Up to Here' })
-    .click({ force: true });
+  await file.click({ button: 'right' });
+  await page().locator('.cerebro-menu-item', { hasText: 'History Up to Here' }).click();
   const side = git('rev-parse', '--short=8', 'side').trim();
   const tabs = window.locator('.cerebro-tool-tab');
   await expect
@@ -304,10 +300,10 @@ it('shows a file’s history up to a commit in a tab of its own, the selected re
   await expect
     .poll(() => rows.locator('.playground-log__message').allTextContents(), HOST)
     .toEqual(['On the side', 'First']);
-  await rows.first().click({ force: true });
+  await rows.first().click();
   const added = history.locator('.playground-history__diff .cm-diff-b .cm-diff-line');
   await expect.poll(() => added.allTextContents(), HOST).toEqual(['On the side']);
   // Closed, the Log shows again, as the later tests expect.
-  await window.locator('.cerebro-tool-tab__close').click({ force: true });
+  await window.locator('.cerebro-tool-tab__close').click();
   await expect.poll(() => tabs.count()).toBe(0);
 });

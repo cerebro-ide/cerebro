@@ -3,7 +3,7 @@
 // markup in the page; code blocks are highlighted by the editor's languages, when the block's name
 // is one of them.
 
-import type { SyntaxNode } from '@lezer/common';
+import type { SyntaxNode, Tree } from '@lezer/common';
 import { highlightCode, type Highlighter } from '@lezer/highlight';
 import { GFM, parser } from '@lezer/markdown';
 import { codeLanguage } from './languages.js';
@@ -119,20 +119,66 @@ function link(address: string | undefined, open: MarkdownStyle['link']): HTMLEle
   return element;
 }
 
+/** A label as references and definitions are matched by it: in any case, its spaces as one. */
+const labelOf = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** Each text's link definitions (`[label]: address`), by label; the first of a label is the one. */
+const definitions = new WeakMap<Tree, Map<string, string>>();
+
+function definitionsFor(node: SyntaxNode, source: string): Map<string, string> {
+  let top = node;
+  while (top.parent) top = top.parent;
+  // The top node is the text's tree.
+  const tree = top.tree as Tree;
+  let found = definitions.get(tree);
+  if (!found) {
+    found = new Map();
+    for (const cursor = tree.cursor(); cursor.next();) {
+      if (cursor.name !== 'LinkReference') continue;
+      const label = cursor.node.getChild('LinkLabel') as SyntaxNode;
+      const url = cursor.node.getChild('URL') as SyntaxNode;
+      const name = labelOf(source.slice(label.from + 1, label.to - 1));
+      if (!found.has(name)) found.set(name, source.slice(url.from, url.to));
+    }
+    definitions.set(tree, found);
+  }
+  return found;
+}
+
+/**
+ * Where a link or an image goes: its own address (none in `[text]()`), or its reference's
+ * definition's. Undefined for a reference nothing defines, which isn't a link (CommonMark).
+ */
+function addressOf(node: SyntaxNode, source: string): { address?: string } | undefined {
+  const url = node.getChild('URL');
+  if (url) return { address: source.slice(url.from, url.to) };
+  const marks = node.getChildren('LinkMark');
+  // `[`, `]`, `(` and `)`.
+  if (marks.length > 2) return {};
+  const [open, close] = marks as [SyntaxNode, SyntaxNode];
+  const label = node.getChild('LinkLabel');
+  const named = label ? labelOf(source.slice(label.from + 1, label.to - 1)) : '';
+  const address = definitionsFor(node, source).get(
+    // `[text][]` and `[text]` are named by their text.
+    named === '' ? labelOf(source.slice(open.to, close.from)) : named,
+  );
+  return address === undefined ? undefined : { address };
+}
+
 /** An image: its words until its source comes, the image once it does. */
 function image(
   node: SyntaxNode,
   source: string,
+  address: string | undefined,
   load: NonNullable<MarkdownStyle['image']>,
 ): HTMLElement {
   const [open, close] = node.getChildren('LinkMark') as [SyntaxNode, SyntaxNode];
-  const url = node.getChild('URL');
   // Its words are between `![` and `]`, which an image always has.
   const words = source.slice(open.to, close.from);
   const element = document.createElement('span');
   element.textContent = words;
-  if (!url) return element;
-  void load(source.slice(url.from, url.to)).then(
+  if (address === undefined) return element;
+  void load(address).then(
     (src) => {
       if (src === undefined) return;
       const img = document.createElement('img');
@@ -153,10 +199,6 @@ function elementFor(
 ): HTMLElement | undefined {
   const { name } = node;
   if (name === 'InlineCode') return document.createElement('code');
-  if (name === 'Link') {
-    const url = node.getChild('URL');
-    return link(url ? source.slice(url.from, url.to) : undefined, style.link);
-  }
   if (name === 'TableCell') {
     return document.createElement(node.parent?.name === 'TableHeader' ? 'th' : 'td');
   }
@@ -191,10 +233,13 @@ export function drawMarkdown(
     }
     return;
   }
-  if (name === 'Image' && style.image) {
-    parent.appendChild(image(node, source, style.image));
+  const goes = name === 'Link' || name === 'Image' ? addressOf(node, source) : undefined;
+  if (name === 'Image' && goes && style.image) {
+    parent.appendChild(image(node, source, goes.address, style.image));
     return;
   }
+  // A reference nothing defines: the text it is, its brackets and label too.
+  const plain = !goes && (name === 'Link' || name === 'Image');
   if (name === 'FencedCode' || name === 'CodeBlock') {
     const info = node.getChild('CodeInfo');
     const text = node.getChild('CodeText');
@@ -231,7 +276,8 @@ export function drawMarkdown(
     parent.appendChild(document.createTextNode(entity(source.slice(node.from, node.to))));
     return;
   }
-  const element = elementFor(node, source, style);
+  const element =
+    name === 'Link' && goes ? link(goes.address, style.link) : elementFor(node, source, style);
   const into = element ?? parent;
   // What's between the node's children is its text: in blocks, only the lines between them.
   const block = BLOCKS.has(name);
@@ -247,6 +293,7 @@ export function drawMarkdown(
   let at = node.from;
   let previous: SyntaxNode | null = null;
   for (let child = node.firstChild; child; child = child.nextSibling) {
+    if (plain && (child.name === 'LinkMark' || child.name === 'LinkLabel')) continue;
     text(at, child.from, previous, child);
     drawMarkdown(child, source, into, style);
     at = child.to;
