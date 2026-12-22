@@ -33,7 +33,15 @@ const popup = () => page().locator('.cerebro-popup');
 /** The line the caret is on, and the active tab. */
 const where = async () => ({
   tab: await page().locator('.cerebro-editor-tab--active').first().textContent(),
-  line: await page().locator('.cm-activeLine:visible').first().textContent(),
+  // The file's text: the inlay hints shown in it left out.
+  line: await page()
+    .locator('.cm-activeLine:visible')
+    .first()
+    .evaluate((line) => {
+      const text = line.cloneNode(true) as Element;
+      for (const hint of text.querySelectorAll('.cerebro-inlay')) hint.remove();
+      return text.textContent;
+    }),
 });
 
 /** What has the focus, inside shadow roots too: its tag and classes. */
@@ -836,9 +844,10 @@ it('folds a file where its language server says on Ctrl+Shift+-, a region by its
   } catch (error) {
     await explain(error, 'regions.ts', 0, 0, ['lsp.folds']);
   }
+  // With the type it returns, once its server has given the hints.
   expect(
     await page()
-      .locator('.cm-line:visible', { hasText: /^export function f\(\) \{\.\.\.\}$/ })
+      .locator('.cm-line:visible', { hasText: /^export function f\(\)(: number)? \{\.\.\.\}$/ })
       .count(),
   ).toBe(1);
   await page().keyboard.press(KEYS.expandAll);
@@ -894,7 +903,7 @@ it('completes as one types, a member after a `.`, and a function from another fi
       await list.locator('.cm-completionLabel', { hasText: label }).first().waitFor();
     } catch (error) {
       const { line } = await where();
-      await explain(error, 'completes.ts', 2, String(line).length, ['lsp.completions']);
+      await explain(error, 'completes.ts', 2, line.length, ['lsp.completions']);
     }
     // The first one, filtered by what's typed; CodeMirror's list takes no keys for 75 ms.
     expect(await list.locator('li[aria-selected] .cm-completionLabel').textContent()).toBe(label);
