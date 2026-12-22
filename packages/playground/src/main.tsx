@@ -255,15 +255,7 @@ import {
   type BookmarkPlace,
   type LineBookmark,
 } from './bookmarks.js';
-import {
-  addReviewNote,
-  foldNote,
-  moveNotes,
-  notesIn,
-  removeNotes,
-  resendNotes,
-  rewordNote,
-} from './review-notes.js';
+import { fileNotes } from './review-notes.js';
 import { followNotes, ReviewView, setupReview } from './review.js';
 import { HierarchyView, setupCallHierarchy, showHierarchy } from './hierarchy.js';
 import { setupOccurrences } from './occurrences.js';
@@ -2576,27 +2568,7 @@ function Code(props: { path: string; env: string }) {
             onBookmarksMoved={(lines) => {
               moveBookmarks(props.env, props.path, lines);
             }}
-            notes={() => notesIn(props.env, props.path)}
-            noteEvents={{
-              add: (at, text) => {
-                addReviewNote(props.env, props.path, at, text);
-              },
-              change: (id, text) => {
-                rewordNote(props.env, id, text);
-              },
-              fold: (id, folded) => {
-                foldNote(props.env, id, folded);
-              },
-              remove: (id) => {
-                removeNotes(props.env, new Set([id]));
-              },
-              resend: (id) => {
-                resendNotes(props.env, new Set([id]));
-              },
-              moved: (places) => {
-                moveNotes(props.env, places);
-              },
-            }}
+            {...fileNotes(props.env, props.path)}
             {...(navigation.available()
               ? {
                   onGoToDefinition: (name: string, at: { line: number; column: number }) =>
@@ -2728,7 +2700,7 @@ function Diff(props: {
       }}
       titles={sideTitles(props.range, currentBranch(props.env))}
       {...(props.line === undefined ? {} : { scrollTo: { line: props.line } })}
-      {...(document ? { document } : {})}
+      {...(document ? { document, worktree: props.env } : {})}
       fontSize={() => settings.get('editor.fontSize') as number}
       tabSize={() => settings.get('editor.tabSize') as number}
     />

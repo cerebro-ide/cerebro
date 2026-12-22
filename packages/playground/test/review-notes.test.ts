@@ -70,6 +70,20 @@ describe('review notes', () => {
     expect(only('/s').sent).toBeUndefined();
   });
 
+  it('are the same in every window, changed in another', () => {
+    addReviewNote('/w', '/w/x', { line: 1, last: 1, quote: 'two' }, 'Why?');
+    const key = 'cerebro.reviewNotes:/w';
+    // As a page is told of what another keeps.
+    const tell = (changed: string | null) =>
+      window.dispatchEvent(new StorageEvent('storage', { key: changed }));
+    localStorage.setItem(key, JSON.stringify([note({ path: '/w/x', text: 'Theirs' })]));
+    tell('cerebro.reviewNotes');
+    tell(null);
+    expect(only('/w').text).toBe('Why?');
+    tell(key);
+    expect(only('/w').text).toBe('Theirs');
+  });
+
   it('are found where their lines are now, in a file changed with no editor', () => {
     const at = (line: number, quote: string) => ({
       line,

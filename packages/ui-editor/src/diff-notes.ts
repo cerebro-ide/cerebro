@@ -1,0 +1,131 @@
+// A file's review notes in its diff (notes.ts), on its right side: what the diff's editors, made
+// again as the file's text changes elsewhere, need to go on where the last were.
+
+import { ChangeSet, type EditorState, type Extension, type Text } from '@codemirror/state';
+import type { EditorView } from '@codemirror/view';
+import { editorActions } from './actions.js';
+import { changesTo } from './document.js';
+import {
+  addNote,
+  mapped,
+  movedOf,
+  notesField,
+  placeOf,
+  reviewNotes,
+  setDraft,
+  spanOf,
+  type FileLines,
+  type LineNote,
+  type NoteEvents,
+  type NotePlace,
+  type Span,
+  type Typed,
+} from './notes.js';
+
+/** What's typed in a note's field, on lines of the file's `text`. */
+interface Kept {
+  text: Text;
+  at: NotePlace;
+  typed: Typed;
+  /** What's selected in the field, if it had the keyboard. */
+  selected: [number, number] | undefined;
+}
+
+/** Keeps the note being typed in a diff for the one made after it: a new, empty one to start. */
+export interface NoteDraft {
+  kept?: Kept | undefined;
+}
+
+export interface DiffNotesProps {
+  /** The review notes on the right side's lines; what's done with them goes to `noteEvents`. */
+  notes?: () => readonly LineNote[];
+  noteEvents?: NoteEvents;
+  noteDraft?: NoteDraft;
+}
+
+/** The notes, and Add Review Note, in a diff's editor. */
+export const diffNotes = (events: NoteEvents, lines?: FileLines): Extension => [
+  reviewNotes(events, lines),
+  editorActions.of({ addNote }),
+];
+
+type Lines = Pick<NotePlace, 'line' | 'last'>;
+
+/** Lines of `was` once it's `now`, or where they were if they're gone. */
+function follow(was: Text, now: Text) {
+  const changes = ChangeSet.of(changesTo(was, now.toString()), was.length);
+  const span = ({ line, last }: Lines): Span => ({
+    from: was.line(line + 1).from,
+    to: was.line(last + 1).to,
+  });
+  const place = ({ from, to }: Span): NotePlace => ({
+    line: now.lineAt(from).number - 1,
+    last: now.lineAt(to).number - 1,
+    quote: now.sliceString(from, to),
+  });
+  return {
+    place: (at: Lines): NotePlace | undefined => {
+      const there = mapped(span(at), changes, now);
+      return there && place(there);
+    },
+    near: (at: Lines): NotePlace => place(now.lineAt(changes.mapPos(span(at).from))),
+  };
+}
+
+/** Where `notes`, on lines of `was`, are once it's `now`: those moved, or whose lines changed. */
+export function movedNotes(
+  was: Text,
+  now: Text,
+  notes: readonly LineNote[],
+): Map<string, NotePlace | undefined> {
+  const { place } = follow(was, now);
+  const same = follow(was, was).place;
+  const there = notes.filter(({ last }) => last < was.lines);
+  return movedOf(
+    new Map(there.map((note) => [note.id, same(note)])),
+    new Map(there.map((note) => [note.id, place(note)])),
+  );
+}
+
+const fieldOf = (dom: HTMLElement) =>
+  dom.querySelector<HTMLTextAreaElement>('.cerebro-note__field');
+
+/** The note being typed in an editor, `dom`, as its `state` has it, showing the file's `text`. */
+export function draftIn(state: EditorState, dom: HTMLElement, text: Text): Kept | undefined {
+  const draft = state.field(notesField, false)?.draft;
+  const at = draft && placeOf(state, draft);
+  if (!at) return undefined;
+  const field = fieldOf(dom);
+  const focused = field?.matches(':focus') === true;
+  return {
+    text,
+    at,
+    typed: draft.typed,
+    selected: focused ? [field.selectionStart, field.selectionEnd] : undefined,
+  };
+}
+
+/** Opens the field again with what was typed, on its lines as they are in `now`. */
+export function reopenDraft(view: EditorView, { text, at, typed }: Kept, now: Text): void {
+  const { place, near } = follow(text, now);
+  // All the file's lines are shown.
+  const span = spanOf(view.state, place(at) ?? near(at)) as Span;
+  view.dispatch({ effects: setDraft.of({ ...span, typed }) });
+}
+
+/** Gives a field opened again the keyboard, if it had it. */
+export function refocusDraft(view: EditorView, { selected }: Kept): void {
+  const field = fieldOf(view.dom);
+  if (!selected || !field) return;
+  field.focus({ preventScroll: true });
+  field.setSelectionRange(...selected);
+}
+
+/** The editor's lines, from 0, that a card or the field is under: folds leave them. */
+export function cardLines(view: EditorView): number[] {
+  const shown = view.state.field(notesField, false);
+  if (!shown) return [];
+  const spans: Span[] = shown.notes.filter(({ note }) => !note.folded);
+  if (shown.draft) spans.push(shown.draft);
+  return spans.map(({ to }) => view.state.doc.lineAt(to).number - 1);
+}

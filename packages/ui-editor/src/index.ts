@@ -136,3 +136,4 @@ export {
 } from './markdown-preview.js';
 export type { BookmarkMark } from './bookmarks.js';
 export type { LineNote, NoteEvents, NotePlace } from './notes.js';
+export type { DiffNotesProps, NoteDraft } from './diff-notes.js';

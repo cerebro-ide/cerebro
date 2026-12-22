@@ -581,6 +581,9 @@ function wordAt(view: EditorView, pos: number): string | undefined {
 export { variable };
 
 /** The editor's look, from the theme's variables. */
+/** The colour over noted lines. */
+const NOTED = `color-mix(in srgb, ${variable('accent')} 18%, transparent)`;
+
 export const theme = EditorView.theme({
   '&': {
     height: '100%',
@@ -700,11 +703,12 @@ export const theme = EditorView.theme({
     lineHeight: '1',
   },
   // Review notes: the noted lines, their cards, and the gutter's "+" and icon (Cerebro's own).
+  // An image, over the line's own colour (a diff's change's).
   '.cerebro-noted': {
-    backgroundColor: `color-mix(in srgb, ${variable('accent')} 18%, transparent)`,
+    backgroundImage: `linear-gradient(${NOTED}, ${NOTED})`,
   },
   // In the room at the line numbers' right, so the text stays where it is without it.
-  '.cm-gutter.cerebro-notes': { marginLeft: '-18px' },
+  '.cm-lineNumbers + .cerebro-notes': { marginLeft: '-18px' },
   '.cerebro-notes .cm-gutterElement': {
     display: 'flex',
     alignItems: 'center',

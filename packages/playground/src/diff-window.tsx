@@ -23,7 +23,12 @@ import {
 } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
 import { effect, ObservableMap, signal } from '@cerebro-ide/reactive';
-import { diffSource, type DiffScroll } from '@cerebro-ide/ui-editor';
+import {
+  diffSource,
+  hasEditorAction,
+  runEditorAction,
+  type DiffScroll,
+} from '@cerebro-ide/ui-editor';
 import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 import '@cerebro-ide/ui-popup/styles.css';
 import { MainToolbar } from '@cerebro-ide/ui-toolbar';
@@ -40,7 +45,7 @@ import {
 } from './diff-viewer.js';
 import '@cerebro-ide/ui-image/styles.css';
 import { userKeymaps } from './keymap-page.js';
-import { keymapPlatform, PRESETS } from './keymaps.js';
+import { EDITOR_ACTIONS, keymapPlatform, PRESETS } from './keymaps.js';
 import { globalSettings, settingsFor } from './settings.js';
 import { applyTheme, themeIsDark } from './theme.js';
 import './playground.css';
@@ -148,6 +153,19 @@ services.commands.register({
   run: () => {
     const at = source() as { line: number; column: number };
     void app.diff.jump({ env: spec.env, path: current.peek().path, ...at });
+  },
+});
+// Add Review Note, as in the app, where the keyboard's on the file as it is.
+const focused = () => document.activeElement?.shadowRoot?.activeElement ?? undefined;
+services.commands.register({
+  id: EDITOR_ACTIONS.addNote,
+  label: 'Add Review Note',
+  enabled: () => {
+    const element = focused();
+    return element !== undefined && hasEditorAction(element, 'addNote');
+  },
+  run: () => {
+    runEditorAction(focused() as Element, 'addNote');
   },
 });
 // The list's files, as IntelliJ's Diff.PrevChange and Diff.NextChange (its names, `ActionsBundle`).
@@ -262,7 +280,7 @@ render(
               return (await diff) as DiffSides;
             }}
             titles={sideTitles(spec.range, spec.branch)}
-            {...(asIs ? { document: asIs.document } : {})}
+            {...(asIs ? { document: asIs.document, worktree: spec.env } : {})}
             version={() => version.get()}
             {...(scrollTo ? { scrollTo } : {})}
             focus

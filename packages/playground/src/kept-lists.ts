@@ -13,21 +13,32 @@ export class KeptLists<T> {
   private readonly stored = new Map<string, readonly T[]>();
 
   /** `name`: what they're kept under, before the worktree's path. */
-  constructor(private readonly name: string) {}
+  constructor(private readonly name: string) {
+    // Changed in another window (a diff's): the same here.
+    window.addEventListener('storage', ({ key }) => {
+      if (!key?.startsWith(this.key(''))) return;
+      const worktree = key.slice(this.key('').length);
+      this.lists.set(worktree, this.read(worktree));
+    });
+  }
 
   /** A worktree's list: as kept by an earlier run, the first time; empty when unreadable. */
   of(worktree: string): readonly T[] {
     const known = this.lists.get(worktree) ?? this.stored.get(worktree);
     if (known) return known;
-    let kept: readonly T[] = [];
+    const kept = this.read(worktree);
+    this.stored.set(worktree, kept);
+    return kept;
+  }
+
+  private read(worktree: string): readonly T[] {
     try {
       const read = JSON.parse(localStorage.getItem(this.key(worktree)) ?? '[]') as unknown;
-      if (Array.isArray(read)) kept = read as T[];
+      if (Array.isArray(read)) return read as T[];
     } catch {
       // Unreadable: none.
     }
-    this.stored.set(worktree, kept);
-    return kept;
+    return [];
   }
 
   keep(worktree: string, list: readonly T[]): void {

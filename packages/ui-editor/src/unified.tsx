@@ -41,6 +41,15 @@ import { appearance } from './appearance.js';
 import { changesTo } from './document.js';
 import { languageFor } from './languages.js';
 import { fullWidth } from './width.js';
+import {
+  cardLines,
+  diffNotes,
+  draftIn,
+  movedNotes,
+  refocusDraft,
+  reopenDraft,
+} from './diff-notes.js';
+import { showNotes, type FileLines } from './notes.js';
 
 /** The two texts as one: IntelliJ's unified diff. */
 export interface Unified {
@@ -143,6 +152,11 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       initialSpacer: () => new LineNumber((side === 'a' ? a : b).lines),
     });
   const numbers = [column('a'), column('b')];
+  /** The right's lines, which the notes are on. */
+  const rightLines: FileLines = {
+    of: (line) => unified.lines[line]?.b,
+    at: (line) => unified.lines.findIndex((numbers) => numbers.b === line),
+  };
   const settings = new Compartment();
   const configure = (): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
@@ -156,6 +170,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     extensions: [
       // First: the line numbers, which `gutterObstacle` marks.
       settings.of(configure()),
+      props.noteEvents ? diffNotes(props.noteEvents, rightLines) : [],
       gutterObstacle,
       fullWidth,
       selection,
@@ -175,6 +190,8 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
 
   /** Where the caret was on the right after an edit, put back there once compared again. */
   let caretAt: { line: number; column: number } | undefined;
+  /** A note being typed, likewise: as it was before the edit. */
+  let draft = props.noteDraft?.kept;
   /** Each change's removed lines, which aren't edited: from the first's start to the last's end. */
   function removed(doc: Text): { from: number; to: number }[] {
     return unified.blocks
@@ -214,7 +231,16 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
             right.push(line.text);
           }
         }
+        const was = b;
         b = Text.of(right);
+        draft ??= draftIn(update.startState, view.dom, was);
+        // Before the edit's told: the notes are then where they are in its text.
+        const moved = movedNotes(
+          was,
+          b,
+          untracked(() => props.notes?.() ?? []),
+        );
+        if (moved.size > 0) props.noteEvents?.moved(moved);
         onEdit(right.join('\n'));
         queueMicrotask(rediff);
       }),
@@ -287,6 +313,12 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       });
       caretAt = undefined;
     }
+    showNotes(
+      view,
+      untracked(() => props.notes?.() ?? []),
+    );
+    if (draft) reopenDraft(view, draft, b);
+    draft = undefined;
     blocks.set(unified.blocks);
     levels = changes.map(() => 0).concat(0);
     fold(props.collapse?.() ?? false);
@@ -294,6 +326,9 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
   /** All the unchanged lines folded, or none. */
   function fold(collapse: boolean) {
     levels = levels.map(() => (collapse ? 0 : 3));
+    for (const line of cardLines(view)) {
+      levels = unfoldedAt(levels, ranges(), 'a', view.state.doc.lines, line, context);
+    }
     expanders = levels.map((_, i) => () => {
       // Shows more of them, or all: the next level that folds any.
       const lines = view.state.doc.lines;
@@ -333,6 +368,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     return { line: Math.min(block.change.start2, b.lines - 1), column: 0 };
   });
 
+  const kept = draft;
   rediff();
   // The caret at the first change, as IntelliJ opens a diff (or the last, if asked), scrolled to
   // the middle.
@@ -387,7 +423,20 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       view.focus();
     },
   });
+  const shownNotes = effect(() => {
+    const notes = props.notes?.();
+    if (notes) showNotes(view, notes);
+    return undefined;
+  });
+  // After the current task: the diff isn't in the document yet.
+  if (kept) {
+    queueMicrotask(() => {
+      refocusDraft(view, kept);
+    });
+  }
   onCleanup(() => {
+    if (props.noteDraft) props.noteDraft.kept = draftIn(view.state, view.dom, b);
+    shownNotes.dispose();
     watch.dispose();
     collapsing.dispose();
     comparing.dispose();

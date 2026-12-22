@@ -1,7 +1,7 @@
 // Review notes, per worktree (docs/design-review-notes.md): what's said about lines of its files,
 // kept between runs, following their lines; and the prompt that sends them to an agent.
 
-import type { LineNote, NotePlace } from '@cerebro-ide/ui-editor';
+import type { LineNote, NoteEvents, NotePlace } from '@cerebro-ide/ui-editor';
 import { KeptLists } from './kept-lists.js';
 
 export interface ReviewNote extends NotePlace {
@@ -101,6 +101,36 @@ export function notesIn(worktree: string, path: string): LineNote[] {
       folded: note.folded,
       sent: note.sent && (changedSince(note) ? 'changed' : 'same'),
     }));
+}
+
+/** A file's notes for an editor or a diff of it, and what's done with them there. */
+export function fileNotes(
+  worktree: string,
+  path: string,
+): { notes: () => readonly LineNote[]; noteEvents: NoteEvents } {
+  return {
+    notes: () => notesIn(worktree, path),
+    noteEvents: {
+      add: (at, text) => {
+        addReviewNote(worktree, path, at, text);
+      },
+      change: (id, text) => {
+        rewordNote(worktree, id, text);
+      },
+      fold: (id, folded) => {
+        foldNote(worktree, id, folded);
+      },
+      remove: (id) => {
+        removeNotes(worktree, new Set([id]));
+      },
+      resend: (id) => {
+        resendNotes(worktree, new Set([id]));
+      },
+      moved: (places) => {
+        moveNotes(worktree, places);
+      },
+    },
+  };
 }
 
 /**

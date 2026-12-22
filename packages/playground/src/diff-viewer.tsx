@@ -14,6 +14,7 @@ import {
   HIGHLIGHT_POLICIES,
   IGNORE_POLICIES,
   type DiffControl,
+  type DiffNotesProps,
   type DiffScroll,
   type HighlightPolicy,
   type IgnorePolicy,
@@ -24,6 +25,7 @@ import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { ImageDiff, type ImageDiffMode } from '@cerebro-ide/ui-image';
 import { icon } from './icons.js';
 import { imageType } from './images.js';
+import { fileNotes, settleNotes } from './review-notes.js';
 import { globalSettings } from './settings.js';
 
 /** The settings, kept between sessions. */
@@ -387,6 +389,8 @@ export interface DiffViewerProps {
   navigation?: (button: (command: string) => Node) => Child;
   /** Makes the right side editable: called with its text as it's edited. */
   onEdit?: (text: string) => void;
+  /** The file's review notes, on the right side. */
+  notes?: DiffNotesProps;
   /** Each side's first line's number in its file, where they're parts of files (`DiffEditorProps`). */
   firstLines?: readonly [number, number];
 }
@@ -472,6 +476,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
             },
             ...(props.scrollTo ? { scrollTo: props.scrollTo } : {}),
             ...(props.onEdit ? { onEdit: props.onEdit } : {}),
+            ...props.notes,
           };
           return viewer.get() === 'unified' ? (
             <UnifiedDiffEditor {...shared} />
@@ -550,6 +555,8 @@ export function FileDiff(props: {
   /** A binary file's sides' names: the revision, or "Your version". */
   titles: readonly [string, string];
   document?: DiffDocument;
+  /** With a `document`: the worktree the file's in, whose review notes show on it. */
+  worktree?: string;
   version?: () => number;
   fontSize: () => number;
   tabSize: () => number;
@@ -559,12 +566,20 @@ export function FileDiff(props: {
 }): Node {
   type Loaded = DiffSides | { error: string };
   const loaded = signal<Loaded | undefined>(undefined);
+  const { worktree } = props;
+  const file = `${worktree ?? ''}/${props.path}`;
+  // What's typed in a note's field stays as the diff's made again.
+  const notes = worktree === undefined ? {} : { ...fileNotes(worktree, file), noteDraft: {} };
   /** What's shown, as the diff's editors have it: an edit there isn't news. */
   let shown = '';
   const show = (next: Loaded) => {
     const key = JSON.stringify(next);
     if (key === shown) return;
     shown = key;
+    // Its notes on their lines, in a text no editor followed them to.
+    if (worktree !== undefined && 'text' in next && !('binary' in next)) {
+      settleNotes(worktree, file, next.text);
+    }
     loaded.set(next);
   };
   const { document } = props;
@@ -631,7 +646,7 @@ export function FileDiff(props: {
             {...(props.navigation ? { navigation: props.navigation } : {})}
             {...(props.scrollTo ? { scrollTo: props.scrollTo } : {})}
             {...(props.focus ? { focus: true } : {})}
-            {...(untracked(() => document?.text()) === undefined ? {} : { onEdit: edit })}
+            {...(untracked(() => document?.text()) === undefined ? {} : { onEdit: edit, notes })}
           />
         );
       }}

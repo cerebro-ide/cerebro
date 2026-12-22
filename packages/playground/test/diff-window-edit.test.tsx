@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { diffSource } from '@cerebro-ide/ui-editor';
 import type { DiffSpec } from '../src/bridge.js';
+import { notesOf } from '../src/review-notes.js';
 
 // A diff window of a file as it is (diff-window.test has one between commits): its right side is
 // its opener's document, told by the opener and edited there, as IntelliJ's diff edits the file's
@@ -83,5 +84,31 @@ describe('a diff window of a file as it is', () => {
   it('shows the document as it’s changed elsewhere (its file’s tab)', async () => {
     told(FILE, 'one\nretyped\n');
     await expect.poll(sides).toEqual(['onetwo', 'oneretyped']);
+  });
+
+  it('takes review notes on the file, by their keys, and keeps one typed as the file changes', async () => {
+    const cards = () =>
+      [...(root()?.querySelectorAll('.cerebro-note__text') ?? [])].map((card) => card.textContent);
+    const noted = () =>
+      [...(root()?.querySelectorAll('.cerebro-noted') ?? [])].map((line) => line.textContent);
+    await userEvent.click(right().querySelectorAll('.cm-line')[1] as Element);
+    await userEvent.keyboard('{Control>}{Alt>}c{/Alt}{/Control}');
+    await userEvent.keyboard('Why');
+    // The file changes elsewhere: what's typed stays, and the keyboard in it.
+    told(FILE, 'zero\none\nretyped\n');
+    const where = () => root()?.querySelector('.cerebro-note__lines')?.textContent;
+    await expect.poll(where).toBe('line 3');
+    await expect.poll(() => root()?.activeElement?.className).toBe('cerebro-note__field');
+    await userEvent.keyboard('?{Enter}');
+    await expect.poll(cards).toEqual(['Why?']);
+    expect(notesOf('/r/w')).toMatchObject([{ path: FILE, line: 2, quote: 'retyped' }]);
+    // Followed to its line, as the file changes with no editor.
+    told(FILE, 'one\nretyped\n');
+    await expect.poll(noted).toEqual(['retyped']);
+    expect(notesOf('/r/w')).toMatchObject([{ line: 1 }]);
+    // Not on the older side.
+    await userEvent.click(root()?.querySelector('.cm-diff-a .cm-line') as Element);
+    await userEvent.keyboard('{Control>}{Alt>}c{/Alt}{/Control}');
+    expect(root()?.querySelector('.cerebro-note__field')).toBeNull();
   });
 });

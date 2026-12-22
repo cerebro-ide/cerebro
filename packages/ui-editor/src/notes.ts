@@ -5,6 +5,7 @@
 // they've moved to, so whoever keeps them can.
 
 import {
+  Facet,
   RangeSet,
   StateEffect,
   StateField,
@@ -22,6 +23,7 @@ import {
   ViewPlugin,
   WidgetType,
   type DecorationSet,
+  type ViewUpdate,
 } from '@codemirror/view';
 
 /** The lines a note's on, zero-based, the last included, and their text. */
@@ -76,8 +78,23 @@ export interface Shown {
   over: number | undefined;
 }
 
+/**
+ * The file's lines, where an editor shows others among them (a unified diff's removed ones): both
+ * numbers from 0.
+ */
+export interface FileLines {
+  /** The file's line shown at the editor's `line`; none where it's another. */
+  of(line: number): number | undefined;
+  /** Where the file's `line` is shown; negative if it isn't. */
+  at(line: number): number;
+}
+
+const fileLines = Facet.define<FileLines, FileLines>({
+  combine: ([lines]) => lines ?? { of: (line) => line, at: (line) => line },
+});
+
 const setNotes = StateEffect.define<readonly LineNote[]>();
-const setDraft = StateEffect.define<Draft | undefined>();
+export const setDraft = StateEffect.define<Draft | undefined>();
 const setOver = StateEffect.define<number | undefined>();
 
 const linesAt = (doc: Text, from: number, to: number): Span => ({
@@ -89,7 +106,7 @@ const linesAt = (doc: Text, from: number, to: number): Span => ({
  * Lines after an edit: with what was typed in them, or in place of them; none once they're deleted
  * with a line break, so not when a line's emptied to be typed again.
  */
-function mapped(span: Span, changes: ChangeDesc, doc: Text): Span | undefined {
+export function mapped(span: Span, changes: ChangeDesc, doc: Text): Span | undefined {
   let [before, after, gone] = [1, -1, false];
   changes.iterChangedRanges((fromA, toA, fromB, toB) => {
     // Deleted across an end: what's in its place is the lines' now.
@@ -104,11 +121,36 @@ function mapped(span: Span, changes: ChangeDesc, doc: Text): Span | undefined {
   return linesAt(doc, from, Math.max(from, changes.mapPos(span.to, after)));
 }
 
-const placeOf = (doc: Text, { from, to }: Span): NotePlace => ({
-  line: doc.lineAt(from).number - 1,
-  last: doc.lineAt(to).number - 1,
-  quote: doc.sliceString(from, to),
-});
+/** The file's lines among `span`'s; none if it has none of them. */
+export function placeOf(state: EditorState, { from, to }: Span): NotePlace | undefined {
+  const { doc } = state;
+  const lines = state.facet(fileLines);
+  const numbers: number[] = [];
+  const quote: string[] = [];
+  const last = doc.lineAt(to).number;
+  for (let n = doc.lineAt(from).number; n <= last; n++) {
+    const line = lines.of(n - 1);
+    if (line === undefined) continue;
+    numbers.push(line);
+    quote.push(doc.line(n).text);
+  }
+  const [first] = numbers;
+  return first === undefined
+    ? undefined
+    : { line: first, last: numbers.at(-1) as number, quote: quote.join('\n') };
+}
+
+/** Where the file's lines `line` to `last` are shown; none unless both are. */
+export function spanOf(
+  state: EditorState,
+  { line, last }: Pick<NotePlace, 'line' | 'last'>,
+): Span | undefined {
+  const { doc } = state;
+  const lines = state.facet(fileLines);
+  const [first, end] = [lines.at(line), lines.at(last)];
+  if (first < 0 || end < 0 || end >= doc.lines) return undefined;
+  return { from: doc.line(first + 1).from, to: doc.line(end + 1).to };
+}
 
 const shown = StateField.define<Shown>({
   create: () => ({ notes: [], draft: undefined, over: undefined }),
@@ -133,16 +175,12 @@ const shown = StateField.define<Shown>({
     }
     for (const effect of tr.effects) {
       if (effect.is(setNotes)) {
-        const { doc } = tr.state;
         next = {
           ...next,
-          notes: effect.value
-            .filter((note) => note.last < doc.lines)
-            .map((note) => ({
-              from: doc.line(note.line + 1).from,
-              to: doc.line(note.last + 1).to,
-              note,
-            })),
+          notes: effect.value.flatMap((note) => {
+            const span = spanOf(tr.state, note);
+            return span ? [{ ...span, note }] : [];
+          }),
         };
       } else if (effect.is(setDraft)) next = { ...next, draft: effect.value };
       else if (effect.is(setOver)) next = { ...next, over: effect.value };
@@ -158,12 +196,8 @@ const shown = StateField.define<Shown>({
 export const notesField = shown;
 
 /** "line 21", "lines 14–15". */
-const whichLines = (doc: Text, span: Span) => {
-  const { line, last } = placeOf(doc, span);
-  return line === last
-    ? `line ${String(line + 1)}`
-    : `lines ${String(line + 1)}–${String(last + 1)}`;
-};
+const whichLines = ({ line, last }: NotePlace) =>
+  line === last ? `line ${String(line + 1)}` : `lines ${String(line + 1)}–${String(last + 1)}`;
 
 function button(name: string, className: string, run: () => void): HTMLButtonElement {
   const element = document.createElement('button');
@@ -286,8 +320,9 @@ class Field extends WidgetType {
       if (text === '') return;
       // Drawn, so there.
       const draft = view.state.field(shown).draft as Draft;
+      const at = placeOf(view.state, draft) as NotePlace;
       close(view);
-      if (typed.id === undefined) events.add(placeOf(view.state.doc, draft), text);
+      if (typed.id === undefined) events.add(at, text);
       else events.change(typed.id, text);
     };
     const ok = button(
@@ -342,6 +377,8 @@ function focusField(view: EditorView): void {
 
 /** Opens the field; one with something typed in it stays instead, shown. */
 function begin(view: EditorView, draft: Draft): void {
+  // On none of the file's lines: nothing to say it of.
+  if (!placeOf(view.state, draft)) return;
   const open = view.state.field(shown).draft;
   const typing = open !== undefined && open.typed.text.trim() !== '';
   const kept = typing ? open : draft;
@@ -414,20 +451,20 @@ function decorate(state: EditorState, events: NoteEvents): DecorationSet {
   const { doc } = state;
   const lines = new Set<number>();
   const cards: Range<Decoration>[] = [];
-  const add = (span: Span, widget: WidgetType) => {
-    cards.push(Decoration.widget({ widget, block: true, side: 1 }).range(span.to));
-  };
-  const colour = (span: Span) => {
+  const add = (span: Span, widget: (where: string) => WidgetType) => {
+    const place = placeOf(state, span);
+    // None for the moment a unified diff is edited, until it's compared again.
+    if (!place) return;
     for (let at = span.from; at <= span.to; at = doc.lineAt(at).to + 1) lines.add(at);
+    const card = Decoration.widget({ widget: widget(whichLines(place)), block: true, side: 1 });
+    cards.push(card.range(span.to));
   };
   for (const each of notes) {
     if (each.note.folded || each.note.id === draft?.typed.id) continue;
-    colour(each);
-    add(each, new Card(each.note, whichLines(doc, each), events));
+    add(each, (where) => new Card(each.note, where, events));
   }
   if (draft) {
-    colour(draft);
-    add(draft, new Field(draft.typed, whichLines(doc, draft), events));
+    add(draft, (where) => new Field(draft.typed, where, events));
   }
   return Decoration.set([...[...lines].map((at) => NOTED.range(at)), ...cards], true);
 }
@@ -451,8 +488,11 @@ export function showNotes(view: EditorView, notes: readonly LineNote[]): void {
   view.dispatch({ effects: setNotes.of(notes) });
 }
 
-/** The notes' cards and gutter; `events` is told what's done with them. */
-export function reviewNotes(events: NoteEvents): Extension {
+/**
+ * The notes' cards and gutter; `events` is told what's done with them. With `lines`, the editor
+ * shows others among the file's, and whoever makes its text says where an edit moves the notes.
+ */
+export function reviewNotes(events: NoteEvents, lines?: FileLines): Extension {
   const pointer = ViewPlugin.define((view) => {
     const over = (at: number | undefined) => {
       if (view.state.field(shown).over !== at) view.dispatch({ effects: setOver.of(at) });
@@ -460,7 +500,12 @@ export function reviewNotes(events: NoteEvents): Extension {
     const move = (event: MouseEvent) => {
       const height = event.clientY - view.documentTop;
       // Below the last line, none.
-      over(height > view.contentHeight ? undefined : view.lineBlockAtHeight(height).from);
+      if (height > view.contentHeight) over(undefined);
+      else {
+        const { from } = view.lineBlockAtHeight(height);
+        const line = view.state.doc.lineAt(from).number - 1;
+        over(view.state.facet(fileLines).of(line) === undefined ? undefined : from);
+      }
     };
     const leave = () => {
       over(undefined);
@@ -534,23 +579,30 @@ export function reviewNotes(events: NoteEvents): Extension {
         },
       },
     }),
-    EditorView.updateListener.of((update) => {
-      if (!update.docChanged) return;
-      const before = update.startState.field(shown).notes;
-      const after = new Map(
-        update.state
-          .field(shown)
-          .notes.map((each) => [each.note.id, placeOf(update.state.doc, each)]),
-      );
-      const moved = new Map<string, NotePlace | undefined>();
-      for (const each of before) {
-        const was = placeOf(update.startState.doc, each);
-        const now = after.get(each.note.id);
-        if (now?.line !== was.line || now.last !== was.last || now.quote !== was.quote) {
-          moved.set(each.note.id, now);
-        }
-      }
-      if (moved.size > 0) events.moved(moved);
-    }),
+    lines ? fileLines.of(lines) : EditorView.updateListener.of(tellMoved(events)),
   ];
+}
+
+/** Tells where an edit has moved the notes to. */
+const tellMoved = (events: NoteEvents) => (update: ViewUpdate) => {
+  if (!update.docChanged) return;
+  const places = (state: EditorState) =>
+    new Map(state.field(shown).notes.map((each) => [each.note.id, placeOf(state, each)]));
+  const moved = movedOf(places(update.startState), places(update.state));
+  if (moved.size > 0) events.moved(moved);
+};
+
+/** Those of the notes whose place, or lines, are others than before. */
+export function movedOf(
+  before: ReadonlyMap<string, NotePlace | undefined>,
+  after: ReadonlyMap<string, NotePlace | undefined>,
+): Map<string, NotePlace | undefined> {
+  const moved = new Map<string, NotePlace | undefined>();
+  for (const [id, was] of before) {
+    const now = after.get(id);
+    if (now?.line !== was?.line || now?.last !== was?.last || now?.quote !== was?.quote) {
+      moved.set(id, now);
+    }
+  }
+  return moved;
 }
