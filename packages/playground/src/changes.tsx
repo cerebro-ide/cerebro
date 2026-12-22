@@ -469,12 +469,14 @@ function made(worktree: string): Changes {
     /** What each open session changed, as last read. */
     const work = new Map<string, readonly SessionChange[]>();
     const readWork = async (session: string) => {
-      const read = (await host.request('agent.changes', {
-        path: worktree,
-        session,
-      })) as SessionChange[];
-      work.set(session, read);
-      return read;
+      const asked = host.request('agent.changes', { path: worktree, session });
+      const read = await asked.catch((error: unknown) => {
+        // Its turns show all the same.
+        console.error('Reading a session’s changes failed', error);
+        return [];
+      });
+      work.set(session, read as SessionChange[]);
+      return read as SessionChange[];
     };
     /** All a session changed, as a row, if it did; then its turns. */
     const underSession = async ({ session, turns }: Extract<Item, { kind: 'session' }>) => {
