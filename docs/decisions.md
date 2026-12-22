@@ -79,6 +79,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
 - [Markdown's language server (2026-12-22)](#markdowns-language-server-2026-12-22): Cerebro's own, on Microsoft's library: links, headings, renaming, links that go nowhere
+- [Keys go to the open popup (2026-12-22)](#keys-go-to-the-open-popup-2026-12-22): wherever the focus is, the topmost first, as IntelliJ's
 - [Formatters with the installer (2026-12-22)](#formatters-with-the-installer-2026-12-22): Ruff for Python and shfmt for shell scripts, from PyPI, pinned by hash
 - [The installer (2026-12-22)](#the-installer-2026-12-22): electron-builder; NSIS for Windows, a disk image for macOS, an AppImage for Linux; unsigned for now; made and tested by a workflow run by hand
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
@@ -4424,6 +4425,22 @@ recommendations", the library. The rest is Claude's choice, open to change.
   it where it goes meanwhile, and its edits are given for where it is.
 - **Not yet:** links in a Markdown file to a file of another kind that's renamed (its own
   language's server is asked, not Markdown's); a link's web address opened from the editor.
+## Keys go to the open popup (2026-12-22)
+
+Proposed from the known gaps; Ido (2026-12-22): "yes to both, i go with your recommendations".
+
+- **Wherever the focus is,** an open popup gets the keys, as IntelliJ's do (its `IdePopupManager`
+  gives every key to the open popups first, the topmost first; read from its source, 2026-11-16).
+  Ours took them only through their own search field, and an editor can take the focus in code: a
+  jump's answer that comes late. Escape then left the popup open. Seen in CI on macOS (#233), and on
+  Windows (#520), where a usages popup stayed open behind Search Everywhere.
+- **The focus comes back to the popup with the key,** so what's typed goes in its field, the first
+  letter too. Neither what had the focus nor the app's shortcuts hear the key.
+- **The topmost alone,** and none while a menu or a dialog is open over it: those have the keys. A
+  word being composed (an input method) is left where it is.
+- **One piece for both,** the popups with a search field and the Switcher: `takeStrayKeys`, in
+  `ui-popup`'s `keys.ts`. Menus already took keys so, and dialogs take them while nothing has the
+  focus.
 
 ## Formatters with the installer (2026-12-22)
 

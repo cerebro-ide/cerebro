@@ -1,13 +1,14 @@
 // Popups with a search field over a list, as IntelliJ's Search Everywhere, Go to File and branch
 // popup: typing filters the list, Up and Down move through it (wrapping), Page Up and Page Down
 // jump, Enter chooses, Escape closes. They aren't modal: a press outside or leaving the window
-// closes them. Keys typed into one don't reach the app's shortcuts.
+// closes them. Keys go to the open one wherever the focus is, and don't reach the app's shortcuts.
 //
 // The caller gives the items for each query, so it decides how to search (fuzzyFilter for a list in
 // hand, the host for a repo's files). Items may be grouped, with a header over each group.
 
 import { type Child, focusedElement, onCleanup, render } from '@cerebro-ide/jsx';
 import { computed, makeObservable, signal, type Signal } from '@cerebro-ide/reactive';
+import { takeStrayKeys } from './keys.js';
 import { SearchHistoryButton, showSearchHistory, showsHistory } from './history.js';
 
 export interface PickerItem {
@@ -237,6 +238,7 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
   private readonly element: HTMLElement;
   private readonly restoreFocus: HTMLElement;
   private readonly dispose: () => void;
+  private readonly releaseKeys: () => void;
   private rows = new Map<string, Row<T>>();
   // Set as the popup is drawn, in the constructor.
   private field!: HTMLInputElement;
@@ -270,9 +272,9 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
     window.addEventListener('pointerdown', this.onPointerDown, true);
     window.addEventListener('blur', this.onBlur);
     window.addEventListener('resize', this.onBlur);
-    const search = this.element.querySelector('.cerebro-popup__search') as HTMLInputElement;
-    search.focus();
-    search.select();
+    this.releaseKeys = takeStrayKeys(this.element, this.field, this.onFieldKey);
+    this.field.focus();
+    this.field.select();
   }
 
   close(): void {
@@ -309,6 +311,7 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
     window.removeEventListener('pointerdown', this.onPointerDown, true);
     window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('resize', this.onBlur);
+    this.releaseKeys();
     this.dispose();
     this.element.remove();
     this.restoreFocus.focus();
@@ -360,6 +363,27 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
       ?.scrollIntoView({ block: 'nearest' });
   }
 
+  /** A key for the search field: its history's, else the popup's. */
+  private readonly onFieldKey = (event: KeyboardEvent) => {
+    if (this.options.history && showsHistory(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.showHistory(this.options.history);
+      return;
+    }
+    this.onKey(event);
+  };
+
+  private showHistory(shown: NonNullable<PickerOptions<T>['history']>): void {
+    void showSearchHistory({
+      label: shown.label,
+      texts: shown.texts(),
+      below: this.element.querySelector('.cerebro-popup__search-row') as HTMLElement,
+    }).then((text) => {
+      if (text !== undefined) this.setQuery(text);
+    });
+  }
+
   private readonly onKey = (event: KeyboardEvent) => {
     // Keys stay in the popup: the app's shortcuts don't run while typing in it.
     event.stopPropagation();
@@ -370,7 +394,7 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
     }
     const count = Math.min(this.items.get().length, this.options.limit ?? LIMIT);
     const { index } = this.state;
-    const field = event.currentTarget as HTMLInputElement;
+    const { field } = this;
     if (
       event.key === 'ArrowRight' &&
       this.items.get()[index]?.submenu &&
@@ -543,21 +567,6 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
       for (const row of this.rows.values()) row.dispose();
     });
     const { history } = options;
-    let row: HTMLElement | undefined;
-    const showHistory = (
-      shown: NonNullable<PickerOptions<T>['history']>,
-      field: HTMLInputElement,
-    ) => {
-      void showSearchHistory({
-        label: shown.label,
-        texts: shown.texts(),
-        below: row as HTMLElement,
-      }).then((text) => {
-        if (text === undefined) return;
-        field.value = text;
-        this.query(text);
-      });
-    };
     const input = (
       <input
         class="cerebro-popup__search"
@@ -570,33 +579,20 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
         on:input={(event) => {
           this.query((event.currentTarget as HTMLInputElement).value);
         }}
-        on:keydown={(event) => {
-          if (history && showsHistory(event)) {
-            event.preventDefault();
-            event.stopPropagation();
-            showHistory(history, event.currentTarget as HTMLInputElement);
-            return;
-          }
-          this.onKey(event);
-        }}
+        on:keydown={this.onFieldKey}
       />
     ) as HTMLInputElement;
     this.field = input;
     return [
       options.header ? <div class="cerebro-popup__header">{options.header()}</div> : null,
       options.options || history ? (
-        <div
-          class="cerebro-popup__search-row"
-          ref={(element: HTMLElement) => {
-            row = element;
-          }}
-        >
+        <div class="cerebro-popup__search-row">
           {history ? (
             <SearchHistoryButton
               label={history.label}
               icon={history.icon}
               show={() => {
-                showHistory(history, input);
+                this.showHistory(history);
               }}
             />
           ) : null}
