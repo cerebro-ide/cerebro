@@ -4475,7 +4475,8 @@ sessions belong to the project, many to it, each knowing where it's working now.
   worktree's folder in `~/.claude/projects`, not the one it started in). A prompt, measured on
   2.1.354: a `user` entry whose content is a string or text (and image) blocks, not `isMeta` (a
   skill's text), not `isSidechain` (a subagent's); tool results are `user` entries of
-  `tool_result` blocks. Slash commands (`<command-name>…`) aren't listed: Claude's choice, open to
+  `tool_result` blocks; a background task's end comes as a `<task-notification>…` prompt (measured),
+  not listed. Slash commands (`<command-name>…`) aren't listed: Claude's choice, open to
   change. Each shows its first line and when it was sent. A double click on a session opens it
   rather than expanding it, as a file's does; on a prompt, it opens its session, which the Chat view
   will open at the prompt.

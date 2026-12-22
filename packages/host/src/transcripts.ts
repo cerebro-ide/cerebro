@@ -4,7 +4,8 @@
 // `~/.claude/projects`). Measured on Claude Code 2.1.354: a prompt is a `user` entry whose content is
 // a string or text (and image) blocks; its tool results are `user` entries of `tool_result` blocks,
 // a skill's text is marked `isMeta`, a subagent's entries `isSidechain`, and a slash command comes
-// as `<command-name>…` (after a `<local-command-caveat>…`, marked `isMeta`).
+// as `<command-name>…` (after a `<local-command-caveat>…`, marked `isMeta`), a background task's end
+// as `<task-notification>…`.
 
 import { readFile } from 'node:fs/promises';
 
@@ -47,7 +48,8 @@ export function promptsOf(text: string): Prompt[] {
     }
     if (entry.type !== 'user' || entry.isMeta === true || entry.isSidechain === true) continue;
     const prompt = textOf(entry.message?.content);
-    if (prompt === undefined || /^<(command-|local-command-)/.test(prompt)) continue;
+    if (prompt === undefined || /^<(command-|local-command-|task-notification>)/.test(prompt))
+      continue;
     if (typeof entry.uuid !== 'string' || typeof entry.timestamp !== 'string') continue;
     prompts.push({ id: entry.uuid, text: prompt, time: Date.parse(entry.timestamp) });
   }

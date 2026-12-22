@@ -15,7 +15,7 @@ const user = (uuid: string, content: unknown, extra: object = {}) =>
   });
 
 describe('a session’s prompts', () => {
-  it('are its user’s prompts, in order, not tool results, skills, subagents or commands', () => {
+  it('are its user’s prompts, in order, not tool results, skills, subagents, commands or tasks', () => {
     const text = [
       JSON.stringify({ type: 'session-owner' }),
       user('1', 'Fix the bug'),
@@ -25,6 +25,9 @@ describe('a session’s prompts', () => {
       user('4', 'A subagent’s task', { isSidechain: true }),
       user('5', '<local-command-caveat>Caveat</local-command-caveat>', { isMeta: true }),
       user('6', '<command-name>/usage</command-name>'),
+      user('6b', '<task-notification>\n<task-id>b1</task-id>', {
+        origin: { kind: 'task-notification' },
+      }),
       user('7', [
         { type: 'text', text: 'Look at this' },
         { type: 'image', source: {} },
