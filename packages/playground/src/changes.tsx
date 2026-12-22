@@ -482,7 +482,7 @@ function made(worktree: string): Changes {
     const underSession = async ({ session, turns }: Extract<Item, { kind: 'session' }>) => {
       const rows = turns.map((turn): Item => ({ kind: 'turn', turn }));
       if (session === undefined) return rows;
-      const files = work.get(session) ?? (await readWork(session));
+      const files = await (work.get(session) ?? readWork(session));
       if (files.length === 0) return rows;
       openedIn(turnsModel)(`all:${session}`);
       return [{ kind: 'all', session, files } satisfies Item, ...rows];
