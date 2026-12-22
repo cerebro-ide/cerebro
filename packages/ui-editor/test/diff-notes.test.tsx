@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import {
   DiffEditor,
+  followLines,
   runEditorAction,
   UnifiedDiffEditor,
   type DiffEditorProps,
@@ -223,26 +224,61 @@ describe.each(['side by side', 'unified'] as const)('review notes in a diff, %s'
   });
 });
 
-describe('a unified diff’s removed lines', () => {
-  it('have no notes: no “+”, and none added on them alone', async () => {
-    const diff = open('unified');
+describe('review notes on lines as they were', () => {
+  it('are on the left, side by side, and said to be', async () => {
+    const diff = open('side by side', [note(1, 1, { older: true })]);
     diff.show('a\nold\nb', 'a\nb');
-    const line = (text: string) =>
-      diff.all('.cm-line').find((e) => e.textContent === text) as Element;
-    // Not the one that keeps the gutter's width.
-    const plus = () =>
-      diff.all('.cerebro-noteAdd').filter((e) => getComputedStyle(e).visibility !== 'hidden');
-    await userEvent.hover(line('b'));
-    expect(plus()).toHaveLength(1);
-    await userEvent.hover(line('old'));
-    expect(plus()).toHaveLength(0);
+    const left = diff.root().querySelector('.cm-diff-a') as HTMLElement;
+    expect(left.querySelector('.cerebro-noted')?.textContent).toBe('old');
+    expect(diff.noted()).toEqual([]);
+    const view = EditorView.findFromDOM(left) as EditorView;
+    view.dispatch({ selection: { anchor: 2 } });
+    runEditorAction(view.contentDOM, 'addNote');
+    await userEvent.keyboard('Why');
+    // Kept as the file changes, on its side.
+    diff.show('a\nold\nb', 'a\nb\nc');
+    await expect.poll(() => diff.root().activeElement).toBe(diff.field());
+    expect(diff.field()?.closest('.cm-diff-a')).not.toBeNull();
+    await userEvent.keyboard('?{Enter}');
+    expect(diff.added).toHaveBeenCalledExactlyOnceWith(
+      { line: 1, last: 1, quote: 'old', older: true },
+      'Why?',
+    );
+  });
+
+  it('are on the removed ones, unified; among others, it’s the others they’re on', async () => {
+    const diff = open('unified', [note(1, 1, { older: true })]);
+    diff.show('a\nold\nb', 'a\nb');
+    expect(diff.noted()).toEqual(['old']);
     diff.select('old');
     diff.add();
-    expect(diff.field()).toBeNull();
-    // Among others, they're not what it's on.
+    await userEvent.keyboard('Why?{Enter}');
+    expect(diff.added).toHaveBeenLastCalledWith(
+      { line: 1, last: 1, quote: 'old', older: true },
+      'Why?',
+    );
     diff.select('a', 'b');
     diff.add();
     await userEvent.keyboard('Both{Enter}');
-    expect(diff.added).toHaveBeenCalledWith({ line: 0, last: 1, quote: 'a\nb' }, 'Both');
+    expect(diff.added).toHaveBeenLastCalledWith({ line: 0, last: 1, quote: 'a\nb' }, 'Both');
+    // A line put back is the file's as it is.
+    diff.select('old');
+    diff.add();
+    await userEvent.keyboard('Half');
+    diff.show('a\nold\nb', 'a\nold\nb');
+    expect(diff.field()?.value).toBe('Half');
+    await expect.poll(() => diff.root().activeElement).toBe(diff.field());
+    await userEvent.keyboard('{Enter}');
+    expect(diff.added).toHaveBeenLastCalledWith({ line: 1, last: 1, quote: 'old' }, 'Half');
+  });
+});
+
+describe('following lines from one text to another', () => {
+  it('says where they are, and what they say there', () => {
+    const at = followLines('a\r\nb\nc', 'zero\na\nB\nc');
+    expect(at({ line: 0, last: 0 })).toEqual({ line: 1, last: 1, quote: 'a' });
+    expect(at({ line: 1, last: 2 })).toEqual({ line: 2, last: 3, quote: 'B\nc' });
+    expect(at({ line: 3, last: 3 })).toBeUndefined();
+    expect(followLines('a\nb\nc', 'a\nc')({ line: 1, last: 1 })).toBeUndefined();
   });
 });

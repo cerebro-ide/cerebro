@@ -263,9 +263,10 @@ render(
       {() => {
         // Made again for each file, as IntelliJ's window shows the next.
         const { path, scrollTo } = current.get();
-        // Between commits, nothing to edit.
-        // The file as it is, but for a diff between two commits.
-        const asIs = spec.range?.to !== undefined ? undefined : documentOf(path);
+        const file = documentOf(path);
+        // The file as it is, but for a diff between two commits: there, nothing to edit, and it's
+        // read for the notes alone.
+        const asIs = spec.range?.to === undefined;
         return (
           <FileDiff
             services={services}
@@ -276,11 +277,13 @@ render(
                 file: path,
                 ...spec.range,
               });
-              await asIs?.read();
+              const read = file.read();
+              if (asIs) await read;
               return (await diff) as DiffSides;
             }}
             titles={sideTitles(spec.range, spec.branch)}
-            {...(asIs ? { document: asIs.document, worktree: spec.env } : {})}
+            {...(asIs ? { document: file.document } : { now: () => file.document.text() })}
+            worktree={spec.env}
             version={() => version.get()}
             {...(scrollTo ? { scrollTo } : {})}
             focus

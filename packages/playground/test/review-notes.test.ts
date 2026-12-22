@@ -1,3 +1,4 @@
+import { signal } from '@cerebro-ide/reactive';
 import { describe, expect, it } from 'vitest';
 import {
   addReviewNote,
@@ -7,6 +8,7 @@ import {
   linesOf,
   moveNotes,
   notesIn,
+  notesInDiff,
   notesOf,
   notesSent,
   placeNow,
@@ -125,10 +127,79 @@ describe('review notes', () => {
     expect(only('/p').line).toBe(2);
   });
 
+  it('are left in a diff on the file as it is, where the line is there; else on one gone', () => {
+    const now = signal<string | undefined>('zero\none\nTWO\nthree');
+    const texts = { original: 'one\nold\nthree', text: () => 'one\ntwo\nthree' };
+    const at = (line: number, quote: string, older?: true) => ({
+      line,
+      last: line,
+      quote,
+      ...(older ? { older } : {}),
+    });
+    // Between commits: a line that's still there, one changed since, one removed, one not removed.
+    const diff = notesInDiff('/d', '/d/x', { ...texts, now: () => now.get() });
+    diff.noteEvents.add(at(2, 'three'), 'There');
+    diff.noteEvents.add(at(1, 'two'), 'Changed since');
+    diff.noteEvents.add(at(1, 'old', true), 'Removed');
+    diff.noteEvents.add(at(0, 'one', true), 'As it was');
+    expect(notesOf('/d').map(({ line, gone, older }) => [line, gone, older])).toEqual([
+      [3, undefined, undefined],
+      [1, true, undefined],
+      [1, true, true],
+      [1, undefined, undefined],
+    ]);
+    expect(notesOf('/d').map(linesOf)).toEqual([
+      'line 4',
+      'lines removed',
+      'line 2, removed',
+      'line 2',
+    ]);
+    const shown = (notes = diff.notes()) =>
+      notes.map(({ text, line, older }) => [text, line, older ?? false]);
+    expect(shown()).toEqual([
+      ['There', 2, false],
+      ['Changed since', 1, false],
+      ['As it was', 0, false],
+      ['Removed', 1, true],
+    ]);
+    // Of the file as it is: that one's gone, and was never on its older side.
+    const asIs = notesInDiff('/d', '/d/x', {
+      original: texts.original,
+      text: () => now.get() ?? '',
+    });
+    expect(shown(asIs.notes())).toEqual([
+      ['There', 3, false],
+      ['As it was', 1, false],
+      ['Removed', 1, true],
+    ]);
+    asIs.noteEvents.add(at(2, 'TWO'), 'New');
+    expect(notesOf('/d').at(-1)).toMatchObject({ line: 2, quote: 'TWO' });
+    // Its line isn't in the text of then: not shown there.
+    expect(shown().map(([text]) => text)).not.toContain('New');
+    // One sent stays on what it was sent about, though the file's lines have changed.
+    const [there] = notesOf('/d') as [ReviewNote];
+    notesSent('/d', new Set([there.id]), 'session');
+    moveNotes('/d', new Map([[there.id, at(3, 'THREE')]]));
+    now.set('zero\none\nTWO\nTHREE');
+    expect(shown()).toContainEqual(['There', 2, false]);
+    // A removed line isn't looked for in the file, though it says the same.
+    settleNotes('/d', '/d/x', 'old\nzero\none\nTWO\nTHREE');
+    expect(notesOf('/d').find(({ text }) => text === 'Removed')).toMatchObject({
+      line: 1,
+      older: true,
+    });
+    // The file deleted since: what's said is of a line gone.
+    now.set(undefined);
+    diff.noteEvents.add(at(0, 'one'), 'Deleted');
+    expect(notesOf('/d').at(-1)).toMatchObject({ line: 0, gone: true });
+    expect(shown().map(([text]) => text)).toEqual(['Changed since', 'Deleted', 'Removed']);
+  });
+
   it('are sent as one prompt, in order, each with its place and its lines', () => {
     const notes = [
       note({ path: '/r/test/b.ts', line: 39, last: 39, quote: 'it()', text: 'Add a case.' }),
       note({ line: 20, last: 20, quote: 'x', text: 'Later', gone: true }),
+      note({ line: 21, last: 21, quote: 'y', text: 'Keep it', gone: true, older: true }),
       note({ line: 13, last: 14, quote: 'a\n  b', text: 'Before\nthe tax.' }),
     ];
     expect([...byFile(notes).keys()]).toEqual(['/r/src/a.ts', '/r/test/b.ts']);
@@ -137,7 +208,8 @@ describe('review notes', () => {
         'Review notes on a.ts and b.ts: please address them.',
         '1. src/a.ts, lines 14-15:\n> a\n>   b\nBefore\nthe tax.',
         '2. src/a.ts, lines removed since:\n> x\nLater',
-        '3. test/b.ts, line 40:\n> it()\nAdd a case.',
+        '3. src/a.ts, line 22, removed:\n> y\nKeep it',
+        '4. test/b.ts, line 40:\n> it()\nAdd a case.',
         'Keep it small.',
       ].join('\n\n'),
     );

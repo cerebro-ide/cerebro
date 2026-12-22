@@ -25,7 +25,7 @@ import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { ImageDiff, type ImageDiffMode } from '@cerebro-ide/ui-image';
 import { icon } from './icons.js';
 import { imageType } from './images.js';
-import { fileNotes, settleNotes } from './review-notes.js';
+import { notesInDiff, settleNotes } from './review-notes.js';
 import { globalSettings } from './settings.js';
 
 /** The settings, kept between sessions. */
@@ -555,8 +555,10 @@ export function FileDiff(props: {
   /** A binary file's sides' names: the revision, or "Your version". */
   titles: readonly [string, string];
   document?: DiffDocument;
-  /** With a `document`: the worktree the file's in, whose review notes show on it. */
+  /** The worktree the file's in, for its review notes; none in a diff that takes none. */
   worktree?: string;
+  /** The file as it is, read reactively, where neither side is it: the notes are on its lines. */
+  now?: () => string | undefined;
   version?: () => number;
   fontSize: () => number;
   tabSize: () => number;
@@ -568,8 +570,8 @@ export function FileDiff(props: {
   const loaded = signal<Loaded | undefined>(undefined);
   const { worktree } = props;
   const file = `${worktree ?? ''}/${props.path}`;
-  // What's typed in a note's field stays as the diff's made again.
-  const notes = worktree === undefined ? {} : { ...fileNotes(worktree, file), noteDraft: {} };
+  /** What's typed in a note's field stays as the diff's made again. */
+  const noteDraft = {};
   /** What's shown, as the diff's editors have it: an edit there isn't news. */
   let shown = '';
   const show = (next: Loaded) => {
@@ -577,7 +579,7 @@ export function FileDiff(props: {
     if (key === shown) return;
     shown = key;
     // Its notes on their lines, in a text no editor followed them to.
-    if (worktree !== undefined && 'text' in next && !('binary' in next)) {
+    if (worktree !== undefined && document && 'text' in next && !('binary' in next)) {
       settleNotes(worktree, file, next.text);
     }
     loaded.set(next);
@@ -617,6 +619,16 @@ export function FileDiff(props: {
     shown = JSON.stringify({ original: now.original, text });
     document?.edit(text);
   };
+  /** The file's notes, for the texts shown: its right side the document, if there's one. */
+  const notesFor = (at: string, { original, text }: { original: string; text: string }) => {
+    const edited = () => document?.text();
+    const asIs = untracked(edited) !== undefined;
+    return notesInDiff(at, file, {
+      original,
+      text: () => (asIs ? untracked(edited) : undefined) ?? text,
+      ...(asIs ? {} : { now: () => props.now?.() }),
+    });
+  };
   onCleanup(() => {
     watch.dispose();
     following.dispose();
@@ -646,7 +658,10 @@ export function FileDiff(props: {
             {...(props.navigation ? { navigation: props.navigation } : {})}
             {...(props.scrollTo ? { scrollTo: props.scrollTo } : {})}
             {...(props.focus ? { focus: true } : {})}
-            {...(untracked(() => document?.text()) === undefined ? {} : { onEdit: edit, notes })}
+            {...(untracked(() => document?.text()) === undefined ? {} : { onEdit: edit })}
+            {...(worktree === undefined
+              ? {}
+              : { notes: { ...notesFor(worktree, state), noteDraft } })}
           />
         );
       }}

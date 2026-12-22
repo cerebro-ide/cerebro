@@ -1,7 +1,14 @@
 // Review notes, per worktree (docs/design-review-notes.md): what's said about lines of its files,
 // kept between runs, following their lines; and the prompt that sends them to an agent.
 
-import type { LineNote, NoteEvents, NotePlace } from '@cerebro-ide/ui-editor';
+import {
+  followLines,
+  type DiffNotesProps,
+  type LineNote,
+  type NoteEvents,
+  type NotePlace,
+} from '@cerebro-ide/ui-editor';
+import { computed, untracked } from '@cerebro-ide/reactive';
 import { KeptLists } from './kept-lists.js';
 
 export interface ReviewNote extends NotePlace {
@@ -10,7 +17,10 @@ export interface ReviewNote extends NotePlace {
   path: string;
   text: string;
   folded?: boolean;
-  /** Its lines are gone; `line` is where they were, and `quote` what they said. */
+  /**
+   * Its lines aren't in the file; `line` is where they were, and `quote` what they said. With
+   * `older`, they were a change's removed ones, or as it was before it: they aren't looked for.
+   */
   gone?: true;
   /** The session it was sent to, and what its lines said then. */
   sent?: { session: string; quote: string };
@@ -93,15 +103,19 @@ export function changedSince(note: ReviewNote): boolean {
 export function notesIn(worktree: string, path: string): LineNote[] {
   return notesOf(worktree)
     .filter((note) => note.path === path && !note.gone)
-    .map((note) => ({
-      id: note.id,
-      line: note.line,
-      last: note.last,
-      text: note.text,
-      folded: note.folded,
-      sent: note.sent && (changedSince(note) ? 'changed' : 'same'),
-    }));
+    .map((note) => shownAt(note, note));
 }
+
+/** A note, as an editor shows it on lines. */
+const shownAt = (note: ReviewNote, { line, last, older }: Omit<NotePlace, 'quote'>): LineNote => ({
+  id: note.id,
+  line,
+  last,
+  ...(older ? { older } : {}),
+  text: note.text,
+  folded: note.folded,
+  sent: note.sent && (changedSince(note) ? 'changed' : 'same'),
+});
 
 /** A file's notes for an editor or a diff of it, and what's done with them there. */
 export function fileNotes(
@@ -133,21 +147,88 @@ export function fileNotes(
   };
 }
 
+/** What a diff of a file shows: its texts, and the file's now. */
+export interface DiffTexts {
+  original: string;
+  /** Its right side, as it's edited there. */
+  text: () => string;
+  /** The file as it is, read reactively, when `text` is as it was at a commit; none if it's gone. */
+  now?: () => string | undefined;
+}
+
+/**
+ * A file's notes for a diff of it. A note is on the file as it is: one left on a line of `text`, or
+ * of `original`, is put where that line is now; if it isn't there, it's kept as said of a line gone.
+ * Each is shown on the side that says what it's on.
+ */
+export function notesInDiff(
+  worktree: string,
+  path: string,
+  { original, text, now }: DiffTexts,
+): Required<Pick<DiffNotesProps, 'notes' | 'noteEvents'>> {
+  const { notes, noteEvents } = fileNotes(worktree, path);
+  /** The file as it is, and the lines of `text` in it. */
+  const current = computed(() => {
+    const file = now?.();
+    return file === undefined
+      ? undefined
+      : { toFile: followLines(text(), file), toText: followLines(file, text()) };
+  });
+  const originalLines = linesIn(original);
+  /** Where a note is on the right, if it's there; `gone`, one whose lines aren't in the file. */
+  const onRight = (note: ReviewNote): NotePlace | undefined => {
+    if (note.gone) return note.older ? undefined : exactly(note, linesIn(text()));
+    const at = current.get()?.toText(note);
+    return at && [note.quote, note.sent?.quote].includes(at.quote) ? at : undefined;
+  };
+  return {
+    notes: () => {
+      const gone = notesOf(worktree).filter((note) => note.path === path);
+      const right = now
+        ? gone.flatMap((note) => {
+            const at = onRight(note);
+            return at ? [shownAt(note, at)] : [];
+          })
+        : notes();
+      const there = new Set(right.map(({ id }) => id));
+      const left = gone.flatMap((note) => {
+        const at = note.gone && !there.has(note.id) ? exactly(note, originalLines) : undefined;
+        return at ? [shownAt(note, { ...at, older: true })] : [];
+      });
+      return [...right, ...left];
+    },
+    noteEvents: {
+      ...noteEvents,
+      add: (at, said) => {
+        // The same lines, there still.
+        const same = (place: NotePlace | undefined) =>
+          place?.quote === at.quote ? place : undefined;
+        const { older, ...was } = at;
+        const right = older ? same(followLines(original, text())(at)) : was;
+        const there = right && (now ? same(untracked(() => current.get()?.toFile(right))) : right);
+        if (there) addReviewNote(worktree, path, there, said);
+        else {
+          const lost = right ? { ...right, gone: true as const } : { ...at, gone: true as const };
+          lists.keep(worktree, [
+            ...notesOf(worktree),
+            { id: crypto.randomUUID(), path, ...lost, text: said },
+          ]);
+        }
+      },
+    },
+  };
+}
+
+const linesIn = (text: string) => text.split(/\r\n?|\n/);
+
 /**
  * Where a note is in a file changed with no editor to follow it (by an agent, say): still there;
  * else where its lines are now, the nearest; else the same lines, whatever they say, if there are as
  * many. One whose lines were gone is back only where they alone are: undone, or moved.
  */
 export function placeNow(note: ReviewNote, lines: readonly string[]): NotePlace | undefined {
-  const quote = note.quote.split('\n');
-  const isAt = (line: number) => quote.every((text, i) => lines[line + i] === text);
-  const at = (line: number): NotePlace => ({
-    line,
-    last: line + quote.length - 1,
-    quote: lines.slice(line, line + quote.length).join('\n'),
-  });
+  const { isAt, at, found } = lookFor(note.quote, lines);
   if (!note.gone && isAt(note.line)) return at(note.line);
-  const found = note.quote.trim() === '' ? [] : lines.flatMap((_, i) => (isAt(i) ? [i] : []));
   if (note.gone) return found.length === 1 ? at(found[0] as number) : undefined;
   const near = (line: number) => Math.abs(line - note.line);
   const [nearest] = found.sort((a, b) => near(a) - near(b));
@@ -155,12 +236,35 @@ export function placeNow(note: ReviewNote, lines: readonly string[]): NotePlace 
   return note.last < lines.length ? at(note.line) : undefined;
 }
 
+/** Where lines saying `quote` are among `lines`; a blank one isn't looked for. */
+function lookFor(quote: string, lines: readonly string[]) {
+  const texts = quote.split('\n');
+  const isAt = (line: number) => texts.every((text, i) => lines[line + i] === text);
+  const at = (line: number): NotePlace => ({
+    line,
+    last: line + texts.length - 1,
+    quote: lines.slice(line, line + texts.length).join('\n'),
+  });
+  return {
+    isAt,
+    at,
+    found: quote.trim() === '' ? [] : lines.flatMap((_, i) => (isAt(i) ? [i] : [])),
+  };
+}
+
+/** Where a note's lines are in a text they may be from: where they were, or where they alone are. */
+function exactly(note: ReviewNote, lines: readonly string[]): NotePlace | undefined {
+  const { isAt, at, found } = lookFor(note.quote, lines);
+  if (isAt(note.line)) return at(note.line);
+  return found.length === 1 ? at(found[0] as number) : undefined;
+}
+
 /** Puts a file's notes where their lines are in `text`: those an editor followed are there. */
 export function settleNotes(worktree: string, path: string, text: string): void {
-  const lines = text.split(/\r\n?|\n/);
+  const lines = linesIn(text);
   const places = new Map<string, NotePlace | undefined>();
   for (const note of notesOf(worktree)) {
-    if (note.path !== path) continue;
+    if (note.path !== path || note.older) continue;
     const now = placeNow(note, lines);
     const same = now
       ? !note.gone && now.line === note.line && now.last === note.last && now.quote === note.quote
@@ -181,12 +285,12 @@ export function byFile(notes: readonly ReviewNote[]): Map<string, ReviewNote[]> 
   return files;
 }
 
-/** "line 21", "lines 14–15", "lines removed". */
-export function linesOf({ gone, line, last }: ReviewNote): string {
-  if (gone) return 'lines removed';
-  return line === last
-    ? `line ${String(line + 1)}`
-    : `lines ${String(line + 1)}–${String(last + 1)}`;
+/** "line 21", "lines 14–15", "line 21, removed" (a change's), "lines removed" (since). */
+export function linesOf({ gone, older, line, last }: ReviewNote): string {
+  if (gone && !older) return 'lines removed';
+  const lines =
+    line === last ? `line ${String(line + 1)}` : `lines ${String(line + 1)}–${String(last + 1)}`;
+  return older ? `${lines}, removed` : lines;
 }
 
 /** How many of a note's lines the prompt quotes: the agent can read the rest (a claim). */
@@ -214,7 +318,7 @@ export function reviewPrompt(
     const more = lines.length - QUOTED;
     return [
       `${String(i + 1)}. ${note.path.slice(worktree.length + 1)}, ${
-        note.gone ? 'lines removed since' : linesOf(note).replace('–', '-')
+        note.gone && !note.older ? 'lines removed since' : linesOf(note).replace('–', '-')
       }:`,
       ...lines.slice(0, QUOTED).map((line) => `> ${line}`),
       ...(more > 0 ? [`> … (${String(more)} more)`] : []),

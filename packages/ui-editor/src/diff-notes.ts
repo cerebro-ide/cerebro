@@ -1,7 +1,8 @@
-// A file's review notes in its diff (notes.ts), on its right side: what the diff's editors, made
-// again as the file's text changes elsewhere, need to go on where the last were.
+// A file's review notes in its diff (notes.ts), on both its sides: what the diff's editors, made
+// again as the file's text changes elsewhere, need to go on where the last were; and following lines
+// from one text to another.
 
-import { ChangeSet, type EditorState, type Extension, type Text } from '@codemirror/state';
+import { ChangeSet, Text, type EditorState, type Extension } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { editorActions } from './actions.js';
 import { changesTo } from './document.js';
@@ -22,7 +23,13 @@ import {
   type Typed,
 } from './notes.js';
 
-/** What's typed in a note's field, on lines of the file's `text`. */
+/** A diff's texts: the file as it was, and as it is. */
+export interface Sides {
+  a: Text;
+  b: Text;
+}
+
+/** What's typed in a note's field, on lines of the `text` of its side. */
 interface Kept {
   text: Text;
   at: NotePlace;
@@ -31,13 +38,13 @@ interface Kept {
   selected: [number, number] | undefined;
 }
 
-/** Keeps the note being typed in a diff for the one made after it: a new, empty one to start. */
+/** Keeps the notes being typed in a diff for the one made after it: a new, empty one to start. */
 export interface NoteDraft {
-  kept?: Kept | undefined;
+  kept?: readonly Kept[];
 }
 
 export interface DiffNotesProps {
-  /** The review notes on the right side's lines; what's done with them goes to `noteEvents`. */
+  /** The review notes, on each side's lines; what's done with them goes to `noteEvents`. */
   notes?: () => readonly LineNote[];
   noteEvents?: NoteEvents;
   noteDraft?: NoteDraft;
@@ -80,36 +87,44 @@ export function movedNotes(
 ): Map<string, NotePlace | undefined> {
   const { place } = follow(was, now);
   const same = follow(was, was).place;
-  const there = notes.filter(({ last }) => last < was.lines);
+  const there = notes.filter(({ last, older }) => !older && last < was.lines);
   return movedOf(
     new Map(there.map((note) => [note.id, same(note)])),
     new Map(there.map((note) => [note.id, place(note)])),
   );
 }
 
+/** Where lines of the text `was` are in `now`, and what they say there; none if they're gone. */
+export function followLines(was: string, now: string): (at: Lines) => NotePlace | undefined {
+  const [from, to] = [was, now].map((text) => Text.of(text.split(/\r\n?|\n/))) as [Text, Text];
+  const { place } = follow(from, to);
+  return (at) => (at.last < from.lines ? place(at) : undefined);
+}
+
 const fieldOf = (dom: HTMLElement) =>
   dom.querySelector<HTMLTextAreaElement>('.cerebro-note__field');
 
-/** The note being typed in an editor, `dom`, as its `state` has it, showing the file's `text`. */
-export function draftIn(state: EditorState, dom: HTMLElement, text: Text): Kept | undefined {
+/** The note being typed in an editor, `dom`, as its `state` has it, of a diff of `sides`. */
+export function draftIn(state: EditorState, dom: HTMLElement, sides: Sides): Kept | undefined {
   const draft = state.field(notesField, false)?.draft;
   const at = draft && placeOf(state, draft);
   if (!at) return undefined;
   const field = fieldOf(dom);
   const focused = field?.matches(':focus') === true;
   return {
-    text,
+    text: at.older ? sides.a : sides.b,
     at,
     typed: draft.typed,
     selected: focused ? [field.selectionStart, field.selectionEnd] : undefined,
   };
 }
 
-/** Opens the field again with what was typed, on its lines as they are in `now`. */
-export function reopenDraft(view: EditorView, { text, at, typed }: Kept, now: Text): void {
-  const { place, near } = follow(text, now);
+/** Opens the field again with what was typed, on its lines as they are in `sides`. */
+export function reopenDraft(view: EditorView, { text, at, typed }: Kept, sides: Sides): void {
+  const { older } = at;
+  const { place, near } = follow(text, older ? sides.a : sides.b);
   // All the file's lines are shown.
-  const span = spanOf(view.state, place(at) ?? near(at)) as Span;
+  const span = spanOf(view.state, { ...(place(at) ?? near(at)), older }) as Span;
   view.dispatch({ effects: setDraft.of({ ...span, typed }) });
 }
 

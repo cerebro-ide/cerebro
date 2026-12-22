@@ -106,9 +106,11 @@ describe('a diff window of a file as it is', () => {
     told(FILE, 'one\nretyped\n');
     await expect.poll(noted).toEqual(['retyped']);
     expect(notesOf('/r/w')).toMatchObject([{ line: 1 }]);
-    // Not on the older side.
-    await userEvent.click(root()?.querySelector('.cm-diff-a .cm-line') as Element);
+    // One on the older side, of the line removed.
+    await userEvent.click(root()?.querySelectorAll('.cm-diff-a .cm-line')[1] as Element);
     await userEvent.keyboard('{Control>}{Alt>}c{/Alt}{/Control}');
-    expect(root()?.querySelector('.cerebro-note__field')).toBeNull();
+    await userEvent.keyboard('Keep it{Enter}');
+    await expect.poll(cards).toEqual(['Keep it', 'Why?']);
+    expect(notesOf('/r/w')[1]).toMatchObject({ line: 1, quote: 'two', older: true });
   });
 });

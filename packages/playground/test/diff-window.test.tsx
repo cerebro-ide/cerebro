@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import type { DiffSpec } from '../src/bridge.js';
+import { notesOf } from '../src/review-notes.js';
 
 // A diff window's page, as the app opens it: its hash names the diff, read through the opener's
 // hosts. It's made once, as it's imported: each test goes on from where the last left it.
@@ -14,6 +15,7 @@ const tabs: unknown[] = [];
 const alls: unknown[] = [];
 /** What the app calls when another diff window moved. */
 let moved: (() => void) | undefined;
+let tell: (path: string, text: string | null) => void = () => undefined;
 const SPEC: DiffSpec = {
   project: '/r',
   env: '/r/w',
@@ -46,8 +48,12 @@ beforeAll(async () => {
         moved = listener;
         return () => undefined;
       },
-      // Between commits: no document to be told of.
-      onDocument: () => () => undefined,
+      document: () => Promise.resolve(),
+      // Between commits: the file as it is, for its notes.
+      onDocument: (listener: typeof tell) => {
+        tell = listener;
+        return () => undefined;
+      },
     },
   } as unknown as NonNullable<Window['cerebro']>;
   location.hash = `#diff=${encodeURIComponent(JSON.stringify(SPEC))}`;
@@ -158,5 +164,18 @@ describe('its title', () => {
     } finally {
       close.mockRestore();
     }
+  });
+
+  it('takes review notes between commits, on the file as it is, read for them', async () => {
+    // Its line isn't in the file any more, as its opener tells it.
+    tell('/r/w/src/a.ts', 'one\n');
+    await userEvent.click(root()?.querySelectorAll('.cm-diff-b .cm-line')[1] as Element);
+    await userEvent.keyboard('{Control>}{Alt>}c{/Alt}{/Control}');
+    await userEvent.keyboard('Why?{Enter}');
+    const [note] = notesOf('/r/w');
+    expect(note).toMatchObject({ path: '/r/w/src/a.ts', line: 1, gone: true, text: 'Why?' });
+    await expect
+      .poll(() => root()?.querySelector('.cm-diff-b .cerebro-note__text')?.textContent)
+      .toBe('Why?');
   });
 });

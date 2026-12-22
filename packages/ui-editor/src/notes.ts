@@ -31,10 +31,12 @@ export interface NotePlace {
   line: number;
   last: number;
   quote: string;
+  /** Lines of the file as it was before the change a diff shows, its older side. */
+  older?: true | undefined;
 }
 
 /** A note, as an editor shows it. */
-export interface LineNote extends Pick<NotePlace, 'line' | 'last'> {
+export interface LineNote extends Omit<NotePlace, 'quote'> {
   id: string;
   text: string;
   /** Shown as its icon alone. */
@@ -79,18 +81,20 @@ export interface Shown {
 }
 
 /**
- * The file's lines, where an editor shows others among them (a unified diff's removed ones): both
- * numbers from 0.
+ * The file's lines, where an editor doesn't show them one to one, or shows the file as it was (a
+ * diff's): all numbers from 0.
  */
 export interface FileLines {
-  /** The file's line shown at the editor's `line`; none where it's another. */
-  of(line: number): number | undefined;
-  /** Where the file's `line` is shown; negative if it isn't. */
-  at(line: number): number;
+  /** The file's line shown at the editor's `line`; none past them. */
+  of(line: number): FileLine | undefined;
+  /** Where the file's line is shown; negative if it isn't. */
+  at(line: FileLine): number;
 }
 
+export type FileLine = Pick<NotePlace, 'line' | 'older'>;
+
 const fileLines = Facet.define<FileLines, FileLines>({
-  combine: ([lines]) => lines ?? { of: (line) => line, at: (line) => line },
+  combine: ([lines]) => lines ?? { of: (line) => ({ line }), at: ({ line }) => line },
 });
 
 const setNotes = StateEffect.define<readonly LineNote[]>();
@@ -121,33 +125,36 @@ export function mapped(span: Span, changes: ChangeDesc, doc: Text): Span | undef
   return linesAt(doc, from, Math.max(from, changes.mapPos(span.to, after)));
 }
 
-/** The file's lines among `span`'s; none if it has none of them. */
+/** The file's lines at `span`: those as it is, if there are, else as it was. */
 export function placeOf(state: EditorState, { from, to }: Span): NotePlace | undefined {
   const { doc } = state;
   const lines = state.facet(fileLines);
-  const numbers: number[] = [];
-  const quote: string[] = [];
+  const all: (FileLine & { text: string })[] = [];
   const last = doc.lineAt(to).number;
   for (let n = doc.lineAt(from).number; n <= last; n++) {
     const line = lines.of(n - 1);
-    if (line === undefined) continue;
-    numbers.push(line);
-    quote.push(doc.line(n).text);
+    if (line) all.push({ ...line, text: doc.line(n).text });
   }
-  const [first] = numbers;
-  return first === undefined
-    ? undefined
-    : { line: first, last: numbers.at(-1) as number, quote: quote.join('\n') };
+  const older = all.every((line) => line.older);
+  const on = older ? all : all.filter((line) => !line.older);
+  const [first] = on;
+  if (!first) return undefined;
+  return {
+    line: first.line,
+    last: (on.at(-1) as FileLine).line,
+    quote: on.map(({ text }) => text).join('\n'),
+    ...(older ? { older } : {}),
+  };
 }
 
-/** Where the file's lines `line` to `last` are shown; none unless both are. */
+/** Where a place's lines are shown; none unless its first and last are. */
 export function spanOf(
   state: EditorState,
-  { line, last }: Pick<NotePlace, 'line' | 'last'>,
+  { line, last, older }: Omit<NotePlace, 'quote'>,
 ): Span | undefined {
   const { doc } = state;
   const lines = state.facet(fileLines);
-  const [first, end] = [lines.at(line), lines.at(last)];
+  const [first, end] = [lines.at({ line, older }), lines.at({ line: last, older })];
   if (first < 0 || end < 0 || end >= doc.lines) return undefined;
   return { from: doc.line(first + 1).from, to: doc.line(end + 1).to };
 }
@@ -384,8 +391,6 @@ function focusField(view: EditorView): void {
 
 /** Opens the field; one with something typed in it stays instead, shown. */
 function begin(view: EditorView, draft: Draft): void {
-  // On none of the file's lines: nothing to say it of.
-  if (!placeOf(view.state, draft)) return;
   const open = view.state.field(shown).draft;
   const typing = open !== undefined && open.typed.text.trim() !== '';
   const kept = typing ? open : draft;
@@ -496,8 +501,8 @@ export function showNotes(view: EditorView, notes: readonly LineNote[]): void {
 }
 
 /**
- * The notes' cards and gutter; `events` is told what's done with them. With `lines`, the editor
- * shows others among the file's, and whoever makes its text says where an edit moves the notes.
+ * The notes' cards and gutter; `events` is told what's done with them. With `lines`,
+ * whoever makes the editor's text says where an edit moves the notes.
  */
 export function reviewNotes(events: NoteEvents, lines?: FileLines): Extension {
   const pointer = ViewPlugin.define((view) => {
@@ -507,12 +512,7 @@ export function reviewNotes(events: NoteEvents, lines?: FileLines): Extension {
     const move = (event: MouseEvent) => {
       const height = event.clientY - view.documentTop;
       // Below the last line, none.
-      if (height > view.contentHeight) over(undefined);
-      else {
-        const { from } = view.lineBlockAtHeight(height);
-        const line = view.state.doc.lineAt(from).number - 1;
-        over(view.state.facet(fileLines).of(line) === undefined ? undefined : from);
-      }
+      over(height > view.contentHeight ? undefined : view.lineBlockAtHeight(height).from);
     };
     const leave = () => {
       over(undefined);

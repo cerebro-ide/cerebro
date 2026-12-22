@@ -152,10 +152,21 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       initialSpacer: () => new LineNumber((side === 'a' ? a : b).lines),
     });
   const numbers = [column('a'), column('b')];
-  /** The right's lines, which the notes are on. */
-  const rightLines: FileLines = {
-    of: (line) => unified.lines[line]?.b,
-    at: (line) => unified.lines.findIndex((numbers) => numbers.b === line),
+  /** The lines the notes are on: the right's, and the removed ones. */
+  const noteLines: FileLines = {
+    of: (n) => {
+      const { a, b } = unified.lines[n] ?? {};
+      if (b !== undefined) return { line: b };
+      return a === undefined ? undefined : { line: a, older: true };
+    },
+    at: ({ line, older }) =>
+      older
+        ? // One not removed is an unchanged one; one that's not shown (a blank ignored), the one before.
+          Math.max(
+            0,
+            unified.lines.findLastIndex(({ a }) => a !== undefined && a <= line),
+          )
+        : unified.lines.findIndex(({ b }) => b === line),
   };
   const settings = new Compartment();
   const configure = (): Extension => [
@@ -170,7 +181,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     extensions: [
       // First: the line numbers, which `gutterObstacle` marks.
       settings.of(configure()),
-      props.noteEvents ? diffNotes(props.noteEvents, rightLines) : [],
+      props.noteEvents ? diffNotes(props.noteEvents, noteLines) : [],
       gutterObstacle,
       fullWidth,
       selection,
@@ -191,7 +202,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
   /** Where the caret was on the right after an edit, put back there once compared again. */
   let caretAt: { line: number; column: number } | undefined;
   /** A note being typed, likewise: as it was before the edit. */
-  let draft = props.noteDraft?.kept;
+  let draft = props.noteDraft?.kept?.[0];
   /** Each change's removed lines, which aren't edited: from the first's start to the last's end. */
   function removed(doc: Text): { from: number; to: number }[] {
     return unified.blocks
@@ -233,7 +244,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
         }
         const was = b;
         b = Text.of(right);
-        draft ??= draftIn(update.startState, view.dom, was);
+        draft ??= draftIn(update.startState, view.dom, { a, b: was });
         // Before the edit's told: the notes are then where they are in its text.
         const moved = movedNotes(
           was,
@@ -317,7 +328,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       view,
       untracked(() => props.notes?.() ?? []),
     );
-    if (draft) reopenDraft(view, draft, b);
+    if (draft) reopenDraft(view, draft, { a, b });
     draft = undefined;
     blocks.set(unified.blocks);
     levels = changes.map(() => 0).concat(0);
@@ -435,7 +446,10 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     });
   }
   onCleanup(() => {
-    if (props.noteDraft) props.noteDraft.kept = draftIn(view.state, view.dom, b);
+    if (props.noteDraft) {
+      const now = draftIn(view.state, view.dom, { a, b });
+      props.noteDraft.kept = now ? [now] : [];
+    }
     shownNotes.dispose();
     watch.dispose();
     collapsing.dispose();

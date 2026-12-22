@@ -2694,13 +2694,15 @@ function Diff(props: {
           file: props.path,
           ...props.range,
         });
-        // The document read first, if it can be.
-        if (document) await documentFor(file);
+        // The document read first, if it can be; between commits, for the notes alone.
+        const read = documentFor(file);
+        if (document) await read;
         return (await diff) as DiffSides;
       }}
       titles={sideTitles(props.range, currentBranch(props.env))}
       {...(props.line === undefined ? {} : { scrollTo: { line: props.line } })}
-      {...(document ? { document, worktree: props.env } : {})}
+      {...(document ? { document } : { now: () => documentRead(file)?.text.get().toString() })}
+      worktree={props.env}
       fontSize={() => settings.get('editor.fontSize') as number}
       tabSize={() => settings.get('editor.tabSize') as number}
     />
