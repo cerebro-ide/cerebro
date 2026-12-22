@@ -55,6 +55,7 @@ async function mount(
   options: {
     slow?: boolean;
     empty?: boolean;
+    opensNothing?: boolean;
     menu?: (event: MouseEvent, node: Item) => void;
     openParents?: boolean | ((node: Item) => boolean);
     openSelected?: boolean;
@@ -73,7 +74,7 @@ async function mount(
         model={model}
         label="Project"
         row={(node) => <span class="test-name">{node.path.split('/').at(-1)}</span>}
-        onOpen={opened}
+        {...(options.opensNothing ? {} : { onOpen: opened })}
         rowClass={(node) => (node.folder ? 'test-folder' : undefined)}
         {...(options.menu ? { onContextMenu: options.menu } : {})}
         {...(options.openParents ? { openParents: options.openParents } : {})}
@@ -329,6 +330,12 @@ describe('TreeView', () => {
     model.select('small');
     key('Enter');
     expect(outside).toHaveBeenCalledOnce();
+    // In a list whose files don't open, it's the dialog's.
+    cleanup?.();
+    const list = await mount(2, { opensNothing: true });
+    list.model.select('top.md');
+    list.key('Enter');
+    expect(outside).toHaveBeenCalledTimes(2);
     document.body.removeEventListener('keydown', outside);
   });
 
