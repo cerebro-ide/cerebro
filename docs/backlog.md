@@ -219,9 +219,8 @@ Ido (2026-11-23): "I like some of the features in https://orca.dev/ - we should 
 integrating some of them into our IDE". Which ones isn't chosen yet: to look into, with Ido.
 Ido (2026-12-17): "for phase 2, orca is a great inspiration for the AI feature we'd like to
 support".
-Approved in outline (2026-12-22): `docs/phase-2-proposal.md`. The first piece is
-`docs/design-review-notes.md`; the next two designs wait for Ido's word:
-`docs/design-agent-changes.md` and `docs/design-needs-you.md`.
+Approved in outline (2026-12-22): `docs/phase-2-proposal.md`; the first piece, being built:
+`docs/design-review-notes.md`.
 
 ### Agent Changes, aware of several sessions
 
