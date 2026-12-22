@@ -854,6 +854,52 @@ describe('Ctrl+D', () => {
   });
 });
 
+describe('the Push dialog', () => {
+  it('opens a file’s diff in a window over it, by its keys too, when diffs open as tabs', async () => {
+    const diffs = () => calls.filter((call) => call[0] === 'diff');
+    answers.set('git.outgoing', {
+      branch: 'main',
+      remote: 'origin',
+      target: 'main',
+      isNew: false,
+      commits: [
+        { hash: 'c1', parents: ['c0'], author: 'Ada', email: '', time: 0, subject: 'S', refs: [] },
+      ],
+      remotes: ['origin'],
+      upstream: { remote: 'origin', target: 'main' },
+    });
+    answers.set('git.divergence', null);
+    answers.set('git.changes', [{ path: 'src/a.ts', status: 'modified' }]);
+    localStorage.setItem('cerebro.diff', JSON.stringify({ inTab: true }));
+    const before = diffs().length;
+    await userEvent.keyboard('{Control>}{Shift>}k{/Shift}{/Control}');
+    await userEvent.click(
+      await vi.waitUntil(() =>
+        document.querySelector<HTMLElement>('.playground-push__files [data-key="src/a.ts"]'),
+      ),
+    );
+    await userEvent.keyboard('{Control>}d{/Control}');
+    await userEvent.keyboard('{Enter}');
+    const opened = {
+      project: '/r',
+      env: '/r',
+      path: 'src/a.ts',
+      range: { from: 'c0', to: 'c1' },
+    };
+    await expect
+      .poll(() => diffs().slice(before))
+      .toEqual([
+        ['diff', opened],
+        ['diff', opened],
+      ]);
+    // Neither pushed nor closed.
+    expect(document.querySelector('.playground-push')).not.toBeNull();
+    await userEvent.keyboard('{Escape}');
+    localStorage.removeItem('cerebro.diff');
+    for (const method of ['git.outgoing', 'git.divergence', 'git.changes']) answers.delete(method);
+  });
+});
+
 describe('Git → Current File → Show History', () => {
   it('shows the Git window, its Log the editor file’s commits on HEAD', async () => {
     answers.set('git.log', [

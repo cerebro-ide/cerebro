@@ -399,10 +399,15 @@ const editor = () => active()?.editor;
  * Opens a tab in the active environment; in the desktop app a diff opens in a window of its own,
  * as IntelliJ's (Ido: "new window instead of as a tab"), unless chosen to open as a tab.
  */
-function openTab(tab: Tab, chain?: readonly string[], line?: number): void {
+function openTab(
+  tab: Tab,
+  chain?: readonly string[],
+  line?: number,
+  asTab: boolean = diffsInTabs(),
+): void {
   const path = diffPath(tab.id);
   const env = active()?.id;
-  if (path === undefined || !window.cerebro || env === undefined || diffsInTabs()) {
+  if (path === undefined || !window.cerebro || env === undefined || asTab) {
     // Taken as the tab's diff or file is made: Show Diff runs from the file's tab, so the diff's
     // isn't the one showing, and is made as it's opened, or made again in its place if it's open
     // already (a tab keeps what it shows while it's open).
@@ -427,6 +432,11 @@ function openTab(tab: Tab, chain?: readonly string[], line?: number): void {
     ...(line === undefined ? {} : { line }),
   });
 }
+
+/** Opens a tab from a dialog: a diff in its own window always, as a tab would be behind the dialog. */
+const openOverDialog = (tab: Tab, chain?: readonly string[]) => {
+  openTab(tab, chain, undefined, false);
+};
 
 /** The line the gutter's menu was last opened on, as its editor said, until the menu's opened. */
 let gutterLine: number | undefined;
@@ -569,7 +579,7 @@ setupShelf(services, {
     layout.toolWindows.show('commit');
   },
 });
-setupPush(services);
+setupPush(services, openOverDialog);
 setupUpdate(services);
 setupFetchPull(services);
 setupFontSize(services.commands);
@@ -1412,7 +1422,7 @@ effect(() => {
 const environments = setupEnvironments(services.commands, services.menus, (env) => {
   if (initial.length === 0) seedFiles(env, tabOf);
 });
-const branches = setupBranches(services, { ...environments, openTab });
+const branches = setupBranches(services, { ...environments, openTab: openOverDialog });
 setupFollow(environments.open);
 setupCompare(services, (tab) => editor()?.open(tab));
 // Show Diff with Working Tree's Changes tool window, on the left, which appears the first time, as

@@ -2,6 +2,7 @@ import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { diffTab } from '../src/changes.js';
 import { useProjects, workspace } from '../src/environments.js';
 import { setupLog, type LogCommit } from '../src/git-log.js';
 import { notifications } from '../src/notifications.js';
@@ -105,10 +106,11 @@ const commands = new CommandRegistry();
 const menus = new MenuRegistry();
 const keymap = new Keymap('other');
 const services: MenuServices = { commands, menus, keymap };
+const openDiff = vi.fn();
 
 beforeAll(() => {
   useProjects([project('/r', host), project('/s', undefined)]);
-  setupPush(services);
+  setupPush(services, openDiff);
   // The commits' files' toolbar acts through the Log's commands.
   setupLog(services, () => undefined);
 });
@@ -201,16 +203,22 @@ describe('Push', () => {
     expect(second?.title).toMatch(/^First-ha {2}.+ {2}by Ann\n\nFirst$/);
     await userEvent.click(second as HTMLElement);
     await expect.poll(files).toEqual(['base..First-hash.ts']);
-    // A diff opens in the editor, and the Log in its window, behind the dialog: they're off here.
+    // A diff opens over the dialog; the Log would show behind it, and Revert isn't for here: off.
     const file = document.querySelector('.playground-push__files .cerebro-tree-row') as HTMLElement;
     await userEvent.click(file);
-    for (const label of ['Show Diff', 'Revert Selected Changes', 'History Up to Here']) {
-      expect(
-        document.querySelector<HTMLButtonElement>(
-          `.playground-push__files [aria-label^="${label}"]`,
-        )?.disabled,
-      ).toBe(true);
+    const button = (label: string) =>
+      document.querySelector<HTMLButtonElement>(`.playground-push__files [aria-label^="${label}"]`);
+    for (const label of ['Revert Selected Changes', 'History Up to Here']) {
+      expect(button(label)?.disabled).toBe(true);
     }
+    const [path, range] = ['base..First-hash.ts', { from: 'base', to: 'First-hash' }];
+    const opened = [diffTab(path, range), [path]];
+    await userEvent.click(button('Show Diff') as HTMLElement);
+    expect(openDiff.mock.lastCall).toEqual(opened);
+    await userEvent.dblClick(file);
+    expect(openDiff.mock.calls).toEqual([opened, opened]);
+    // The dialog stays.
+    expect(document.querySelector('.playground-push')).not.toBeNull();
     // The first commit of all: from git's empty tree.
     git.outgoing = { ...git.outgoing, commits: [{ ...commit('Root'), body: 'Why' }] };
     await closeAll();
@@ -969,6 +977,6 @@ describe('branch names, as IntelliJ’s GitRefNameValidator', () => {
 
 it('binds no shortcuts without a keymap', () => {
   const alone = new CommandRegistry();
-  setupPush({ commands: alone, menus: new MenuRegistry() });
+  setupPush({ commands: alone, menus: new MenuRegistry() }, openDiff);
   expect(alone.get('vcs.push')).toBeDefined();
 });
