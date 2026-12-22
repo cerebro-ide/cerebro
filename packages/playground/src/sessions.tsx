@@ -4,9 +4,10 @@
 // worktree and branch it's working in now, and when it was last active. The host keeps them, from
 // the hooks of the agents it starts (`sessions.list`, `sessions.changed`). A session opens in an
 // editor tab of its own, kept open when switching; with Follow Session on, the window shows the
-// worktree of the session whose tab shows.
+// worktree of the session whose tab shows. A session that needs input or finishes while its tab
+// doesn't show says so in a balloon; one finished stays unseen until its tab shows.
 
-import { computed, effect, signal, untracked } from '@cerebro-ide/reactive';
+import { computed, effect, ObservableSet, signal, untracked } from '@cerebro-ide/reactive';
 import { onCleanup } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
@@ -109,13 +110,17 @@ export function setupSessions(
   onNotification: (
     listener: (project: string, method: string, params: unknown) => void,
   ) => () => void,
-  moved: (project: string) => void,
+  setup: {
+    moved: (project: string) => void;
+    /** A session needs input, or finished, while its tab doesn't show. */
+    calls: (session: Session) => void;
+  },
 ): void {
   onNotification((project, method, params) => {
     if (method !== 'sessions.changed') return;
     const session = params as Session;
     const before = agentSessions.get(session.id);
-    if (before && before.cwd !== session.cwd) moved(project);
+    if (before && before.cwd !== session.cwd) setup.moved(project);
     const named = before?.name !== session.name;
     agentSessions.set(session.id, { ...session, project });
     // Its tab takes its name, wherever it's open.
@@ -123,7 +128,40 @@ export function setupSessions(
       const tab = sessionTab(session.id);
       workspace.replaceTab(tab.id, tab);
     }
+    if (session.state !== 'working' && session.state !== before?.state && !shown(session.id)) {
+      if (session.state === 'done') unseen.add(session.id);
+      setup.calls(session);
+    }
   });
+  // Seen once its tab shows.
+  effect(() => {
+    for (const id of unseen) if (shown(id)) untracked(() => unseen.delete(id));
+    return undefined;
+  });
+}
+
+/** Sessions done since their tab last showed. */
+export const unseen = new ObservableSet<string>();
+
+/** Whether a session's tab shows: the tab active in a group of the active environment. */
+function shown(id: string): boolean {
+  const tab = sessionTab(id).id;
+  return workspace.active?.editor.groups.some((g) => g.active === tab) === true;
+}
+
+/** The active project's sessions working, needing input, and done unseen, in words; empty if none. */
+export function activity(): string {
+  const path = activeProject()?.path;
+  const mine = [...agentSessions.values()].filter((s) => s.project === path);
+  const count = (n: number, words: string) => (n === 0 ? [] : [`${String(n)} ${words}`]);
+  return [
+    ...count(mine.filter((s) => s.state === 'working').length, 'working'),
+    ...count(
+      mine.filter((s) => s.state === 'waiting').length,
+      mine.filter((s) => s.state === 'waiting').length === 1 ? 'needs input' : 'need input',
+    ),
+    ...count(mine.filter((s) => unseen.has(s.id)).length, 'done'),
+  ].join(' · ');
 }
 
 /** Where a session is working: its worktree's name and branch, else its folder's name. */
@@ -203,7 +241,15 @@ export function AgentSessions(props: {
               role="img"
               aria-label={agentLabels[session.state]}
             />,
-            <span class="playground-sessions__name">{session.name || 'New session'}</span>,
+            <span
+              class={() =>
+                unseen.has(id)
+                  ? 'playground-sessions__name playground-sessions__name--unseen'
+                  : 'playground-sessions__name'
+              }
+            >
+              {session.name || 'New session'}
+            </span>,
             <span class="playground-sessions__place">{placeOf(session)}</span>,
             <span class="playground-sessions__time">{formatCommitDate(session.time)}</span>,
           ];

@@ -2727,6 +2727,24 @@ body,
   height: 100%;
 }
 
+/* Not seen since it was done: as an unread entry. */
+.playground-sessions__name--unseen {
+  font-weight: 600;
+}
+
+/* A session's state on its tab's icon, at its lower right. */
+.playground-session-icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.playground-session-icon .playground-agent {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  margin: 0;
+}
+
 .playground-sessions .playground-agent {
   flex: none;
 }

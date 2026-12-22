@@ -124,8 +124,9 @@ import {
 } from './changes.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
-import { AgentBadge, agentSessions, agentText, setupAgents } from './agents.js';
+import { AgentBadge, agentLabels, agentSessions, agentText, setupAgents } from './agents.js';
 import {
+  activity,
   AgentSessions,
   followSession,
   placeOf,
@@ -136,6 +137,7 @@ import {
   setupFollow,
   setupSessions,
   toggleFollow,
+  unseen,
 } from './sessions.js';
 import {
   carets,
@@ -1405,16 +1407,30 @@ if (currentHost()) {
   // Indexing and agents are known by their worktree, whichever host they come from.
   // Only the app's projects have hosts.
   const app = window.cerebro as NonNullable<Window['cerebro']>;
-  const notifications = (listener: (method: string, params: unknown) => void) =>
+  const fromHosts = (listener: (method: string, params: unknown) => void) =>
     app.host.onNotification((_project, method, params) => {
       listener(method, params);
     });
-  setupIndexing(notifications);
-  setupAgents(notifications);
-  setupSessions(
-    (listener) => app.host.onNotification(listener),
-    (project) => void environments.readWorktrees(project),
-  );
+  setupIndexing(fromHosts);
+  setupAgents(fromHosts);
+  setupSessions((listener) => app.host.onNotification(listener), {
+    moved: (project) => void environments.readWorktrees(project),
+    // A balloon, as IntelliJ's for a session that needs you.
+    calls: (session) =>
+      notifications.notify({
+        title: session.name || 'New session',
+        content: agentLabels[session.state],
+        group: `agentSessions:${session.id}`,
+        actions: [
+          {
+            label: 'Open',
+            run: () => {
+              openSession(session.id);
+            },
+          },
+        ],
+      }),
+  });
   setupCredentials(app);
 } else {
   const timer = setInterval(() => {
@@ -1543,6 +1559,18 @@ status.add({
   text: () => agentText(active()?.id),
   tooltip: () => 'The worktree’s agent, in the Claude tool window',
   command: 'view.tool.claude',
+});
+// The project's sessions at work, as IntelliJ's Agent Activity counts; they're listed in the Agent
+// Sessions tool window.
+status.add({
+  id: 'sessions',
+  side: 'left',
+  order: 3,
+  icon: 'agent',
+  text: activity,
+  tooltip: () => 'The project’s agent sessions, in the Agent Sessions tool window',
+  command: 'view.tool.agentSessions',
+  hidden: () => activity() === '',
 });
 // The active editor's file, as IntelliJ's widgets for it: shown for a text editor's file once it's
 // read (PositionPanel, LineSeparatorPanel, EncodingPanel, the indent's CodeStyleStatusBarWidget),
@@ -1926,6 +1954,29 @@ function Header() {
         />,
       ]}
     />
+  );
+}
+
+/**
+ * A session's tab's icon: the agent's, with a dot while its session works or needs input, or is done
+ * and not yet seen.
+ */
+function SessionIcon(props: { id: string }) {
+  return (
+    <span class="playground-session-icon">
+      {icon('agent')}
+      {() => {
+        const state = agentSessions.get(props.id)?.state;
+        if (state === undefined || (state === 'done' && !unseen.has(props.id))) return null;
+        return (
+          <span
+            class={`playground-agent playground-agent--${state}`}
+            role="img"
+            aria-label={agentLabels[state]}
+          />
+        );
+      }}
+    </span>
   );
 }
 
@@ -2527,14 +2578,16 @@ render(
                 );
               }}
               icon={(tab) =>
-                icon(
-                  sessionOf(tab.id) !== undefined
-                    ? 'agent'
-                    : diffPath(tab.id) !== undefined || compareRefs(tab.id)
+                sessionOf(tab.id) !== undefined ? (
+                  <SessionIcon id={sessionOf(tab.id) as string} />
+                ) : (
+                  icon(
+                    diffPath(tab.id) !== undefined || compareRefs(tab.id)
                       ? 'diff'
                       : isImage(tab.id)
                         ? 'image'
                         : 'file',
+                  )
                 )
               }
               hasErrors={(tab) => hasErrors(tab.id)}

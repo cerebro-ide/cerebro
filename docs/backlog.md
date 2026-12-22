@@ -148,7 +148,8 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    Claude Code gives for each (its `/context`, `/model`, effort and `/usage`, through the same
    process) is to be measured. A prompt clicked in the tool window
    opens Chat at it; Terminal can't be placed at a prompt reliably (its buffer is the last 256 KB).
-6. **Indicators,** as IntelliJ's: on a session's tab and row, its status (working, needs input,
+6. **Indicators,** as IntelliJ's (built 2026-12-22 but the background tasks' count: decision "Agent
+   sessions"): on a session's tab and row, its status (working, needs input,
    done and not yet seen) and the count of its background tasks; on the status bar, a widget with
    the counts ("2 working · 1 needs input") whose popup lists them; a balloon when a session not
    shown needs input or finishes. Background tasks from hooks or the transcript: which ones say so
