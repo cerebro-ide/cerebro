@@ -1217,6 +1217,25 @@ describe('the Agent Sessions window', () => {
     await userEvent.click(stripe('agentSessions'));
     // Left as it was: new tabs show their terminal.
     await userEvent.click(button('Terminal'));
+    // A session's Chat, kept as the session changes: what's typed in it stays.
+    closeTabs();
+    notify('/r', 'sessions.changed', { id: 'k', name: 'Kept', cwd: '/r', state: 'done', time: 1 });
+    await expect.poll(() => agentSessions.has('k')).toBe(true);
+    env().editor.open({ id: 'session:k', title: 'Kept' });
+    await userEvent.click(button('Chat'));
+    await userEvent.click(q('.playground-chat__field'));
+    await userEvent.keyboard('Half typed');
+    notify('/r', 'sessions.changed', {
+      id: 'k',
+      name: 'Kept',
+      cwd: '/r',
+      state: 'working',
+      time: 2,
+    });
+    await expect.poll(() => agentSessions.get('k')?.state).toBe('working');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect((q('.playground-chat__field') as HTMLTextAreaElement).value).toBe('Half typed');
+    await userEvent.click(button('Terminal'));
     // Another tab has no such buttons.
     closeTabs();
     env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });

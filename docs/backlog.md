@@ -275,6 +275,18 @@ seen until it's restarted, so usages miss them. Opening each changed script in i
 again would give it the text (its `onDidClose` keeps what it analysed: read from its code, not
 measured). It's a special case for one server, so it's proposed before it's done.
 
+### A tab's title that changes in place (proposed: a reshaping, for Ido's word)
+
+A session's tab is renamed by putting a tab of the same id in its place (`replaceTab`), and the
+editor area makes a replaced tab's content again, as it should for a diff reopened at a line
+(`openTab`). So when a session is first named (at its first prompt) or renamed, its Chat is made
+again: a prompt half typed in its field is lost, and the conversation scrolls back to its end
+(measured 2026-12-22 in main-app: the field emptied when a new session's first hook named it; kept
+through a change of state, which replaces nothing). Proposed: the editor area takes a tab's title
+the way it takes its icon and detail, from a function read reactively (`title?: (tab) => string`,
+in `ui-layout`, used in the tab, the hidden tabs' list, its close button's label and its drag), so
+a session's name changes its tab without replacing it.
+
 ### Several rows selected in a tree: the rest of the actions
 
 Ido approved it (2026-11-23); `ui-tree` takes several rows, and the Commit window's Show Diff,
