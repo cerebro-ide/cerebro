@@ -47,13 +47,15 @@ describe('a worktree’s agent', () => {
   });
 
   it('is as its own agent left it while a subagent works, but for the leave it waited for', () => {
-    const subagent = () => {
-      notify('agent.status', { key: 'claude:/r/w', state: 'working', subagent: true });
+    const subagent = (state = 'working') => {
+      notify('agent.status', { key: 'claude:/r/w', state, subagent: true });
     };
     status('claude:/r/w', 'done');
     subagent();
     expect(agentStates.get('/r/w')).toBe('done');
-    status('claude:/r/w', 'waiting');
+    // It asks for leave, is given it, and goes on.
+    subagent('waiting');
+    expect(agentStates.get('/r/w')).toBe('waiting');
     subagent();
     expect(agentStates.get('/r/w')).toBe('working');
   });
