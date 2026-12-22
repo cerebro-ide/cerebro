@@ -7,8 +7,9 @@
 // as `<command-name>…` (after a `<local-command-caveat>…`, marked `isMeta`), a background task's end
 // as `<task-notification>…`.
 
+import { randomUUID } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { open, type FileHandle } from 'node:fs/promises';
 
 /** A prompt the user sent in a session. */
 export interface Prompt {
@@ -37,24 +38,42 @@ function textOf(content: unknown): string | undefined {
   return blocks.flatMap((b) => (typeof b.text === 'string' ? [b.text] : [])).join('\n');
 }
 
-/** The prompts in a transcript's text, in order. */
-export function promptsOf(text: string): Prompt[] {
-  const prompts: Prompt[] = [];
-  for (const line of text.split('\n')) {
-    let entry: Entry;
-    try {
-      entry = JSON.parse(line) as Entry;
-    } catch {
-      continue;
-    }
-    if (entry.type !== 'user' || entry.isMeta === true || entry.isSidechain === true) continue;
-    const prompt = textOf(entry.message?.content);
-    if (prompt === undefined || /^<(command-|local-command-|task-notification>)/.test(prompt))
-      continue;
-    if (typeof entry.uuid !== 'string' || typeof entry.timestamp !== 'string') continue;
-    prompts.push({ id: entry.uuid, text: prompt, time: Date.parse(entry.timestamp) });
+/** A part of an entry's content, as far as it's known: none of it is certain. */
+interface Part {
+  type?: unknown;
+  text?: unknown;
+  id?: unknown;
+  name?: unknown;
+  input?: unknown;
+  tool_use_id?: unknown;
+  content?: unknown;
+  is_error?: unknown;
+}
+
+/** The prompt an entry is, if it's one the user sent. */
+function promptOf(entry: Entry, id: string): Prompt | undefined {
+  if (entry.type !== 'user' || entry.isMeta === true) return undefined;
+  const text = textOf(entry.message?.content);
+  if (text === undefined || /^<(command-|local-command-|task-notification>)/.test(text)) {
+    return undefined;
   }
-  return prompts;
+  if (typeof entry.timestamp !== 'string') return undefined;
+  return { id, text, time: Date.parse(entry.timestamp) };
+}
+
+/**
+ * The tokens in a session's context after an answer: what that answer was given, read and written to
+ * the cache included. Undefined for one without counts. Measured on 2.1.353: an `assistant` entry's
+ * `message.usage` has `input_tokens`, `cache_creation_input_tokens` and `cache_read_input_tokens`,
+ * whose sum was the status line's `context_window.total_input_tokens` (26,507 of 1,000,000, given as
+ * 3% used).
+ */
+function contextOf(entry: Entry): number | undefined {
+  const usage = (entry.message?.usage ?? {}) as Record<string, unknown>;
+  if (typeof usage.input_tokens !== 'number') return undefined;
+  return ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']
+    .map((key) => usage[key])
+    .reduce<number>((sum, n) => sum + (typeof n === 'number' ? n : 0), 0);
 }
 
 /**
@@ -76,119 +95,192 @@ function resultText(content: unknown): string {
     .join('\n');
 }
 
-/**
- * The conversation in a transcript's text, in order. Measured on 2.1.354: an `assistant` entry's
- * content is `text`, `thinking` and `tool_use` parts (a `tool_use` with its `id`, `name` and
- * `input`); a tool's result is a `tool_result` part of a later `user` entry, naming the call
- * (`tool_use_id`), with its `content` (a string, or text and image blocks) and `is_error`.
- */
-export function chatOf(text: string): ChatEntry[] {
-  const entries: ChatEntry[] = [];
-  const tools = new Map<string, Extract<ChatEntry, { kind: 'tool' }>>();
-  const prompts = new Map(promptsOf(text).map((p) => [p.id, p]));
-  for (const line of text.split('\n')) {
-    let entry: Entry;
-    try {
-      entry = JSON.parse(line) as Entry;
-    } catch {
-      continue;
-    }
-    if (entry.isSidechain === true || typeof entry.uuid !== 'string') continue;
-    const prompt = prompts.get(entry.uuid);
-    if (prompt) {
-      entries.push({ kind: 'prompt', ...prompt });
-      continue;
-    }
-    const content = entry.message?.content;
-    if (!Array.isArray(content)) continue;
-    const parts = content as {
-      type?: unknown;
-      text?: unknown;
-      id?: unknown;
-      name?: unknown;
-      input?: unknown;
-      tool_use_id?: unknown;
-      content?: unknown;
-      is_error?: unknown;
-    }[];
-    parts.forEach((part, index) => {
-      if (entry.type === 'assistant' && part.type === 'text' && typeof part.text === 'string') {
-        entries.push({
-          kind: 'reply',
-          id: `${entry.uuid as string}:${String(index)}`,
-          text: part.text,
-        });
-      } else if (
-        entry.type === 'assistant' &&
-        part.type === 'tool_use' &&
-        typeof part.id === 'string' &&
-        typeof part.name === 'string'
-      ) {
-        const tool = { kind: 'tool' as const, id: part.id, name: part.name, input: part.input };
-        tools.set(part.id, tool);
-        entries.push(tool);
-      } else if (entry.type === 'user' && part.type === 'tool_result') {
-        const tool = tools.get(part.tool_use_id as string);
-        if (!tool) return;
-        tool.result = resultText(part.content);
-        if (part.is_error === true) tool.error = true;
-      }
-    });
-  }
-  return entries;
+/** What a page has of a conversation: which transcript's, and up to which of its changes. */
+export interface Had {
+  of: string;
+  revision: number;
 }
 
-/**
- * The tokens in a session's context, after its last answer, in a transcript's text: what that
- * answer was given, read and written to the cache included. Undefined before the first. Measured on
- * 2.1.353: an `assistant` entry's `message.usage` has `input_tokens`,
- * `cache_creation_input_tokens` and `cache_read_input_tokens`, whose sum was the status line's
- * `context_window.total_input_tokens` (26,507 of 1,000,000, given as 3% used).
- */
-export function contextOf(text: string): number | undefined {
-  let context: number | undefined;
-  for (const line of text.split('\n')) {
-    let entry: Entry;
-    try {
-      entry = JSON.parse(line) as Entry;
-    } catch {
-      continue;
-    }
-    if (entry.type !== 'assistant' || entry.isSidechain === true) continue;
-    const usage = (entry.message?.usage ?? {}) as Record<string, unknown>;
-    const counts = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'].map(
-      (key) => usage[key],
-    );
-    if (typeof counts[0] !== 'number') continue;
-    context = counts.reduce<number>((sum, n) => sum + (typeof n === 'number' ? n : 0), 0);
-  }
-  return context;
-}
-
-/** A session's conversation, and the tokens in its context (`contextOf`). */
-export interface Chat {
+/** A session's conversation: its entries from one on, those before it as the page has them. */
+export interface Chat extends Had {
+  /** The index of the first entry given. */
+  from: number;
   entries: ChatEntry[];
+  /** The tokens in its context after its last answer; none before the first. */
   context?: number;
 }
 
-/** The conversation in a transcript file; none if it can't be read. */
-export async function readChat(file: string): Promise<Chat> {
-  let text: string;
-  try {
-    text = await readFile(file, 'utf8');
-  } catch {
-    return { entries: [] };
+/** How much of a transcript is read at a time: the host answers others between. */
+const PIECE = 1024 * 1024;
+
+/**
+ * A transcript, read on from where it was read to: Claude Code only adds to one (seen on 2.1.356,
+ * its start the same as it grew), and they grow long. Read whole at each change, one of 70 MB took a
+ * second and held the host up for 0.7 s, and one of 727 MB, longer than a string can be, showed
+ * nothing (measured).
+ *
+ * Its entries, measured on 2.1.354: an `assistant` entry's content is `text`, `thinking` and
+ * `tool_use` parts (a `tool_use` with its `id`, `name` and `input`); a tool's result is a
+ * `tool_result` part of a later `user` entry, naming the call (`tool_use_id`), with its `content` (a
+ * string, or text and image blocks) and `is_error`.
+ */
+export class Transcript {
+  /** Told to the page, so what it has of another isn't taken for this one's. */
+  readonly #id = randomUUID();
+  #entries: ChatEntry[] = [];
+  /** The change each entry was last made or altered in. */
+  #changed: number[] = [];
+  #revision = 0;
+  /** The index of each tool call, by its id. */
+  readonly #tools = new Map<string, number>();
+  #context: number | undefined;
+  /** The file read, up to where, and the start of a line whose end wasn't there yet. */
+  #inode: bigint | undefined;
+  #at = 0;
+  #rest: Buffer[] = [];
+  /** Reads, one after another. */
+  #reading: Promise<void> = Promise.resolve();
+
+  constructor(private readonly file: string) {}
+
+  /** The conversation, as far as it's written: what changed since a page read it, or all. */
+  async chat(had?: Had): Promise<Chat> {
+    await this.#read();
+    const since = had?.of === this.#id ? had.revision : 0;
+    const first = this.#changed.findIndex((revision) => revision > since);
+    const from = first < 0 ? this.#entries.length : first;
+    return {
+      of: this.#id,
+      revision: this.#revision,
+      from,
+      entries: this.#entries.slice(from),
+      ...(this.#context === undefined ? {} : { context: this.#context }),
+    };
   }
-  const context = contextOf(text);
-  return { entries: chatOf(text), ...(context === undefined ? {} : { context }) };
+
+  /** The prompts in it, in order. */
+  async prompts(): Promise<Prompt[]> {
+    await this.#read();
+    return this.#entries.flatMap((entry) =>
+      entry.kind === 'prompt' ? [{ id: entry.id, text: entry.text, time: entry.time }] : [],
+    );
+  }
+
+  #read(): Promise<void> {
+    this.#reading = this.#reading.then(async () => {
+      try {
+        const handle = await open(this.file);
+        try {
+          await this.#readOn(handle);
+        } finally {
+          await handle.close();
+        }
+      } catch {
+        // Not there, or not readable: as it was.
+      }
+    });
+    return this.#reading;
+  }
+
+  async #readOn(handle: FileHandle): Promise<void> {
+    const { ino, size } = await handle.stat({ bigint: true });
+    if (ino !== this.#inode || size < this.#at) this.#restart(ino);
+    this.#revision++;
+    for (;;) {
+      const { bytesRead, buffer } = await handle.read(Buffer.alloc(PIECE), 0, PIECE, this.#at);
+      if (bytesRead === 0) return;
+      this.#at += bytesRead;
+      const piece = buffer.subarray(0, bytesRead);
+      const end = piece.lastIndexOf('\n');
+      if (end < 0) {
+        this.#rest.push(piece);
+        continue;
+      }
+      const lines = Buffer.concat([...this.#rest, piece.subarray(0, end)]).toString('utf8');
+      this.#rest = [piece.subarray(end + 1)];
+      for (const line of lines.split('\n')) this.#add(line);
+    }
+  }
+
+  /** Another file, or one written anew: read from its start. */
+  #restart(inode: bigint): void {
+    this.#inode = inode;
+    this.#at = 0;
+    this.#rest = [];
+    this.#entries = [];
+    this.#changed = [];
+    this.#tools.clear();
+    this.#context = undefined;
+  }
+
+  #push(entry: ChatEntry): void {
+    this.#entries.push(entry);
+    this.#changed.push(this.#revision);
+  }
+
+  /** Takes in a line: an entry of Claude Code's, or something else, left out. */
+  #add(line: string): void {
+    let entry: Entry;
+    try {
+      entry = JSON.parse(line) as Entry;
+    } catch {
+      return;
+    }
+    if (entry.isSidechain === true) return;
+    if (entry.type === 'assistant') this.#context = contextOf(entry) ?? this.#context;
+    if (typeof entry.uuid !== 'string') return;
+    const id = entry.uuid;
+    const prompt = promptOf(entry, id);
+    if (prompt) {
+      this.#push({ kind: 'prompt', ...prompt });
+      return;
+    }
+    const content = entry.message?.content;
+    if (!Array.isArray(content)) return;
+    (content as Part[]).forEach((part, index) => {
+      if (entry.type === 'assistant') this.#addPart(part, `${id}:${String(index)}`);
+      else if (entry.type === 'user' && part.type === 'tool_result') this.#addResult(part);
+    });
+  }
+
+  /** A part of an answer: a reply, or a tool call. */
+  #addPart(part: Part, id: string): void {
+    if (part.type === 'text' && typeof part.text === 'string') {
+      this.#push({ kind: 'reply', id, text: part.text });
+    } else if (
+      part.type === 'tool_use' &&
+      typeof part.id === 'string' &&
+      typeof part.name === 'string'
+    ) {
+      this.#tools.set(part.id, this.#entries.length);
+      this.#push({ kind: 'tool', id: part.id, name: part.name, input: part.input });
+    }
+  }
+
+  /** A tool's result, given to its call. */
+  #addResult(part: Part): void {
+    const index = this.#tools.get(part.tool_use_id as string);
+    if (index === undefined) return;
+    this.#entries[index] = {
+      ...(this.#entries[index] as Extract<ChatEntry, { kind: 'tool' }>),
+      result: resultText(part.content),
+      ...(part.is_error === true ? { error: true } : {}),
+    };
+    this.#changed[index] = this.#revision;
+  }
 }
 
-/** The prompts in a transcript file; none if it can't be read. */
-export async function readPrompts(file: string): Promise<Prompt[]> {
-  try {
-    return promptsOf(await readFile(file, 'utf8'));
-  } catch {
-    return [];
+/** The transcripts read, each kept to be read on, by its file. */
+export class Transcripts {
+  readonly #read = new Map<string, Transcript>();
+
+  of(file: string): Transcript {
+    let found = this.#read.get(file);
+    if (!found) {
+      found = new Transcript(file);
+      this.#read.set(file, found);
+    }
+    return found;
   }
 }
 
