@@ -7008,7 +7008,10 @@ choices below are Claude's, after IntelliJ, open to change.
   2 seconds is a claim of small cost, not measured. A jump to a place in an open file (Jump to
   Source from a diff, a usage, a declaration) reads it again first, and goes there once it's read
   (added 2026-11-13): a diff read from disk named lines the editor didn't have yet, and F4 put the
-  caret in its old text (measured). A jump to a file that isn't open goes at once.
+  caret in its old text (measured). A jump to a file that isn't open goes at once. The editor gets
+  the focus as the jump's made, and the caret moves once the file's read (changed 2026-12-22): the
+  focus came with the caret, so with reads of 150 ms, keys pressed until then were lost, and those
+  after went in the file, taken from the find bar opened meanwhile (measured in the app).
   A file is also read again as its tab is shown, a diff's too (added 2026-12-22): switched to just
   after it was written, it showed its old text for up to 1.7 s, and now about 5 ms (measured in the
   app). A hidden tab's file is read every 2 s as a shown one's.
