@@ -2,9 +2,18 @@ import { render } from '@cerebro-ide/jsx';
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatCommitDate } from '../src/dates.js';
-import { projects, useProjects, workspace } from '../src/environments.js';
+import { projects, useProjects, workspace, type ProjectState } from '../src/environments.js';
 import { agentSessions, type Session } from '../src/agents.js';
-import { AgentSessions, placeOf, sessionOf, sessionTab, setupSessions } from '../src/sessions.js';
+import {
+  AgentSessions,
+  followSession,
+  placeOf,
+  sessionOf,
+  sessionTab,
+  setupFollow,
+  setupSessions,
+  toggleFollow,
+} from '../src/sessions.js';
 import { FakeHost, project } from './fakes.js';
 
 const session = (id: string, cwd: string, time: number, name = ''): Session => ({
@@ -31,10 +40,15 @@ useProjects([
 workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
 
 let listener: ((project: string, method: string, params: unknown) => void) | undefined;
-setupSessions((l) => {
-  listener = l;
-  return () => undefined;
-});
+/** The projects told their sessions moved. */
+const moved: string[] = [];
+setupSessions(
+  (l) => {
+    listener = l;
+    return () => undefined;
+  },
+  (project) => moved.push(project),
+);
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -88,6 +102,8 @@ describe('the Agent Sessions window', () => {
       ...session('a', '/r/.claude/worktrees/w', 2000, 'Fix the bug'),
       state: 'waiting',
     });
+    // One that moved has its project's worktrees read again; not one heard of for the first time.
+    expect(moved).toEqual(['/r']);
     // Another project's, and another notification: not here.
     listener?.('/s', 'sessions.changed', session('c', '/s', 4000));
     listener?.('/r', 'agent.status', {});
@@ -180,5 +196,71 @@ describe('a session’s tab', () => {
     await expect.poll(() => rows(box).length).toBeGreaterThan(0);
     await userEvent.dblClick(box.querySelector('.cerebro-tree-row[data-key="a"]') as Element);
     expect(opened).toEqual(['a']);
+  });
+});
+
+describe('Follow Session', () => {
+  it('takes the window to the worktree of the session whose tab shows, and with it as it moves', () => {
+    expect(followSession.get()).toBe(true);
+    const opened: string[] = [];
+    setupFollow((id) => {
+      opened.push(id);
+      workspace.openOrActivate({ id, name: id, branch: '' });
+    });
+    const w = '/r/.claude/worktrees/w';
+    workspace.activate('/r');
+    listener?.('/r', 'sessions.changed', session('f', w, 7000, 'Follow me'));
+    const tab = sessionTab('f');
+    workspace.get('/r').editor.open(tab);
+    workspace.keep(tab, '/r');
+    expect(workspace.activeId).toBe(w);
+    expect(opened).toEqual([w]);
+    // Shown there too.
+    expect(workspace.get(w).editor.activeGroup.active).toBe(tab.id);
+    // It moves: the window with it.
+    listener?.('/r', 'sessions.changed', session('f', '/r', 7100, 'Follow me'));
+    expect(workspace.activeId).toBe('/r');
+    expect(workspace.get('/r').editor.activeGroup.active).toBe(tab.id);
+    // Into a worktree it made: there once it's known, the window after it.
+    const made = '/r/.claude/worktrees/made';
+    listener?.('/r', 'sessions.changed', session('f', made, 7150, 'Follow me'));
+    expect(workspace.activeId).toBe('/r');
+    const r = projects.get()[0] as typeof projects extends { get(): (infer P)[] } ? P : never;
+    r.worktrees.set([...r.worktrees.get(), { id: made, name: 'made', branch: 'worktree-made' }]);
+    expect(workspace.activeId).toBe(made);
+    workspace.activate('/r');
+    workspace.close(made);
+    r.worktrees.set(r.worktrees.get().filter((x) => x.id !== made));
+    listener?.('/r', 'sessions.changed', session('f', '/r', 7160, 'Follow me'));
+    expect(workspace.activeId).toBe('/r');
+    // Somewhere no worktree is: nowhere to go.
+    listener?.('/r', 'sessions.changed', session('f', '/elsewhere', 7200, 'Follow me'));
+    expect(workspace.activeId).toBe('/r');
+    // Off: nothing switches, and it's kept off.
+    toggleFollow();
+    expect(localStorage.getItem('cerebro.sessions.follow')).toBe('false');
+    listener?.('/r', 'sessions.changed', session('f', w, 7300, 'Follow me'));
+    expect(workspace.activeId).toBe('/r');
+    // On again: it follows at once; a tab no longer kept opens there.
+    workspace.release(tab.id);
+    toggleFollow();
+    expect(localStorage.getItem('cerebro.sessions.follow')).toBe('true');
+    expect(workspace.activeId).toBe(w);
+    expect(workspace.get(w).editor.activeGroup.active).toBe(tab.id);
+    // Back where its tab still shows, released: switching worktrees doesn't send the window back.
+    workspace.activate('/r');
+    expect(workspace.activeId).toBe('/r');
+    // Chosen again, after another tab: it follows.
+    const editor = workspace.get('/r').editor;
+    editor.open({ id: '/r/a.ts', title: 'a.ts' });
+    expect(workspace.activeId).toBe('/r');
+    editor.activate(editor.activeGroup.id, tab.id);
+    expect(workspace.activeId).toBe(w);
+    workspace.activate('/r');
+    editor.close(editor.activeGroup.id, tab.id);
+    editor.close(editor.activeGroup.id, '/r/a.ts');
+    workspace.close(w);
+    agentSessions.delete('f');
+    toggleFollow();
   });
 });

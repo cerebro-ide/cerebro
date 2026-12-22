@@ -3,9 +3,10 @@
 // so grouping doesn't make a lot of sense"), each with its status, its name (its first prompt), the
 // worktree and branch it's working in now, and when it was last active. The host keeps them, from
 // the hooks of the agents it starts (`sessions.list`, `sessions.changed`). A session opens in an
-// editor tab of its own, kept open when switching.
+// editor tab of its own, kept open when switching; with Follow Session on, the window shows the
+// worktree of the session whose tab shows.
 
-import { computed, effect, untracked } from '@cerebro-ide/reactive';
+import { computed, effect, signal, untracked } from '@cerebro-ide/reactive';
 import { onCleanup } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
@@ -31,6 +32,56 @@ export function sessionOf(tabId: string): string | undefined {
   return tabId.startsWith(TAB) ? tabId.slice(TAB.length) : undefined;
 }
 
+const FOLLOW = 'cerebro.sessions.follow';
+
+/** Follow Session: on unless turned off (Ido: "it should be enabled by default"). */
+export const followSession = signal(localStorage.getItem(FOLLOW) !== 'false');
+
+/** Turns Follow Session on or off, kept for the next run. */
+export function toggleFollow(): void {
+  followSession.set(!followSession.peek());
+  localStorage.setItem(FOLLOW, String(followSession.peek()));
+}
+
+/**
+ * While Follow Session is on, the session whose tab is chosen takes the window to the worktree it
+ * works in (`open` opens or shows it), its tab showing there; and with it when it moves. Off,
+ * nothing switches. Switching worktrees doesn't: a worktree whose tab shown is another's session
+ * would send the window back there.
+ */
+export function setupFollow(open: (worktree: string) => void): void {
+  /** What was last seen: the environment, the tab shown in it, and the worktree of its session. */
+  let seen:
+    { env: string | undefined; tab: string | undefined; worktree: string | undefined } | undefined;
+  effect(() => {
+    if (!followSession.get()) {
+      seen = undefined;
+      return undefined;
+    }
+    const tab = workspace.active?.editor.activeGroup.active;
+    const session = agentSessions.get(sessionOf(tab ?? '') ?? '');
+    // Its folder's worktree: one the session made is known once the worktrees are read again.
+    const worktree = session && worktreeHolding(session.cwd);
+    const now = { env: workspace.activeId, tab, worktree };
+    const was = seen;
+    seen = now;
+    // Turned on, a tab chosen, or its session moved; not another worktree shown.
+    if (was && (was.env !== now.env || (was.tab === now.tab && was.worktree === worktree))) {
+      return undefined;
+    }
+    if (!session || worktree === undefined || worktree === now.env) return undefined;
+    untracked(() => {
+      open(worktree);
+      const tab = sessionTab(session.id);
+      const editor = workspace.get(worktree).editor;
+      const group = editor.groups.find((g) => g.tabs.some((t) => t.id === tab.id));
+      if (group) editor.activate(group.id, tab.id);
+      else editor.open(tab);
+    });
+    return undefined;
+  });
+}
+
 /** Projects whose sessions were asked for. */
 const asked = new Set<string>();
 
@@ -50,16 +101,22 @@ async function load(project: ProjectState): Promise<void> {
   }
 }
 
-/** Listens to the hosts' sessions, each known by its host's project. */
+/**
+ * Listens to the hosts' sessions, each known by its host's project. A session that moves has
+ * `moved` told its project: it may have made a worktree of its own (Claude Code's EnterWorktree).
+ */
 export function setupSessions(
   onNotification: (
     listener: (project: string, method: string, params: unknown) => void,
   ) => () => void,
+  moved: (project: string) => void,
 ): void {
   onNotification((project, method, params) => {
     if (method !== 'sessions.changed') return;
     const session = params as Session;
-    const named = agentSessions.get(session.id)?.name !== session.name;
+    const before = agentSessions.get(session.id);
+    if (before && before.cwd !== session.cwd) moved(project);
+    const named = before?.name !== session.name;
     agentSessions.set(session.id, { ...session, project });
     // Its tab takes its name, wherever it's open.
     if (named) {

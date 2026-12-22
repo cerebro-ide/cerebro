@@ -989,6 +989,16 @@ describe('the Agent Sessions window', () => {
     await expect
       .poll(() => document.querySelector('.playground-sessions__name')?.textContent)
       .toBe('Fix it');
+    // Moved: the project's worktrees are read again, for one it made.
+    const reads = host('/r').params('git.worktrees').length;
+    notify('/r', 'sessions.changed', {
+      id: 's',
+      name: 'Fix it',
+      cwd: '/r/src',
+      state: 'done',
+      time: 0,
+    });
+    await expect.poll(() => host('/r').params('git.worktrees').length).toBe(reads + 1);
     await userEvent.click(stripe('agentSessions'));
   });
 
@@ -1031,6 +1041,17 @@ describe('the Agent Sessions window', () => {
     expect(host('/r').params('terminal.open').at(-1)).toMatchObject({ args: ['--resume', 's'] });
     closeTabs();
     expect(workspace.kept).toEqual([]);
+    await userEvent.click(stripe('agentSessions'));
+  });
+
+  it('has Follow Session in its header, on by default, turned off and on', async () => {
+    await userEvent.click(stripe('agentSessions'));
+    const follow = q('button[aria-label="Follow Session"]');
+    expect(follow.getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(follow);
+    await expect.poll(() => follow.getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(follow);
+    await expect.poll(() => follow.getAttribute('aria-pressed')).toBe('true');
     await userEvent.click(stripe('agentSessions'));
   });
 });

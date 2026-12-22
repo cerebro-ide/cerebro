@@ -132,7 +132,7 @@ Sessions belong to the project, not to a worktree, and each knows where it's wor
    default; the menu turns it off. Any tab can be sticky, and only sessions' are by default (Ido,
    2026-12-18: "Every tab should be able to be sticky, not just session tabs, but only session tabs
    should be sticky by default"). A file's tab keeps its own worktree's file and says which. Terminals already reattach by key, so moving the view loses nothing.
-4. **Follow the session's worktree** ("Switch Worktree with Session", wording open): a toggle in
+4. **Follow the session's worktree** (built 2026-12-22, as Follow Session: decision "Agent sessions") ("Switch Worktree with Session", wording open): a toggle in
    the Agent Sessions window's toolbar, on by default, as the Project view's Always Select Opened
    File. While on, showing a session's tab makes its worktree the active environment (opening it if
    it isn't open), so the Project view, Commit, Local History and Agent Changes show what it's
