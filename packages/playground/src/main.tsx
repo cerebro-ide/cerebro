@@ -125,7 +125,16 @@ import {
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { AgentBadge, agentSessions, agentText, setupAgents } from './agents.js';
-import { AgentSessions, placeOf, sessionOf, sessionTab, setupSessions } from './sessions.js';
+import {
+  AgentSessions,
+  followSession,
+  placeOf,
+  sessionOf,
+  sessionTab,
+  setupFollow,
+  setupSessions,
+  toggleFollow,
+} from './sessions.js';
 import {
   carets,
   focusing,
@@ -1333,6 +1342,7 @@ const environments = setupEnvironments(services.commands, services.menus, (env) 
   if (initial.length === 0) seedFiles(env, tabOf);
 });
 const branches = setupBranches(services, { ...environments, openTab });
+setupFollow(environments.open);
 setupCompare(services, (tab) => editor()?.open(tab));
 // Show Diff with Working Tree's Changes tool window, on the left, which appears the first time, as
 // IntelliJ's `ChangesBrowserToolWindow`.
@@ -1397,7 +1407,10 @@ if (currentHost()) {
     });
   setupIndexing(notifications);
   setupAgents(notifications);
-  setupSessions((listener) => app.host.onNotification(listener));
+  setupSessions(
+    (listener) => app.host.onNotification(listener),
+    (project) => void environments.readWorktrees(project),
+  );
   setupCredentials(app);
 } else {
   const timer = setInterval(() => {
@@ -1938,6 +1951,14 @@ services.commands.register({
   run: () => {
     openSession(crypto.randomUUID());
   },
+});
+
+// Follow Session, as the Project view's Always Select Opened File: a toggle, on by default.
+services.commands.register({
+  id: 'agentSessions.follow',
+  label: 'Follow Session',
+  checked: () => followSession.get(),
+  run: toggleFollow,
 });
 
 /** The active worktree's terminal of a kind: its shell (the tab shown), or its agent. */
@@ -2554,6 +2575,11 @@ render(
                     commands={services.commands}
                     command="agentSessions.new"
                     icon={icon('add')}
+                  />,
+                  <ToolbarButton
+                    commands={services.commands}
+                    command="agentSessions.follow"
+                    icon={icon('locate')}
                   />,
                 ]
               : id === 'structure'
