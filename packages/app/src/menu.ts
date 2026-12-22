@@ -10,7 +10,14 @@
 // they act on the focused field as the system's do, which the page can't do alone (a page's paste
 // isn't allowed).
 
-import { ipcMain, Menu, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  type MenuItemConstructorOptions,
+  type WebContents,
+} from 'electron';
 
 /** Channels between the page and the menu. */
 export const SET_MENU = 'cerebro:menu:set';
@@ -65,8 +72,8 @@ export function applicationMenu(items: unknown, sender: WebContents): Menu {
 }
 
 /**
- * On macOS, shows the menu the page sends as the application menu; elsewhere, none. Runs the edit
- * actions pages ask for.
+ * On macOS, shows the focused window's menu, as its page sent it, as the application menu;
+ * elsewhere, none. Runs the edit actions pages ask for.
  */
 export function installMenu(platform: NodeJS.Platform = process.platform): void {
   ipcMain.on(EDIT, (event, action: unknown) => {
@@ -80,7 +87,18 @@ export function installMenu(platform: NodeJS.Platform = process.platform): void 
     Menu.setApplicationMenu(null);
     return;
   }
+  // The application has one menu, and each window's page sends its own.
+  const menus = new WeakMap<WebContents, Menu>();
   ipcMain.on(SET_MENU, (event, items: unknown) => {
-    Menu.setApplicationMenu(applicationMenu(items, event.sender));
+    const menu = applicationMenu(items, event.sender);
+    menus.set(event.sender, menu);
+    // Sent behind another window: shown once its own is focused. With none focused (the app
+    // starting, or in the background), the last sent.
+    const focused = BrowserWindow.getFocusedWindow();
+    if (!focused || focused.webContents === event.sender) Menu.setApplicationMenu(menu);
+  });
+  app.on('browser-window-focus', (_event, window) => {
+    const menu = menus.get(window.webContents);
+    if (menu) Menu.setApplicationMenu(menu);
   });
 }

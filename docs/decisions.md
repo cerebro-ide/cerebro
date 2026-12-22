@@ -693,7 +693,7 @@ new UI.
     main process rebuilds the menu each time, since Electron's docs say a set menu's items can't be
     added or removed;
   - the main process takes only known fields from the tree, never roles, and frames it with the
-    system's app menu (named from `productName`, "Cerebro") and Window menu;
+    system's app menu (named from `productName`) and Window menu;
   - a click sends the command back to the page, which runs it with the menu bar's context;
   - **shortcuts stay the page's**: the menu shows them, but clicks an accelerator triggers are
     ignored (Electron reports `triggeredByAccelerator`), so the keymap is the only thing that runs
@@ -7123,8 +7123,10 @@ The first part of "A basic IDE before git and agent management": any folder, ope
   --no-require-git --hidden`, which respects `.gitignore` files and skips `.git`), and the index
   hashes them with `git hash-object`, which works outside a repository (measured). Git's list
   stays inside one: it knows what's tracked. Claude's choice, open to change.
-- **Not yet:** the macOS menu bar with several windows (it's the menu of
-  the window that last sent one, not of the focused one).
+- **The macOS menu bar with several windows** is the focused window's menu (changed 2026-12-22): the
+  app has one menu and each window's page sends its own, so it was the last one sent, and its
+  commands went to that window. Each window's is kept, and shown as the window is focused
+  (Electron's `browser-window-focus`); a window that sends none leaves the menu as it is.
 
 ## A basic IDE before git and agent management (2026-10-26)
 
