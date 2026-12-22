@@ -2758,6 +2758,21 @@ describe('terminals', () => {
     await vi.waitFor(() => {
       expect(written).toHaveBeenCalledWith({ id: 's' });
     });
+    // Its model switched: told, and nothing for one not kept.
+    changed.mockClear();
+    const switched = (id: string) =>
+      sendHook(socket, {
+        key: 'claude:/r',
+        event: 'PostModelSwitch',
+        input: { session_id: id, to_model: 'claude-sonnet-5-6' },
+      });
+    await switched('none');
+    await switched('s');
+    await vi.waitFor(() => {
+      expect(changed.mock.calls).toEqual([
+        [expect.objectContaining({ id: 's', model: 'claude-sonnet-5-6' })],
+      ]);
+    });
     await stop();
     rmSync(folder, { recursive: true, force: true });
   });

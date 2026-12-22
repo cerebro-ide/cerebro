@@ -177,11 +177,20 @@ export class SessionStore {
     return this.#sessions.get(id);
   }
 
+  /** A session's model changed; undefined for one not kept. The rest is as it was. */
+  switched(id: string, model: string): Session | undefined {
+    return this.#change(id, { model });
+  }
+
   /** Names a session, as its menu's Rename; undefined for one not kept. */
   rename(id: string, name: string): Session | undefined {
+    return this.#change(id, { name });
+  }
+
+  #change(id: string, to: Partial<Session>): Session | undefined {
     const before = this.#sessions.get(id);
     if (!before) return undefined;
-    const session = { ...before, name };
+    const session = { ...before, ...to };
     this.#sessions.set(id, session);
     this.#save();
     return session;

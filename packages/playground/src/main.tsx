@@ -125,7 +125,7 @@ import {
 } from './changes.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
-import { ChatView, chooseView, showPrompt, viewOf } from './chat.js';
+import { ChatView, chooseView, showPrompt, showTerminal, viewOf } from './chat.js';
 import {
   AgentBadge,
   agentLabels,
@@ -2805,6 +2805,12 @@ render(
                         id={session}
                         send={(text) => {
                           sendPrompt(session, text);
+                        }}
+                        pick={(command) => {
+                          sendPrompt(session, command);
+                          showTerminal(session);
+                          // Shown by now: its list is chosen from with the keyboard.
+                          sessionTerminal(session, at)?.focus();
                         }}
                       />
                     ) : (

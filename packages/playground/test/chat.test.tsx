@@ -11,6 +11,7 @@ import {
   contextUse,
   readView,
   showPrompt,
+  showTerminal,
   viewOf,
   type ChatEntry,
 } from '../src/chat.js';
@@ -32,6 +33,8 @@ const session = (id: string, project: string, time = 1) =>
 
 /** The prompts the view sent. */
 let sent: string[] = [];
+/** The commands whose lists it opened. */
+let picked: string[] = [];
 let dispose: (() => void) | undefined;
 afterEach(() => {
   dispose?.();
@@ -42,7 +45,12 @@ const mount = (id: string) => {
   const box = document.createElement('div');
   box.style.height = '200px';
   document.body.append(box);
-  const handle = render(() => <ChatView id={id} send={(text) => sent.push(text)} />, box);
+  const handle = render(
+    () => (
+      <ChatView id={id} send={(text) => sent.push(text)} pick={(command) => picked.push(command)} />
+    ),
+    box,
+  );
   dispose = () => {
     handle.dispose();
     box.remove();
@@ -63,6 +71,11 @@ describe('a session’s view', () => {
     // Kept for the next run.
     expect(readView()).toBe('terminal');
     chooseView('a', 'chat');
+    expect(readView()).toBe('chat');
+    // Shown for what's answered there, not chosen: new tabs stay as they were.
+    showTerminal('a');
+    expect(viewOf('a')).toBe('terminal');
+    expect(viewOf('new')).toBe('chat');
     expect(readView()).toBe('chat');
   });
 });
@@ -216,6 +229,43 @@ describe('a session’s model, effort and context', () => {
     expect(box.querySelector('.playground-chat__effort')).toBeNull();
     agentSessions.delete('m1');
     context = undefined;
+  });
+});
+
+describe('a session’s model and effort', () => {
+  it('open Claude Code’s own lists when clicked, asking first while it waits for you', async () => {
+    const running = {
+      id: 'k',
+      name: 'k',
+      cwd: '/r',
+      state: 'working',
+      time: 1,
+      project: '/r',
+      model: 'claude-haiku-5-5',
+      effort: 'medium',
+    } as const;
+    agentSessions.set('k', running);
+    chat = [];
+    sent = [];
+    picked = [];
+    const box = mount('k');
+    const button = (name: string) => box.querySelector(`.playground-chat__${name}`) as Element;
+    await userEvent.hover(button('effort'));
+    await expect
+      .poll(() => document.querySelector('.cerebro-tooltip')?.textContent, { timeout: 2000 })
+      .toBe('Change the effort');
+    await userEvent.click(button('model'));
+    await userEvent.click(button('effort'));
+    await expect.poll(() => picked).toEqual(['/model', '/effort']);
+    agentSessions.set('k', { ...running, state: 'waiting' });
+    await userEvent.click(button('model'));
+    expect(await dialogText()).toContain(
+      'If “k” is asking a question, /model won’t reach it: answer it first.',
+    );
+    await press('Cancel');
+    expect(picked).toHaveLength(2);
+    expect(sent).toEqual([]);
+    agentSessions.delete('k');
   });
 });
 
