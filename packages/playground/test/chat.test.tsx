@@ -160,6 +160,7 @@ describe('the Chat view', () => {
 
 describe('a prompt shown from the tool window', () => {
   it('is scrolled to once read, and again when shown while the Chat shows', async () => {
+    // At the top, below its scroll margin.
     chat = Array.from({ length: 30 }, (_, i) => ({
       kind: 'prompt',
       id: `p${String(i)}`,
@@ -176,14 +177,14 @@ describe('a prompt shown from the tool window', () => {
       return prompt.getBoundingClientRect().top - list().getBoundingClientRect().top;
     };
     await expect.poll(() => box.querySelector('[data-id="p5"]')).not.toBeNull();
-    await expect.poll(() => Math.round(top('p5'))).toBe(0);
+    await expect.poll(() => Math.round(top('p5'))).toBe(16);
     // Not followed to the end as it grows.
     chat = [...chat, { kind: 'reply', id: 'r', text: 'More' }];
     session('a', '/r', 2);
     await expect.poll(() => box.querySelectorAll('.cerebro-markdown-text').length).toBe(1);
-    expect(Math.round(top('p5'))).toBe(0);
+    expect(Math.round(top('p5'))).toBe(16);
     showPrompt('a', 'p20');
-    await expect.poll(() => Math.round(top('p20'))).toBe(0);
+    await expect.poll(() => Math.round(top('p20'))).toBe(16);
   });
 });
 
