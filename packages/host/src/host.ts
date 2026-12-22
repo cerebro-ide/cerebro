@@ -12,7 +12,7 @@ import { Terminals, type SpawnPty } from './terminals.js';
 import { hookSettings, listenForHooks, socketPath } from './agents.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { SessionStore } from './sessions.js';
-import { readPrompts } from './transcripts.js';
+import { readChat, readPrompts, TranscriptWatch } from './transcripts.js';
 import { listTurns, TurnRecorder } from './turns.js';
 import {
   fileHistory,
@@ -1872,6 +1872,18 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const transcript = (await sessions).get(text(params, 'id'))?.transcript;
     return transcript === undefined ? [] : readPrompts(transcript);
   });
+  // A session's conversation, for its Chat view, from its transcript: none until it has one. Its
+  // transcript watched from then on, each change told.
+  const transcripts = new TranscriptWatch((id) => {
+    connection.notify('sessions.transcript', { id });
+  });
+  connection.onRequest('sessions.chat', async (params) => {
+    const id = text(params, 'id');
+    const transcript = (await sessions).get(id)?.transcript;
+    if (transcript === undefined) return [];
+    transcripts.watch(id, transcript);
+    return readChat(transcript);
+  });
   // The user's groups: each change told as the whole list, in order.
   const groupsChanged = async () => {
     connection.notify('groups.changed', (await sessions).groups());
@@ -1973,6 +1985,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     ]);
     clearTimeout(late);
     terminals.closeAll();
+    transcripts.closeAll();
     hookServer.close();
     askServer.close();
     rmSync(scripts.folder, { recursive: true, force: true });

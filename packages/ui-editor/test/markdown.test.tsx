@@ -4,7 +4,7 @@ import { signal } from '@cerebro-ide/reactive';
 import { tagHighlighter, tags } from '@lezer/highlight';
 import { afterEach, describe, expect, it } from 'vitest';
 import { drawMarkdown, gfmParser, type MarkdownStyle } from '../src/markdown.js';
-import { MarkdownPreview } from '../src/index.js';
+import { MarkdownPreview, MarkdownText } from '../src/index.js';
 import { scrollFor, slug } from '../src/markdown-preview.js';
 
 const style: MarkdownStyle = {
@@ -248,6 +248,42 @@ describe('the preview following the editor', () => {
       0,
     );
     expect(preview.scrollTop).toBeGreaterThan(0);
+    handle.dispose();
+    container.remove();
+  });
+});
+
+describe('a piece of Markdown', () => {
+  it('is drawn as the preview draws a page, in place, its links opened as it’s told', () => {
+    const opened: string[] = [];
+    const container = document.body.appendChild(document.createElement('div'));
+    const handle = render(
+      () => (
+        <>
+          <MarkdownText
+            text={'# Title\n\nSome **bold** [link](https://x.y)\n\n```ts\nconst a = 1;\n```'}
+            link={(to) => opened.push(to)}
+          />
+          <MarkdownText text="Plain" />
+        </>
+      ),
+      container,
+    );
+    const [first, second] = [
+      ...container.querySelectorAll('.cerebro-markdown-text'),
+    ] as HTMLElement[];
+    const root = (first as HTMLElement).shadowRoot as ShadowRoot;
+    expect(root.querySelector('h1')?.textContent).toBe('Title');
+    expect(root.querySelector('strong')?.textContent).toBe('bold');
+    expect(root.querySelector('pre')?.textContent).toBe('const a = 1;');
+    // In place: no padding or scrolling of its own; its styles shared with the other pieces.
+    const body = root.querySelector('.cerebro-markdown') as HTMLElement;
+    expect(getComputedStyle(body).paddingLeft).toBe('0px');
+    expect(getComputedStyle(first as HTMLElement).overflow).toBe('visible');
+    const other = (second as HTMLElement).shadowRoot as ShadowRoot;
+    expect(other.adoptedStyleSheets[0]).toBe(root.adoptedStyleSheets[0]);
+    (root.querySelector('.cerebro-doc__link') as HTMLElement).click();
+    expect(opened).toEqual(['https://x.y']);
     handle.dispose();
     container.remove();
   });

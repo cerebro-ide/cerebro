@@ -176,3 +176,50 @@ export function MarkdownPreview(props: MarkdownPreviewProps): Node {
   });
   return container;
 }
+
+/** A piece's page: none of its own, so it sits in what holds it. */
+const PIECE = `
+:host { overflow: visible; background: none; }
+.cerebro-markdown { max-width: none; padding: 0; }
+.cerebro-markdown > :last-child { margin-bottom: 0; }
+`;
+
+/** The pieces' styles and code colours, made once and shared by every piece's root. */
+let pieces: { sheet: CSSStyleSheet; highlighter: MarkdownStyle['highlighter'] } | undefined;
+
+export interface MarkdownTextProps {
+  /** The Markdown. */
+  text: string;
+  /** Opens a link's address. */
+  link?: (address: string) => void;
+}
+
+/**
+ * A piece of Markdown drawn as the preview draws a page, without the page's own padding, width or
+ * scrolling: a reply in a session's Chat view, say.
+ */
+export function MarkdownText(props: MarkdownTextProps): Node {
+  if (!pieces) {
+    const colours = codeColours();
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`${STYLES}\n${colours.rules}\n${PIECE}`);
+    pieces = { sheet, highlighter: colours.highlighter };
+  }
+  const container = document.createElement('div');
+  container.className = 'cerebro-markdown-text';
+  const shadow = container.attachShadow({ mode: 'open' });
+  shadow.adoptedStyleSheets = [pieces.sheet];
+  const style: MarkdownStyle = {
+    highlighter: pieces.highlighter,
+    headings: true,
+    ...(props.link ? { link: props.link } : {}),
+  };
+  const body = document.createElement('div');
+  body.className = 'cerebro-markdown';
+  const tree = gfmParser.parse(props.text);
+  for (let child = tree.topNode.firstChild; child; child = child.nextSibling) {
+    drawMarkdown(child, props.text, body, style);
+  }
+  shadow.append(body);
+  return container;
+}

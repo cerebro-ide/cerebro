@@ -124,6 +124,7 @@ import {
 } from './changes.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
+import { ChatView, chooseView, viewOf } from './chat.js';
 import {
   AgentBadge,
   agentLabels,
@@ -2181,6 +2182,22 @@ for (const [command, group] of [
   services.menus.contribute({ menu: GROUP_MENU, item: { command }, group });
 }
 
+// A session tab's views, as a Markdown file's layouts: its terminal, or its Chat.
+for (const [view, label] of [
+  ['terminal', 'Terminal'],
+  ['chat', 'Chat'],
+] as const) {
+  services.commands.register<TabContext | undefined>({
+    id: `agentSessions.view.${view}`,
+    label,
+    enabled: (c) => c !== undefined && sessionOf(c.tab) !== undefined,
+    checked: (c) => c !== undefined && viewOf(sessionOf(c.tab) as string) === view,
+    run: (c) => {
+      chooseView(sessionOf((c as TabContext).tab) as string, view);
+    },
+  });
+}
+
 // View Options: Group by Status, off by default.
 services.commands.register({
   id: 'agentSessions.byStatus',
@@ -2669,11 +2686,14 @@ render(
                 const at = workspace.keptIn(tab.id) ?? env.id;
                 const session = sessionOf(tab.id);
                 if (session !== undefined) {
-                  return (
-                    sessionTerminal(session, at)?.element ?? (
+                  const terminal = sessionTerminal(session, at)?.element;
+                  if (!terminal) {
+                    return (
                       <p class="playground-project__empty">Sessions run in the desktop app.</p>
-                    )
-                  );
+                    );
+                  }
+                  // Its terminal, kept as the view switches.
+                  return () => (viewOf(session) === 'chat' ? <ChatView id={session} /> : terminal);
                 }
                 const compared = compareRefs(tab.id);
                 if (compared) {
@@ -2743,7 +2763,16 @@ render(
               tabActions={(tab, group) =>
                 isMarkdownTab(tab.id)
                   ? markdownActions(services.commands, { group: group.id, tab: tab.id })
-                  : null
+                  : sessionOf(tab.id) !== undefined
+                    ? (['terminal', 'chat'] as const).map((view) => (
+                        <ToolbarButton
+                          commands={services.commands}
+                          command={`agentSessions.view.${view}`}
+                          icon={() => icon(view)}
+                          context={() => ({ group: group.id, tab: tab.id })}
+                        />
+                      ))
+                    : null
               }
               empty={() => <Empty />}
               onTabContextMenu={(event, group, tab) =>

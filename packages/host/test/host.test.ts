@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
+  appendFileSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -2664,6 +2665,17 @@ describe('terminals', () => {
     expect(await ui.request('sessions.prompts', { id: 's' })).toEqual([
       { id: 'u1', text: 'Fix it', time: Date.parse('2026-12-22T03:00:00.000Z') },
     ]);
+    expect(await ui.request('sessions.chat', { id: 's' })).toEqual([
+      { kind: 'prompt', id: 'u1', text: 'Fix it', time: Date.parse('2026-12-22T03:00:00.000Z') },
+    ]);
+    expect(await ui.request('sessions.chat', { id: 'none' })).toEqual([]);
+    // Its transcript watched once asked for: a reply written after its Stop hook is told of.
+    const written = vi.fn();
+    ui.onNotification('sessions.transcript', written);
+    appendFileSync(transcript, '{}\n');
+    await vi.waitFor(() => {
+      expect(written).toHaveBeenCalledWith({ id: 's' });
+    });
     await stop();
     rmSync(folder, { recursive: true, force: true });
   });

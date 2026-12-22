@@ -7,6 +7,7 @@
 // as `<command-name>…` (after a `<local-command-caveat>…`, marked `isMeta`), a background task's end
 // as `<task-notification>…`.
 
+import { watch, type FSWatcher } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
 /** A prompt the user sent in a session. */
@@ -56,11 +57,144 @@ export function promptsOf(text: string): Prompt[] {
   return prompts;
 }
 
+/**
+ * A session's conversation, as its Chat view shows it: the prompts, the replies (Markdown), and the
+ * tool calls, each with its result once it has one. A reply's thinking isn't shown.
+ */
+export type ChatEntry =
+  | ({ kind: 'prompt' } & Prompt)
+  | { kind: 'reply'; id: string; text: string }
+  | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; error?: boolean };
+
+/** A tool result's text: a string, or its text blocks joined, an image as `[image]`. */
+function resultText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return (content as { type?: unknown; text?: unknown }[])
+    .map((b) => (typeof b.text === 'string' ? b.text : b.type === 'image' ? '[image]' : ''))
+    .filter((text) => text !== '')
+    .join('\n');
+}
+
+/**
+ * The conversation in a transcript's text, in order. Measured on 2.1.354: an `assistant` entry's
+ * content is `text`, `thinking` and `tool_use` parts (a `tool_use` with its `id`, `name` and
+ * `input`); a tool's result is a `tool_result` part of a later `user` entry, naming the call
+ * (`tool_use_id`), with its `content` (a string, or text and image blocks) and `is_error`.
+ */
+export function chatOf(text: string): ChatEntry[] {
+  const entries: ChatEntry[] = [];
+  const tools = new Map<string, Extract<ChatEntry, { kind: 'tool' }>>();
+  const prompts = new Map(promptsOf(text).map((p) => [p.id, p]));
+  for (const line of text.split('\n')) {
+    let entry: Entry;
+    try {
+      entry = JSON.parse(line) as Entry;
+    } catch {
+      continue;
+    }
+    if (entry.isSidechain === true || typeof entry.uuid !== 'string') continue;
+    const prompt = prompts.get(entry.uuid);
+    if (prompt) {
+      entries.push({ kind: 'prompt', ...prompt });
+      continue;
+    }
+    const content = entry.message?.content;
+    if (!Array.isArray(content)) continue;
+    const parts = content as {
+      type?: unknown;
+      text?: unknown;
+      id?: unknown;
+      name?: unknown;
+      input?: unknown;
+      tool_use_id?: unknown;
+      content?: unknown;
+      is_error?: unknown;
+    }[];
+    parts.forEach((part, index) => {
+      if (entry.type === 'assistant' && part.type === 'text' && typeof part.text === 'string') {
+        entries.push({
+          kind: 'reply',
+          id: `${entry.uuid as string}:${String(index)}`,
+          text: part.text,
+        });
+      } else if (
+        entry.type === 'assistant' &&
+        part.type === 'tool_use' &&
+        typeof part.id === 'string' &&
+        typeof part.name === 'string'
+      ) {
+        const tool = { kind: 'tool' as const, id: part.id, name: part.name, input: part.input };
+        tools.set(part.id, tool);
+        entries.push(tool);
+      } else if (entry.type === 'user' && part.type === 'tool_result') {
+        const tool = tools.get(part.tool_use_id as string);
+        if (!tool) return;
+        tool.result = resultText(part.content);
+        if (part.is_error === true) tool.error = true;
+      }
+    });
+  }
+  return entries;
+}
+
+/** The conversation in a transcript file; none if it can't be read. */
+export async function readChat(file: string): Promise<ChatEntry[]> {
+  try {
+    return chatOf(await readFile(file, 'utf8'));
+  } catch {
+    return [];
+  }
+}
+
 /** The prompts in a transcript file; none if it can't be read. */
 export async function readPrompts(file: string): Promise<Prompt[]> {
   try {
     return promptsOf(await readFile(file, 'utf8'));
   } catch {
     return [];
+  }
+}
+
+/** How long a transcript's writes pause before a change is told: a turn writes dozens of entries. */
+const GATHER = 100;
+
+/**
+ * Tells of changes to sessions' transcripts as they're written. The hooks don't do for this: Claude
+ * Code writes a reply to its transcript after its Stop hook has run (measured on 2.1.354: read as
+ * the Stop hook told of it, the transcript didn't have the reply yet).
+ */
+export class TranscriptWatch {
+  readonly #watched = new Map<string, { file: string; watcher: FSWatcher }>();
+
+  constructor(private readonly changed: (id: string) => void) {}
+
+  /** Watches a session's transcript, if not already: the one it now has, if it moved. */
+  watch(id: string, file: string): void {
+    const before = this.#watched.get(id);
+    if (before?.file === file) return;
+    before?.watcher.close();
+    this.#watched.delete(id);
+    let gathering: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // Told once the writes pause: Claude Code writes an entry at a time (a claim).
+      const watcher = watch(file, () => {
+        clearTimeout(gathering);
+        gathering = setTimeout(() => {
+          this.changed(id);
+        }, GATHER);
+      });
+      watcher.on('close', () => {
+        clearTimeout(gathering);
+      });
+      this.#watched.set(id, { file, watcher });
+    } catch {
+      // Not there (yet): read again as the session's hooks tell of it.
+    }
+  }
+
+  closeAll(): void {
+    for (const { watcher } of this.#watched.values()) watcher.close();
+    this.#watched.clear();
   }
 }

@@ -1183,6 +1183,32 @@ describe('the Agent Sessions window', () => {
     await userEvent.click(stripe('agentSessions'));
   });
 
+  it('shows a session’s terminal or its Chat, from the buttons at its tab row’s end', async () => {
+    closeTabs();
+    answers.set('sessions.chat', [{ kind: 'reply', id: 'r', text: 'Hello' }]);
+    notify('/r', 'sessions.changed', { id: 'c', name: 'Chat', cwd: '/r', state: 'done', time: 1 });
+    await expect.poll(() => agentSessions.has('c')).toBe(true);
+    env().editor.open({ id: 'session:c', title: 'Chat' });
+    const button = (label: string) =>
+      q(`.cerebro-editor-group--active button[aria-label="${label}"]`);
+    await expect.poll(() => button('Terminal').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Chat').getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(button('Chat'));
+    await expect
+      .poll(() => document.querySelector('.playground-chat .cerebro-markdown-text'))
+      .not.toBeNull();
+    expect(button('Chat').getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(button('Terminal'));
+    await expect.poll(() => document.querySelector('.playground-chat')).toBeNull();
+    // Another tab has no such buttons.
+    closeTabs();
+    env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
+    await expect
+      .poll(() => document.querySelector('.cerebro-editor-group button[aria-label="Chat"]'))
+      .toBeNull();
+    closeTabs();
+  });
+
   it('has the user’s groups: made, named, deleted, sessions moved and started in them', async () => {
     closeTabs();
     let groups: { id: string; name: string }[] = [];

@@ -78,7 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
-- [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators
+- [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
@@ -4480,9 +4480,25 @@ sessions belong to the project, many to it, each knowing where it's working now.
   change. Each shows its first line and when it was sent. A double click on a session opens it
   rather than expanding it, as a file's does; on a prompt, it opens its session, which the Chat view
   will open at the prompt.
+- **A session's Chat view** (the design: "Two views of a session"), its conversation as Claude's
+  web app shows it (Ido: "EXACTLY LIKE CLAUDE'S WEB APP"), read by the host from the same
+  transcript and again as the session changes and as the transcript is written: the host watches
+  it once a Chat asks, and tells of each change (`sessions.transcript`) once the writes pause for
+  100 ms. The hooks alone don't do: Claude Code writes the reply to the transcript after its Stop
+  hook has run (measured on 2.1.354: read as the Stop hook told of it, the transcript had the
+  prompt and not yet the reply). Drawn as: its prompts set apart at the right, its replies
+  drawn as Markdown (as the Markdown preview draws a page), each tool call folded to a line of its
+  name and what it was asked (its command, file or pattern), its input and result inside, a failed
+  one in red. Measured on 2.1.354: a reply is an `assistant` entry's `text` blocks (its `thinking`
+  isn't shown), a tool call its `tool_use` blocks (`id`, `name`, `input`), and its result the
+  `tool_result` block of the same `tool_use_id`, with `is_error` when it failed. Two buttons at the
+  tab row's end switch the tab between Terminal and Chat, as a Markdown file's Editor and Preview;
+  each tab keeps its own, and a new one takes the last chosen (Terminal at first). Claude's choices,
+  open to change: what a folded line names, red for a failure, the last choice kept.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
-- **Not yet** (the design's, to come): the Chat view, and a prompt opening it at the prompt; the
+- **Not yet** (the design's, to come): Chat's prompt field and its popup (the model, the effort,
+  the context's use and the limits), and a prompt opening Chat at the prompt; the
   count of a session's background tasks (which hooks say so is to be measured); sessions started
   outside Cerebro (no hooks of its own reach them).
 
