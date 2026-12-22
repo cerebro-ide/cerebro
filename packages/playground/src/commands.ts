@@ -17,7 +17,14 @@ import { focusToolWindow } from '@cerebro-ide/ui-layout';
 import { openSettings } from '@cerebro-ide/ui-settings';
 import { tabPath } from './changes.js';
 import { carets } from './navigation.js';
-import { active, activeProject, currentHost, hostFor, type ProjectState } from './environments.js';
+import {
+  active,
+  activeProject,
+  currentHost,
+  hostFor,
+  workspace,
+  type ProjectState,
+} from './environments.js';
 import type { Place } from './find.js';
 import { openFolder } from './projects.js';
 import { searchEverywhere, type Result, type SearchTab } from './search-everywhere.js';
@@ -225,6 +232,19 @@ export function setupCommands(
     enabled: (c?: TabContext) => c !== undefined,
     run: (c) => {
       for (const t of group(c).tabs) ed()?.close(c.group, t.id);
+    },
+  });
+  // Keep Open When Switching (decision "Tabs kept open when switching"): the tab in every
+  // environment's editor area, first, so switching worktrees never closes it. Where IntelliJ's tab
+  // menu has Pin Tab, after its close group.
+  commands.register<TabContext>({
+    id: 'editor.keepOpen',
+    label: 'Keep Open When Switching',
+    enabled: (c?: TabContext) => c !== undefined,
+    checked: (c?: TabContext) => c !== undefined && workspace.keptIn(c.tab) !== undefined,
+    run: (c) => {
+      if (workspace.keptIn(c.tab) !== undefined) workspace.release(c.tab);
+      else workspace.keep(group(c).tabs.find((t) => t.id === c.tab) as Tab, active()?.id as string);
     },
   });
   for (const [direction, label] of [
@@ -504,6 +524,7 @@ export function setupCommands(
     group: 'a-close',
   });
   menus.contribute({ menu: 'editor/tab', item: { command: 'editor.closeAll' }, group: 'a-close' });
+  menus.contribute({ menu: 'editor/tab', item: { command: 'editor.keepOpen' }, group: 'a-pin' });
   menus.contribute({
     menu: 'editor/tab',
     item: { submenu: 'editor/tab/split', label: '&Split' },

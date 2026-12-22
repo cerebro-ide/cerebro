@@ -66,8 +66,11 @@ export class EditorArea {
   root: EditorNode;
   activeGroupId: string;
   #nextId = 1;
+  /** Told when a tab closes and is left in no group (`Environments`' kept tabs follow it). */
+  readonly #closed: ((tab: Tab) => void) | undefined;
 
-  constructor() {
+  constructor(closed?: (tab: Tab) => void) {
+    this.#closed = closed;
     const group = this.createGroup();
     this.root = group;
     this.activeGroupId = group.id;
@@ -112,12 +115,30 @@ export class EditorArea {
   /** Closes a tab; the next tab (or the previous one) becomes active. An emptied group is removed. */
   close(groupId: string, tabId: string): void {
     const group = this.group(groupId);
-    const index = group.tabs.findIndex((t) => t.id === tabId);
-    if (index < 0) return;
-    const tabs = group.tabs.filter((t) => t.id !== tabId);
+    const tab = group.tabs.find((t) => t.id === tabId);
+    if (!tab) return;
+    const index = group.tabs.indexOf(tab);
+    const tabs = group.tabs.filter((t) => t !== tab);
     group.tabs = tabs;
     if (group.active === tabId) group.active = (tabs[index] ?? tabs[index - 1])?.id;
     if (tabs.length === 0) this.removeGroup(group);
+    if (!this.has(tabId)) this.#closed?.(tab);
+  }
+
+  /** Whether a group has the tab `id`. */
+  has(id: string): boolean {
+    return this.groups.some((group) => group.tabs.some((t) => t.id === id));
+  }
+
+  /**
+   * Puts `tab` in the first group at `index`, unless a group has it already, without activating it
+   * (but in a group with no tab active): a kept tab, in every environment.
+   */
+  place(tab: Tab, index: number): void {
+    if (this.has(tab.id)) return;
+    const group = this.groups[0] as EditorGroup;
+    group.tabs = insertAt(group.tabs, clamp(index, 0, group.tabs.length), tab);
+    group.active ??= tab.id;
   }
 
   /**

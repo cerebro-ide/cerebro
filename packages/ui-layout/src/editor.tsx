@@ -39,6 +39,8 @@ export interface EditorAreaViewProps {
    * IntelliJ marks problem files. Read reactively.
    */
   hasErrors?: (tab: Tab) => boolean;
+  /** After a tab's title, dimmed: what tells it from others of its name. Read reactively. */
+  detail?: (tab: Tab) => string | undefined;
   /** A tab was right-clicked (or the context-menu key pressed on it): open its context menu. */
   onTabContextMenu?: (event: MouseEvent, group: EditorGroup, tab: Tab) => void;
   /**
@@ -377,6 +379,14 @@ function TabView(props: { ctx: Context; group: EditorGroup; tab: Tab }): Node {
       >
         {tab.title}
       </span>
+      {ctx.props.detail
+        ? () => {
+            const detail = ctx.props.detail?.(tab);
+            return detail === undefined ? null : (
+              <span class="cerebro-editor-tab__detail">{detail}</span>
+            );
+          }
+        : null}
       <button
         type="button"
         class="cerebro-editor-tab__close"
