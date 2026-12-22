@@ -8,6 +8,7 @@ import {
   asked,
   ChatView,
   chooseView,
+  contextUse,
   readView,
   showPrompt,
   viewOf,
@@ -16,7 +17,8 @@ import {
 import { FakeHost, project } from './fakes.js';
 
 let chat: ChatEntry[] = [];
-const host = new FakeHost({ 'sessions.chat': () => chat });
+let context: number | undefined;
+const host = new FakeHost({ 'sessions.chat': () => ({ entries: chat, context }) });
 const broken = new FakeHost({
   'sessions.chat': () => {
     throw new Error('gone');
@@ -155,6 +157,65 @@ describe('the Chat view', () => {
     await expect
       .poll(() => box.querySelector('.playground-code__note')?.textContent)
       .toBe('No conversation yet');
+  });
+});
+
+describe('a session’s model, effort and context', () => {
+  it('are in words: the context’s tokens of its window’s, and the share rounded', () => {
+    expect(contextUse(26507, 1000000)).toBe('26,507 of 1,000,000 tokens used (3%)');
+    expect(contextUse(1000, 200000)).toBe('1,000 of 200,000 tokens used (1%)');
+  });
+
+  it('show below the field, as its last hook told them, the context as a ring once answered', async () => {
+    chat = [];
+    context = undefined;
+    agentSessions.set('m1', {
+      id: 'm1',
+      name: 'm1',
+      cwd: '/r',
+      state: 'working',
+      time: 1,
+      project: '/r',
+      model: 'claude-haiku-5-5',
+      effort: 'medium',
+      window: 1000000,
+    });
+    const box = mount('m1');
+    const text = (selector: string) => box.querySelector(selector)?.textContent;
+    const ring = () => box.querySelector('.playground-chat__context');
+    await expect.poll(() => text('.playground-chat__model')).toBe('claude-haiku-5-5');
+    expect(text('.playground-chat__effort')).toBe('medium');
+    // Not answered yet: no context to show.
+    expect(ring()).toBeNull();
+    context = 250000;
+    written.set('m1', 1);
+    await expect
+      .poll(() => ring()?.getAttribute('aria-label'))
+      .toBe('Context: 250,000 of 1,000,000 tokens used (25%)');
+    // Its words in its tooltip too.
+    await userEvent.hover(ring() as Element);
+    await expect
+      .poll(() => document.querySelector('.cerebro-tooltip')?.textContent, { timeout: 2000 })
+      .toBe('Context: 250,000 of 1,000,000 tokens used (25%)');
+    await userEvent.unhover(ring() as Element);
+    // A quarter of the ring.
+    const used = box.querySelector('.playground-chat__context-used') as SVGCircleElement;
+    const [filled, around] = (used.getAttribute('stroke-dasharray') ?? '').split(' ').map(Number);
+    expect((filled as number) / (around as number)).toBeCloseTo(0.25);
+    // A session whose hooks haven't told them: none.
+    agentSessions.set('m1', {
+      id: 'm1',
+      name: 'm1',
+      cwd: '/r',
+      state: 'working',
+      time: 2,
+      project: '/r',
+    });
+    await expect.poll(ring).toBeNull();
+    expect(box.querySelector('.playground-chat__model')).toBeNull();
+    expect(box.querySelector('.playground-chat__effort')).toBeNull();
+    agentSessions.delete('m1');
+    context = undefined;
   });
 });
 

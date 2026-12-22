@@ -29,6 +29,10 @@ export interface Session {
   transcript?: string;
   /** Its background tasks running, by id; none kept from an earlier run, as they end with it. */
   tasks?: string[];
+  /** The model it runs, its effort and its context window's size, as its last hook told them. */
+  model?: string;
+  effort?: string;
+  window?: number;
 }
 
 /** A group of sessions, the user's own. */
@@ -127,6 +131,10 @@ export class SessionStore {
     if (status.started !== undefined) tasks.add(status.started);
     if (status.ended !== undefined) tasks.delete(status.ended);
     this.#pending.delete(id);
+    // The prompt's hook doesn't tell them: kept from before.
+    const model = status.model ?? before?.model;
+    const effort = status.effort ?? before?.effort;
+    const window = status.window ?? before?.window;
     const session: Session = {
       id,
       name: before?.name || prompt,
@@ -136,6 +144,9 @@ export class SessionStore {
       ...(group === undefined ? {} : { group }),
       ...(transcript === undefined ? {} : { transcript }),
       ...(tasks.size === 0 ? {} : { tasks: [...tasks] }),
+      ...(model === undefined ? {} : { model }),
+      ...(effort === undefined ? {} : { effort }),
+      ...(window === undefined ? {} : { window }),
     };
     this.#sessions.set(id, session);
     this.#save();

@@ -8,6 +8,7 @@
 import { onCleanup } from '@cerebro-ide/jsx';
 import { effect, ObservableMap, signal, untracked } from '@cerebro-ide/reactive';
 import { MarkdownText } from '@cerebro-ide/ui-editor';
+import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { agentSessions } from './agents.js';
 import { icon } from './icons.js';
 import { hostOf, written } from './sessions.js';
@@ -17,6 +18,12 @@ export type ChatEntry =
   | { kind: 'prompt'; id: string; text: string; time: number }
   | { kind: 'reply'; id: string; text: string }
   | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; error?: boolean };
+
+/** A session's conversation, and the tokens in its context after its last answer. */
+export interface Chat {
+  entries: ChatEntry[];
+  context?: number;
+}
 
 /** A session tab's views. */
 export type SessionView = 'terminal' | 'chat';
@@ -66,12 +73,52 @@ export function asked(input: unknown): string {
   return input === undefined ? '' : JSON.stringify(input);
 }
 
+/** A context's use, in words: its tokens of the window's, and the share, rounded. */
+export function contextUse(tokens: number, window: number): string {
+  const share = Math.round((tokens / window) * 100);
+  return `${tokens.toLocaleString('en-US')} of ${window.toLocaleString('en-US')} tokens used (${String(share)}%)`;
+}
+
+/** The radius of the context's ring, in its 16-pixel box. */
+const RADIUS = 6;
+const AROUND = 2 * Math.PI * RADIUS;
+
+/**
+ * The context's use, as the web app shows it: a ring filled by its share, the tokens in its
+ * tooltip.
+ */
+function ContextRing(props: { tokens: number; window: number }): Node {
+  const filled = Math.min(props.tokens / props.window, 1) * AROUND;
+  const words = contextUse(props.tokens, props.window);
+  return (
+    <span
+      class="playground-chat__context"
+      role="img"
+      aria-label={`Context: ${words}`}
+      ref={tooltip({ text: () => `Context: ${words}`, placement: 'above' })}
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <circle class="playground-chat__context-track" cx="8" cy="8" r={String(RADIUS)} />
+        <circle
+          class="playground-chat__context-used"
+          cx="8"
+          cy="8"
+          r={String(RADIUS)}
+          stroke-dasharray={`${String(filled)} ${String(AROUND)}`}
+          transform="rotate(-90 8 8)"
+        />
+      </svg>
+    </span>
+  );
+}
+
 /**
  * A session's conversation, read from its host as the session changes, with a field below to send
  * it a prompt, as the web app's: Enter sends, Shift+Enter breaks the line.
  */
 export function ChatView(props: { id: string; send: (text: string) => void }): Node {
   const entries = signal<readonly ChatEntry[]>([]);
+  const context = signal<number | undefined>(undefined);
   let list!: HTMLElement;
   /** Whether the view shows its end: it stays there as the conversation grows. */
   let atEnd = true;
@@ -83,9 +130,9 @@ export function ChatView(props: { id: string; send: (text: string) => void }): N
     void untracked(async () => {
       try {
         const host = hostOf(props.id);
-        const chat = (await host?.request('sessions.chat', { id: props.id })) as
-          ChatEntry[] | undefined;
-        entries.set(chat ?? []);
+        const chat = (await host?.request('sessions.chat', { id: props.id })) as Chat | undefined;
+        entries.set(chat?.entries ?? []);
+        context.set(chat?.context);
       } catch (error) {
         console.error('Reading the conversation failed', error);
       }
@@ -182,15 +229,34 @@ export function ChatView(props: { id: string; send: (text: string) => void }): N
             send();
           }}
         />
-        <button
-          type="button"
-          class="playground-chat__send"
-          aria-label="Send"
-          disabled={() => draft.get().trim() === ''}
-          on:click={send}
-        >
-          {icon('send')}
-        </button>
+        <div class="playground-chat__bar">
+          {() => {
+            // As its last hook told them: the model, its effort, and the context's use.
+            const session = agentSessions.get(props.id);
+            const tokens = context.get();
+            return [
+              session?.model === undefined ? null : (
+                <span class="playground-chat__model">{session.model}</span>
+              ),
+              session?.effort === undefined ? null : (
+                <span class="playground-chat__effort">{session.effort}</span>
+              ),
+              <span class="playground-chat__spacer" />,
+              tokens === undefined || session?.window === undefined ? null : (
+                <ContextRing tokens={tokens} window={session.window} />
+              ),
+            ];
+          }}
+          <button
+            type="button"
+            class="playground-chat__send"
+            aria-label="Send"
+            disabled={() => draft.get().trim() === ''}
+            on:click={send}
+          >
+            {icon('send')}
+          </button>
+        </div>
       </div>
     </div>
   );

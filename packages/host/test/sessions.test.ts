@@ -165,6 +165,16 @@ describe('the sessions', () => {
     await store.saved();
   });
 
+  it('keep the model, its effort and its window, through a hook that doesn’t tell them', async () => {
+    const store = await SessionStore.open(join(dir, 'm', 'sessions.json'));
+    expect(store.heard(hook({}))).not.toHaveProperty('model');
+    const told = { model: 'claude-haiku-5-5', effort: 'medium', window: 1000000 };
+    expect(store.heard(hook(told))).toMatchObject(told);
+    expect(store.heard(hook({ event: 'UserPromptSubmit', prompt: 'Go' }))).toMatchObject(told);
+    expect(store.heard(hook({ effort: 'high' }))).toMatchObject({ ...told, effort: 'high' });
+    await store.saved();
+  });
+
   it('say why they couldn’t be kept', async () => {
     // A folder where the file goes.
     const file = join(dir, 'x', 'folder');

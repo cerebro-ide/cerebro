@@ -177,6 +177,9 @@ Ido (2026-12-18), on what was still open:
   and the limits. The breakdown by category is only `/context`'s, which shows in the session if
   run there; a separate `claude -p /context` in its folder would estimate it with nothing left
   behind (no transcript from those runs, measured): to review later.
+  Built (2026-12-22) below Chat's field from the hooks and the transcript, without the limits: Ido,
+  "Don't override the users status line", the only place they're given (decision "Agent
+  sessions").
 
 #### Measured (2026-12-18, Claude Code 2.1.353, on a throwaway repository)
 

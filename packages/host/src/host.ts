@@ -1880,7 +1880,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('sessions.chat', async (params) => {
     const id = text(params, 'id');
     const transcript = (await sessions).get(id)?.transcript;
-    if (transcript === undefined) return [];
+    if (transcript === undefined) return { entries: [] };
     transcripts.watch(id, transcript);
     return readChat(transcript);
   });

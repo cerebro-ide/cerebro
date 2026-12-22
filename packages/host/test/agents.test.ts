@@ -102,6 +102,38 @@ describe('agents’ hooks', () => {
     server.close();
   });
 
+  it('tells the model, its effort and its window, from the hooks’ fields (measured, 2.1.353)', async () => {
+    const path = socketPath();
+    const statuses: AgentStatus[] = [];
+    const server = listenForHooks(path, (status) => {
+      statuses.push(status);
+    });
+    const send = (input: object) =>
+      sendHook(path, { key: 'k', event: 'Stop', input: { session_id: 's', ...input } });
+    await send({
+      model: 'claude-haiku-5-5',
+      effort: { level: 'medium' },
+      context_window: { context_window_size: 1000000 },
+    });
+    // None (the prompt's hook), and garbled.
+    await send({});
+    await send({ model: 5, effort: null, context_window: { context_window_size: '1M' } });
+    await vi.waitFor(() => {
+      expect(statuses).toHaveLength(3);
+    });
+    expect(statuses[0]).toMatchObject({
+      model: 'claude-haiku-5-5',
+      effort: 'medium',
+      window: 1000000,
+    });
+    for (const status of statuses.slice(1)) {
+      expect(status).not.toHaveProperty('model');
+      expect(status).not.toHaveProperty('effort');
+      expect(status).not.toHaveProperty('window');
+    }
+    server.close();
+  });
+
   it('answers a hook sent as a line once done with it, the client’s side left open', async () => {
     // On Windows a named pipe closed for writing is closed both ways, so the host can't wait for
     // the client's end (measured: the hook client went on 60 ms in, the host done at 570 ms).

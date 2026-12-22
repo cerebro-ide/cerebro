@@ -1201,7 +1201,7 @@ describe('the Agent Sessions window', () => {
 
   it('shows a session’s terminal or its Chat, from the buttons at its tab row’s end', async () => {
     closeTabs();
-    answers.set('sessions.chat', [{ kind: 'reply', id: 'r', text: 'Hello' }]);
+    answers.set('sessions.chat', { entries: [{ kind: 'reply', id: 'r', text: 'Hello' }] });
     notify('/r', 'sessions.changed', { id: 'c', name: 'Chat', cwd: '/r', state: 'done', time: 1 });
     await expect.poll(() => agentSessions.has('c')).toBe(true);
     env().editor.open({ id: 'session:c', title: 'Chat' });
@@ -1224,7 +1224,7 @@ describe('the Agent Sessions window', () => {
     await expect.poll(() => document.querySelector('.playground-chat')).toBeNull();
     // A prompt opened from the tool window shows the Chat, there.
     answers.set('sessions.prompts', [{ id: 'u1', text: 'Hi', time: 1 }]);
-    answers.set('sessions.chat', [{ kind: 'prompt', id: 'u1', text: 'Hi', time: 1 }]);
+    answers.set('sessions.chat', { entries: [{ kind: 'prompt', id: 'u1', text: 'Hi', time: 1 }] });
     await userEvent.click(stripe('agentSessions'));
     await userEvent.click(row('c').querySelector('.cerebro-tree-row__arrow') as Element);
     await userEvent.dblClick(row('prompt:c:u1'));
