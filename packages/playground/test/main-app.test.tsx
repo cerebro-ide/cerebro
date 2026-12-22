@@ -1330,7 +1330,12 @@ describe('the Agent Sessions window', () => {
 
   it('shows a session’s terminal or its Chat, from the buttons at its tab row’s end', async () => {
     closeTabs();
-    answers.set('sessions.chat', { entries: [{ kind: 'reply', id: 'r', text: 'Hello' }] });
+    answers.set('sessions.chat', {
+      of: 'x',
+      revision: 1,
+      from: 0,
+      entries: [{ kind: 'reply', id: 'r', text: 'Hello' }],
+    });
     notify('/r', 'sessions.changed', { id: 'c', name: 'Chat', cwd: '/r', state: 'done', time: 1 });
     await expect.poll(() => agentSessions.has('c')).toBe(true);
     env().editor.open({ id: 'session:c', title: 'Chat' });
@@ -1368,7 +1373,12 @@ describe('the Agent Sessions window', () => {
     await expect.poll(() => terminal.contains(document.activeElement)).toBe(true);
     // A prompt opened from the tool window shows the Chat, there.
     answers.set('sessions.prompts', [{ id: 'u1', text: 'Hi', time: 1 }]);
-    answers.set('sessions.chat', { entries: [{ kind: 'prompt', id: 'u1', text: 'Hi', time: 1 }] });
+    answers.set('sessions.chat', {
+      of: 'x',
+      revision: 1,
+      from: 0,
+      entries: [{ kind: 'prompt', id: 'u1', text: 'Hi', time: 1 }],
+    });
     await userEvent.click(stripe('agentSessions'));
     await userEvent.click(row('c').querySelector('.cerebro-tree-row__arrow') as Element);
     // Its prompts come from the host.
@@ -1423,6 +1433,9 @@ describe('the Agent Sessions window', () => {
     closeTabs();
     answers.set('fs.read', { text: 'one\ntwo\nthree\n' });
     answers.set('sessions.chat', {
+      of: 'x',
+      revision: 1,
+      from: 0,
       entries: [{ kind: 'reply', id: 'r', text: '[out](/out/x.ts) [in](src/linked.ts:3)' }],
     });
     notify('/r', 'sessions.changed', { id: 'n', name: 'N', cwd: '/r', state: 'done', time: 1 });

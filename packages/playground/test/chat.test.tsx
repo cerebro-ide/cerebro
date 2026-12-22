@@ -20,7 +20,16 @@ import { dialogText, FakeHost, press, project } from './fakes.js';
 
 let chat: ChatEntry[] = [];
 let context: number | undefined;
-const host = new FakeHost({ 'sessions.chat': () => ({ entries: chat, context }) });
+/** What the view said it had, at each reading. */
+const has: unknown[] = [];
+/** The first entry given: those before it are the view's. */
+let from = 0;
+const host = new FakeHost({
+  'sessions.chat': ({ had }: { had?: unknown }) => {
+    has.push(had);
+    return { of: 'x', revision: has.length, from, entries: chat.slice(from), context };
+  },
+});
 const broken = new FakeHost({
   'sessions.chat': () => {
     throw new Error('gone');
@@ -201,6 +210,28 @@ describe('the Chat view', () => {
     await expect.poll(() => box.querySelector('details')).toBeNull();
     expect(box.querySelector('.cerebro-markdown-text')).toBeNull();
     expect(box.querySelector('.playground-chat__prompt')).toBe(asked);
+  });
+
+  it('asks for what changed since, and draws it after what it has', async () => {
+    const prompt = (id: string): ChatEntry => ({ kind: 'prompt', id, text: id, time: 1 });
+    has.length = 0;
+    chat = [prompt('a'), prompt('b')];
+    session('d', '/r');
+    const box = mount('d');
+    const shown = () =>
+      [...box.querySelectorAll('.playground-chat__prompt')].map((p) => p.textContent);
+    await expect.poll(shown).toEqual(['a', 'b']);
+    from = 1;
+    chat = [prompt('a'), prompt('c'), prompt('d')];
+    written.set('d', 1);
+    await expect.poll(shown).toEqual(['a', 'c', 'd']);
+    // Nothing new.
+    from = 3;
+    written.set('d', 2);
+    await expect.poll(() => has.length).toBe(3);
+    expect(shown()).toEqual(['a', 'c', 'd']);
+    from = 0;
+    expect(has).toEqual([undefined, { of: 'x', revision: 1 }, { of: 'x', revision: 2 }]);
   });
 
   it('stays at its end as it grows, unless scrolled up', async () => {

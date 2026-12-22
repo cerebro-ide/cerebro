@@ -21,8 +21,18 @@ export type ChatEntry =
   | { kind: 'reply'; id: string; text: string }
   | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; error?: boolean };
 
-/** A session's conversation, and the tokens in its context after its last answer. */
-export interface Chat {
+/** What the view has of a conversation: which transcript's, and up to which of its changes. */
+interface Had {
+  of: string;
+  revision: number;
+}
+
+/**
+ * A session's conversation: its entries from one on, those before it as the view has them, and the
+ * tokens in its context after its last answer.
+ */
+export interface Chat extends Had {
+  from: number;
   entries: ChatEntry[];
   context?: number;
 }
@@ -139,6 +149,7 @@ export function ChatView(props: {
   let drawnIn!: HTMLElement;
   /** Whether the view shows its end: it stays there as the conversation grows. */
   let atEnd = true;
+  let had: Had | undefined;
   const read = effect(() => {
     // Read again as the session changes (its transcript may have moved), and as its transcript is
     // written: a reply is written after the hook that says the turn ended.
@@ -147,8 +158,12 @@ export function ChatView(props: {
     void untracked(async () => {
       try {
         const host = hostOf(props.id);
-        const chat = (await host?.request('sessions.chat', { id: props.id })) as Chat | undefined;
-        draw(chat?.entries ?? []);
+        const chat = (await host?.request('sessions.chat', {
+          id: props.id,
+          ...(had ? { had } : {}),
+        })) as Chat | null | undefined;
+        had = chat ? { of: chat.of, revision: chat.revision } : undefined;
+        draw(chat?.from ?? 0, chat?.entries ?? []);
         context.set(chat?.context);
       } catch (error) {
         console.error('Reading the conversation failed', error);
@@ -208,11 +223,12 @@ export function ChatView(props: {
   /** Each entry drawn, and what of. */
   const drawn: { of: string; element: Element }[] = [];
   /**
-   * Draws the conversation, keeping the entries that are as they were: read again with each thing
+   * Draws the conversation from an entry on, its last ones, keeping the entries that are as they were: read again with each thing
    * Claude does, one drawn again would fold a tool call opened, and drop the text selected.
    */
-  const draw = (items: readonly ChatEntry[]) => {
-    items.forEach((item, i) => {
+  const draw = (from: number, items: readonly ChatEntry[]) => {
+    items.forEach((item, index) => {
+      const i = from + index;
       const of = JSON.stringify(item);
       const before = drawn[i];
       if (before?.of === of) return;
@@ -224,8 +240,8 @@ export function ChatView(props: {
       } else drawnIn.append(element);
       drawn[i] = { of, element };
     });
-    for (const { element } of drawn.splice(items.length)) element.remove();
-    none.set(items.length === 0);
+    for (const { element } of drawn.splice(from + items.length)) element.remove();
+    none.set(drawn.length === 0);
   };
   const draft = signal('');
   const send = async () => {
