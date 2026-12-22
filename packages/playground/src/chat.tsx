@@ -128,9 +128,11 @@ export function ChatView(props: {
   send: (text: string) => void;
   pick: (command: string) => void;
 }): Node {
-  const entries = signal<readonly ChatEntry[]>([]);
+  /** Whether it has no entries: none until it's read. */
+  const none = signal(true);
   const context = signal<number | undefined>(undefined);
   let list!: HTMLElement;
+  let drawnIn!: HTMLElement;
   /** Whether the view shows its end: it stays there as the conversation grows. */
   let atEnd = true;
   const read = effect(() => {
@@ -142,7 +144,7 @@ export function ChatView(props: {
       try {
         const host = hostOf(props.id);
         const chat = (await host?.request('sessions.chat', { id: props.id })) as Chat | undefined;
-        entries.set(chat?.entries ?? []);
+        draw(chat?.entries ?? []);
         context.set(chat?.context);
       } catch (error) {
         console.error('Reading the conversation failed', error);
@@ -193,6 +195,28 @@ export function ChatView(props: {
       </details>
     );
   };
+  /** Each entry drawn, and what of. */
+  const drawn: { of: string; element: Element }[] = [];
+  /**
+   * Draws the conversation, keeping the entries that are as they were: read again with each thing
+   * Claude does, one drawn again would fold a tool call opened, and drop the text selected.
+   */
+  const draw = (items: readonly ChatEntry[]) => {
+    items.forEach((item, i) => {
+      const of = JSON.stringify(item);
+      const before = drawn[i];
+      if (before?.of === of) return;
+      const element = entry(item) as Element;
+      if (before) {
+        // A tool call whose result came stays open.
+        element.toggleAttribute('open', before.element.hasAttribute('open'));
+        before.element.replaceWith(element);
+      } else drawnIn.append(element);
+      drawn[i] = { of, element };
+    });
+    for (const { element } of drawn.splice(items.length)) element.remove();
+    none.set(items.length === 0);
+  };
   const draft = signal('');
   const send = async () => {
     const text = draft.get().trim();
@@ -230,14 +254,13 @@ export function ChatView(props: {
           atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 4;
         }}
       >
-        <div class="playground-chat__entries">
-          {() =>
-            entries.get().length === 0 ? (
-              <p class="playground-code__note">No conversation yet</p>
-            ) : (
-              entries.get().map(entry)
-            )
-          }
+        <div
+          class="playground-chat__entries cerebro-selectable"
+          ref={(element) => {
+            drawnIn = element;
+          }}
+        >
+          {() => (none.get() ? <p class="playground-code__note">No conversation yet</p> : null)}
         </div>
       </div>
       <div class="playground-chat__composer">
