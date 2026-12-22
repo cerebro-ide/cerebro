@@ -1806,6 +1806,10 @@ describe('review notes', () => {
       .toContain('second');
     expect(host('/r').params('terminal.open')).toHaveLength(starts);
     expect(env().editor.activeGroup.active).toBe('/r/src/reviewed.ts');
+    // It follows its line as the text's edited.
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{Home}{/Control}{Enter}');
+    expect(notesOf('/r')[0]?.line).toBe(2);
     await press('Resolve');
     expect(notesOf('/r')).toEqual([]);
     await userEvent.click(stripe('review'));

@@ -645,6 +645,18 @@ describe('the wheel', () => {
 });
 
 describe('ending', () => {
+  it('is started again by its owner once ended, not while it runs', async () => {
+    const { host, view } = await started();
+    expect(view.running).toBe(true);
+    view.restart();
+    expect(host.backend.write).not.toHaveBeenCalled();
+    host.exit(1, 0);
+    expect(view.running).toBe(false);
+    view.restart();
+    expect(view.running).toBe(true);
+    expect(host.backend.open).toHaveBeenCalledTimes(2);
+  });
+
   it('says when the process ends, and starts it again on Enter', async () => {
     const { host, view } = await started();
     host.output(1, '\x1b[?1006h');

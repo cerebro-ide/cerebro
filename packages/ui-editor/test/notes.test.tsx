@@ -103,6 +103,17 @@ const note = (line: number, last = line, text = 'Why?'): LineNote => ({
 });
 
 describe('review notes', () => {
+  it('leave the lines after them beside their numbers, and pressed where they are', async () => {
+    const editor = mount(new EditorDocument(TEXT), [note(0), note(1)]);
+    const top = (element: Element) => Math.round(element.getBoundingClientRect().top);
+    const number = [...editor.root.querySelectorAll('.cm-lineNumbers .cm-gutterElement')].find(
+      (element) => element.textContent === '4',
+    ) as Element;
+    await expect.poll(() => top(number) - top(editor.line(3))).toBe(0);
+    await userEvent.click(editor.line(2), { position: { x: 10, y: 3 } });
+    expect(editor.view.state.doc.lineAt(editor.view.state.selection.main.head).number).toBe(3);
+  });
+
   it('are added under the selected lines, by keys', async () => {
     const editor = mount(new EditorDocument(TEXT));
     // To the start of the third: the first two lines.
