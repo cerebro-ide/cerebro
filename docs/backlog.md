@@ -428,10 +428,6 @@ and the item's; then fix what they show.
   says if it's still running after 20 s. The next time, that line shows which. A ui-tree test failed
   once beside it as well ("selects the row clicked when the click focuses it, scrolled": its row
   not drawn 20 ms after the scroll), and passed 5 of 5 alone; that the load was why is a claim.
-- **The editor tabs' e2e test fails in a full local run under xvfb** (2026-11-12, and with main's
-  harness too; passes in CI): "scrolls tabs that don't fit…" finds "Show Hidden Tabs" still shown
-  after its 16 tabs are closed. The local window is 854×682, CI's 1280×900; that the size is why
-  is a claim.
 - **Find Action didn't list "Unstash Changes" once in a full local e2e run** (2026-11-11,
   feat/diff-window: the shelf test "unstashes the stash chosen", right after the test before it
   closed a diff window; the file alone passed five times). The trace was overwritten before it was
@@ -520,10 +516,6 @@ and the item's; then fix what they show.
   full local run), another way: nothing printed, so the » showed when checked, then hover found it
   hidden ("Element is not visible"): the row's fit changed between the two. What changed it isn't
   known yet.
-- **The agent e2e test's turn sometimes didn't expand** (3 runs in 9 locally: its file row never
-  showed; cause not found). The test double-clicks again until the turn shows expanded. If it's a
-  real bug, users could hit it too. Again on 2026-11-15 (once in four local runs, the turn shown,
-  its file row not after 5 s of double-clicks), so the retry doesn't hide it either.
 - **The Python e2e test's go to definition sometimes fails on Windows in CI** (#78 twice, #82 once):
   Ctrl+B never reaches lib.py in 30 s, while the host, asked directly then, answers the definition
   in 1 ms. The test now also prints where the page is (tab, line, focus, popup) when it fails.
