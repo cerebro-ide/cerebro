@@ -3336,7 +3336,10 @@ choose between the "code" the "view" or a side by side display of both". From In
   GitHub's anchor (lower case, punctuation dropped, spaces as hyphens). Claude's choice, open to
   change: every link shows the pointer. A web one (`http:`, `https:`) opens its page in the
   system's browser (added 2026-11-16), as Quick Documentation's (decision "Quick Documentation").
-  A link's definition (`[x]: https://x.y`) draws nothing, as on GitHub. **Not yet:** another
+  A link's definition (`[x]: https://x.y`) draws nothing, as on GitHub. A link that names it
+  (`[text][x]`, `[x]`) goes to its address, in any case, and a reference nothing defines is the text
+  it is, as CommonMark has both (fixed 2026-12-22: each was drawn as a link that went nowhere, "Ctrl+[
+  and Ctrl+]" too). **Not yet:** another
   file's anchor, and paths from the repository's root.
 - **Not yet:** IntelliJ's setting to turn the auto-scroll off; HTML drawn;
   IntelliJ's Find Action names ("View as Editor"…); its Split Layout menu.

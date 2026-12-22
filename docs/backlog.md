@@ -376,9 +376,6 @@ and the item's; then fix what they show.
   switching tabs by mouse or Ctrl+Tab with a hover showing (each closed it). The test now looks at
   the shown editor's and, failing, prints each editor's tooltips and whether it's shown.
 
-- **The Markdown preview draws a reference without a definition as a link** (seen 2026-12-22 in the
-  app): "Ctrl+[ and Ctrl+]" shows "and Ctrl+" as a link, its brackets gone. CommonMark has
-  `[text]` as a link only when the document defines it (`[text]: address`), else as the text it is.
 - **Lezer's HTML reads a tag's name without its digits** (`@lezer/html` 1.3.13, `nameChar`,
   measured 2026-11-16): `<h2>` is read as `h`, so its rules for closing an open `<p>` (`closeOnOpen`)
   never match a heading. A heading after a `<p>` left open is the paragraph's child: indented in
