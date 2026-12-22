@@ -218,12 +218,20 @@ export function setupCommands(
       ed()?.close(c.group, c.tab);
     },
   });
+  /** Closes the tabs of a group that `closes`; the others stay. */
+  const closeTabs = (c: TabContext, closes: (tab: Tab) => boolean) => {
+    for (const t of group(c).tabs.filter(closes)) ed()?.close(c.group, t.id);
+  };
+  const isKept = (t: Tab) => workspace.keptIn(t.id) !== undefined;
+  // Tabs kept open when switching stay, as IntelliJ's pinned ones do
+  // (`CloseAllEditorsButActiveAction`), but not with Close All Tabs, which takes them too.
+  const isOther = (c: TabContext) => (t: Tab) => t.id !== c.tab && !isKept(t);
   commands.register<TabContext>({
     id: 'editor.closeOthers',
     label: 'Close &Others',
-    enabled: (c?: TabContext) => c !== undefined && group(c).tabs.length > 1,
+    enabled: (c?: TabContext) => c !== undefined && group(c).tabs.some(isOther(c)),
     run: (c) => {
-      for (const t of group(c).tabs) if (t.id !== c.tab) ed()?.close(c.group, t.id);
+      closeTabs(c, isOther(c));
     },
   });
   commands.register<TabContext>({
@@ -231,7 +239,19 @@ export function setupCommands(
     label: 'Close &All Tabs',
     enabled: (c?: TabContext) => c !== undefined,
     run: (c) => {
-      for (const t of group(c).tabs) ed()?.close(c.group, t.id);
+      closeTabs(c, () => true);
+    },
+  });
+  // IntelliJ's Close All but Pinned, in a tab's menu only with tabs of both kinds
+  // (`CloseAllUnpinnedEditorsAction`).
+  commands.register<TabContext>({
+    id: 'editor.closeAllButKept',
+    label: 'Close All but Kept Open',
+    enabled: (c?: TabContext) => c !== undefined,
+    visible: (c?: TabContext) =>
+      c !== undefined && group(c).tabs.some(isKept) && group(c).tabs.some((t) => !isKept(t)),
+    run: (c) => {
+      closeTabs(c, (t) => !isKept(t));
     },
   });
   // Keep Open When Switching (decision "Tabs kept open when switching"): the tab in every
@@ -524,6 +544,11 @@ export function setupCommands(
     group: 'a-close',
   });
   menus.contribute({ menu: 'editor/tab', item: { command: 'editor.closeAll' }, group: 'a-close' });
+  menus.contribute({
+    menu: 'editor/tab',
+    item: { command: 'editor.closeAllButKept' },
+    group: 'a-close',
+  });
   menus.contribute({ menu: 'editor/tab', item: { command: 'editor.keepOpen' }, group: 'a-pin' });
   menus.contribute({
     menu: 'editor/tab',

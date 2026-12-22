@@ -4778,9 +4778,15 @@ session tabs".
   - Each area makes its own view of the tab (an editor's text is the same document, its scroll and
     caret its own); the design's "the same view" waits for sessions' tabs, whose terminal reattaches
     by its key.
-- **Not yet:** sessions' tabs, kept by default (with the sessions); a mark on a kept tab (IntelliJ
-  pins show one); Close Others and Close All Tabs leaving kept tabs, as IntelliJ's can leave pinned
-  ones.
+- **Closing several leaves them** (added 2026-12-22): a session's tab is kept by default, so Close
+  Others closed every session. As IntelliJ's pinned tabs (read from its source):
+  - Close Others leaves kept tabs (`CloseAllEditorsButActiveAction`), and is off when only those
+    are left.
+  - Close All but Kept Open, IntelliJ's Close All but Pinned (`CloseAllUnpinnedEditorsAction`), is in
+    a tab's menu when its group has tabs of both kinds. The name is Claude's choice, open to change.
+  - Close All Tabs still closes them all. Its action leaves none out in IntelliJ; whether the window
+    that closes them asks first wasn't read.
+- **Not yet:** a mark on a kept tab (IntelliJ's pins show one).
 
 ## Phase 1's end (2026-12-17)
 
