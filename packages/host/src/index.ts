@@ -64,7 +64,7 @@ export {
   type Worktree,
 } from './git.js';
 export {
-  claudeVersion,
+  HOOK_COMMAND,
   hookSettings,
   HOOK_STATES,
   listenForHooks,
@@ -77,6 +77,7 @@ export {
   type Heard,
   type HookMessage,
 } from './agents.js';
+export { claudeVersion, findClaude } from './claude.js';
 export {
   defaultHookCommand,
   defaultRebaseEditorCommand,

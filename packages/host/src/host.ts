@@ -10,13 +10,14 @@ import { TimedConnection } from './slow.js';
 import { spawn as spawnPty } from 'node-pty';
 import { Terminals, type SpawnPty } from './terminals.js';
 import {
-  claudeVersion,
+  HOOK_COMMAND,
   hookSettings,
   listenForHooks,
   socketPath,
   watchTitle,
   type AgentStatus,
 } from './agents.js';
+import { claudeVersion, findClaude } from './claude.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { SessionStore } from './sessions.js';
 import { readChat, readPrompts, TranscriptWatch } from './transcripts.js';
@@ -276,7 +277,10 @@ export function defaultRebaseEditorCommand(
 export function defaultHookCommand(
   execPath = process.execPath,
   entry = process.argv[1] ?? '',
+  platform: NodeJS.Platform = process.platform,
 ): string {
+  // For cmd.exe (`hookSettings`). A path there has no quotes in it.
+  if (platform === 'win32') return `set "ELECTRON_RUN_AS_NODE=1"&& "${execPath}" "${entry}" hook`;
   return `ELECTRON_RUN_AS_NODE=1 ${shellWord(execPath)} ${shellWord(entry)} hook`;
 }
 
@@ -2011,7 +2015,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       p.agent === true
         ? {
             args: ['--settings', hookSettings(hookCommand, await version), ...args],
-            env: { CEREBRO_HOOK_SOCKET: hooks, CEREBRO_AGENT_KEY: key },
+            env: {
+              CEREBRO_HOOK_SOCKET: hooks,
+              CEREBRO_AGENT_KEY: key,
+              [HOOK_COMMAND]: hookCommand,
+            },
             onData: watchTitle(() => {
               resumed(key);
             }),
@@ -2022,7 +2030,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     return terminals.open({
       key,
       cwd,
-      ...(typeof p.command === 'string' ? { command: p.command } : {}),
+      ...(typeof p.command === 'string'
+        ? { command: p.command === 'claude' ? findClaude() : p.command }
+        : {}),
       ...agent,
       cols: size(params, 'cols'),
       rows: size(params, 'rows'),

@@ -3,7 +3,6 @@
 // and tells the host, over a local socket, which agent did what. The host turns that into a state
 // for the UI: working on a turn, waiting for the user (a permission prompt, say), or done with it.
 
-import { execFile } from 'node:child_process';
 import { createConnection, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -130,29 +129,39 @@ export function socketPath(platform: NodeJS.Platform = process.platform): string
   return platform === 'win32' ? `\\\\.\\pipe\\${name}` : join(tmpdir(), `${name}.sock`);
 }
 
+/** The variable of an agent's environment with its hooks' command, for Windows' (`hookSettings`). */
+export const HOOK_COMMAND = 'CEREBRO_HOOK';
+
 /**
  * `--settings` for `claude`: each hook runs `command` with the hook's name after it. `version` is
  * Claude Code's: without it, or before INTERRUPT_SINCE, Interrupt is left out.
+ *
+ * On Windows Claude Code would run it in Git Bash, or in PowerShell where that isn't installed: it's
+ * run by `cmd.exe` in either case, started without a shell (`args`: Claude Code's hooks reference).
+ * The command is in HOOK_COMMAND, so its quotes meet no quoting on the way: `cmd.exe` puts a
+ * variable's text in place before it reads the line.
  */
-export function hookSettings(command: string, version?: string): string {
+export function hookSettings(
+  command: string,
+  version?: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
   const numbers = (version ?? '').split('.').map(Number);
   const at = INTERRUPT_SINCE.findIndex((n, i) => numbers[i] !== n);
   const interrupts = at < 0 || (numbers[at] ?? 0) > (INTERRUPT_SINCE[at] as number);
+  const run = (event: string) =>
+    platform === 'win32'
+      ? {
+          command: process.env['ComSpec'] ?? 'cmd.exe',
+          args: ['/d', '/c', `%${HOOK_COMMAND}%`, event],
+        }
+      : { command: `${command} ${event}` };
   const hooks = Object.fromEntries(
     Object.keys(HOOK_STATES)
       .filter((event) => event !== 'Interrupt' || interrupts)
-      .map((event) => [event, [{ hooks: [{ type: 'command', command: `${command} ${event}` }] }]]),
+      .map((event) => [event, [{ hooks: [{ type: 'command', ...run(event) }] }]]),
   );
   return JSON.stringify({ hooks });
-}
-
-/** Claude Code's version, as `claude --version` says it ("2.1.356 (Claude Code)"); undefined if it can't. */
-export function claudeVersion(command = 'claude'): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    execFile(command, ['--version'], { timeout: 3000 }, (_error, stdout) => {
-      resolve(/^\d+\.\d+\.\d+/.exec(stdout)?.[0]);
-    });
-  });
 }
 
 /** How much of a line is kept of what a session said or was asked, in characters. */
