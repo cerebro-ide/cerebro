@@ -7469,7 +7469,19 @@ done, and its session resumes after the app restarts.
   2026-12-03): the client used to end its side and wait for the host's, but on Windows a named pipe
   closed for writing is closed both ways, and the client went on before the host was done (measured
   on Windows: back after 60 ms, the host's 500 ms done after; with the line, back after it, ten
-  times of ten). The command is for a POSIX shell; Windows isn't handled yet (nor is `claude` there).
+  times of ten).
+- **On Windows** (2026-12-22; measured with the host's node-pty and a pretend `claude`):
+  - **`claude.exe` is run by its full path:** in a folder of the PATH, or in npm's package beside its
+    `claude.cmd` (the package's `bin`, read in 2.1.356), or where Claude's own installer puts it.
+    The bare name isn't found. Rejected: `claude.cmd`, where `cmd.exe` cuts a prompt at its first
+    line's end and refuses one of 8,400 characters.
+  - **Its hooks run without a shell** (`args`: Claude Code's hooks reference), as with one Claude Code
+    would use Git Bash, or PowerShell where that isn't installed, and a command can't be written for
+    both. `cmd.exe` runs the command, which is in the agent's environment (`CEREBRO_HOOK`), so its
+    quotes pass through nothing that quotes them again.
+  - **Not yet:** a prompt over about 30,000 characters doesn't start there (Windows' limit for a
+    command: error 206). Not tried with the real Claude Code on Windows, only a pretend one that
+    runs the hooks as documented.
 - **Shown** as a dot on the environment tabs (pulsing while working) and in the status bar for the
   active worktree; clicking the status bar item opens the Claude tool window. Colours not measured.
 - **Resuming:** the session's id from the hooks is kept per worktree (in the page's storage), and
@@ -7562,9 +7574,8 @@ worktree, and a Claude tool window running `claude`.
   worktree. The e2e tests that click in the editor hide it, since it narrows the editor.
 - **The 16 ANSI colours** are theme tokens (`--cerebro-terminal-ansi-0..15`); their values are not
   measured from WebStorm, a claim to check.
-- **Not done:** `claude` on Windows (it needs its `.cmd`), the PATH of an app started from the macOS
-  desktop, small gaps between block characters at line height 1.2, and our cursor's outline showing
-  over Claude's own input while unfocused.
+- **Not done:** the PATH of an app started from the macOS desktop, small gaps between block characters
+  at line height 1.2, and our cursor's outline showing over Claude's own input while unfocused.
 
 ## The look: WebStorm's Islands theme (2026-10-26)
 
