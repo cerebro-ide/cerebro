@@ -536,7 +536,7 @@ export interface DiffDocument {
 
 /**
  * A file's diff as `read` gives its two texts: "Loading…" until they're read, why if they can't
- * be, then the diff and its toolbar. Read again when `version` changes (a diff window getting the
+ * be, then the diff and its toolbar. Read again when `version` changes (the window getting the
  * focus back), it's shown again only if they've changed, so the caret stays where it was. With a
  * `document`, the right side is its text, and edits it: shown again when it's changed elsewhere.
  */
@@ -559,7 +559,7 @@ export function FileDiff(props: {
   worktree: string;
   /** The file as it is, read reactively, where neither side is it: the notes are on its lines. */
   now?: () => string | undefined;
-  version?: () => number;
+  version?: () => unknown;
   fontSize: () => number;
   tabSize: () => number;
   scrollTo?: DiffViewerProps['scrollTo'];
