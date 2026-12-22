@@ -17,7 +17,7 @@ paths:
 - **Where each package runs:** the UI packages (`jsx`, `ui-*`) in a real browser (Vitest's browser
   mode, Chromium through Playwright; CI uses its runner's Chrome through
   `CEREBRO_BROWSER_CHANNEL`); the rest in Node. `npm run check` runs formatting, lint, types and
-  coverage, as CI's first job does.
+  coverage, as CI's Linux jobs do between them (`static`, `test` in shards, `coverage`).
 - **Real git, not mocks, for git's behaviour:** a throwaway repository under `tmpdir()`, with
   `-c user.name=t -c user.email=t@t` on commits. Mock `git` only to test what's done with its
   output.

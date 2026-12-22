@@ -133,7 +133,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Changes and diffs (2026-10-26)](#changes-and-diffs-2026-10-26): the Commit tool window, side-by-side diffs; F4 from a diff to the code
 - [Terminals and the Claude tool window (2026-10-26)](#terminals-and-the-claude-tool-window-2026-10-26): xterm's headless core, Cerebro's renderer
 - [The look: WebStorm's Islands theme (2026-10-26)](#the-look-webstorms-islands-theme-2026-10-26): matched to WebStorm, pixel by pixel
-- [CI: quick, and few minutes (2026-10-26)](#ci-quick-and-few-minutes-2026-10-26): one Linux job first, then macOS and Windows
+- [CI: quick, and few minutes (2026-10-26)](#ci-quick-and-few-minutes-2026-10-26): the Linux checks in parallel jobs and shards first (changed 2026-12-22), then macOS and Windows
 - [End-to-end tests (2026-10-25)](#end-to-end-tests-2026-10-25): the built app, driven by Playwright
 - [Desktop conventions in the UI (2026-10-25)](#desktop-conventions-in-the-ui-2026-10-25): an application, not a website
 - [CodeMirror 6, not Monaco (2026-10-25)](#codemirror-6-not-monaco-2026-10-25): why CodeMirror
@@ -7223,9 +7223,19 @@ $0.006, Windows $0.010 and macOS $0.062 (GitHub's billing docs). Choices of Clau
   Playwright's Chromium and libraries took 11 s to 10 minutes (measured), waiting on apt.
 - **Pull requests only:** a pull request's run tests its merge into main, so main isn't run again
   after merging. Markdown-only changes don't run.
-- **One Linux job** for the checks, the build and the Linux end-to-end tests: one install and one
-  rounded-up minute fewer than two jobs.
-- **macOS and Windows only after the check passes,** so their dearer minutes aren't spent on a
+- **The Linux checks in parallel jobs (changed 2026-12-22):** Ido, "Can you lower the time
+  instead? Using more shards, running things in parallel?", when the one Linux job neared its
+  10-minute timeout (measured: about 7.5 minutes, of which `npm ci` 50 s, format 10 s, lint 40 s,
+  types 43 s, the unit and browser tests 157 s, the Linux end-to-end tests 145 s). Now `static`
+  (format, lint, types), `test` in three shards, `coverage`, and `e2e-linux` in three shards, at
+  once. Coverage is 100% per file over all the tests, so each shard keeps its coverage unchecked
+  (`--reporter=blob`, the threshold off), and `coverage` merges them (`vitest --merge-reports
+  --coverage`) and checks it: measured, two shards of three fail it. Vitest splits files by a
+  hash of their paths, not by time: the end-to-end tests in two shards took 125 s and 45 s, in
+  three 59 to 117 s (measured). Measured on #513: the Linux stage done 133 s after it started,
+  against 425 s in one job, for 15 billed Linux minutes against 8 (each job's install and
+  rounded-up minute). Before: one job, one install and one rounded-up minute fewer than two.
+- **macOS and Windows only after the Linux jobs pass,** so their dearer minutes aren't spent on a
   change that fails anyway. It makes a run about a minute longer when everything passes.
 - **10-minute timeouts** on every job, instead of GitHub's default of 6 hours, so a hang can't
   use up the month.
