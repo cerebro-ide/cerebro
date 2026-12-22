@@ -271,12 +271,31 @@ export const GROUP_MENU = 'agentSessions/group';
 /** A session's menu, in the Agent Sessions window. */
 export const SESSION_MENU = 'agentSessions/session';
 
+/** The host that keeps a session, which is known. */
+function hostOf(id: string) {
+  const session = agentSessions.get(id) as Session & { project: string };
+  return projects.get().find((p) => p.path === session.project)?.host;
+}
+
 /** Names a session, through the host that keeps it, which tells of it as changed. */
 export async function renameSession(id: string, name: string): Promise<void> {
   // Named from the list, so known.
-  const session = agentSessions.get(id) as Session & { project: string };
-  const host = projects.get().find((p) => p.path === session.project)?.host;
-  await host?.request('sessions.rename', { id, name });
+  await hostOf(id)?.request('sessions.rename', { id, name });
+}
+
+/** A prompt sent in a session, as its host reads it from the session's transcript. */
+interface Prompt {
+  id: string;
+  text: string;
+  time: number;
+}
+
+/** A prompt's row: `prompt:<session>:<id>`. */
+const PROMPT = 'prompt:';
+
+/** The session a prompt's row is under. */
+function promptSession(key: string): string {
+  return key.slice(PROMPT.length, key.indexOf(':', PROMPT.length));
 }
 
 /**
@@ -315,17 +334,32 @@ export function AgentSessions(props: {
     const [state, group = ''] = key.slice(STATUS.length).split(':') as [AgentState, string?];
     return [state, group];
   };
+  /** The prompts read, by their rows' keys. */
+  const prompts = new Map<string, Prompt>();
+  /** A session's prompts, from its host, read as it's expanded and again as it changes. */
+  const promptsOf = async (id: string): Promise<string[]> => {
+    const list = ((await hostOf(id)?.request('sessions.prompts', { id })) ?? []) as Prompt[];
+    return list.map((prompt) => {
+      const key = `${PROMPT}${id}:${prompt.id}`;
+      prompts.set(key, prompt);
+      return key;
+    });
+  };
+  /** Whether a row is a session's. */
+  const isSession = (key: string) =>
+    !key.startsWith(GROUP) && !key.startsWith(STATUS) && !key.startsWith(PROMPT);
   // The user's groups first, in their order, then the sessions in none, as IntelliJ's changelists
-  // over the changes Group By sorts.
+  // over the changes Group By sorts; each session's prompts under it.
   const model = new TreeModel<string>({
     children: (node) => {
       if (node === undefined) return [...groups.get().map((g) => `${GROUP}${g.id}`), ...level('')];
       if (node.startsWith(GROUP)) return level(node.slice(GROUP.length));
+      if (isSession(node)) return promptsOf(node);
       const [state, group] = statusOf(node);
       return inStatus(state, group);
     },
     key: (node) => node,
-    isLeaf: (node) => !node.startsWith(STATUS) && !node.startsWith(GROUP),
+    isLeaf: (node) => node.startsWith(PROMPT),
   });
   /** Groups seen: each is expanded when first seen, and stays as the user leaves it. */
   const seen = new Set<string>();
@@ -357,13 +391,13 @@ export function AgentSessions(props: {
         ? key.slice(GROUP.length)
         : key.startsWith(STATUS)
           ? statusOf(key)[1] || undefined
-          : agentSessions.get(key)?.group;
+          : agentSessions.get(key.startsWith(PROMPT) ? promptSession(key) : key)?.group;
   /**
    * Dragged: sessions into a group, or out of all (onto those in none, or below the rows), to the
    * group they're dropped on or in; a group before or after another, to reorder them.
    */
   const drag: TreeDrag<string> = {
-    canDrag: (key) => !key.startsWith(STATUS),
+    canDrag: (key) => key.startsWith(GROUP) || isSession(key),
     target: (dragged, over, position) => {
       const [first] = dragged;
       if (first?.startsWith(GROUP)) {
@@ -415,13 +449,16 @@ export function AgentSessions(props: {
         model={model}
         label="Agent Sessions"
         drag={drag}
+        // A session opens on a double click, as a file does; a group expands.
+        openParents={isSession}
         onOpen={(id) => {
-          props.open(id);
+          // A prompt opens its session.
+          props.open(id.startsWith(PROMPT) ? promptSession(id) : id);
         }}
         onContextMenu={(event, id) => {
-          // A status has none.
+          // A status and a prompt have none.
           if (id.startsWith(GROUP)) props.groupMenu(event, id.slice(GROUP.length));
-          else if (!id.startsWith(STATUS)) props.menu(event, id);
+          else if (isSession(id)) props.menu(event, id);
         }}
         row={(id) => () => {
           if (id.startsWith(GROUP)) {
@@ -431,6 +468,14 @@ export function AgentSessions(props: {
                 {groups.get().find((g) => g.id === group)?.name}
               </span>,
               <span class="playground-sessions__count">{String(inGroup(group).length)}</span>,
+            ];
+          }
+          if (id.startsWith(PROMPT)) {
+            // Shown once read.
+            const prompt = prompts.get(id) as Prompt;
+            return [
+              <span class="playground-sessions__prompt">{prompt.text.split('\n', 1)[0]}</span>,
+              <span class="playground-sessions__time">{formatCommitDate(prompt.time)}</span>,
             ];
           }
           if (id.startsWith(STATUS)) {

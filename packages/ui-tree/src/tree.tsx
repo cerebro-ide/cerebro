@@ -55,9 +55,10 @@ export interface TreeViewProps<T> {
   onOpen?: (node: T) => void;
   /**
    * Whether double click and Enter open any node, never expanding it, as IntelliJ's hierarchy
-   * trees (`HierarchyBrowserBase`: no toggle click, Edit Source on double click and Enter).
+   * trees (`HierarchyBrowserBase`: no toggle click, Edit Source on double click and Enter); as a
+   * function, the parents it says open, the others expanding.
    */
-  openParents?: boolean;
+  openParents?: boolean | ((node: T) => boolean);
   /**
    * Whether Enter opens every selected row that opens (a leaf, or any with `openParents`), in the
    * order they show, as IntelliJ's trees that edit source on Enter (`EditSourceOnEnterKeyHandler`
@@ -157,8 +158,14 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
     viewport.top = element.scrollTop;
   };
 
+  /** Whether a row opens rather than expanding: a leaf, or a parent that opens. */
+  const opens = (row: TreeRow<T>) =>
+    row.leaf ||
+    (typeof props.openParents === 'function'
+      ? props.openParents(row.node)
+      : props.openParents === true);
   const open = (row: TreeRow<T>) => {
-    if (row.leaf || props.openParents) props.onOpen?.(row.node);
+    if (opens(row)) props.onOpen?.(row.node);
     else model.toggle(row.node);
   };
 
@@ -168,8 +175,7 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
     else if (event.shiftKey) model.extendTo(row.key);
     else {
       model.select(row.key);
-      if (!row.leaf && !props.openParents && props.toggleOnClick?.() === true)
-        model.toggle(row.node);
+      if (!opens(row) && props.toggleOnClick?.() === true) model.toggle(row.node);
     }
   };
 
@@ -208,9 +214,7 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
       },
       Enter: () => {
         const opening = props.openSelected
-          ? model.rows.filter(
-              (row) => model.selection.has(row.key) && (row.leaf || props.openParents),
-            )
+          ? model.rows.filter((row) => model.selection.has(row.key) && opens(row))
           : [];
         if (opening.length > 0) {
           for (const row of opening) props.onOpen?.(row.node);
@@ -300,7 +304,7 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
         }}
         on:dblclick={() => {
           // Its two clicks have toggled it already.
-          if (!row.leaf && !props.openParents && props.toggleOnClick?.() === true) return;
+          if (!opens(row) && props.toggleOnClick?.() === true) return;
           open(row);
         }}
         on:contextmenu={(event) => {

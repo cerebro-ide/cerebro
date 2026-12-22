@@ -4468,11 +4468,22 @@ sessions belong to the project, many to it, each knowing where it's working now.
   counting as that group's (Claude's choice, open to change). The host has it in the group from its
   first prompt: asked before it starts. Each group starts open, and stays as the user leaves it
   while the window lives.
+- **A session's prompts under it** (the design: "Expanded, a session lists its prompts"), read by
+  the host from Claude Code's transcript as the session is expanded, and again as it changes. The
+  transcript's path comes from the hooks (`transcript_path`, Claude Code's hooks reference): it
+  moves with the session (measured: a session that entered a worktree had its transcript under the
+  worktree's folder in `~/.claude/projects`, not the one it started in). A prompt, measured on
+  2.1.354: a `user` entry whose content is a string or text (and image) blocks, not `isMeta` (a
+  skill's text), not `isSidechain` (a subagent's); tool results are `user` entries of
+  `tool_result` blocks. Slash commands (`<command-name>…`) aren't listed: Claude's choice, open to
+  change. Each shows its first line and when it was sent. A double click on a session opens it
+  rather than expanding it, as a file's does; on a prompt, it opens its session, which the Chat view
+  will open at the prompt.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
-- **Not yet** (the design's, to come): the prompts under a session, the Chat view, the count of a
-  session's background tasks (which hooks say so is to be measured); sessions started outside
-  Cerebro (no hooks of its own reach them).
+- **Not yet** (the design's, to come): the Chat view, and a prompt opening it at the prompt; the
+  count of a session's background tasks (which hooks say so is to be measured); sessions started
+  outside Cerebro (no hooks of its own reach them).
 
 ## Tabs kept open when switching (2026-12-22)
 
