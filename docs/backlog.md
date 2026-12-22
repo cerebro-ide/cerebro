@@ -202,7 +202,7 @@ Ido (2026-12-18), on what was still open:
   `resets_at`), the cost, and `prompt_cache`: live, for each session, with nothing written to it.
   The context's breakdown by category (system prompt, tools, skills, messages, free space, the
   autocompact buffer) is `/context`'s alone; run on a session (`claude -p --resume <id>
-  /context`), it adds 13 entries to that session's transcript, so it's not to be run beside a live
+/context`), it adds 13 entries to that session's transcript, so it's not to be run beside a live
   one. `/usage` gives the same limits as text. Hooks' inputs also carry `model`, `effort` and the
   window's size.
 - **Background tasks:** no hook of their own. One starts in a PostToolUse whose `tool_input` has
@@ -335,6 +335,7 @@ its tests (129 of them ask `git.log`), beyond what collapsing needed.
 Seen on 2026-12-04, on #486's macOS e2e job, each once, in successive attempts at the same commit
 (a87d740), the other platforms green; neither test touches what #486 changed (Select In's Commit
 target).
+
 - `find.test.ts`, "finds and replaces in the open file, with the find bar": the find bar counted
   `1/4` for "Shape" in `src/use.ts`, which has 3; the Find window's test after it then failed
   because the replace hadn't happened. Not seen in the 50 failed runs before it.
@@ -473,8 +474,7 @@ and the item's; then fix what they show.
   modified then, which the test prints when it fails.
 - **The agent's e2e test "lists its turn … and shows its diff" failed once in five runs**
   (2026-11-11, on the diff viewer's branch, in a full local run; the file alone passed four times):
-  which assertion wasn't kept. The next failure's message will say. On macOS in CI (#169, run
-  43007945845) it counted one "Write a file" turn in 15 s, not the two of the runs before and after
+  which assertion wasn't kept. The next failure's message will say. On macOS in CI (#169, run 43007945845) it counted one "Write a file" turn in 15 s, not the two of the runs before and after
   the restart; it now prints the rows, the status bar, the agent's terminal and the app's standard
   error when that fails. Again on macOS (#184, run 43081109016): one turn, the status bar "Claude is
   done", the terminal "pretend claude: --resume fake-session" (the second run started), nothing in
@@ -528,13 +528,6 @@ and the item's; then fix what they show.
 - **The editor test "edits its document by real typing, with undo" failed once in CI** (Linux,
   2026-11-04, run 41836677496, on a change to the macOS native module alone): expected `'one'`,
   got `'one '`. Cause not found yet; not reproduced locally.
-- **Two Find in Files tests failed in a full local run** (2026-11-07, on feat/log-filters; they
-  pass alone): "searches only files the File mask takes" saw a search for each of three keys where
-  it expects one, and "opens what it finds in the Find window" failed after it. That the keys
-  came further apart than the search's 150 ms delay under the run's load is a claim, not measured;
-  the earlier fix (ed7bffc) measured that for the test of typing.
-  Again on 2026-11-08 (feat/indent, a full run while the machine's network kept changing): 4
-  searches where 2 were expected; it passed alone 3 times.
 - **A Log e2e test sometimes finds its toolbar's » hidden in a full local run** (WSLg; never alone,
   never in CI). Most of these failures were the test resizing the window after launch, before
   WSLg's window manager placed it, which undid the size (measured 2026-11-09: 1024×768, then back to
