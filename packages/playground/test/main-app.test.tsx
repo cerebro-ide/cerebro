@@ -457,6 +457,32 @@ describe('a file that can’t be read', () => {
   });
 });
 
+describe('a file changed on disk while its tab was hidden', () => {
+  it('is read again as its tab is shown, not only every 2 seconds', async () => {
+    answers.set('fs.read', { text: 'text\n' });
+    const { editor } = env();
+    const reads = () =>
+      host('/r')
+        .params('fs.read')
+        .filter((p) => (p as { path: string }).path === '/r/hidden.txt').length;
+    editor.open({ id: '/r/hidden.txt', title: 'hidden.txt' });
+    await expect.poll(() => documentRead('/r/hidden.txt')).toBeDefined();
+    editor.open({ id: '/r/other.txt', title: 'other.txt' });
+    await expect.poll(() => documentRead('/r/other.txt')).toBeDefined();
+    // Five times at once: the reads of the timer, one every 2 s at most, can't add up to them.
+    const before = reads();
+    for (let i = 0; i < 5; i++) {
+      editor.open({ id: '/r/hidden.txt', title: 'hidden.txt' });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      editor.open({ id: '/r/other.txt', title: 'other.txt' });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(reads() - before).toBeGreaterThanOrEqual(5);
+    answers.delete('fs.read');
+    for (const id of ['/r/hidden.txt', '/r/other.txt']) editor.close(editor.activeGroup.id, id);
+  });
+});
+
 describe('a file with Windows’ line breaks', () => {
   it('says so on the status bar', async () => {
     answers.set('fs.read', { text: 'one\r\ntwo\r\n' });

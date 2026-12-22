@@ -214,6 +214,7 @@ import {
   documentRead,
   onBeforeSave,
   reloadAll,
+  reloadOpen,
   saveAll,
   saveFiles,
   setupSaving,
@@ -1365,6 +1366,14 @@ setupSaving(
       (window.cerebro as NonNullable<Window['cerebro']>).platform,
     ),
 );
+// A file's read again as its tab is shown, a diff's too, not only every 2 seconds: switched to just
+// after an agent wrote it, it showed its old text for up to 1.7 s (measured).
+effect(() => {
+  const tab = editor()?.activeGroup.activeTab;
+  const path = tab && tabPath(tab.id);
+  if (path !== undefined) untracked(() => void reloadOpen(path));
+  return undefined;
+});
 // The samples open with sample files; a real project with none.
 const environments = setupEnvironments(services.commands, services.menus, (env) => {
   if (initial.length === 0) seedFiles(env, tabOf);
