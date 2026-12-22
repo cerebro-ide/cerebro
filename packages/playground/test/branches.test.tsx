@@ -1189,6 +1189,7 @@ describe('Delete', () => {
     await choose('feature', 'Delete');
     await expect.poll(() => last()?.title).toBe('Deleted Branch: feature');
     expect(last()?.actions.map((a) => a.label)).toEqual(['Restore', 'View Commits']);
+    host.answers['git.changes'] = () => [{ path: 'a.ts', status: 'modified' }];
     last()?.actions[1]?.run();
     const box = await dialog();
     expect(box.querySelector('.cerebro-dialog__title')?.textContent).toBe(
@@ -1210,6 +1211,14 @@ describe('Delete', () => {
     await expect
       .poll(() => host.params('git.changes').at(-1))
       .toEqual({ path: '/r', from: 'p', to: 'c2', merged: ['c1'] });
+    // Enter on one opens its diff, and doesn't press Restore.
+    const file = () => box.querySelector<HTMLElement>('.playground-log__files .cerebro-tree-row');
+    await userEvent.click(await vi.waitUntil(file));
+    openTab.mockClear();
+    await userEvent.keyboard('{Enter}');
+    expect(openTab).toHaveBeenCalledOnce();
+    expect(box.isConnected).toBe(true);
+    delete host.answers['git.changes'];
     await press('Close');
     expect(host.params('git.restoreBranch')).toEqual([]);
     last()?.actions[1]?.run();
