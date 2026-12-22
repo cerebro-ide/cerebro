@@ -137,8 +137,22 @@ export function placeOf(session: Session): string {
   return spec.branch === '' ? spec.name : `${spec.name} · ${spec.branch}`;
 }
 
-/** The project's sessions; `open` opens one's tab. */
-export function AgentSessions(props: { open: (id: string) => void }): Node {
+/** A session's menu, in the Agent Sessions window. */
+export const SESSION_MENU = 'agentSessions/session';
+
+/** Names a session, through the host that keeps it, which tells of it as changed. */
+export async function renameSession(id: string, name: string): Promise<void> {
+  // Named from the list, so known.
+  const session = agentSessions.get(id) as Session & { project: string };
+  const host = projects.get().find((p) => p.path === session.project)?.host;
+  await host?.request('sessions.rename', { id, name });
+}
+
+/** The project's sessions; `open` opens one's tab, `menu` opens one's menu. */
+export function AgentSessions(props: {
+  open: (id: string) => void;
+  menu: (event: MouseEvent, id: string) => void;
+}): Node {
   const project = computed(() => activeProject());
   const shown = computed(() => {
     const path = project.get()?.path;
@@ -176,6 +190,9 @@ export function AgentSessions(props: { open: (id: string) => void }): Node {
         label="Agent Sessions"
         onOpen={(id) => {
           props.open(id);
+        }}
+        onContextMenu={(event, id) => {
+          props.menu(event, id);
         }}
         row={(id) => () => {
           // Shown, so known.

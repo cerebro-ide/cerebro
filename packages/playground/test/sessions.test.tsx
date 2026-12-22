@@ -8,6 +8,7 @@ import {
   AgentSessions,
   followSession,
   placeOf,
+  renameSession,
   sessionOf,
   sessionTab,
   setupFollow,
@@ -55,11 +56,14 @@ afterEach(() => {
   dispose?.();
 });
 
-const mount = (open: (id: string) => void = () => undefined) => {
+const mount = (
+  open: (id: string) => void = () => undefined,
+  menu: (event: MouseEvent, id: string) => void = () => undefined,
+) => {
   const box = document.createElement('div');
   box.style.height = '300px';
   document.body.append(box);
-  const handle = render(() => <AgentSessions open={open} />, box);
+  const handle = render(() => <AgentSessions open={open} menu={menu} />, box);
   dispose = () => {
     handle.dispose();
     box.remove();
@@ -190,12 +194,25 @@ describe('a session’s tab', () => {
     agentSessions.delete('t');
   });
 
-  it('opens from its row', async () => {
+  it('opens from its row, which has a menu', async () => {
     const opened: string[] = [];
-    const box = mount((id) => opened.push(id));
+    const menus: string[] = [];
+    const box = mount(
+      (id) => opened.push(id),
+      (_event, id) => menus.push(id),
+    );
     await expect.poll(() => rows(box).length).toBeGreaterThan(0);
-    await userEvent.dblClick(box.querySelector('.cerebro-tree-row[data-key="a"]') as Element);
+    const row = box.querySelector('.cerebro-tree-row[data-key="a"]') as Element;
+    await userEvent.dblClick(row);
     expect(opened).toEqual(['a']);
+    await userEvent.click(row, { button: 'right' });
+    expect(menus).toEqual(['a']);
+  });
+
+  it('is renamed through its host', async () => {
+    host.answers['sessions.rename'] = () => null;
+    await renameSession('a', 'Mine');
+    expect(host.params('sessions.rename')).toEqual([{ id: 'a', name: 'Mine' }]);
   });
 });
 

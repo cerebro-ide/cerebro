@@ -1044,6 +1044,59 @@ describe('the Agent Sessions window', () => {
     await userEvent.click(stripe('agentSessions'));
   });
 
+  it('has a menu on each session: Open, Rename, End Session', async () => {
+    closeTabs();
+    await userEvent.click(stripe('agentSessions'));
+    /** Ends the session from its menu: its agent's process closed, its tab with it. */
+    const end = async () => {
+      const closed = host('/r').params('terminal.close').length;
+      await userEvent.click(row('s'), { button: 'right' });
+      await userEvent.click(menuItem('End Session'));
+      await expect.poll(() => host('/r').params('terminal.close').length).toBe(closed + 1);
+      expect(workspace.keptIn('session:s')).toBeUndefined();
+      expect(env().editor.groups.some((g) => g.tabs.some((t) => t.id === 'session:s'))).toBe(false);
+    };
+    // Asked for by Search Everywhere without a session: disabled, so not shown (measured before:
+    // End Session's state threw, and the popup never opened).
+    await userEvent.keyboard('{Shift}{Shift}');
+    await popupItems();
+    await userEvent.keyboard('End Session');
+    await expect
+      .poll(() => document.querySelector('.cerebro-popup')?.textContent)
+      .toContain('Nothing found');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(row('s'), { button: 'right' });
+    expect(await menuItems()).toEqual(['Open', 'Rename…', 'End Session']);
+    await userEvent.keyboard('{Escape}');
+    // Still running from before, its tab closed.
+    await end();
+    // Not running: nothing to end.
+    await userEvent.click(row('s'), { button: 'right' });
+    expect(menuItem('End Session').getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(menuItem('Open'));
+    expect(env().editor.activeGroup.active).toBe('session:s');
+    // Renamed through the host, which tells of it; not if cancelled.
+    answers.set('sessions.rename', null);
+    await userEvent.click(row('s'), { button: 'right' });
+    await userEvent.click(menuItem('Rename…'));
+    await dialog();
+    await press('Cancel');
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    expect(host('/r').params('sessions.rename')).toEqual([]);
+    await userEvent.click(row('s'), { button: 'right' });
+    await userEvent.click(menuItem('Rename…'));
+    const field = (await dialog()).querySelector('input') as HTMLInputElement;
+    expect(field.value).toBe('Fix it');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Mine{Enter}');
+    await expect
+      .poll(() => host('/r').params('sessions.rename').at(-1))
+      .toEqual({ id: 's', name: 'Mine' });
+    // Open, kept: closed everywhere.
+    await end();
+    await userEvent.click(stripe('agentSessions'));
+  });
+
   it('has Follow Session in its header, on by default, turned off and on', async () => {
     await userEvent.click(stripe('agentSessions'));
     const follow = q('button[aria-label="Follow Session"]');

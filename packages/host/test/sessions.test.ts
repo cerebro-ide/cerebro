@@ -49,6 +49,10 @@ describe('the sessions', () => {
       time: 4,
     });
     expect(store.list().map((s) => s.id)).toEqual(['s', 't']);
+    // Renamed: kept so; a prompt after it doesn't name it again.
+    expect(store.rename('t', 'Mine')?.name).toBe('Mine');
+    expect(store.heard(hook({ sessionId: 't', prompt: 'Later' }))?.name).toBe('Mine');
+    expect(store.rename('none', 'x')).toBeUndefined();
     await store.saved();
     const again = await SessionStore.open(file);
     expect(again.list()).toEqual(store.list());
