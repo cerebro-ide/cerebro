@@ -11,10 +11,39 @@
 // takes it out, Shift+click and Shift with the moving keys select a range, Ctrl+A (Cmd+A) selects
 // every row that shows, and a context menu on a selected row keeps the others; where a tree asks,
 // Enter opens them all.
+//
+// Rows dragged onto others, where a tree asks (`drag`): the selection if a selected row is dragged,
+// else the row. Where the pointer is in a row says where they'd go, which the tree's owner turns
+// into the row they'd go to and how (a session dropped on another in a group goes to the group),
+// or nowhere: into the row (an area over it), before or after it (a line).
 
 import { onCleanup, type Child } from '@cerebro-ide/jsx';
 import { effect, makeObservable, untracked } from '@cerebro-ide/reactive';
 import type { TreeModel, TreeRow } from './model.js';
+
+/** Where dragged rows go: into a row, or before or after it; into the tree itself, `key` undefined. */
+export interface TreeDrop {
+  key: string | undefined;
+  position: 'into' | 'before' | 'after';
+}
+
+/** What a tree lets be dragged, and where to. */
+export interface TreeDrag<T> {
+  /** Whether a row can be dragged. */
+  canDrag: (node: T) => boolean;
+  /**
+   * Where rows dragged over a row (undefined: below the rows) would go, or nowhere. `position` is
+   * where the pointer is in it: its top third before, its bottom third after, else into (a leaf's
+   * halves, before and after); below the rows, into.
+   */
+  target: (
+    dragged: readonly T[],
+    over: T | undefined,
+    position: TreeDrop['position'],
+  ) => TreeDrop | undefined;
+  /** The rows dropped where `target` said. */
+  drop: (dragged: readonly T[], target: TreeDrop) => void;
+}
 
 export interface TreeViewProps<T> {
   model: TreeModel<T>;
@@ -49,6 +78,8 @@ export interface TreeViewProps<T> {
   onContextMenu?: (event: MouseEvent, node: T) => void;
   /** Default: 24. */
   rowHeight?: number;
+  /** Rows dragged onto others: none unless given. */
+  drag?: TreeDrag<T>;
 }
 
 /** Rows drawn beyond each edge of the view, so a quick scroll doesn't show blanks. */
@@ -66,6 +97,16 @@ class Viewport {
   }
 }
 
+/** A drag over the tree: what's dragged, and where it would go. */
+class Dragging<T> {
+  nodes: readonly T[] = [];
+  target: TreeDrop | undefined = undefined;
+
+  constructor() {
+    makeObservable(this);
+  }
+}
+
 function cls(...names: (string | false | undefined)[]): string {
   return names.filter(Boolean).join(' ');
 }
@@ -77,6 +118,32 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
   let element: HTMLElement | undefined;
   /** While a press is focusing the tree. */
   let pointing = false;
+  const dragging = new Dragging<T>();
+
+  /** Where rows dragged over a point of the tree would go, from the row under it. */
+  const dropAt = (event: DragEvent): TreeDrop | undefined => {
+    const drag = props.drag;
+    if (!drag || dragging.nodes.length === 0) return undefined;
+    const element = (event.target as Element).closest<HTMLElement>('.cerebro-tree-row');
+    const row = model.rows.find((r) => r.key === element?.dataset['key']);
+    if (!element || !row) return drag.target(dragging.nodes, undefined, 'into');
+    const box = element.getBoundingClientRect();
+    const at = (event.clientY - box.top) / box.height;
+    const position = row.leaf
+      ? at < 0.5
+        ? 'before'
+        : 'after'
+      : at < 1 / 3
+        ? 'before'
+        : at > 2 / 3
+          ? 'after'
+          : 'into';
+    return drag.target(dragging.nodes, row.node, position);
+  };
+  const endDrag = () => {
+    dragging.nodes = [];
+    dragging.target = undefined;
+  };
 
   /** Scrolls the selected row into view, if it isn't. */
   const reveal = () => {
@@ -203,8 +270,21 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
             'cerebro-tree-row',
             model.selection.has(row.key) && 'cerebro-tree-row--selected',
             props.rowClass?.(row.node),
+            dragging.target?.key === row.key &&
+              `cerebro-tree-row--drop-${dragging.target.position}`,
           )
         }
+        draggable={props.drag?.canDrag(row.node) === true}
+        on:dragstart={(event) => {
+          // Only rows that can be dragged are draggable.
+          const drag = props.drag as TreeDrag<T>;
+          if (!model.selection.has(row.key)) model.select(row.key);
+          dragging.nodes = model.rows
+            .filter((r) => model.selection.has(r.key) && drag.canDrag(r.node))
+            .map((r) => r.node);
+          (event.dataTransfer as DataTransfer).effectAllowed = 'move';
+        }}
+        on:dragend={endDrag}
         role="treeitem"
         aria-level={row.depth + 1}
         aria-expanded={row.leaf ? null : String(row.expanded)}
@@ -271,7 +351,14 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
 
   return (
     <div
-      class="cerebro-tree"
+      class={() =>
+        cls(
+          'cerebro-tree',
+          dragging.target?.key === undefined &&
+            dragging.target !== undefined &&
+            'cerebro-tree--drop',
+        )
+      }
       role="tree"
       aria-multiselectable="true"
       aria-label={props.label}
@@ -301,6 +388,23 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
         viewport.top = (event.currentTarget as HTMLElement).scrollTop;
       }}
       on:keydown={onKey}
+      on:dragover={(event) => {
+        const target = dropAt(event);
+        dragging.target = target;
+        // Allowed where it would go somewhere.
+        if (target) event.preventDefault();
+      }}
+      on:dragleave={(event) => {
+        const to = event.relatedTarget as Node | null;
+        if (!(event.currentTarget as Node).contains(to)) dragging.target = undefined;
+      }}
+      on:drop={(event) => {
+        event.preventDefault();
+        const target = dragging.target;
+        const nodes = dragging.nodes;
+        endDrag();
+        if (target) props.drag?.drop(nodes, target);
+      }}
       on:pointerdown={() => {
         // The focus a press gives comes within its task: a timer runs after it.
         pointing = true;

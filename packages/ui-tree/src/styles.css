@@ -85,3 +85,20 @@
     transition: none;
   }
 }
+
+/* Where dragged rows would go: into a row, or the tree itself, as an area; before or after a row,
+   as a line. Drawn as a dragged tab's places are (ui-layout). */
+.cerebro-tree-row--drop-into,
+.cerebro-tree--drop .cerebro-tree__spacer {
+  outline: 1px solid var(--cerebro-drop);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--cerebro-drop) 16%, transparent);
+}
+
+.cerebro-tree-row--drop-before {
+  box-shadow: inset 0 2px 0 var(--cerebro-drop);
+}
+
+.cerebro-tree-row--drop-after {
+  box-shadow: inset 0 -2px 0 var(--cerebro-drop);
+}
