@@ -200,6 +200,21 @@ describe('agents’ hooks', () => {
     server.close();
   });
 
+  it('gives the folder on Windows with slashes, as git gives worktrees', async () => {
+    const path = socketPath();
+    const statuses: AgentStatus[] = [];
+    const server = listenForHooks(
+      path,
+      (status) => {
+        statuses.push(status);
+      },
+      'win32',
+    );
+    await sendHook(path, { key: 'k', event: 'Stop', input: { cwd: 'C:\\r\\x' } });
+    expect(statuses.map((status) => status.cwd)).toEqual(['C:/r/x']);
+    server.close();
+  });
+
   it('tells a hook inside a subagent apart, without its own folder and model', async () => {
     const path = socketPath();
     const statuses: AgentStatus[] = [];

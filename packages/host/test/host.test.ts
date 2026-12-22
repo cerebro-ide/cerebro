@@ -2568,6 +2568,11 @@ describe('terminals', () => {
     expect(pty.resize).toHaveBeenCalledWith(80, 24);
     await ui.request('terminal.close', { id: 1 });
     expect(pty.kill).toHaveBeenCalledTimes(1);
+    // Another program is run as it's named.
+    await ui.request('terminal.open', { key: 'p', cwd: '/w', command: 'python3' });
+    expect(spawn).toHaveBeenLastCalledWith('python3', [], expect.anything());
+    await ui.request('terminal.close', { id: 2 });
+    expect(pty.kill).toHaveBeenCalledTimes(2);
     await ui.request('terminal.open', { key: 'k', cwd: '/w' });
     expect(spawn).toHaveBeenLastCalledWith(
       expect.any(String),
@@ -2576,7 +2581,7 @@ describe('terminals', () => {
     );
     // Ending the connection ends its terminals.
     await stop();
-    expect(pty.kill).toHaveBeenCalledTimes(2);
+    expect(pty.kill).toHaveBeenCalledTimes(3);
   });
 
   it('runs an agent with Cerebro’s hooks, telling the UI its status', async () => {
