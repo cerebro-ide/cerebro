@@ -1,9 +1,11 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   bashServer,
   pythonServer,
+  ruffServer,
   serverFor,
   servers,
   typescriptServer,
@@ -76,6 +78,19 @@ describe('pythonServer', () => {
       args: ['/m/basedpyright/langserver.index.js', '--stdio'],
     });
   });
+
+  it('has Ruff format its files, where Ruff is', () => {
+    const tools = mkdtempSync(join(tmpdir(), 'cerebro-tools-'));
+    expect(ruffServer(tools, 'linux')).toBeUndefined();
+    writeFileSync(join(tools, 'ruff'), '');
+    writeFileSync(join(tools, 'ruff.exe'), '');
+    const ruff = ruffServer(tools, 'linux');
+    expect(ruff?.command()).toEqual({ command: join(tools, 'ruff'), args: ['server'] });
+    expect(ruffServer(tools, 'win32')?.command().command).toBe(join(tools, 'ruff.exe'));
+    expect(ruff?.languageOf('/a/b.py')).toBe('python');
+    expect(pythonServer('/node', undefined, ruff).formatter).toBe(ruff);
+    rmSync(tools, { recursive: true, force: true });
+  });
 });
 
 describe('bashServer', () => {
@@ -100,16 +115,19 @@ describe('bashServer', () => {
     const { command, args } = bashServer().command();
     expect(command).toBe(process.execPath);
     expect(existsSync(args[0] as string)).toBe(true);
-    expect(bashServer('/node', (id) => `/m/${id}`, '/usr/bin').command()).toEqual({
+    expect(bashServer('/node', (id) => `/m/${id}`, '/usr/bin', '/tools').command()).toEqual({
       command: '/node',
       args: ['/m/bash-language-server/out/cli.js', 'start'],
-      env: { PATH: '/usr/bin' },
+      // Its shfmt after the user's own.
+      env: { PATH: `/usr/bin${delimiter}/tools` },
     });
   });
 
-  it('starts with an empty PATH when the host has none', () => {
+  it('starts with its tools alone on the PATH when the host has none', () => {
     vi.stubEnv('PATH', undefined);
-    expect(bashServer().command().env).toEqual({ PATH: '' });
+    expect(bashServer().command().env).toEqual({
+      PATH: expect.stringMatching(/^[^:].*tools[/\\]$|^[A-Z]:.*tools[/\\]$/) as string,
+    });
     vi.unstubAllEnvs();
   });
 

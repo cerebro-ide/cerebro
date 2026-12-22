@@ -19,7 +19,7 @@ files:
   # What runs needs none of these: sources, types, debug symbols, and the grammars' C (their WASM
   # and queries are what's read).
   - '!**/*.{map,pdb,tsbuildinfo}'
-  - '!**/node_modules/@cerebro-ide/*/{src,test}/**'
+  - '!**/node_modules/@cerebro-ide/*/{src,test,scripts}/**'
   - '!**/node_modules/tree-sitter-*/{src,bindings,prebuilds,typescript,tsx,common}/**'
   - '!**/node_modules/node-pty/{src,deps,third_party,scripts}/**'
 # The page, where the app looks for it in development too: `../../playground/dist` from its `dist`.

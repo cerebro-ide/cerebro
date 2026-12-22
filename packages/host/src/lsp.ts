@@ -1419,11 +1419,16 @@ export class LanguageServers {
   ): { server: LanguageServer; languageId: string } | undefined {
     const found = serverFor(path, this.specs);
     if (!found || !inProject(worktree, path, found.spec.projectFiles)) return undefined;
-    const key = `${worktree}\u0000${found.spec.id}`;
+    return { server: this.#started(worktree, found.spec), languageId: found.languageId };
+  }
+
+  /** A worktree's server, started if it isn't, and kept while it's asked. */
+  #started(worktree: string, spec: ServerSpec): LanguageServer {
+    const key = `${worktree}\u0000${spec.id}`;
     let entry = this.#running.get(key);
     if (!entry) {
       const server = new LanguageServer(
-        found.spec,
+        spec,
         worktree,
         () => {
           this.#forget(key, server);
@@ -1437,7 +1442,7 @@ export class LanguageServers {
       clearTimeout(entry.idle);
       entry.idle = this.#idle(key);
     }
-    return { server: entry.server, languageId: found.languageId };
+    return entry.server;
   }
 
   /** Starts the file's server and opens the file in it, so it's ready when asked. */
@@ -1590,8 +1595,15 @@ export class LanguageServers {
     options: FormatOptions,
     range?: Span,
   ): Promise<TextEdit[] | { refused: string } | null> {
+    // By its server's formatter, when it has one.
+    const formatter = serverFor(file.path, this.specs)?.spec.formatter;
     return this.#ask(worktree, file.path, (server, languageId) =>
-      server.format(file, languageId, options, range),
+      (formatter ? this.#started(worktree, formatter) : server).format(
+        file,
+        languageId,
+        options,
+        range,
+      ),
     );
   }
 
