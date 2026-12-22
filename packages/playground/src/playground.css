@@ -2772,6 +2772,13 @@ body,
   flex: 0 1 auto;
 }
 
+/* A prompt under its session: its first line, cut short, then when it was sent. */
+.playground-sessions__prompt {
+  flex: 1 1 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .playground-sessions__place {
   flex: 1 1 0;
 }

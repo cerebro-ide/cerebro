@@ -56,7 +56,7 @@ async function mount(
     slow?: boolean;
     empty?: boolean;
     menu?: (event: MouseEvent, node: Item) => void;
-    openParents?: boolean;
+    openParents?: boolean | ((node: Item) => boolean);
     openSelected?: boolean;
     toggleOnClick?: () => boolean;
     drag?: TreeDrag<Item>;
@@ -76,7 +76,7 @@ async function mount(
         onOpen={opened}
         rowClass={(node) => (node.folder ? 'test-folder' : undefined)}
         {...(options.menu ? { onContextMenu: options.menu } : {})}
-        {...(options.openParents ? { openParents: true } : {})}
+        {...(options.openParents ? { openParents: options.openParents } : {})}
         {...(options.openSelected ? { openSelected: true } : {})}
         {...(options.toggleOnClick ? { toggleOnClick: options.toggleOnClick } : {})}
         {...(options.drag ? { drag: options.drag } : {})}
@@ -488,6 +488,20 @@ describe('TreeView', () => {
     await userEvent.keyboard('{Enter}');
     expect(opened).toHaveBeenCalledTimes(2);
     expect(model.expanded.has('big')).toBe(false);
+  });
+});
+
+describe('parents that open, said of each', () => {
+  it('opens those it says, the others expanding', async () => {
+    const { model, opened, row } = await mount(3, {
+      openParents: (node) => node.path === 'big',
+    });
+    await userEvent.dblClick(row('big'));
+    expect(opened).toHaveBeenLastCalledWith({ path: 'big', folder: true });
+    expect(model.expanded.has('big')).toBe(false);
+    await userEvent.dblClick(row('small'));
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(model.expanded.has('small')).toBe(true);
   });
 });
 

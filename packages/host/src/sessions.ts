@@ -25,6 +25,8 @@ export interface Session {
   time: number;
   /** The group it's in, if any. */
   group?: string;
+  /** Its transcript, once a hook has told it. */
+  transcript?: string;
 }
 
 /** A group of sessions, the user's own. */
@@ -46,7 +48,8 @@ function isSession(value: unknown): value is Session {
     typeof s.cwd === 'string' &&
     (s.state === 'working' || s.state === 'waiting' || s.state === 'done') &&
     typeof s.time === 'number' &&
-    (s.group === undefined || typeof s.group === 'string')
+    (s.group === undefined || typeof s.group === 'string') &&
+    (s.transcript === undefined || typeof s.transcript === 'string')
   );
 }
 
@@ -114,6 +117,7 @@ export class SessionStore {
     const before = this.#sessions.get(id);
     const prompt = status.prompt === undefined ? '' : nameOf(status.prompt);
     const group = before ? before.group : this.#pending.get(id);
+    const transcript = status.transcript ?? before?.transcript;
     this.#pending.delete(id);
     const session: Session = {
       id,
@@ -122,10 +126,16 @@ export class SessionStore {
       state: status.state,
       time: this.now(),
       ...(group === undefined ? {} : { group }),
+      ...(transcript === undefined ? {} : { transcript }),
     };
     this.#sessions.set(id, session);
     this.#save();
     return session;
+  }
+
+  /** A session, if kept. */
+  get(id: string): Session | undefined {
+    return this.#sessions.get(id);
   }
 
   /** Names a session, as its menu's Rename; undefined for one not kept. */

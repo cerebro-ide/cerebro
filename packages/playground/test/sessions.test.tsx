@@ -36,6 +36,8 @@ const session = (id: string, cwd: string, time: number, name = ''): Session => (
   time,
 });
 let listed: Session[] = [session('a', '/r', 1000, 'Fix the bug')];
+/** Each session's prompts, as its host reads them from its transcript. */
+const prompted: Record<string, { id: string; text: string; time: number }[]> = {};
 const host = new FakeHost({
   'sessions.list': () => listed,
   'groups.list': () => [],
@@ -43,6 +45,7 @@ const host = new FakeHost({
   'groups.rename': () => null,
   'groups.remove': () => null,
   'groups.move': () => null,
+  'sessions.prompts': (params: { id: string }) => prompted[params.id] ?? [],
   'sessions.group': () => null,
 });
 const other = new FakeHost({
@@ -604,6 +607,67 @@ describe('dragging in the Agent Sessions window', () => {
     toggleByStatus();
     dispose?.();
     dispose = undefined;
+    sessionGroups.set('/r', []);
+    agentSessions.clear();
+    for (const [id, s] of saved) agentSessions.set(id, s);
+  });
+});
+
+describe('a session’s prompts', () => {
+  it('show under it, expanded, read again as it changes; a prompt opens its session', async () => {
+    const saved = [...agentSessions.entries()];
+    agentSessions.clear();
+    workspace.activate('/r');
+    listener?.('/r', 'groups.changed', [{ id: 'g1', name: 'Front' }]);
+    agentSessions.set('p', { ...session('p', '/r', 2, 'Asked'), project: '/r', group: 'g1' });
+    agentSessions.set('q', { ...session('q', '/r', 1, 'Other'), project: '/r' });
+    prompted['p'] = [{ id: 'u1', text: 'Fix the bug\nin a.ts', time: 5000 }];
+    const opened: string[] = [];
+    const menus: string[] = [];
+    const box = mount(
+      (id) => opened.push(id),
+      (_event, id) => menus.push(id),
+    );
+    const row = (key: string) =>
+      box.querySelector(`.cerebro-tree-row[data-key="${key}"]`) as HTMLElement;
+    const names = () => rows(box).map((r) => r.split('|')[1]);
+    await expect.poll(names).toEqual(['Front', 'Asked', 'Other']);
+    // A double click opens a session, not expanding it; its arrow expands it.
+    await userEvent.dblClick(row('p'));
+    expect(opened).toEqual(['p']);
+    await userEvent.click(row('p').querySelector('.cerebro-tree-row__arrow') as Element);
+    await expect.poll(names).toEqual(['Front', 'Asked', 'Fix the bug', 'Other']);
+    expect(rows(box)[2]).toBe(`|Fix the bug|${formatCommitDate(5000)}`);
+    // A prompt opens its session; it has no menu, can't be dragged, and is in its session's group.
+    const prompt = 'prompt:p:u1';
+    await userEvent.dblClick(row(prompt));
+    expect(opened).toEqual(['p', 'p']);
+    await userEvent.click(row(prompt), { button: 'right' });
+    expect(menus).toEqual([]);
+    expect(row(prompt).draggable).toBe(false);
+    await expect.poll(() => selectedGroup.get()).toBe('g1');
+    // A new prompt: read again as the session changes.
+    prompted['p'] = [...(prompted['p'] ?? []), { id: 'u2', text: 'Then this', time: 6000 }];
+    listener?.('/r', 'sessions.changed', { ...session('p', '/r', 3, 'Asked'), group: 'g1' });
+    await expect.poll(names).toEqual(['Front', 'Asked', 'Fix the bug', 'Then this', 'Other']);
+    // None yet: nothing under it.
+    await userEvent.click(row('q').querySelector('.cerebro-tree-row__arrow') as Element);
+    await expect.poll(() => row('q').getAttribute('aria-expanded')).toBe('true');
+    expect(names()).toEqual(['Front', 'Asked', 'Fix the bug', 'Then this', 'Other']);
+    expect(host.params('sessions.prompts')).toContainEqual({ id: 'q' });
+    dispose?.();
+    // A session whose project has no host: none.
+    workspace.openOrActivate({ id: '/t', name: 't', branch: 'main' });
+    agentSessions.set('t1', { ...session('t1', '/t', 1, 'Here'), project: '/t' });
+    const none = mount();
+    const there = () => none.querySelector('.cerebro-tree-row[data-key="t1"]') as HTMLElement;
+    await expect.poll(there).not.toBeNull();
+    await userEvent.click(there().querySelector('.cerebro-tree-row__arrow') as Element);
+    await expect.poll(() => there().getAttribute('aria-expanded')).toBe('true');
+    expect(rows(none)).toHaveLength(1);
+    dispose?.();
+    dispose = undefined;
+    workspace.activate('/r');
     sessionGroups.set('/r', []);
     agentSessions.clear();
     for (const [id, s] of saved) agentSessions.set(id, s);

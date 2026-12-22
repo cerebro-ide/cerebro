@@ -53,6 +53,11 @@ describe('the sessions', () => {
     expect(store.rename('t', 'Mine')?.name).toBe('Mine');
     expect(store.heard(hook({ sessionId: 't', prompt: 'Later' }))?.name).toBe('Mine');
     expect(store.rename('none', 'x')).toBeUndefined();
+    // Its transcript, once told, kept as hooks come without it.
+    store.heard(hook({ sessionId: 't', transcript: '/t.jsonl' }));
+    expect(store.heard(hook({ sessionId: 't' }))?.transcript).toBe('/t.jsonl');
+    expect(store.get('t')?.transcript).toBe('/t.jsonl');
+    expect(store.get('none')).toBeUndefined();
     await store.saved();
     const again = await SessionStore.open(file);
     expect(again.list()).toEqual(store.list());
@@ -74,6 +79,7 @@ describe('the sessions', () => {
           { ...good, time: 'now' },
           { ...good, id: 'w', state: 'working' },
           { ...good, group: 1 },
+          { ...good, transcript: 1 },
           { ...good, id: 'a', state: 'waiting', group: 'g' },
           good,
         ],
