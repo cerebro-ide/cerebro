@@ -83,8 +83,9 @@ export function setupAgents(
     };
     if (!key.startsWith('claude:')) return;
     const worktree = key.slice('claude:'.length);
-    // A subagent's work leaves its agent as it is, but for the leave it waited for.
-    if (!subagent || agentStates.get(worktree) === 'waiting') agentStates.set(worktree, state);
+    // A subagent's work leaves its agent as it is, but for the leave it waits for, or waited for.
+    const asking = [state, agentStates.get(worktree)].includes('waiting');
+    if (!subagent || asking) agentStates.set(worktree, state);
     if (sessionId !== undefined) saveSession(worktree, sessionId);
   });
 }
