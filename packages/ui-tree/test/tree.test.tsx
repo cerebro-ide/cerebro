@@ -3,7 +3,7 @@ import '../src/styles.css';
 import { render } from '@cerebro-ide/jsx';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { TreeModel, TreeView, type TreeSource } from '../src/index.js';
+import { TreeModel, TreeView, type TreeDrag, type TreeSource } from '../src/index.js';
 
 interface Item {
   path: string;
@@ -59,6 +59,7 @@ async function mount(
     openParents?: boolean;
     openSelected?: boolean;
     toggleOnClick?: () => boolean;
+    drag?: TreeDrag<Item>;
   } = {},
 ) {
   const model = new TreeModel(source(count, options));
@@ -78,6 +79,7 @@ async function mount(
         {...(options.openParents ? { openParents: true } : {})}
         {...(options.openSelected ? { openSelected: true } : {})}
         {...(options.toggleOnClick ? { toggleOnClick: options.toggleOnClick } : {})}
+        {...(options.drag ? { drag: options.drag } : {})}
       />
     ),
     container,
@@ -486,5 +488,117 @@ describe('TreeView', () => {
     await userEvent.keyboard('{Enter}');
     expect(opened).toHaveBeenCalledTimes(2);
     expect(model.expanded.has('big')).toBe(false);
+  });
+});
+
+describe('dragging rows', () => {
+  /** Files can be dragged; they go where the pointer says, but never into a file, or onto `big`. */
+  const files = () => {
+    const dropped: string[] = [];
+    const drag: TreeDrag<Item> = {
+      canDrag: (node) => !node.folder,
+      target: (_dragged, over, position) =>
+        over?.path === 'big' ? undefined : { key: over?.path, position },
+      drop: (dragged, target) => {
+        dropped.push(
+          `${dragged.map((n) => n.path).join(',')} ${target.position} ${target.key ?? '(tree)'}`,
+        );
+      },
+    };
+    return { drag, dropped };
+  };
+  /** A drag event on an element, at a height in it (default: its middle); whether it's taken. */
+  const fire = (type: string, element: Element, y?: number, relatedTarget?: Element | null) => {
+    const box = element.getBoundingClientRect();
+    const event = new DragEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      clientY: box.top + (y ?? box.height / 2),
+      dataTransfer: new DataTransfer(),
+      relatedTarget: relatedTarget ?? null,
+    });
+    element.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it('drags what can be, with the mouse, to where the pointer says in a row', async () => {
+    const { drag, dropped } = files();
+    const { row, model } = await mount(3, { drag });
+    model.expand({ path: 'small', folder: true });
+    await settle();
+    expect(row('top.md').draggable).toBe(true);
+    expect(row('small').draggable).toBe(false);
+    // A folder's middle: into it; its top and bottom thirds: before and after it.
+    await userEvent.dragAndDrop(row('top.md'), row('small'), { targetPosition: { x: 100, y: 12 } });
+    await userEvent.dragAndDrop(row('top.md'), row('small'), { targetPosition: { x: 100, y: 3 } });
+    await userEvent.dragAndDrop(row('top.md'), row('small'), { targetPosition: { x: 100, y: 21 } });
+    // A file's halves: before and after it.
+    await userEvent.dragAndDrop(row('top.md'), row('small/a.ts'), {
+      targetPosition: { x: 100, y: 10 },
+    });
+    await userEvent.dragAndDrop(row('top.md'), row('small/a.ts'), {
+      targetPosition: { x: 100, y: 14 },
+    });
+    expect(dropped).toEqual([
+      'top.md into small',
+      'top.md before small',
+      'top.md after small',
+      'top.md before small/a.ts',
+      'top.md after small/a.ts',
+    ]);
+    // Dragged, a row not selected is selected alone.
+    expect(model.selectedKeys).toEqual(['top.md']);
+  });
+
+  it('drags the selection, and shows where it would go: an area, a line, or nothing', async () => {
+    const { drag, dropped } = files();
+    const { row, model, tree } = await mount(3, { drag });
+    model.expand({ path: 'small', folder: true });
+    await settle();
+    model.select('top.md');
+    model.toggleSelected('small');
+    model.toggleSelected('small/a.ts');
+    // The selected rows that can be dragged, in the order they show.
+    fire('dragstart', row('top.md'));
+    expect(fire('dragover', row('small'))).toBe(true);
+    expect(row('small').className).toContain('cerebro-tree-row--drop-into');
+    fire('dragover', row('small'), 2);
+    expect(row('small').className).toContain('cerebro-tree-row--drop-before');
+    expect(row('small').className).not.toContain('cerebro-tree-row--drop-into');
+    fire('dragover', row('top.md'), 20);
+    expect(row('top.md').className).toContain('cerebro-tree-row--drop-after');
+    // Nowhere to go: not taken, nothing shown.
+    expect(fire('dragover', row('big'))).toBe(false);
+    expect(tree.querySelector('[class*="--drop"]')).toBeNull();
+    // Below the rows: the tree itself.
+    const spacer = tree.querySelector('.cerebro-tree__spacer') as HTMLElement;
+    expect(fire('dragover', spacer, 200)).toBe(true);
+    expect(tree.className).toContain('cerebro-tree--drop');
+    // Left for a row inside: still shown; left for outside: gone.
+    fire('dragleave', tree, undefined, row('small'));
+    expect(tree.className).toContain('cerebro-tree--drop');
+    fire('dragleave', tree, undefined, document.body);
+    expect(tree.className).not.toContain('cerebro-tree--drop');
+    // Dropped where it shows: nowhere, nothing.
+    fire('drop', row('big'));
+    expect(dropped).toEqual([]);
+    fire('dragstart', row('top.md'));
+    fire('dragover', row('small'));
+    fire('drop', row('small'));
+    expect(dropped).toEqual(['small/a.ts,top.md into small']);
+    expect(tree.querySelector('[class*="--drop"]')).toBeNull();
+    // Ended without a drop: nothing shown, and a drag over without one started goes nowhere.
+    fire('dragstart', row('top.md'));
+    fire('dragover', row('small'));
+    fire('dragend', row('top.md'));
+    expect(tree.querySelector('[class*="--drop"]')).toBeNull();
+    expect(fire('dragover', row('small'))).toBe(false);
+  });
+
+  it('takes no drags where it isn’t asked to', async () => {
+    const { row, tree } = await mount(3);
+    expect(row('top.md').draggable).toBe(false);
+    expect(fire('dragover', row('small'))).toBe(false);
+    fire('drop', tree);
   });
 });

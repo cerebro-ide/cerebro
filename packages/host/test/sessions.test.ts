@@ -116,6 +116,17 @@ describe('the sessions', () => {
     expect(store.heard(hook({ sessionId: 'later' }))).not.toHaveProperty('group');
     expect(store.renameGroup(a.id, 'Aa')).toBe(true);
     expect(store.renameGroup('gone', 'x')).toBe(false);
+    // Moved among the others: to the start, past the end (last), and back.
+    const c = store.addGroup('C');
+    expect(store.moveGroup(c.id, 0)).toBe(true);
+    expect(store.groups().map((g) => g.name)).toEqual(['C', 'Aa', 'B']);
+    store.moveGroup(c.id, 9);
+    expect(store.groups().map((g) => g.name)).toEqual(['Aa', 'B', 'C']);
+    store.moveGroup(c.id, -1);
+    store.moveGroup(c.id, 2);
+    expect(store.groups().map((g) => g.name)).toEqual(['Aa', 'B', 'C']);
+    expect(store.moveGroup('gone', 0)).toBe(false);
+    store.removeGroup(c.id);
     await store.saved();
     const again = await SessionStore.open(file);
     expect(again.groups()).toEqual([{ id: a.id, name: 'Aa' }, b]);

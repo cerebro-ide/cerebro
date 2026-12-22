@@ -4458,19 +4458,21 @@ sessions belong to the project, many to it, each knowing where it's working now.
   their order; a session is in one at most. They come first in the window, each with its count,
   then the sessions in none; with Group By Status on, the statuses sit within each group, as
   IntelliJ's Group By within its changelists. A group's menu: New Session (in it), New Group…,
-  Rename Group…, Delete Group (its sessions left in none, nothing asked: nothing is lost). A
-  session's menu: Move to Group…, a list as IntelliJ's Move to Another Changelist: the other
-  groups, No Group, New Group…. New Session starts in the selected group (Ido: "unless no group is
+  Rename Group…, Delete Group (its sessions left in none, nothing asked: nothing is lost).
+  **Dragged** (Ido: "moved by drag and drop and from a menu, both"): sessions onto a group, or a
+  session in it, go into it; onto a session in none, or below the rows, out of all; a group before
+  or after another moves among them. The tree marks where they'd go as a dragged tab's places are
+  marked: an area for into, a line for before and after. A session's menu: Move to Group…, a
+  list as IntelliJ's Move to Another Changelist: the other groups, No Group, New Group…. New Session starts in the selected group (Ido: "unless no group is
   selected then they are ungrouped"): the selected row's, a session's or a status's within a group
   counting as that group's (Claude's choice, open to change). The host has it in the group from its
   first prompt: asked before it starts. Each group starts open, and stays as the user leaves it
   while the window lives.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
-- **Not yet** (the design's, to come): the prompts under a session, moving sessions and groups by drag and drop (the tree has no drag and drop yet), the
-  Chat view, the count of a session's background tasks (which hooks say so is to be
-  measured); sessions started outside Cerebro (no
-  hooks of its own reach them).
+- **Not yet** (the design's, to come): the prompts under a session, the Chat view, the count of a
+  session's background tasks (which hooks say so is to be measured); sessions started outside
+  Cerebro (no hooks of its own reach them).
 
 ## Tabs kept open when switching (2026-12-22)
 

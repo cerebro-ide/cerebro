@@ -2679,6 +2679,19 @@ describe('terminals', () => {
     expect(groups).toHaveBeenLastCalledWith([{ ...group, name: 'B' }]);
     await ui.request('groups.rename', { id: 'none', name: 'C' });
     expect(groups).toHaveBeenCalledTimes(2);
+    // Moved: told; one not kept, not; a place that isn't a number, refused.
+    const other = (await ui.request('groups.add', { name: 'O' })) as { id: string };
+    await ui.request('groups.move', { id: other.id, index: 0 });
+    expect(groups).toHaveBeenLastCalledWith([other, { ...group, name: 'B' }]);
+    await ui.request('groups.move', { id: 'none', index: 0 });
+    expect(groups).toHaveBeenCalledTimes(4);
+    await expect(ui.request('groups.move', { id: other.id, index: 0.5 })).rejects.toThrow(
+      'index must be an integer',
+    );
+    await expect(ui.request('groups.move', { id: other.id })).rejects.toThrow(
+      'index must be an integer',
+    );
+    await ui.request('groups.remove', { id: other.id });
     const grouped = { ...renamed, group: group.id };
     expect(await ui.request('sessions.group', { id: 's', group: group.id })).toEqual(grouped);
     expect(changed).toHaveBeenLastCalledWith(grouped);

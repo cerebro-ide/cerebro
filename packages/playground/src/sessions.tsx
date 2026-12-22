@@ -1,6 +1,7 @@
 // The Agent Sessions tool window (decision "Agent sessions"): the project's Claude Code sessions,
 // the latest first, not grouped by worktree (Ido: "by default every work tree would have only a
-// single session, so grouping doesn't make a lot of sense") but in the user's own groups, each with its status, its name (its first prompt), the
+// single session, so grouping doesn't make a lot of sense") but in the user's own groups (moved by
+// drag and drop, and from menus), each with its status, its name (its first prompt), the
 // worktree and branch it's working in now, and when it was last active. The host keeps them, from
 // the hooks of the agents it starts (`sessions.list`, `sessions.changed`). A session opens in an
 // editor tab of its own, kept open when switching; with Follow Session on, the window shows the
@@ -10,7 +11,7 @@
 import { computed, effect, ObservableSet, signal, untracked } from '@cerebro-ide/reactive';
 import { onCleanup } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
-import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
+import { TreeModel, TreeView, type TreeDrag } from '@cerebro-ide/ui-tree';
 import {
   agentLabels,
   agentSessions,
@@ -235,6 +236,11 @@ export async function renameGroup(id: string, name: string): Promise<void> {
   await activeHost()?.request('groups.rename', { id, name });
 }
 
+/** Moves a group of the active project to a place among the others (its index once taken out). */
+export async function moveGroup(id: string, index: number): Promise<void> {
+  await activeHost()?.request('groups.move', { id, index });
+}
+
 /** Deletes a group of the active project; its sessions are left in none. */
 export async function removeGroup(id: string): Promise<void> {
   await activeHost()?.request('groups.remove', { id });
@@ -343,17 +349,50 @@ export function AgentSessions(props: {
     void untracked(() => model.refresh());
     return undefined;
   });
+  /** The group a row is, or is in: a group of the user's, a session's, a status's; else none. */
+  const groupFor = (key: string | undefined): string | undefined =>
+    key === undefined
+      ? undefined
+      : key.startsWith(GROUP)
+        ? key.slice(GROUP.length)
+        : key.startsWith(STATUS)
+          ? statusOf(key)[1] || undefined
+          : agentSessions.get(key)?.group;
+  /**
+   * Dragged: sessions into a group, or out of all (onto those in none, or below the rows), to the
+   * group they're dropped on or in; a group before or after another, to reorder them.
+   */
+  const drag: TreeDrag<string> = {
+    canDrag: (key) => !key.startsWith(STATUS),
+    target: (dragged, over, position) => {
+      const [first] = dragged;
+      if (first?.startsWith(GROUP)) {
+        // One group at a time, moved beside another.
+        if (dragged.length > 1 || position === 'into' || !over?.startsWith(GROUP)) return undefined;
+        return over === first ? undefined : { key: over, position };
+      }
+      if (dragged.some((key) => key.startsWith(GROUP))) return undefined;
+      const group = groupFor(over);
+      // Somewhere they aren't all already.
+      if (dragged.every((id) => agentSessions.get(id)?.group === group)) return undefined;
+      return { key: group === undefined ? undefined : `${GROUP}${group}`, position: 'into' };
+    },
+    drop: (dragged, target) => {
+      const [first] = dragged as [string];
+      if (first.startsWith(GROUP)) {
+        const others = groups.get().filter((g) => `${GROUP}${g.id}` !== first);
+        const at = others.findIndex((g) => `${GROUP}${g.id}` === target.key);
+        void moveGroup(first.slice(GROUP.length), target.position === 'after' ? at + 1 : at);
+        return;
+      }
+      const group = target.key?.slice(GROUP.length);
+      for (const id of dragged) void setSessionGroup(id, group);
+    },
+  };
   // The group New Session starts in.
   const chosen = effect(() => {
     const key = [...model.selection].find((k) => k === model.selected);
-    const group =
-      key === undefined
-        ? undefined
-        : key.startsWith(GROUP)
-          ? key.slice(GROUP.length)
-          : key.startsWith(STATUS)
-            ? statusOf(key)[1] || undefined
-            : agentSessions.get(key)?.group;
+    const group = groupFor(key);
     untracked(() => {
       selectedGroup.set(group);
     });
@@ -375,6 +414,7 @@ export function AgentSessions(props: {
       <TreeView
         model={model}
         label="Agent Sessions"
+        drag={drag}
         onOpen={(id) => {
           props.open(id);
         }}
