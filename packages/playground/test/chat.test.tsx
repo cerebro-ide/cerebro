@@ -9,6 +9,7 @@ import {
   ChatView,
   chooseView,
   contextUse,
+  linkedFile,
   readView,
   showPrompt,
   showTerminal,
@@ -35,6 +36,8 @@ const session = (id: string, project: string, time = 1) =>
 let sent: string[] = [];
 /** The commands whose lists it opened. */
 let picked: string[] = [];
+/** The files it opened. */
+let opened: { path: string; line: number }[] = [];
 let dispose: (() => void) | undefined;
 afterEach(() => {
   dispose?.();
@@ -49,7 +52,12 @@ const mount = (id: string) => {
   document.body.append(box);
   const handle = render(
     () => (
-      <ChatView id={id} send={(text) => sent.push(text)} pick={(command) => picked.push(command)} />
+      <ChatView
+        id={id}
+        send={(text) => sent.push(text)}
+        pick={(command) => picked.push(command)}
+        open={(at) => opened.push(at)}
+      />
     ),
     box,
   );
@@ -128,6 +136,47 @@ describe('the Chat view', () => {
     chat = [...chat, { kind: 'reply', id: 'r2', text: 'Done.' }];
     written.set('c', 1);
     await expect.poll(() => box.querySelectorAll('.cerebro-markdown-text').length).toBe(2);
+  });
+
+  it('opens a reply’s links: a page in the browser, a file at its line', async () => {
+    const browsed: string[] = [];
+    window.cerebro = {
+      shell: { browse: (address: string) => browsed.push(address) },
+    } as unknown as NonNullable<Window['cerebro']>;
+    opened = [];
+    chat = [
+      {
+        kind: 'reply',
+        id: 'r',
+        text: 'https://x.y/pull/1, [a.ts](src/a.ts:12) and [mail](mailto:a@b.c)',
+      },
+    ];
+    session('l', '/r');
+    const box = mount('l');
+    const links = () =>
+      box
+        .querySelector('.cerebro-markdown-text')
+        ?.shadowRoot?.querySelectorAll('.cerebro-doc__link') ?? [];
+    await expect.poll(() => links().length).toBe(3);
+    for (const link of links()) await userEvent.click(link);
+    delete window.cerebro;
+    expect(browsed).toEqual(['https://x.y/pull/1']);
+    expect(opened).toEqual([{ path: '/r/src/a.ts', line: 11 }]);
+  });
+
+  it('knows the file and the line a link names', () => {
+    for (const [address, path, line] of [
+      ['src/a.ts', '/r/w/src/a.ts', 0],
+      ['./src/a.ts:12', '/r/w/src/a.ts', 11],
+      ['../a.ts:12:5', '/r/a.ts', 11],
+      ['src/a.ts#L7-L9', '/r/w/src/a.ts', 6],
+      ['/q/my%20a.ts:3', '/q/my a.ts', 2],
+      ['C:/q/a.ts:3', 'C:/q/a.ts', 2],
+    ] as const) {
+      expect(linkedFile('/r/w', address)).toEqual({ path, line });
+    }
+    expect(linkedFile('/r/w', 'mailto:a@b.c')).toBeUndefined();
+    expect(linkedFile('/r/w', '#part')).toBeUndefined();
   });
 
   it('keeps what’s there as it grows: a tool call unfolded, text selected', async () => {

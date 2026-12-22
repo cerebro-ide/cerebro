@@ -11,6 +11,7 @@ import { MarkdownText } from '@cerebro-ide/ui-editor';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { agentSessions } from './agents.js';
 import { icon } from './icons.js';
+import { browse, localPath } from './markdown.js';
 import { hostOf, takesPrompt, written } from './sessions.js';
 
 /** An entry of a session's conversation, as the host gives it. */
@@ -78,6 +79,21 @@ export function asked(input: unknown): string {
   return input === undefined ? '' : JSON.stringify(input);
 }
 
+/**
+ * The file a link in a reply names, and its line, zero-based: from the session's folder, or from the
+ * root, its line as Claude writes one (`a.ts:12`) or as GitHub does (`a.ts#L12`). None for another
+ * kind of address.
+ */
+export function linkedFile(
+  folder: string,
+  address: string,
+): { path: string; line: number } | undefined {
+  const [, line, anchor] = /(?::(\d+)(?::\d+)?|#L(\d+).*)$/.exec(address) ?? [];
+  const name = address.replace(/(:\d+){1,2}$|#L\d+.*$/, '');
+  const path = /^([a-z]:)?\//i.test(name) ? decodeURI(name) : localPath(`${folder}/`, name);
+  return path === undefined ? undefined : { path, line: Number(line ?? anchor ?? 1) - 1 };
+}
+
 /** A context's use, in words: its tokens of the window's, and the share, rounded. */
 export function contextUse(tokens: number, window: number): string {
   const share = Math.round((tokens / window) * 100);
@@ -127,6 +143,8 @@ export function ChatView(props: {
   id: string;
   send: (text: string) => void;
   pick: (command: string) => void;
+  /** Opens a file a reply links to. */
+  open: (at: { path: string; line: number }) => void;
 }): Node {
   /** Whether it has no entries: none until it's read. */
   const none = signal(true);
@@ -167,6 +185,12 @@ export function ChatView(props: {
   onCleanup(() => {
     read.dispose();
   });
+  const link = (address: string) => {
+    if (browse(address)) return;
+    const session = agentSessions.get(props.id);
+    const at = session && linkedFile(session.cwd, address);
+    if (at) props.open(at);
+  };
   const entry = (item: ChatEntry) => {
     if (item.kind === 'prompt') {
       return (
@@ -175,7 +199,7 @@ export function ChatView(props: {
         </div>
       );
     }
-    if (item.kind === 'reply') return <MarkdownText text={item.text} />;
+    if (item.kind === 'reply') return <MarkdownText text={item.text} link={link} />;
     return (
       <details
         class={
