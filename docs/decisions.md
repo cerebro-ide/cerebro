@@ -6930,6 +6930,9 @@ choices below are Claude's, after IntelliJ, open to change.
   Source from a diff, a usage, a declaration) reads it again first, and goes there once it's read
   (added 2026-11-13): a diff read from disk named lines the editor didn't have yet, and F4 put the
   caret in its old text (measured). A jump to a file that isn't open goes at once.
+  A file is also read again as its tab is shown, a diff's too (added 2026-12-22): switched to just
+  after it was written, it showed its old text for up to 1.7 s, and now about 5 ms (measured in the
+  app). A hidden tab's file is read every 2 s as a shown one's.
 - **A file changed both in the editor and on disk is a conflict** (2026-10-27, Ido: "a popup should
   prompt the user to select between the two OR open a merge window"), found when it's read again or
   as it's saved: the save tells the host what it expects on disk (the SHA-256 of the text last read

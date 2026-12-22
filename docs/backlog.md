@@ -375,12 +375,6 @@ and the item's; then fix what they show.
   after scrolling it into view, so the row had no box just then though it was in the DOM. Neither
   sighting touches what its PR changed. Next time: print the row's bounding box, its tool window's
   and whether the History tab's content is the shown one, as the click fails.
-- **A kept tab's editor not shown yet missed a change on disk** (measured 2026-11-18, on
-  fix/tab-switch-flicker): with every open tab's editor made at once, the host e2e test's
-  `shape.ts`, changed on disk and opened from the Commit window, showed its old text until the next
-  periodic re-read (its diff about 1,050 ms late, 30 ms on main). Avoided by making a tab's editor
-  the first time it's shown, as IntelliJ does; why a made but hidden editor missed it, not found.
-  A tab shown once, then hidden, could miss a change the same way: untested.
 - **Two hover tooltips at once, in one full e2e run** (2026-11-18, fix/tab-switch-flicker): the
   Ctrl+Q test found `module "./lib"` beside its own; not seen in two more runs, nor in the app
   switching tabs by mouse or Ctrl+Tab with a hover showing (each closed it). The test now looks at
