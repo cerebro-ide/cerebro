@@ -241,11 +241,11 @@ function FileHistoryView(props: {
       const change = picked.get()?.change;
       return change ? [change] : [];
     },
-    get: (change) =>
-      getRevision(host, worktree, (picked.peek() as Picked).commit.hash, change.path),
-    createPatch: (change) => {
+    compared: () => target.chosen(),
+    get: () => getRevision(host, worktree, (picked.peek() as Picked).commit.hash, target.chosen()),
+    createPatch: () => {
       const { commit } = picked.peek() as Picked;
-      const paths = patchPaths(change);
+      const paths = target.chosen().flatMap(patchPaths);
       return createPatch({
         host,
         worktree,

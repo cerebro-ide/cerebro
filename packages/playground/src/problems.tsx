@@ -198,8 +198,8 @@ const fileName = (path: string) => path.split('/').at(-1) as string;
 /** Whether the Problems tool window's tree has the keyboard: F4 then acts on it. */
 const inside = signal(false);
 
-/** The problem selected in the Problems tool window, while it lists some. */
-let selected: (() => ProblemRow | undefined) | undefined;
+/** The problems selected in the Problems tool window: set as it lists some, before it has the keys. */
+let selected!: () => readonly ProblemRow[];
 
 export interface ProblemsSetup {
   /** Opens a file at a line and column, zero-based, focusing the editor. */
@@ -212,15 +212,15 @@ export function setupProblems(services: MenuServices, setup: ProblemsSetup): voi
   /** From its context menu, or a shortcut while it has the keyboard. */
   const target = (context: unknown) =>
     (context as { source?: string } | undefined)?.source === 'problems' || inside.get()
-      ? selected?.()
-      : undefined;
+      ? selected()
+      : [];
   commands.register({
     id: 'problems.jumpToSource',
     label: '&Jump to Source',
-    enabled: (c) => target(c) !== undefined,
+    enabled: (c) => target(c).length > 0,
+    // Each in turn, the last shown, as Enter does.
     run: (c) => {
-      const row = target(c) as ProblemRow;
-      setup.openAt({ path: row.path, line: row.line, column: row.column });
+      for (const { path, line, column } of target(c)) setup.openAt({ path, line, column });
     },
   });
   keymap?.bindDefault('F4', 'problems.jumpToSource');
@@ -407,15 +407,10 @@ function FileProblems(props: {
     void untracked(() => model.refresh());
     return undefined;
   });
-  const current = () => {
-    const row = model.rows[model.selectedIndex]?.node;
-    return row?.kind === 'problem' ? row : undefined;
-  };
-  selected = current;
+  selected = () => model.selectedNodes.filter((row) => row.kind === 'problem');
   // The list it replaces, for another file, has gone first.
   onCleanup(() => {
     watch.dispose();
-    selected = undefined;
     inside.set(false);
   });
   // Only a problem is opened: the file's row folds.

@@ -4239,6 +4239,19 @@ trees take several rows, and `ui-tree` took one.
   Reset Current Branch to Here (`GitOneCommitPerRepoLogAction`, one a repository), Undo Commit,
   Edit Commit Message, Fixup, Squash Into, Interactively Rebase from Here, Push All up to Here;
   Compare with Local and Open on GitHub too (Claude's choice, not read).
+- **A commit's files' actions take them all** (added 2026-12-22), a folder's files with it, as its
+  Revert and Open Repository Version did: Edit Source opens each in turn, a hundred at most, as the
+  Commit window's; Get from Revision makes each as the commit left it, asking once for those with
+  changes here ("2 files have been locally modified.", Overwrite Modified Files: IntelliJ's words
+  for several from memory, a claim), and one that can't be got stops the rest; Create Patch is of
+  them all. Show Diff, Compare with Local and Compare Before with Local go through them, from the
+  first; under a merge's "Changes to …", through those of the first one's parent, as a diff window
+  shows one range. History Up to Here is one file's, off with several (Claude's choice, not read).
+- **The shelf's Show Diff** (added 2026-12-22) goes through the files selected, of the first one's
+  list; **Problems' Jump to Source** goes to each in turn, as Enter does there.
+- **Agent Sessions' menu takes every session selected** (added 2026-12-22; Cerebro's own, so Claude's
+  choices, open to change): Open, a tab each; Move to Group, to any group they aren't all in; End
+  Session, those running. Rename is one's.
 - **Create Patch… of several commits** (added 2026-12-04; it was off with several), as IntelliJ's
   Log (`VcsLogCreatePatchActionProvider`, on for any selection, read from its source): their
   changes zipped (`VcsLogUtil.collectChanges`, `CommittedChangesTreeBrowser.zipChanges`), oldest
