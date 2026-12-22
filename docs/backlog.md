@@ -213,26 +213,13 @@ Ido (2026-12-18), on what was still open:
 Ido (2026-12-18): "My only correction is that it shouldn't be grouped by work tree"; his answers
 on sticky tabs, the Chat view's prompt and groups are in 2, 3 and 5.
 
-### Claude on Windows (for Ido's word)
+### Claude on Windows: what's left
 
-Claude doesn't start in Cerebro on Windows, in the Claude tool window or a session's tab: a decision's
-"Not done" since the terminals were built. All of phase 2 rests on it there. Measured on Windows with
-the host's node-pty and a pretend `claude` (2026-12-22):
+Built (2026-12-22, #547; decision "Agent status and resuming", On Windows). Left:
 
-- **The bare name `claude`,** which Cerebro runs, isn't found as `claude.exe` ("File not found"), nor
-  started as npm's (`claude` beside `claude.cmd`: "Cannot create process, error code: 2").
-- **`claude.exe` by its full name** starts, and gets a prompt whole as its argument: several lines,
-  quotes, backslashes and `%`, and 30,000 characters. 40,000 is over Windows' limit (error 206).
-- **`claude.cmd` by its full name** starts, but `cmd.exe` cuts the prompt at its first line's end, and
-  refuses one of 8,400 characters ("The command line is too long").
-
-Its hooks are written for a POSIX shell. Claude Code's docs say Windows runs them in Git Bash, or in
-PowerShell when that isn't installed, and that a hook with `args` runs its program with no shell.
-
-Proposed: find `claude.exe` or `claude.cmd` on the PATH; hooks without a shell; a prompt too long for
-an argument, or any for a `.cmd`, typed in once Claude takes it. Then the agent's e2e tests run on
-Windows too. To try it whole, Claude Code has to be installed and signed in on Windows; it isn't on
-the machine measured.
+- **A prompt over about 30,000 characters** doesn't start there: it's over Windows' limit for a command
+  (error 206, measured). Proposed: typed in once Claude takes it.
+- **The real Claude Code on Windows** hasn't been tried, only a pretend one (`docs/questions.md`).
 
 ### Features from Orca (phase 2)
 
@@ -369,8 +356,6 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
 - **A prompt sent from Chat while the session shows a permission question isn't taken** (measured with
   Claude Code, 2026-12: a prompt pasted while it works is queued, one pasted while it asks is not).
   Review notes ask first; Chat's own prompt doesn't yet.
-- **Long or multi-line prompts as an argument on Windows** aren't measured: a new session started with
-  review notes gets them that way.
 - **Two hover tooltips at once, in one full e2e run** (2026-11-18, fix/tab-switch-flicker): the
   Ctrl+Q test found `module "./lib"` beside its own; not seen in two more runs, nor in the app
   switching tabs by mouse or Ctrl+Tab with a hover showing (each closed it). The test now looks at

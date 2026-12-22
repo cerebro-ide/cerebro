@@ -32,3 +32,7 @@ recommends. One that's answered goes from here to where it belongs.
 
 1. **Claude on Windows:** to try the fix whole, Claude Code has to be installed and signed in on
    Windows.
+2. **Started from the Dock on a Mac:** the app takes its environment from your shell (#548), so `claude`
+   is found; not tried on a Mac.
+3. **The system's notifications** (#546): none has been seen on screen yet, on any system. On a Mac
+   they may need a signed app (Electron's docs), which there isn't: to try there first.
