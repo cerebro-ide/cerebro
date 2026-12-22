@@ -27,6 +27,10 @@ export interface Session {
   group?: string;
   /** Its background tasks running, by id, if any. */
   tasks?: string[];
+  /** The model it runs, its effort and its context window's size, as its last hook told them. */
+  model?: string;
+  effort?: string;
+  window?: number;
 }
 
 /** The sessions, by id, each with the project whose host keeps it. */

@@ -2,7 +2,14 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { chatOf, promptsOf, readChat, readPrompts, TranscriptWatch } from '../src/transcripts.js';
+import {
+  chatOf,
+  contextOf,
+  promptsOf,
+  readChat,
+  readPrompts,
+  TranscriptWatch,
+} from '../src/transcripts.js';
 
 /** A transcript entry, as Claude Code writes them (measured, 2.1.354). */
 const user = (uuid: string, content: unknown, extra: object = {}) =>
@@ -118,9 +125,39 @@ describe('a session’s conversation', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cerebro-chat-'));
     const file = join(dir, 's.jsonl');
     writeFileSync(file, `${user('1', 'Hello')}\n`);
-    expect((await readChat(file)).map((e) => e.kind)).toEqual(['prompt']);
-    expect(await readChat(join(dir, 'none.jsonl'))).toEqual([]);
+    expect(await readChat(file)).toEqual({
+      entries: [expect.objectContaining({ kind: 'prompt' })],
+    });
+    const usage = { input_tokens: 2, cache_creation_input_tokens: 5, cache_read_input_tokens: 3 };
+    appendFileSync(file, `${JSON.stringify({ type: 'assistant', message: { usage } })}\n`);
+    expect((await readChat(file)).context).toBe(10);
+    expect(await readChat(join(dir, 'none.jsonl'))).toEqual({ entries: [] });
     rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('has the tokens in its context after its last answer, what was cached included', () => {
+    const answer = (usage: unknown, more = {}) =>
+      JSON.stringify({ type: 'assistant', uuid: 'a', message: { usage }, ...more });
+    expect(contextOf(user('1', 'Hello'))).toBeUndefined();
+    // Measured on 2.1.353: 2 + 15,791 + 10,714, the status line's 26,507.
+    const first = {
+      input_tokens: 2,
+      output_tokens: 63,
+      cache_creation_input_tokens: 15791,
+      cache_read_input_tokens: 10714,
+    };
+    expect(contextOf(answer(first))).toBe(26507);
+    // The last answer's; not a subagent's, nor one without counts; the cache's counts if any.
+    const text = [
+      answer(first),
+      answer({ input_tokens: 40 }),
+      answer({ input_tokens: 9000 }, { isSidechain: true }),
+      answer(null),
+      answer({ input_tokens: 'x' }),
+      'garbled',
+      JSON.stringify({ type: 'assistant' }),
+    ].join('\n');
+    expect(contextOf(text)).toBe(40);
   });
 });
 

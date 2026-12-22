@@ -2835,8 +2835,8 @@ body,
 .playground-chat__composer {
   display: flex;
   box-sizing: border-box;
-  align-items: flex-end;
-  gap: 8px;
+  flex-direction: column;
+  gap: 4px;
   width: calc(100% - 48px);
   max-width: 712px;
   margin: 0 auto 16px;
@@ -2850,7 +2850,6 @@ body,
 }
 
 .playground-chat__field {
-  flex: 1;
   max-height: 33vh;
   padding: 4px 0;
   border: none;
@@ -2862,6 +2861,36 @@ body,
   line-height: 1.5;
   resize: none;
   field-sizing: content;
+}
+
+/* Below the field, as the web app's: the model and its effort, the context's use, and Send. */
+.playground-chat__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cerebro-text-muted);
+  font-size: 12px;
+}
+
+.playground-chat__spacer {
+  flex: 1;
+}
+
+.playground-chat__context {
+  display: flex;
+}
+
+.playground-chat__context circle {
+  fill: none;
+  stroke-width: 2;
+}
+
+.playground-chat__context-track {
+  stroke: var(--cerebro-input-border);
+}
+
+.playground-chat__context-used {
+  stroke: var(--cerebro-accent);
 }
 
 .playground-chat__send {

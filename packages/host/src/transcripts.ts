@@ -25,7 +25,7 @@ interface Entry {
   timestamp?: unknown;
   isMeta?: unknown;
   isSidechain?: unknown;
-  message?: { content?: unknown } | null;
+  message?: { content?: unknown; usage?: unknown } | null;
 }
 
 /** A prompt's text: a string, or text blocks joined; undefined for anything else. */
@@ -138,13 +138,49 @@ export function chatOf(text: string): ChatEntry[] {
   return entries;
 }
 
-/** The conversation in a transcript file; none if it can't be read. */
-export async function readChat(file: string): Promise<ChatEntry[]> {
-  try {
-    return chatOf(await readFile(file, 'utf8'));
-  } catch {
-    return [];
+/**
+ * The tokens in a session's context, after its last answer, in a transcript's text: what that
+ * answer was given, read and written to the cache included. Undefined before the first. Measured on
+ * 2.1.353: an `assistant` entry's `message.usage` has `input_tokens`,
+ * `cache_creation_input_tokens` and `cache_read_input_tokens`, whose sum was the status line's
+ * `context_window.total_input_tokens` (26,507 of 1,000,000, given as 3% used).
+ */
+export function contextOf(text: string): number | undefined {
+  let context: number | undefined;
+  for (const line of text.split('\n')) {
+    let entry: Entry;
+    try {
+      entry = JSON.parse(line) as Entry;
+    } catch {
+      continue;
+    }
+    if (entry.type !== 'assistant' || entry.isSidechain === true) continue;
+    const usage = (entry.message?.usage ?? {}) as Record<string, unknown>;
+    const counts = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'].map(
+      (key) => usage[key],
+    );
+    if (typeof counts[0] !== 'number') continue;
+    context = counts.reduce<number>((sum, n) => sum + (typeof n === 'number' ? n : 0), 0);
   }
+  return context;
+}
+
+/** A session's conversation, and the tokens in its context (`contextOf`). */
+export interface Chat {
+  entries: ChatEntry[];
+  context?: number;
+}
+
+/** The conversation in a transcript file; none if it can't be read. */
+export async function readChat(file: string): Promise<Chat> {
+  let text: string;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch {
+    return { entries: [] };
+  }
+  const context = contextOf(text);
+  return { entries: chatOf(text), ...(context === undefined ? {} : { context }) };
 }
 
 /** The prompts in a transcript file; none if it can't be read. */

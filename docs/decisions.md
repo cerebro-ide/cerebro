@@ -4517,10 +4517,23 @@ sessions belong to the project, many to it, each knowing where it's working now.
   after it, in one write or two (measured on 2.1.354, in a terminal of its own). Its words, "Reply
   to Claude…", are the web app's as seen there (a claim). Claude's choices, open to change: its
   look, an arrow up for sending.
+- **The model, its effort and the context's use** (the design's popup, without the breakdown:
+  Ido, 2026-12-18), shown below the field, as the web app's composer shows its model: the model's
+  id and the effort as words, and the context as a ring filled by its share, its tokens of the
+  window's and the share in its tooltip ("26,507 of 200,000 tokens used (13%)"). From the hooks
+  and the transcript alone: Ido (2026-12-22), "Don't override the users status line", which alone
+  is given the limits, so they aren't shown. Measured on 2.1.353: every hook's input but the
+  prompt's has `model` (its id), `effort.level` and `context_window.context_window_size`, kept on
+  the session as its last hook told them; the context is the last answer's `message.usage` in the
+  transcript, `input_tokens` with `cache_creation_input_tokens` and `cache_read_input_tokens`, whose
+  sum was the status line's `total_input_tokens` (26,507), given there as 3% of 1,000,000. Claude's
+  choices, open to change: a ring and a tooltip, not a popup (Cerebro's popups are lists: a popup
+  that holds controls is a proposed reshaping), the share rounded, the model by its id (the hooks
+  don't give its name).
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
-- **Not yet** (the design's, to come): the prompt field's popup (the model, the effort, the
-  context's use and the limits); background subagents and Monitor in the count; sessions started
+- **Not yet** (the design's, to come): choosing the model and the effort from Chat; the usage
+  limits (the status line's alone); background subagents and Monitor in the count; sessions started
   outside Cerebro (no hooks of its own reach them).
 
 ## Tabs kept open when switching (2026-12-22)
