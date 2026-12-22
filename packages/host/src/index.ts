@@ -290,6 +290,7 @@ export {
   applyCommit,
   continueApplying,
   getVersion,
+  rollBackTurn,
   type Applied,
   type Applying,
 } from './apply-changes.js';

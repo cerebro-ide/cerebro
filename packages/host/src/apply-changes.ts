@@ -5,7 +5,7 @@
 
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { GitError, type Git, type GitBytes } from './git.js';
+import { GitError, listChangesBetween, type Change, type Git, type GitBytes } from './git.js';
 
 /** What applies a commit's changes: picks them, or undoes them. */
 export type Applying = 'cherry-pick' | 'revert';
@@ -97,17 +97,53 @@ export async function applyChanges(
   reverse: boolean,
   run: Git,
 ): Promise<void> {
-  const patch = await run(worktree, [
-    'diff',
-    '--binary',
-    '-M',
-    range.from,
-    range.to,
-    '--',
-    ...paths,
-  ]);
+  const patch = await patchOf(worktree, range, paths, run);
   if (patch === '') return;
   await run(worktree, ['apply', ...(reverse ? ['-R'] : []), '-C1', '-'], undefined, patch);
+}
+
+/** What `from..to` changed in `paths`, as a patch; empty if nothing. */
+const patchOf = (
+  worktree: string,
+  range: { from: string; to: string },
+  paths: readonly string[],
+  run: Git,
+) => run(worktree, ['diff', '--binary', '-M', range.from, range.to, '--', ...paths]);
+
+/**
+ * Undoes what an agent's turn (`range`, its snapshots) changed in `files`, by their paths after it,
+ * in the files as they are. What was changed since stays, elsewhere in them; where it's on the
+ * turn's own lines, or within three of them (git's context, whole: unlike `applyChanges`), nothing
+ * is changed at all, and the files it's in are given.
+ */
+export async function rollBackTurn(
+  worktree: string,
+  range: { from: string; to: string },
+  files: ReadonlySet<string>,
+  run: Git,
+): Promise<string[]> {
+  const changes = (await listChangesBetween(worktree, range.from, range.to, run)).filter((change) =>
+    files.has(change.path),
+  );
+  const undo = async (some: readonly Change[], ...options: string[]) => {
+    // A rename's undone as one with both its paths.
+    const paths = some.flatMap(({ path, from }) => (from === undefined ? [path] : [from, path]));
+    const patch = await patchOf(worktree, range, paths, run);
+    await run(worktree, ['apply', '-R', ...options, '-'], undefined, patch);
+  };
+  if (changes.length === 0) return [];
+  try {
+    await undo(changes);
+    return [];
+  } catch (error) {
+    const blocked: string[] = [];
+    for (const change of changes) {
+      await undo([change], '--check').catch(() => blocked.push(change.path));
+    }
+    // Each would do alone: git failed for a reason of its own.
+    if (blocked.length === 0) throw error;
+    return blocked;
+  }
 }
 
 /**

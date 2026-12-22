@@ -4301,7 +4301,7 @@ trees take several rows, and `ui-tree` took one.
   to change). The messages are taken in the Log's order, newest first (a claim: IntelliJ's
   selection order isn't read).
 - **Not yet:** the rest of the trees' actions on several rows: the Log's Create Patch for several,
-  if IntelliJ's Log takes them (above), and the other trees'. Rollback in Agent Changes waits on Ido's word (the backlog).
+  if IntelliJ's Log takes them (above), and the other trees'.
 
 ## Multiple carets (2026-11-23)
 
@@ -7385,6 +7385,14 @@ changed, in a tool window of its own (the Commit tool window's, until 2026-11-03
   on the selected rows, as the Commit window's. A mark is for the file's content (git's name for it),
   so it's off once the file changes and on again if it's put back. Kept in the page's storage by
   worktree, as review notes are.
+- **Roll Back…** (2026-12-22, the design's third part; Ido, 2026-12-22: "yes to all", to "where a later
+  change is in the way, it says so and changes nothing"), in Agent Changes' menu and on Rollback's
+  key there, on a turn or on files of one: git applies the turn's patch reversed to the files as they
+  are, after asking. What was changed elsewhere in them since stays. A change on the turn's own lines
+  or within three of them (git's whole context: stricter than Revert Selected Changes, which makes
+  do with one line) is in the way: nothing's changed in any file, and the files it's in are named.
+  It's in Local History, so it can be undone there. The agent isn't told. Not offered on All changes,
+  nor on several turns: rolling back a session at once was left out.
 - **A turn follows its session into its worktree** (2026-12-22): turns were recorded in the folder the
   agent was started in, so a session that entered a worktree of its own (Ido: "the session should
   create the worktree, not us") had turns that changed nothing. The hook after `EnterWorktree` gives

@@ -105,7 +105,13 @@ import {
   validRevision,
   type NewTag,
 } from './tags.js';
-import { applyChanges, applyCommit, continueApplying, getVersion } from './apply-changes.js';
+import {
+  applyChanges,
+  applyCommit,
+  continueApplying,
+  getVersion,
+  rollBackTurn,
+} from './apply-changes.js';
 import { createPatch, writePatch, zippedRange } from './patch.js';
 import { protectedBranchHolding } from './protected-branches.js';
 import { resetHead, undoCommit } from './reset.js';
@@ -1651,6 +1657,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       applyChanges(worktree, { from, to }, paths, reverse, git),
     );
     return null;
+  });
+  // Undoes what an agent's turn changed in `files`; gives those with later changes in the way, and
+  // then nothing's changed.
+  connection.onRequest('agent.rollBack', (params) => {
+    const worktree = text(params, 'path');
+    const turn = { from: hashOf(params, 'from'), to: hashOf(params, 'to') };
+    const chosen = files(params);
+    return recording(worktree, 'Roll back a turn', git, () =>
+      rollBackTurn(worktree, turn, chosen, git),
+    );
   });
   // Create Patch…: what a commit changed in `files` (all, if none), or several commits' changes
   // zipped (`hashes`, oldest first), or without `to`, the working tree's changes (`untracked` files

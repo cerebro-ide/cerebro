@@ -63,6 +63,8 @@ const git = {
   changes: [] as Change[],
   turns: [] as Turn[],
   ignored: [] as string[],
+  /** The files a turn can't be rolled back in. */
+  blocked: [] as string[],
   /** What each session changed, as one. */
   sessionFiles: {} as Record<string, (Change & { content: string })[]>,
   /** Each turn's files, by its range. */
@@ -95,6 +97,10 @@ const host = new FakeHost({
     return changes;
   },
   'agent.turns': () => git.turns,
+  'agent.rollBack': () => {
+    fails('agent.rollBack');
+    return git.blocked;
+  },
   'agent.changes': ({ session }: { session: string }) => git.sessionFiles[session] ?? [],
   'git.branches': () => [
     { ref: 'refs/heads/main', current: true },
@@ -2303,6 +2309,77 @@ describe('the Agent Changes window', () => {
     vi.advanceTimersByTime(REFRESH_MS);
     await expect.poll(rows).toHaveLength(2);
     localStorage.removeItem(`cerebro.reviewed:${wt}`);
+  });
+
+  it('rolls back a turn, or files of one, saying where later changes are in the way', async () => {
+    git.turns = TURNS;
+    git.turnFiles = {
+      'b..c': [
+        { path: 'a.ts', status: 'modified' },
+        { path: 'b.ts', status: 'added' },
+      ],
+      'a..b': [{ path: 'c.ts', status: 'modified' }],
+    };
+    git.sessionFiles = { s: [{ path: 'a.ts', status: 'modified', content: '1' }] };
+    git.blocked = [];
+    expect(commands.isEnabled('agent.rollBack', FROM_AGENT)).toBe(false);
+    mount(AgentChangesView);
+    await expect.poll(rows).toHaveLength(5);
+    const enabled = () => commands.isEnabled('agent.rollBack', FROM_AGENT);
+    const asked = () => host.params('agent.rollBack');
+    expect(enabled()).toBe(false);
+    // All the session changed isn't one turn's.
+    await userEvent.click(row('all:s:a.ts'));
+    expect(enabled()).toBe(false);
+    await userEvent.click(row('turn:t2'));
+    expect(enabled()).toBe(true);
+    expect(commands.isEnabled('agent.rollBack', { source: 'changes' })).toBe(false);
+    // Its files aren't read yet: they're asked for.
+    commands.execute('agent.rollBack', FROM_AGENT);
+    expect(await dialogText()).toBe(
+      'What the turn changed will be undone in:a.tsb.tsWhat was changed elsewhere in them since stays.',
+    );
+    await press('Cancel');
+    expect(asked()).toEqual([]);
+    const reads = host.params('agent.turns').length;
+    commands.execute('agent.rollBack', FROM_AGENT);
+    await press('Roll Back');
+    await expect.poll(asked).toEqual([{ path: wt, from: 'b', to: 'c', files: ['a.ts', 'b.ts'] }]);
+    await expect.poll(() => host.params('agent.turns').length).toBeGreaterThan(reads);
+    // A file of one, a later change in the way.
+    await userEvent.dblClick(row('turn:t2'));
+    await userEvent.dblClick(row('turn:t1'));
+    await expect.poll(rows).toHaveLength(8);
+    await userEvent.click(row('turn:t2:a.ts'));
+    git.blocked = ['a.ts'];
+    commands.execute('agent.rollBack', FROM_AGENT);
+    await press('Roll Back');
+    await expect.poll(dialogText).toBe('Later changes are in the way in:a.ts');
+    await press('OK');
+    expect(asked().at(-1)).toMatchObject({ files: ['a.ts'] });
+    // Not with files of two turns, nor a turn among files.
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('turn:t1:c.ts'));
+    expect(enabled()).toBe(false);
+    await userEvent.click(row('turn:t1:c.ts'));
+    expect(enabled()).toBe(true);
+    await userEvent.click(row('turn:t2'));
+    await userEvent.keyboard('{/Control}');
+    expect(enabled()).toBe(false);
+    // One that changed nothing, and git failing.
+    git.turnFiles = {};
+    await userEvent.click(row('turn:t2'));
+    commands.execute('agent.rollBack', FROM_AGENT);
+    expect(await dialogText()).toBe('This turn changed no files.');
+    await press('OK');
+    git.failing = 'agent.rollBack';
+    await userEvent.click(row('turn:t2:b.ts'));
+    commands.execute('agent.rollBack', FROM_AGENT);
+    await press('Roll Back');
+    await expect.poll(dialogText).toBe('agent.rollBack failed');
+    await press('Close');
+    git.failing = undefined;
+    git.sessionFiles = {};
   });
 
   it('reads a turn’s files again if they couldn’t be', async () => {

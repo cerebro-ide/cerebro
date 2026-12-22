@@ -227,4 +227,25 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
       .toMatch(/pretend claude: --session-id [0-9a-f-]{36} .*agent\.txt.*Say which agent\./);
     expect(await review.locator('.playground-review__sent').count()).toBe(1);
   });
+
+  it('rolls back a turn: the file it wrote is gone', async () => {
+    const page = running.page;
+    await page.locator('.cerebro-stripe-button[data-id="agentChanges"]').click();
+    // The first run's, expanded above: the one that wrote the file.
+    const file = page.locator('.cerebro-tree-row[data-key^="turn:"][data-key$=":agent.txt"]');
+    await file.first().click({ button: 'right' });
+    await page.locator('.cerebro-menu-item', { hasText: 'Roll Back' }).click();
+    const button = page.locator('.cerebro-dialog__button', { hasText: 'Roll Back' });
+    // With a change since in the way, nothing is.
+    appendFileSync(join(repo, 'agent.txt'), 'and by you\n');
+    await button.click();
+    await page.locator('.cerebro-dialog', { hasText: 'Nothing Was Rolled Back' }).waitFor();
+    await page.locator('.cerebro-dialog__button', { hasText: 'OK' }).click();
+    expect(existsSync(join(repo, 'agent.txt'))).toBe(true);
+    writeFileSync(join(repo, 'agent.txt'), 'written by the agent\n');
+    await file.first().click();
+    await page.keyboard.press('ControlOrMeta+Alt+z');
+    await button.click();
+    await expect.poll(() => existsSync(join(repo, 'agent.txt'))).toBe(false);
+  });
 });

@@ -744,6 +744,29 @@ function diffable(changes: Changes, view: View): Extract<Item, { kind: 'change' 
   return files.filter((item) => item.range === files[0]?.range);
 }
 
+/** What Roll Back acts on: a turn's snapshots, and its files, all of them if not said. */
+interface RollBack {
+  range: Range;
+  files?: readonly Change[];
+}
+
+/** The selection in Agent Changes, to roll back: a turn, or files of one. */
+function turnToRollBack(): RollBack | undefined {
+  const changes = current();
+  if (!changes) return undefined;
+  const items = selectedItems(changes, 'agent');
+  const [first] = items;
+  if (items.length === 1 && first?.kind === 'turn') {
+    return { range: { from: first.turn.start, to: first.turn.end } };
+  }
+  if (items.some((item) => item.kind !== 'change' && item.kind !== 'folder')) return undefined;
+  const files = selectedFiles(changes, 'agent');
+  const range = files[0]?.range;
+  // All a session changed goes to the files as they are: no turn's.
+  if (range?.to === undefined || files.some((file) => file.range !== range)) return undefined;
+  return { range, files: files.map((file) => file.change) };
+}
+
 /** What rollback acts on: the uncommitted, tracked files the selection stands for. */
 function rollbackable(changes: Changes | undefined): Change[] {
   if (!changes) return [];
@@ -1242,6 +1265,16 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
       const changes = current() as Changes;
       return rollback(changes.path, rollbackable(changes));
     },
+  });
+  // In Agent Changes, Cerebro's own (docs/design-agent-changes.md): undoes what a turn changed, in
+  // all its files or those selected. On the Rollback's key, there.
+  commands.register({
+    id: 'agent.rollBack',
+    label: 'Roll &Back',
+    icon: 'rollback',
+    dialog: true,
+    enabled: (c) => viewOf(c) === 'agent' && turnToRollBack() !== undefined,
+    run: () => rollBackTurn((current() as Changes).path, turnToRollBack() as RollBack),
   });
   // Create Patch… and Copy as Patch to Clipboard, as IntelliJ's (ChangesViewPopupMenu's
   // ChangesView.CreatePatch and ChangesView.CreatePatchToClipboard): the changes selected, else
@@ -1770,6 +1803,7 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
   keymap?.bindDefault('Mod+D', 'git.file.showDiff');
   keymap?.bindDefault('F4', 'changes.jumpToSource');
   keymap?.bindDefault('Mod+Alt+Z', 'changes.rollback');
+  keymap?.bindDefault('Mod+Alt+Z', 'agent.rollBack');
   keymap?.bindDefault('Mod+P', 'changes.groupByDirectory');
   keymap?.bindDefault('Mod+=', 'changes.expandAll');
   keymap?.bindDefault('Mod++', 'changes.expandAll');
@@ -1816,7 +1850,8 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
   menus.contribute({ menu: 'changes/item', item: { command: 'changes.refresh' }, group: 'c' });
   menus.contribute({ menu: 'agent/item', item: { command: 'changes.showDiff' }, group: 'a' });
   menus.contribute({ menu: 'agent/item', item: { command: 'changes.jumpToSource' }, group: 'a' });
-  menus.contribute({ menu: 'agent/item', item: { command: 'changes.refresh' }, group: 'b' });
+  menus.contribute({ menu: 'agent/item', item: { command: 'agent.rollBack' }, group: 'b' });
+  menus.contribute({ menu: 'agent/item', item: { command: 'changes.refresh' }, group: 'c' });
 
   /** Asks, as IntelliJ's Rollback Changes dialog, then rolls `files` of `worktree` back. */
   async function rollback(worktree: string, files: readonly Change[]): Promise<void> {
@@ -1833,11 +1868,7 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
               ? 'This file will be rolled back:'
               : `These ${String(files.length)} files will be rolled back:`}
           </p>
-          <ul class="playground-rollback__files">
-            {files.map((change) => (
-              <li class={`playground-change playground-change--${change.status}`}>{change.path}</li>
-            ))}
-          </ul>
+          <FileList files={files} />
           {added ? (
             <label class="playground-rollback__option">
               <input
@@ -1868,6 +1899,71 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
     } catch (error) {
       fail('Couldn’t Roll Back')(error);
     }
+  }
+}
+
+/** A dialog's list of files, each in its status's colour. */
+function FileList(props: { files: readonly Change[] }): Node {
+  return (
+    <ul class="playground-rollback__files">
+      {props.files.map((change) => (
+        <li class={`playground-change playground-change--${change.status}`}>{change.path}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** Asks, then undoes what a turn changed; says which files have later changes in the way. */
+async function rollBackTurn(worktree: string, { range, files }: RollBack): Promise<void> {
+  const host = hostFor(worktree) as Host;
+  try {
+    const undone =
+      files ?? ((await host.request('git.changes', { path: worktree, ...range })) as Change[]);
+    if (undone.length === 0) {
+      openDialog({
+        title: 'Nothing to Roll Back',
+        cancelLabel: 'OK',
+        content: () => <p>This turn changed no files.</p>,
+      });
+      return;
+    }
+    const confirmed = await openDialog<true>({
+      title: 'Roll Back a Turn',
+      ok: { label: 'Roll Back', accept: () => true },
+      width: 480,
+      content: () => (
+        <div class="playground-rollback">
+          <p>What the turn changed will be undone in:</p>
+          <FileList files={undone} />
+          <p>What was changed elsewhere in them since stays.</p>
+        </div>
+      ),
+    }).result;
+    // Nor once its environment is closed, or another is active, meanwhile.
+    if (!confirmed || active()?.id !== worktree) return;
+    await saveBeforeGit();
+    const blocked = (await host.request('agent.rollBack', {
+      path: worktree,
+      ...range,
+      files: undone.map((change) => change.path),
+    })) as string[];
+    if (blocked.length > 0) {
+      openDialog({
+        title: 'Nothing Was Rolled Back',
+        cancelLabel: 'OK',
+        width: 480,
+        content: () => (
+          <div class="playground-rollback">
+            <p>Later changes are in the way in:</p>
+            <FileList files={undone.filter((change) => blocked.includes(change.path))} />
+          </div>
+        ),
+      });
+      return;
+    }
+    await lists.get(worktree)?.refresh(true);
+  } catch (error) {
+    fail('Couldn’t Roll Back')(error);
   }
 }
 
