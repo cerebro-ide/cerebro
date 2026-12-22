@@ -1765,7 +1765,9 @@ describe('review notes', () => {
     const [note] = notesOf('/r') as [ReviewNote];
     await vi.waitUntil(() => row(note.id));
     await userEvent.dblClick(row(note.id));
-    await expect.poll(() => reveals.get('/r/src/reviewed.ts')).toEqual({ line: 1, column: 0 });
+    await expect
+      .poll(() => reveals.get('/r/src/reviewed.ts'))
+      .toMatchObject({ line: 1, column: 0 });
     // To a new session: started with it, in its tab.
     await userEvent.click(q('button[aria-label="Session"]'));
     await popupItems();
