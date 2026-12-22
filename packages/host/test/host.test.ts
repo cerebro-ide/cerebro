@@ -2650,7 +2650,13 @@ describe('terminals', () => {
     });
     // Without a folder: no session.
     await sendHook(socket, { key: 'claude:/r', event: 'Stop', input: { session_id: 's' } });
-    const session = { id: 's', name: '', cwd: '/r/w', state: 'waiting', time: expect.any(Number) };
+    const session = {
+      id: 's',
+      name: '',
+      cwd: '/r/w',
+      state: 'waiting',
+      time: expect.any(Number) as number,
+    };
     await vi.waitFor(() => {
       expect(changed).toHaveBeenCalledWith(session);
     });

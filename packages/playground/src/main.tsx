@@ -1383,7 +1383,7 @@ if (currentHost()) {
     });
   setupIndexing(notifications);
   setupAgents(notifications);
-  setupSessions(app.host.onNotification);
+  setupSessions((listener) => app.host.onNotification(listener));
   setupCredentials(app);
 } else {
   const timer = setInterval(() => {

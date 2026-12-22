@@ -118,7 +118,9 @@ describe('the Agent Sessions window', () => {
     await expect
       .poll(() => box.querySelector('.playground-code__note')?.textContent)
       .toBe('No sessions yet');
-    await expect.poll(() => failed.mock.calls[0]?.[0]).toBe('Reading the sessions failed');
+    await expect
+      .poll(() => failed.mock.calls[0]?.[0] as unknown)
+      .toBe('Reading the sessions failed');
     failed.mockRestore();
     // A project without a host has none to read.
     projects.set([...projects.get(), project('/t', undefined)]);
