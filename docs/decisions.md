@@ -4779,6 +4779,11 @@ sessions belong to the project, many to it, each knowing where it's working now.
   entries that changed (changed 2026-12-22): drawn whole, it folded a tool call you had opened and
   dropped the text you had selected, and took 200 ms for each new entry in a conversation of 1,500,
   now 9 ms (measured in the tests' Chromium).
+  A reply's links open (added 2026-12-22): a web page in the browser, as in a Markdown preview, and
+  a file in its worktree's editor, from the session's folder or the root, at its line when it names
+  one (`a.ts:12`, `a.ts#L12`). A file in no open project doesn't open. In the replies kept on the
+  machine it was built on, most links were to the web, pull requests among them. **Not yet:** a file
+  named in code and not as a link (`src/a.ts:12`), which Claude also writes.
 - **A prompt sent from Chat** (the design: "Chat isn't read-only: it has a prompt field as Claude's
   web app has it"): a field below the conversation, a rounded box with its send button at its end,
   growing with its lines; Enter sends, Shift+Enter breaks the line, as the web app's. It goes into

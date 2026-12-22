@@ -1419,6 +1419,33 @@ describe('the Agent Sessions window', () => {
     closeTabs();
   });
 
+  it('opens a file a session’s Chat links to, at its line, if it’s in an open project', async () => {
+    closeTabs();
+    answers.set('fs.read', { text: 'one\ntwo\nthree\n' });
+    answers.set('sessions.chat', {
+      entries: [{ kind: 'reply', id: 'r', text: '[out](/out/x.ts) [in](src/linked.ts:3)' }],
+    });
+    notify('/r', 'sessions.changed', { id: 'n', name: 'N', cwd: '/r', state: 'done', time: 1 });
+    await expect.poll(() => agentSessions.has('n')).toBe(true);
+    env().editor.open({ id: 'session:n', title: 'N' });
+    await userEvent.click(q('.cerebro-editor-group--active button[aria-label="Chat"]'));
+    const links = () => [
+      ...(document
+        .querySelector('.playground-chat .cerebro-markdown-text')
+        ?.shadowRoot?.querySelectorAll('.cerebro-doc__link') ?? []),
+    ];
+    await expect.poll(() => links().length).toBe(2);
+    const tabs = () => env().editor.groups.flatMap((g) => g.tabs.map((t) => t.id));
+    await userEvent.click(links()[0] as Element);
+    expect(tabs()).toEqual(['session:n']);
+    await userEvent.click(links()[1] as Element);
+    expect(tabs()).toEqual(['session:n', '/r/src/linked.ts']);
+    await expect.poll(() => q('.cerebro-statusbar').textContent).toContain('3:1');
+    env().editor.open({ id: 'session:n', title: 'N' });
+    await userEvent.click(q('.cerebro-editor-group--active button[aria-label="Terminal"]'));
+    closeTabs();
+  });
+
   it('has the user’s groups: made, named, deleted, sessions moved and started in them', async () => {
     closeTabs();
     let groups: { id: string; name: string }[] = [];

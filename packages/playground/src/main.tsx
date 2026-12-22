@@ -2844,6 +2844,13 @@ render(
                           // Shown by now: its list is chosen from with the keyboard.
                           sessionTerminal(session, at)?.focus();
                         }}
+                        open={({ path, line }) => {
+                          // In its own worktree, which the session's may not be the one shown.
+                          const worktree = worktreeHolding(path);
+                          if (worktree === undefined) return;
+                          environments.open(worktree);
+                          navigation.openAt({ path, line, column: 0 });
+                        }}
                       />
                     ) : (
                       terminal
