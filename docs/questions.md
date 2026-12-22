@@ -28,6 +28,10 @@ recommends. One that's answered goes from here to where it belongs.
 9. **Reporting the HTML heading bug to Lezer** (backlog, "Known gaps"): it's public, under your name.
    **Recommended: yes;** the text can be drafted for you first.
 
+10. **How long an agent's turns are kept:** for good, for now. 200 turns of 3 files each took 10 MB in a copy of
+    this repository, 2.7 MB with the repository itself once git packed them, and list in 7 ms (measured
+    2026-12-22). **Recommended: leave them,** as a turn is what undoes an agent's work.
+
 ## Designs to approve, or correct
 
 Each ends with its own questions, with a recommendation for each. "As recommended" is enough to start.
