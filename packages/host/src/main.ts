@@ -14,6 +14,7 @@ import { askPassClient } from './askpass.js';
 import { rebaseEditor } from './rebase-editor.js';
 import { serve } from './host.js';
 import { LanguageServers } from './lsp.js';
+import { shellEnvironment } from './shell-environment.js';
 import { watchEventLoop } from './slow.js';
 
 if (process.argv[2] === 'askpass') {
@@ -39,6 +40,8 @@ if (process.argv[2] === 'askpass') {
   });
 } else {
   watchEventLoop("the host's");
+  // Before anything reads it. What the UI asks meanwhile waits in the input.
+  Object.assign(process.env, await shellEnvironment());
   const indexCache = process.env['CEREBRO_INDEX_CACHE'];
   const scratches = process.env['CEREBRO_SCRATCHES'];
   const sessions = process.env['CEREBRO_SESSIONS'];

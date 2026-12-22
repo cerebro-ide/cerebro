@@ -78,6 +78,7 @@ export {
   type HookMessage,
 } from './agents.js';
 export { claudeVersion, findClaude } from './claude.js';
+export { SHELL_PATIENCE, shellEnvironment } from './shell-environment.js';
 export {
   defaultHookCommand,
   defaultRebaseEditorCommand,

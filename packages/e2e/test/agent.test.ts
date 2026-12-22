@@ -361,3 +361,31 @@ describe('the agent', () => {
     await expect.poll(() => existsSync(join(repo, 'agent.txt'))).toBe(false);
   });
 });
+
+// Windows' environment is the same however the app's started.
+it.skipIf(process.platform === 'win32')(
+  'runs a claude that only the user’s shell finds, in an app started from the desktop',
+  async () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cerebro-e2e-shell-')));
+    const repo = join(root, 'project');
+    execFileSync('git', ['init', '-q', '-b', 'main', repo]);
+    installClaude(join(root, 'bin'));
+    // Its startup files, then the command it's given ("-i -l -c command"), or a terminal's shell.
+    const shell = join(root, 'shell');
+    writeFileSync(
+      shell,
+      `#!/bin/sh\nexport PATH="${join(root, 'bin')}:$PATH"\n[ "$3" = -c ] && eval "$4" || exec sh\n`,
+    );
+    chmodSync(shell, 0o755);
+    // Empty is unset: only a terminal sets it.
+    const running = await launch({ CEREBRO_REPO: repo, SHELL: shell, TERM: '' });
+    try {
+      await expect
+        .poll(() => running.page.locator('.cerebro-statusbar').innerText(), { timeout: 15_000 })
+        .toContain('Claude is done');
+    } finally {
+      await running.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

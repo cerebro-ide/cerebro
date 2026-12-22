@@ -275,7 +275,8 @@ async function start(
 ): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await _electron.launch({
     ...(PACKAGED ? { executablePath: PACKAGED, args: [] } : { args: [APP] }),
-    env: { ...process.env, CEREBRO_USER_DATA: data, ...env },
+    // With TERM, as from a terminal, so its environment is this one, not what the user's shell sets.
+    env: { ...process.env, TERM: 'xterm', CEREBRO_USER_DATA: data, ...env },
   });
   processes.set(app, app.process());
   await app.context().tracing.start({ screenshots: true, snapshots: true });
