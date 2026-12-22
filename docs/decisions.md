@@ -4757,7 +4757,9 @@ sessions belong to the project, many to it, each knowing where it's working now.
   as every new session's; chosen with `s`, the user's settings file stayed as it was. Rejected, a
   list of Cerebro's own: `/model <name>` and `/effort <level>` typed always save the user's default
   (Claude Code's model configuration page), only the lists know the models the account has, and
-  driving them unseen by their screen would break with any change of it. So the choice isn't made in
+  driving them unseen by their screen would break with any change of it. In a conversation under
+  way the model's asks again first ("Switch model?", as the whole history is read anew), which
+  needs an answer there too. So the choice isn't made in
   Chat itself, as the design has it: Claude's choice, open to change (`docs/questions.md`). A model
   switched is told by the PostModelSwitch hook at once (from 2.1.251 on; an earlier one isn't given
   it, as it warns of hooks it doesn't know); the effort has no hook of its own, so Chat shows a new
