@@ -4,8 +4,8 @@
 // reaches each through IPC, naming the project. A host ends with its project, its window, or the app.
 
 import { spawn as nodeSpawn } from 'node:child_process';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { timed } from '@cerebro-ide/host/slow';
 import { Connection, LineReader } from '@cerebro-ide/protocol';
 import { app } from 'electron';
@@ -27,8 +27,12 @@ export const FORWARDED = [
   'askpass.done',
 ] as const;
 
-/** The host's entry point, built beside this app. */
-const HOST = fileURLToPath(new URL('../../host/dist/main.js', import.meta.url));
+/** The host's entry point, in its package: beside this app's, or in an installed app's modules. */
+const HOST = join(
+  dirname(createRequire(import.meta.url).resolve('@cerebro-ide/host/package.json')),
+  'dist',
+  'main.js',
+);
 
 /**
  * How long a host told to stop has to exit before it's killed, in ms: its own limit for what's
