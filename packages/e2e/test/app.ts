@@ -263,7 +263,7 @@ function watchWindow(): void {
  * when it fails (measured: a passing file's `console.log` didn't show), and these are wanted from
  * every run, a stall's cause being in the runs that passed too.
  */
-function report(line: string): void {
+export function report(line: string): void {
   process.stderr.write(`${line}\n`);
 }
 

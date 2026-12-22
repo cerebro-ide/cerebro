@@ -527,6 +527,14 @@ and the item's; then fix what they show.
   balloons as expected. That a push still under way had Push turned off is a claim: in the run
   after, Pushing… had already gone when the test before it ended. The test now prints the dialogs,
   balloons, log and status bar when it fails.
+- **Commit and Push's e2e test failed on Windows in CI, and every push after it** (once, on
+  2026-12-22, #515, job 157588857527; the only one in the last 30 Windows runs): "commits and
+  pushes" failed after 12.1 s, the eight tests after it failed too, mostly at their 30 s, and
+  closing the app took over 20 s. In the next file `history.record` took 10.2 s. Why isn't known:
+  the job ran out of its 10 minutes, so Vitest printed no errors and no trace was kept. A push that
+  took over 10 s, its balloon then looked for within `expect.poll`'s 1 s, would fit; it's a guess.
+  Each failure now says why as it happens (`packages/e2e/test/setup.ts`), and the traces are kept
+  when a job runs out of time.
 - **The macOS menu bar with several windows** is the menu of the window that last sent one, not of
   the focused one.
 - **The editor test "edits its document by real typing, with undo" failed once in CI** (Linux,

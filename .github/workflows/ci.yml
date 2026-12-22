@@ -99,8 +99,9 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: xvfb-run --auto-servernum npm run e2e -- -- --shard=${{ matrix.shard }}/3
-      # The end-to-end tests' traces, when they fail: what each action waited for, with screenshots.
-      - if: failure()
+      # The end-to-end tests' traces, when they fail or run out of time (which GitHub calls
+      # cancelled): what each action waited for, with screenshots.
+      - if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:
           name: e2e-traces-${{ runner.os }}-${{ matrix.shard }}
@@ -126,7 +127,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run e2e
-      - if: failure()
+      - if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:
           name: e2e-traces-${{ runner.os }}
