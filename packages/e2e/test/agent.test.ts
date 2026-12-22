@@ -20,7 +20,8 @@ const run = (event) => {
   const started = Date.now();
   try {
     execSync(hooks[event][0].hooks[0].command, {
-      input: '{"session_id":"fake-session","prompt":"Write a file"}',
+      // As Claude Code's, with the folder it's working in.
+      input: JSON.stringify({ session_id: 'fake-session', prompt: 'Write a file', cwd: process.cwd() }),
     });
     console.log('hook ' + event + ' ran in ' + (Date.now() - started) + ' ms.');
   } catch (error) {
@@ -130,5 +131,14 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
     const added = diff.locator('.cerebro-editor-diff .cm-diff-b .cm-diff-line');
     await expect.poll(() => added.allTextContents()).toEqual(['written by the agent']);
     await diff.close();
+  });
+
+  it('lists its session in the Agent Sessions tool window, where it works, kept after the restart', async () => {
+    const page = running.page;
+    await page.locator('.cerebro-stripe-button[data-id="agentSessions"]').click();
+    const row = page.locator('.playground-sessions .cerebro-tree-row');
+    await expect.poll(() => row.allTextContents()).toHaveLength(1);
+    expect(await row.locator('.playground-sessions__name').textContent()).toBe('Write a file');
+    expect(await row.locator('.playground-sessions__place').textContent()).toBe('project · main');
   });
 });

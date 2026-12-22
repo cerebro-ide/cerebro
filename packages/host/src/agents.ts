@@ -28,7 +28,7 @@ export const HOOK_STATES: Readonly<Record<string, AgentState>> = {
 export interface HookMessage {
   key: string;
   event: string;
-  input: { session_id?: unknown; prompt?: unknown };
+  input: { session_id?: unknown; prompt?: unknown; cwd?: unknown };
 }
 
 /** An agent's status, as the UI hears it. */
@@ -36,6 +36,8 @@ export interface AgentStatus {
   key: string;
   state: AgentState;
   sessionId: string | undefined;
+  /** The folder the session is working in (Claude Code's `cwd`). */
+  cwd?: string;
   /** The hook that told it. */
   event: string;
   /** For a prompt sent: the prompt. */
@@ -80,13 +82,14 @@ export function listenForHooks(
     }
     const state = HOOK_STATES[message.event];
     if (state === undefined || typeof message.key !== 'string') return '';
-    const { session_id: id, prompt } = message.input;
+    const { session_id: id, prompt, cwd } = message.input;
     await notify({
       key: message.key,
       state,
       sessionId: typeof id === 'string' ? id : undefined,
       event: message.event,
       ...(typeof prompt === 'string' ? { prompt } : {}),
+      ...(typeof cwd === 'string' ? { cwd } : {}),
     });
     return '';
   };

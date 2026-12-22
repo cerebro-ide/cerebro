@@ -975,6 +975,24 @@ describe('the Agent Changes window', () => {
   });
 });
 
+describe('the Agent Sessions window', () => {
+  it('lists the sessions the project’s host tells of', async () => {
+    answers.set('sessions.list', []);
+    await userEvent.click(stripe('agentSessions'));
+    notify('/r', 'sessions.changed', {
+      id: 's',
+      name: 'Fix it',
+      cwd: '/r',
+      state: 'done',
+      time: 0,
+    });
+    await expect
+      .poll(() => document.querySelector('.playground-sessions__name')?.textContent)
+      .toBe('Fix it');
+    await userEvent.click(stripe('agentSessions'));
+  });
+});
+
 describe('Local History', () => {
   it('shows the active file’s, from Search Everywhere', async () => {
     env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
@@ -3413,6 +3431,8 @@ describe('the Switcher', () => {
       // Call Hierarchy's window, there since it ran.
       '|Hierarchy||H',
       '|Notes||N',
+      // Agent Changes took A.
+      '|Agent Sessions||S',
       '|Terminal||T',
     ]);
     await userEvent.keyboard('{/Control}');

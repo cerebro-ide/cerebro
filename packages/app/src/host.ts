@@ -20,6 +20,7 @@ export const FORWARDED = [
   'terminal.data',
   'terminal.exit',
   'agent.status',
+  'sessions.changed',
   'askpass.prompt',
   'askpass.done',
 ] as const;
@@ -48,6 +49,8 @@ export function startHost(
       CEREBRO_INDEX_CACHE: join(app.getPath('userData'), 'index'),
       // The scratch files, the app's own, as IntelliJ keeps them in its configuration's folder.
       CEREBRO_SCRATCHES: join(app.getPath('userData'), 'scratches'),
+      // The agents' sessions, a file per project, in the app's data folder.
+      CEREBRO_SESSIONS: join(app.getPath('userData'), 'sessions'),
     },
     stdio: ['pipe', 'pipe', 'inherit'],
   });

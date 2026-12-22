@@ -124,6 +124,7 @@ import {
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { AgentBadge, agentText, setupAgents } from './agents.js';
+import { AgentSessions, setupSessions } from './sessions.js';
 import {
   carets,
   focusing,
@@ -291,6 +292,7 @@ const windows: ToolWindowSpec[] = [
   { id: 'project', title: 'Project', anchor: 'left', icon: 'folder' },
   { id: 'commit', title: 'Commit', anchor: 'left', icon: 'commit' },
   { id: 'agentChanges', title: 'Agent Changes', anchor: 'left', icon: 'agent' },
+  { id: 'agentSessions', title: 'Agent Sessions', anchor: 'left', icon: 'agent' },
   { id: 'structure', title: 'Structure', anchor: 'left', slot: 'secondary', icon: 'structure' },
   { id: 'bookmarks', title: 'Bookmarks', anchor: 'left', slot: 'secondary', icon: 'bookmark' },
   { id: 'terminal', title: 'Terminal', anchor: 'bottom', icon: 'terminal' },
@@ -1381,6 +1383,7 @@ if (currentHost()) {
     });
   setupIndexing(notifications);
   setupAgents(notifications);
+  setupSessions((listener) => app.host.onNotification(listener));
   setupCredentials(app);
 } else {
   const timer = setInterval(() => {
@@ -2068,6 +2071,7 @@ function Content(props: { id: string }) {
   }
   if (props.id === 'vcsChanges') return <DiffWithWorkingTree services={services} open={openTab} />;
   if (props.id === 'claude') return <TerminalPane kind="claude" />;
+  if (props.id === 'agentSessions') return <AgentSessions />;
   if (props.id === 'notifications') return <NotificationsTimeline notifications={notifications} />;
   if (props.id === 'problems') {
     return (

@@ -95,6 +95,18 @@ it('keeps the scratch files in the folder CEREBRO_SCRATCHES names', async () => 
   );
 });
 
+it('keeps the agents’ sessions in the folder CEREBRO_SESSIONS names', async () => {
+  vi.resetModules();
+  vi.stubEnv('CEREBRO_SESSIONS', '/sessions');
+  await import('../src/main.js');
+  vi.unstubAllEnvs();
+  expect(host.serve).toHaveBeenLastCalledWith(
+    process.stdin,
+    process.stdout,
+    expect.objectContaining({ sessions: '/sessions' }),
+  );
+});
+
 it('is an agent’s hook when asked: it tells the host what it read', async () => {
   vi.resetModules();
   host.serve.mockClear();

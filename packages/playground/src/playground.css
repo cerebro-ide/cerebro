@@ -2719,3 +2719,24 @@ body,
   color: var(--cerebro-text-muted);
   font-size: 0.9em;
 }
+
+/* The Agent Sessions tool window: a row's status, name, where it works and when, as the Log's. */
+.playground-sessions {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.playground-sessions__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playground-sessions__place,
+.playground-sessions__time {
+  color: var(--cerebro-text-muted);
+  white-space: nowrap;
+}

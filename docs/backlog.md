@@ -106,7 +106,8 @@ Air's "Manage sessions", "Start a session", "Interact with the agent"):
 
 Sessions belong to the project, not to a worktree, and each knows where it's working now.
 
-1. **Sessions, many per project.** A session is Claude Code's session: its id, a name (its first
+1. **Sessions, many per project** (the host's part and the tool window's list built 2026-12-22:
+   decision "Agent sessions"). A session is Claude Code's session: its id, a name (its first
    prompt until renamed), and the worktree it's in. Where it is comes from the hooks, whose input
    carries the session's `cwd` (a claim, from Claude Code's hooks reference; to measure), so a
    session started in the main checkout that moves into a worktree is seen there. Kept by the host

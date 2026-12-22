@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { Connection, ErrorCodes } from '@cerebro-ide/protocol';
+import { repoFile } from '../src/host.js';
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import {
   defaultHookCommand,
@@ -2622,6 +2623,48 @@ describe('terminals', () => {
     await ui.request('terminal.open', { key: 'claude:/v', cwd: '/v', agent: true });
     expect((spawn.mock.calls[1] as unknown as [string, string[]])[1]).toHaveLength(2);
     await stop();
+  });
+
+  it('keeps the project’s sessions from their hooks, in its file, and lists them', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'cerebro-host-sessions-'));
+    const spawn = vi.fn(() => fake().pty);
+    // eslint-disable-next-line prefer-const -- the two refer to each other
+    let host: Connection;
+    const ui = new Connection((line) => {
+      host.receive(line);
+    });
+    host = new Connection((line) => {
+      ui.receive(line);
+    });
+    const stop = serveOn(host, { repo: '/r', pty: spawn, hookCommand: 'h', sessions: folder });
+    await ui.request('terminal.open', { key: 'claude:/r', cwd: '/r', agent: true });
+    const socket = (spawn.mock.calls[0] as unknown as [string, string[], { env: Env }])[2].env[
+      'CEREBRO_HOOK_SOCKET'
+    ] as string;
+    const changed = vi.fn();
+    ui.onNotification('sessions.changed', changed);
+    await sendHook(socket, {
+      key: 'claude:/r',
+      event: 'Notification',
+      input: { session_id: 's', cwd: '/r/w' },
+    });
+    // Without a folder: no session.
+    await sendHook(socket, { key: 'claude:/r', event: 'Stop', input: { session_id: 's' } });
+    const session = {
+      id: 's',
+      name: '',
+      cwd: '/r/w',
+      state: 'waiting',
+      time: expect.any(Number) as number,
+    };
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenCalledWith(session);
+    });
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(await ui.request('sessions.list', {})).toEqual([session]);
+    await stop();
+    expect(JSON.parse(readFileSync(repoFile(folder, '/r'), 'utf8'))).toEqual([session]);
+    rmSync(folder, { recursive: true, force: true });
   });
 
   it('keeps each agent turn’s snapshots, and lists the turns', async () => {

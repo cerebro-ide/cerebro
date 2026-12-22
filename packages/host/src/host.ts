@@ -11,6 +11,7 @@ import { spawn as spawnPty } from 'node-pty';
 import { Terminals, type SpawnPty } from './terminals.js';
 import { hookSettings, listenForHooks, socketPath } from './agents.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
+import { SessionStore } from './sessions.js';
 import { listTurns, TurnRecorder } from './turns.js';
 import {
   fileHistory,
@@ -202,6 +203,8 @@ export interface HostOptions {
   indexCache?: string;
   /** The folder of the scratch files, the app's rather than a repository's, as IntelliJ's. */
   scratches?: string;
+  /** A folder to keep the agents' sessions in, a file per repository; without it, none is kept. */
+  sessions?: string;
 }
 
 /** Whether a request's `filter` is a log filter: its text, authors and dates, as given. */
@@ -234,8 +237,8 @@ function isLogFilter(filter: Partial<Record<keyof LogFilter, unknown>>): boolean
   );
 }
 
-/** The repository's index file in the cache folder: named by a hash of its path. */
-export function indexCacheFile(folder: string, repo: string): string {
+/** A repository's file in a folder of the app's (the index's, the sessions'): named by a hash of its path. */
+export function repoFile(folder: string, repo: string): string {
   return join(folder, `${createHash('sha256').update(repo).digest('hex').slice(0, 16)}.json`);
 }
 
@@ -367,7 +370,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     (worktree, done, total) => {
       connection.notify('index.progress', { worktree, done, total });
     },
-    options.indexCache === undefined ? undefined : indexCacheFile(options.indexCache, options.repo),
+    options.indexCache === undefined ? undefined : repoFile(options.indexCache, options.repo),
     (folder) => filesByRipgrep(folder, options.rg),
   );
   connection.onRequest('index.warm', (params) => {
@@ -1854,8 +1857,14 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     snapshot.catch((error: unknown) => {
       console.error('A turn’s snapshot failed', error);
     });
-  const hookServer = listenForHooks(hooks, (status) => {
+  const sessions = SessionStore.open(
+    options.sessions === undefined ? undefined : repoFile(options.sessions, options.repo),
+  );
+  connection.onRequest('sessions.list', async () => (await sessions).list());
+  const hookServer = listenForHooks(hooks, async (status) => {
     connection.notify('agent.status', status);
+    const session = (await sessions).heard(status);
+    if (session) connection.notify('sessions.changed', session);
     const worktree = agents.get(status.key);
     // The agent waits for the snapshot before its turn, so the turn's changes come after it.
     if (status.event === 'UserPromptSubmit' && worktree !== undefined) {
@@ -1909,7 +1918,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     // so a git that hangs doesn't keep the host running.
     let late: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
-      Promise.all([saves, turns.endAll()]),
+      Promise.all([saves, turns.endAll(), sessions.then((s) => s.saved())]),
       new Promise((resolve) => (late = setTimeout(resolve, STOP_WITHIN))),
     ]);
     clearTimeout(late);

@@ -12,7 +12,8 @@ export const agentKey = (worktree: string) => `claude:${worktree}`;
 /** Each worktree's agent's state, while it has one. */
 export const agentStates = new ObservableMap<string, AgentState>();
 
-const LABELS: Record<AgentState, string> = {
+/** Each state in words. */
+export const agentLabels: Record<AgentState, string> = {
   working: 'Claude is working',
   waiting: 'Claude is waiting for you',
   done: 'Claude is done',
@@ -77,7 +78,7 @@ export function AgentBadge(props: { worktree: string }): () => Node | null {
       <span
         class={`playground-agent playground-agent--${state}`}
         role="img"
-        aria-label={LABELS[state]}
+        aria-label={agentLabels[state]}
       />
     );
   };
@@ -86,5 +87,5 @@ export function AgentBadge(props: { worktree: string }): () => Node | null {
 /** The active worktree's agent's state, in words, for the status bar. */
 export function agentText(worktree: string | undefined): string {
   const state = worktree === undefined ? undefined : agentStates.get(worktree);
-  return state === undefined ? 'Claude' : LABELS[state];
+  return state === undefined ? 'Claude' : agentLabels[state];
 }
