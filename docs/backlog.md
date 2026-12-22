@@ -422,6 +422,11 @@ and the item's; then fix what they show.
   one (`AbstractPopup.dispatchKeyEvent`). Ours take keys only through their focused search field
   (`ui-popup`'s `popup.tsx`), so Escape at the body leaves one open. Proposed, for Ido's word (a
   reshaping of `ui-popup`'s keys): keys reach the open popup wherever the focus is, as IntelliJ's.
+  Seen again on Windows in CI (#520, 2026-12-22, run 51057485190), without a second press: host.test
+  went to a definition with Ctrl+click, then listed usages with Alt+F7, and Escape 16 ms after the
+  popup showed didn't close it. It was still open behind Search Everywhere, where the next test
+  found four `use.ts` for one (its trace). That the jump's focus on the editor came after the popup
+  opened is a claim: the trace doesn't say where the focus was.
 - **Double Shift once didn't open Search Everywhere in main-app's Show History test** (CI, #221,
   2026-11-12; not reproduced in six local runs, three at once). Not measured why: double Shift
   wants its second tap within 400 ms of the first (`ModifierTaps`), and the window losing the focus
