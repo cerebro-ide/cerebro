@@ -846,8 +846,7 @@ describe('Git → Current File → Show History', () => {
     await userEvent.click(button);
     await expect
       .poll(
-        () =>
-          document.querySelector(`${git} .cerebro-tool-tab[aria-selected="true"]`)?.textContent,
+        () => document.querySelector(`${git} .cerebro-tool-tab[aria-selected="true"]`)?.textContent,
       )
       .toBe('Log');
     (document.querySelector(`${git} .cerebro-tool-tab__close`) as HTMLElement).click();
