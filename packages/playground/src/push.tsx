@@ -31,6 +31,7 @@ import {
   type ProjectState,
 } from './environments.js';
 import {
+  CommitDetails,
   CommitFiles,
   EMPTY_TREE,
   oneCommit,
@@ -596,7 +597,7 @@ function PushLog(props: { worktree: string; state: PushState; host: Host }): Nod
           }
           // Newest first: from the oldest's parent to the newest.
           const oldest = commits.at(-1) as LogCommit;
-          return (
+          return [
             <CommitFiles
               services={menuServices as MenuServices}
               host={props.host}
@@ -604,8 +605,10 @@ function PushLog(props: { worktree: string; state: PushState; host: Host }): Nod
               range={{ from: oldest.parents[0] ?? EMPTY_TREE, to: (commits[0] as LogCommit).hash }}
               label="Changes to push"
               openDiff={openDiff}
-            />
-          );
+            />,
+            // A commit's own, not the repository's: all of them together have no one message.
+            log.selected === '\u0000repository' ? null : <CommitDetails commit={oldest} />,
+          ];
         }}
       </div>
     </div>

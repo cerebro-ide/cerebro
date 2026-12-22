@@ -197,12 +197,16 @@ describe('Push', () => {
 
   it('shows the selected row’s files beside: all the commits’, or one’s, as IntelliJ’s', async () => {
     const files = () => texts('.playground-push__files .playground-change');
+    const details = () => texts('.playground-push__files .playground-log__details p');
     commands.execute('vcs.push');
     await expect.poll(files).toEqual(['base..Second-hash.ts']);
+    expect(details()).toEqual([]);
     const second = [...document.querySelectorAll<HTMLElement>('.playground-push__commit')][1];
     expect(second?.title).toMatch(/^First-ha {2}.+ {2}by Ann\n\nFirst$/);
     await userEvent.click(second as HTMLElement);
     await expect.poll(files).toEqual(['base..First-hash.ts']);
+    // Its message under them, as the Log's.
+    expect(details()).toEqual(['First', expect.stringMatching(/^First-ha Ann <a@x> on /)]);
     // A diff opens over the dialog; the Log would show behind it, and Revert isn't for here: off.
     const file = document.querySelector('.playground-push__files .cerebro-tree-row') as HTMLElement;
     await userEvent.click(file);

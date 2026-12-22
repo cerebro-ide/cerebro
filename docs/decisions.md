@@ -3127,10 +3127,13 @@ words and behaviour are from its source (`VcsPushDialog`, `PushLog`, `GitPushRes
   what they do shows behind it. An Enter that opens a row stays in the list (fixed with it):
   a dialog around it took it as its button's too, so in the unmerged commits' dialog it also put the
   branch back.
+- **A commit's message shows under its files** (added 2026-12-22), with its hash, author and date, as
+  the Log's details: what an agent says it did, beside what it changed, before it's pushed.
+  IntelliJ's Show Details does this; here it's no button, but always there with a commit selected
+  (Claude's choice, open to change). With the repository's row selected there's none.
 - **Not yet:** several repositories at once (asking for credentials: done, see "Logging in to
   remotes"). IntelliJ's actions on a
-  rejected push's notification (Force push…, Force push anyway). In the dialog: selecting several commits, Show Details (the selected commit's
-  message under its files).
+  rejected push's notification (Force push…, Force push anyway). In the dialog: selecting several commits.
 
 ## Notifications (2026-11-08)
 
