@@ -2668,8 +2668,35 @@ describe('terminals', () => {
     expect(changed).toHaveBeenLastCalledWith(renamed);
     expect(await ui.request('sessions.rename', { id: 'none', name: 'x' })).toBeNull();
     expect(changed).toHaveBeenCalledTimes(2);
+    // Groups: made, named, a session put in one and out, and deleted, each change told.
+    const groups = vi.fn();
+    ui.onNotification('groups.changed', groups);
+    const group = (await ui.request('groups.add', { name: 'A' })) as { id: string; name: string };
+    expect(group).toEqual({ id: expect.any(String) as string, name: 'A' });
+    expect(groups).toHaveBeenLastCalledWith([group]);
+    expect(await ui.request('groups.list', {})).toEqual([group]);
+    await ui.request('groups.rename', { id: group.id, name: 'B' });
+    expect(groups).toHaveBeenLastCalledWith([{ ...group, name: 'B' }]);
+    await ui.request('groups.rename', { id: 'none', name: 'C' });
+    expect(groups).toHaveBeenCalledTimes(2);
+    const grouped = { ...renamed, group: group.id };
+    expect(await ui.request('sessions.group', { id: 's', group: group.id })).toEqual(grouped);
+    expect(changed).toHaveBeenLastCalledWith(grouped);
+    expect(await ui.request('sessions.group', { id: 'later', group: group.id })).toBeNull();
+    expect(changed).toHaveBeenCalledTimes(3);
+    await expect(ui.request('sessions.group', { id: 's', group: 1 })).rejects.toThrow(
+      'group must be a non-empty string',
+    );
+    await ui.request('groups.remove', { id: group.id });
+    expect(groups).toHaveBeenLastCalledWith([]);
+    expect(changed).toHaveBeenLastCalledWith(renamed);
+    await ui.request('sessions.group', { id: 's', group: null });
+    expect(changed).toHaveBeenCalledTimes(5);
     await stop();
-    expect(JSON.parse(readFileSync(repoFile(folder, '/r'), 'utf8'))).toEqual([renamed]);
+    expect(JSON.parse(readFileSync(repoFile(folder, '/r'), 'utf8'))).toEqual({
+      sessions: [renamed],
+      groups: [],
+    });
     rmSync(folder, { recursive: true, force: true });
   });
 

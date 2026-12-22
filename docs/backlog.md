@@ -160,7 +160,7 @@ Ido (2026-12-18), on what was still open:
 - **Names:** "It's not just worktrees, it's branches too": the sticky tab's and the follow toggle's
   names can't speak of worktrees alone. Agreed the same day: the tab's menu item "Keep Open When
   Switching", and the toggle "Follow Session".
-- **Groups:** moved by drag and drop and from a menu, both; a session is in one group at most;
+- **Groups** (built 2026-12-22 but drag and drop: decision "Agent sessions"): moved by drag and drop and from a menu, both; a session is in one group at most;
   "sessions are created within the selected group, unless no group is selected then they are ungrouped".
 - **Agreed:** grouping by status as a View Options choice, off by default; sticky tabs first in the
   tab row; the status bar widget with the counts; a balloon when a session not shown needs input or

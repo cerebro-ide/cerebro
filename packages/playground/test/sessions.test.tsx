@@ -3,16 +3,22 @@ import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatCommitDate } from '../src/dates.js';
 import { projects, useProjects, workspace, type ProjectState } from '../src/environments.js';
-import { agentSessions, type Session } from '../src/agents.js';
+import { agentSessions, sessionGroups, type Session } from '../src/agents.js';
 import {
   activity,
+  addGroup,
   AgentSessions,
   byStatus,
   followSession,
+  groupNamed,
   placeOf,
+  removeGroup,
+  renameGroup,
   renameSession,
   sessionOf,
+  selectedGroup,
   sessionTab,
+  setSessionGroup,
   setupFollow,
   setupSessions,
   toggleByStatus,
@@ -29,7 +35,14 @@ const session = (id: string, cwd: string, time: number, name = ''): Session => (
   time,
 });
 let listed: Session[] = [session('a', '/r', 1000, 'Fix the bug')];
-const host = new FakeHost({ 'sessions.list': () => listed });
+const host = new FakeHost({
+  'sessions.list': () => listed,
+  'groups.list': () => [],
+  'groups.add': (params: { name: string }) => ({ id: 'new', name: params.name }),
+  'groups.rename': () => null,
+  'groups.remove': () => null,
+  'sessions.group': () => null,
+});
 const other = new FakeHost({
   'sessions.list': () => {
     throw new Error('gone');
@@ -41,6 +54,7 @@ useProjects([
     { id: '/r/.claude/worktrees/w', branch: 'worktree-w' },
   ]),
   project('/s', other, [{ id: '/s', branch: '' }]),
+  project('/t', undefined),
 ]);
 workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
 
@@ -69,11 +83,12 @@ afterEach(() => {
 const mount = (
   open: (id: string) => void = () => undefined,
   menu: (event: MouseEvent, id: string) => void = () => undefined,
+  groupMenu: (event: MouseEvent, group: string) => void = () => undefined,
 ) => {
   const box = document.createElement('div');
   box.style.height = '300px';
   document.body.append(box);
-  const handle = render(() => <AgentSessions open={open} menu={menu} />, box);
+  const handle = render(() => <AgentSessions open={open} menu={menu} groupMenu={groupMenu} />, box);
   dispose = () => {
     handle.dispose();
     box.remove();
@@ -102,6 +117,8 @@ describe('the Agent Sessions window', () => {
     // Heard of before they're read: kept as heard.
     listed = [...listed, session('h', '/r', 500, 'Old')];
     listener?.('/r', 'sessions.changed', session('h', '/r', 900, 'Heard'));
+    // So are its groups.
+    listener?.('/r', 'groups.changed', []);
     const box = mount();
     await expect
       .poll(() => rows(box))
@@ -397,6 +414,120 @@ describe('Group by Status', () => {
     dispose?.();
     dispose = undefined;
     agentSessions.clear();
+    for (const [id, s] of saved) agentSessions.set(id, s);
+  });
+});
+
+describe('the user’s groups', () => {
+  it('are read with the sessions, and changed through the host', async () => {
+    workspace.activate('/r');
+    const box = mount();
+    expect(sessionGroups.get('/r')).toEqual([]);
+    await expect.poll(() => host.params('groups.list')).toHaveLength(1);
+    listener?.('/r', 'groups.changed', [{ id: 'g0', name: 'Kept' }]);
+    expect(groupNamed('g0')?.name).toBe('Kept');
+    expect(groupNamed('none')).toBeUndefined();
+    expect(await addGroup('A')).toEqual({ id: 'new', name: 'A' });
+    await renameGroup('new', 'B');
+    await removeGroup('new');
+    await setSessionGroup('a', 'g0');
+    await setSessionGroup('a', undefined);
+    expect(host.params('groups.add')).toEqual([{ name: 'A' }]);
+    expect(host.params('groups.rename')).toEqual([{ id: 'new', name: 'B' }]);
+    expect(host.params('groups.remove')).toEqual([{ id: 'new' }]);
+    expect(host.params('sessions.group')).toEqual([
+      { id: 'a', group: 'g0' },
+      { id: 'a', group: null },
+    ]);
+    box.remove();
+  });
+
+  it('come first, each with its sessions and their count, the sessions in none after them', async () => {
+    const saved = [...agentSessions.entries()];
+    agentSessions.clear();
+    workspace.activate('/r');
+    const add = (id: string, state: Session['state'], time: number, group?: string) =>
+      agentSessions.set(id, {
+        ...session(id, '/r', time, id),
+        state,
+        project: '/r',
+        ...(group === undefined ? {} : { group }),
+      });
+    listener?.('/r', 'groups.changed', [
+      { id: 'g1', name: 'Front' },
+      { id: 'g2', name: 'Empty' },
+    ]);
+    add('a1', 'working', 4, 'g1');
+    add('a2', 'done', 3, 'g1');
+    add('b1', 'waiting', 2);
+    const menus: string[] = [];
+    const box = mount(
+      undefined,
+      (_event, id) => menus.push(`session ${id}`),
+      (_event, id) => menus.push(`group ${id}`),
+    );
+    const names = () => rows(box).map((r) => r.split('|')[1]);
+    await expect.poll(names).toEqual(['Front', 'a1', 'a2', 'Empty', 'b1']);
+    expect(rows(box)[0]).toBe('|Front|2');
+    expect(rows(box)[3]).toBe('|Empty|0');
+    // Grouped by status: within each group, as IntelliJ's Group By within its changelists.
+    toggleByStatus();
+    await expect
+      .poll(names)
+      .toEqual(['Front', 'Working', 'a1', 'Done', 'a2', 'Empty', 'Needs Input', 'b1']);
+    const row = (key: string) =>
+      box.querySelector(`.cerebro-tree-row[data-key="${key}"]`) as HTMLElement;
+    // Selected, a group is where New Session starts; so is one a selected session or status is in.
+    await userEvent.click(row('group:g2'));
+    await expect.poll(() => selectedGroup.get()).toBe('g2');
+    await userEvent.click(row('a1'));
+    await expect.poll(() => selectedGroup.get()).toBe('g1');
+    await userEvent.click(row('status:done:g1'));
+    await expect.poll(() => selectedGroup.get()).toBe('g1');
+    await userEvent.click(row('status:waiting'));
+    await expect.poll(() => selectedGroup.get()).toBeUndefined();
+    await userEvent.click(row('b1'));
+    await expect.poll(() => selectedGroup.get()).toBeUndefined();
+    // Menus: a group's, a session's; a status has none.
+    await userEvent.click(row('group:g1'), { button: 'right' });
+    await userEvent.click(row('status:working:g1'), { button: 'right' });
+    await userEvent.click(row('a2'), { button: 'right' });
+    expect(menus).toEqual(['group g1', 'session a2']);
+    // Closed, a group stays closed as its sessions change.
+    await userEvent.click(row('group:g1'));
+    await userEvent.keyboard('{ArrowLeft}');
+    add('a3', 'working', 5, 'g1');
+    await expect.poll(names).toEqual(['Front', 'Empty', 'Needs Input', 'b1']);
+    // A new group: open.
+    listener?.('/r', 'groups.changed', [
+      { id: 'g1', name: 'Front' },
+      { id: 'g2', name: 'Empty' },
+      { id: 'g3', name: 'Later' },
+    ]);
+    add('c1', 'done', 1, 'g3');
+    await expect
+      .poll(names)
+      .toEqual(['Front', 'Empty', 'Later', 'Done', 'c1', 'Needs Input', 'b1']);
+    toggleByStatus();
+    dispose?.();
+    expect(selectedGroup.get()).toBeUndefined();
+    // Without sessions, groups still show; no words for none.
+    agentSessions.clear();
+    const empty = mount();
+    await expect
+      .poll(() => rows(empty).map((r) => r.split('|')[1]))
+      .toEqual(['Front', 'Empty', 'Later']);
+    expect(empty.querySelector('.playground-code__note')).toBeNull();
+    dispose?.();
+    // A project without a host (the browser): none.
+    workspace.openOrActivate({ id: '/t', name: 't', branch: 'main' });
+    const none = mount();
+    await expect.poll(() => sessionGroups.get('/t')).toEqual([]);
+    expect(none.querySelector('.playground-code__note')?.textContent).toBe('No sessions yet');
+    dispose?.();
+    dispose = undefined;
+    workspace.activate('/r');
+    sessionGroups.set('/r', []);
     for (const [id, s] of saved) agentSessions.set(id, s);
   });
 });

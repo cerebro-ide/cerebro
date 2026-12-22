@@ -21,6 +21,7 @@ export const FORWARDED = [
   'terminal.exit',
   'agent.status',
   'sessions.changed',
+  'groups.changed',
   'askpass.prompt',
   'askpass.done',
 ] as const;

@@ -2,8 +2,10 @@
 // now: from the hooks of the agents the host starts, whose input carries the session's id and
 // folder (`cwd`, measured: a session that enters a worktree with Claude Code's EnterWorktree gives
 // the worktree from then on). Kept in a file of the project's in the app's data folder, so they
-// outlast a restart (decision "Agent sessions").
+// outlast a restart (decision "Agent sessions"). The user's groups are kept with them, in their
+// order, each session in one at most.
 
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { AgentState, AgentStatus } from './agents.js';
@@ -21,6 +23,19 @@ export interface Session {
   state: AgentState;
   /** When it was last heard from, in milliseconds since the epoch. */
   time: number;
+  /** The group it's in, if any. */
+  group?: string;
+}
+
+/** A group of sessions, the user's own. */
+export interface Group {
+  id: string;
+  name: string;
+}
+
+function isGroup(value: unknown): value is Group {
+  const g = value as Partial<Group> | null;
+  return typeof g?.id === 'string' && typeof g.name === 'string';
 }
 
 function isSession(value: unknown): value is Session {
@@ -30,8 +45,16 @@ function isSession(value: unknown): value is Session {
     typeof s.name === 'string' &&
     typeof s.cwd === 'string' &&
     (s.state === 'working' || s.state === 'waiting' || s.state === 'done') &&
-    typeof s.time === 'number'
+    typeof s.time === 'number' &&
+    (s.group === undefined || typeof s.group === 'string')
   );
+}
+
+/** A session in no group. */
+function ungrouped(session: Session): Session {
+  const copy = { ...session };
+  delete copy.group;
+  return copy;
 }
 
 /** A prompt as a name: its first line, cut short. */
@@ -43,6 +66,10 @@ export function nameOf(prompt: string): string {
 
 export class SessionStore {
   readonly #sessions = new Map<string, Session>();
+  /** The groups, in the order shown. */
+  #groups: Group[] = [];
+  /** The groups of sessions not heard of yet: one started in a group is in it from its first hook. */
+  readonly #pending = new Map<string, string>();
   /** Saves, one after another, so the last one written is the latest. */
   #saving: Promise<void> = Promise.resolve();
 
@@ -57,8 +84,13 @@ export class SessionStore {
     const store = new SessionStore(file, now);
     if (file === undefined) return store;
     try {
-      const saved = JSON.parse(await readFile(file, 'utf8')) as unknown;
-      for (const session of Array.isArray(saved) ? saved.filter(isSession) : []) {
+      const saved = JSON.parse(await readFile(file, 'utf8')) as {
+        sessions?: unknown;
+        groups?: unknown;
+      } | null;
+      const list = (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : []);
+      store.#groups = list(saved?.groups).filter(isGroup);
+      for (const session of list(saved?.sessions).filter(isSession)) {
         store.#sessions.set(session.id, session);
       }
     } catch {
@@ -81,12 +113,15 @@ export class SessionStore {
     if (id === undefined || cwd === undefined) return undefined;
     const before = this.#sessions.get(id);
     const prompt = status.prompt === undefined ? '' : nameOf(status.prompt);
+    const group = before ? before.group : this.#pending.get(id);
+    this.#pending.delete(id);
     const session: Session = {
       id,
       name: before?.name || prompt,
       cwd,
       state: status.state,
       time: this.now(),
+      ...(group === undefined ? {} : { group }),
     };
     this.#sessions.set(id, session);
     this.#save();
@@ -103,6 +138,56 @@ export class SessionStore {
     return session;
   }
 
+  /** The groups, in their order. */
+  groups(): Group[] {
+    return [...this.#groups];
+  }
+
+  /** A new group, last. */
+  addGroup(name: string): Group {
+    const group = { id: randomUUID(), name };
+    this.#groups.push(group);
+    this.#save();
+    return group;
+  }
+
+  /** Names a group; false for one not kept. */
+  renameGroup(id: string, name: string): boolean {
+    const at = this.#groups.findIndex((g) => g.id === id);
+    if (at < 0) return false;
+    this.#groups[at] = { id, name };
+    this.#save();
+    return true;
+  }
+
+  /** Deletes a group, its sessions left in none; those sessions, as they are now. */
+  removeGroup(id: string): Session[] {
+    this.#groups = this.#groups.filter((g) => g.id !== id);
+    const freed = [...this.#sessions.values()].filter((s) => s.group === id).map(ungrouped);
+    for (const session of freed) this.#sessions.set(session.id, session);
+    this.#save();
+    return freed;
+  }
+
+  /**
+   * Puts a session in a group, or in none (`group` undefined); a group not kept is none. A session
+   * not heard of yet is in it from its first hook: undefined until then.
+   */
+  setGroup(id: string, group: string | undefined): Session | undefined {
+    const known =
+      group !== undefined && this.#groups.some((g) => g.id === group) ? group : undefined;
+    const before = this.#sessions.get(id);
+    if (!before) {
+      if (known === undefined) this.#pending.delete(id);
+      else this.#pending.set(id, known);
+      return undefined;
+    }
+    const session = known === undefined ? ungrouped(before) : { ...before, group: known };
+    this.#sessions.set(id, session);
+    this.#save();
+    return session;
+  }
+
   /** Done once what was asked to be kept is written. */
   saved(): Promise<void> {
     return this.#saving;
@@ -111,7 +196,7 @@ export class SessionStore {
   #save(): void {
     const file = this.file;
     if (file === undefined) return;
-    const text = JSON.stringify(this.list());
+    const text = JSON.stringify({ sessions: this.list(), groups: this.#groups });
     this.#saving = this.#saving.then(async () => {
       try {
         await mkdir(dirname(file), { recursive: true });
