@@ -125,6 +125,7 @@ import {
 } from './changes.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
+import { terminalLink, type FilePlace } from './links.js';
 import { ChatView, chooseView, showPrompt, showTerminal, viewOf } from './chat.js';
 import {
   AgentBadge,
@@ -305,6 +306,7 @@ import {
   sessionTerminal,
   setLastShellClosed,
   setTerminalKeys,
+  setTerminalLinks,
   shellsFor,
   terminalTarget,
 } from './terminals.js';
@@ -696,6 +698,16 @@ window.cerebro?.diff.onJump((at) => {
       if (exists) jumpTo({ path: file, line, column });
     });
 });
+
+/** Opens a file a link names at its place, in its own worktree, which may not be the one shown. */
+function openLinked(at: FilePlace): void {
+  const worktree = worktreeHolding(at.path);
+  if (worktree === undefined) return;
+  environments.open(worktree);
+  navigation.openAt(at);
+}
+
+setTerminalLinks((folder, address) => terminalLink(folder, address, openLinked));
 
 // Terminals let the app's shortcuts through, except plain Ctrl+key, which programs use (Ctrl+C).
 setTerminalKeys((event) => {
@@ -2844,13 +2856,7 @@ render(
                           // Shown by now: its list is chosen from with the keyboard.
                           sessionTerminal(session, at)?.focus();
                         }}
-                        open={({ path, line }) => {
-                          // In its own worktree, which the session's may not be the one shown.
-                          const worktree = worktreeHolding(path);
-                          if (worktree === undefined) return;
-                          environments.open(worktree);
-                          navigation.openAt({ path, line, column: 0 });
-                        }}
+                        open={openLinked}
                       />
                     ) : (
                       terminal

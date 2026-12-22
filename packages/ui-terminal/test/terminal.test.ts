@@ -563,6 +563,98 @@ describe('selecting and copying', () => {
   });
 });
 
+describe('links', () => {
+  const underlined = (view: TerminalView) =>
+    [...view.element.querySelectorAll('span')]
+      .filter((span) => span.style.textDecorationLine === 'underline')
+      .map((span) => span.textContent)
+      .join('');
+  const hover = (view: TerminalView, line: number, col: number) => {
+    pointer(viewport(view), 'pointermove', cellAt(view, line, col), { buttons: 0 });
+  };
+  const shown = (view: TerminalView, text: string) =>
+    vi.waitFor(() => {
+      expect(underlined(view)).toBe(text);
+    });
+  /** A terminal whose links are its `.ts` files and web pages, and what was opened. */
+  async function linked(text: string, options: Partial<TerminalOptions> = {}) {
+    const opened: string[] = [];
+    const link = vi.fn((address: string) =>
+      Promise.resolve(
+        address.endsWith('.md')
+          ? undefined
+          : () => {
+              opened.push(address);
+            },
+      ),
+    );
+    const { host, view } = await started({ link, ...options });
+    host.output(1, text);
+    await shows(view, text.slice(-4));
+    return { host, view, link, opened };
+  }
+
+  it('show under the pointer, and open on a Ctrl+click', async () => {
+    const { view, link, opened } = await linked('see 漢 src/a.ts and b.md, src/c.ts');
+    hover(view, 0, 9);
+    await shown(view, 'src/a.ts');
+    expect(view.element.classList).toContain('cerebro-terminal--link');
+    // Asked once, however the pointer moves over it.
+    hover(view, 0, 10);
+    expect(link.mock.calls).toEqual([['src/a.ts']]);
+    pointer(viewport(view), 'pointerdown', cellAt(view, 0, 9));
+    pointer(window, 'pointerup', cellAt(view, 0, 9));
+    expect(opened).toEqual([]);
+    pointer(viewport(view), 'pointerdown', cellAt(view, 0, 9), { ctrlKey: true });
+    expect(opened).toEqual(['src/a.ts']);
+    // Not what's elsewhere, pressed before the pointer was seen there.
+    drag(view, cellAt(view, 0, 1), cellAt(view, 0, 1), { ctrlKey: true });
+    expect(opened).toEqual(['src/a.ts']);
+    // One the app can't open, one left before the app said, and none.
+    hover(view, 0, 21);
+    await shown(view, '');
+    hover(view, 0, 28);
+    hover(view, 0, 1);
+    await settle();
+    expect(underlined(view)).toBe('');
+    hover(view, 0, 28);
+    await shown(view, 'src/c.ts');
+    pointer(viewport(view), 'pointerleave', cellAt(view, 0, 0));
+    await shown(view, '');
+    expect(view.element.classList).not.toContain('cerebro-terminal--link');
+  });
+
+  it('go on over wrapped lines, and open with Cmd on macOS, in a program that takes the mouse', async () => {
+    const address = `https://x.y/${'a'.repeat(100)}/end`;
+    const { host, view, opened } = await linked(`\x1b[?1002h\x1b[?1006h${address}`, { mac: true });
+    hover(view, 1, 2);
+    await shown(view, address);
+    const before = host.written();
+    pointer(viewport(view), 'pointerdown', cellAt(view, 1, 2), { metaKey: true });
+    expect(opened).toEqual([address]);
+    expect(host.written()).toBe(before);
+  });
+
+  it('go when the program writes over them, or clears its screen', async () => {
+    const { host, view } = await linked('one\r\nsrc/a.ts');
+    hover(view, 1, 2);
+    await shown(view, 'src/a.ts');
+    host.output(1, '\rsrc/b.ts');
+    await shown(view, '');
+    expect(view.element.classList).not.toContain('cerebro-terminal--link');
+  });
+
+  it('go with the lines they were on', async () => {
+    const { host, view } = await linked(`${'x\r\n'.repeat(100)}src/a.ts`);
+    const line = view.text().split('\n').length - 1;
+    hover(view, line, 2);
+    await shown(view, 'src/a.ts');
+    // The scrollback cleared: that line isn't there any more.
+    host.output(1, '\x1b[3J');
+    await shown(view, '');
+  });
+});
+
 describe('the mouse', () => {
   it('reports presses, drags and releases to a program that asks, in SGR', async () => {
     const { host, view } = await started();

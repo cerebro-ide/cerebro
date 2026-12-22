@@ -13,6 +13,7 @@ import {
   Shells,
   setLastShellClosed,
   setTerminalKeys,
+  setTerminalLinks,
   shellsFor,
   terminalTarget,
 } from '../src/terminals.js';
@@ -207,6 +208,47 @@ describe('the agent’s terminal', () => {
     closeTerminals('/r/w');
     expect(agentTerminal('/r/w')).not.toBe(view);
     closeTerminals('/r/w');
+  });
+
+  it('asks what opens a link in it, from the folder its program works in', async () => {
+    window.cerebro = bridge;
+    const asked: string[][] = [];
+    setTerminalLinks((folder, address) => {
+      asked.push([folder, address]);
+      return Promise.resolve(undefined);
+    });
+    agentSessions.set('ln', {
+      id: 'ln',
+      name: '',
+      cwd: '/r/w',
+      state: 'done',
+      time: 1,
+      project: '/r',
+    });
+    const views = [agentTerminal('/r'), sessionTerminal('ln', '/r'), sessionTerminal('lm', '/r')];
+    for (const view of views) {
+      const { element } = view as NonNullable<typeof view>;
+      await shown(element);
+      await expect.poll(() => element.textContent).toContain('started');
+      notify('/r', 'terminal.data', { id: ids, data: 'a.ts', at: 9 });
+      await expect.poll(() => element.textContent).toContain('a.ts');
+      const row = [...element.querySelectorAll('.cerebro-terminal__row span')].find((span) =>
+        span.textContent.startsWith('a.ts'),
+      ) as Element;
+      await userEvent.hover(row, { position: { x: 4, y: 4 } });
+      element.parentElement?.remove();
+    }
+    await expect
+      .poll(() => asked)
+      .toEqual([
+        ['/r', 'a.ts'],
+        ['/r/w', 'a.ts'],
+        ['/r', 'a.ts'],
+      ]);
+    agentSessions.delete('ln');
+    closeTerminals('/r');
+    endSession('ln');
+    endSession('lm');
   });
 
   it('sends what’s typed and its size to the host, and lets the app’s shortcuts through', async () => {
