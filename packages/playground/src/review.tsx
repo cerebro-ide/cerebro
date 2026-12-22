@@ -4,7 +4,6 @@
 
 import { onCleanup } from '@cerebro-ide/jsx';
 import { computed, effect, signal, untracked, ObservableMap } from '@cerebro-ide/reactive';
-import { openDialog } from '@cerebro-ide/ui-dialog';
 import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
@@ -24,7 +23,7 @@ import {
   settleNotes,
   type ReviewNote,
 } from './review-notes.js';
-import { sessionOf, sessionTab } from './sessions.js';
+import { sessionOf, sessionTab, takesPrompt } from './sessions.js';
 
 /** Sends a prompt to a session, or a new one, and shows it; gives the session's id. */
 export type SendTo = (session: string | undefined, text: string) => string;
@@ -107,29 +106,10 @@ async function choose(worktree: string): Promise<void> {
   if (choice) chosen.set(worktree, choice.id);
 }
 
-/**
- * Asks before a prompt's typed to a session waiting for the user: one asking something (a
- * permission) doesn't take it (measured on 2.1.355). It may not be asking: no hook tells an
- * interrupted turn's end.
- */
-async function sendAnyway(title: string): Promise<boolean> {
-  const answer = await openDialog<true>({
-    title: 'Claude Is Waiting for You',
-    ok: { label: 'Send Anyway', accept: () => true },
-    content: () => (
-      <div class="playground-question">
-        <p>{`If “${title}” is asking a question, the notes won’t reach it: answer it first.`}</p>
-      </div>
-    ),
-  }).result;
-  return answer === true;
-}
-
 /** Sends a worktree's notes that weren't yet. */
 async function send(worktree: string, to: SendTo): Promise<void> {
   const id = sessionFor(worktree);
-  const session = id === undefined ? undefined : agentSessions.get(id);
-  if (session?.state === 'waiting' && !(await sendAnyway(sessionTab(session.id).title))) return;
+  if (id !== undefined && !(await takesPrompt(id, 'the notes'))) return;
   const notes = notesOf(worktree).filter((note) => !note.sent);
   const text = reviewPrompt(worktree, notes, (overall.get(worktree) ?? '').trim());
   const went = to(id, text);

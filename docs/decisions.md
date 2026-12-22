@@ -4711,7 +4711,8 @@ sessions belong to the project, many to it, each knowing where it's working now.
   bracketed paste, takes a pasted prompt with line breaks as one prompt, and sends it at the Enter
   after it, in one write or two (measured on 2.1.354, in a terminal of its own). Its words, "Reply
   to Claude…", are the web app's as seen there (a claim). Claude's choices, open to change: its
-  look, an arrow up for sending.
+  look, an arrow up for sending. To a session waiting for you it asks first, as review notes do
+  (Claude's choice): one showing a permission's question doesn't take the prompt.
 - **The model, its effort and the context's use** (the design's popup, without the breakdown:
   Ido, 2026-12-18), shown below the field, as the web app's composer shows its model: the model's
   id and the effort as words, and the context as a ring filled by its share, its tokens of the

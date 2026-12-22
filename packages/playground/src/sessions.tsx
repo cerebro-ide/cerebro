@@ -18,6 +18,7 @@ import {
 } from '@cerebro-ide/reactive';
 import { onCleanup } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
+import { openDialog } from '@cerebro-ide/ui-dialog';
 import { TreeModel, TreeView, type TreeDrag } from '@cerebro-ide/ui-tree';
 import {
   agentLabels,
@@ -55,6 +56,25 @@ export function tabTitle(tab: Tab): string {
 /** The session a tab shows; undefined for another tab. */
 export function sessionOf(tabId: string): string | undefined {
   return tabId.startsWith(TAB) ? tabId.slice(TAB.length) : undefined;
+}
+
+/**
+ * Whether to type a prompt to a session: asked when it's waiting for the user, as one asking
+ * something (a permission) doesn't take it (measured on 2.1.355). It may not be asking: no hook
+ * tells an interrupted turn's end. `what` is what wouldn't reach it, in words.
+ */
+export async function takesPrompt(id: string, what: string): Promise<boolean> {
+  if (agentSessions.get(id)?.state !== 'waiting') return true;
+  const answer = await openDialog<true>({
+    title: 'Claude Is Waiting for You',
+    ok: { label: 'Send Anyway', accept: () => true },
+    content: () => (
+      <div class="playground-question">
+        <p>{`If “${sessionTab(id).title}” is asking a question, ${what} won’t reach it: answer it first.`}</p>
+      </div>
+    ),
+  }).result;
+  return answer === true;
 }
 
 const FOLLOW = 'cerebro.sessions.follow';
