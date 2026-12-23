@@ -4604,6 +4604,23 @@ describe('the editor’s file', () => {
     await expect.poll(() => document.querySelector('.cerebro-popup')).toBeNull();
   });
 
+  it('opens a file in the split at the right with Shift+Enter in Recent Files', async () => {
+    const { editor } = env();
+    editor.open({ id: '/r/src/beside.ts', title: 'beside.ts' });
+    editor.open({ id: '/r/src/c.ts', title: 'c.ts' });
+    const left = editor.activeGroupId;
+    const count = editor.groups.length;
+    await userEvent.keyboard('{Control>}e{/Control}');
+    await popupItems();
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    await expect.poll(() => editor.groups.length).toBe(count + 1);
+    expect(editor.activeGroupId).not.toBe(left);
+    expect(editor.activeGroup.active).toBe('/r/src/beside.ts');
+    expect(editor.group(left).active).toBe('/r/src/c.ts');
+    editor.close(editor.activeGroupId, '/r/src/beside.ts');
+    editor.close(left, '/r/src/beside.ts');
+  });
+
   it('closes a file with Delete in Recent Files, and takes it off the list shown', async () => {
     env().editor.open({ id: '/r/src/closed-by-delete.ts', title: 'closed-by-delete.ts' });
     env().editor.open({ id: '/r/src/c.ts', title: 'c.ts' });

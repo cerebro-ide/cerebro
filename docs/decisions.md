@@ -7535,7 +7535,7 @@ below, other than following IntelliJ, are Claude's and open to change.
   so (its words are Claude's). Also for the file selected in the Project view, by the same key or its
   menu, as IntelliJ's help has it ("Split screen"): the split already at the right is used, "the next
   right split" from there, and one is made where there's none. An agent's change and what it calls
-  can so be read side by side. **Not yet:** in Recent Files.
+  can so be read side by side. In Recent Files too, by the same key.
 - **Not yet:** the filter from IntelliJ's popup; the classes and symbols of non-project files.
 
 ## Search (2026-10-26)

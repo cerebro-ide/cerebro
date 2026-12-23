@@ -106,6 +106,16 @@ describe('the Switcher’s command', () => {
     await expect.poll(() => opened.at(-1)?.id).toBe('/r/a.ts');
   });
 
+  it('shows a tool window chosen with Shift+Enter in Recent Files where it is, splitting nothing', async () => {
+    area = new EditorArea();
+    area.open({ id: '/r/a.ts', title: 'a.ts' });
+    tools.hide('plain');
+    commands.execute('view.recentFiles');
+    await userEvent.keyboard('{ArrowLeft}{Shift>}{Enter}{/Shift}');
+    await expect.poll(() => tools.isVisible('plain')).toBe(true);
+    expect(area.groups).toHaveLength(1);
+  });
+
   it('gives no mnemonic once 0-9 and A-Z are taken', () => {
     const many = new ToolWindows();
     for (let i = 0; i < 40; i++)

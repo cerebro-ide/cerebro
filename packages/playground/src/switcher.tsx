@@ -287,6 +287,8 @@ export function setupSwitcher(services: MenuServices, setup: SwitcherSetup): voi
       switcher.replace(files(), first(files()), left());
     };
     const key = keymap?.shortcutsFor('view.recentFiles')[0];
+    // Shift+Enter: IntelliJ's Open in Right Split.
+    let right = false;
     const switcher: SwitcherHandle<Entry> = openSwitcher<Entry>({
       title: 'Recent Files',
       // Without mnemonics, as IntelliJ's when speed search is on.
@@ -332,6 +334,7 @@ export function setupSwitcher(services: MenuServices, setup: SwitcherSetup): voi
         ),
       ],
       onKey: (event) => {
+        right = event.key === 'Enter' && event.shiftKey;
         const chord = chordFromEvent(event);
         if (chord === undefined || !keymap?.commandsFor(chord).includes('view.recentFiles')) {
           return false;
@@ -340,7 +343,11 @@ export function setupSwitcher(services: MenuServices, setup: SwitcherSetup): voi
         return true;
       },
     });
-    void switcher.result.then(go);
+    void switcher.result.then((entry) => {
+      // A file listed is the active environment's: its editor is there.
+      if (right && entry?.kind === 'tab') (setup.editor() as EditorArea).activateRight();
+      go(entry);
+    });
   };
   services.commands.register({
     id: 'view.recentFiles',
