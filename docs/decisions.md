@@ -79,7 +79,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
 - [Method separators (2026-12-23)](#method-separators-2026-12-23): a line over each function and method, off to start with
-- [Comparing files (2026-12-23)](#comparing-files-2026-12-23): two selected in the Project view, one with another or with the editor's, and the editor with the clipboard
+- [Comparing files (2026-12-23)](#comparing-files-2026-12-23): two selected in the Project view, one with another or with the editor's, and the editor with the clipboard; two folders
 - [TODO comments and their tool window (2026-12-23)](#todo-comments-and-their-tool-window-2026-12-23): coloured in the editor; listed for the project, the current file, or the changed files
 - [Who wrote each line (2026-12-23)](#who-wrote-each-line-2026-12-23): in the annotations, the session whose turn wrote a line, from the turns' snapshots; a click shows the turn
 - [Session History (2026-12-23)](#session-history-2026-12-23): every Claude Code session there has been, found by what was said in it, opened on its Chat at that message
@@ -4543,7 +4543,7 @@ folders, and text sources"). The choices below are Claude's, open to change.
 
 - **In the Project view's menu:** Compare Files, for two files selected (Ctrl+D, Cmd+D on a Mac);
   Compare With…, for one, with another chosen by name among the project's files; Compare File with
-  Editor, with the file in the active editor. The first is on the left. With one file selected, Ctrl+D
+  Editor, with the file in the active editor. Of two selected, the upper one is on the left. With one file selected, Ctrl+D
   is still Show Diff against its last commit: that's asked for more here.
 - **A diff as any other:** a window, or a tab where diffs open so, with the same toolbar, folds, images
   and binary files. Its title is "a.ts vs b.ts" (IntelliJ's, from memory, a claim), with their folders'
@@ -4553,7 +4553,11 @@ folders, and text sources"). The choices below are Claude's, open to change.
   saved before it opens. It's read again once its edits are saved, or, in a window, with the focus back.
 - **Compare with Clipboard** in the editor's menu: the clipboard on the left, the selection (or the file)
   on the right, in a dialog, neither edited: WebStorm's window edits the file there.
-- **Not yet:** folders, and three files; two files both outside the worktree (scratches); the left side
+- **Compare Directories,** for two folders selected, with the same key: the files that differ, are added
+  or are in the left one alone, in the Changes tool window, where Compare with Branch shows a folder's;
+  each opens its diff, through the others. By their contents, ignored files left out. A list rather than
+  WebStorm's window of two columns, with no copying from one side to the other: that's an agent's work.
+- **Not yet:** three files; a folder outside the worktree; two files both outside the worktree (scratches); the left side
   edited; Open Blank Diff Window and Swap Sides.
 
 ## TODO comments and their tool window (2026-12-23)

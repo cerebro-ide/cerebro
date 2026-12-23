@@ -753,6 +753,23 @@ describe('changes', () => {
     expect(await sides('c.bin')).toEqual({ binary: true, original: 'AAE=', text: 'Ygo=' });
     await expect(sides('gone.ts')).rejects.toThrow();
     expect(git).not.toHaveBeenCalled();
+    // Two folders: what differs, then each file by its name in the right one.
+    mkdirSync(join(dir, 'x'));
+    mkdirSync(join(dir, 'y'));
+    writeFileSync(join(dir, 'x', 'a.ts'), 'left\n');
+    writeFileSync(join(dir, 'y', 'a.ts'), 'right\n');
+    writeFileSync(join(dir, 'x', 'gone.ts'), 'gone\n');
+    git.mockImplementation((cwd) =>
+      Promise.resolve(cwd.endsWith('x') ? 'a.ts\0gone.ts\0' : 'a.ts\0'),
+    );
+    const from = `folders:y:${join(dir, 'x')}`;
+    expect(await ui.request('git.changes', { path: dir, from })).toEqual([
+      { path: 'y/a.ts', status: 'modified' },
+      { path: 'y/gone.ts', status: 'deleted' },
+    ]);
+    const inFolders = (file: string) => ui.request('git.diff', { path: dir, file, from });
+    expect(await inFolders('y/a.ts')).toEqual({ original: 'left\n', text: 'right\n' });
+    expect(await inFolders('y/gone.ts')).toEqual({ original: 'gone\n', text: '' });
     rmSync(dir, { recursive: true });
   });
 

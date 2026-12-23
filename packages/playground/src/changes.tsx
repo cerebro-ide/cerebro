@@ -54,7 +54,7 @@ import { sessionName, sessionOf, sessionShown } from './sessions.js';
 import { branchName, natural } from './git-refs.js';
 import { isFavorite, repositoryOf } from './branch-favorites.js';
 import { directoryTree } from './directory-tree.js';
-import { BEFORE_SESSION, comparedName, FILE } from './diff-viewer.js';
+import { BEFORE_SESSION, comparedName } from './diff-viewer.js';
 import { favoriteIcon, icon } from './icons.js';
 import { KeptLists } from './kept-lists.js';
 import { carets } from './navigation.js';
@@ -99,7 +99,8 @@ const reviewed = new KeptLists<Reviewed>('cerebro.reviewed');
  * Two commits to compare (a turn's snapshots); or a commit, a branch or a tag (named in full, as
  * `refs/tags/v1`) with the file as it is: Compare with Branch or Tag, or a session's changes. The
  * file as it is, is on the right, or on the left if `swapped` (Swap Branches). Or, with another
- * file's path after `file:` (`FILE`), that file and this one, both as they are.
+ * file's path after `file:` (`FILE`), that file and this one, both as they are; or two folders
+ * (`foldersRange`).
  */
 export interface Range {
   from: string;
@@ -137,10 +138,10 @@ export const fileTab = (worktree: string, path: string): Tab => ({
 });
 
 const encoded = (from: string) =>
-  from.startsWith(FILE) ? encodeURIComponent(from).replaceAll('.', '%2E') : from;
-/** Encoded, `FILE` is still no start of a commit's hash or a full ref. */
+  from.includes(':') ? encodeURIComponent(from).replaceAll('.', '%2E') : from;
+/** Encoded, a file's or folders' is still no commit's hash or full ref, by its start. */
 const decoded = (from: string) =>
-  from.startsWith(encodeURIComponent(FILE)) ? decodeURIComponent(from) : from;
+  /^(?:file|folders)%3A/.test(from) ? decodeURIComponent(from) : from;
 
 const rangeId = ({ from, to, swapped }: Range) =>
   swapped ? `..${encoded(from)}` : `${encoded(from)}..${to ?? ''}`;

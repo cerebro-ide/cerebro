@@ -11,7 +11,9 @@ import {
   shortened,
   showDiffWithWorkingTree,
   showFolderDiffWithRef,
+  showFoldersDiff,
 } from '../src/diff-with-working-tree.js';
+import { foldersRange } from '../src/diff-viewer.js';
 import { setupLog } from '../src/git-log.js';
 import { documentFor } from '../src/documents.js';
 import type { EditorDocument } from '@cerebro-ide/ui-editor';
@@ -546,5 +548,21 @@ describe('shortened', () => {
   it('cuts a text over 100 characters to 97 and three dots, as IntelliJ’s', () => {
     expect(shortened('a'.repeat(100))).toBe('a'.repeat(100));
     expect(shortened('a'.repeat(101))).toBe(`${'a'.repeat(97)}...`);
+  });
+});
+
+describe('Compare Directories', () => {
+  it('lists what differs, a folder out of the worktree by its whole path', async () => {
+    const { from } = foldersRange('/s/a', 'b');
+    differing[from] = [{ path: 'b/x.ts', status: 'modified' }];
+    mount();
+    showFoldersDiff(host, '/r', '/s/a', 'b');
+    expect(text('.playground-compare__explanation')).toBe('Difference Between /s/a and b');
+    const tree = await vi.waitUntil(() => document.querySelector('[role="tree"]'));
+    expect(tree.getAttribute('aria-label')).toBe('Changes Between /s/a and b');
+    await userEvent.dblClick(
+      await vi.waitUntil(() => document.querySelector('.cerebro-tree-row[data-key="b/x.ts"]')),
+    );
+    expect(opened).toEqual([[diffTab('b/x.ts', { from }), ['b/x.ts']]]);
   });
 });

@@ -9,7 +9,7 @@
 // A commit's Compare with Local in the Log shows there too, as IntelliJ's (`GitLogDiffHandler`,
 // `CompareWithLocalDialog` as a tab): its words over the files, and its Get. So does a folder's
 // Compare with Branch or Tag (`DvcsCompareWithAction`), and two commits' Compare Versions, which
-// has neither Get nor Refresh, no side being the working tree.
+// has neither Get nor Refresh, no side being the working tree; and two folders' Compare Directories.
 
 import type { Child } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
@@ -18,7 +18,7 @@ import { openDialog } from '@cerebro-ide/ui-dialog';
 import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
 import { replacing, type Change } from './changes.js';
-import { sideTitles } from './diff-viewer.js';
+import { foldersRange, sideTitles } from './diff-viewer.js';
 import { saveBeforeGit } from './documents.js';
 import type { Host } from './environments.js';
 import { currentBranch } from './git-fields.js';
@@ -51,6 +51,8 @@ interface WorkingTreeDiff {
   to?: string;
   /** The only paths compared (a commit's, under the Log's Show Only Affected Changes). */
   paths?: readonly string[];
+  /** The sides' names, where they aren't `ref`'s and `to`'s. */
+  sides?: readonly [string, string];
   /** Said over the files. */
   explanation: () => Child;
   /** Its Get's name, and what makes a file as `ref` has it; none without the working tree. */
@@ -212,6 +214,23 @@ export function showFolderDiffWithRef(
 }
 
 /**
+ * What differs between two folders as they are, for Compare Directories: `left`'s whole path, and
+ * `right`'s in the worktree, whose files' names the list has; an added one is the right one's alone.
+ */
+export function showFoldersDiff(host: Host, worktree: string, left: string, right: string): void {
+  const inside = left.startsWith(`${worktree}/`) ? left.slice(worktree.length + 1) : left;
+  shown.set({
+    host,
+    worktree,
+    ref: foldersRange(left, right).from,
+    sides: [inside, right],
+    refresh: true,
+    explanation: () => `Difference Between ${inside} and ${right}`,
+  });
+  reveal();
+}
+
+/**
  * IntelliJ's `CompareWithLocalDialog`, as a tab of the window: `title` over the files that differ
  * from `ref` (those under `paths` alone, if given), with Refresh, and Get, which makes one as `ref`
  * has it, from where it was if renamed since (`GetVersionActionProvider`).
@@ -360,7 +379,7 @@ export function DiffWithWorkingTree(props: {
     const diff = shown.get();
     if (!diff) return <p class="playground-project__empty">Nothing compared</p>;
     const swap = diff.swaps === true && swapped.get();
-    const sides = [diff.ref, diff.to ?? 'Current Working Tree'];
+    const sides = diff.sides ?? [diff.ref, diff.to ?? 'Current Working Tree'];
     return (
       <div class="playground-working-tree-diff">
         <p class="playground-compare__explanation">
@@ -399,7 +418,7 @@ export function DiffWithWorkingTree(props: {
             ...(swap ? { swapped: true as const } : {}),
           }}
           paths={diff.paths}
-          label={`Changes Between ${(swap ? sides.reverse() : sides).join(' and ')}`}
+          label={`Changes Between ${(swap ? sides.toReversed() : sides).join(' and ')}`}
           empty="No differences"
           open={props.open}
           selection={(read) => {

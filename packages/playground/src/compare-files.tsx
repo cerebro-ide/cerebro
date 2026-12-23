@@ -1,5 +1,6 @@
 // Comparing files as they are, as IntelliJ's: Compare Files, for the two selected in the Project
-// view (its `CompareTwoFiles`); Compare With…, for one and another chosen among the project's;
+// view (its `CompareTwoFiles`); Compare Directories, for two folders, what differs in the Changes
+// tool window; Compare With…, for one and another chosen among the project's;
 // Compare File with Editor, for one and the file being edited (`CompareFileWithEditor`); and
 // Compare with Clipboard, for the editor's selection, or its file where nothing's selected
 // (`CompareClipboardWithSelection`). Files show as any diff does, in a window or a tab, the one on
@@ -14,11 +15,12 @@ import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 import { diffTab, tabPath } from './changes.js';
 import type { TabContext } from './commands.js';
 import { DiffViewer, FILE } from './diff-viewer.js';
+import { showFoldersDiff } from './diff-with-working-tree.js';
 import { documentRead, saveBeforeGit } from './documents.js';
 import { target } from './edit.js';
-import { active, hostFor } from './environments.js';
+import { active, hostFor, type Host } from './environments.js';
 import { notifications } from './notifications.js';
-import { projectTargets } from './project.js';
+import { projectTargets, type FileNode } from './project.js';
 import { settingsFor } from './settings.js';
 
 export interface CompareSetup {
@@ -64,6 +66,36 @@ export function setupCompareFiles(services: MenuServices, setup: CompareSetup): 
     await saveBeforeGit();
     setup.open(tab);
   };
+
+  /** The two folders selected in the Project view, the worktree's both: each one's node. */
+  const folders = (context: unknown) => {
+    const nodes = projectTargets(context as TabContext | undefined) ?? [];
+    const env = active();
+    const both =
+      env &&
+      hostFor(env.id) &&
+      nodes.length === 2 &&
+      nodes.every((node) => node.kind === 'directory' && node.path.startsWith(`${env.id}/`));
+    return both ? nodes : undefined;
+  };
+  commands.register({
+    id: 'files.compareFolders',
+    label: 'Compare Directories',
+    icon: 'diff',
+    visible: (context) => folders(context) !== undefined,
+    enabled: (context) => folders(context) !== undefined,
+    run: async (context) => {
+      const [left, right] = folders(context) as [FileNode, FileNode];
+      const worktree = (active() as { id: string }).id;
+      await saveBeforeGit();
+      showFoldersDiff(
+        hostFor(worktree) as Host,
+        worktree,
+        left.path,
+        right.path.slice(worktree.length + 1),
+      );
+    },
+  });
 
   const two = (context: unknown) => {
     const files = selected(context);
@@ -134,7 +166,12 @@ export function setupCompareFiles(services: MenuServices, setup: CompareSetup): 
     visible: (context) => withEditor(context) !== undefined,
     run: (context) => show(withEditor(context) as Tab),
   });
-  for (const command of ['files.compare', 'files.compareWith', 'files.compareWithEditor']) {
+  for (const command of [
+    'files.compare',
+    'files.compareFolders',
+    'files.compareWith',
+    'files.compareWithEditor',
+  ]) {
     menus.contribute({ menu: 'project/node', item: { command }, group: 'g-compare' });
   }
 

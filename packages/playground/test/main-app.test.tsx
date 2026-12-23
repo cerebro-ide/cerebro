@@ -2783,10 +2783,12 @@ describe('the Project view’s menu', () => {
     const files = ['a.ts', 'b.ts'].map((name) => ({ path: `/r/${name}`, name, kind: 'file' }));
     answers.set('fs.list', ({ path }: { path: string }) =>
       path === '/r'
-        ? [{ path: '/r/dir', name: 'dir', kind: 'directory' }, ...files]
-        : path === '/s'
-          ? [{ path: '/s/x.ts', name: 'x.ts', kind: 'file' }]
-          : [],
+        ? [
+            { path: '/r/dir', name: 'dir', kind: 'directory' },
+            { path: '/r/other', name: 'other', kind: 'directory' },
+            ...files,
+          ]
+        : [],
     );
     answers.set('git.files', ['a.ts', 'b.ts', 'dir/c.d.ts']);
     const shown = document.querySelector('.cerebro-tool-window[data-id="project"]') !== null;
@@ -2809,6 +2811,20 @@ describe('the Project view’s menu', () => {
     const last = calls.length;
     await userEvent.keyboard('{Control>}d{/Control}');
     expect(calls.slice(last).filter((call) => call[0] === 'diff')).toEqual([]);
+    // Two folders, with the same key: what differs, in the Changes tool window.
+    await userEvent.click(row('/r/dir'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('/r/other'));
+    await userEvent.keyboard('d{/Control}');
+    await expect
+      .poll(() => document.querySelector('.playground-compare__explanation')?.textContent)
+      .toBe('Difference Between dir and other');
+    await expect
+      .poll(() => host('/r').params('git.changes').at(-1))
+      .toEqual({ path: '/r', from: 'folders:other:/r/dir' });
+    // The window is where the Project view was.
+    await userEvent.click(stripe('project'));
+    await vi.waitUntil(() => row('/r/a.ts'));
     // One, with another chosen by its name, itself not listed; cancelled, nothing opens.
     const before = calls.length;
     await userEvent.click(row('/r/a.ts'));

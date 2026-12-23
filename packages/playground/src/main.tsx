@@ -196,8 +196,8 @@ import '@cerebro-ide/ui-toolbar/styles.css';
 import '@cerebro-ide/ui-image/styles.css';
 import {
   diffsInTabs,
-  FILE,
   FileDiff,
+  otherFile,
   setupDiffViewer,
   sideTitles,
   type DiffSides,
@@ -2820,9 +2820,7 @@ function Diff(props: {
   // diff's window, for a file that's no document: an image an agent wrote over.
   const refs = computed(() => stateOf(props.env).refs);
   /** The other file, where it's compared with one: read again once its edits are saved. */
-  const other = props.range?.from.startsWith(FILE)
-    ? props.range.from.slice(FILE.length)
-    : undefined;
+  const other = props.range && otherFile(props.range, props.path);
   const otherEdited = () => other !== undefined && documentRead(other)?.modified.get();
   const focused = signal(0);
   const refocus = () => {

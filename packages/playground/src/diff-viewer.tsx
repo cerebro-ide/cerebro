@@ -702,7 +702,8 @@ export const sideTitles = (
     const [theirs, local] = sideTitles({ from: range.from }, branch, path);
     return [local, theirs];
   }
-  if (range?.from.startsWith(FILE)) return filesNamed(range.from.slice(FILE.length), path);
+  const other = range && otherFile(range, path);
+  if (other !== undefined) return filesNamed(other, path);
   if (!range) return ['HEAD', 'Your version'];
   // IntelliJ's `DvcsCompareWithAction` and `VcsDiffUtil.getRevisionTitle`, read in its source.
   if (range.to === undefined) {
@@ -721,10 +722,30 @@ export const BEFORE_SESSION = 'refs/worktree/cerebro/sessions/';
 /** Before a file's path, where a diff's other side is another file, not a revision: no ref has a `:`. */
 export const FILE = 'file:';
 
-/** Two files' names to tell them apart: with their folders', where they're the same. */
+/**
+ * Two folders in place of a revision, as the host reads them (`foldersIn`): the right one's path in
+ * the worktree, whose files the diffs are of, and the left one's whole path.
+ */
+export const foldersRange = (left: string, right: string) => ({
+  from: `folders:${encodeURIComponent(right)}:${left}`,
+});
+const FOLDERS = /^folders:([^:]+):(.+)$/s;
+
+/** The other file's whole path, where a diff of `path` is with one: given, or in another folder. */
+export function otherFile(range: { from: string }, path: string): string | undefined {
+  if (range.from.startsWith(FILE)) return range.from.slice(FILE.length);
+  const [, right, left] = FOLDERS.exec(range.from) ?? [];
+  return right === undefined || left === undefined
+    ? undefined
+    : left + path.slice(decodeURIComponent(right).length);
+}
+
+/** Two files' names to tell them apart: where they're the same, with their folders' up to the first that isn't. */
 const filesNamed = (a: string, b: string): [string, string] => {
   const last = (path: string, parts: number) => path.split('/').slice(-parts).join('/');
-  const parts = last(a, 1) === last(b, 1) ? 2 : 1;
+  const most = Math.max(...[a, b].map((path) => path.split('/').length));
+  let parts = 1;
+  while (parts < most && last(a, parts) === last(b, parts)) parts++;
   return [last(a, parts), last(b, parts)];
 };
 
@@ -733,7 +754,9 @@ export const comparedName = (
   range: { from: string; swapped?: true } | undefined,
   path: string,
 ): string | undefined =>
-  range?.from.startsWith(FILE) ? sideTitles(range, undefined, path).join(' vs ') : undefined;
+  range && otherFile(range, path) !== undefined
+    ? sideTitles(range, undefined, path).join(' vs ')
+    : undefined;
 
 /** A revision's name to show: a branch's or a tag's (`refs/tags/v1` is `v1`), or a short hash. */
 export const revisionName = (revision: string): string => {
