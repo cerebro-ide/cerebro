@@ -170,7 +170,7 @@ function FileHistoryView(props: {
   const log = new Log(host, worktree);
   const branches = new Branches(host, worktree);
   void branches.reload();
-  const first = log.showHistory(path, history.revision);
+  const first = log.showHistory([path], history.revision);
   const reload = () => {
     log.forgetAuthors();
     void branches.reload();

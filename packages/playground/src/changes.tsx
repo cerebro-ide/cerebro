@@ -46,7 +46,7 @@ import { documentFor, onEdited, saveBeforeGit, saveFiles, unsavedFiles } from '.
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
 import { target } from './edit.js';
 import type { TabContext } from './commands.js';
-import { projectTarget } from './project.js';
+import { projectTarget, projectTargets } from './project.js';
 import { formatBriefDate, formatCommitDate } from './dates.js';
 import type { LogCommit } from './git-log.js';
 import { compareRefs } from './compare-branches.js';
@@ -984,7 +984,7 @@ export interface ChangesSetup {
   /** Opens a file at a line and column, zero-based. */
   openAt: (at: { path: string; line: number; column: number }) => void;
   /** Shows a file's history in the Log, its path from the repository's top. */
-  showHistory: (path: string) => void;
+  showHistory: (paths: readonly string[]) => void;
 }
 
 /** The commit message's field, if it shows. */
@@ -1480,16 +1480,32 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
       );
     },
   });
+  /**
+   * What Show History is of: every row selected in the Project view, where it's a folder or
+   * several, but the files git hasn't committed; else the current file. A folder's path ends in "/".
+   */
+  const historyOf = (c: unknown): string[] => {
+    const nodes = projectTargets(c as TabContext | undefined) ?? [];
+    const env = active();
+    if (env && currentHost() && gitRepository.get() && (nodes.length > 1 || currentFolder(c))) {
+      return nodes
+        .filter((node) => node.path === env.id || node.path.startsWith(`${env.id}/`))
+        .map((node) => node.path.slice(env.id.length + 1) + (node.kind === 'file' ? '' : '/'))
+        .filter((path) => !notCommitted(env.id, path));
+    }
+    const file = currentFile(c);
+    return file && !notCommitted(file.worktree, file.path) ? [file.path] : [];
+  };
   // Git → Current File's Show History: IntelliJ's `Vcs.ShowTabbedFileHistory`, the file's commits
-  // in a Log of their own. On when Show Diff is: IntelliJ's checks the same
-  // (`TabbedShowHistoryAction`, `fileInVcsByFileStatus`).
+  // in a Log of their own; a folder's, or several files', in the Log. On when Show Diff is, for a
+  // file: IntelliJ's checks the same (`TabbedShowHistoryAction`, `fileInVcsByFileStatus`).
   commands.register({
     id: 'git.file.showHistory',
     label: 'Show History',
-    visible: (c) => currentFile(c) !== undefined,
-    enabled: (c) => commands.isEnabled('git.file.showDiff', c),
+    visible: (c) => currentFile(c) !== undefined || currentFolder(c) !== undefined,
+    enabled: (c) => historyOf(c).length > 0,
     run: (c) => {
-      setup.showHistory((currentFile(c) as { worktree: string; path: string }).path);
+      setup.showHistory(historyOf(c));
     },
   });
   // Git → Current File's Show History for Selection: IntelliJ's `Vcs.ShowHistoryForBlock`

@@ -210,6 +210,7 @@ describe('the editor', () => {
       'Rename…',
       'Refactor',
       'Local History',
+      'Compare with Clipboard',
       'Reformat with Prettier',
     ];
     expect(await menuItems()).toEqual(popup);

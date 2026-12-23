@@ -97,7 +97,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
 - [Mouse shortcuts in the keymaps (2026-11-16)](#mouse-shortcuts-in-the-keymaps-2026-11-16): IntelliJ's in each ready-made keymap (Ctrl+click, Ctrl+Alt+click, Back on the mouse's button), run as its dispatcher runs them; Add Mouse Shortcut on the Keymap page; the editor's caret put where they're pressed
 - [The editor's actions as commands (2026-11-16)](#the-editors-actions-as-commands-2026-11-16): each a command named as IntelliJ's, on where the focused editor has it, for Find Action, the Keymap page and IntelliJ's menus (Code, Refactor); its keys still the editor's, stopping there once run
-- [Git → Current File → Show History (2026-11-12)](#git--current-file--show-history-2026-11-12): the editor's file's commits on HEAD, as IntelliJ's file history, through its renames (2026-11-29), in a tab of their own beside the Log with the selected one's diff and IntelliJ's rows' menu (2026-12-21); a folder's in the Log
+- [Git → Current File → Show History (2026-11-12)](#git--current-file--show-history-2026-11-12): the editor's file's commits on HEAD, as IntelliJ's file history, through its renames (2026-11-29), in a tab of their own beside the Log with the selected one's diff and IntelliJ's rows' menu (2026-12-21); a folder's, or several files', in the Log
 - [Git → Current File → Show History for Selection (2026-11-16)](#git--current-file--show-history-for-selection-2026-11-16): the editor's selected lines followed back through the file's commits, in IntelliJ's dialog
 - [Git → Current File → Compare with Revision (2026-11-12)](#git--current-file--compare-with-revision-2026-11-12): the editor's file as it is against one of its commits, chosen in IntelliJ's File Revisions popup, its commit message below
 - [Git → Current File → Compare with Branch or Tag (2026-11-12)](#git--current-file--compare-with-branch-or-tag-2026-11-12): the editor's file as it is against a branch or a tag chosen in IntelliJ's Select Branch to Compare popup; the not-in-branch error in IntelliJ's words; a Project view folder's files that differ, in the Changes tool window
@@ -5368,7 +5368,10 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
     commit's change to the file; the commit's are the Log's.
 - **A folder's history in the Log** (as before), as IntelliJ shows a directory's in a Log tab
   (`VcsLogDirectoryHistoryProvider`): the Branch filter HEAD, the Paths filter the folder, the Text,
-  User and Date filters cleared.
+  User and Date filters cleared. From the Project view's Git menu, for a folder selected, or several
+  files and folders together (added 2026-12-23; a folder's had no way to it there): the Paths filter
+  those selected, but the files git hasn't committed. The worktree's own folder shows every commit of
+  HEAD.
 - **Through the file's renames** (added 2026-11-29), as IntelliJ's file history
   (`GitFileHistory`, read from its source; not `git log --follow`, which drops merges): the
   commits that change the file; if the oldest renamed it (`git show -M --follow --name-status`),
@@ -5391,7 +5394,7 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
   Log shows them. Then the Log's own options for a commit's row (Tag Names, Commit Timestamp,
   References on the Left, Columns, Highlight), which apply to both. One choice for every history,
   kept. The two items' words are claims.
-- **Not yet:** the layout; the history of several files; the tabs' menu; its icon (IntelliJ's
+- **Not yet:** the layout; the tabs' menu; its icon (IntelliJ's
   `Vcs.History`). (Show Diff in New Window needs nothing of its own: Show Diff opens a window, unless
   Show Diff in Editor Tab was chosen.)
 

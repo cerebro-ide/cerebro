@@ -767,20 +767,23 @@ export class Log {
   }
 
   /**
-   * Shows the commits of HEAD that change `path`, a file's through its renames: IntelliJ's file
+   * Shows the commits of HEAD that change `paths`, one file's through its renames: IntelliJ's file
    * history, whose other branches are off to start with (`FileHistoryUiProperties`'
-   * `isShowOtherBranches`). A folder's (ending in "/") aren't followed, as IntelliJ's aren't.
+   * `isShowOtherBranches`). A folder's (ending in "/"), or several paths', aren't followed, as
+   * IntelliJ's aren't. The worktree's own folder ("/") has every commit.
    */
-  async showHistory(path: string, revision = 'HEAD'): Promise<void> {
-    const names = path.endsWith('/')
-      ? undefined
-      : ((await this.host.request('git.fileNames', {
-          worktree: this.worktree,
-          revision,
-          path,
-        })) as string[]);
+  async showHistory(paths: readonly string[], revision = 'HEAD'): Promise<void> {
+    const file = fileAlone(paths);
+    const names =
+      file === undefined
+        ? undefined
+        : ((await this.host.request('git.fileNames', {
+            worktree: this.worktree,
+            revision,
+            path: file,
+          })) as string[]);
     this.followed.set(names);
-    return this.showOnly(revision, [path]);
+    return this.showOnly(revision, paths.includes('/') ? undefined : paths);
   }
 
   /** The branch's commits that change the paths (any, if undefined), the other filters cleared. */
@@ -2214,19 +2217,29 @@ export function closeHistory(id: string): void {
   if (gitTab.peek() === id) gitTab.set(undefined);
 }
 
+/** The one file of the paths, if it's all they are: a folder's ends in "/". */
+const fileAlone = (paths: readonly string[]): string | undefined =>
+  paths.length === 1 && !paths[0]?.endsWith('/') ? paths[0] : undefined;
+
 /**
  * Git → Current File → Show History: the Git tool window shown, and in it the commits of HEAD (or
- * `revision`) that change the file (`path`, from the repository's top), as IntelliJ's file history;
+ * `revision`) that change the file (its path from the repository's top), as IntelliJ's file history;
  * with `select`, that commit selected once they're read (Show in File History's). A file's are in
  * a tab of their own, the one already open for it and the revision if there is one
- * (`VcsLogSingleFileHistoryProvider`); a folder's (ending in "/") in the Log, as IntelliJ shows
- * them in its Log (`VcsLogDirectoryHistoryProvider`).
+ * (`VcsLogSingleFileHistoryProvider`); a folder's (ending in "/"), or several paths', in the Log, as
+ * IntelliJ shows them in its Log (`VcsLogDirectoryHistoryProvider`).
  */
-export function showHistory(path: string, revision?: string, select?: string): void {
-  if (path.endsWith('/')) {
+export function showHistory(
+  paths: string | readonly string[],
+  revision?: string,
+  select?: string,
+): void {
+  const all = typeof paths === 'string' ? [paths] : paths;
+  const path = fileAlone(all);
+  if (path === undefined) {
     gitTab.set(undefined);
     wantedView.set(async (log) => {
-      await log.showHistory(path, revision);
+      await log.showHistory(all, revision);
       if (select !== undefined) await log.select(select);
     });
     showLog();
