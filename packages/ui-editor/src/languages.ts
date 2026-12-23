@@ -1,12 +1,16 @@
-// The language for a file, by its extension: the target languages of the first version (TypeScript
-// and JavaScript, HTML, CSS, JSON, Markdown, Bash, Python, YAML).
+// The language for a file, by its name or its extension: the target languages of the first version
+// (TypeScript and JavaScript, HTML, CSS, JSON, Markdown, Bash, Python, YAML), Sass and Less, and
+// others that are only coloured, by CodeMirror's legacy modes, as WebStorm colours files it has no
+// support for by its TextMate bundles.
 
 import { css } from '@codemirror/lang-css';
 import { html } from '@codemirror/lang-html';
 import { javascript } from '@codemirror/lang-javascript';
 import { json } from '@codemirror/lang-json';
+import { less } from '@codemirror/lang-less';
 import { markdown } from '@codemirror/lang-markdown';
 import { python } from '@codemirror/lang-python';
+import { sass } from '@codemirror/lang-sass';
 import { yaml } from '@codemirror/lang-yaml';
 import {
   indentNodeProp,
@@ -14,9 +18,39 @@ import {
   LanguageSupport,
   LRLanguage,
   StreamLanguage,
+  type StreamParser,
   type TreeIndentContext,
 } from '@codemirror/language';
+import {
+  c,
+  cpp,
+  csharp,
+  dart,
+  java,
+  kotlin,
+  objectiveC,
+  scala,
+} from '@codemirror/legacy-modes/mode/clike';
+import { clojure } from '@codemirror/legacy-modes/mode/clojure';
+import { cmake } from '@codemirror/legacy-modes/mode/cmake';
+import { diff } from '@codemirror/legacy-modes/mode/diff';
+import { dockerFile } from '@codemirror/legacy-modes/mode/dockerfile';
+import { go } from '@codemirror/legacy-modes/mode/go';
+import { groovy } from '@codemirror/legacy-modes/mode/groovy';
+import { haskell } from '@codemirror/legacy-modes/mode/haskell';
+import { lua } from '@codemirror/legacy-modes/mode/lua';
+import { perl } from '@codemirror/legacy-modes/mode/perl';
+import { powerShell } from '@codemirror/legacy-modes/mode/powershell';
+import { properties } from '@codemirror/legacy-modes/mode/properties';
+import { protobuf } from '@codemirror/legacy-modes/mode/protobuf';
+import { r } from '@codemirror/legacy-modes/mode/r';
+import { ruby } from '@codemirror/legacy-modes/mode/ruby';
+import { rust } from '@codemirror/legacy-modes/mode/rust';
 import { shell } from '@codemirror/legacy-modes/mode/shell';
+import { standardSQL } from '@codemirror/legacy-modes/mode/sql';
+import { swift } from '@codemirror/legacy-modes/mode/swift';
+import { toml } from '@codemirror/legacy-modes/mode/toml';
+import { xml } from '@codemirror/legacy-modes/mode/xml';
 import type { Extension } from '@codemirror/state';
 import type { SyntaxNode } from '@lezer/common';
 
@@ -46,38 +80,91 @@ function htmlSupport(): LanguageSupport {
   return new LanguageSupport(language, support.support);
 }
 
-/** Each extension's language: its name, as IntelliJ's file types (a claim: not all measured), and its support. */
-const LANGUAGES: Readonly<Record<string, { name: string; support: () => Extension }>> = {
-  ts: { name: 'TypeScript', support: () => javascript({ typescript: true }) },
-  mts: { name: 'TypeScript', support: () => javascript({ typescript: true }) },
-  cts: { name: 'TypeScript', support: () => javascript({ typescript: true }) },
-  tsx: { name: 'TypeScript JSX', support: () => javascript({ typescript: true, jsx: true }) },
-  js: { name: 'JavaScript', support: () => javascript() },
-  mjs: { name: 'JavaScript', support: () => javascript() },
-  cjs: { name: 'JavaScript', support: () => javascript() },
-  jsx: { name: 'JavaScript', support: () => javascript({ jsx: true }) },
-  json: { name: 'JSON', support: () => json() },
-  css: { name: 'CSS', support: () => css() },
-  html: { name: 'HTML', support: htmlSupport },
-  htm: { name: 'HTML', support: htmlSupport },
-  md: { name: 'Markdown', support: () => markdown() },
-  py: { name: 'Python', support: () => python() },
-  yaml: { name: 'YAML', support: () => yaml() },
-  yml: { name: 'YAML', support: () => yaml() },
-  sh: { name: 'Shell Script', support: () => StreamLanguage.define(shell) },
-  bash: { name: 'Shell Script', support: () => StreamLanguage.define(shell) },
-};
-
-/** A file's language, by its extension; undefined for plain text. */
-function languageOf(path: string) {
-  // The file's name: split always gives at least one part.
-  const name = path.split(/[\\/]/).at(-1) as string;
-  const dot = name.lastIndexOf('.');
-  if (dot <= 0) return undefined;
-  return LANGUAGES[name.slice(dot + 1).toLowerCase()];
+/** A language: its name, as IntelliJ's file types (a claim: not all measured), and its support. */
+interface Known {
+  name: string;
+  /** The extensions it's for, the first what a new file of it gets. */
+  extensions: string;
+  support: () => Extension;
 }
 
-/** The language support for a file, by its extension; undefined for plain text. */
+const typed = (jsx: boolean) => () => javascript({ typescript: true, jsx });
+/** A language of CodeMirror's legacy modes: coloured, with its comments. */
+const mode = (parser: StreamParser<unknown>) => () => StreamLanguage.define(parser);
+
+const LANGUAGES: readonly Known[] = [
+  { name: 'TypeScript', extensions: 'ts mts cts', support: typed(false) },
+  { name: 'TypeScript JSX', extensions: 'tsx', support: typed(true) },
+  { name: 'JavaScript', extensions: 'js mjs cjs', support: () => javascript() },
+  { name: 'JavaScript', extensions: 'jsx', support: () => javascript({ jsx: true }) },
+  { name: 'JSON', extensions: 'json jsonc json5 jsonl webmanifest', support: () => json() },
+  { name: 'CSS', extensions: 'css', support: () => css() },
+  { name: 'SCSS', extensions: 'scss', support: () => sass() },
+  { name: 'Sass', extensions: 'sass', support: () => sass({ indented: true }) },
+  { name: 'Less', extensions: 'less', support: () => less() },
+  { name: 'HTML', extensions: 'html htm xhtml', support: htmlSupport },
+  { name: 'Vue', extensions: 'vue', support: htmlSupport },
+  { name: 'Svelte', extensions: 'svelte', support: htmlSupport },
+  { name: 'Markdown', extensions: 'md markdown mdx', support: () => markdown() },
+  { name: 'Python', extensions: 'py pyi pyw', support: () => python() },
+  { name: 'YAML', extensions: 'yaml yml', support: () => yaml() },
+  { name: 'Shell Script', extensions: 'sh bash zsh', support: mode(shell) },
+  { name: 'C', extensions: 'c h', support: mode(c) },
+  { name: 'C++', extensions: 'cpp cc cxx hpp hh hxx', support: mode(cpp) },
+  { name: 'C#', extensions: 'cs', support: mode(csharp) },
+  { name: 'Clojure', extensions: 'clj cljs cljc edn', support: mode(clojure) },
+  { name: 'CMake', extensions: 'cmake', support: mode(cmake) },
+  { name: 'Dart', extensions: 'dart', support: mode(dart) },
+  { name: 'Diff', extensions: 'diff patch', support: mode(diff) },
+  { name: 'Dockerfile', extensions: 'dockerfile', support: mode(dockerFile) },
+  { name: 'Go', extensions: 'go', support: mode(go) },
+  { name: 'Groovy', extensions: 'groovy gradle', support: mode(groovy) },
+  { name: 'Haskell', extensions: 'hs', support: mode(haskell) },
+  { name: 'Java', extensions: 'java', support: mode(java) },
+  { name: 'Kotlin', extensions: 'kt kts', support: mode(kotlin) },
+  { name: 'Lua', extensions: 'lua', support: mode(lua) },
+  { name: 'Objective-C', extensions: 'm mm', support: mode(objectiveC) },
+  { name: 'Perl', extensions: 'pl pm', support: mode(perl) },
+  { name: 'PowerShell', extensions: 'ps1 psm1 psd1', support: mode(powerShell) },
+  { name: 'Properties', extensions: 'properties ini cfg conf', support: mode(properties) },
+  { name: 'Protocol Buffer', extensions: 'proto', support: mode(protobuf) },
+  { name: 'R', extensions: 'r', support: mode(r) },
+  { name: 'Ruby', extensions: 'rb gemspec rake', support: mode(ruby) },
+  { name: 'Rust', extensions: 'rs', support: mode(rust) },
+  { name: 'Scala', extensions: 'scala sc', support: mode(scala) },
+  { name: 'SQL', extensions: 'sql', support: mode(standardSQL) },
+  { name: 'Swift', extensions: 'swift', support: mode(swift) },
+  { name: 'TOML', extensions: 'toml', support: mode(toml) },
+  { name: 'XML', extensions: 'xml svg xsd xsl xslt plist', support: mode(xml) },
+];
+
+const BY_EXTENSION = new Map(
+  LANGUAGES.flatMap((known) => known.extensions.split(' ').map((one) => [one, known] as const)),
+);
+
+/** Files known by their names, in lower case, by an extension of the language they're in. */
+const NAMES: readonly (readonly [RegExp, string])[] = [
+  [/^(?:.+\.)?(?:docker|container)file(?:\..+)?$/, 'dockerfile'],
+  [/^cmakelists\.txt$/, 'cmake'],
+  [/^(?:gemfile|rakefile)$/, 'rb'],
+  [/^jenkinsfile$/, 'groovy'],
+  [/^\.(?:bashrc|bash_profile|bash_aliases|profile|zshrc|zprofile|zshenv)$/, 'sh'],
+  [/^\.(?:env(?:\..+)?|editorconfig|npmrc|gitconfig|gitmodules)$/, 'properties'],
+  [/^\.(?:babelrc|eslintrc|prettierrc|stylelintrc|swcrc)$/, 'json'],
+  [/^(?:cargo|poetry|uv)\.lock$/, 'toml'],
+];
+
+/** A file's language, by its name, else its extension; undefined for plain text. */
+function languageOf(path: string): Known | undefined {
+  // The file's name: split always gives at least one part.
+  const name = (path.split(/[\\/]/).at(-1) as string).toLowerCase();
+  const named = NAMES.find(([pattern]) => pattern.test(name))?.[1];
+  if (named !== undefined) return BY_EXTENSION.get(named);
+  const dot = name.lastIndexOf('.');
+  return dot <= 0 ? undefined : BY_EXTENSION.get(name.slice(dot + 1));
+}
+
+/** The language support for a file, by its name; undefined for plain text. */
 export function languageFor(path: string): Extension | undefined {
   return languageOf(path)?.support();
 }
@@ -93,8 +180,8 @@ export function languageName(path: string): string {
  */
 export function languages(): { name: string; extension: string }[] {
   const named = new Map([['Plain Text', 'txt']]);
-  for (const [extension, { name }] of Object.entries(LANGUAGES)) {
-    if (!named.has(name)) named.set(name, extension);
+  for (const { name, extensions } of LANGUAGES) {
+    if (!named.has(name)) named.set(name, extensions.split(' ')[0] as string);
   }
   return [...named]
     .map(([name, extension]) => ({ name, extension }))
@@ -107,15 +194,26 @@ const FENCES: Readonly<Record<string, string>> = {
   javascript: 'js',
   python: 'py',
   shell: 'sh',
+  console: 'sh',
+  'c++': 'cpp',
+  'c#': 'cs',
+  csharp: 'cs',
+  docker: 'dockerfile',
+  golang: 'go',
+  kotlin: 'kt',
+  powershell: 'ps1',
+  protobuf: 'proto',
+  ruby: 'rb',
+  rust: 'rs',
 };
 
 /** The language of a code block, by the name it's given (`typescript`, `py`); undefined if unknown. */
 export function codeLanguage(name: string): Language | undefined {
   const key = name.toLowerCase();
-  return parserOf(LANGUAGES[FENCES[key] ?? key]?.support());
+  return parserOf(BY_EXTENSION.get(FENCES[key] ?? key)?.support());
 }
 
-/** A file's language, by its extension, to parse its text with; undefined for plain text. */
+/** A file's language, by its name, to parse its text with; undefined for plain text. */
 export function fileLanguage(path: string): Language | undefined {
   return parserOf(languageOf(path)?.support());
 }

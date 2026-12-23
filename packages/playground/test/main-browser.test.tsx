@@ -545,6 +545,11 @@ describe('the Project tool window', () => {
       'Open Files with Single Click',
       'Open Directories with Single Click',
       'Always Select Opened File',
+      'Ignored Files',
+      'Scratches and Consoles',
+      'File Details',
+      'File Nesting…',
+      'Sort By',
     ]);
     const always = () =>
       [...document.querySelectorAll('.cerebro-menu-item')].find((item) =>

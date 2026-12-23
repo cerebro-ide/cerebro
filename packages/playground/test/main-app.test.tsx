@@ -4035,12 +4035,12 @@ describe('New Scratch File', () => {
       return `/data/scratches/scratch_${String(made)}.${extension}`;
     });
     // By name, the first time.
-    expect((await create('python')).slice(0, 3)).toEqual(['CSS', 'HTML', 'JavaScript']);
+    expect((await create('python')).slice(0, 3)).toEqual(['C', 'C#', 'C++']);
     expect(host('/r').params('scratches.create')).toEqual([{ extension: 'py' }]);
     await expect.poll(() => env().editor.activeGroup.active).toBe('/data/scratches/scratch_1.py');
     // Then the last ones chosen, the latest first.
-    expect((await create('yaml')).slice(0, 3)).toEqual(['Python', 'CSS', 'HTML']);
-    expect((await create('{Escape}')).slice(0, 3)).toEqual(['YAML', 'Python', 'CSS']);
+    expect((await create('yaml')).slice(0, 3)).toEqual(['Python', 'C', 'C#']);
+    expect((await create('{Escape}')).slice(0, 3)).toEqual(['YAML', 'Python', 'C']);
     expect(host('/r').params('scratches.create')).toHaveLength(2);
     // Storage that can't be written: made all the same, and listed by name next time.
     const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -4052,7 +4052,7 @@ describe('New Scratch File', () => {
     await create('markdown');
     await expect.poll(() => env().editor.activeGroup.active).toBe('/data/scratches/scratch_3.md');
     expect(blocked).toHaveBeenCalled();
-    expect((await create('{Escape}')).slice(0, 1)).toEqual(['CSS']);
+    expect((await create('{Escape}')).slice(0, 1)).toEqual(['C']);
     vi.restoreAllMocks();
     // One that can't be made, said so.
     answers.set('scratches.create', new Error('EACCES: permission denied'));

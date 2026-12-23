@@ -37,7 +37,7 @@ const host = new FakeHost({
   'fs.list': ({ path }: { path: string }) => folders[path] ?? [],
   'scratches.folder': () => '/data/scratches',
 });
-const SAMPLES = ['src/main.ts', 'README.md', 'src/lib/x.ts', 'docs/', 'src/a.ts'];
+const SAMPLES = ['src/main.ts', 'README.md', 'src/lib/x.ts', 'src/lib/x.js', 'docs/', 'src/a.ts'];
 
 const opened: Tab[] = [];
 /** Whether each tab opened took the focus. */
@@ -211,6 +211,10 @@ describe('the Project tool window', () => {
     await userEvent.dblClick(row('/s'));
     await expect.poll(rows).toEqual(['s']);
     await userEvent.dblClick(row('/s'));
+    // One nested under another, in the folder closed.
+    expect(await selectInTree('src/lib/x.js', SAMPLES)).toBe(true);
+    await expect.poll(rows).toContain('x.js');
+    expect(row('src/lib/x.js').getAttribute('aria-level')).toBe('5');
   });
 });
 

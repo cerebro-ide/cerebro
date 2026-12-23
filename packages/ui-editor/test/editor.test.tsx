@@ -144,19 +144,15 @@ describe('languageFor', () => {
   });
 
   it('lists each language once, with its first extension, by name', () => {
-    expect(languages()).toEqual([
-      { name: 'CSS', extension: 'css' },
-      { name: 'HTML', extension: 'html' },
-      { name: 'JavaScript', extension: 'js' },
-      { name: 'JSON', extension: 'json' },
-      { name: 'Markdown', extension: 'md' },
-      { name: 'Plain Text', extension: 'txt' },
-      { name: 'Python', extension: 'py' },
-      { name: 'Shell Script', extension: 'sh' },
-      { name: 'TypeScript', extension: 'ts' },
-      { name: 'TypeScript JSX', extension: 'tsx' },
-      { name: 'YAML', extension: 'yaml' },
-    ]);
+    const all = languages();
+    expect(all).toContainEqual({ name: 'TypeScript', extension: 'ts' });
+    expect(all).toContainEqual({ name: 'JavaScript', extension: 'js' });
+    expect(all).toContainEqual({ name: 'Plain Text', extension: 'txt' });
+    const names = all.map(({ name }) => name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toEqual([...names].sort((x, y) => x.localeCompare(y)));
+    // Each extension is its language's.
+    expect(all.map(({ extension }) => languageName(`a.${extension}`))).toEqual(names);
   });
 });
 
