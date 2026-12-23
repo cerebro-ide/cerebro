@@ -65,6 +65,16 @@ describe('searchText', () => {
     expect((await searchText(dir, captured)).matches[0]?.replacements).toEqual(['è']);
   });
 
+  // Only Linux's file systems take such a name.
+  it.runIf(process.platform === 'linux')('leaves out a file whose name isn’t UTF-8', async () => {
+    const dir = folder();
+    const name = Buffer.concat([Buffer.from(`${dir}/`), Buffer.from('é.named', 'latin1')]);
+    writeFileSync(name, 'shape\n');
+    writeFileSync(join(dir, 'e.named'), 'shape\n');
+    const { matches } = await searchText(dir, { query: 'shape', masks: ['*.named'] });
+    expect(matches.map(({ path }) => path)).toEqual([`${slashes(dir)}/e.named`]);
+  });
+
   it('matches case, whole words, and regular expressions when asked', async () => {
     const dir = folder();
     const lines = async (query: string, options: object) =>
