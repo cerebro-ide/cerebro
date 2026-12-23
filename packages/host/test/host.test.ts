@@ -1263,14 +1263,7 @@ describe('ignored files and rolling back', () => {
     expect(await ui.request('git.updateBranch', { path: '/w', branch: 'side' })).toEqual({});
     expect(git).toHaveBeenCalledWith(
       '/w',
-      [
-        ...HELPERLESS,
-        'fetch',
-        '--quiet',
-        '--end-of-options',
-        'origin',
-        'refs/heads/main:refs/heads/side',
-      ],
+      [...HELPERLESS, 'fetch', '--end-of-options', 'origin', 'refs/heads/main:refs/heads/side'],
       ASKING,
     );
     delete answers['for-each-ref'];
