@@ -269,9 +269,9 @@ describe('a session’s conversation', () => {
     const more = await read.chat({ had: grown, earlier: true });
     expect(given(more)).toEqual([50, 50, 401]);
     expect(given(await read.chat({ had: more, earlier: true }))).toEqual([0, 0, 451]);
-    expect(given(await read.chat({ had: more, prompt: 'p20' }))).toEqual([20, 20, 431]);
-    expect(given(await read.chat({ had: more, prompt: 'p100' }))).toEqual([50, 451, 0]);
-    expect(given(await read.chat({ had: more, prompt: 'none' }))).toEqual([50, 451, 0]);
+    expect(given(await read.chat({ had: more, entry: 'p20' }))).toEqual([20, 20, 431]);
+    expect(given(await read.chat({ had: more, entry: 'p100' }))).toEqual([50, 451, 0]);
+    expect(given(await read.chat({ had: more, entry: 'none' }))).toEqual([50, 451, 0]);
   });
 
   it('is read however long its lines are, in pieces', async () => {

@@ -85,13 +85,13 @@ export function showTerminal(id: string): void {
   views.set(id, 'terminal');
 }
 
-/** The prompt each session's Chat is to show, until it has: opened from the tool window. */
+/** The entry each session's Chat is to show, until it has: a prompt, or a reply found by its words. */
 const aimed = new ObservableMap<string, string>();
 
-/** Shows a session's Chat at one of its prompts, once it's read. */
-export function showPrompt(id: string, prompt: string): void {
+/** Shows a session's Chat, at one of its entries if given, once it's read. */
+export function showChat(id: string, entry?: string): void {
   chooseView(id, 'chat');
-  aimed.set(id, prompt);
+  if (entry !== undefined) aimed.set(id, entry);
 }
 
 /** What a tool was asked, in a line: its command, file, pattern, address or question; else its input. */
@@ -169,8 +169,8 @@ export function ChatView(props: {
   /** Whether the view shows its end: it stays there as the conversation grows. */
   let atEnd = true;
   let had: Had | undefined;
-  /** Reads what changed; or also entries before those it has: more of them, or from a prompt on. */
-  const ask = async (more: { earlier?: true; prompt?: string } = {}) => {
+  /** Reads what changed; or also entries before those it has: more of them, or from one on. */
+  const ask = async (more: { earlier?: true; entry?: string } = {}) => {
     try {
       const chat = (await hostOf(props.id)?.request('sessions.chat', {
         id: props.id,
@@ -207,17 +207,17 @@ export function ChatView(props: {
     });
     return undefined;
   });
-  /** The prompt last asked for, as it was before those shown: once, as it may be in no entry. */
+  /** The entry last asked for, as it was before those shown: once, as it may be in no entry. */
   let sought: string | undefined;
-  /** Shows the prompt it's to show, once it has it: at the top, no longer following the end. */
+  /** Shows the entry it's to show, once it has it: at the top, no longer following the end. */
   const aim = () => {
     // None aimed: "undefined" matches none.
-    const prompt = aimed.get(props.id);
-    const element = list.querySelector(`[data-id="${CSS.escape(String(prompt))}"]`);
+    const entry = aimed.get(props.id);
+    const element = list.querySelector(`[data-id="${CSS.escape(String(entry))}"]`);
     if (!element) {
-      if (prompt !== undefined && prompt !== sought && had?.first) {
-        sought = prompt;
-        void ask({ prompt });
+      if (entry !== undefined && entry !== sought && had?.first) {
+        sought = entry;
+        void ask({ entry });
       }
       return;
     }
@@ -265,7 +265,9 @@ export function ChatView(props: {
     if (item.kind === 'note') return <div class="playground-chat__note">{item.text}</div>;
     if (item.kind === 'reply') {
       const reply = <MarkdownText text={item.text} link={link} named={named} />;
-      return item.error ? <div class="playground-chat__error">{reply}</div> : reply;
+      if (item.error) return <div class="playground-chat__error">{reply}</div>;
+      (reply as HTMLElement).dataset['id'] = item.id;
+      return reply;
     }
     return (
       <details

@@ -115,7 +115,13 @@ describe('the preload', () => {
     expect(call('project', 'close', '/r')).toEqual(['invoke', PROJECT_CLOSE, '/r']);
     expect(call('project', 'forget', '/r')).toEqual(['invoke', PROJECT_FORGET, '/r']);
     expect(call('sessions', 'tell', [])).toEqual(['invoke', SESSIONS_TELL, []]);
-    expect(call('sessions', 'show', '/r', 's')).toEqual(['invoke', SESSIONS_SHOW, '/r', 's']);
+    expect(call('sessions', 'show', '/r', 's', {})).toEqual([
+      'invoke',
+      SESSIONS_SHOW,
+      '/r',
+      's',
+      {},
+    ]);
     expect(call('sessions', 'notify', '/r', 's', 'Fix it', 'Fixed.')).toEqual([
       'invoke',
       SESSIONS_NOTIFY,

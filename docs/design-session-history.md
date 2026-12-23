@@ -1,6 +1,6 @@
 # Every session there has been: a design
 
-**For Ido's word: not approved, not built.** Claude's design for phase 2's fifth piece
+**Approved by Ido (2026-12-23), and built** (decision "Session History"). Claude's design for phase 2's fifth piece
 (`docs/phase-2-proposal.md`).
 
 Agent Sessions lists the sessions started in Cerebro. Those started in a terminal aren't there, and
@@ -42,7 +42,7 @@ On one machine (2026-12-22, 47 sessions, 801 MB, one of them 727 MB):
 
 The files aren't a documented format (a claim), as with Chat today: a change in Claude Code can break it.
 
-## For Ido
+## Approved as recommended
 
 1. A popup, or a part of the Agent Sessions window? **A popup:** the window stays your own list, in your
    groups.

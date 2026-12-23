@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { AgentState, AgentStatus, Heard } from './agents.js';
+import type { PastSession } from './session-history.js';
 
 /** The longest name made from a first prompt, in characters. */
 const NAME_LIMIT = 100;
@@ -175,6 +176,21 @@ export class SessionStore {
   /** A session, if kept. */
   get(id: string): Session | undefined {
     return this.#sessions.get(id);
+  }
+
+  /** A session there was joins the project's, done; one already kept stays as it is. */
+  adopt({ id, name, cwd, time, transcript }: PastSession): Session {
+    const session = this.#sessions.get(id) ?? {
+      id,
+      name,
+      cwd,
+      state: 'done' as const,
+      time,
+      transcript,
+    };
+    this.#sessions.set(id, session);
+    this.#save();
+    return session;
   }
 
   /** A session's model changed; undefined for one not kept. The rest is as it was. */

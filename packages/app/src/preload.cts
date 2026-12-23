@@ -141,13 +141,15 @@ electron.contextBridge.exposeInMainWorld('cerebro', {
     },
     /** Calls `listener` with the other windows' sessions at work, each time one's change. */
     onOthers: (listener: (sessions: unknown) => void) => listen(SESSIONS_OTHERS, listener),
-    /** Shows a session of a project in its window, in front. */
-    show: (project: string, id: string): Promise<unknown> => invoke(SESSIONS_SHOW, project, id),
+    /** Shows a session of a project in its window, in front, or one there was before (`past`). */
+    show: (project: string, id: string, past?: unknown): Promise<unknown> =>
+      invoke(SESSIONS_SHOW, project, id, past),
     /** The system notifies of a session, unless a window of the app is in use. */
     notify: (project: string, id: string, title: string, body: string): Promise<unknown> =>
       invoke(SESSIONS_NOTIFY, project, id, title, body),
-    /** Calls `listener` with a session of this window's asked for in another: show it. */
-    onShow: (listener: (id: unknown) => void) => listen(SESSIONS_SHOWN, listener),
+    /** Calls `listener` with a session of this window's projects asked for: show it. */
+    onShow: (listener: (id: unknown, project: unknown, past: unknown) => void) =>
+      listen(SESSIONS_SHOWN, listener),
   },
   passwords: {
     /** A password kept by its key, or null. */

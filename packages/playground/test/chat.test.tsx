@@ -10,7 +10,7 @@ import {
   chooseView,
   contextUse,
   readView,
-  showPrompt,
+  showChat,
   showTerminal,
   viewOf,
   type ChatEntry,
@@ -30,11 +30,11 @@ let first = 0;
 let failing = false;
 const host = new FakeHost({
   'git.files': () => ['src/b.ts'],
-  'sessions.chat': (params: { had?: { first: number }; earlier?: true; prompt?: string }) => {
+  'sessions.chat': (params: { had?: { first: number }; earlier?: true; entry?: string }) => {
     has.push(params.had);
     if (params.earlier && failing) throw new Error('gone');
     const had = params.had?.first ?? first;
-    const at = chat.findIndex((e) => e.id === params.prompt);
+    const at = chat.findIndex((e) => e.id === params.entry);
     const start = params.earlier ? Math.max(0, had - 2) : at < 0 ? had : Math.min(had, at);
     const given = Math.max(from, start);
     return {
@@ -414,7 +414,7 @@ describe('the Chat view', () => {
     expect(kept.getBoundingClientRect().top).toBeCloseTo(top, 0);
     expect(shown()).toEqual(ids(40 - shown().length));
     // A prompt before them, opened from the tool window; one that's in no entry is asked for once.
-    showPrompt('e', 'p3');
+    showChat('e', 'p3');
     await expect.poll(() => shown()[0]).toBe('p1');
     const prompt = box.querySelector('[data-id="p3"]') as HTMLElement;
     expect(prompt.getBoundingClientRect().top - list().getBoundingClientRect().top).toBeCloseTo(
@@ -422,7 +422,7 @@ describe('the Chat view', () => {
       0,
     );
     const asked = has.length;
-    showPrompt('e', 'none');
+    showChat('e', 'none');
     await expect.poll(() => has.length).toBe(asked + 1);
   });
 
@@ -750,7 +750,7 @@ describe('a prompt shown from the tool window', () => {
       time: i,
     }));
     session('a', '/r');
-    showPrompt('a', 'p5');
+    showChat('a', 'p5');
     expect(viewOf('a')).toBe('chat');
     const box = mount('a');
     const list = () => box.querySelector('.playground-chat__list') as HTMLElement;
@@ -765,8 +765,16 @@ describe('a prompt shown from the tool window', () => {
     session('a', '/r', 2);
     await expect.poll(() => box.querySelectorAll('.cerebro-markdown-text').length).toBe(1);
     expect(Math.round(top('p5'))).toBe(16);
-    showPrompt('a', 'p20');
+    showChat('a', 'p20');
     await expect.poll(() => Math.round(top('p20'))).toBe(16);
+    // A reply, as Session History finds one; and with no entry, just its Chat.
+    showChat('a', 'r');
+    await expect
+      .poll(() => Math.round(list().scrollHeight - list().scrollTop - list().clientHeight))
+      .toBe(0);
+    showTerminal('a');
+    showChat('a');
+    expect(viewOf('a')).toBe('chat');
   });
 });
 

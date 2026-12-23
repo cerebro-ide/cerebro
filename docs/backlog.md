@@ -230,7 +230,7 @@ support".
 Approved in outline (2026-12-22): `docs/phase-2-proposal.md`; the first piece, being built:
 `docs/design-review-notes.md`.
 
-### Swap Branches in Show Diff with Working Tree (proposed: a reshaping, for Ido's word)
+### Swap Branches in Show Diff with Working Tree (approved 2026-12-23)
 
 IntelliJ's link after the window's label (`CompareBranchesDiffPanel.swapSides`): a saved setting
 (`DvcsCompareSettings`) that turns the label round ("Difference between files in feature and
@@ -282,7 +282,7 @@ Through every turn's needs each entry to carry its range: the chain is typed as 
 places (the Log, the shelf, branches, Compare Branches, the app's IPC), so it's proposed first, as
 a reshaping (CLAUDE.md).
 
-### The Log commit menu's branch and tag submenus (proposed: a reshaping, for Ido's word)
+### The Log commit menu's branch and tag submenus (approved 2026-12-23)
 
 Found 2026-12-04, for the Log decision's Not yet. IntelliJ's commit menu has a submenu for each
 branch and tag on the commit, other than the current branch: "Branch 'feature'" with that branch's
@@ -301,7 +301,7 @@ Directory after the filter, the branches pane's own action, so one setting group
 read from its source). IntelliJ's popup is a tree; Cerebro's is a searchable list (`openPicker`), so
 folders there need the popup built as a tree, with search over it: proposed first.
 
-### The Log's rows read by their hashes (to propose)
+### The Log's rows read by their hashes (approved 2026-12-23)
 
 Claude's proposal (2026-12-21), with Collapse Linear Branches: the Log reads the whole graph before
 its first page, so its pages could always be read by their hashes, from the graph (the host's

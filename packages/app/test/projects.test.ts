@@ -157,7 +157,9 @@ describe('ProjectWindows', () => {
     expect(second.send).toHaveBeenLastCalledWith(SESSIONS_OTHERS, ['s1']);
     projects.showSession(b, 's2');
     expect(second.focus).toHaveBeenCalledTimes(1);
-    expect(second.send).toHaveBeenLastCalledWith(SESSIONS_SHOWN, 's2');
+    expect(second.send).toHaveBeenLastCalledWith(SESSIONS_SHOWN, 's2', b, undefined);
+    projects.showSession(b, 's2', { message: 'm' });
+    expect(second.send).toHaveBeenLastCalledWith(SESSIONS_SHOWN, 's2', b, { message: 'm' });
     expect(first.focus).not.toHaveBeenCalled();
     // Closed, its sessions go.
     second.closeNow();

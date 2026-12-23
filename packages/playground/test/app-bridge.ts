@@ -1,4 +1,4 @@
-import type { Project, RecentProject, SessionAtWork } from '../src/bridge.js';
+import type { Project, RecentProject, PastShown, SessionAtWork } from '../src/bridge.js';
 import { FakeHost, graphOf } from './fakes.js';
 
 // The desktop app's bridge, for the page as the app shows it: a window with the project `/r`, and
@@ -90,7 +90,7 @@ type Added = (project: Project & { replaces?: string }) => void;
 let onAdded: Added = () => undefined;
 let onShow: (path: string) => void = () => undefined;
 let onSessions: (sessions: readonly SessionAtWork[]) => void = () => undefined;
-let onSession: (id: string) => void = () => undefined;
+let onSession: (id: string, project: string, past?: PastShown) => void = () => undefined;
 let onJump: (at: unknown) => void = () => undefined;
 let onTab: (spec: unknown) => void = () => undefined;
 let onDocumentAsked: (path: unknown, text: unknown) => void = () => undefined;
@@ -109,8 +109,8 @@ export const othersAtWork = (sessions: readonly SessionAtWork[]): void => {
   onSessions(sessions);
 };
 /** A session of this window's is asked for in another. */
-export const sessionAsked = (id: string): void => {
-  onSession(id);
+export const sessionAsked: typeof onSession = (id, project, past) => {
+  onSession(id, project, past);
 };
 /** Jump to Source from a diff window this window opened. */
 export const jumped = (at: unknown): void => {

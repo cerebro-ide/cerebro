@@ -96,6 +96,40 @@ function promptOf(entry: Entry, id: string): Prompt | undefined {
   return { id, text, time: Date.parse(entry.timestamp) };
 }
 
+/** A line of a transcript as its entry: none for another thing, or a subagent's. */
+function entryOf(line: string): Entry | undefined {
+  try {
+    const entry = JSON.parse(line) as Entry | null;
+    return entry?.isSidechain === true ? undefined : (entry ?? undefined);
+  } catch {
+    return undefined;
+  }
+}
+
+/** What an answer's part is known by: its entry's id, and its place in it. */
+const partId = (id: string, index: number) => `${id}:${String(index)}`;
+
+/**
+ * What was said in a line of a transcript, by the ids its Chat has it by: a prompt, or a reply's
+ * texts. Nothing for what Claude Code said, or a tool.
+ */
+export function saidIn(line: string): { id: string; text: string; prompt: boolean }[] {
+  const entry = entryOf(line);
+  if (typeof entry?.uuid !== 'string' || noteOf(entry) !== undefined) return [];
+  const id = entry.uuid;
+  const prompt = promptOf(entry, id);
+  if (prompt) return [{ id, text: prompt.text, prompt: true }];
+  const content = entry.message?.content;
+  if (entry.type !== 'assistant' || entry.isApiErrorMessage === true || !Array.isArray(content)) {
+    return [];
+  }
+  return (content as Part[]).flatMap(({ type, text }, index) =>
+    type === 'text' && typeof text === 'string'
+      ? [{ id: partId(id, index), text, prompt: false }]
+      : [],
+  );
+}
+
 /**
  * The tokens in a session's context after an answer: what that answer was given, read and written to
  * the cache included. Undefined for one without counts. Measured on 2.1.353: an `assistant` entry's
@@ -179,8 +213,8 @@ export interface Asked {
   had?: Had;
   /** More of those before what it has. */
   earlier?: boolean;
-  /** Those from this prompt on. */
-  prompt?: string;
+  /** Those from this one on, by its id: a prompt, or a reply. */
+  entry?: string;
 }
 
 /** A session's conversation, from its entry `first` on: those that aren't as the page has them. */
@@ -238,8 +272,8 @@ export class Transcript {
     const had = asked.had?.of === this.#id ? asked.had : undefined;
     const has = had?.first ?? length;
     const share = had && !asked.earlier ? has : Math.max(0, has - SHARE);
-    const prompt = this.#entries.findIndex((e) => e.kind === 'prompt' && e.id === asked.prompt);
-    const first = prompt < 0 ? share : Math.min(share, prompt);
+    const wanted = this.#entries.findIndex((e) => e.id === asked.entry);
+    const first = wanted < 0 ? share : Math.min(share, wanted);
     // More than it has: all of it from there; else from the first that changed since.
     const altered = this.#changed.findIndex((r, i) => i >= first && r > (had?.revision ?? 0));
     const from = first < has ? first : altered < 0 ? length : altered;
@@ -316,13 +350,8 @@ export class Transcript {
 
   /** Takes in a line: an entry of Claude Code's, or something else, left out. */
   #add(line: string): void {
-    let entry: Entry;
-    try {
-      entry = JSON.parse(line) as Entry;
-    } catch {
-      return;
-    }
-    if (entry.isSidechain === true) return;
+    const entry = entryOf(line);
+    if (!entry) return;
     if (entry.type === 'assistant') this.#context = contextOf(entry) ?? this.#context;
     if (typeof entry.uuid !== 'string') return;
     const id = entry.uuid;
@@ -340,7 +369,7 @@ export class Transcript {
     if (!Array.isArray(content)) return;
     (content as Part[]).forEach((part, index) => {
       if (entry.type === 'assistant') {
-        this.#addPart(part, `${id}:${String(index)}`, entry.isApiErrorMessage === true);
+        this.#addPart(part, partId(id, index), entry.isApiErrorMessage === true);
       } else if (entry.type === 'user' && part.type === 'tool_result') {
         this.#addResult(part, changedLine(entry.toolUseResult));
       }

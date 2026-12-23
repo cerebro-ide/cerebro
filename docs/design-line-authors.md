@@ -1,6 +1,6 @@
 # Who wrote each line: a design
 
-**For Ido's word: not approved, not built.** Claude's design for phase 2's sixth piece
+**Approved by Ido as recommended (2026-12-23), not built yet.** Claude's design for phase 2's sixth piece
 (`docs/phase-2-proposal.md`).
 
 Annotate with Git Blame says who committed a line. When agents write most of the code, that's you, on every
@@ -40,7 +40,7 @@ come.
 - **After a rebase or a checkout** between turns, lines that came with it are first seen in the next
   turn's first snapshot: they're given git's author, as they're in a commit. Not measured.
 
-## For Ido
+## Approved as recommended
 
 1. The session's name in the author's place, or both? **In its place:** the committer is in the hover.
 2. In the code vision above functions too ("iMoses +1")? **Later:** the annotations show whether it's

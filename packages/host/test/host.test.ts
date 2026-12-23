@@ -4,6 +4,7 @@ import {
   chmodSync,
   appendFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -2792,6 +2793,54 @@ describe('terminals', () => {
         [expect.objectContaining({ id: 's', model: 'claude-sonnet-5-6' })],
       ]);
     });
+    await stop();
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  it('finds the sessions there have been, and takes one in', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'cerebro-host-history-'));
+    mkdirSync(join(folder, 'p'));
+    writeFileSync(
+      join(folder, 'p', 'old.jsonl'),
+      JSON.stringify({
+        type: 'user',
+        uuid: 'p1',
+        cwd: folder,
+        timestamp: '2026-12-22T03:00:00.000Z',
+        message: { content: 'Fix it' },
+      }),
+    );
+    // eslint-disable-next-line prefer-const -- the two refer to each other
+    let host: Connection;
+    const ui = new Connection((line) => {
+      host.receive(line);
+    });
+    host = new Connection((line) => {
+      ui.receive(line);
+    });
+    const stop = serveOn(host, { repo: '/r', transcripts: folder });
+    const changed = vi.fn();
+    ui.onNotification('sessions.changed', changed);
+    const old = expect.objectContaining({ id: 'old', name: 'Fix it' }) as object;
+    expect(await ui.request('sessions.history', { query: '' })).toEqual([old]);
+    expect(await ui.request('sessions.history', { query: 'fix' })).toEqual([
+      expect.objectContaining({ said: { id: 'p1', text: 'Fix it' } }),
+    ]);
+    expect(await ui.request('sessions.history', { query: '', within: ['/r'] })).toEqual([]);
+    await expect(ui.request('sessions.history', {})).rejects.toThrow('query must be a string');
+    for (const within of ['/r', [1]]) {
+      await expect(ui.request('sessions.history', { query: '', within })).rejects.toThrow(
+        'within must be strings',
+      );
+    }
+    expect(await ui.request('sessions.adopt', { id: 'none' })).toBeNull();
+    expect(changed).not.toHaveBeenCalled();
+    const adopted = await ui.request('sessions.adopt', { id: 'old' });
+    expect(adopted).toMatchObject({ id: 'old', state: 'done' });
+    expect(changed).toHaveBeenCalledWith(adopted);
+    expect(await ui.request('sessions.list')).toEqual([adopted]);
+    expect(await ui.request('sessions.project', { folder })).toBe(folder);
+    expect(await ui.request('sessions.project', { folder: join(folder, 'gone') })).toBeNull();
     await stop();
     rmSync(folder, { recursive: true, force: true });
   });

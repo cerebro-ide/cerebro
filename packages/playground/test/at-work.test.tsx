@@ -2,7 +2,7 @@ import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { agentSessions, type Session } from '../src/agents.js';
 import { activity, lastWords, notifySystem, setupAtWork, showAtWork } from '../src/at-work.js';
-import type { SessionAtWork } from '../src/bridge.js';
+import type { PastShown, SessionAtWork } from '../src/bridge.js';
 import { useProjects } from '../src/environments.js';
 import { notifications } from '../src/notifications.js';
 import { unseen } from '../src/sessions.js';
@@ -16,8 +16,9 @@ let told: readonly SessionAtWork[] = [];
 let others: (sessions: readonly SessionAtWork[]) => void = () => undefined;
 const notified: string[][] = [];
 let refused: Error | undefined;
-let asked: (id: string) => void = () => undefined;
+let asked: (id: string, project: string, past?: PastShown) => void = () => undefined;
 const shown: string[] = [];
+const before: unknown[][] = [];
 const sessions: NonNullable<Window['cerebro']>['sessions'] = {
   tell: (sessions) => {
     told = sessions;
@@ -36,7 +37,11 @@ const sessions: NonNullable<Window['cerebro']>['sessions'] = {
     return refused ? Promise.reject(refused) : Promise.resolve();
   },
 };
-setupAtWork(sessions, (id) => shown.push(id));
+setupAtWork(
+  sessions,
+  (id) => shown.push(id),
+  (...past) => before.push(past),
+);
 
 afterEach(() => {
   agentSessions.clear();
@@ -63,7 +68,15 @@ describe('the sessions at work', () => {
     expect(activity()).toBe('2 working · 2 need input · 1 done');
     // Told to the others: its own alone.
     expect(told.map((s) => s.id)).toEqual(['w1', 'w2', 'n1', 'd1']);
-    asked('n1');
+    asked('n1', '/r');
+    expect(shown).toEqual(['n1']);
+    // One there was before, found in another window.
+    asked('old', '/r', { message: 'm1' });
+    asked('old', '/r', {});
+    expect(before).toEqual([
+      ['/r', 'old', 'm1'],
+      ['/r', 'old', undefined],
+    ]);
     expect(shown).toEqual(['n1']);
   });
 

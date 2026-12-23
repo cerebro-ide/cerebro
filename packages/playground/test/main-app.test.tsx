@@ -4418,12 +4418,37 @@ describe('the window’s projects', () => {
     if (document.querySelector('.cerebro-tool-window[data-id="claude"]')) {
       await userEvent.click(stripe('claude'));
     }
-    sessionAsked('tool');
+    sessionAsked('tool', '/r');
     await expect.poll(() => env().id).toBe('/r');
     await expect
       .poll(() => document.querySelector('.cerebro-tool-window[data-id="claude"]'))
       .not.toBeNull();
     expect(env().editor.activeGroup.active).not.toBe('session:tool');
+    // One there was before, found in another window's Session History: on its Chat, in its project.
+    answers.set('sessions.adopt', {
+      id: 'old',
+      name: 'Old one',
+      cwd: '/r',
+      state: 'done',
+      time: 1,
+    });
+    sessionAsked('old', '/r', {});
+    await expect.poll(() => env().editor.activeGroup.active).toBe('session:old');
+    expect(agentSessions.get('old')?.project).toBe('/r');
+    closeTabs();
+    // And from this window's, from the Agent Sessions' header.
+    answers.set('sessions.history', [{ id: 'old', name: 'Old one', cwd: '/r', time: 1 }]);
+    const agentsShown = document.querySelector('.cerebro-tool-window[data-id="agentSessions"]');
+    if (!agentsShown) await userEvent.click(stripe('agentSessions'));
+    await userEvent.click(q('button[aria-label="Session History…"]'));
+    await expect.poll(popupItems).toEqual(['Old one']);
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => env().editor.activeGroup.active).toBe('session:old');
+    closeTabs();
+    if (!agentsShown) await userEvent.click(stripe('agentSessions'));
+    answers.delete('sessions.adopt');
+    answers.delete('sessions.history');
+    agentSessions.delete('old');
     await userEvent.click(stripe('claude'));
     // None at work: said, from Search Everywhere.
     for (const s of agentSessions.values()) agentSessions.set(s.id, { ...s, state: 'done' });

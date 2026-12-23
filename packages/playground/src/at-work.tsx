@@ -29,11 +29,15 @@ const elsewhere = signal<readonly SessionAtWork[]>([]);
 export function setupAtWork(
   sessions: NonNullable<Window['cerebro']>['sessions'],
   show: (id: string) => void,
+  showPast: (project: string, id: string, message?: string) => void,
 ): void {
   sessions.onOthers((others) => {
     elsewhere.set(others);
   });
-  sessions.onShow(show);
+  sessions.onShow((id, project, past) => {
+    if (past) showPast(project, id, past.message);
+    else show(id);
+  });
   effect(() => {
     sessions.tell(own.get());
     return undefined;

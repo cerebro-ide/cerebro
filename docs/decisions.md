@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Session History (2026-12-23)](#session-history-2026-12-23): every Claude Code session there has been, found by what was said in it, opened on its Chat at that message
 - [Inlay hints (2026-12-22)](#inlay-hints-2026-12-22): types, parameters’ names and enum values the code leaves out, shown in it, from the language server; Settings → Editor → Inlay Hints
 - [Review notes (2026-12-22)](#review-notes-2026-12-22): notes on lines of an agent's work, in the editor and a Review window, sent to a session as one prompt; how a prompt reaches a session
 - [Markdown's language server (2026-12-22)](#markdowns-language-server-2026-12-22): Cerebro's own, on Microsoft's library: links, headings, renaming, links that go nowhere
@@ -4449,6 +4450,30 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Session History (2026-12-23)
+
+Phase 2's fifth piece, built as designed (`docs/design-session-history.md`), its recommendations
+approved by Ido ("do it", 2026-12-23).
+
+- **Every Claude Code session there has been,** started in Cerebro or not, in a popup from Agent
+  Sessions' header and Find Action: the last written first, each with its name, folder, branch and
+  time. A popup rather than a part of the window, which stays the user's own list, in their groups.
+  This project's (its worktrees') to begin with; "This project only" unchecked, all of them.
+- **What was said is searched,** prompts and answers, and the names; not tools' output or thinking,
+  as a session that read a file isn't about it. ripgrep finds the lines with the text in the JSON
+  fields that hold what's said, and only those lines are read to tell who said it. Measured on one
+  machine (2026-12-23, 43 sessions): the first listing 166 ms, then 6 ms (what's read of a transcript
+  is kept while its size and time are as they were); a search 0.56 to 1.07 s. A new search stops the
+  one before.
+- **One chosen opens on its Chat, at the message found,** and joins its project's Agent Sessions;
+  others never do by themselves. Nothing starts until its terminal shows or a prompt is sent, which
+  resumes it. One of a project that isn't open opens the project first, asking where as Recent
+  Projects does; one whose folder is gone opens in the active project, to be read.
+- **Only read:** Cerebro changes and deletes none of the transcripts. Their format isn't documented
+  (a claim), as for Chat: a new Claude Code can break it.
+- **Not yet:** a session at work in a terminal outside Cerebro isn't told from one that ended, as no
+  hooks of Cerebro's reach it.
+
 ## Inlay hints (2026-12-22)
 
 The last of what Ido (2026-11-14) found missing in the editor, "usages, type hint, and who authored
@@ -4881,8 +4906,9 @@ sessions belong to the project, many to it, each knowing where it's working now.
   one from the session's next hook that tells it.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
-- **Not yet** (the design's, to come): the usage limits (the status line's alone); sessions
-  started outside Cerebro (no hooks of its own reach them).
+- **Not yet** (the design's, to come): the usage limits (the status line's alone); the
+  state of sessions started outside Cerebro (no hooks of its own reach them; Session History finds
+  them, 2026-12-23).
 
 ## Tabs kept open when switching (2026-12-22)
 

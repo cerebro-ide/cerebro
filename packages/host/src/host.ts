@@ -19,6 +19,7 @@ import {
 } from './agents.js';
 import { claudeVersion, findClaude } from './claude.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
+import { projectAt, SessionHistory } from './session-history.js';
 import { SessionStore } from './sessions.js';
 import { Transcripts, TranscriptWatch, type Asked } from './transcripts.js';
 import { sessionChanges, SESSIONS } from './session-changes.js';
@@ -224,6 +225,8 @@ export interface HostOptions {
   scratches?: string;
   /** A folder to keep the agents' sessions in, a file per repository; without it, none is kept. */
   sessions?: string;
+  /** The folder of Claude Code's transcripts. Default: its own. */
+  transcripts?: string;
 }
 
 /** Whether a request's `filter` is a log filter: its text, authors and dates, as given. */
@@ -1924,6 +1927,35 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (session) connection.notify('sessions.changed', session);
     return session ?? null;
   });
+  // Every session there has been, in Cerebro or not: those with a text in their name or in what was
+  // said, all without one; and one of them joining the project's own.
+  const history = new SessionHistory(options.transcripts, options.rg);
+  connection.onRequest('sessions.history', (params) => {
+    const { query, within } = params as { query?: unknown; within?: unknown };
+    // Empty, it's every session.
+    if (typeof query !== 'string') {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'query must be a string');
+    }
+    if (
+      within !== undefined &&
+      !(Array.isArray(within) && within.every((w) => typeof w === 'string'))
+    ) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'within must be strings');
+    }
+    return history.find(query, within);
+  });
+  connection.onRequest('sessions.adopt', async (params) => {
+    const past = await history.get(text(params, 'id'));
+    if (!past) return null;
+    const session = (await sessions).adopt(past);
+    connection.notify('sessions.changed', session);
+    return session;
+  });
+  // The project a session's folder is in, to open it: none once the folder's gone.
+  connection.onRequest(
+    'sessions.project',
+    async (params) => (await projectAt(text(params, 'folder'), git)) ?? null,
+  );
   const transcripts = new Transcripts();
   // A session's prompts, from its transcript: none for one not kept, or not yet told its transcript.
   connection.onRequest('sessions.prompts', async (params) => {
