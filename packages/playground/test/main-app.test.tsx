@@ -999,6 +999,40 @@ describe('the Push dialog', () => {
   });
 });
 
+describe('a commit’s checks', () => {
+  it('list what they found in the Find window, by Review', async () => {
+    answers.set('git.changes', [{ path: 'src/todo.ts', status: 'modified' }]);
+    fileReads('/r/src/todo.ts', '// TODO left\n');
+    await userEvent.keyboard('{Control>}k{/Control}');
+    // Read once more, as the list was shown before.
+    await userEvent.click(
+      await vi.waitUntil(() =>
+        document.querySelector('.playground-changes [aria-label="Refresh"]'),
+      ),
+    );
+    await expect
+      .poll(() => document.querySelector('.playground-changes')?.textContent)
+      .toContain('todo.ts');
+    await userEvent.type(
+      document.querySelector('.playground-commit__message') as Element,
+      'M{Control>}{Enter}{/Control}',
+    );
+    const review = await vi.waitUntil(() =>
+      document.querySelector<HTMLElement>('.playground-commit__found button'),
+    );
+    review.click();
+    await expect
+      .poll(() => document.querySelector('.cerebro-tool-window[data-id="find"]')?.textContent)
+      .toContain('1 new TODO item to commit');
+    expect(host('/r').params('git.commit')).toEqual([]);
+    await userEvent.clear(document.querySelector('.playground-commit__message') as Element);
+    await userEvent.click(stripe('find'));
+    await userEvent.click(stripe('commit'));
+    answers.delete('git.changes');
+    answers.delete('fs.read');
+  });
+});
+
 describe('Git → Current File → Show History', () => {
   it('shows the Git window, its Log the editor file’s commits on HEAD', async () => {
     answers.set('git.log', [
