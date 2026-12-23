@@ -107,7 +107,7 @@ export interface SelectionHistoryOf {
 type Revision = LogCommit | undefined;
 
 /** The lines a version had, and where they started; `null` where it hadn't them (IntelliJ's `EMPTY_BLOCK`). */
-type Lines = { lines: string[]; start: number } | null;
+export type Lines = { lines: string[]; start: number } | null;
 
 /** How many commits are asked for at a time. */
 const PAGE = 500;
@@ -116,6 +116,14 @@ const PAGE = 500;
 let changesOnly = true;
 
 const linesOf = (text: string) => text.split(/\r\n?|\n/);
+
+/** A block of a text's lines. */
+export const linesIn = (text: string, { start, end }: Block): Lines =>
+  start === end ? null : { lines: linesOf(text).slice(start, end), start };
+
+/** The lines of `before`, the version before `text`, that a block of `text`'s was: none without it. */
+export const blockBefore = (text: string, before: string | null, block: Block): Block =>
+  before === null ? { start: 0, end: 0 } : previousBlock(text, before, block);
 
 /**
  * The versions whose lines differ from the one before them (`filteredRevisions`): each commit that
@@ -145,7 +153,7 @@ export async function showSelectionHistory(
   const { host, worktree, path } = of;
   const revisions = signal<readonly Revision[]>([]);
   const blocks = signal<readonly Lines[]>([
-    { lines: linesOf(of.text).slice(of.first, of.last + 1), start: of.first },
+    linesIn(of.text, { start: of.first, end: of.last + 1 }),
   ]);
   const loading = signal<LogCommit | undefined | 'commits'>('commits');
   const failed = signal<string | undefined>(undefined);
@@ -197,13 +205,8 @@ export async function showSelectionHistory(
       }
       if (read !== null) named.set(commit.hash, names[name] as string);
       const before = read?.text ?? '';
-      block = read === null ? { start: 0, end: 0 } : previousBlock(text, before, block);
-      blocks.set([
-        ...blocks.peek(),
-        block.start === block.end
-          ? null
-          : { lines: linesOf(before).slice(block.start, block.end), start: block.start },
-      ]);
+      block = blockBefore(text, read && before, block);
+      blocks.set([...blocks.peek(), linesIn(before, block)]);
       text = before;
     }
   };

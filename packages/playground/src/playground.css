@@ -1480,29 +1480,29 @@ body,
 }
 
 /* A file's history: its commits under their toolbar, then the selected one's diff. */
-.playground-history {
+.playground-file-history {
   display: flex;
   height: 100%;
 }
 
-.playground-history__diff {
+.playground-file-history__diff {
   display: flex;
   flex: none;
   flex-direction: column;
   min-width: 0;
 }
 
-.playground-history__diff[hidden] {
+.playground-file-history__diff[hidden] {
   display: none;
 }
 
-.playground-history__diff > * {
+.playground-file-history__diff > * {
   flex: auto;
   min-height: 0;
 }
 
 /* Its toolbar's right corner, as IntelliJ's: Show in Git Log. */
-.playground-history__corner {
+.playground-file-history__corner {
   display: flex;
   margin-left: auto;
 }

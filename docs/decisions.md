@@ -1612,7 +1612,17 @@ Replace in Files, Rollback, an agent's edits) can be compared with and taken bac
   without, measured). Revert to such a version puts the file back under its name then, and the file
   under its name now as it was then (gone, unless another file had that name), as a folder's
   Revert does. Claude's choice, open to change.
-- **Not yet:** a selection's history (IntelliJ's Show History for Selection); Revert for a whole
+- **Show History for Selection** (added 2026-12-23), in the editor's Local History menu, as IntelliJ's:
+  the versions in which the selected lines changed, followed back through the file's as git's Show
+  History for Selection follows them (one function's changes over an agent's turns, say), each
+  compared with the lines as they are. Revert puts back those lines alone, saved as one Revert; not
+  if the file has changed since the list was opened, as the lines may be elsewhere. Only the file's
+  own editor offers it. Claude's choice, open to change: the versions that left the lines alone
+  aren't listed.
+- **Its size, fixed** (2026-12-23): the Git window's file history had the same class names, and its
+  styles, later, made this dialog as small as its text (110 px high, not 520, measured). That one has
+  its own names now.
+- **Not yet:** Revert for a whole
   record; files git ignores, and folders that
   aren't git repositories; a limit on how long records are kept (IntelliJ: 5 working days, a
   claim); one record for a Replace in Files across many files (each file's save is one).

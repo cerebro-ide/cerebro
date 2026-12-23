@@ -1,7 +1,8 @@
 // Local History, as IntelliJ's: File → Local History, and the editor's and its tabs' menus, have
 // Show History, for the file's versions as the host recorded them (when, and what changed it),
 // each compared with the file as it is, and Revert; and Put Label…, which records the files with a
-// name to find them by. The Project view's has it for a folder too: its versions, and under each
+// name to find them by. Show History for Selection has the selected lines' versions, followed back
+// through the file's, and puts back those lines alone. The Project view's has it for a folder too: its versions, and under each
 // the folder's files changed since. The host records what Cerebro changes; changes made outside it (an agent,
 // git in a terminal) are recorded when the window gets the focus, and every half minute while it
 // has it.
@@ -10,13 +11,16 @@ import type { Environment } from '@cerebro-ide/layout';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
+import { fileIn, selectedLines, type EditorDocument } from '@cerebro-ide/ui-editor';
 import { diffPath } from './changes.js';
 import { DiffViewer } from './diff-viewer.js';
 import type { TabContext } from './commands.js';
-import { reloadAll } from './documents.js';
+import { documentFor, editFiles, reloadAll } from './documents.js';
+import { target as focused } from './edit.js';
 import { askedTabSize } from './editor-config.js';
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
 import { projectTarget } from './project.js';
+import { blockBefore, changedRevisions, linesIn, type Lines } from './selection-history.js';
 import { settingsFor } from './settings.js';
 
 /** A file's or a folder's version, as the host gives it. */
@@ -39,6 +43,12 @@ interface HistoryFile {
   /** From the worktree's top, which is "" (a folder). */
   path: string;
   folder?: true;
+}
+
+/** A file's lines, from 0, `last` included, as its editor has them. */
+interface Selection extends HistoryFile {
+  first: number;
+  last: number;
 }
 
 /** A file changed since a version, as the host lists a folder's. */
@@ -104,6 +114,23 @@ export function setupHistory(services: MenuServices, setup: HistorySetup): void 
       showHistory(services, target(c) as HistoryFile).catch(fail('Couldn’t Read the History'));
     },
   });
+  /** The selected lines of the file's editor, while it has the keyboard; not from a tab's menu. */
+  const selection = (c: unknown) => {
+    const file = (c as TabContext | undefined)?.tabMenu ? undefined : target(c);
+    const editor = focused();
+    if (!file || !editor || fileIn(editor) !== `${file.worktree}/${file.path}`) return undefined;
+    // The last line too where the selection ends at its start, as git's.
+    return { ...file, ...(selectedLines(editor, true) as { first: number; last: number }) };
+  };
+  commands.register({
+    id: 'history.showForSelection',
+    label: 'Show History for Selection',
+    dialog: true,
+    visible: (c) => selection(c) !== undefined,
+    run: (c) => {
+      showSelection(services, selection(c) as Selection).catch(fail('Couldn’t Read the History'));
+    },
+  });
   commands.register({
     id: 'history.putLabel',
     label: 'Put &Label',
@@ -123,6 +150,11 @@ export function setupHistory(services: MenuServices, setup: HistorySetup): void 
     menus.contribute({ menu, item: { submenu: 'localHistory', label: 'Local &History' }, group });
   }
   menus.contribute({ menu: 'localHistory', item: { command: 'history.show' }, group: 'a' });
+  menus.contribute({
+    menu: 'localHistory',
+    item: { command: 'history.showForSelection' },
+    group: 'a',
+  });
   menus.contribute({ menu: 'localHistory', item: { command: 'history.putLabel' }, group: 'a' });
 
   // Changes made outside Cerebro: recorded when the window gets the focus, and now and then; not
@@ -147,41 +179,46 @@ export function setupHistory(services: MenuServices, setup: HistorySetup): void 
 
 /** The versions listed, the latest first; the selected one's shown beside. */
 function Versions(props: {
-  revisions: Revision[];
+  revisions: () => readonly Revision[];
   selected: ReturnType<typeof signal<Revision | undefined>>;
+  /** Said at the end of the list: what's still read, or that there's none. */
+  note: () => string | undefined;
 }) {
-  const { revisions, selected } = props;
+  const { revisions, selected, note } = props;
   return (
     <ul class="playground-history__revisions" role="listbox" aria-label="Versions">
-      {revisions.length === 0 ? (
-        <li class="playground-history__none">No local history yet</li>
-      ) : null}
-      {revisions.map((revision) => (
-        <li
-          role="option"
-          class={() =>
-            selected.get() === revision
-              ? 'playground-history__revision playground-history__revision--selected'
-              : 'playground-history__revision'
-          }
-          aria-selected={() => String(selected.get() === revision)}
-          data-commit={revision.commit}
-          on:click={() => {
-            selected.set(revision);
-          }}
-        >
-          <span class="playground-history__time">{when(revision.time)}</span>
-          <span
-            class={
-              revision.put
-                ? 'playground-history__label playground-history__label--put'
-                : 'playground-history__label'
+      {() =>
+        revisions().map((revision) => (
+          <li
+            role="option"
+            class={() =>
+              selected.get() === revision
+                ? 'playground-history__revision playground-history__revision--selected'
+                : 'playground-history__revision'
             }
+            aria-selected={() => String(selected.get() === revision)}
+            data-commit={revision.commit}
+            on:click={() => {
+              selected.set(revision);
+            }}
           >
-            {revision.label}
-          </span>
-        </li>
-      ))}
+            <span class="playground-history__time">{when(revision.time)}</span>
+            <span
+              class={
+                revision.put
+                  ? 'playground-history__label playground-history__label--put'
+                  : 'playground-history__label'
+              }
+            >
+              {revision.label}
+            </span>
+          </li>
+        ))
+      }
+      {() => {
+        const text = note();
+        return text === undefined ? null : <li class="playground-history__none">{text}</li>;
+      }}
     </ul>
   );
 }
@@ -193,6 +230,8 @@ function Compared(props: {
   path: string;
   read: () => Promise<string | null>;
   now: () => Promise<string>;
+  /** Where the texts start in the file, when they're some of its lines. */
+  firstLines?: [number, number];
 }) {
   const shown = signal<{ original: string; text: string } | undefined>(undefined);
   void Promise.all([props.read().catch(() => null), props.now()]).then(([original, text]) => {
@@ -208,6 +247,7 @@ function Compared(props: {
         path={props.path}
         original={texts.original}
         text={texts.text}
+        {...(props.firstLines ? { firstLines: props.firstLines } : {})}
         fontSize={() => settings.get('editor.fontSize') as number}
         tabSize={askedTabSize(`${props.worktree}/${props.path}`, settings)}
       />
@@ -215,12 +255,11 @@ function Compared(props: {
   };
 }
 
-/**
- * IntelliJ's Local History window for a file, as a dialog: its versions, the latest first, and the
- * selected one compared with the file as it is. Revert puts the file back as it was then.
- */
-async function showHistory(services: MenuServices, target: HistoryFile): Promise<void> {
-  const { host, worktree, path } = target;
+/** What there's none of. */
+const NONE = 'No local history yet';
+
+/** A file's or a folder's versions, the latest first, and a file's text in one. */
+async function versionsOf({ host, worktree, path }: HistoryFile) {
   // What's changed outside Cerebro since: recorded first, so it's listed.
   await host.request('history.record', { path: worktree });
   const revisions = (await host.request('history.file', {
@@ -228,14 +267,7 @@ async function showHistory(services: MenuServices, target: HistoryFile): Promise
     // The worktree's top, as git names it.
     file: path === '' ? '.' : path,
   })) as Revision[];
-  const selected = signal<Revision | undefined>(revisions[0]);
-  /** A file's text as it is: empty where it isn't. */
-  const now = (file: string) =>
-    host.request('fs.read', { path: `${worktree}/${file}` }).then(
-      (result) => (result as { text: string }).text,
-      () => '',
-    );
-  /** A file's text in a version, read once: null where the file wasn't. */
+  /** Each read once: null where the file wasn't. */
   const texts = new Map<string, Promise<string | null>>();
   const textOf = (file: string, revision: Revision) => {
     const key = `${revision.commit}:${file}`;
@@ -248,6 +280,141 @@ async function showHistory(services: MenuServices, target: HistoryFile): Promise
     }
     return text;
   };
+  return { revisions, textOf };
+}
+
+/**
+ * The versions in which the selected lines changed, each followed back from the one after it as
+ * git's Show History for Selection follows them, and compared with the lines as they are. Revert
+ * puts back those lines alone, in the file's document, as IntelliJ's.
+ */
+async function showSelection(services: MenuServices, target: Selection): Promise<void> {
+  const { worktree, path, first, last } = target;
+  const file = `${worktree}/${path}`;
+  // Its editor shows it: it was read.
+  const doc = (await documentFor(file)) as EditorDocument;
+  const opened = doc.text.peek();
+  const { revisions, textOf } = await versionsOf(target);
+  const now = linesIn(opened.toString(), { start: first, end: last + 1 }) as NonNullable<Lines>;
+  const blocks = signal<readonly Lines[]>([now]);
+  const reading = signal(true);
+  const failed = signal<string | undefined>(undefined);
+  const changed = () =>
+    changedRevisions([undefined, ...revisions], blocks.get()).filter((r) => r !== undefined);
+  const selected = signal<Revision | undefined>(undefined);
+  const read = async () => {
+    let after = opened.toString();
+    let block = { start: first, end: last + 1 };
+    for (const revision of revisions) {
+      const before = await textOf(revision.name ?? path, revision);
+      block = blockBefore(after, before, block);
+      after = before ?? '';
+      blocks.set([...blocks.peek(), linesIn(after, block)]);
+      selected.set(selected.peek() ?? changed()[0]);
+      // Not there: nor in the versions before.
+      if (block.start === block.end) return;
+    }
+  };
+  void read()
+    .catch((error: unknown) => {
+      failed.set(`Couldn’t read a version: ${(error as Error).message}`);
+    })
+    .finally(() => {
+      reading.set(false);
+    });
+  const text = now.lines.join('\n');
+  /** A version listed, its lines there. */
+  const linesAt = (revision: Revision) => {
+    const { lines, start } = blocks.peek()[revisions.indexOf(revision) + 1] as NonNullable<Lines>;
+    return { text: lines.join('\n'), start };
+  };
+  const revert = await openDialog<Revision>({
+    title: `Local History for Selection: ${path.slice(path.lastIndexOf('/') + 1)}`,
+    width: 1100,
+    ok: {
+      label: 'Revert',
+      // With something to put back.
+      enabled: () => {
+        const revision = selected.get();
+        return revision !== undefined && linesAt(revision).text !== text;
+      },
+      accept: () => selected.peek() as Revision,
+    },
+    cancelLabel: 'Close',
+    content: () => (
+      <div class="playground-history">
+        <Versions
+          revisions={changed}
+          selected={selected}
+          note={() =>
+            reading.get()
+              ? 'Loading…'
+              : (failed.get() ?? (changed().length === 0 ? NONE : undefined))
+          }
+        />
+        <div class="playground-history__diff">
+          {() => {
+            const revision = selected.get();
+            if (!revision) return null;
+            const then = linesAt(revision);
+            // IntelliJ's words, as the file history's.
+            if (then.text === text)
+              return <p class="playground-code__note">Contents are identical</p>;
+            return (
+              <Compared
+                services={services}
+                worktree={worktree}
+                path={path}
+                read={() => Promise.resolve(then.text)}
+                now={() => Promise.resolve(text)}
+                firstLines={[then.start, now.start]}
+              />
+            );
+          }}
+        </div>
+      </div>
+    ),
+  }).result;
+  if (!revert) return;
+  try {
+    // By an agent, say: the lines may be elsewhere now.
+    if (!doc.text.peek().eq(opened)) {
+      throw new Error('The file has changed since its history was opened.');
+    }
+    await editFiles(
+      [
+        {
+          path: file,
+          edits: [
+            {
+              from: { line: first, column: 0 },
+              to: { line: last, column: opened.line(last + 1).length },
+              text: linesAt(revert).text,
+            },
+          ],
+        },
+      ],
+      'Revert',
+    );
+  } catch (error) {
+    fail('Couldn’t Revert')(error);
+  }
+}
+
+/**
+ * IntelliJ's Local History window for a file, as a dialog: its versions, the latest first, and the
+ * selected one compared with the file as it is. Revert puts the file back as it was then.
+ */
+async function showHistory(services: MenuServices, target: HistoryFile): Promise<void> {
+  const { host, worktree, path } = target;
+  const { revisions, textOf } = await versionsOf(target);
+  const selected = signal<Revision | undefined>(revisions[0]);
+  /** A file's text as it is: empty where it isn't. */
+  const now = (file: string) =>
+    host.request('fs.read', { path: `${worktree}/${file}` }).then(
+      (result) => (result as { text: string }).text,
+      () => '',
+    );
   const current = target.folder ? undefined : now(path);
   const name =
     path === ''
@@ -264,7 +431,11 @@ async function showHistory(services: MenuServices, target: HistoryFile): Promise
     cancelLabel: 'Close',
     content: () => (
       <div class="playground-history">
-        <Versions revisions={revisions} selected={selected} />
+        <Versions
+          revisions={() => revisions}
+          selected={selected}
+          note={() => (revisions.length === 0 ? NONE : undefined)}
+        />
         <div class="playground-history__diff">
           {() => {
             const revision = selected.get();

@@ -1071,11 +1071,11 @@ describe('Git → Current File → Show History', () => {
       [...document.querySelectorAll(`${git} .cerebro-tool-tab`)].map((tab) => tab.textContent);
     await expect.poll(tabs).toEqual(['Log', 'History: a.ts']);
     const row = await vi.waitUntil(() =>
-      document.querySelector(`${git} .playground-history .cerebro-tree-row`),
+      document.querySelector(`${git} .playground-file-history .cerebro-tree-row`),
     );
     await userEvent.click(row);
     const button = document.querySelector(
-      `${git} .playground-history [aria-label="Show in Git Log"]`,
+      `${git} .playground-file-history [aria-label="Show in Git Log"]`,
     ) as HTMLButtonElement;
     await expect.poll(() => button.disabled).toBe(false);
     await userEvent.click(button);
@@ -1830,6 +1830,29 @@ describe('Local History', () => {
     await expect.poll(popupItems).toContain('Show History');
     await userEvent.keyboard('{Escape}');
   });
+
+  it('has room for its diff, whatever the Git window’s file history looks like', async () => {
+    answers.set('history.file', [{ commit: 'c0', time: 0, label: 'Turn 1', put: false }]);
+    answers.set('history.text', { text: 'then\n' });
+    env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
+    await userEvent.click(await vi.waitUntil(code), { button: 'right' });
+    await menuItems();
+    await userEvent.hover(menuItem('Local History'));
+    await expect.poll(() => document.querySelectorAll('.cerebro-menu').length).toBe(2);
+    await userEvent.click(menuItem('Show History'));
+    const diff = await vi.waitUntil(() =>
+      document.querySelector('.playground-history__diff .cerebro-editor-diff'),
+    );
+    const size = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+    expect(size('.playground-history')?.height).toBe(520);
+    // All the dialog's width past the versions: 280, their border and a gap.
+    const width = size('.playground-history')?.width as number;
+    expect(diff.getBoundingClientRect().width).toBeCloseTo(width - 289, 0);
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    answers.delete('history.file');
+    answers.delete('history.text');
+  });
 });
 
 describe('navigation in the editor', () => {
@@ -2421,8 +2444,15 @@ describe('a file’s .editorconfig', () => {
   it('says how it’s written: its line separator, without one, and its lines’ ends as it’s saved', async () => {
     const file = '/r/src/written.ts';
     const plain = '/r/src/plain.ts';
+    const saved = () =>
+      (host('/r').params('fs.write') as { path: string; text: string }[])
+        .filter((write) => write.path === file)
+        .at(-1)?.text;
+    // As saved, once it is: open files are read again every 2 seconds of the fake clock, which each
+    // check of `vi.waitUntil` moves on, so it can come at any line.
     answers.set('fs.read', ({ path }: { path: string }) => ({
-      text: path === file || path === plain ? 'one' : `// ${path}\nconst a = 1;\n`,
+      text:
+        path === file ? (saved() ?? 'one') : path === plain ? 'one' : `// ${path}\nconst a = 1;\n`,
     }));
     const separator = () => q('.cerebro-statusbar__item[data-id="separator"]').textContent;
     // Its line separator not said: the settings'.
@@ -2436,10 +2466,6 @@ describe('a file’s .editorconfig', () => {
     });
     env().editor.open({ id: file, title: 'written.ts' });
     await expect.poll(separator).toBe('CRLF');
-    const saved = () =>
-      (host('/r').params('fs.write') as { path: string; text: string }[])
-        .filter((write) => write.path === file)
-        .at(-1)?.text;
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}{End}{/Control}  {Enter}two  ');
     // Not the line being typed in.
