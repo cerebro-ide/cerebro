@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Colours previewed in the gutter (2026-12-23)](#colours-previewed-in-the-gutter-2026-12-23): a style sheet's colours, a swatch each, clicked to pick another, written as the one it replaces was
 - [More languages coloured in the editor (2026-12-23)](#more-languages-coloured-in-the-editor-2026-12-23): SCSS, Sass and Less by CodeMirror's packages; Vue and Svelte as HTML; SQL, XML, TOML, Dockerfile, Go, Rust, Java and others by its legacy modes; files known by their names
 - [File nesting, and what the Project view shows (2026-12-23)](#file-nesting-and-what-the-project-view-shows-2026-12-23): what's compiled from a file folded under it, by rules changed in File Nesting…; Sort By, Folders Always on Top, File Details, Ignored Files, Scratches and Consoles, in the view's Options
 - [Go to Test, and Reopen Closed Tab (2026-12-23)](#go-to-test-and-reopen-closed-tab-2026-12-23): from a file to its tests and back, by their names (Ctrl+Shift+T); the editor tab closed last, where it was
@@ -4622,6 +4623,24 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Colours previewed in the gutter (2026-12-23)
+
+For WebStorm parity (Ido, 2026-12-23: "where you make the decisions"). From its documentation ("CSS"):
+"By default, WebStorm displays color preview as icons in the gutter", and "Click a color icon in the
+gutter and pick the desired color in the popup". The rest is Claude's choice, open to change.
+
+- **What's shown:** the colours of CSS, SCSS, Sass, Less and a page's styles, by the syntax tree: in
+  hexadecimal, by name, by function (`rgb`, `hsl`, `oklch`, `color-mix`), as the browser reads them.
+  Not one with a variable in it, nor the system's colours, whose names are other words too
+  (`transition: background`). A line's first three, as many as the gutter has room for.
+- **A click opens Chromium's own picker,** with its eyedropper: nothing to build. It has no alpha, so
+  the colour's own is kept. It's light in the dark theme, though the page says it's dark (seen in the
+  app; its look isn't the page's to choose, a claim).
+- **Written as the one it replaces was:** `rgb` and `hsl` with their commas or spaces, hexadecimal in
+  its case; any other in hexadecimal. Once, as the picker closes, so it's one step to undo.
+- **Color preview** in the settings (Editor, General) turns it off.
+- **Not yet:** Show CSS color preview as background; Change color on Alt+Enter; colours in scripts.
 
 ## More languages coloured in the editor (2026-12-23)
 

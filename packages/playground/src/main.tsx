@@ -2818,6 +2818,7 @@ function Code(props: { path: string; env: string }) {
             softWrap={() => settings.get('editor.softWrap') as boolean}
             breadcrumbs={() => breadcrumbsPlace(settings)}
             methodSeparators={() => settings.get('editor.methodSeparators') as boolean}
+            colourPreviews={() => settings.get('editor.colorPreview') as boolean}
             stickyLines={() => stickyLinesMost(settings)}
             tabSize={() => tabSizeFor(props.path, settings)}
             todos={todosFound}

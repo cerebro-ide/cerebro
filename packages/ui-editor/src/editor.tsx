@@ -108,6 +108,7 @@ import { expandingWord, expandingWordBackward, expansion } from './expand-word.j
 import { extendingSelection, selectionSteps, shrinkingSelection } from './extend-selection.js';
 import { textAnnotations, type AskAnnotation } from './annotations.js';
 import { variable } from './variable.js';
+import { colourMarkers, colourPreviews } from './colour-previews.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
 import { codeVision, type AskVision } from './code-vision.js';
@@ -279,6 +280,8 @@ export interface CodeEditorProps {
   stickyLines?: () => number;
   /** Whether a line is drawn over each function and method, as IntelliJ's method separators. */
   methodSeparators?: () => boolean;
+  /** Whether a style sheet's colours show in the gutter, with `marks`. Default: they don't. */
+  colourPreviews?: () => boolean;
   /** Where the bar with the symbols the caret is in goes, as IntelliJ's; none without. */
   breadcrumbs?: () => BreadcrumbsPlace | undefined;
   /**
@@ -920,6 +923,25 @@ export const theme = EditorView.theme({
   },
   '.cerebro-markers__line': { display: 'flex', gap: '2px' },
   '.cerebro-marker': { display: 'flex', cursor: 'pointer' },
+  '.cerebro-swatches': { display: 'flex', gap: '2px' },
+  '.cerebro-swatch': {
+    position: 'relative',
+    boxSizing: 'border-box',
+    width: '10px',
+    height: '10px',
+    border: `1px solid ${variable('input-border')}`,
+    borderRadius: '2px',
+  },
+  '.cerebro-swatch__picker': {
+    position: 'absolute',
+    inset: '-1px',
+    width: '10px',
+    height: '10px',
+    padding: '0',
+    border: 'none',
+    opacity: '0',
+    cursor: 'pointer',
+  },
   // The bulb, in the problems' icons' colours (a claim: IntelliJ's own weren't measured).
   '.cerebro-bulb': { display: 'flex', cursor: 'pointer', '--bulb': variable('icon-warning') },
   '.cerebro-bulb--error': { '--bulb': variable('icon-error') },
@@ -1735,6 +1757,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     sticky(props.stickyLines?.() ?? 0),
     crumbs(props.breadcrumbs?.()),
     props.methodSeparators?.() ? separators : [],
+    props.colourPreviews?.() ? colourPreviews : [],
   ];
   const language = languageFor(props.path);
   const doc = props.document;
@@ -1773,7 +1796,10 @@ export function CodeEditor(props: CodeEditorProps): Node {
     highlightActiveLineGutter(),
     props.noteEvents ? reviewNotes(props.noteEvents) : [],
     props.marks
-      ? gutterMarkers(props.marks, (mark) => props.onMark?.(mark), bulb ? [bulbMarkers] : [])
+      ? gutterMarkers(props.marks, (mark) => props.onMark?.(mark), [
+          colourMarkers,
+          ...(bulb ? [bulbMarkers] : []),
+        ])
       : [],
     props.codeVision
       ? codeVision(props.codeVision, {

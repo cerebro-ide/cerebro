@@ -151,6 +151,15 @@ registry.register({
   type: 'boolean',
   default: false,
 });
+// WebStorm's (Editor → General → Gutter Icons), on by default (its documentation).
+registry.register({
+  id: 'editor.colorPreview',
+  title: 'Color preview',
+  description: 'The colors in a style sheet, shown in the gutter: a click on one changes it.',
+  page: 'editor/general',
+  type: 'boolean',
+  default: true,
+});
 // WebStorm's (Editor → General → Breadcrumbs): at the bottom by default (its documentation); that
 // they show by default is a claim.
 registry.register({
