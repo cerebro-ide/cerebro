@@ -52,6 +52,26 @@ describe('code vision’s definitions', () => {
     ]);
   });
 
+  it('aren’t the functions with no name, nor asked of; those within them are', async () => {
+    const asked: number[] = [];
+    const found = await definitionsOf({
+      symbols: () =>
+        Promise.resolve([
+          symbol("it('x') callback", 12, 0, 4, [
+            symbol('<function>', 12, 1, 3),
+            symbol('f', 12, 2, 2),
+          ]),
+          symbol('default', 12, 5, 5),
+        ]),
+      usages: ({ line }) => {
+        asked.push(line);
+        return Promise.resolve([]);
+      },
+    });
+    expect(found.map((d) => d.name)).toEqual(['f', 'default']);
+    expect(asked).toEqual([2, 5]);
+  });
+
   it('are in the order of their names, two on a line by their column', async () => {
     const two = [
       { ...symbol('b', 12, 0, 0), selectionRange: { start: { line: 0, character: 20 } } },
