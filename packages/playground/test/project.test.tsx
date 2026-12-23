@@ -13,6 +13,7 @@ import {
   OPEN_DELAY,
   openDirectoriesOnClick,
   openFilesOnClick,
+  previewTab,
   ProjectTree,
   setupProjectOptions,
   projectFile,
@@ -40,6 +41,7 @@ const SAMPLES = ['src/main.ts', 'README.md', 'src/lib/x.ts', 'docs/', 'src/a.ts'
 const opened: Tab[] = [];
 /** Whether each tab opened took the focus. */
 const focused: boolean[] = [];
+const previewed: Tab[] = [];
 const menus: MouseEvent[] = [];
 let dispose: (() => void) | undefined;
 
@@ -53,6 +55,8 @@ afterEach(() => {
   document.body.replaceChildren();
   opened.length = 0;
   focused.length = 0;
+  previewed.length = 0;
+  previewTab.set(false);
   openFilesOnClick.set(false);
   openDirectoriesOnClick.set(false);
   menus.length = 0;
@@ -69,6 +73,7 @@ function mount(): void {
           opened.push(tab);
           focused.push(focus);
         }}
+        preview={(tab) => void previewed.push(tab)}
         menu={(event) => void menus.push(event)}
       />
     ),
@@ -293,6 +298,7 @@ describe('the Options menu’s Behavior choices', () => {
   const registry = new MenuRegistry();
   setupProjectOptions({ commands, menus: registry });
   const ids = [
+    'project.previewTab',
     'project.openFilesWithSingleClick',
     'project.openDirectoriesWithSingleClick',
     'project.alwaysSelectOpened',
@@ -304,6 +310,7 @@ describe('the Options menu’s Behavior choices', () => {
       ...ids.map((command) => ({ command })),
     ]);
     expect(ids.map((id) => [commands.get(id)?.label, commands.isChecked(id)])).toEqual([
+      ['Enable Preview Tab', false],
       ['Open Files with Single Click', false],
       ['Open Directories with Single Click', false],
       ['Always Select Opened File', false],
@@ -354,6 +361,20 @@ describe('the Options menu’s Behavior choices', () => {
     await expect.poll(() => selected('/r/src/main.ts')).toBe('true');
     await new Promise((resolve) => setTimeout(resolve, OPEN_DELAY * 2));
     expect(opened).toHaveLength(4);
+  });
+
+  it('preview a file on a click with Enable Preview Tab, and as the selection moves', async () => {
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    mount();
+    await expect.poll(rows).toContain('README.md');
+    commands.execute('project.previewTab');
+    await userEvent.click(row('/r/dist'));
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.poll(() => previewed).toEqual([{ id: '/r/README.md', title: 'README.md' }]);
+    // As WebStorm's: the same with Open Files with Single Click, and a double click opens it.
+    commands.execute('project.openFilesWithSingleClick');
+    await userEvent.dblClick(row('/r/README.md'));
+    expect([previewed.length, opened.length, focused]).toEqual([2, 1, [true]]);
   });
 
   it('open and close a folder on a click, with Open Directories with Single Click', async () => {

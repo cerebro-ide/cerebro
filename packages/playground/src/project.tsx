@@ -142,6 +142,9 @@ export const openDirectoriesOnClick = option('cerebro.project.openDirectoriesWit
 /** IntelliJ's Always Select Opened File (`autoscrollFromSource`). */
 export const alwaysSelectOpened = option('cerebro.project.alwaysSelectOpened');
 
+/** WebStorm's Enable Preview Tab: a file selected opens in the preview tab. */
+export const previewTab = option('cerebro.project.previewTab');
+
 /**
  * How long after the selection moves Open Files with Single Click opens the file, as IntelliJ's
  * (`ide.autoscroll.to.source.delay`); a click opens it at once.
@@ -153,6 +156,7 @@ export function setupProjectOptions(services: MenuServices): void {
   const { commands, menus } = services;
   menus.contribute({ menu: 'project/options', item: { heading: 'Behavior' } });
   for (const [id, label, value, key] of [
+    ['project.previewTab', 'Enable Preview Tab', previewTab, 'cerebro.project.previewTab'],
     [
       'project.openFilesWithSingleClick',
       'Open Files with Single Click',
@@ -269,16 +273,23 @@ export function ProjectTree(props: {
    * where it is, as Open Files with Single Click opens it.
    */
   open: (tab: Tab, focus?: boolean) => void;
+  /** Opens a file in the preview tab, the focus left where it is. */
+  preview: (tab: Tab) => void;
   /** Opens the view's menu on the row it's asked on, selected (`projectNode`). */
   menu: (event: MouseEvent) => void;
 }): Node {
   // Open Files with Single Click, as IntelliJ's (`AutoScrollToSourceHandler`, read from its
   // source): a file selected while the tree has the focus opens a moment later, the focus left in
-  // the tree; a click on one opens it at once, selected already or not.
+  // the tree; a click on one opens it at once, selected already or not. With Enable Preview Tab, it
+  // opens in the preview tab, as WebStorm's, that option on or off.
+  const opens = () => previewTab.get() || openFilesOnClick.get();
   let waiting: ReturnType<typeof setTimeout> | undefined;
   const preview = (node: FileNode | undefined) => {
     clearTimeout(waiting);
-    if (node?.kind === 'file') props.open({ id: node.path, title: node.name }, false);
+    if (node?.kind !== 'file') return;
+    const tab = { id: node.path, title: node.name };
+    if (previewTab.peek()) props.preview(tab);
+    else props.open(tab, false);
   };
   onCleanup(() => {
     clearTimeout(waiting);
@@ -291,7 +302,7 @@ export function ProjectTree(props: {
         const mods = event.ctrlKey || event.altKey || event.shiftKey || event.metaKey;
         const row = (event.target as Element).closest<HTMLElement>('.cerebro-tree-row');
         const env = active();
-        if (!openFilesOnClick.get() || event.detail !== 1 || mods || !row || !env) return;
+        if (!opens() || event.detail !== 1 || mods || !row || !env) return;
         const model = modelFor(env, props.samples);
         preview(model.rows.find((one) => one.key === row.dataset.key)?.node);
       }}
@@ -325,7 +336,7 @@ export function ProjectTree(props: {
           const key = model.selected;
           clearTimeout(waiting);
           const focused = document.activeElement?.closest('.playground-project') != null;
-          if (key === undefined || !focused || !untracked(() => openFilesOnClick.get())) {
+          if (key === undefined || !focused || !untracked(opens)) {
             return undefined;
           }
           waiting = setTimeout(() => {

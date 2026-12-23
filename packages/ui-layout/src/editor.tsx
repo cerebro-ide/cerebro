@@ -351,6 +351,7 @@ function TabView(props: { ctx: Context; group: EditorGroup; tab: Tab }): Node {
         cls(
           'cerebro-editor-tab',
           group.active === tab.id && 'cerebro-editor-tab--active',
+          group.preview === tab.id && 'cerebro-editor-tab--preview',
           dragged() && 'cerebro-editor-tab--dragged',
           dropBefore() && 'cerebro-editor-tab--drop-before',
         )
@@ -365,6 +366,9 @@ function TabView(props: { ctx: Context; group: EditorGroup; tab: Tab }): Node {
       }}
       on:click={() => {
         if (!ctx.suppressClick) area.activate(group.id, tab.id);
+      }}
+      on:dblclick={() => {
+        area.endPreview(tab.id);
       }}
       on:auxclick={(event) => {
         if (event.button === 1) area.close(group.id, tab.id);

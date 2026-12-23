@@ -259,6 +259,8 @@ onEdited((path) => {
   const recent = env && recents.get(env);
   const tab = { id: path, title: path.slice(path.lastIndexOf('/') + 1) };
   recent?.edit(tab);
+  // A file edited is no longer only previewed, as WebStorm's.
+  for (const { editor } of workspace.open) editor.endPreview(path);
   // Where the caret is once the editor has said, after the change.
   const places = env && changes.get(env);
   queueMicrotask(() => {

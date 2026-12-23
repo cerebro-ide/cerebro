@@ -98,6 +98,67 @@ describe('EditorArea: tabs', () => {
   });
 });
 
+describe('EditorArea: the preview tab', () => {
+  it('has the file previewed last, in the place of the one before', () => {
+    const closed: string[] = [];
+    const area = new EditorArea((t) => closed.push(t.id));
+    area.open(tab('a'));
+    area.preview(tab('b'));
+    area.open(tab('c'));
+    expect(area.activeGroup.preview).toBe('b');
+    area.preview(tab('d'));
+    expect([ids(area.activeGroup), area.activeGroup.active, closed]).toEqual([
+      ['a', 'd', 'c'],
+      'd',
+      ['b'],
+    ]);
+    // One open already is shown, the preview left as it is.
+    area.preview(tab('a'));
+    expect([ids(area.activeGroup), area.activeGroup.active]).toEqual([['a', 'd', 'c'], 'a']);
+    expect(area.activeGroup.preview).toBe('d');
+    // A file renamed is still the one previewed.
+    area.replaceTab('d', tab('e'));
+    expect(area.activeGroup.preview).toBe('e');
+    area.close(area.activeGroupId, 'e');
+    expect(area.activeGroup.preview).toBeUndefined();
+  });
+
+  it('isn’t one any more once it’s opened, or kept', () => {
+    const area = new EditorArea();
+    for (const keep of [
+      () => {
+        area.open(tab('a'));
+      },
+      () => {
+        area.endPreview('a');
+      },
+    ]) {
+      area.preview(tab('a'));
+      expect(area.activeGroup.preview).toBe('a');
+      // Another's isn't it.
+      area.endPreview('b');
+      expect(area.activeGroup.preview).toBe('a');
+      keep();
+      expect(area.activeGroup.preview).toBeUndefined();
+      area.close(area.activeGroupId, 'a');
+    }
+  });
+
+  it('is told of as closed only once it’s in no group, and is saved', () => {
+    const closed: string[] = [];
+    const area = new EditorArea((t) => closed.push(t.id));
+    area.preview(tab('a'));
+    const left = area.activeGroupId;
+    area.split(left, 'right', 'a');
+    area.activate(left, 'a');
+    area.preview(tab('b'));
+    expect([shape(area.root), closed]).toEqual(['h([b] [a])', []]);
+    const restored = new EditorArea();
+    restored.restore(area.state());
+    expect(restored.groups.map((group) => group.preview)).toEqual(['b', undefined]);
+  });
+});
+
 describe('EditorArea: splits', () => {
   it('splits right and down, with a copy of a tab', () => {
     const area = new EditorArea();

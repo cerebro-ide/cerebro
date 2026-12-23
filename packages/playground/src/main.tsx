@@ -2147,6 +2147,7 @@ function Files() {
           if (focus) navigation.open(tab);
           else editor()?.open(tab);
         }}
+        preview={(tab) => editor()?.preview(tab)}
         menu={(event) => {
           openContextMenu(services, 'project/node', event);
         }}

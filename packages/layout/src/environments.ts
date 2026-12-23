@@ -71,6 +71,7 @@ export class Environments {
     if (this.keptIn(tab.id) !== undefined) return;
     this.kept = [...this.kept, { tab, env }];
     for (const open of this.open) {
+      open.editor.endPreview(tab.id);
       const group = open.editor.groups.find((g) => g.tabs.some((t) => t.id === tab.id));
       if (group) open.editor.move(tab.id, group.id, group.id, this.#keptBefore(group.tabs, tab));
       else this.#place(open, tab);

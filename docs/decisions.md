@@ -1506,8 +1506,15 @@ IntelliJ's; choices of Claude's where IntelliJ doesn't decide, open to change.
   - **Open Directories with Single Click**: a plain click opens or closes a folder, as Swing's tree
     with a toggle click count of 1 (`BasicTreeUI.isToggleEvent`: every plain click whose count
     divides by it, so a double click's two clicks toggle twice). It's `TreeView`'s `toggleOnClick`.
-- **Not yet:** The Options menu's Enable Preview Tab (Cerebro's editor has no preview tab), and its
-  Appearance and Sort By choices.
+- **The Options menu's Enable Preview Tab** (added 2026-12-23, toward WebStorm), from its documentation
+  ("Open files in the preview tab"): a file selected in the Project view opens in the preview tab, its
+  name in italics, and the next one selected takes its place, so looking through what an agent wrote
+  leaves no trail of tabs. A file open already is shown in its own tab. Editing the file, a double
+  click on its tab, or opening it (a double click or Enter in the tree) makes it a tab as the others
+  are, as does Keep Open When Switching. Open Files with Single Click makes no difference then.
+  - Claude's choices, where the documentation says nothing: off to start with; one preview tab for
+    each split; still one after a restart; and other windows' files open as they did.
+- **Not yet:** The Options menu's Appearance and Sort By choices.
 
 ## Copy Path/Reference on a tab (2026-11-03)
 

@@ -21,6 +21,8 @@ export class EditorGroup {
   readonly id: string;
   tabs: readonly Tab[] = [];
   active: string | undefined = undefined;
+  /** Its preview tab: the one the next file previewed takes the place of. */
+  preview: string | undefined = undefined;
 
   constructor(id: string) {
     this.id = id;
@@ -59,7 +61,7 @@ export interface EditorState {
 }
 
 export type EditorNodeState =
-  | { kind: 'group'; tabs: Tab[]; active: string | undefined }
+  | { kind: 'group'; tabs: Tab[]; active: string | undefined; preview?: string }
   | { kind: 'split'; orientation: Orientation; children: EditorNodeState[]; sizes: number[] };
 
 export class EditorArea {
@@ -92,7 +94,10 @@ export class EditorArea {
     return group;
   }
 
-  /** Opens `tab` after the group's active tab and activates it; an open tab is just activated. */
+  /**
+   * Opens `tab` after the group's active tab and activates it; an open tab is just activated, and
+   * no longer a preview.
+   */
   open(tab: Tab, groupId: string = this.activeGroupId): void {
     const group = this.group(groupId);
     if (!group.tabs.some((t) => t.id === tab.id)) {
@@ -100,7 +105,32 @@ export class EditorArea {
       group.tabs = [...group.tabs.slice(0, index), tab, ...group.tabs.slice(index)];
     }
     group.active = tab.id;
+    if (group.preview === tab.id) group.preview = undefined;
     this.activeGroupId = group.id;
+  }
+
+  /**
+   * Opens `tab` in the active group's preview tab, in place of the one previewed before; one open
+   * there already is just activated.
+   */
+  preview(tab: Tab): void {
+    const group = this.activeGroup;
+    if (group.tabs.some((t) => t.id === tab.id)) {
+      group.active = tab.id;
+      return;
+    }
+    const before = group.tabs.find((t) => t.id === group.preview);
+    if (before) {
+      group.tabs = group.tabs.map((t) => (t === before ? tab : t));
+      group.active = tab.id;
+      if (!this.has(before.id)) this.#closed?.(before);
+    } else this.open(tab);
+    group.preview = tab.id;
+  }
+
+  /** The tab `id` stays open, no longer a preview, in every group. */
+  endPreview(id: string): void {
+    for (const group of this.groups) if (group.preview === id) group.preview = undefined;
   }
 
   activate(groupId: string, tabId: string): void {
@@ -121,6 +151,7 @@ export class EditorArea {
     const tabs = group.tabs.filter((t) => t !== tab);
     group.tabs = tabs;
     if (group.active === tabId) group.active = (tabs[index] ?? tabs[index - 1])?.id;
+    if (group.preview === tabId) group.preview = undefined;
     if (tabs.length === 0) this.removeGroup(group);
     if (!this.has(tabId)) this.#closed?.(tab);
   }
@@ -150,6 +181,7 @@ export class EditorArea {
       if (!group.tabs.some((t) => t.id === id)) continue;
       group.tabs = group.tabs.map((t) => (t.id === id ? tab : t));
       if (group.active === id) group.active = tab.id;
+      if (group.preview === id) group.preview = tab.id;
     }
   }
 
@@ -225,6 +257,7 @@ export class EditorArea {
             kind: 'group',
             tabs: node.tabs.map(({ id, title }) => ({ id, title })),
             active: node.active,
+            ...(node.preview === undefined ? {} : { preview: node.preview }),
           }
         : {
             kind: 'split',
@@ -264,6 +297,7 @@ export class EditorArea {
         group.active = tabs.some((t) => t.id === raw['active'])
           ? (raw['active'] as string)
           : first.id;
+        group.preview = tabs.find((t) => t.id === raw['preview'])?.id;
         return group;
       }
       const orientation = raw['orientation'];
