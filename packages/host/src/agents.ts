@@ -109,6 +109,18 @@ export interface Heard {
 /** A background task's end, as Claude Code tells it to the session: as a prompt (measured, 2.1.354). */
 const NOTIFIED = /^<task-notification>\s*<task-id>([^<]+)<\/task-id>/;
 
+const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"' };
+
+/**
+ * A prompt in words: a background task's end by its summary (`Background command "…" completed (exit
+ * code 0)`), which every one of 826 had (measured, 2.1.356), its characters escaped as XML's.
+ */
+function inWords(prompt: string): string {
+  const summary = NOTIFIED.test(prompt) && /<summary>(.*?)<\/summary>/s.exec(prompt)?.[1];
+  if (!summary) return prompt;
+  return summary.replace(/&(amp|lt|gt|quot);/g, (_, name: string) => ENTITIES[name] as string);
+}
+
 /** An agent's status, as the UI hears it. */
 export interface AgentStatus {
   key: string;
@@ -118,7 +130,7 @@ export interface AgentStatus {
   cwd?: string;
   /** The hook that told it. */
   event: string;
-  /** For a prompt sent: the prompt. */
+  /** For a prompt sent: the prompt; for a background task's end, its summary. */
   prompt?: string;
   /** What it tells, in a line, if anything. */
   last?: Heard;
@@ -302,7 +314,7 @@ export function listenForHooks(
       state,
       sessionId: typeof id === 'string' ? id : undefined,
       event: message.event,
-      ...(typeof prompt === 'string' ? { prompt } : {}),
+      ...(typeof prompt === 'string' ? { prompt: inWords(prompt) } : {}),
       ...(last ? { last } : {}),
       ...(own ? {} : { subagent: true as const }),
       ...(own && typeof cwd === 'string' ? { cwd: toSlashes(cwd, platform) } : {}),
