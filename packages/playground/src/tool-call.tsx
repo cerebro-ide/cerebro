@@ -1,0 +1,82 @@
+// What a tool was asked, in a session's Chat, to be read as what it is and not as the JSON it came
+// in: a command as text, an edit as the lines it takes out and puts in, a written file as its text;
+// then its other fields, a line each. The names are Claude Code's (its transcripts, 2.1.356).
+
+import { lineDiff } from '@cerebro-ide/ui-editor';
+import { worktreeHolding } from './environments.js';
+import type { FilePlace } from './links.js';
+
+/** The field that's what a tool does, shown as text below the others. */
+const MAIN: Readonly<Record<string, string>> = { Bash: 'command', Write: 'content' };
+
+const MARKS = { kept: ' ', deleted: '-', inserted: '+' } as const;
+
+/** An edit's lines, each marked and coloured as a diff's. */
+function Edited(props: { was: string; now: string }): Node {
+  return (
+    <pre class="playground-chat__tool-input">
+      {lineDiff(props.was, props.now).map(({ kind, text }) => (
+        <div class={`playground-chat__line playground-chat__line--${kind}`}>
+          {`${MARKS[kind]} ${text}`}
+        </div>
+      ))}
+    </pre>
+  );
+}
+
+/** A tool's input; `open` opens the file it names. */
+export function ToolInput(props: {
+  name: string;
+  input: unknown;
+  open: (at: FilePlace) => void;
+}): Node[] {
+  const { name, input } = props;
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    return input === undefined
+      ? []
+      : [<pre class="playground-chat__tool-input">{JSON.stringify(input, null, 2)}</pre>];
+  }
+  const fields = { ...input } as Record<string, unknown>;
+  const shown: Node[] = [];
+  const main = fields[MAIN[name] ?? ''];
+  if (typeof main === 'string') {
+    shown.push(<pre class="playground-chat__tool-input">{main}</pre>);
+    // Not said again.
+    fields[MAIN[name] as string] = undefined;
+  }
+  const { old_string: was, new_string: now } = fields;
+  if (typeof was === 'string' && typeof now === 'string') {
+    shown.push(<Edited was={was} now={now} />);
+    fields['old_string'] = fields['new_string'] = undefined;
+  }
+  const others = Object.entries(fields).filter(([, value]) => value !== undefined);
+  if (others.length > 0) {
+    shown.unshift(
+      <div class="playground-chat__tool-fields">
+        {others.map(([key, value]) => (
+          <div>
+            {`${key}: `}
+            {key === 'file_path' && typeof value === 'string' && worktreeHolding(value) ? (
+              <button
+                type="button"
+                class="playground-chat__file"
+                on:click={() => {
+                  // Read from a line on: there.
+                  const line = typeof fields['offset'] === 'number' ? fields['offset'] - 1 : 0;
+                  props.open({ path: value, line: Math.max(0, line), column: 0 });
+                }}
+              >
+                {value}
+              </button>
+            ) : typeof value === 'string' ? (
+              value
+            ) : (
+              JSON.stringify(value)
+            )}
+          </div>
+        ))}
+      </div>,
+    );
+  }
+  return shown;
+}

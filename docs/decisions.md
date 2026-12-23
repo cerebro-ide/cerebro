@@ -4799,6 +4799,12 @@ sessions belong to the project, many to it, each knowing where it's working now.
   one (`a.ts:12`, `a.ts#L12`). A file in no open project doesn't open. In the replies kept on the
   machine it was built on, most links were to the web, pull requests among them. **Not yet:** a file
   named in code and not as a link (`src/a.ts:12`), which Claude also writes.
+  A tool call unfolded shows what it was asked as what it is (changed 2026-12-22), not as the JSON it
+  came in, where a command's or a file's line breaks are `\n`: a command and a written file as text,
+  an edit as the lines it takes out and puts in, coloured as a diff's, and the other fields a line
+  each above it. The file it names opens in the editor, at the line it was read from. Claude's
+  choice, open to change; that the web app shows edits as diffs is a claim. **Not yet:** the diff has
+  no line numbers (the call doesn't say where in the file it is), and code isn't highlighted.
 - **A prompt sent from Chat** (the design: "Chat isn't read-only: it has a prompt field as Claude's
   web app has it"): a field below the conversation, a rounded box with its send button at its end,
   growing with its lines; Enter sends, Shift+Enter breaks the line, as the web app's. It goes into

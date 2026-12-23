@@ -322,3 +322,27 @@ export function previousBlock(current: string, previous: string, block: Block): 
   const start = Math.min(Math.max(found.start, 0), before.lines);
   return { start, end: Math.min(Math.max(found.end, start), before.lines) };
 }
+
+/** A line of a diff in one column. */
+export interface DiffLine {
+  kind: 'kept' | 'deleted' | 'inserted';
+  text: string;
+}
+
+/** The lines of both texts in one column, in order: those only in `was`, only in `now`, and in both. */
+export function lineDiff(was: string, now: string): DiffLine[] {
+  const [a, b] = [was.split('\n'), now.split('\n')];
+  const lines: DiffLine[] = [];
+  const add = (kind: DiffLine['kind'], texts: string[]) => {
+    for (const text of texts) lines.push({ kind, text });
+  };
+  let at = 0;
+  for (const { start1, end1, start2, end2 } of compare(Text.of(a), Text.of(b), 'none', 'lines')) {
+    add('kept', a.slice(at, start1));
+    add('deleted', a.slice(start1, end1));
+    add('inserted', b.slice(start2, end2));
+    at = end1;
+  }
+  add('kept', a.slice(at));
+  return lines;
+}

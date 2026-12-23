@@ -156,9 +156,7 @@ describe('the Chat view', () => {
     // Unfolded: what it was given, and what came back.
     await userEvent.click(bash?.querySelector('summary') as Element);
     expect(bash?.open).toBe(true);
-    expect(bash?.querySelector('.playground-chat__tool-input')?.textContent).toBe(
-      JSON.stringify({ command: 'ls' }, null, 2),
-    );
+    expect(bash?.querySelector('.playground-chat__tool-input')?.textContent).toBe('ls');
     expect(bash?.querySelector('.playground-chat__tool-result')?.textContent).toBe('a.ts');
     // Its transcript written, the session the same: a reply written after the turn's end.
     chat = [...chat, { kind: 'reply', id: 'r2', text: 'Done.' }];
@@ -308,6 +306,71 @@ describe('the Chat view', () => {
     const box = mount('q');
     const prompts = () => box.querySelectorAll('.playground-chat__prompt').length;
     await expect.poll(prompts).toBeGreaterThan(1);
+  });
+
+  it('shows what a tool was asked as what it is: a command, an edit’s lines, a file’s text', async () => {
+    opened = [];
+    const tool = (id: string, name: string, input: unknown): ChatEntry => ({
+      kind: 'tool',
+      id,
+      name,
+      input,
+    });
+    chat = [
+      tool('1', 'Bash', { command: 'cd a\nls "b"', description: 'List b', timeout: 5000 }),
+      tool('2', 'Edit', {
+        file_path: '/r/a.ts',
+        old_string: 'one\ntwo',
+        new_string: 'one\n2',
+        replace_all: false,
+      }),
+      tool('3', 'Write', { file_path: '/elsewhere/b.ts', content: 'b\nc' }),
+      tool('4', 'Read', { file_path: '/r/a.ts', offset: 12 }),
+      tool('5', 'Ask', ['x']),
+      tool('6', 'Stop', undefined),
+      tool('7', 'Wait', {}),
+    ];
+    session('i', '/r');
+    const box = mount('i');
+    await expect.poll(() => box.querySelectorAll('details').length).toBe(7);
+    const calls = [...box.querySelectorAll('details')];
+    const parts = calls.map((call) =>
+      [...call.children]
+        .slice(1)
+        .map((part) =>
+          [...part.children].length > 0
+            ? [...part.children].map((line) => line.textContent)
+            : part.textContent,
+        ),
+    );
+    expect(parts).toEqual([
+      [['description: List b', 'timeout: 5000'], 'cd a\nls "b"'],
+      [
+        ['file_path: /r/a.ts', 'replace_all: false'],
+        ['  one', '- two', '+ 2'],
+      ],
+      [['file_path: /elsewhere/b.ts'], 'b\nc'],
+      [['file_path: /r/a.ts', 'offset: 12']],
+      [JSON.stringify(['x'], null, 2)],
+      [],
+      [],
+    ]);
+    const lines = [...(calls[1] as Element).querySelectorAll('.playground-chat__line')];
+    expect(lines.map((line) => line.className.replace(/^.*--/, ''))).toEqual([
+      'kept',
+      'deleted',
+      'inserted',
+    ]);
+    // A file opens, if it's in an open project: where it was read from.
+    expect(box.querySelectorAll('.playground-chat__file')).toHaveLength(2);
+    for (const call of [calls[1], calls[3]]) {
+      await userEvent.click(call?.querySelector('summary') as Element);
+      await userEvent.click(call?.querySelector('.playground-chat__file') as Element);
+    }
+    expect(opened).toEqual([
+      { path: '/r/a.ts', line: 0, column: 0 },
+      { path: '/r/a.ts', line: 11, column: 0 },
+    ]);
   });
 
   it('doesn’t go on asking for earlier entries when that fails', async () => {

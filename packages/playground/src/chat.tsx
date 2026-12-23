@@ -14,6 +14,7 @@ import { icon } from './icons.js';
 import { linkedFile, type FilePlace } from './links.js';
 import { browse } from './markdown.js';
 import { hostOf, takesPrompt, written } from './sessions.js';
+import { ToolInput } from './tool-call.js';
 
 /** An entry of a session's conversation, as the host gives it. */
 export type ChatEntry =
@@ -240,7 +241,7 @@ export function ChatView(props: {
           <span class="playground-chat__tool-name">{item.name}</span>
           <span class="playground-chat__tool-asked">{asked(item.input)}</span>
         </summary>
-        <pre class="playground-chat__tool-input">{JSON.stringify(item.input, null, 2)}</pre>
+        {ToolInput({ name: item.name, input: item.input, open: props.open })}
         {item.result === undefined ? null : (
           <pre class="playground-chat__tool-result">{item.result}</pre>
         )}
