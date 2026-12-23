@@ -150,9 +150,12 @@ it('scrolls tabs that don’t fit, and lists them from the chevron', async () =>
     expect(more.hidden).toBe(false);
   });
   expect(strip.classList.contains('cerebro-tool-tabs__strip--cut-start')).toBe(true);
-  const box = tab(10).getBoundingClientRect();
-  const view = strip.getBoundingClientRect();
-  expect(box.left >= view.left && box.right <= view.right).toBe(true);
+  // The chevron makes the strip narrower, which scrolls again in the next frame.
+  await vi.waitFor(() => {
+    const box = tab(10).getBoundingClientRect();
+    const view = strip.getBoundingClientRect();
+    expect(box.left >= view.left && box.right <= view.right).toBe(true);
+  });
   await userEvent.click(more);
   await userEvent.keyboard('(3)');
   await userEvent.keyboard('{Enter}');
