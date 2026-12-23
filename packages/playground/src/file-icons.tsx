@@ -5,13 +5,8 @@
 //
 // Each is a background, not an element's own shapes: the theme chooses which of the two is drawn
 // (playground.css), and nothing in one page's icons shares an id with another's.
+import { URLS } from './file-icon-urls.js';
 import { isImage } from './images.js';
-
-const URLS = import.meta.glob<string>('./file-icons/*.svg', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-});
 
 /** Files with an icon of their own, by their name in lower case. */
 export const NAMES: Record<string, string> = {
