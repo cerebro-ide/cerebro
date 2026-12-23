@@ -847,9 +847,19 @@ const findUsages = async (name: string, asked: Asked) => {
   // Run in an editor, by its key or a menu over it.
   const editor = target() as Element;
   const found = await navigation.findUsages(name, asked);
-  if ('refused' in found) showHintIn(editor, document.createTextNode(found.refused));
-  else inFindWindow(found, false);
+  if (found.matches.length > 0) inFindWindow(found, false);
+  else showHintIn(editor, document.createTextNode(`No usages of ${name}`));
 };
+services.commands.register({
+  id: 'find.recentUsages',
+  label: 'Recent Find Usages',
+  dialog: true,
+  enabled: navigation.available,
+  run: async () => {
+    const found = await navigation.recentUsages();
+    if (found) inFindWindow(found, false);
+  },
+});
 // From the Project view while it has the focus, they search the folder selected, or the file's.
 const findFolder = (context: unknown) => {
   const node = projectTarget(context as TabContext | undefined);
@@ -899,6 +909,13 @@ services.menus.contribute({
   menu: 'main/edit/find',
   item: { command: 'replace.inFiles' },
   group: 'c',
+});
+// After Find Usages and Highlight Usages in File (editor-actions.ts).
+services.menus.contribute({
+  menu: 'main/edit/find',
+  item: { command: 'find.recentUsages' },
+  group: 'd',
+  order: 1,
 });
 // In the Project view's menu after Copy Path, as IntelliJ's ProjectViewPopupMenu.
 for (const command of ['find.inFiles', 'replace.inFiles']) {
@@ -3273,6 +3290,13 @@ render(
             ? [
                 // Before Preview Source, as IntelliJ's usage view toolbar.
                 id === 'todo' && menuButton('Filter TODO Items', TODO_FILTER, 'filter'),
+                id === 'find' && (
+                  <ToolbarButton
+                    commands={services.commands}
+                    command="find.rerun"
+                    icon={icon('refresh')}
+                  />
+                ),
                 menuButton('Group By', FIND_GROUP_BY, 'groupBy'),
                 <ToolbarButton
                   commands={services.commands}

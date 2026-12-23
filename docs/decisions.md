@@ -4653,8 +4653,12 @@ from memory: its help pages couldn't be read that day.
 - **The lines are the files' as edited** where they're open, else read by the host in one request
   (`fs.lines`), one file after another.
 - **Both are in Edit → Find,** with Highlight Usages in File.
-- **Not yet:** Recent Find Usages; usages grouped by kind (reads, writes, imports); searching again
-  from the window; Find Usages' own options.
+- **Rerun,** in the Find window's header, searches the selected tab's again, in its place: usages, or
+  a Find in Files. A symbol's are found from where its name is now, the nearest to where it was asked
+  about, so it holds as the file is edited.
+- **Recent Find Usages** (Edit → Find) lists the worktree's last 20 symbols whose usages were found, to
+  find them again; until the app closes.
+- **Not yet:** usages grouped by kind (reads, writes, imports); Find Usages' own options.
 
 ## Every file's diff in one tab (2026-12-23)
 

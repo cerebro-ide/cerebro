@@ -709,6 +709,7 @@ describe('the main menu', () => {
       'Find Usages',
       'Show Usages',
       'Highlight Usages in File',
+      'Recent Find Usages…',
     ]);
   });
 });

@@ -67,6 +67,37 @@ interface Located {
 
 type Choice = PickerItem & { at: Located };
 
+/** A symbol whose usages were found: its name, and where it was asked about. */
+interface FoundSymbol extends Position {
+  name: string;
+  path: string;
+}
+
+/** Each worktree's last symbols whose usages were found, the latest first; until the app closes. */
+const recentUsages = new Map<string, readonly FoundSymbol[]>();
+/** How many (a claim: WebStorm's own isn't documented). */
+const RECENT_USAGES = 20;
+
+/** Where a symbol's name is in a text, the nearest to where it was; there still, if it's nowhere. */
+function nearest(text: string, { name, line, column }: FoundSymbol): Position {
+  const lines = text.split('\n');
+  const places = lines.flatMap((content, at) =>
+    [...content.matchAll(/[\p{L}\p{N}_$]+/gu)]
+      .filter(([word]) => word === name)
+      .map((word) => ({ line: at, column: word.index })),
+  );
+  // The caret was within the word, or at its end.
+  const away = (at: Position) => {
+    const across = Math.max(at.column - column, column - at.column - name.length, 0);
+    return [Math.abs(at.line - line), across] as const;
+  };
+  places.sort((a, b) => {
+    const [first, second] = [away(a), away(b)];
+    return first[0] - second[0] || first[1] - second[1];
+  });
+  return places[0] ?? { line, column };
+}
+
 /**
  * Whether the definitions found are the word asked about itself: the caret is on a declaration,
  * where IntelliJ's Go to Declaration shows its usages instead (GotoDeclarationOrUsageHandler2's
@@ -411,6 +442,34 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
     const precise = await ask('lsp.usages', asked);
     const found = precise ?? (await request('index.usages', { name }));
     return { byName: !precise, lines: found.length === 0 ? [] : await linesAt(found) };
+  };
+  /** Find Usages: for the Find window, and again for its Rerun. */
+  const findUsages = async (name: string, asked: Asked): Promise<Occurrences> => {
+    const worktree = (active() as Environment).id;
+    const { path, line, column } = asked;
+    const symbol = { name, path, line, column };
+    const { byName, lines } = await usagesOf(name, asked);
+    const others = (recentUsages.get(worktree) ?? []).filter(
+      (other) => other.name !== name || other.path !== path,
+    );
+    recentUsages.set(worktree, [symbol, ...others].slice(0, RECENT_USAGES));
+    const tab = `Usages of '${name}'`;
+    return {
+      worktree,
+      tab,
+      title: `${tab} in Project${byName ? ', by name' : ''}`,
+      matches: lines,
+      limited: false,
+      noun: ['usage', 'usages'],
+      again: () => usagesAgain(symbol),
+    };
+  };
+  /** Finds a symbol's usages again: from where its name is now, the nearest to where it was. */
+  const usagesAgain = async (symbol: FoundSymbol): Promise<Occurrences> => {
+    const { name, path } = symbol;
+    const doc = await documentFor(path);
+    const text = 'error' in doc ? '' : doc.text.peek().toString();
+    return findUsages(name, { path, text, ...nearest(text, symbol) });
   };
   /** Show Usages: in a list to choose from. */
   const showUsages = async (name: string, asked?: Asked) => {
@@ -919,20 +978,28 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
 
     showUsages,
 
-    /** Find Usages: for the Find window; or why there's nothing to show there. */
-    async findUsages(name: string, asked?: Asked): Promise<Occurrences | { refused: string }> {
+    findUsages,
+
+    /** Recent Find Usages: the last symbols whose usages were found, to find them again. */
+    async recentUsages(): Promise<Occurrences | undefined> {
       const worktree = (active() as Environment).id;
-      const { byName, lines } = await usagesOf(name, asked);
-      if (lines.length === 0) return { refused: `No usages of ${name}` };
-      const tab = `Usages of '${name}'`;
-      return {
-        worktree,
-        tab,
-        title: `${tab} in Project${byName ? ', by name' : ''}`,
-        matches: lines,
-        limited: false,
-        noun: ['usage', 'usages'],
-      };
+      const chosen = await openPicker<PickerItem & { of: FoundSymbol }>({
+        label: 'Recent Find Usages',
+        placeholder: 'Filter',
+        position: 'top',
+        empty: 'No usages found yet',
+        items: (query) =>
+          fuzzyFilter(
+            (recentUsages.get(worktree) ?? []).map((of) => ({
+              label: of.name,
+              detail: relative(of.path),
+              icon: () => fileIcon(of.path),
+              of,
+            })),
+            query,
+          ),
+      }).result;
+      return chosen && usagesAgain(chosen.of);
     },
   };
 }

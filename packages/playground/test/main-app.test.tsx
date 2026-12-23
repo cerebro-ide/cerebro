@@ -2135,6 +2135,27 @@ describe('navigation in the editor', () => {
     await expect
       .poll(() => document.querySelector('.playground-occurrences__title')?.textContent)
       .toBe("Usages of 'a' in Project, by name1 usage in 1 file");
+    // Again from the window, and from the recent ones, in its place.
+    answers.set('index.usages', [b, { ...b, line: 3 }]);
+    await userEvent.click(q('[data-command="find.rerun"]'));
+    await expect
+      .poll(() => document.querySelector('.playground-occurrences__title')?.textContent)
+      .toBe("Usages of 'a' in Project, by name2 usages in 1 file");
+    answers.set('index.usages', [b]);
+    const recent = async () => {
+      await doubleShift();
+      await userEvent.keyboard('Recent Find Usages');
+      await expect.poll(popupItems).toContain('Recent Find Usages…');
+      await userEvent.keyboard('{Enter}');
+      await expect.poll(popupItems).toEqual(['a']);
+    };
+    await recent();
+    await userEvent.keyboard('{Enter}');
+    await expect
+      .poll(() => document.querySelector('.playground-occurrences__title')?.textContent)
+      .toBe("Usages of 'a' in Project, by name1 usage in 1 file");
+    await recent();
+    await userEvent.keyboard('{Escape}');
     await onA();
     await userEvent.keyboard('{Control>}{Alt>}{F7}{/Alt}{/Control}');
     // The line as its file, open, has it.

@@ -417,6 +417,13 @@ describe('Find in Files', () => {
       limited: false,
     });
     expect(shown[0]?.matches).toHaveLength(4);
+    // The same again, for the window's Rerun.
+    const asked = searches().at(-1);
+    expect(await shown[0]?.again?.()).toMatchObject({
+      title: shown[0]?.title,
+      matches: shown[0]?.matches,
+    });
+    expect(searches().at(-1)).toEqual(asked);
     expect(searches().at(-1)?.limit).toBe(WHOLE_LIMIT);
     await find('alpha');
     await userEvent.click(button('Directory'));
