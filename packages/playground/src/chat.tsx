@@ -264,7 +264,9 @@ export function ChatView(props: {
           <span class="playground-chat__tool-asked">{asked(item.input)}</span>
         </summary>
         {ToolInput({ name: item.name, input: item.input, open: props.open })}
-        {item.result === undefined ? null : (
+        {item.result === undefined ? null : item.result.trim() === '' ? (
+          <div class="playground-chat__tool-fields">No output</div>
+        ) : (
           <pre class="playground-chat__tool-result">{item.result}</pre>
         )}
       </details>

@@ -154,6 +154,20 @@ describe('a session’s conversation', () => {
     ]);
   });
 
+  it('has a tool’s result without the terminal’s colours', async () => {
+    const call = (id: string) => assistant(id, [{ type: 'tool_use', id, name: 'Bash', input: {} }]);
+    const { read } = transcript(
+      call('1'),
+      result('r1', '1', '\u001b[1m\u001b[32m✓\u001b[0m a.test.ts [32m]'),
+      call('2'),
+      result('r2', '2', [{ type: 'text', text: '\u001b[31mfailed\u001b[39m' }]),
+    );
+    expect((await read.chat()).entries).toMatchObject([
+      { result: '✓ a.test.ts [32m]' },
+      { result: 'failed' },
+    ]);
+  });
+
   it('notes a turn stopped and a compaction, and marks an answer that failed', async () => {
     const system = (uuid: string, subtype: string, content?: string) =>
       JSON.stringify({ type: 'system', uuid, subtype, content });

@@ -196,6 +196,15 @@ describe('the Chat view', () => {
     expect(opened).toEqual([{ path: '/r/src/a.ts', line: 11, column: 0 }]);
   });
 
+  it('says that a tool gave no output, rather than showing an empty box', async () => {
+    chat = [{ kind: 'tool', id: 'o', name: 'Bash', input: undefined, result: '\n' }];
+    session('o', '/r');
+    const box = mount('o');
+    const parts = () => [...(box.querySelector('details')?.children ?? [])];
+    await expect.poll(() => parts().at(-1)?.textContent).toBe('No output');
+    expect(box.querySelector('.playground-chat__tool-result')).toBeNull();
+  });
+
   it('shows what Claude asked with its choices', async () => {
     const questions = [
       {

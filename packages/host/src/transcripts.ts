@@ -15,6 +15,7 @@
 import { randomUUID } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
 import { open, type FileHandle } from 'node:fs/promises';
+import { stripVTControlCharacters } from 'node:util';
 
 /** A prompt the user sent in a session. */
 export interface Prompt {
@@ -119,14 +120,18 @@ export type ChatEntry =
   | { kind: 'note'; id: string; text: string }
   | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; error?: boolean };
 
-/** A tool result's text: a string, or its text blocks joined, an image as `[image]`. */
+/**
+ * A tool result's text: a string, or its text blocks joined, an image as `[image]`; without the
+ * terminal's colours (`ESC[32m`), which some commands print even to a file.
+ */
 function resultText(content: unknown): string {
-  if (typeof content === 'string') return content;
+  if (typeof content === 'string') return stripVTControlCharacters(content);
   if (!Array.isArray(content)) return '';
-  return (content as { type?: unknown; text?: unknown }[])
+  const text = (content as { type?: unknown; text?: unknown }[])
     .map((b) => (typeof b.text === 'string' ? b.text : b.type === 'image' ? '[image]' : ''))
-    .filter((text) => text !== '')
+    .filter((part) => part !== '')
     .join('\n');
+  return stripVTControlCharacters(text);
 }
 
 /**

@@ -4820,7 +4820,9 @@ sessions belong to the project, many to it, each knowing where it's working now.
   came in, where a command's or a file's line breaks are `\n`: a command and a written file as text,
   an edit as the lines it takes out and puts in, coloured as a diff's, questions (AskUserQuestion)
   with their choices as a list, the first being what the folded line says, and the other fields a line
-  each above it. The file it names opens in the editor, at the line it was read from. Claude's
+  each above it. Its result is without the terminal's colours, which showed as `[32m` among the words
+  (583 of 33,826 results on the machine it was built on; 2026-12-23), and one of nothing says "No
+  output". The file it names opens in the editor, at the line it was read from. Claude's
   choice, open to change; that the web app shows edits as diffs is a claim. **Not yet:** the diff has
   no line numbers (the call doesn't say where in the file it is), and code isn't highlighted.
 - **A prompt sent from Chat** (the design: "Chat isn't read-only: it has a prompt field as Claude's
