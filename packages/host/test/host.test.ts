@@ -975,6 +975,9 @@ describe('ignored files and rolling back', () => {
     ).toEqual({
       text: null,
     });
+    expect(
+      await ui.request('history.search', { path: dir, file: 'a.txt', query: 'FIRST' }),
+    ).toEqual([first.commit]);
     await ui.request('history.revert', { path: dir, file: 'a.txt', commit: first.commit });
     expect(readFileSync(file, 'utf8')).toBe('first');
     expect(

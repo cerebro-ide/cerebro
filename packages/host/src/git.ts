@@ -36,11 +36,15 @@ export type Git = (
  */
 const NO_OPTIONAL_LOCKS = { GIT_OPTIONAL_LOCKS: '0' };
 
-/** Git failing: its error output as the message, and its output, where some commands say why. */
+/**
+ * Git failing: its error output as the message, its output, where some commands say why, and its exit
+ * code, if it ran (`git grep`'s 1 is finding nothing).
+ */
 export class GitError extends Error {
   constructor(
     message: string,
     readonly output: string,
+    readonly code?: unknown,
   ) {
     super(message);
   }
@@ -76,7 +80,11 @@ const execute = (
       (error, stdout, stderr) => {
         if (error) {
           reject(
-            new GitError(stderr.toString('utf8').trim() || error.message, stdout.toString('utf8')),
+            new GitError(
+              stderr.toString('utf8').trim() || error.message,
+              stdout.toString('utf8'),
+              error.code,
+            ),
           );
         } else resolve(stdout);
       },

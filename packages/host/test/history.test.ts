@@ -17,11 +17,13 @@ import {
   folderChanges,
   git,
   HISTORY,
+  type Git,
   record,
   recordSave,
   recording,
   revert,
   revertFolder,
+  searchHistory,
   textIn,
 } from '../src/index.js';
 
@@ -238,6 +240,31 @@ describe('Local History', () => {
     await revert(repo, 'c.txt', first, git);
     expect(read(repo, 'a.txt')).toBe('a1');
     expect(existsSync(join(repo, 'c.txt'))).toBe(false);
+  });
+
+  it('finds the versions that have a text, under the file’s name then, and a folder’s', async () => {
+    const repo = repository('search');
+    const at = async (label: string) => (await record(repo, label, git)) as string;
+    writeFileSync(join(repo, 'a.txt'), 'the Total: -x\n');
+    const had = await at('Added');
+    renameSync(join(repo, 'a.txt'), join(repo, 'c.txt'));
+    const renamed = await at('Renamed');
+    // Another file under its old name has the text; it no longer does.
+    writeFileSync(join(repo, 'a.txt'), 'total: -x\n');
+    writeFileSync(join(repo, 'c.txt'), 'gone\n');
+    const gone = await at('Gone');
+    expect(await searchHistory(repo, 'c.txt', 'total: -X', git)).toEqual([renamed, had]);
+    expect(await searchHistory(repo, 'c.txt', '-', git)).toEqual([renamed, had]);
+    expect(await searchHistory(repo, 'c.txt', 'gone', git)).toEqual([gone]);
+    // As it's written, not a pattern.
+    expect(await searchHistory(repo, 'c.txt', 't.tal', git)).toEqual([]);
+    expect(await searchHistory(repo, '.', 'total', git)).toEqual([gone, renamed, had]);
+    // Git failing isn't finding nothing.
+    const broken: Git = (cwd, args, ...rest) =>
+      git(cwd, args[0] === 'grep' ? ['grep', '--no-such'] : args, ...rest);
+    await expect(searchHistory(repo, 'c.txt', 'x', broken)).rejects.toThrow('no-such');
+    // None before the first record.
+    expect(await searchHistory(repository('unsearched'), 'a.txt', 'a1', git)).toEqual([]);
   });
 
   it('records one after another, when asked at once', async () => {

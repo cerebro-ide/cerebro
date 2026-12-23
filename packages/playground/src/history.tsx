@@ -1,6 +1,6 @@
 // Local History, as IntelliJ's: File → Local History, and the editor's and its tabs' menus, have
 // Show History, for the file's versions as the host recorded them (when, and what changed it),
-// each compared with the file as it is, and Revert; and Put Label…, which records the files with a
+// each compared with the file as it is, a search for those with a text, and Revert; and Put Label…, which records the files with a
 // name to find them by. Show History for Selection has the selected lines' versions, followed back
 // through the file's, and puts back those lines alone. The Project view's has it for a folder too: its versions, and under each
 // the folder's files changed since. The host records what Cerebro changes; changes made outside it (an agent,
@@ -38,6 +38,9 @@ const CHANGE_MENU = 'localHistory/change';
 
 /** How often changes made outside Cerebro are recorded, while the window has the focus. */
 const RECORD_EVERY = 30_000;
+
+/** How long typing in the search field pauses before it's searched for. */
+const SEARCH_DELAY = 200;
 
 /** A file or a folder in a worktree, and the host it's on. */
 interface HistoryFile {
@@ -423,6 +426,39 @@ async function showHistory(services: MenuServices, target: HistoryFile): Promise
   const { host, worktree, path } = target;
   const { revisions, textOf } = await versionsOf(target);
   const selected = signal<Revision | undefined>(revisions[0]);
+  /** The versions listed: those with the text searched for, if any is. */
+  const listed = signal<readonly Revision[]>(revisions);
+  const failed = signal<string | undefined>(undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let asked = '';
+  const search = async (query: string) => {
+    let found: readonly Revision[] = revisions;
+    let error: string | undefined;
+    if (query !== '') {
+      try {
+        const commits = (await host.request('history.search', {
+          path: worktree,
+          file: path === '' ? '.' : path,
+          query,
+        })) as string[];
+        found = revisions.filter((revision) => commits.includes(revision.commit));
+      } catch (reason) {
+        found = [];
+        error = `Couldn’t search: ${(reason as Error).message}`;
+      }
+      // Typed on since.
+      if (asked !== query) return;
+    }
+    failed.set(error);
+    listed.set(found);
+    const shown = selected.peek();
+    if (shown === undefined || !found.includes(shown)) selected.set(found[0]);
+  };
+  const onSearch = (event: Event) => {
+    asked = (event.currentTarget as HTMLInputElement).value;
+    clearTimeout(timer);
+    timer = setTimeout(() => void search(asked), SEARCH_DELAY);
+  };
   /** A file's text as it is: empty where it isn't. */
   const now = (file: string) =>
     host.request('fs.read', { path: `${worktree}/${file}` }).then(
@@ -445,11 +481,25 @@ async function showHistory(services: MenuServices, target: HistoryFile): Promise
     cancelLabel: 'Close',
     content: () => (
       <div class="playground-history">
-        <Versions
-          revisions={() => revisions}
-          selected={selected}
-          note={() => (revisions.length === 0 ? NONE : undefined)}
-        />
+        <div class="playground-history__found">
+          <input
+            type="search"
+            class="playground-history__search"
+            placeholder="Search in versions"
+            aria-label="Search in versions"
+            on:input={onSearch}
+          />
+          <Versions
+            revisions={() => listed.get()}
+            selected={selected}
+            note={() => {
+              if (revisions.length === 0) return NONE;
+              return (
+                failed.get() ?? (listed.get().length === 0 ? 'No versions with it' : undefined)
+              );
+            }}
+          />
+        </div>
         <div class="playground-history__diff">
           {() => {
             const revision = selected.get();

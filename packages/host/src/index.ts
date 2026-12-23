@@ -209,6 +209,7 @@ export {
   recording,
   revert,
   revertFolder,
+  searchHistory,
   textIn,
   type Revision,
 } from './history.js';

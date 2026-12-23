@@ -49,6 +49,11 @@ const host = new FakeHost({
     if (failing === 'history.file') throw new Error('not a repository');
     return revisions;
   },
+  'history.search': async ({ query }: { query: string }) => {
+    if (query === 'slow') await new Promise<void>((resolve) => held.push(resolve));
+    if (query === 'broken') throw new Error('no grep');
+    return query === 'one' ? ['c1'] : [];
+  },
   'history.text': ({ commit }: { commit: string }) => {
     if (commit === 'broken') throw new Error('gone');
     return { text: TEXTS[commit] };
@@ -187,6 +192,54 @@ describe('Local History', () => {
     );
     await press('Close');
     expect(host.params('history.revert')).toEqual([]);
+  });
+
+  it('lists the versions with a text searched for, the first of them selected', async () => {
+    commands.execute('history.show');
+    await dialog();
+    const field = document.querySelector('.playground-history__search') as HTMLElement;
+    const search = async (text: string) => {
+      await userEvent.clear(field);
+      if (text !== '') await userEvent.type(field, text);
+    };
+    const all = versions();
+    // An answer that comes after more is typed isn't shown.
+    await search('slow');
+    await expect.poll(() => held).toHaveLength(1);
+    await search('one');
+    await expect.poll(versions).toEqual([all[1]]);
+    release();
+    expect(selected()).toBe('c1');
+    await expect.poll(diff).toEqual(['one', 'three']);
+    expect(host.params('history.search').at(-1)).toEqual({
+      path: '/r',
+      file: 'src/a.ts',
+      query: 'one',
+    });
+    expect(versions()).toEqual([all[1]]);
+    // Emptied: all of them again, the one selected as it was.
+    await search('');
+    await expect.poll(versions).toEqual(all);
+    expect(selected()).toBe('c1');
+    await search('nowhere');
+    await expect.poll(dialogText).toContain('No versions with it');
+    expect(selected()).toBeUndefined();
+    await search('broken');
+    await expect.poll(dialogText).toContain('Couldn’t search: no grep');
+    await search('');
+    await expect.poll(selected).toBe('c2');
+    await press('Close');
+    // A folder's; the worktree's top as git names it.
+    vi.mocked(projectTarget).mockReturnValue({ path: '/r', name: 'r', kind: 'directory' });
+    commands.execute('history.show');
+    await dialog();
+    await userEvent.type(
+      document.querySelector('.playground-history__search') as HTMLElement,
+      'one',
+    );
+    await expect
+      .poll(() => host.params('history.search').at(-1))
+      .toEqual({ path: '/r', file: '.', query: 'one' });
   });
 
   it('reads a version from before a rename under the file’s name then', async () => {

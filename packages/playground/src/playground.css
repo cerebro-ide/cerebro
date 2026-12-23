@@ -698,8 +698,9 @@ body,
   margin-bottom: 12px;
 }
 
+.playground-history__search,
 .playground-welcome__search {
-  flex: auto;
+  flex: none;
   min-width: 0;
   padding: 4px 8px;
   border: 1px solid var(--cerebro-input-border);
@@ -709,6 +710,11 @@ body,
   font: inherit;
 }
 
+.playground-welcome__search {
+  flex: auto;
+}
+
+.playground-history__search:focus,
 .playground-welcome__search:focus {
   border-color: var(--cerebro-accent);
   outline: none;
@@ -1203,6 +1209,20 @@ body,
   padding: 0;
   list-style: none;
   border-right: 1px solid var(--cerebro-separator);
+}
+
+/* A file's or a folder's versions, under the field that searches them. */
+.playground-history__found {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 280px;
+  gap: 6px;
+  min-height: 0;
+}
+
+.playground-history__found > .playground-history__revisions {
+  flex: 1;
+  min-height: 0;
 }
 
 .playground-history__revision {

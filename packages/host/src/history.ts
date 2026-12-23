@@ -10,7 +10,7 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rm } from 'node:fs/promises';
-import { listChangesBetween, type Change, type Git } from './git.js';
+import { GitError, listChangesBetween, type Change, type Git } from './git.js';
 import { IDENTITY, snapshot } from './turns.js';
 
 /** The worktree's latest record; each after the one before it. */
@@ -254,6 +254,43 @@ export async function fileHistory(worktree: string, path: string, run: Git): Pro
         : { commit, time, label, put };
     })
     .filter((revision) => revision.put || changes.has(revision.commit));
+}
+
+/** How many records one `git grep` searches: Windows takes a command line of 32,767 characters. */
+const SEARCHED = 500;
+
+/**
+ * The versions of a file or a folder that have a text, whatever its case: in the file, under its
+ * name then, or in any of the folder's. Binary files aren't searched.
+ */
+export async function searchHistory(
+  worktree: string,
+  path: string,
+  query: string,
+  run: Git,
+): Promise<string[]> {
+  const names = new Map(
+    (await fileHistory(worktree, path, run)).map(({ commit, name }) => [commit, name ?? path]),
+  );
+  const commits = [...names.keys()];
+  const paths = [...new Set(names.values())];
+  const found = new Set<string>();
+  for (let from = 0; from < commits.length; from += SEARCHED) {
+    const some = commits.slice(from, from + SEARCHED);
+    const args = ['grep', '-lziIF', '-e', query, ...some, '--', ...paths];
+    const output = await run(worktree, args, LITERAL).catch((error: unknown) => {
+      if (error instanceof GitError && error.code === 1) return '';
+      throw error;
+    });
+    for (const match of output.split('\0').filter(Boolean)) {
+      const colon = match.indexOf(':');
+      const commit = match.slice(0, colon);
+      const name = names.get(commit) as string;
+      // Not another file that had one of its names.
+      if (under(match.slice(colon + 1), name === '.' ? '' : name)) found.add(commit);
+    }
+  }
+  return commits.filter((commit) => found.has(commit));
 }
 
 /** A file's text in a record; undefined if it wasn't there. */

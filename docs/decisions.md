@@ -1623,6 +1623,11 @@ Replace in Files, Rollback, an agent's edits) can be compared with and taken bac
   alone put back as it was then (under its name then, or deleted, as Revert does), the others as they
   are, and the list read again, the dialog open. For an agent's change to several files with one not
   wanted. Its words are IntelliJ's from memory, a claim; one file at a time is Claude's, open to change.
+- **Search** (added 2026-12-23), as IntelliJ's dialog's: "type a piece of file content in the search
+  bar" (its help). The field over the versions leaves those that have the text, whatever its case, in
+  the file under its name then, or in any of a folder's files (`git grep` in the records), so the
+  first left is the last that had what's gone since. The one selected stays, if it has it. Claude's
+  choices, open to change: labels aren't matched, and Show History for Selection has no field.
 - **Its size, fixed** (2026-12-23): the Git window's file history had the same class names, and its
   styles, later, made this dialog as small as its text (110 px high, not 520, measured). That one has
   its own names now.
