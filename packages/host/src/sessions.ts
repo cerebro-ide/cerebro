@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { AgentState, AgentStatus, Heard } from './agents.js';
-import type { PastSession } from './session-history.js';
+import type { PastSession, Titles } from './session-history.js';
 
 /** The longest name made from a first prompt, in characters. */
 const NAME_LIMIT = 100;
@@ -17,10 +17,15 @@ const NAME_LIMIT = 100;
 export interface Session {
   /** Claude Code's session id. */
   id: string;
-  /** Its first prompt, cut short, until renamed, here or in Claude Code; empty until it has one. */
+  /**
+   * The name the user gave it, here or in Claude Code; else the one Claude Code made; else its first
+   * prompt, cut short; empty until it has one.
+   */
   name: string;
   /** The name last given to it in Claude Code (`/rename`). */
   title?: string;
+  /** The name given to it here, until Claude Code has it. */
+  given?: string;
   /** The folder it's working in now. */
   cwd: string;
   state: AgentState;
@@ -155,11 +160,12 @@ export class SessionStore {
     const model = status.model ?? before?.model;
     const effort = status.effort ?? before?.effort;
     const window = status.window ?? before?.window;
-    const title = before?.title;
+    const { title, given } = before ?? {};
     const session: Session = {
       id,
       name: before?.name || prompt,
       ...(title === undefined ? {} : { title }),
+      ...(given === undefined ? {} : { given }),
       cwd,
       state,
       time: now,
@@ -203,26 +209,40 @@ export class SessionStore {
     return this.#change(id, { model });
   }
 
-  /** Names a session, as its menu's Rename; undefined for one not kept. */
+  /**
+   * Names a session, as its menu's Rename: `given` until Claude Code has the name too. Undefined for
+   * one not kept.
+   */
   rename(id: string, name: string): Session | undefined {
-    return this.#change(id, { name });
+    const had = this.#sessions.get(id)?.title === name;
+    return this.#change(id, { name, given: had ? undefined : name });
   }
 
   /**
-   * The name a session has in Claude Code, given there with `/rename`: its name here too, once.
+   * The names a session has in Claude Code. One given there (`/rename`) is its name here too, once:
    * Claude Code writes it again as the session goes on, so one had already says nothing new, and a
-   * name given here since stays. Undefined where nothing changed.
+   * name given here since stays. The one Claude Code made is its name while the user gave none.
+   * Undefined where nothing changed.
    */
-  titled(id: string, title: string): Session | undefined {
-    return this.#sessions.get(id)?.title === title
-      ? undefined
-      : this.#change(id, { title, name: nameOf(title) });
+  titled(id: string, { title, summary }: Titles): Session | undefined {
+    const before = this.#sessions.get(id);
+    if (title !== undefined && title !== before?.title) {
+      return this.#change(id, { title, name: nameOf(title), given: undefined });
+    }
+    const named = before?.title !== undefined || before?.given !== undefined;
+    if (named || summary === undefined || nameOf(summary) === before?.name) return undefined;
+    return this.#change(id, { name: nameOf(summary) });
   }
 
-  #change(id: string, to: Partial<Session>): Session | undefined {
+  /** Changes some of a session, `given` undefined taking it away. */
+  #change(
+    id: string,
+    to: Partial<Omit<Session, 'given'>> & { given?: string | undefined },
+  ): Session | undefined {
     const before = this.#sessions.get(id);
     if (!before) return undefined;
-    const session = { ...before, ...to };
+    const { given, ...rest } = { ...before, ...to };
+    const session = given === undefined ? rest : { ...rest, given };
     this.#sessions.set(id, session);
     this.#save();
     return session;

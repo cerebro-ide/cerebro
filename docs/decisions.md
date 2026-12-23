@@ -1619,11 +1619,14 @@ Replace in Files, Rollback, an agent's edits) can be compared with and taken bac
   if the file has changed since the list was opened, as the lines may be elsewhere. Only the file's
   own editor offers it. Claude's choice, open to change: the versions that left the lines alone
   aren't listed.
+- **Revert Selection** (added 2026-12-23), in the menu of a file under a folder's version: that file
+  alone put back as it was then (under its name then, or deleted, as Revert does), the others as they
+  are, and the list read again, the dialog open. For an agent's change to several files with one not
+  wanted. Its words are IntelliJ's from memory, a claim; one file at a time is Claude's, open to change.
 - **Its size, fixed** (2026-12-23): the Git window's file history had the same class names, and its
   styles, later, made this dialog as small as its text (110 px high, not 520, measured). That one has
   its own names now.
-- **Not yet:** Revert for a whole
-  record; files git ignores, and folders that
+- **Not yet:** undoing one record's changes alone, later ones kept; files git ignores, and folders that
   aren't git repositories; a limit on how long records are kept (IntelliJ: 5 working days, a
   claim); one record for a Replace in Files across many files (each file's save is one).
 ## Saving: one save at a time (2026-11-03)
@@ -2172,8 +2175,8 @@ all", to a list that ended with it). Claude's choices, open to change.
   - VS Code and Visual Studio: Ctrl+Shift+Space. VS Code (macOS): Cmd+Shift+Space.
   - Eclipse (macOS): Ctrl+Shift+Space. Emacs: Alt+Shift+P.
   - Eclipse, Sublime Text and Sublime Text (macOS): none (their files take it away).
-- **Not yet:** a signature's documentation, which IntelliJ doesn't show here either;
-  IntelliJ's parameter name hints in the text.
+- **Not yet:** a signature's documentation, which IntelliJ doesn't show here either.
+  (Parameters' names in the text: decision "Inlay hints".)
 
 ## The image viewer (2026-11-04)
 
@@ -4205,8 +4208,9 @@ choices, open to change.
 - **In the Navigate menu** since "The editor's actions as commands" (2026-11-16).
 - **Ctrl+Alt+click** goes to Implementation and Ctrl+Shift+click to Type Declaration, as IntelliJ's,
   since "Mouse shortcuts in the keymaps" (2026-11-16).
-- **Not yet:** IntelliJ's list shows each
-  implementation's class and its file, where this shows the file and line.
+- **The list names each implementation's class** (2026-12-23), as IntelliJ's: a member's class, or
+  the object it's in; a type or a function by its own name; its file where that isn't known. The
+  file and line stay beside it. The gutter markers' lists name theirs the same way.
 
 ## Go to Super Method (2026-11-14)
 
@@ -5020,9 +5024,7 @@ The sessions design Ido approved (backlog, "Several Claude sessions, as tabs", p
 sessions belong to the project, many to it, each knowing where it's working now.
 
 - **The host keeps them,** from the hooks of the agents it starts: each session's id, its name
-  (its first prompt's first line, cut at 100 characters, until renamed, here or with `/rename` in
-  Claude Code: added 2026-12-23), the folder it's working
-  in (the hooks' `cwd`, measured: a session that enters a worktree with Claude Code's EnterWorktree
+  (below), the folder it's working in (the hooks' `cwd`, measured: a session that enters a worktree with Claude Code's EnterWorktree
   gives the worktree from then on), its state (working, waiting, done, as the agent's) and when it
   was last heard from. `sessions.list`, and `sessions.changed` as one changes.
 - **A session's tab takes the keyboard as it's opened** (added 2026-12-23), its terminal or its
@@ -5031,8 +5033,25 @@ sessions belong to the project, many to it, each knowing where it's working now.
   tab name and panel data"): Claude Code writes the name to the session's transcript (a
   `custom-title` entry, measured on 2.1.357), which the host watches from the first hook that tells
   of it. It writes the same name again as the session goes on, so only a name other than the last
-  one it had counts: a name given in Cerebro since stays. **Not yet:** the other way, Cerebro's Rename
-  telling Claude Code.
+  one it had counts: a name given in Cerebro since stays.
+- **A session's name is Claude Code's, and Rename tells it** (2026-12-23; Ido: "It should give the name
+  from claude and changing it in the GUI should send a rename command"). A name the user gave, here or
+  there, comes first; else the one Claude Code made (its transcript's `ai-title` entry); else the
+  first prompt's first line, cut at 100 characters, as before, until Claude Code makes one. Sessions
+  already kept take theirs as the project opens; one renamed here before this, and not in Claude
+  Code, takes Claude Code's once, as nothing kept says it was renamed.
+  - Rename changes the name here at once, and sends `/rename <name>` to the session's terminal. It's
+    kept as not told until the transcript has it, through a restart too. A session that isn't running
+    is told as it's next opened (`claude --resume <id> --name <name>`, which writes it at once,
+    measured on 2.1.357), so `claude --resume` in another terminal shows the earlier name until then.
+  - **Only into an empty prompt:** sent over a half-typed one, it was glued to it and went to Claude as
+    a prompt; and Enter while Claude Code asks for a permission, or shows a list, would choose an
+    answer (both measured or seen on 2.1.357). So it waits until the terminal's cursor is on a line of
+    `❯` alone, its dim hint aside, and never sends while the session waits for the user; at work is
+    fine, where Claude Code takes it at once. Claude's choice, open to change; rejected: stashing the
+    half-typed prompt first (Ctrl+S), which brings back an earlier stash when there's nothing typed.
+    That Windows' prompt has the same `❯` isn't measured: were it another, the name would be told as
+    the session is next opened.
 - **Kept in a file of the project's** in the app's data folder (`sessions/<hash of its path>.json`,
   named as the index cache's files), as the app keeps its projects and windows: the design's
   "session database". One host serves a project, so one writer to each file; written whole, through
@@ -5574,7 +5593,9 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
   Log shows them. Then the Log's own options for a commit's row (Tag Names, Commit Timestamp,
   References on the Left, Columns, Highlight), which apply to both. One choice for every history,
   kept. The two items' words are claims.
-- **Not yet:** the layout; the tabs' menu; its icon (IntelliJ's
+- **A tab's menu** (added 2026-12-23): Close Tab, Close All Tabs and Close Other Tabs, as the Find
+  window's tabs have, of the worktree's own histories; the Log's tab stays and has none.
+- **Not yet:** the layout; its icon (IntelliJ's
   `Vcs.History`). (Show Diff in New Window needs nothing of its own: Show Diff opens a window, unless
   Show Diff in Editor Tab was chosen.)
 
@@ -6194,6 +6215,8 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   again. On to start with: IntelliJ's default for diffs from the Commit window, the Log and a file's
   history, where Cerebro's are; elsewhere it starts expanded (Claude's choice that one default fits
   every diff here, open to change). Both toggles are kept between sessions, for every diff.
+  - Nothing folds where the texts are the same (2026-12-23; a file only renamed, say): every line did,
+    so neither text showed, and the editor's measuring failed with no line drawn.
   - The lines of context are IntelliJ's setting, Settings → Tools → Diff & Merge → Context lines
     (2026-11-11): 1, 2, 4 (its default) or 8, a band's clicks showing as many again, then twice
     that; or Disable, which folds nothing, the toggle disabled. A list where IntelliJ has a slider
@@ -7542,13 +7565,23 @@ below, other than following IntelliJ, are Claude's and open to change.
   agent's code calls starts there. Files alone, as the index has the project's definitions only, and
   off each time it opens. Asked of ripgrep as it's turned on: this repository's 38,000 took 0.12 s to
   list, and at most 0.11 s to match against one letter (measured). Claude's choices, open to change.
+- **A file at its line** (added 2026-12-23): `a.ts:12`, `a.ts:12:5`, `a.ts(12,5)` or `a.ts#L12` typed or
+  pasted finds the file, previews it there and opens it there, as WebStorm's Go to File takes
+  `name:line`; its whole path, from the root, is found too. Agents, tests and compilers name places so.
+  Read as the Chat's and the terminal's links are. The other kinds are searched for what's typed.
 - **Open in Right Split** (added 2026-12-23), on Shift+Enter: what's chosen, a file or a definition
   or a line of text, opens in the split at the right of the active one; a line under the list says
   so (its words are Claude's). Also for the file selected in the Project view, by the same key or its
   menu, as IntelliJ's help has it ("Split screen"): the split already at the right is used, "the next
   right split" from there, and one is made where there's none. An agent's change and what it calls
   can so be read side by side. In Recent Files too, by the same key.
-- **Not yet:** the filter from IntelliJ's popup; the classes and symbols of non-project files.
+- **The filter** (added 2026-12-23), a button at the tabs' end, as WebStorm's: in All it leaves out
+  kinds (Classes, Files, Symbols, Actions), in Files the types of file by their language. Each is
+  checked or not in a list that stays open, with All, None and Invert (IntelliJ's, from memory: a
+  claim). What's left out is kept, and the button is lit while something is. Claude's choices, open to
+  change: each tab has its own, so Files' types don't apply in All.
+- **Not yet:** the filter by language in Classes and Symbols, as the index has TypeScript and
+  JavaScript only; the classes and symbols of non-project files.
 
 ## Search (2026-10-26)
 

@@ -235,28 +235,62 @@ describe('the sessions', () => {
     const kept = { id: 'old', name: 'Old', cwd: '/r', state: 'done', time: 5, transcript: '/t' };
     expect(store.adopt({ ...past, said: { id: 'p', text: 'x' } })).toEqual(kept);
     store.rename('old', 'Mine');
-    expect(store.adopt(past)).toEqual({ ...kept, name: 'Mine' });
+    expect(store.adopt(past)).toEqual({ ...kept, name: 'Mine', given: 'Mine' });
     await store.saved();
-    expect((await SessionStore.open(file)).list()).toEqual([{ ...kept, name: 'Mine' }]);
+    expect((await SessionStore.open(file)).list()).toEqual([
+      { ...kept, name: 'Mine', given: 'Mine' },
+    ]);
   });
 
   it('take the name given in Claude Code once, a name given here since staying', async () => {
     const store = await SessionStore.open(undefined);
-    expect(store.titled('s1', 'Not kept')).toBeUndefined();
+    expect(store.titled('s1', { title: 'Not kept' })).toBeUndefined();
     const { sessionId: id } = hook({}) as { sessionId: string };
     store.heard(hook({}));
-    expect(store.titled(id, 'Inside')).toMatchObject({ name: 'Inside' });
-    expect(store.titled(id, 'Inside')).toBeUndefined();
+    expect(store.titled(id, { title: 'Inside' })).toMatchObject({ name: 'Inside' });
+    expect(store.titled(id, { title: 'Inside' })).toBeUndefined();
     store.rename(id, 'Mine');
     // Through its hooks too.
     store.heard(hook({}));
-    expect(store.titled(id, 'Inside')).toBeUndefined();
-    expect(store.get(id)).toMatchObject({ name: 'Mine' });
-    expect(store.titled(id, 'Inside again')).toMatchObject({ name: 'Inside again' });
+    expect(store.titled(id, { title: 'Inside' })).toBeUndefined();
+    expect(store.get(id)).toMatchObject({ name: 'Mine', given: 'Mine' });
+    expect(store.titled(id, { title: 'Inside again' })).toMatchObject({ name: 'Inside again' });
+    expect(store.get(id)).not.toHaveProperty('given');
     // One adopted has had the name it was given.
     store.adopt({ id: 'old', name: 'Old', title: 'Old', cwd: '/r', time: 1, transcript: '/t' });
     store.rename('old', 'New');
-    expect(store.titled('old', 'Old')).toBeUndefined();
+    expect(store.titled('old', { title: 'Old' })).toBeUndefined();
+  });
+
+  it('keep a name given here for Claude Code until it has it', async () => {
+    const file = join(dir, 'given', 'sessions.json');
+    const store = await SessionStore.open(file);
+    const { id } = store.heard(hook({})) as { id: string };
+    store.rename(id, 'Mine');
+    await store.saved();
+    expect((await SessionStore.open(file)).get(id)).toMatchObject({ given: 'Mine' });
+    expect(store.titled(id, { title: 'Mine' })).toMatchObject({ name: 'Mine', title: 'Mine' });
+    expect(store.get(id)).not.toHaveProperty('given');
+    // Back to the one it still has there, before it was told another: nothing to tell.
+    store.rename(id, 'Other');
+    expect(store.rename(id, 'Mine')).not.toHaveProperty('given');
+    await store.saved();
+  });
+
+  it('take the name Claude Code made, in place of the first prompt, not of one the user gave', async () => {
+    const store = await SessionStore.open(undefined);
+    const { sessionId: id } = hook({}) as { sessionId: string };
+    store.heard(hook({ event: 'UserPromptSubmit', prompt: 'Fix the thing that broke' }));
+    expect(store.titled(id, {})).toBeUndefined();
+    expect(store.titled(id, { summary: 'Broken thing' })).toMatchObject({ name: 'Broken thing' });
+    expect(store.titled(id, { summary: 'Broken thing' })).toBeUndefined();
+    store.heard(hook({ event: 'UserPromptSubmit', prompt: 'And that' }));
+    expect(store.get(id)).toMatchObject({ name: 'Broken thing' });
+    store.rename(id, 'Mine');
+    expect(store.titled(id, { summary: 'Broken thing' })).toBeUndefined();
+    store.titled(id, { title: 'Mine', summary: 'Broken thing' });
+    expect(store.titled(id, { title: 'Mine', summary: 'Broken thing' })).toBeUndefined();
+    expect(store.get(id)).toMatchObject({ name: 'Mine' });
   });
 
   it('say why they couldn’t be kept', async () => {

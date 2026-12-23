@@ -8,8 +8,13 @@ export type AgentState = 'working' | 'waiting' | 'done';
 /** A session, as the host keeps it. */
 export interface Session {
   id: string;
-  /** Its first prompt, cut short; empty until it has one. */
+  /**
+   * The name the user gave it, or Claude Code; else its first prompt, cut short; empty until it has
+   * one.
+   */
   name: string;
+  /** The name given to it here, until Claude Code has it. */
+  given?: string;
   /** The folder it's working in now. */
   cwd: string;
   state: AgentState;

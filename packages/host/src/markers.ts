@@ -23,12 +23,17 @@ export interface Place {
 /** What a gutter marker says: up, to what a member implements or overrides; down, to what does. */
 export type MarkerKind = 'implements' | 'overrides' | 'implemented' | 'overridden';
 
+/** Where a marker goes, and the type it's in, or is, if it's known: a list of several names them so. */
+export interface Target extends Place {
+  name?: string;
+}
+
 /** A gutter marker on a line, and where it goes. */
 export interface Marker {
   line: number;
   kind: MarkerKind;
   name: string;
-  targets: Place[];
+  targets: Target[];
   /** The types the targets are in (a type's own name when it's a target), each once. */
   owners: string[];
 }
@@ -244,12 +249,16 @@ export async function markersOf(path: string, ask: Ask): Promise<Marker[]> {
   };
 
   const down = async (at: Place, interfaceLike: boolean, name: string): Promise<Marker[]> => {
-    const targets = (await ask.implementations(at).catch(() => [])).filter((t) => !same(t, at));
-    if (targets.length === 0) return [];
+    const found = (await ask.implementations(at).catch(() => [])).filter((t) => !same(t, at));
+    if (found.length === 0) return [];
     const kind = interfaceLike || isAbstract(text, at) ? 'implemented' : 'overridden';
-    const owners = (await Promise.all(targets.map(ownerOf))).filter(
-      (o): o is string => o !== undefined,
+    const targets = await Promise.all(
+      found.map(async (target): Promise<Target> => {
+        const owner = await ownerOf(target);
+        return owner === undefined ? target : { ...target, name: owner };
+      }),
     );
+    const owners = targets.flatMap(({ name: owner }) => (owner === undefined ? [] : [owner]));
     return [{ line: at.line, kind, name, targets, owners: [...new Set(owners)] }];
   };
 
@@ -267,7 +276,7 @@ export async function markersOf(path: string, ask: Ask): Promise<Marker[]> {
         return true;
       });
       if (level.length === 0) break;
-      const found = new Map<string, { kind: MarkerKind; targets: Place[]; owners: Set<string> }>();
+      const found = new Map<string, { kind: MarkerKind; targets: Target[]; owners: Set<string> }>();
       for (const base of level) {
         for (const member of membersOf(base.symbol)) {
           if (!left.has(member.name)) continue;
@@ -280,7 +289,7 @@ export async function markersOf(path: string, ask: Ask): Promise<Marker[]> {
             owners: new Set(),
           };
           if (implemented) entry.kind = 'implements';
-          entry.targets.push(target);
+          entry.targets.push({ ...target, name: base.symbol.name });
           entry.owners.add(base.symbol.name);
           found.set(member.name, entry);
         }

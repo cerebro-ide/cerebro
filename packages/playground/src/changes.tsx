@@ -1602,8 +1602,8 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
   // (`fileInVcsByFileStatus`).
   const selectionOf = (c: unknown) => {
     const at = (c as TabContext | undefined)?.tabMenu ? undefined : target();
-    const lines = at && currentFile(c) && selectedLines(at, true);
-    return lines || undefined;
+    const file = at && currentFile(c);
+    return file && selectedLines(at, `${file.worktree}/${file.path}`, true);
   };
   commands.register({
     id: 'git.file.showHistoryForSelection',

@@ -13,17 +13,30 @@ export interface FilePlace {
 }
 
 /**
- * The file a link names, and the place in it: from a folder, or from the root, its line as tools and
- * Claude write one (`a.ts:12`, `a.ts:12:5`), as TypeScript does (`a.ts(12,5)`), or as GitHub
- * (`a.ts#L12`). A `file:` address may name the computer, as `ls --hyperlink`'s do. None for another
+ * A file's name and the place after it, as tools and Claude write one (`a.ts:12`, `a.ts:12:5`), as
+ * TypeScript does (`a.ts(12,5)`), or as GitHub (`a.ts#L12`); no `place` where none's written.
+ */
+export function placed(text: string): {
+  name: string;
+  place?: { line: number; column: number };
+} {
+  const at = /(?::(\d+)(?::(\d+))?|\((\d+),(\d+)\)|#L(\d+).*)$/.exec(text);
+  if (!at) return { name: text };
+  const from0 = (n: string | undefined) => Math.max(Number(n ?? 1) - 1, 0);
+  return {
+    name: text.slice(0, at.index),
+    place: { line: from0(at[1] ?? at[3] ?? at[5]), column: from0(at[2] ?? at[4]) },
+  };
+}
+
+/**
+ * The file a link names, and the place in it (`placed`): from a folder, or from the root. A `file:`
+ * address may name the computer, as `ls --hyperlink`'s do. None for another
  * kind of address.
  */
 export function linkedFile(folder: string, address: string): FilePlace | undefined {
-  const at = /(?::(\d+)(?::(\d+))?|\((\d+),(\d+)\)|#L(\d+).*)$/.exec(address);
-  const name = address
-    .slice(0, at?.index)
-    .replaceAll('\\', '/')
-    .replace(/^file:\/\/[^/]*(\/(?=[a-z]:))?/i, '');
+  const { name: written, place } = placed(address);
+  const name = written.replaceAll('\\', '/').replace(/^file:\/\/[^/]*(\/(?=[a-z]:))?/i, '');
   let path: string | undefined;
   try {
     path = /^([a-z]:)?\//i.test(name) ? decodeURI(name) : localPath(`${folder}/`, name);
@@ -31,8 +44,7 @@ export function linkedFile(folder: string, address: string): FilePlace | undefin
     // A `%` that isn't an address's: not one.
   }
   if (path === undefined) return undefined;
-  const [line, column] = [at?.[1] ?? at?.[3] ?? at?.[5], at?.[2] ?? at?.[4]];
-  return { path, line: Number(line ?? 1) - 1, column: Number(column ?? 1) - 1 };
+  return { path, line: 0, column: 0, ...place };
 }
 
 /** Each worktree's files by their names, while they're being read: what's drawn at once reads once. */

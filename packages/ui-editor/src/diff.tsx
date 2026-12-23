@@ -183,7 +183,7 @@ function startLines(
  * The unchanged lines folded between changes `index - 1` and `index` on one side, at a level:
  * `context` lines by each change (0), twice as many (1), four times (2), or none folded (3), as
  * IntelliJ's nested folds. Folded only when at least 2 lines would be, as IntelliJ's. The first and
- * last folds reach the text's ends.
+ * last folds reach the text's ends. None without a change: folding every line would show nothing.
  */
 export function foldedLines(
   changes: readonly LineRange[],
@@ -193,7 +193,7 @@ export function foldedLines(
   level: number,
   context = CONTEXT,
 ): { from: number; to: number } | undefined {
-  if (level >= 3) return undefined;
+  if (level >= 3 || changes.length === 0) return undefined;
   const shift = context * 2 ** level;
   const before = changes[index - 1];
   const after = changes[index];

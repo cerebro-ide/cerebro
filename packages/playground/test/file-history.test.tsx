@@ -118,7 +118,7 @@ function mount(): void {
     () => (
       <>
         <div class="tabs">
-          <GitTabs />
+          <GitTabs services={services} />
         </div>
         <GitWindow
           services={services}
@@ -164,6 +164,39 @@ const diff = () =>
     );
 
 describe('a file’s history, in a tab of the Git tool window', () => {
+  it('closes from its tab’s menu, alone, all of them, or the others, the Log staying', async () => {
+    mount();
+    const open = () => {
+      for (const name of ['a', 'b', 'c']) showHistory(`src/${name}.ts`);
+    };
+    const choose = async (tab: string, label: string) => {
+      const title = [...document.querySelectorAll('.cerebro-tool-tab__title')].find(
+        (e) => e.textContent === tab,
+      ) as HTMLElement;
+      await userEvent.click(title, { button: 'right' });
+      expect(await menuItems()).toEqual(['Close Tab', 'Close All Tabs', 'Close Other Tabs']);
+      await userEvent.click(menuItem(label));
+    };
+    open();
+    await expect.poll(tabs).toEqual(['Log', 'History: a.ts', 'History: b.ts', 'History: c.ts *']);
+    await choose('History: b.ts', 'Close Tab');
+    expect(tabs()).toEqual(['Log', 'History: a.ts', 'History: c.ts *']);
+    await choose('History: a.ts', 'Close Other Tabs');
+    expect(tabs()).toEqual(['Log', 'History: a.ts *']);
+    // None other: off, and not without a tab.
+    expect(commands.isEnabled('log.history.closeOtherTabs', histories.get()[0])).toBe(false);
+    expect(commands.isEnabled('log.history.closeTab', undefined)).toBe(false);
+    open();
+    // Another worktree's stay.
+    workspace.openOrActivate({ id: '/s', name: 's', branch: 'main' });
+    showHistory('src/s.ts');
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    await expect.poll(() => tabs().length).toBe(4);
+    await choose('History: b.ts', 'Close All Tabs');
+    expect(tabs()).toEqual([]);
+    expect(histories.get().map((h) => h.path)).toEqual(['src/s.ts']);
+  });
+
   it('opens beside the Log, its commits through the file’s renames, the selected one’s diff beside them', async () => {
     git.names['src/b.ts'] = ['src/b.ts', 'src/a.ts'];
     git.byPaths['src/b.ts'] = history(2);

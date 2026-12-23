@@ -926,6 +926,19 @@ describe('TypeScript 7’s server', () => {
     expect(await servers.typeDefinitions(project, a, at(2, 7))).toEqual([
       { path: a.path, line: 0, column: 10 },
     ]);
+    // Several, each with its class, or the object it's in.
+    const b = {
+      path: `${project}/b.ts`,
+      text:
+        'interface Pet { name(): string }\n' +
+        "class Cat implements Pet { name() { return 'cat'; } }\n" +
+        "const dog: Pet = { name() { return 'dog'; } };\n",
+    };
+    writeFileSync(b.path, b.text);
+    expect(await servers.implementations(project, b, at(0, 16))).toEqual([
+      { path: b.path, line: 2, column: 19, name: 'dog', kind: 'variable' },
+      { path: b.path, line: 1, column: 27, name: 'Cat', kind: 'class' },
+    ]);
     // The declaration's lines, Quick Definition's: the whole function.
     const c = { path: `${project}/c.ts`, text: 'function f() {\n  return 1;\n}\nf();\n' };
     writeFileSync(c.path, c.text);
@@ -1711,35 +1724,35 @@ describe('gutter markers, from TypeScript’s server', () => {
         line: 1,
         kind: 'implemented',
         name: 'Base',
-        targets: [at('square.ts', 1, 13)],
+        targets: [{ ...at('square.ts', 1, 13), name: 'Square' }],
         owners: ['Square'],
       },
       {
         line: 2,
         kind: 'implements',
         name: 'name',
-        targets: [at('shape.ts', 2, 2)],
+        targets: [{ ...at('shape.ts', 2, 2), name: 'Shape' }],
         owners: ['Shape'],
       },
       {
         line: 3,
         kind: 'implements',
         name: 'area',
-        targets: [at('shape.ts', 1, 2)],
+        targets: [{ ...at('shape.ts', 1, 2), name: 'Shape' }],
         owners: ['Shape'],
       },
       {
         line: 3,
         kind: 'implemented',
         name: 'area',
-        targets: [at('square.ts', 2, 2)],
+        targets: [{ ...at('square.ts', 2, 2), name: 'Square' }],
         owners: ['Square'],
       },
       {
         line: 4,
         kind: 'overridden',
         name: 'describe',
-        targets: [at('square.ts', 3, 2)],
+        targets: [{ ...at('square.ts', 3, 2), name: 'Square' }],
         owners: ['Square'],
       },
     ]);
@@ -1753,14 +1766,14 @@ describe('gutter markers, from TypeScript’s server', () => {
         line: 2,
         kind: 'implements',
         name: 'area',
-        targets: [at('base.ts', 3, 11)],
+        targets: [{ ...at('base.ts', 3, 11), name: 'Base' }],
         owners: ['Base'],
       },
       {
         line: 3,
         kind: 'overrides',
         name: 'describe',
-        targets: [at('base.ts', 4, 2)],
+        targets: [{ ...at('base.ts', 4, 2), name: 'Base' }],
         owners: ['Base'],
       },
     ]);
@@ -2123,14 +2136,14 @@ describe('gutter markers, from basedpyright', () => {
         line: 3,
         kind: 'implements',
         name: 'area',
-        targets: [at('base.py', 4, 8)],
+        targets: [{ ...at('base.py', 4, 8), name: 'Base' }],
         owners: ['Base'],
       },
       {
         line: 6,
         kind: 'overrides',
         name: 'describe',
-        targets: [at('base.py', 7, 8)],
+        targets: [{ ...at('base.py', 7, 8), name: 'Base' }],
         owners: ['Base'],
       },
     ]);
@@ -2139,21 +2152,21 @@ describe('gutter markers, from basedpyright', () => {
         line: 2,
         kind: 'overridden',
         name: 'Base',
-        targets: [at('square.py', 2, 6)],
+        targets: [{ ...at('square.py', 2, 6), name: 'Square' }],
         owners: ['Square'],
       },
       {
         line: 4,
         kind: 'implemented',
         name: 'area',
-        targets: [at('square.py', 3, 8)],
+        targets: [{ ...at('square.py', 3, 8), name: 'Square' }],
         owners: ['Square'],
       },
       {
         line: 7,
         kind: 'overridden',
         name: 'describe',
-        targets: [at('square.py', 6, 8)],
+        targets: [{ ...at('square.py', 6, 8), name: 'Square' }],
         owners: ['Square'],
       },
     ]);
@@ -2361,7 +2374,7 @@ describe('LanguageServers', () => {
         line: 1,
         kind: 'overrides',
         name: 'run',
-        targets: [{ path: `${root}/b.fake`, line: 1, column: 2 }],
+        targets: [{ path: `${root}/b.fake`, line: 1, column: 2, name: 'B' }],
         owners: ['B'],
       },
     ];

@@ -123,7 +123,7 @@ export function setupOpenOnGitHub(
     const path = file.slice(prefix.length);
     if (notCommitted(env.id, path)) return undefined;
     const editor = node === undefined && file === setup.activeTab() ? target() : undefined;
-    const lines = editor && selectedLines(editor);
+    const lines = editor && selectedLines(editor, file);
     return { worktree: env.id, path, ...(lines && { lines }) };
   };
   /** The repository its menu's item names; asked for, of several, from elsewhere (Find Action). */

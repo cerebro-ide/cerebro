@@ -799,10 +799,16 @@ describe('Go to Implementation and Go to Type Declaration', () => {
   });
 
   it('offer several, as IntelliJ’s lists', async () => {
-    answers = { 'lsp.implementations': [at('/r/i1.ts', 1), at('/r/i2.ts', 2)] };
+    answers = {
+      'lsp.implementations': [
+        { ...at('/r/i1.ts', 1), name: 'Cat', kind: 'class' },
+        at('/r/i2.ts', 2),
+      ],
+    };
     let done = nav.goToImplementation('a', asked);
     expect(await labels()).toEqual({
-      items: ['i1.ts', 'i2.ts'],
+      // By its class, or its file where that's not known.
+      items: ['Cat', 'i2.ts'],
       groups: [],
       details: ['i1.ts:2', 'i2.ts:3'],
     });

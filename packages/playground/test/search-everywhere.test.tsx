@@ -10,6 +10,7 @@ import {
   type SearchSources,
   type SearchTab,
 } from '../src/search-everywhere.js';
+import { readLeftOut } from '../src/search-filter.js';
 import { closeAll, doubleShift, FakeHost, popupItems, project } from './fakes.js';
 
 /** The definitions the host's index has: a class, a function, and one outside the worktree. */
@@ -81,6 +82,7 @@ afterEach(async () => {
   actions = ['Close Widget', 'Undo'];
   failing = false;
   host.asked.length = 0;
+  vi.restoreAllMocks();
 });
 
 const search = () => document.querySelector('.cerebro-popup__search') as HTMLInputElement;
@@ -182,6 +184,66 @@ describe('Search Everywhere', () => {
     error.mockRestore();
   });
 
+  it('leaves out the kinds of All and the types of Files its filter has unchecked, and keeps them', async () => {
+    const button = () => document.querySelector('.playground-search__filter') as HTMLElement;
+    const popups = () => document.querySelectorAll('.cerebro-popup');
+    const choice = (label: string) =>
+      [
+        ...(popups()[1] as Element).querySelectorAll<HTMLElement>('.cerebro-popup-item, button'),
+      ].find((e) => e.textContent === label) as HTMLElement;
+    const kept = () =>
+      JSON.parse(localStorage.getItem('cerebro.search.filter') as string) as object;
+    await open('all', 'wi');
+    await expect.poll(() => rows().length).toBe(10);
+    expect(button().getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(button());
+    await userEvent.click(choice('Classes'));
+    await userEvent.click(choice('Actions'));
+    const first = () => popups()[0] as Element;
+    const groups = () =>
+      [...first().querySelectorAll('.cerebro-popup__group')].map((e) => e.textContent);
+    expect(groups()).toEqual(['Files', 'Symbols']);
+    await userEvent.click(choice('Classes'));
+    expect(groups()).toEqual(['Classes', 'Files', 'Symbols']);
+    await userEvent.click(choice('Invert'));
+    expect(groups()).toEqual(['Actions']);
+    await userEvent.click(choice('None'));
+    expect(groups()).toEqual([]);
+    expect(button().getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(choice('All'));
+    expect(groups()).toHaveLength(4);
+    // Closed alone; the other tabs have none, or their own.
+    await userEvent.keyboard('{Escape}');
+    expect(popups()).toHaveLength(1);
+    expect(document.activeElement).toBe(search());
+    await userEvent.keyboard('{Tab}');
+    expect(button().hidden).toBe(true);
+    await userEvent.keyboard('{Tab}');
+    await userEvent.clear(search());
+    await userEvent.type(search(), 'd');
+    expect(rows()).toEqual(['widget.ts', 'window.ts', 'README.md']);
+    await userEvent.click(button());
+    // Typed: its list too.
+    await userEvent.keyboard('mark{Enter}');
+    expect(first().querySelectorAll('.cerebro-popup-item')).toHaveLength(2);
+    expect(kept()).toEqual({ all: [], files: ['Markdown'] });
+    expect(readLeftOut()).toEqual({ all: [], files: ['Markdown'] });
+    // It still applies where it can't be kept.
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    await userEvent.click(choice('All'));
+    expect(first().querySelectorAll('.cerebro-popup-item')).toHaveLength(3);
+    vi.restoreAllMocks();
+    // Kept wrong, or of what there's none of now: nothing.
+    const none = { all: [], files: [] };
+    for (const text of ['{', 'null', '{"all":1,"files":["Cobol"]}']) {
+      localStorage.setItem('cerebro.search.filter', text);
+      expect(readLeftOut()).toEqual(none);
+    }
+    localStorage.clear();
+  });
+
   it('shows the highlighted definition’s file, and opens it there', async () => {
     const { done } = await open('classes', 'Widget');
     await expect.poll(rows).toEqual(['Widget src/widget.ts:3']);
@@ -202,6 +264,38 @@ describe('Search Everywhere', () => {
     await popupItems();
     await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
     await expect.poll(() => ran.slice(before)).toEqual(['to the right', 'Undo']);
+  });
+
+  it('opens a file at the line written after its name, as tools and agents write a place', async () => {
+    const widget = {
+      ...result('widget.ts'),
+      detail: 'src',
+      at: { path: '/r/src/widget.ts', line: 0, column: 0 },
+    };
+    vi.spyOn(sources, 'files').mockReturnValue([widget, result('sample.ts')]);
+    const place = { path: '/r/src/widget.ts', line: 3, column: 0 };
+    for (const [query, at] of [
+      ['widget.ts:4', place],
+      ['src/widget.ts:4:8', { ...place, column: 7 }],
+      ['/r/src/widget.ts(4,8)', { ...place, column: 7 }],
+      ['widget.ts#L4', place],
+      ['widget.ts:0', { ...place, line: 0 }],
+    ] as const) {
+      const done = searchEverywhere(sources, 'files', query);
+      await popupItems();
+      expect(rows()).toEqual(['widget.ts src']);
+      await userEvent.keyboard('{Enter}');
+      await done;
+      expect(opened.at(-1)).toEqual(at);
+    }
+    expect(ran).toEqual([]);
+    // Its line about to be typed; and one with no place, a browser's sample, opens as ever.
+    const { done } = await open('files', 'sample.ts:');
+    expect(rows()).toEqual(['sample.ts']);
+    await userEvent.type(search(), '2');
+    await userEvent.keyboard('{Enter}');
+    await done;
+    expect(ran).toEqual(['sample.ts']);
   });
 
   it('moves between the tabs with Tab and Shift+Tab, or a click, each listing its kind', async () => {

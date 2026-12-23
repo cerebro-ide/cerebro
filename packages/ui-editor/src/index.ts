@@ -1,7 +1,6 @@
 export {
   hasEditorAction,
   runEditorAction,
-  selectedLines,
   selectedText,
   showHintIn,
   selectionIn,
@@ -36,6 +35,7 @@ export { FOLDS_AFTER, type AskFolds, type Fold, type FoldKeys } from './folding.
 export {
   ALREADY_FORMATTED,
   fileIn,
+  selectedLines,
   formatIn,
   reindentIn,
   formattedLines,

@@ -207,7 +207,7 @@ describe('Open on GitHub, as IntelliJ’s GitHub plugin', () => {
     const container = document.createElement('div');
     document.body.append(container);
     const handle = render(
-      () => <CodeEditor path="a.ts" document={new EditorDocument('a\nb\nc\nd\n')} />,
+      () => <CodeEditor path="/r/src/a.ts" document={new EditorDocument('a\nb\nc\nd\n')} />,
       container,
     );
     try {
@@ -220,6 +220,10 @@ describe('Open on GitHub, as IntelliJ’s GitHub plugin', () => {
       await userEvent.keyboard('{ArrowLeft}');
       await run.run(undefined);
       expect(browse).toHaveBeenLastCalledWith('https://github.com/o/r/blob/f00d/src/a.ts#L2');
+      // Another file's active, the keyboard still here: its page, not these lines.
+      activeTab = '/r/src/b.ts';
+      await run.run(undefined);
+      expect(browse).toHaveBeenLastCalledWith('https://github.com/o/r/blob/f00d/src/b.ts');
     } finally {
       handle.dispose();
       container.remove();

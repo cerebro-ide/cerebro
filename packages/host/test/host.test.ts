@@ -2856,6 +2856,11 @@ describe('terminals', () => {
       const entry = { type: 'custom-title', customTitle: name, sessionId: 's' };
       appendFileSync(transcript, `${JSON.stringify(entry)}\n`);
     };
+    // Named by Claude Code first, which runs none either.
+    appendFileSync(transcript, `${JSON.stringify({ type: 'ai-title', aiTitle: 'A fix' })}\n`);
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'A fix' }));
+    });
     title('Sub-agent');
     await vi.waitFor(() => {
       expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Sub-agent' }));
@@ -2983,7 +2988,7 @@ describe('terminals', () => {
     expect(await ui.request('sessions.prompts', { id: 's' })).toEqual([]);
     expect(await ui.request('sessions.prompts', { id: 'none' })).toEqual([]);
     // Renamed, and told; one not kept, neither.
-    const renamed = { ...session, name: 'Mine' };
+    const renamed = { ...session, name: 'Mine', given: 'Mine' };
     expect(await ui.request('sessions.rename', { id: 's', name: 'Mine' })).toEqual(renamed);
     expect(changed).toHaveBeenLastCalledWith(renamed);
     expect(await ui.request('sessions.rename', { id: 'none', name: 'x' })).toBeNull();
@@ -3030,6 +3035,40 @@ describe('terminals', () => {
       sessions: [renamed],
       groups: [],
     });
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  it('names the sessions it kept as Claude Code has them, once it starts', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'cerebro-host-kept-'));
+    const transcript = join(folder, 's.jsonl');
+    writeFileSync(transcript, `${JSON.stringify({ type: 'ai-title', aiTitle: 'A fix' })}\n`);
+    const kept = { name: 'Fix it', cwd: '/r', state: 'done', time: 1 };
+    const file = repoFile(folder, '/r');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(
+      file,
+      JSON.stringify({
+        sessions: [
+          { ...kept, id: 's', transcript },
+          { ...kept, id: 'untold' },
+        ],
+      }),
+    );
+    // eslint-disable-next-line prefer-const -- the two refer to each other
+    let host: Connection;
+    const ui = new Connection((line) => {
+      host.receive(line);
+    });
+    host = new Connection((line) => {
+      ui.receive(line);
+    });
+    const changed = vi.fn();
+    ui.onNotification('sessions.changed', changed);
+    const stop = serveOn(host, { repo: '/r', sessions: folder });
+    await vi.waitFor(() => {
+      expect(changed.mock.calls).toEqual([[expect.objectContaining({ id: 's', name: 'A fix' })]]);
+    });
+    await stop();
     rmSync(folder, { recursive: true, force: true });
   });
 

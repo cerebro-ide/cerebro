@@ -19,7 +19,7 @@ import {
 } from './agents.js';
 import { claudeVersion, findClaude } from './claude.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
-import { projectAt, SessionHistory, titleIn } from './session-history.js';
+import { projectAt, SessionHistory, titlesIn } from './session-history.js';
 import { SessionStore } from './sessions.js';
 import { Transcripts, TranscriptWatch, type Asked } from './transcripts.js';
 import { sessionChanges, SESSIONS } from './session-changes.js';
@@ -2025,17 +2025,27 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // transcript is watched, from here or from its first hook that has it, each change told.
   const watched = new TranscriptWatch((id) => {
     connection.notify('sessions.transcript', { id });
-    void renamedInside(id);
+    void takeNames(id);
   });
-  /** A session renamed in Claude Code (`/rename`, which runs no hook) has that name here too. */
-  const renamedInside = async (id: string) => {
+  /**
+   * A session named by Claude Code, or renamed there (`/rename`), neither of which runs a hook, has
+   * that name here too.
+   */
+  const takeNames = async (id: string) => {
     const store = await sessions;
     // Asked of one whose transcript is known.
     const { transcript } = store.get(id) as { transcript: string };
-    const title = await titleIn(transcript);
-    const session = title === undefined ? undefined : store.titled(id, title);
+    const session = store.titled(id, await titlesIn(transcript));
     if (session) connection.notify('sessions.changed', session);
   };
+  // Those kept from before: named since, outside Cerebro, or kept by a version that didn't look.
+  void sessions.then((store) =>
+    Promise.all(
+      store
+        .list()
+        .flatMap(({ id, transcript }) => (transcript === undefined ? [] : [takeNames(id)])),
+    ),
+  );
   connection.onRequest('sessions.chat', async (params) => {
     const id = text(params, 'id');
     const transcript = (await sessions).get(id)?.transcript;
@@ -2090,7 +2100,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (session) connection.notify('sessions.changed', session);
     if (session?.transcript !== undefined) {
       watched.watch(session.id, session.transcript);
-      void renamedInside(session.id);
+      void takeNames(session.id);
     }
     const opened = agents.get(status.key);
     // The worktree it's working in now: a session may have entered one of its own.

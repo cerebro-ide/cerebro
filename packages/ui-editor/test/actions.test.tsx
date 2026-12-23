@@ -66,19 +66,24 @@ describe('the editor’s actions', () => {
     expect(selectedText(outside)).toBe('');
   });
 
-  it('tell the lines selected, as IntelliJ’s GitHub links take them; none outside one', async () => {
-    const { content, outside } = mount({ path: 'a.ts', text: 'a\nb\nc\n' });
-    expect(selectedLines(outside)).toBeUndefined();
+  it('tell the lines selected in a file’s own editor, as IntelliJ’s GitHub links take them; none in another', async () => {
+    const { content, outside } = mount({
+      path: 'a.ts',
+      document: new EditorDocument('a\nb\nc\n'),
+    });
+    expect(selectedLines(outside, 'a.ts')).toBeUndefined();
     await userEvent.click(content);
     await userEvent.keyboard('{Control>}{Home}{/Control}{ArrowDown}');
-    expect(selectedLines(content)).toEqual({ first: 1, last: 1 });
+    expect(selectedLines(content, 'a.ts')).toEqual({ first: 1, last: 1 });
+    // Beside the file asked about: another's lines.
+    expect(selectedLines(content, 'b.ts')).toBeUndefined();
     // A selection ending at a line's start leaves that line out; one ending in it, not.
     await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}');
-    expect(selectedLines(content)).toEqual({ first: 1, last: 1 });
+    expect(selectedLines(content, 'a.ts')).toEqual({ first: 1, last: 1 });
     // Kept where asked, as IntelliJ's VcsSelection keeps it.
-    expect(selectedLines(content, true)).toEqual({ first: 1, last: 2 });
+    expect(selectedLines(content, 'a.ts', true)).toEqual({ first: 1, last: 2 });
     await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}');
-    expect(selectedLines(content)).toEqual({ first: 1, last: 2 });
+    expect(selectedLines(content, 'a.ts')).toEqual({ first: 1, last: 2 });
   });
 
   it('show a hint at the caret, of several lines, until the caret moves; none outside one', async () => {

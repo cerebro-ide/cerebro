@@ -54,6 +54,9 @@ export const HISTORY_MENU = 'log/history';
 /** A history's View Options. */
 export const HISTORY_VIEW_MENU = 'log/history/viewOptions';
 
+/** The menu on a history's tab. */
+const TAB_MENU = 'log/history/tab';
+
 /** The history shown in the Git tool window, for the active worktree; the Log, if none. */
 const shownHistory = computed(() => {
   const id = gitTab.get();
@@ -70,7 +73,7 @@ const ownHistories = computed(() =>
  * The Git tool window's tabs, in its header while a file history is open: the Log, which can't be
  * closed, then the histories, as IntelliJ's (its Console tab isn't here).
  */
-export function GitTabs(): Node {
+export function GitTabs(props: { services: MenuServices }): Node {
   const any = computed(() => ownHistories.get().length > 0);
   return (
     <>
@@ -95,6 +98,9 @@ export function GitTabs(): Node {
                 },
                 close: () => {
                   closeHistory(history.id);
+                },
+                contextMenu: (event: MouseEvent) => {
+                  openContextMenu(props.services, TAB_MENU, event, history);
                 },
               })),
             ]}
@@ -401,6 +407,26 @@ function FileHistoryView(props: {
 /** A history's commands and its rows' menu. */
 export function setupFileHistory(services: MenuServices, show: () => void): void {
   const { commands, menus } = services;
+  // A tab's menu, as the Find window's tabs' (`ToolWindowContentUi`): the Log's own stays.
+  const others = (history: FileHistory) => ownHistories.get().filter((h) => h !== history);
+  for (const [id, label, closing] of [
+    ['log.history.closeTab', 'Close Tab', (history) => [history]],
+    ['log.history.closeAllTabs', 'Close &All Tabs', () => ownHistories.get()],
+    ['log.history.closeOtherTabs', 'Close &Other Tabs', others],
+  ] as const satisfies readonly [string, string, (h: FileHistory) => readonly FileHistory[]][]) {
+    commands.register<FileHistory | undefined>({
+      id,
+      label,
+      enabled: (c) => c !== undefined && closing(c).length > 0,
+      run: (c) => {
+        const history = c as FileHistory;
+        for (const { id: closed } of closing(history)) closeHistory(closed);
+        // The tab kept shows, as the Find window's.
+        if (closing === others) gitTab.set(history.id);
+      },
+    });
+    menus.contribute({ menu: TAB_MENU, item: { command: id }, group: 'a' });
+  }
   // IntelliJ's Show in Git Log (`Vcs.Log.SelectInLog`): the commit selected in the Log, its file
   // among its changes.
   commands.register<{ commit: LogCommit; files: FileTarget } | undefined>({
