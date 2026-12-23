@@ -88,8 +88,16 @@ export function setTerminalKeys(pass: (event: KeyboardEvent) => boolean): void {
   passKey = pass;
 }
 
+// Set by the page as it loads, before any terminal is made.
+let openLink!: (folder: string, address: string) => Promise<(() => void) | undefined>;
+
+/** What opens a link in a terminal, given the folder its program works in. */
+export function setTerminalLinks(open: typeof openLink): void {
+  openLink = open;
+}
+
 /** What runs in a terminal, and what its ending does: a shell's, or the agent's. */
-type Program = Pick<TerminalOptions, 'command' | 'args' | 'agent' | 'onExit'>;
+type Program = Pick<TerminalOptions, 'command' | 'args' | 'agent' | 'onExit' | 'link'>;
 
 /**
  * The worktree's terminal under this key, made the first time it's asked for, started in `cwd`
@@ -110,6 +118,7 @@ function terminal(
       cwd,
       mac: window.cerebro?.platform === 'darwin',
       passKey: (event) => passKey(event),
+      link: (address) => openLink(cwd, address),
       ...program,
     });
     views.set(key, view);
@@ -149,6 +158,8 @@ export function sessionTerminal(id: string, worktree: string): TerminalView | un
         ];
       },
       agent: true,
+      // It moves: into a worktree it makes, say.
+      link: (address) => openLink(agentSessions.get(id)?.cwd ?? worktree, address),
     },
     agentSessions.get(id)?.cwd,
   );

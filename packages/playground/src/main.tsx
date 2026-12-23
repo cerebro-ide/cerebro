@@ -1,4 +1,4 @@
-import { render } from '@cerebro-ide/jsx';
+import { onCleanup, render } from '@cerebro-ide/jsx';
 import { PluginRegistry, ViewRegistry } from '@cerebro-ide/plugin-api';
 import { installAppScrollbars } from './scrollbars.js';
 import { notesPlugin } from './notes-plugin.js';
@@ -92,7 +92,7 @@ import { setupCommitEditing } from './commit-editing.js';
 import { setupApplyChanges } from './apply-changes.js';
 import { setupOpenOnGitHub } from './open-on-github.js';
 import { setupRemotes } from './remotes.js';
-import { watchState } from './repository-state.js';
+import { stateOf, watchState } from './repository-state.js';
 import { setupHistory } from './history.js';
 import { setupEditorGitMenu } from './editor-git-menu.js';
 import { setupNewFile } from './new-file.js';
@@ -125,6 +125,7 @@ import {
 } from './changes.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
+import { terminalLink, type FilePlace } from './links.js';
 import { ChatView, chooseView, showPrompt, showTerminal, viewOf } from './chat.js';
 import {
   AgentBadge,
@@ -305,6 +306,7 @@ import {
   sessionTerminal,
   setLastShellClosed,
   setTerminalKeys,
+  setTerminalLinks,
   shellsFor,
   terminalTarget,
 } from './terminals.js';
@@ -399,10 +401,15 @@ const editor = () => active()?.editor;
  * Opens a tab in the active environment; in the desktop app a diff opens in a window of its own,
  * as IntelliJ's (Ido: "new window instead of as a tab"), unless chosen to open as a tab.
  */
-function openTab(tab: Tab, chain?: readonly string[], line?: number): void {
+function openTab(
+  tab: Tab,
+  chain?: readonly string[],
+  line?: number,
+  asTab: boolean = diffsInTabs(),
+): void {
   const path = diffPath(tab.id);
   const env = active()?.id;
-  if (path === undefined || !window.cerebro || env === undefined || diffsInTabs()) {
+  if (path === undefined || !window.cerebro || env === undefined || asTab) {
     // Taken as the tab's diff or file is made: Show Diff runs from the file's tab, so the diff's
     // isn't the one showing, and is made as it's opened, or made again in its place if it's open
     // already (a tab keeps what it shows while it's open).
@@ -427,6 +434,11 @@ function openTab(tab: Tab, chain?: readonly string[], line?: number): void {
     ...(line === undefined ? {} : { line }),
   });
 }
+
+/** Opens a tab from a dialog: a diff in its own window always, as a tab would be behind the dialog. */
+const openOverDialog = (tab: Tab, chain?: readonly string[]) => {
+  openTab(tab, chain, undefined, false);
+};
 
 /** The line the gutter's menu was last opened on, as its editor said, until the menu's opened. */
 let gutterLine: number | undefined;
@@ -569,7 +581,7 @@ setupShelf(services, {
     layout.toolWindows.show('commit');
   },
 });
-setupPush(services);
+setupPush(services, openOverDialog);
 setupUpdate(services);
 setupFetchPull(services);
 setupFontSize(services.commands);
@@ -686,6 +698,16 @@ window.cerebro?.diff.onJump((at) => {
       if (exists) jumpTo({ path: file, line, column });
     });
 });
+
+/** Opens a file a link names at its place, in its own worktree, which may not be the one shown. */
+function openLinked(at: FilePlace): void {
+  const worktree = worktreeHolding(at.path);
+  if (worktree === undefined) return;
+  environments.open(worktree);
+  navigation.openAt(at);
+}
+
+setTerminalLinks((folder, address) => terminalLink(folder, address, openLinked));
 
 // Terminals let the app's shortcuts through, except plain Ctrl+key, which programs use (Ctrl+C).
 setTerminalKeys((event) => {
@@ -1412,7 +1434,7 @@ effect(() => {
 const environments = setupEnvironments(services.commands, services.menus, (env) => {
   if (initial.length === 0) seedFiles(env, tabOf);
 });
-const branches = setupBranches(services, { ...environments, openTab });
+const branches = setupBranches(services, { ...environments, openTab: openOverDialog });
 setupFollow(environments.open);
 setupCompare(services, (tab) => editor()?.open(tab));
 // Show Diff with Working Tree's Changes tool window, on the left, which appears the first time, as
@@ -2728,10 +2750,24 @@ function Diff(props: {
             documentRead(file)?.replace(text);
           },
         };
+  // Read again as a commit's made, whoever made it, for HEAD's side; and with the focus back, as in a
+  // diff's window, for a file that's no document: an image an agent wrote over.
+  const refs = computed(() => stateOf(props.env).refs);
+  const focused = signal(0);
+  const refocus = () => {
+    focused.set(focused.peek() + 1);
+  };
+  if (document) {
+    window.addEventListener('focus', refocus);
+    onCleanup(() => {
+      window.removeEventListener('focus', refocus);
+    });
+  }
   return (
     <FileDiff
       services={services}
       path={props.path}
+      {...(document ? { version: () => [refs.get(), focused.get()] } : {})}
       read={async () => {
         const diff = host.request('git.diff', {
           path: props.env,
@@ -2820,6 +2856,7 @@ render(
                           // Shown by now: its list is chosen from with the keyboard.
                           sessionTerminal(session, at)?.focus();
                         }}
+                        open={openLinked}
                       />
                     ) : (
                       terminal

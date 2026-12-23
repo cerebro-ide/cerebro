@@ -12,6 +12,11 @@
   cursor: text;
 }
 
+/* The pointer is over a link, which a Ctrl+click opens: the hand, as IntelliJ's. */
+.cerebro-terminal--link {
+  cursor: pointer;
+}
+
 .cerebro-terminal__viewport {
   box-sizing: border-box;
   height: 100%;

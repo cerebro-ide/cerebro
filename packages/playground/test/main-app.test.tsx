@@ -9,6 +9,7 @@ import { icon } from '../src/icons.js';
 import { agentSessions } from '../src/agents.js';
 import { documentFor, documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
+import { readState } from '../src/repository-state.js';
 import { addReviewNote, notesOf, removeNotes, type ReviewNote } from '../src/review-notes.js';
 import { runningAgent } from '../src/terminals.js';
 import { carets, changePlaces, history, recentTabs, reveals } from '../src/navigation.js';
@@ -338,6 +339,32 @@ describe('a diff tab', () => {
           )?.textContent,
       )
       .toBe('Can’t show the changes to src/b.ts: no such file');
+  });
+
+  it('follows a commit, and what’s written over an image, as it’s read again', async () => {
+    const statuses = () =>
+      [
+        ...document.querySelectorAll(
+          '.cerebro-editor-group--active .cerebro-editor-tab-content--active .cerebro-image-diff__status',
+        ),
+      ].map((e) => e.textContent);
+    const image = (last: string) => btoa(`\x89PNG\r\n\x1a\n\0${last}`);
+    answers.set('git.diff', { binary: true, original: image('a'), text: image('b') });
+    const tab = diffTab('art/followed.png');
+    env().editor.open(tab);
+    await expect.poll(statuses).toEqual(['Files contents are different']);
+    // Written over, by an agent say: seen with the focus back, as in a diff's window.
+    answers.set('git.diff', { binary: true, original: image('a'), text: image('a') });
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(statuses).toEqual(['Files contents are identical']);
+    // Another commit: HEAD's side is that one's.
+    answers.set('git.diff', { binary: true, original: image('c'), text: image('a') });
+    answers.set('git.state', { conflicts: false, refs: 'another commit' });
+    await readState('/r');
+    await expect.poll(statuses).toEqual(['Files contents are different']);
+    env().editor.close(env().editor.activeGroup.id, tab.id);
+    answers.delete('git.state');
+    answers.delete('git.diff');
   });
 
   it('shows an image’s two versions in the image diff, and says whether another binary differs', async () => {
@@ -854,6 +881,52 @@ describe('Ctrl+D', () => {
   });
 });
 
+describe('the Push dialog', () => {
+  it('opens a file’s diff in a window over it, by its keys too, when diffs open as tabs', async () => {
+    const diffs = () => calls.filter((call) => call[0] === 'diff');
+    answers.set('git.outgoing', {
+      branch: 'main',
+      remote: 'origin',
+      target: 'main',
+      isNew: false,
+      commits: [
+        { hash: 'c1', parents: ['c0'], author: 'Ada', email: '', time: 0, subject: 'S', refs: [] },
+      ],
+      remotes: ['origin'],
+      upstream: { remote: 'origin', target: 'main' },
+    });
+    answers.set('git.divergence', null);
+    answers.set('git.changes', [{ path: 'src/a.ts', status: 'modified' }]);
+    localStorage.setItem('cerebro.diff', JSON.stringify({ inTab: true }));
+    const before = diffs().length;
+    await userEvent.keyboard('{Control>}{Shift>}k{/Shift}{/Control}');
+    await userEvent.click(
+      await vi.waitUntil(() =>
+        document.querySelector<HTMLElement>('.playground-push__files [data-key="src/a.ts"]'),
+      ),
+    );
+    await userEvent.keyboard('{Control>}d{/Control}');
+    await userEvent.keyboard('{Enter}');
+    const opened = {
+      project: '/r',
+      env: '/r',
+      path: 'src/a.ts',
+      range: { from: 'c0', to: 'c1' },
+    };
+    await expect
+      .poll(() => diffs().slice(before))
+      .toEqual([
+        ['diff', opened],
+        ['diff', opened],
+      ]);
+    // Neither pushed nor closed.
+    expect(document.querySelector('.playground-push')).not.toBeNull();
+    await userEvent.keyboard('{Escape}');
+    localStorage.removeItem('cerebro.diff');
+    for (const method of ['git.outgoing', 'git.divergence', 'git.changes']) answers.delete(method);
+  });
+});
+
 describe('Git → Current File → Show History', () => {
   it('shows the Git window, its Log the editor file’s commits on HEAD', async () => {
     answers.set('git.log', [
@@ -1257,7 +1330,13 @@ describe('the Agent Sessions window', () => {
 
   it('shows a session’s terminal or its Chat, from the buttons at its tab row’s end', async () => {
     closeTabs();
-    answers.set('sessions.chat', { entries: [{ kind: 'reply', id: 'r', text: 'Hello' }] });
+    answers.set('sessions.chat', {
+      of: 'x',
+      revision: 1,
+      first: 0,
+      from: 0,
+      entries: [{ kind: 'reply', id: 'r', text: 'Hello' }],
+    });
     notify('/r', 'sessions.changed', { id: 'c', name: 'Chat', cwd: '/r', state: 'done', time: 1 });
     await expect.poll(() => agentSessions.has('c')).toBe(true);
     env().editor.open({ id: 'session:c', title: 'Chat' });
@@ -1295,7 +1374,13 @@ describe('the Agent Sessions window', () => {
     await expect.poll(() => terminal.contains(document.activeElement)).toBe(true);
     // A prompt opened from the tool window shows the Chat, there.
     answers.set('sessions.prompts', [{ id: 'u1', text: 'Hi', time: 1 }]);
-    answers.set('sessions.chat', { entries: [{ kind: 'prompt', id: 'u1', text: 'Hi', time: 1 }] });
+    answers.set('sessions.chat', {
+      of: 'x',
+      revision: 1,
+      first: 0,
+      from: 0,
+      entries: [{ kind: 'prompt', id: 'u1', text: 'Hi', time: 1 }],
+    });
     await userEvent.click(stripe('agentSessions'));
     await userEvent.click(row('c').querySelector('.cerebro-tree-row__arrow') as Element);
     // Its prompts come from the host.
@@ -1343,6 +1428,56 @@ describe('the Agent Sessions window', () => {
     await expect
       .poll(() => document.querySelector('.cerebro-editor-group button[aria-label="Chat"]'))
       .toBeNull();
+    closeTabs();
+  });
+
+  it('opens a file a session’s Chat or terminal links to, at its line, if it’s in an open project', async () => {
+    closeTabs();
+    answers.set('fs.read', { text: 'one\ntwo\nthree\n' });
+    answers.set('sessions.chat', {
+      of: 'x',
+      revision: 1,
+      first: 0,
+      from: 0,
+      entries: [{ kind: 'reply', id: 'r', text: '[out](/out/x.ts) [in](src/linked.ts:3)' }],
+    });
+    notify('/r', 'sessions.changed', { id: 'n', name: 'N', cwd: '/r', state: 'done', time: 1 });
+    await expect.poll(() => agentSessions.has('n')).toBe(true);
+    env().editor.open({ id: 'session:n', title: 'N' });
+    await userEvent.click(q('.cerebro-editor-group--active button[aria-label="Chat"]'));
+    const links = () => [
+      ...(document
+        .querySelector('.playground-chat .cerebro-markdown-text')
+        ?.shadowRoot?.querySelectorAll('.cerebro-doc__link') ?? []),
+    ];
+    await expect.poll(() => links().length).toBe(2);
+    const tabs = () => env().editor.groups.flatMap((g) => g.tabs.map((t) => t.id));
+    await userEvent.click(links()[0] as Element);
+    expect(tabs()).toEqual(['session:n']);
+    await userEvent.click(links()[1] as Element);
+    expect(tabs()).toEqual(['session:n', '/r/src/linked.ts']);
+    await expect.poll(() => q('.cerebro-statusbar').textContent).toContain('3:1');
+    env().editor.open({ id: 'session:n', title: 'N' });
+    await userEvent.click(q('.cerebro-editor-group--active button[aria-label="Terminal"]'));
+    // And a file its terminal names, with a Ctrl+click.
+    answers.set('fs.exists', true);
+    const id = 9001;
+    answers.set('terminal.open', { id, buffer: 'src/other.ts:2:3', end: 16 });
+    notify('/r', 'sessions.changed', { id: 'o', name: 'O', cwd: '/r', state: 'done', time: 1 });
+    env().editor.open({ id: 'session:o', title: 'O' });
+    const named = () =>
+      [...document.querySelectorAll<HTMLElement>('.cerebro-terminal__row span')].find((span) =>
+        span.textContent.startsWith('src/other.ts'),
+      );
+    await expect.poll(named).toBeDefined();
+    await userEvent.hover(named() as Element, { position: { x: 10, y: 5 } });
+    await expect.poll(() => document.querySelector('.cerebro-terminal--link')).not.toBeNull();
+    await userEvent.click(named() as Element, {
+      position: { x: 10, y: 5 },
+      modifiers: ['Control'],
+    });
+    await expect.poll(tabs).toContain('/r/src/other.ts');
+    await expect.poll(() => q('.cerebro-statusbar').textContent).toContain('2:3');
     closeTabs();
   });
 

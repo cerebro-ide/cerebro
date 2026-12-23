@@ -15,11 +15,37 @@ import {
   viewOf,
   type ChatEntry,
 } from '../src/chat.js';
+import type { FilePlace } from '../src/links.js';
 import { dialogText, FakeHost, press, project } from './fakes.js';
 
 let chat: ChatEntry[] = [];
 let context: number | undefined;
-const host = new FakeHost({ 'sessions.chat': () => ({ entries: chat, context }) });
+/** What the view said it had, at each reading. */
+const has: unknown[] = [];
+/** The first entry given: those before it are the view's. */
+let from = 0;
+/** The first entry the view is given to start with; `earlier` takes two more. */
+let first = 0;
+/** Whether reading earlier entries fails. */
+let failing = false;
+const host = new FakeHost({
+  'sessions.chat': (params: { had?: { first: number }; earlier?: true; prompt?: string }) => {
+    has.push(params.had);
+    if (params.earlier && failing) throw new Error('gone');
+    const had = params.had?.first ?? first;
+    const at = chat.findIndex((e) => e.id === params.prompt);
+    const start = params.earlier ? Math.max(0, had - 2) : at < 0 ? had : Math.min(had, at);
+    const given = Math.max(from, start);
+    return {
+      of: 'x',
+      revision: has.length,
+      first: start,
+      from: given,
+      entries: chat.slice(given),
+      context,
+    };
+  },
+});
 const broken = new FakeHost({
   'sessions.chat': () => {
     throw new Error('gone');
@@ -35,19 +61,31 @@ const session = (id: string, project: string, time = 1) =>
 let sent: string[] = [];
 /** The commands whose lists it opened. */
 let picked: string[] = [];
+/** The files it opened. */
+let opened: FilePlace[] = [];
 let dispose: (() => void) | undefined;
 afterEach(() => {
   dispose?.();
   dispose = undefined;
+  first = 0;
+  from = 0;
+  failing = false;
 });
 
 const mount = (id: string) => {
   const box = document.createElement('div');
+  // As in the app: only what's marked so can be selected.
+  box.className = 'cerebro-editor-area';
   box.style.height = '200px';
   document.body.append(box);
   const handle = render(
     () => (
-      <ChatView id={id} send={(text) => sent.push(text)} pick={(command) => picked.push(command)} />
+      <ChatView
+        id={id}
+        send={(text) => sent.push(text)}
+        pick={(command) => picked.push(command)}
+        open={(at) => opened.push(at)}
+      />
     ),
     box,
   );
@@ -128,6 +166,168 @@ describe('the Chat view', () => {
     await expect.poll(() => box.querySelectorAll('.cerebro-markdown-text').length).toBe(2);
   });
 
+  it('opens a reply’s links: a page in the browser, a file at its line', async () => {
+    const browsed: string[] = [];
+    window.cerebro = {
+      shell: { browse: (address: string) => browsed.push(address) },
+    } as unknown as NonNullable<Window['cerebro']>;
+    opened = [];
+    chat = [
+      {
+        kind: 'reply',
+        id: 'r',
+        text: 'https://x.y/pull/1, [a.ts](src/a.ts:12) and [mail](mailto:a@b.c)',
+      },
+    ];
+    session('l', '/r');
+    const box = mount('l');
+    const links = () =>
+      box
+        .querySelector('.cerebro-markdown-text')
+        ?.shadowRoot?.querySelectorAll('.cerebro-doc__link') ?? [];
+    await expect.poll(() => links().length).toBe(3);
+    for (const link of links()) await userEvent.click(link);
+    delete window.cerebro;
+    expect(browsed).toEqual(['https://x.y/pull/1']);
+    expect(opened).toEqual([{ path: '/r/src/a.ts', line: 11, column: 0 }]);
+  });
+
+  it('keeps what’s there as it grows: a tool call unfolded, text selected', async () => {
+    const tool = (result?: string): ChatEntry => ({
+      kind: 'tool',
+      id: 't',
+      name: 'Bash',
+      input: { command: 'npm test' },
+      ...(result === undefined ? {} : { result }),
+    });
+    const prompt: ChatEntry = { kind: 'prompt', id: 'p', text: 'Fix the bug', time: 1 };
+    chat = [prompt, tool()];
+    session('k', '/r');
+    const box = mount('k');
+    const details = () => box.querySelector('details') as HTMLDetailsElement;
+    await expect.poll(details).not.toBeNull();
+    details().open = true;
+    const asked = box.querySelector('.playground-chat__prompt') as HTMLElement;
+    getSelection()?.selectAllChildren(asked);
+    // Its result arrives, then a reply.
+    chat = [prompt, tool('passed')];
+    written.set('k', 1);
+    await expect
+      .poll(() => box.querySelector('.playground-chat__tool-result')?.textContent)
+      .toBe('passed');
+    expect(details().open).toBe(true);
+    const shown = details();
+    chat = [...chat, { kind: 'reply', id: 'r', text: 'Done.' }];
+    written.set('k', 2);
+    await expect.poll(() => box.querySelector('.cerebro-markdown-text')).not.toBeNull();
+    expect(details()).toBe(shown);
+    expect(box.querySelector('.playground-chat__prompt')).toBe(asked);
+    expect(String(getSelection())).toBe('Fix the bug');
+    // Fewer (compacted, or another transcript): those left out go.
+    chat = [prompt];
+    written.set('k', 3);
+    await expect.poll(() => box.querySelector('details')).toBeNull();
+    expect(box.querySelector('.cerebro-markdown-text')).toBeNull();
+    expect(box.querySelector('.playground-chat__prompt')).toBe(asked);
+  });
+
+  it('asks for what changed since, and draws it after what it has', async () => {
+    const prompt = (id: string): ChatEntry => ({ kind: 'prompt', id, text: id, time: 1 });
+    has.length = 0;
+    chat = [prompt('a'), prompt('b')];
+    session('d', '/r');
+    const box = mount('d');
+    const shown = () =>
+      [...box.querySelectorAll('.playground-chat__prompt')].map((p) => p.textContent);
+    await expect.poll(shown).toEqual(['a', 'b']);
+    from = 1;
+    chat = [prompt('a'), prompt('c'), prompt('d')];
+    written.set('d', 1);
+    await expect.poll(shown).toEqual(['a', 'c', 'd']);
+    // Nothing new.
+    from = 3;
+    written.set('d', 2);
+    await expect.poll(() => has.length).toBe(3);
+    expect(shown()).toEqual(['a', 'c', 'd']);
+    expect(has).toEqual([
+      undefined,
+      { of: 'x', revision: 1, first: 0 },
+      { of: 'x', revision: 2, first: 0 },
+    ]);
+  });
+
+  it('starts with its last entries, and has those before as it’s scrolled up', async () => {
+    chat = Array.from({ length: 40 }, (_, i) => ({
+      kind: 'prompt',
+      id: `p${String(i)}`,
+      text: `${String(i)}\nx`,
+      time: i,
+    }));
+    first = 28;
+    session('e', '/r');
+    const box = mount('e');
+    const list = () => box.querySelector('.playground-chat__list') as HTMLElement;
+    const shown = () =>
+      [...box.querySelectorAll('.playground-chat__prompt')].map((p) => p.getAttribute('data-id'));
+    const ids = (from: number) => chat.slice(from).map((e) => e.id);
+    await expect.poll(shown).toEqual(ids(28));
+    await expect
+      .poll(() => list().scrollTop + list().clientHeight)
+      .toBeGreaterThan(list().scrollHeight - 4);
+    const had = shown();
+    // Scrolled up: more above, and what shows stays where it is.
+    const kept = box.querySelector(`[data-id="${String(had[1])}"]`) as HTMLElement;
+    list().scrollTop = 40;
+    const top = kept.getBoundingClientRect().top;
+    await expect.poll(() => shown().length).toBeGreaterThan(had.length);
+    await expect.poll(() => list().scrollTop).toBeGreaterThan(list().clientHeight);
+    expect(kept.getBoundingClientRect().top).toBeCloseTo(top, 0);
+    expect(shown()).toEqual(ids(40 - shown().length));
+    // A prompt before them, opened from the tool window; one that's in no entry is asked for once.
+    showPrompt('e', 'p3');
+    await expect.poll(() => shown()[0]).toBe('p1');
+    const prompt = box.querySelector('[data-id="p3"]') as HTMLElement;
+    expect(prompt.getBoundingClientRect().top - list().getBoundingClientRect().top).toBeCloseTo(
+      16,
+      0,
+    );
+    const asked = has.length;
+    showPrompt('e', 'none');
+    await expect.poll(() => has.length).toBe(asked + 1);
+  });
+
+  it('has more than its last entries at once when they don’t fill it', async () => {
+    chat = Array.from({ length: 9 }, (_, i) => ({
+      kind: 'prompt',
+      id: `p${String(i)}`,
+      text: 'x',
+      time: i,
+    }));
+    first = 8;
+    session('q', '/r');
+    const box = mount('q');
+    const prompts = () => box.querySelectorAll('.playground-chat__prompt').length;
+    await expect.poll(prompts).toBeGreaterThan(1);
+  });
+
+  it('doesn’t go on asking for earlier entries when that fails', async () => {
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    chat = ['a', 'b'].map((id) => ({ kind: 'prompt', id, text: id, time: 1 }));
+    first = 1;
+    failing = true;
+    has.length = 0;
+    session('w', '/r');
+    const box = mount('w');
+    await vi.waitFor(() => {
+      expect(failed).toHaveBeenCalled();
+    });
+    // Again as it's scrolled, at most: it was, to its end.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(has.length).toBeLessThan(4);
+    expect(box.querySelectorAll('.playground-chat__prompt')).toHaveLength(1);
+    failed.mockRestore();
+  });
+
   it('stays at its end as it grows, unless scrolled up', async () => {
     const long = (n: number): ChatEntry[] =>
       Array.from({ length: n }, (_, i) => ({
@@ -159,10 +359,12 @@ describe('the Chat view', () => {
   it('says why it couldn’t read, and shows none without a host', async () => {
     const failed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     session('s1', '/s');
-    mount('s1');
+    const unread = mount('s1').querySelector('.playground-chat__entries');
+    expect(unread?.textContent).toBe('Loading…');
     await vi.waitFor(() => {
       expect(failed).toHaveBeenCalledWith('Reading the conversation failed', expect.anything());
     });
+    expect(unread?.textContent).toBe('No conversation yet');
     failed.mockRestore();
     dispose?.();
     session('t1', '/t');

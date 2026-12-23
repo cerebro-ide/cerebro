@@ -14,7 +14,7 @@
 // (VcsLogGraphTable). Claims: the lane's width, the dot's size, and the dates as "Today 10:15" or
 // the system's short date and time.
 
-import { formatSequence, type Platform } from '@cerebro-ide/commands';
+import { chordFromEvent, formatSequence, type Platform } from '@cerebro-ide/commands';
 import { onCleanup, type Child } from '@cerebro-ide/jsx';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import {
@@ -1203,7 +1203,7 @@ interface MergeParent {
 /**
  * The files changed between two commits, as a tree: the Log's selected commit's, and the Push
  * dialog's. With `open`, Enter or a double click opens a file's diff, and F4 the file itself, as
- * IntelliJ's Jump to Source.
+ * IntelliJ's Jump to Source; with `openDiff` alone, only the diff.
  */
 export function CommitFiles(props: {
   services: MenuServices;
@@ -1222,6 +1222,11 @@ export function CommitFiles(props: {
    */
   parents?: readonly MergeParent[] | undefined;
   open?: (tab: Tab, chain?: readonly string[]) => void;
+  /**
+   * In place of `open`, where only a diff can be opened: in a window of its own over a dialog, which
+   * an editor's tab, or the Log, would be behind.
+   */
+  openDiff?: (tab: Tab, chain?: readonly string[]) => void;
   /** The file to select once they're read. */
   selected?: string | undefined;
   /** Given, as it shows, what reads the selected file's change (reactively). */
@@ -1236,6 +1241,8 @@ export function CommitFiles(props: {
   message?: string;
 }) {
   const { range, open, onContextMenu: menu } = props;
+  // One or the other is given.
+  const openDiff = (props.openDiff ?? open) as NonNullable<typeof open>;
   /** All it changes, as read. */
   const read = signal<readonly Change[]>([]);
   const affected = () => props.affected?.();
@@ -1276,7 +1283,7 @@ export function CommitFiles(props: {
   const showDiff = (node: Extract<ChangeNode, { kind: 'file' }>) => {
     // Through the files beside it, as IntelliJ's.
     const beside = [...fileByKey.values()].filter((other) => other.parent === node.parent);
-    open?.(
+    openDiff(
       diffTab(node.change.path, rangeFor(node)),
       beside.map((other) => other.change.path),
     );
@@ -1286,7 +1293,6 @@ export function CommitFiles(props: {
     // Read again as the rows change.
     changes.get();
     byParent.get();
-    if (!open) return [];
     const under = (node: ChangeNode): Extract<ChangeNode, { kind: 'file' }>[] =>
       node.kind === 'file' ? [node] : node.kind === 'note' ? [] : node.children.flatMap(under);
     const all = files.selectedNodes.flatMap(under);
@@ -1311,15 +1317,18 @@ export function CommitFiles(props: {
         return;
       }
       const paths = target.compared().map((change) => change.path);
-      open?.(diffTab(paths[0] as string, target.range()), paths);
+      openDiff(diffTab(paths[0] as string, target.range()), paths);
     },
     range: () => rangeFor(several() ? comparedFiles()[0] : selectedFile()),
     worktree: props.worktree,
     open: (tab, chain) => open?.(tab, chain),
-    chosen: () => chosenFiles().map((node) => node.change),
+    chosen: () => (open ? chosenFiles().map((node) => node.change) : []),
     compared: () => {
       if (several()) return comparedFiles().map((node) => node.change);
-      const change = target.selected();
+      // Read again as the rows change.
+      changes.get();
+      byParent.get();
+      const change = selectedFile()?.change;
       return change ? [change] : [];
     },
     apply: async (reverse) => {
@@ -1483,6 +1492,20 @@ export function CommitFiles(props: {
           const to = event.relatedTarget as Node | null;
           if (!(event.currentTarget as HTMLElement).contains(to)) focusedFiles.set(undefined);
         }}
+        on:keydown={(event) => {
+          // A dialog keeps its keys from the app's shortcuts, those for what's behind it: Show Diff's
+          // is for this list, as its button says.
+          const { keymap, commands } = props.services;
+          const chord = chordFromEvent(event);
+          if (
+            chord !== undefined &&
+            keymap?.commandsFor(chord).includes('log.files.showDiff') &&
+            (event.currentTarget as HTMLElement).closest('[aria-modal="true"]')
+          ) {
+            event.preventDefault();
+            commands.execute('log.files.showDiff', { files: target });
+          }
+        }}
       >
         <div class="playground-log__files-toolbar" role="toolbar" aria-label="Changes">
           <ToolbarButton
@@ -1595,6 +1618,18 @@ export function CommitFiles(props: {
   };
 }
 
+/** A commit's message, then its hash, author and date: under its files, in the Log and in Push. */
+export function CommitDetails(props: { commit: LogCommit }): Node {
+  const { commit } = props;
+  return (
+    <div class="playground-log__details cerebro-selectable">
+      <p class="playground-log__details-subject">{commit.subject}</p>
+      {commit.body === '' ? null : <p class="playground-log__details-body">{commit.body}</p>}
+      <p class="playground-log__details-signature">{signature(commit)}</p>
+    </div>
+  );
+}
+
 /** The selected commit's changed files, then its details. */
 export function CommitPane(props: {
   services: MenuServices;
@@ -1627,11 +1662,7 @@ export function CommitPane(props: {
         affected={() => log.affected()}
         message={messageOf(commit)}
       />,
-      <div class="playground-log__details cerebro-selectable">
-        <p class="playground-log__details-subject">{commit.subject}</p>
-        {commit.body === '' ? null : <p class="playground-log__details-body">{commit.body}</p>}
-        <p class="playground-log__details-signature">{signature(commit)}</p>
-      </div>,
+      <CommitDetails commit={commit} />,
     ];
   };
 }

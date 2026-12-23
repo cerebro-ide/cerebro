@@ -2757,12 +2757,19 @@ describe('terminals', () => {
     expect(await ui.request('sessions.prompts', { id: 's' })).toEqual([
       { id: 'u1', text: 'Fix it', time: Date.parse('2026-12-22T03:00:00.000Z') },
     ]);
-    expect(await ui.request('sessions.chat', { id: 's' })).toEqual({
+    const chat = (await ui.request('sessions.chat', { id: 's' })) as object;
+    expect(chat).toMatchObject({
+      from: 0,
       entries: [
         { kind: 'prompt', id: 'u1', text: 'Fix it', time: Date.parse('2026-12-22T03:00:00.000Z') },
       ],
     });
-    expect(await ui.request('sessions.chat', { id: 'none' })).toEqual({ entries: [] });
+    // Read already: nothing new.
+    expect(await ui.request('sessions.chat', { id: 's', had: chat })).toMatchObject({
+      from: 1,
+      entries: [],
+    });
+    expect(await ui.request('sessions.chat', { id: 'none' })).toBeNull();
     // Its transcript watched once asked for: a reply written after its Stop hook is told of.
     const written = vi.fn();
     ui.onNotification('sessions.transcript', written);

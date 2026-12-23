@@ -1,15 +1,8 @@
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
-import {
-  chatOf,
-  contextOf,
-  promptsOf,
-  readChat,
-  readPrompts,
-  TranscriptWatch,
-} from '../src/transcripts.js';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { Transcript, Transcripts, TranscriptWatch, type Chat } from '../src/transcripts.js';
 
 /** A transcript entry, as Claude Code writes them (measured, 2.1.354). */
 const user = (uuid: string, content: unknown, extra: object = {}) =>
@@ -21,12 +14,28 @@ const user = (uuid: string, content: unknown, extra: object = {}) =>
     ...extra,
   });
 
+const dir = mkdtempSync(join(tmpdir(), 'cerebro-transcript-'));
+afterAll(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+let files = 0;
+/** A transcript of these lines, and its file. */
+function transcript(...lines: string[]) {
+  const file = join(dir, `${String(++files)}.jsonl`);
+  writeFileSync(file, lines.map((line) => `${line}\n`).join(''));
+  return { file, read: new Transcript(file) };
+}
+
 describe('a session’s prompts', () => {
-  it('are its user’s prompts, in order, not tool results, skills, subagents, commands or tasks', () => {
+  it('are its user’s prompts, in order, not tool results, skills, subagents, commands or tasks', async () => {
     const text = [
       JSON.stringify({ type: 'session-owner' }),
       user('1', 'Fix the bug'),
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Done' }] } }),
+      JSON.stringify({
+        type: 'assistant',
+        uuid: 'a',
+        message: { content: [{ type: 'text', text: 'Done' }] },
+      }),
       user('2', [{ type: 'tool_result', content: 'ok' }]),
       user('3', [{ type: 'text', text: 'Base directory for this skill' }], { isMeta: true }),
       user('4', 'A subagent’s task', { isSidechain: true }),
@@ -47,19 +56,10 @@ describe('a session’s prompts', () => {
       'not json',
       '',
     ].join('\n');
-    expect(promptsOf(text)).toEqual([
+    expect(await transcript(text).read.prompts()).toEqual([
       { id: '1', text: 'Fix the bug', time: Date.parse('2026-12-22T03:00:00.000Z') },
       { id: '7', text: 'Look at this\nand this', time: Date.parse('2026-12-22T03:00:00.000Z') },
     ]);
-  });
-
-  it('are read from its file; none if it can’t be read', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'cerebro-transcript-'));
-    const file = join(dir, 's.jsonl');
-    writeFileSync(file, `${user('1', 'Hello')}\n`);
-    expect((await readPrompts(file)).map((p) => p.text)).toEqual(['Hello']);
-    expect(await readPrompts(join(dir, 'none.jsonl'))).toEqual([]);
-    rmSync(dir, { recursive: true, force: true });
   });
 });
 
@@ -71,7 +71,7 @@ describe('a session’s conversation', () => {
       { type: 'tool_result', tool_use_id: id, content, ...(error ? { is_error: true } : {}) },
     ]);
 
-  it('is its prompts, replies and tool calls with their results, in order; not thinking', () => {
+  it('is its prompts, replies and tool calls with their results, in order; not thinking', async () => {
     const time = Date.parse('2026-12-22T03:00:00.000Z');
     const text = [
       user('p1', 'Fix it'),
@@ -103,7 +103,7 @@ describe('a session’s conversation', () => {
       user('u9', [{ type: 'text', text: 'A prompt in blocks' }]),
       'not json',
     ].join('\n');
-    expect(chatOf(text)).toEqual([
+    expect((await transcript(text).read.chat()).entries).toEqual([
       { kind: 'prompt', id: 'p1', text: 'Fix it', time },
       { kind: 'reply', id: 'a2:0', text: 'Looking **now**.' },
       { kind: 'tool', id: 't1', name: 'Bash', input: { command: 'ls' }, result: 'a.ts' },
@@ -121,24 +121,79 @@ describe('a session’s conversation', () => {
     ]);
   });
 
-  it('is read from its file; none if it can’t be read', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'cerebro-chat-'));
-    const file = join(dir, 's.jsonl');
-    writeFileSync(file, `${user('1', 'Hello')}\n`);
-    expect(await readChat(file)).toEqual({
-      entries: [expect.objectContaining({ kind: 'prompt' })],
-    });
-    const usage = { input_tokens: 2, cache_creation_input_tokens: 5, cache_read_input_tokens: 3 };
-    appendFileSync(file, `${JSON.stringify({ type: 'assistant', message: { usage } })}\n`);
-    expect((await readChat(file)).context).toBe(10);
-    expect(await readChat(join(dir, 'none.jsonl'))).toEqual({ entries: [] });
-    rmSync(dir, { recursive: true, force: true });
+  it('is read on as it’s written, giving a page what changed since it read it', async () => {
+    const { file, read } = transcript(
+      user('p1', 'One'),
+      assistant('a1', [{ type: 'tool_use', id: 't1', name: 'Bash', input: {} }]),
+      assistant('a2', [{ type: 'text', text: 'Meanwhile' }]),
+    );
+    const texts = (chat: Chat) =>
+      chat.entries.map((e) => (e.kind === 'tool' ? `${e.name}: ${e.result ?? '…'}` : e.text));
+    const first = await read.chat();
+    expect([first.from, texts(first)]).toEqual([0, ['One', 'Bash: …', 'Meanwhile']]);
+    // Nothing written since: nothing given.
+    const same = await read.chat({ had: first });
+    expect([same.from, same.entries]).toEqual([3, []]);
+    // A line half written waits for its end, a character of it cut in two; a tool's result changes its call.
+    const line = Buffer.from(`${user('p2', 'Deux é')}\n`);
+    const cut = line.indexOf('é') + 1;
+    appendFileSync(file, `${result('r1', 't1', 'ok')}\n`);
+    appendFileSync(file, line.subarray(0, cut));
+    const second = await read.chat({ had: same });
+    expect([second.from, texts(second)]).toEqual([1, ['Bash: ok', 'Meanwhile']]);
+    appendFileSync(file, line.subarray(cut));
+    const third = await read.chat({ had: second });
+    expect([third.from, texts(third)]).toEqual([3, ['Deux é']]);
+    // A page with an earlier reading, or another transcript's, or none.
+    expect((await read.chat({ had: first })).from).toBe(1);
+    expect((await read.chat({ had: { ...third, of: 'another' } })).from).toBe(0);
+    expect(texts(await read.chat())).toEqual(['One', 'Bash: ok', 'Meanwhile', 'Deux é']);
+    // Written anew: read from its start.
+    writeFileSync(file, `${user('p3', 'New')}\n`);
+    const anew = await read.chat({ had: third });
+    expect([anew.from, texts(anew)]).toEqual([0, ['New']]);
   });
 
-  it('has the tokens in its context after its last answer, what was cached included', () => {
+  it('is given from its end, and earlier entries as asked', async () => {
+    const lines = Array.from({ length: 450 }, (_, i) => user(`p${String(i)}`, String(i)));
+    const { file, read } = transcript(...lines);
+    const given = (chat: Chat) => [chat.first, chat.from, chat.entries.length];
+    const end = await read.chat();
+    expect(given(end)).toEqual([250, 250, 200]);
+    // As it's written: from where the page has it.
+    appendFileSync(file, `${user('p450', '450')}\n`);
+    const grown = await read.chat({ had: end });
+    expect(given(grown)).toEqual([250, 450, 1]);
+    // More, up to the first; or from a prompt on, if it's before what the page has.
+    const more = await read.chat({ had: grown, earlier: true });
+    expect(given(more)).toEqual([50, 50, 401]);
+    expect(given(await read.chat({ had: more, earlier: true }))).toEqual([0, 0, 451]);
+    expect(given(await read.chat({ had: more, prompt: 'p20' }))).toEqual([20, 20, 431]);
+    expect(given(await read.chat({ had: more, prompt: 'p100' }))).toEqual([50, 451, 0]);
+    expect(given(await read.chat({ had: more, prompt: 'none' }))).toEqual([50, 451, 0]);
+  });
+
+  it('is read however long its lines are, in pieces', async () => {
+    const long = 'x'.repeat(3_000_000);
+    const { read } = transcript(user('1', long), user('2', 'After'));
+    expect((await read.prompts()).map((p) => p.text.length)).toEqual([long.length, 5]);
+  });
+
+  it('is none if its file can’t be read, until it can', async () => {
+    const file = join(dir, 'late.jsonl');
+    const kept = new Transcripts();
+    const read = kept.of(file);
+    expect(kept.of(file)).toBe(read);
+    expect(await read.chat()).toMatchObject({ from: 0, entries: [] });
+    writeFileSync(file, `${user('1', 'Hello')}\n`);
+    expect((await read.chat()).entries).toHaveLength(1);
+  });
+
+  it('has the tokens in its context after its last answer, what was cached included', async () => {
+    const contextOf = async (text: string) => (await transcript(text).read.chat()).context;
     const answer = (usage: unknown, more = {}) =>
       JSON.stringify({ type: 'assistant', uuid: 'a', message: { usage }, ...more });
-    expect(contextOf(user('1', 'Hello'))).toBeUndefined();
+    expect(await contextOf(user('1', 'Hello'))).toBeUndefined();
     // Measured on 2.1.353: 2 + 15,791 + 10,714, the status line's 26,507.
     const first = {
       input_tokens: 2,
@@ -146,7 +201,7 @@ describe('a session’s conversation', () => {
       cache_creation_input_tokens: 15791,
       cache_read_input_tokens: 10714,
     };
-    expect(contextOf(answer(first))).toBe(26507);
+    expect(await contextOf(answer(first))).toBe(26507);
     // The last answer's; not a subagent's, nor one without counts; the cache's counts if any.
     const text = [
       answer(first),
@@ -157,7 +212,7 @@ describe('a session’s conversation', () => {
       'garbled',
       JSON.stringify({ type: 'assistant' }),
     ].join('\n');
-    expect(contextOf(text)).toBe(40);
+    expect(await contextOf(text)).toBe(40);
   });
 });
 

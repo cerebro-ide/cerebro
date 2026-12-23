@@ -1,6 +1,6 @@
 import { CommandRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
-import { CodeEditor, EditorDocument } from '@cerebro-ide/ui-editor';
+import { CodeEditor, EditorDocument, MarkdownText } from '@cerebro-ide/ui-editor';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { setupEdit, type EditAction } from '../src/edit.js';
@@ -159,6 +159,21 @@ describe('Edit → Cut, Copy and Paste', () => {
     expect(enabled('copy')).toBe(false);
     document.getSelection()?.selectAllChildren(paragraph);
     expect(enabled('copy')).toBe(true);
+    document.getSelection()?.removeAllRanges();
+
+    // Selected with the mouse, after a field had the focus: copied from there, not from the field.
+    const input = field();
+    const words = [paragraph, add(MarkdownText({ text: 'words' }) as HTMLElement)];
+    for (const element of words) {
+      await userEvent.click(input);
+      expect(enabled('paste')).toBe(true);
+      await userEvent.dblClick(element, { position: { x: 5, y: 10 } });
+      await expect.poll(() => enabled('paste')).toBe(false);
+      expect(String(document.getSelection())).not.toBe('');
+      expect(enabled('copy')).toBe(true);
+      commands.execute('edit.copy');
+      expect(document.activeElement).toBe(document.body);
+    }
     document.getSelection()?.removeAllRanges();
 
     const terminal = add(document.createElement('div'));

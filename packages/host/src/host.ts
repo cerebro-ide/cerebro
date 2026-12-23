@@ -20,7 +20,7 @@ import {
 import { claudeVersion, findClaude } from './claude.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { SessionStore } from './sessions.js';
-import { readChat, readPrompts, TranscriptWatch } from './transcripts.js';
+import { Transcripts, TranscriptWatch, type Asked } from './transcripts.js';
 import { sessionChanges, SESSIONS } from './session-changes.js';
 import { listTurns, TurnRecorder, worktreeAt } from './turns.js';
 import {
@@ -1924,22 +1924,23 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (session) connection.notify('sessions.changed', session);
     return session ?? null;
   });
+  const transcripts = new Transcripts();
   // A session's prompts, from its transcript: none for one not kept, or not yet told its transcript.
   connection.onRequest('sessions.prompts', async (params) => {
     const transcript = (await sessions).get(text(params, 'id'))?.transcript;
-    return transcript === undefined ? [] : readPrompts(transcript);
+    return transcript === undefined ? [] : transcripts.of(transcript).prompts();
   });
   // A session's conversation, for its Chat view, from its transcript: none until it has one. Its
   // transcript watched from then on, each change told.
-  const transcripts = new TranscriptWatch((id) => {
+  const watched = new TranscriptWatch((id) => {
     connection.notify('sessions.transcript', { id });
   });
   connection.onRequest('sessions.chat', async (params) => {
     const id = text(params, 'id');
     const transcript = (await sessions).get(id)?.transcript;
-    if (transcript === undefined) return { entries: [] };
-    transcripts.watch(id, transcript);
-    return readChat(transcript);
+    if (transcript === undefined) return null;
+    watched.watch(id, transcript);
+    return transcripts.of(transcript).chat(params as Asked);
   });
   // The user's groups: each change told as the whole list, in order.
   const groupsChanged = async () => {
@@ -2088,7 +2089,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     ]);
     clearTimeout(late);
     terminals.closeAll();
-    transcripts.closeAll();
+    watched.closeAll();
     hookServer.close();
     askServer.close();
     rmSync(scripts.folder, { recursive: true, force: true });

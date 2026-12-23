@@ -3119,10 +3119,21 @@ words and behaviour are from its source (`VcsPushDialog`, `PushLog`, `GitPushRes
   fetched (IntelliJ's `git.use.push.force.with.lease`, on by default); "Force pushed main to
   origin/main" when it replaced commits (git's "+"), and "Force-with-lease push main to origin/main
   was rejected" when the remote's branch had moved ("stale info"). Measured on real git.
+- **A file's diff opens from the dialog** (added 2026-12-22), on Show Diff, Ctrl+D, Enter or a
+  double click, so what an agent committed can be checked before it's pushed. It opens in a window of
+  its own, over the dialog, also when diffs are chosen to open as tabs: a tab would be behind the
+  dialog. The unmerged commits' dialog does the same (changed with it: with diffs as tabs, its diffs
+  opened behind it). Revert Selected Changes and History Up to Here stay off in the Push dialog, as
+  what they do shows behind it. An Enter that opens a row stays in the list (fixed with it):
+  a dialog around it took it as its button's too, so in the unmerged commits' dialog it also put the
+  branch back.
+- **A commit's message shows under its files** (added 2026-12-22), with its hash, author and date, as
+  the Log's details: what an agent says it did, beside what it changed, before it's pushed.
+  IntelliJ's Show Details does this; here it's no button, but always there with a commit selected
+  (Claude's choice, open to change). With the repository's row selected there's none.
 - **Not yet:** several repositories at once (asking for credentials: done, see "Logging in to
   remotes"). IntelliJ's actions on a
-  rejected push's notification (Force push…, Force push anyway). In the dialog: selecting several commits, Show Details (the selected commit's
-  message under its files), and opening a file's diff.
+  rejected push's notification (Force push…, Force push anyway). In the dialog: selecting several commits.
 
 ## Notifications (2026-11-08)
 
@@ -4764,6 +4775,30 @@ sessions belong to the project, many to it, each knowing where it's working now.
   tab row's end switch the tab between Terminal and Chat, as a Markdown file's Editor and Preview;
   each tab keeps its own, and a new one takes the last chosen (Terminal at first). Claude's choices,
   open to change: what a folded line names, red for a failure, the last choice kept.
+  Its text can be selected and copied. Read again with each thing Claude does, it draws only the
+  entries that changed (changed 2026-12-22): drawn whole, it folded a tool call you had opened and
+  dropped the text you had selected, and took 200 ms for each new entry in a conversation of 1,500,
+  now 9 ms (measured in the tests' Chromium).
+  - **Long conversations** (2026-12-22, measured on two of this project's own): the host reads a
+    transcript on from where it had read to, in pieces, and gives the view the last 200 entries, then
+    only what changed. 200 more go in above as it's scrolled up, or as many as it takes to reach a
+    prompt opened from the tool window. The transcript was read whole at each change:
+
+    | | 70 MB, 3,400 entries | 727 MB, 38,000 entries |
+    |---|---|---|
+    | the host's reading at each change, before | 1 s, all its other work held up for 0.7 s | failed: longer than a string can be, so Chat and the prompts were empty |
+    | now | 1 ms | 1 ms |
+    | Chat opened, with all its entries | 3.3 s | 24 s, frozen for 9.5 s |
+    | now | 0.6 s | 4.1 s, the first time |
+
+    That Claude Code only adds to a transcript was seen on 2.1.356, not read in its documentation; one
+    that's another file, or shorter, is read again from its start. What's read is kept while the
+    project's open (100 MB of memory for the longest). 200 is Claude's choice, open to change.
+  A reply's links open (added 2026-12-22): a web page in the browser, as in a Markdown preview, and
+  a file in its worktree's editor, from the session's folder or the root, at its line when it names
+  one (`a.ts:12`, `a.ts#L12`). A file in no open project doesn't open. In the replies kept on the
+  machine it was built on, most links were to the web, pull requests among them. **Not yet:** a file
+  named in code and not as a link (`src/a.ts:12`), which Claude also writes.
 - **A prompt sent from Chat** (the design: "Chat isn't read-only: it has a prompt field as Claude's
   web app has it"): a field below the conversation, a rounded box with its send button at its end,
   growing with its lines; Enter sends, Shift+Enter breaks the line, as the web app's. It goes into
@@ -5763,7 +5798,10 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   - The same diff opened again brings its window to the front; another file's opens another
     window (Claude's choice, open to change; that IntelliJ opens a new one each time is a claim).
   - With the focus back, it reads the diff again, and shows it again only if it changed, so the
-    caret stays where it was. A tab was read again as it showed.
+    caret stays where it was. A tab was read again as it showed. Since 2026-12-22 a tab does
+    both while it shows, for a diff with the file as it is: its left side is read again as a commit
+    is made, whoever makes it (the repository's refs, read every 2 s), and an image written over is
+    seen with the focus back. Before, it kept showing what it was first read as (a test shows it).
   - Escape closes it (added 2026-11-12, Ido: "a sub window such as the diff window, pressing esc
     on the keyboard should close it"), as IntelliJ's diff window, a dialog, closes; not when
     something in it takes the key first (a popup, a shortcut, the editor). Dialogs already closed on
@@ -7642,6 +7680,20 @@ worktree, and a Claude tool window running `claude`.
   - **Not yet:** shells that take other arguments (csh, Nushell, PowerShell), which fail as above; not
     tried on macOS from the Dock.
   - Claude's choices, open to change.
+- **Links open with a Ctrl+click,** Cmd on macOS (2026-12-22), shown underlined, with the hand, under
+  the pointer, as WebStorm's (its help page "Terminal": paths "appear as hyperlinks" on hover, "Hold
+  Ctrl and click"). Claude's addition: Claude Code and the tools it runs print pull requests'
+  addresses and places in files, and none could be opened.
+  - A web address opens in the browser; a file at its line and column, as tools print them (`a.ts:12:5`,
+    TypeScript's `a.ts(12,5)`), in its worktree's editor.
+  - A path is from the folder the session works in, or the terminal was started in, or the root. It's
+    a link only when the file's there (the host is asked as the pointer comes over it) and in an open
+    project.
+  - One wrapped by the terminal is one link. A program that takes the mouse isn't told of the click,
+    and a link goes when the program writes over it.
+  - **Not yet:** paths from a folder the shell went to with `cd`, or a package's (Vitest prints them so);
+    a folder, which WebStorm shows in the Project view; its "Open link" in a tooltip; links a program
+    marks itself (OSC 8); one a program breaks into lines of its own, as Claude Code may (a claim).
 - **Not done:** small gaps between block characters at line height 1.2, and our cursor's outline
   showing over Claude's own input while unfocused.
 
@@ -7728,6 +7780,10 @@ Ido: the UI behaves like an application, not a website.
 - **No text selection by default.** It's enabled only where it makes sense: text inputs, and
   content marked `.cerebro-selectable`, such as editors, logs and terminals. Nothing is selected
   while dragging or resizing.
+- **Text selected on the page is what Edit acts on** (added 2026-12-22): Copy, and Ctrl+C, copied
+  from the last editor or field to have the focus, and moved the focus there, as a click on such
+  text gives the focus to nothing (measured in the app, with a commit's details). A Markdown file's
+  preview can be selected too, as in IntelliJ, where it's a browser's page (a claim).
 - **App cursors, never the pointing hand:**
   - the arrow on buttons, tabs, stripe icons and menu items;
   - resize cursors on splitters;

@@ -2906,6 +2906,8 @@ body,
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* Kept in place by the view itself as earlier entries go in above. */
+  overflow-anchor: none;
 }
 
 /* The prompt field, as the web app's: a rounded box below the conversation, its send button at its

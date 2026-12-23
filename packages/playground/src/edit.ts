@@ -43,6 +43,19 @@ function follow(): void {
   if (!inMenu(active)) lastFocused.set(active);
 }
 
+/**
+ * Text selected on the page itself, a conversation or a commit's details, takes the focus from where
+ * it was and gives it to nothing: Copy is of that text then, not of the field or editor before it.
+ */
+function followSelection(): void {
+  if (document.activeElement === document.body && selection() !== '') lastFocused.set(undefined);
+}
+
+/** The text selected, inside shadow roots too. */
+function selection(): string {
+  return document.getSelection()?.toString() ?? '';
+}
+
 /** What last had the focus outside a menu, while it's still on the page (a closed editor isn't). */
 function last(): Element | undefined {
   const focused = lastFocused.get();
@@ -91,7 +104,7 @@ function changeable(element: Element | undefined): boolean {
 function copyable(): boolean {
   const focused = last();
   if (editable(focused) || focused?.closest('.cm-content')) return true;
-  return (document.getSelection()?.toString() ?? '') !== '';
+  return selection() !== '';
 }
 
 /** What Undo or Redo would do in the editor that last had the focus; undefined outside one. */
@@ -144,6 +157,7 @@ export function setupEdit(commands: CommandRegistry): void {
   for (const type of ['focusin', 'keydown', 'pointerdown']) {
     window.addEventListener(type, follow, true);
   }
+  document.addEventListener('selectionchange', followSelection);
   const entries: ['cut' | 'copy' | 'paste', string, () => boolean][] = [
     ['cut', 'Cu&t', () => changeable(last())],
     ['copy', '&Copy', copyable],

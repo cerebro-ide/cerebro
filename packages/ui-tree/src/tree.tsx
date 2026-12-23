@@ -168,6 +168,10 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
     if (opens(row)) props.onOpen?.(row.node);
     else model.toggle(row.node);
   };
+  /** An Enter that opens a row is the tree's: a dialog it's in would press its button too. */
+  const taken = (event: KeyboardEvent) => {
+    if (props.onOpen) event.stopPropagation();
+  };
 
   /** A click's selection: the row alone, or with Ctrl (Cmd) added or taken out, or with Shift a range. */
   const click = (row: TreeRow<T>, event: MouseEvent) => {
@@ -217,11 +221,14 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
           ? model.rows.filter((row) => model.selection.has(row.key) && opens(row))
           : [];
         if (opening.length > 0) {
+          taken(event);
           for (const row of opening) props.onOpen?.(row.node);
           return;
         }
         const row = model.rows[model.selectedIndex];
-        if (row) open(row);
+        if (!row) return;
+        if (opens(row)) taken(event);
+        open(row);
       },
     };
     const action = keys[event.key];

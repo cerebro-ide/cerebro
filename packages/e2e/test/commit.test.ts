@@ -271,6 +271,13 @@ it('commits and pushes, with Commit and Push…, to the branch’s upstream', as
     .poll(() => shown.locator('.playground-push__target').textContent(), { timeout: 15_000 })
     .toBe('main→origin:main');
   expect(await shown.locator('.playground-push__commit').allTextContents()).toEqual(['Push it']);
+  // What's pushed, looked at first: a file's diff in a window over the dialog, which stays.
+  await shown.locator('.playground-push__files .cerebro-tree-row').first().click();
+  const diff = await diffWindow(running, () =>
+    shown.locator('.playground-push__files [aria-label^="Show Diff"]').click(),
+  );
+  await diff.locator('.cerebro-editor-diff').waitFor({ timeout: 15_000 });
+  await diff.close();
   await shown.locator('.cerebro-dialog__button', { hasText: 'Push' }).click();
   await expect
     .poll(
