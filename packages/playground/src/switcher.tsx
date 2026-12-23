@@ -34,7 +34,8 @@ import {
   type SwitcherHandle,
   type SwitcherItem,
 } from '@cerebro-ide/ui-popup';
-import { diffPath, tabIcon, tabPath } from './changes.js';
+import { tabIcon, tabPath } from './changes.js';
+import { diffPath } from './tab-ids.js';
 import { active } from './environments.js';
 import { fileIcon } from './file-icons.js';
 import { icon } from './icons.js';

@@ -1,0 +1,142 @@
+import { CommandRegistry, displayText, Keymap, MenuRegistry } from '@cerebro-ide/commands';
+import { ToolWindows } from '@cerebro-ide/layout';
+import { visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { globalSettings } from '../src/settings.js';
+
+let told: (on: boolean) => void = () => undefined;
+let full = false;
+let refused: Error | undefined;
+
+/** The modes as a window starts with them, in the app or in a browser. */
+async function start(app = true) {
+  if (app) {
+    window.cerebro = {
+      window: {
+        fullScreen: (on?: boolean) => {
+          if (refused && on !== undefined) return Promise.reject(refused);
+          if (on !== undefined && on !== full) {
+            full = on;
+            told(on);
+          }
+          return Promise.resolve(full);
+        },
+        onFullScreen: (listener: typeof told) => {
+          told = listener;
+          return () => undefined;
+        },
+      },
+    } as unknown as NonNullable<Window['cerebro']>;
+  }
+  vi.resetModules();
+  const { editorOnly, setupViewing } = await import('../src/viewing.js');
+  const services: MenuServices = {
+    commands: new CommandRegistry(),
+    menus: new MenuRegistry(),
+    keymap: new Keymap('other'),
+  };
+  const tools = new ToolWindows();
+  tools.register({ id: 'project', title: 'Project', anchor: 'left' });
+  tools.show('project');
+  setupViewing(services, tools);
+  const labels = () =>
+    visibleEntries(services, 'main/view/appearance').map((e) =>
+      'label' in e ? displayText(e.label) : '-',
+    );
+  const run = (id: string) => services.commands.execute(`view.${id}`);
+  return { editorOnly, tools, labels, run };
+}
+
+beforeEach(() => {
+  full = false;
+});
+afterEach(() => {
+  delete window.cerebro;
+  refused = undefined;
+  localStorage.removeItem('cerebro.viewing');
+});
+
+describe('View → Appearance', () => {
+  it('has the editor alone in Distraction Free Mode, the tool windows hidden till it’s left', async () => {
+    const { editorOnly, tools, labels, run } = await start(false);
+    expect(labels()).toEqual(['Enter Distraction Free Mode']);
+    expect(editorOnly()).toBeUndefined();
+    run('distractionFree');
+    expect([editorOnly(), tools.anyOpen]).toEqual(['editor', false]);
+    expect(labels()).toEqual(['Exit Distraction Free Mode']);
+    run('distractionFree');
+    expect([editorOnly(), tools.isVisible('project')]).toEqual([undefined, true]);
+    // None open: none's shown after.
+    tools.hide('project');
+    run('distractionFree');
+    run('distractionFree');
+    expect(tools.anyOpen).toBe(false);
+    // One shown meanwhile stays.
+    tools.show('project');
+    run('distractionFree');
+    tools.show('project');
+    run('distractionFree');
+    expect(tools.isVisible('project')).toBe(true);
+  });
+
+  it('is the same when the window’s opened again', async () => {
+    const first = await start(false);
+    first.run('distractionFree');
+    const second = await start(false);
+    second.tools.hide('project');
+    expect(second.editorOnly()).toBe('editor');
+    second.run('distractionFree');
+    const third = await start(false);
+    expect(third.editorOnly()).toBeUndefined();
+    // With none hidden, none's shown after.
+    third.tools.hide('project');
+    third.run('distractionFree');
+    const fourth = await start(false);
+    fourth.tools.hide('project');
+    expect(fourth.editorOnly()).toBe('editor');
+    fourth.run('distractionFree');
+    expect(fourth.tools.anyOpen).toBe(false);
+  });
+
+  it('fills the screen in the app, and does both in Zen Mode', async () => {
+    const { editorOnly, tools, labels, run } = await start();
+    expect(labels()).toEqual([
+      'Enter Distraction Free Mode',
+      'Enter Full Screen',
+      'Enter Zen Mode',
+    ]);
+    run('fullScreen');
+    expect([full, editorOnly()]).toEqual([true, undefined]);
+    run('zen');
+    expect([full, editorOnly(), tools.anyOpen]).toEqual([true, 'bare', false]);
+    expect(labels()).toEqual(['Exit Distraction Free Mode', 'Exit Full Screen', 'Exit Zen Mode']);
+    run('zen');
+    expect([full, editorOnly(), tools.anyOpen]).toEqual([false, undefined, true]);
+    // Left by the system's own controls: the header's back.
+    run('zen');
+    full = false;
+    told(false);
+    expect(editorOnly()).toBe('editor');
+    // From there, Zen Mode is only the screen filled.
+    run('zen');
+    expect(editorOnly()).toBe('bare');
+  });
+
+  it('knows the window fills the screen as it starts, and says why it couldn’t', async () => {
+    full = true;
+    const { labels, run } = await start();
+    await expect.poll(labels).toContain('Exit Full Screen');
+    refused = new Error('no');
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    run('fullScreen');
+    await expect.poll(() => logged.mock.calls).toEqual([['Filling the screen failed', refused]]);
+    logged.mockRestore();
+  });
+
+  it('has the text as wide as 120 columns of the editor’s font', async () => {
+    await start(false);
+    const width = () => document.documentElement.style.getPropertyValue('--cerebro-editor-measure');
+    expect(globalSettings.get('editor.fontSize')).toBe(13);
+    expect(width()).toBe('1036px');
+  });
+});

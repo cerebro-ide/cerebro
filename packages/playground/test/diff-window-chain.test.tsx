@@ -28,6 +28,7 @@ beforeAll(async () => {
     host: {
       request: (_project: string, method: string, params: { file: string }) => {
         if (method === 'editorconfig.of') return Promise.resolve(null);
+        if (method === 'sessions.list') return Promise.resolve([]);
         requests.push(params.file);
         // Two changes, lines 0 and 10, far enough apart to be two.
         const middle = Array.from({ length: 9 }, (_, i) => String(i + 1)).join('\n');

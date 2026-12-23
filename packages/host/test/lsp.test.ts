@@ -2053,6 +2053,21 @@ describe('the type hierarchy, from TypeScript’s server and basedpyright', () =
     const PySquare = type('Square', 'class', `${py}/shapes.py`, 3, 6);
     expect(await servers.subtypes(py, PyBase)).toEqual([PySquare]);
     expect(await servers.supertypes(py, PySquare)).toEqual([PyBase]);
+    // Square has Base's area; Small has it through Square.
+    const inherited = await servers.inherited(ts, squareFile);
+    const area = {
+      name: 'area',
+      kind: 'method',
+      from: { line: 1, column: 37 },
+      to: { line: 1, column: 57 },
+      at: { line: 1, column: 37 },
+      children: [],
+      inherited: { path: `${ts}/base.ts`, owner: 'Base' },
+    };
+    expect(inherited).toEqual([
+      { at: { line: 1, column: 13 }, members: [area] },
+      { at: { line: 2, column: 13 }, members: [area] },
+    ]);
   });
 });
 

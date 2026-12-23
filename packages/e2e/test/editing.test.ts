@@ -437,7 +437,9 @@ it('scrolls tabs that don’t fit, keeping the active one in view, and lists the
   // The tabs the tests before left may not fit already: measured locally, 534 px of them in a
   // 459 px strip.
   const before = await more.isVisible();
-  for (let i = 0; i < 16; i++) await open(`file${String(i)}.txt`);
+  // Up to the tab limit, ten to start with: one more would close one of them.
+  const files = 10 - (await page().locator('.cerebro-editor-tab').count());
+  for (let i = 0; i < files; i++) await open(`file${String(i)}.txt`);
   await more.waitFor();
   // The active tab, the last opened, is whole inside the strip.
   const inView = () =>
@@ -458,7 +460,7 @@ it('scrolls tabs that don’t fit, keeping the active one in view, and lists the
   expect(await inView()).toBe(true);
   // Leaves the tabs as they were. The middle button's event, not a real click: under xvfb in CI a
   // forced middle click on a scrolled tab could wait forever (navigation.test.ts clicks for real).
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < files; i++) {
     await page()
       .locator('.cerebro-editor-tab', { hasText: `file${String(i)}.txt` })
       .dispatchEvent('auxclick', { button: 1 });

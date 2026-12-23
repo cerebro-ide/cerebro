@@ -9,7 +9,6 @@ import { SHOW_DELAY } from '@cerebro-ide/ui-tooltip';
 import type { Change } from '../src/changes.js';
 import { formatCommitDate } from '../src/dates.js';
 import {
-  EMPTY_TREE,
   GitLogView,
   matchRanges,
   PAGE,
@@ -40,6 +39,7 @@ import {
   historyTitle,
   type FileHistory,
 } from '../src/git-log.js';
+import { EMPTY_TREE } from '../src/git-refs.js';
 import { colorToken, javaHash } from '../src/log-graph.js';
 import { documentFor } from '../src/documents.js';
 import type { EditorDocument } from '@cerebro-ide/ui-editor';

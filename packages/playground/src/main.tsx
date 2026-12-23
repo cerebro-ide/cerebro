@@ -82,7 +82,9 @@ import { fetching, pullingFrom, setupFetchPull } from './fetch-pull.js';
 import { setupFontSize } from './font-size.js';
 import { setupOptimizeImports } from './optimize-imports.js';
 import { activity, lastWords, notifySystem, setupAtWork, showAtWork } from './at-work.js';
-import { annotationFor, setupBlame } from './blame.js';
+import { annotationFor, setupBlame, type AnnotationActions } from './blame.js';
+import { annotatingDiff, setupAnnotateDiff } from './annotate-diff.js';
+import { setupAnnotateFile } from './annotate-file.js';
 import { setupConflicts } from './conflicts.js';
 import { setupMergeRebase } from './merge-rebase.js';
 import { setupBranches } from './branches.js';
@@ -101,7 +103,9 @@ import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
 import { setupRenameFile } from './rename-file.js';
+import { committedOf, committedText } from './committed.js';
 import { setupCompareFiles } from './compare-files.js';
+import { setupGoToTest } from './go-to-test.js';
 import { setupFileClipboard } from './file-clipboard.js';
 import {
   OPTIONS_MENU as STRUCTURE_OPTIONS,
@@ -131,27 +135,25 @@ import { setupSwitcher } from './switcher.js';
 import {
   AgentChangesView,
   commitTarget,
-  diffPath,
   tabIcon,
   tabPath,
-  diffRange,
-  diffTab,
-  revisionOf,
   setupChanges,
   showTurn,
-  type Range,
 } from './changes.js';
+import { diffPath, diffRange, diffTab, revisionOf, type Range } from './tab-ids.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { terminalLink, type FilePlace } from './links.js';
 import { ChatView, chooseView, showChat, showTerminal, viewOf } from './chat.js';
-import { agentLabels, agentSessions, type SessionGroup } from './agents.js';
+import { agentLabels, agentSessions, sessionOf, type SessionGroup } from './agents.js';
+import { editorOnly, setupViewing } from './viewing.js';
+import { setupEditorTabs, shownTip, shownTitle } from './editor-tabs.js';
 import { sessionHistory, showPast, showPrompt } from './session-history.js';
 import {
   AgentBadge,
   AgentSessions,
   followSession,
-  placeOf,
+  placeInTab,
   renameSession,
   GROUP_MENU,
   SESSION_MENU,
@@ -165,7 +167,6 @@ import {
   setSessionGroup,
   byStatus,
   toggleByStatus,
-  sessionOf,
   sessionsRead,
   sessionTab,
   setupFollow,
@@ -173,6 +174,7 @@ import {
   toggleFollow,
   TaskCount,
   tabTitle,
+  type SessionTabShows,
   unseen,
 } from './sessions.js';
 import {
@@ -223,6 +225,7 @@ import { openMenu } from '@cerebro-ide/ui-menu';
 import { openDialog, prompt } from '@cerebro-ide/ui-dialog';
 import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 import { computed, effect, ObservableMap, signal, untracked } from '@cerebro-ide/reactive';
+import { FilePlaces } from './file-places.js';
 import { restoreLayout, saveLayout } from './persist.js';
 import { applyTheme } from './theme.js';
 import {
@@ -283,7 +286,7 @@ import {
   setupProjects,
   windowProjects,
 } from './projects.js';
-import type { DiffSpec, RecentProject } from './bridge.js';
+import type { DiffAnnotationDoes, DiffSpec, RecentProject } from './bridge.js';
 import {
   globalSettings,
   lineSeparatorFor,
@@ -654,12 +657,19 @@ setupNewFile(services, {
 });
 setupScratches(services, { open: navigation.open });
 setupOpenInRightSplit(services, editor, navigation.open);
+setupEditorTabs(services);
+setupViewing(services, layout.toolWindows);
 setupEditorGitMenu(services.menus, () => {
   const env = active();
   return env !== undefined && hostFor(env.id) !== undefined && gitRepository.get();
 });
-setupBlame(services, {
+setupAnnotateFile(services, {
   activeTab: () => editor()?.activeGroup.active,
+  open: (tab) => {
+    openTab(tab);
+  },
+});
+const annotationActions: AnnotationActions = {
   open: (tab, line) => {
     openTab(tab, undefined, line);
   },
@@ -674,6 +684,19 @@ setupBlame(services, {
   },
   openSession: (worktree, turn) =>
     showPrompt(projectOf(worktree) as ProjectState, turn, goToSession),
+  failed: (message) => {
+    notifications.notify({ title: 'Cannot load annotations', content: message, type: 'error' });
+  },
+};
+setupBlame(services, { host: hostFor, ...annotationActions });
+setupAnnotateDiff(services);
+// What an annotation in a diff window does, here: in its worktree, if still open.
+window.cerebro?.diff.onAnnotation((does) => {
+  const { env, action, given } = does as DiffAnnotationDoes;
+  if (!workspace.open.some((e) => e.id === env)) return;
+  if (action !== 'failed') workspace.activate(env);
+  const run = annotationActions[action as keyof AnnotationActions] as (...given: unknown[]) => void;
+  run(...given);
 });
 setupSelectionHistory(services, {
   open: (tab) => {
@@ -984,7 +1007,13 @@ services.commands.register({
   enabled: () => navigation.available() && activeFile() !== undefined,
   run: async () => {
     const asked = await atCaret();
-    if (asked) await navigation.fileStructure(asked.path, asked.text, asked);
+    if (!asked) return;
+    await navigation.fileStructure(asked.path, asked.text, asked, (event) => {
+      const chord = chordFromEvent(event);
+      return (
+        chord !== undefined && services.keymap.commandsFor(chord).includes('navigate.fileStructure')
+      );
+    });
   },
 });
 services.keymap.bindDefault('Mod+F12', 'navigate.fileStructure');
@@ -992,6 +1021,12 @@ services.menus.contribute({
   menu: 'main/navigate',
   item: { command: 'navigate.fileStructure' },
   group: 'b',
+});
+setupGoToTest(services, {
+  activeFile: () => activeFile()?.id,
+  open: (path) => {
+    navigation.open({ id: path, title: path.slice(path.lastIndexOf('/') + 1) });
+  },
 });
 // Type Hierarchy and Call Hierarchy, as IntelliJ's, in its order: the Hierarchy tool window, which
 // appears the first time, on the right (a claim: where IntelliJ's opens), shows the class or
@@ -1174,7 +1209,7 @@ for (const [menu, group] of [
   }
 }
 // IntelliJ's `popup@ExpandableBookmarkContextMenu`, Bookmarks in an editor tab's menu, after its
-// Reopen Closed Tab (which Cerebro hasn't), for the tab's file: Rename Bookmark… and Toggle Bookmark.
+// Reopen Closed Tab, for the tab's file: Rename Bookmark… and Toggle Bookmark.
 services.menus.contribute({
   menu: 'editor/tab',
   item: { submenu: 'bookmarks/expandable', label: 'Bookmarks' },
@@ -1444,7 +1479,7 @@ setupSaving(
     // In every environment's editor, every group.
     for (const env of workspace.open) {
       for (const group of env.editor.groups) {
-        if (group.tabs.some((tab) => tab.id === path)) env.editor.close(group.id, path);
+        if (group.tabs.some((tab) => tab.id === path)) env.editor.close(group.id, path, true);
       }
     }
   },
@@ -1519,10 +1554,12 @@ setActiveProject(() => activeProject()?.path);
 window.cerebro?.project.onShow((path) => {
   environments.showProject(path);
 });
+/** Where what a window keeps between runs is kept: each its own, by its first project. */
+const keptAs = (name: string) => (initial[0] ? `${name}:${initial[0].path}` : name);
+const filePlaces = new FilePlaces(keptAs('cerebro.places'));
 // The layout as it was left, else the defaults: one environment open.
 const persisted = {
-  // Each window keeps its own, by its first project.
-  key: initial[0] ? `cerebro.layout:${initial[0].path}` : 'cerebro.layout',
+  key: keptAs('cerebro.layout'),
   tools: layout.toolWindows,
   workspace,
   resolve: existingWorktree,
@@ -2267,7 +2304,7 @@ services.commands.register<SessionContext | undefined>({
       endSession(id);
       const tab = sessionTab(id).id;
       for (const env of workspace.open) {
-        for (const group of env.editor.groups) env.editor.close(group.id, tab);
+        for (const group of env.editor.groups) env.editor.close(group.id, tab, true);
       }
     }
   },
@@ -2517,6 +2554,10 @@ function menuButton(label: string, menu: string, name: string) {
   );
 }
 
+/** A file's path from its worktree's top; none for one that isn't the worktree's, a scratch file say. */
+const pathIn = (worktree: string, path: string) =>
+  path.startsWith(`${worktree}/`) ? path.slice(worktree.length + 1) : undefined;
+
 /** A tool window's content for the active environment: switching environments switches it. */
 function Content(props: { id: string }) {
   if (props.id === 'project') return <Files />;
@@ -2537,6 +2578,12 @@ function Content(props: { id: string }) {
         file={() => activeFile()?.id}
         document={documentFor}
         symbols={(path, text) => navigation.structure(path, text)}
+        inherited={(path, text) => navigation.inherited(path, text)}
+        committed={(path) => {
+          const env = (active() as Environment).id;
+          const inside = pathIn(env, path);
+          return inside === undefined ? undefined : committedText(env, inside);
+        }}
         show={(at, focus) => {
           if (focus) jumpTo(at);
           else navigation.openAt(at, false);
@@ -2644,7 +2691,11 @@ function Code(props: { path: string; env: string }) {
   const loaded = signal<EditorDocument | { error: string } | undefined>(undefined);
   /** The editor's top line, which a Markdown file's preview follows. */
   const topLine = signal(0);
+  const inside = pathIn(props.env, props.path);
+  const marked = inside === undefined ? undefined : committedOf(props.env, inside, settings);
+  onCleanup(() => marked?.dispose());
   void documentFor(props.path, () => sampleText(props.path)).then((result) => {
+    if (!('error' in result)) result.start = filePlaces.placeOf(props.path, result);
     loaded.set(result);
     if (!('error' in result) && navigation.available()) {
       navigation.opened(props.path, result.text.peek().toString());
@@ -2685,6 +2736,7 @@ function Code(props: { path: string; env: string }) {
             focus={() => focusing.get(props.path)}
             onCaret={(at, selected) => {
               carets.set(props.path, at);
+              filePlaces.moved(props.path, state, { caret: at });
               if (selected) selections.set(props.path, selected);
               else selections.delete(props.path);
             }}
@@ -2696,6 +2748,10 @@ function Code(props: { path: string; env: string }) {
             onScroll={(top) => {
               tops.set(props.path, top);
               topLine.set(top);
+              filePlaces.moved(props.path, state, { top });
+            }}
+            onFold={(folds) => {
+              filePlaces.moved(props.path, state, { folds });
             }}
             annotate={() => annotationFor(props.path)}
             bookmarks={() => bookmarkMarks(props.env, props.path)}
@@ -2705,6 +2761,14 @@ function Code(props: { path: string; env: string }) {
             onBookmarksMoved={(lines) => {
               moveBookmarks(props.env, props.path, lines);
             }}
+            {...(marked
+              ? {
+                  committed: marked.committed,
+                  onShowDiff: (line: number) => {
+                    openTab(diffTab(inside as string), undefined, line);
+                  },
+                }
+              : {})}
             {...fileNotes(props.env, props.path)}
             {...(navigation.available()
               ? {
@@ -2783,6 +2847,7 @@ function Code(props: { path: string; env: string }) {
             softWrap={() => settings.get('editor.softWrap') as boolean}
             breadcrumbs={() => breadcrumbsPlace(settings)}
             methodSeparators={() => settings.get('editor.methodSeparators') as boolean}
+            colourPreviews={() => settings.get('editor.colorPreview') as boolean}
             stickyLines={() => stickyLinesMost(settings)}
             tabSize={() => tabSizeFor(props.path, settings)}
             todos={todosFound}
@@ -2880,6 +2945,11 @@ function Diff(props: {
       }
       stickyLines={() => stickyLinesMost(settings)}
       swapped={props.range?.swapped}
+      annotations={annotatingDiff(services, {
+        worktree: props.env,
+        path: props.path,
+        range: props.range,
+      })}
       worktree={props.env}
       fontSize={() => settings.get('editor.fontSize') as number}
       tabSize={askedTabSize(file, settings)}
@@ -2971,6 +3041,7 @@ render(
   () => (
     <ShellLayout
       layout={layout}
+      only={editorOnly}
       content={(id) => <Content id={id} />}
       editor={() => (
         <EnvironmentEditors
@@ -2978,7 +3049,8 @@ render(
           editor={(env) => (
             <EditorAreaView
               area={env.editor}
-              title={tabTitle}
+              title={(tab) => shownTitle(tab, env.editor)}
+              tip={shownTip}
               content={(tab) => {
                 // A kept tab's own worktree's, in every environment.
                 const at = workspace.keptIn(tab.id) ?? env.id;
@@ -3045,14 +3117,17 @@ render(
                 sessionOf(tab.id) !== undefined ? (
                   <SessionIcon id={sessionOf(tab.id) as string} />
                 ) : (
-                  tabIcon(tab.id)
+                  () => (globalSettings.get('editor.tabs.icons') ? tabIcon(tab.id) : null)
                 )
               }
               hasErrors={(tab) => hasErrors(tab.id)}
               detail={(tab) => {
                 // A session's: where it's working.
                 const session = agentSessions.get(sessionOf(tab.id) ?? '');
-                if (session) return placeOf(session);
+                if (session) {
+                  const shows = globalSettings.get('editor.sessionTabs') as SessionTabShows;
+                  return placeInTab(session, shows, env.id);
+                }
                 const at = workspace.keptIn(tab.id);
                 const owner = workspace.open.find((e) => e.id === at);
                 return owner && owner !== env ? envName(owner.id, owner.name) : undefined;
@@ -3072,6 +3147,8 @@ render(
                     : null
               }
               empty={() => <Empty />}
+              // As WebStorm's: the editor alone, and the tool windows back.
+              onTabDoubleClick={() => void services.commands.execute('view.hideToolWindows')}
               onTabContextMenu={(event, group, tab) =>
                 openContextMenu(services, 'editor/tab', event, {
                   group: group.id,

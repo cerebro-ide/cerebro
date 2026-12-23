@@ -1,6 +1,6 @@
 import { effect } from '@cerebro-ide/reactive';
 import { describe, expect, it } from 'vitest';
-import { Environments } from '../src/index.js';
+import { DEFAULT_POLICY, Environments } from '../src/index.js';
 
 const spec = (id: string) => ({ id, name: id, branch: `feat/${id}` });
 const ids = (envs: Environments) => envs.open.map((e) => e.id);
@@ -202,5 +202,23 @@ describe('tabs kept open when switching', () => {
     expect(tabs(envs, 'c')).toEqual([['k']]);
     envs.restore({ open: [] }, (s) => s);
     expect(envs.kept).toEqual([]);
+  });
+});
+
+describe('Environments: a policy for their tabs', () => {
+  it('has the kept tabs, and those it says, stay over its limit', () => {
+    const envs = new Environments(() => ({
+      ...DEFAULT_POLICY,
+      limit: 1,
+      stays: (id) => id === 's',
+    }));
+    const { editor } = envs.openOrActivate({ id: 'w', name: 'w', branch: 'w' });
+    const open = (id: string) => {
+      editor.open({ id, title: id });
+    };
+    open('k');
+    envs.keep({ id: 'k', title: 'k' }, 'w');
+    for (const id of ['s', 'a', 'b']) open(id);
+    expect(editor.activeGroup.tabs.map((t) => t.id)).toEqual(['k', 's', 'b']);
   });
 });

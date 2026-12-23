@@ -3,6 +3,7 @@
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import type { Writable } from 'node:stream';
+import { decodeText, isBinary } from './files.js';
 import { timed } from './slow.js';
 
 export interface Worktree {
@@ -36,11 +37,15 @@ export type Git = (
  */
 const NO_OPTIONAL_LOCKS = { GIT_OPTIONAL_LOCKS: '0' };
 
-/** Git failing: its error output as the message, and its output, where some commands say why. */
+/**
+ * Git failing: its error output as the message, its output, where some commands say why, and its exit
+ * code, if it ran (`git grep`'s 1 is finding nothing).
+ */
 export class GitError extends Error {
   constructor(
     message: string,
     readonly output: string,
+    readonly code?: unknown,
   ) {
     super(message);
   }
@@ -76,7 +81,11 @@ const execute = (
       (error, stdout, stderr) => {
         if (error) {
           reject(
-            new GitError(stderr.toString('utf8').trim() || error.message, stdout.toString('utf8')),
+            new GitError(
+              stderr.toString('utf8').trim() || error.message,
+              stdout.toString('utf8'),
+              error.code,
+            ),
           );
         } else resolve(stdout);
       },
@@ -484,6 +493,21 @@ export async function bytesAt(
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A file's text as last committed, where it was if it's been renamed since; null where the last
+ * commit hasn't it, or it isn't text.
+ */
+export async function committedText(
+  worktree: string,
+  path: string,
+  run: Git,
+  runBytes: GitBytes,
+): Promise<string | null> {
+  const change = (await listChanges(worktree, run)).find((c) => c.path === path);
+  const bytes = await bytesAt(worktree, 'HEAD', change?.from ?? path, runBytes);
+  return bytes === undefined || isBinary(bytes) ? null : decodeText(bytes);
 }
 
 /** A commit, as the Git tool window's Log lists it. */

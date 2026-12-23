@@ -258,7 +258,8 @@ describe('the agent', () => {
     await expect
       .poll(() => tab.locator('.cerebro-editor-tab__title').textContent())
       .toBe('Write a file');
-    expect(await tab.locator('.cerebro-editor-tab__detail').textContent()).toBe('project · main');
+    // Where it works is said only when it's elsewhere.
+    expect(await tab.locator('.cerebro-editor-tab__detail').count()).toBe(0);
   });
 
   it('shows its model in its Chat, and changes it in its terminal, as /model does', async () => {

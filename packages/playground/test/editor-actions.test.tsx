@@ -121,6 +121,9 @@ describe('the editor’s actions as commands', () => {
       'N&ext Method',
       'Prev&ious Method',
       '---',
+      'Next Change',
+      'Previous Change',
+      '---',
       '&Declaration or Usages',
       'I&mplementation(s)',
       '&Type Declaration',
@@ -132,6 +135,8 @@ describe('the editor’s actions as commands', () => {
       'Select All Occurrences',
       'Add Selection for Next Occurrence',
       'Unselect Occurrence',
+      '---',
+      '&Highlight Usages in File',
     ]);
     expect(shown('main/edit')).toEqual([
       'Column Selection &Mode',

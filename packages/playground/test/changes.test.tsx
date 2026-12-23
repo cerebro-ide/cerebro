@@ -5,7 +5,7 @@ import { CodeEditor, DiffEditor, EditorDocument, type Problem } from '@cerebro-i
 import { openMenu, visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { setupBlame } from '../src/blame.js';
+import { setupAnnotateFile } from '../src/annotate-file.js';
 import { setupCommitEditing } from '../src/commit-editing.js';
 import {
   AgentChangesView,
@@ -13,9 +13,6 @@ import {
   CHECKS_SHOWN_AFTER,
   commitTarget,
   ChangesView,
-  diffPath,
-  diffRange,
-  diffTab,
   fileTab,
   readOptions,
   REFRESH_MS,
@@ -26,6 +23,7 @@ import {
   toShelve,
   type Turn,
 } from '../src/changes.js';
+import { diffPath, diffRange, diffTab } from '../src/tab-ids.js';
 import { DiffWithWorkingTree, setupDiffWithWorkingTree } from '../src/diff-with-working-tree.js';
 import { formatBriefDate, formatCommitDate } from '../src/dates.js';
 import { documentFor, unsavedFiles } from '../src/documents.js';
@@ -668,14 +666,7 @@ describe('Git → Current File → Show Diff', () => {
   });
 
   it('is off for a file git hasn’t committed: untracked or added; Annotate hidden for it', async () => {
-    setupBlame(services, {
-      activeTab: () => activeTab,
-      open: () => undefined,
-      showInLog: () => undefined,
-      showHistory: () => undefined,
-      showTurn: () => undefined,
-      openSession: () => undefined,
-    });
+    setupAnnotateFile(services, { activeTab: () => activeTab, open: () => undefined });
     await changesView();
     for (const [path, on] of [
       ['src/main/app.ts', true],

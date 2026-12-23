@@ -30,6 +30,7 @@ function mount(
     detail?: (t: { id: string }) => string | undefined;
     title?: (t: { id: string; title: string }) => string;
     tabActions?: (t: { id: string }) => Node | null;
+    onTabDoubleClick?: (t: { id: string }) => void;
   } = {},
 ) {
   const area = new EditorArea();
@@ -47,6 +48,7 @@ function mount(
       <EditorAreaView
         area={area}
         content={content}
+        {...(options.onTabDoubleClick ? { onTabDoubleClick: options.onTabDoubleClick } : {})}
         {...(options.empty === false ? {} : { empty: () => <p class="test-empty">empty</p> })}
         {...(options.errors
           ? {
@@ -329,7 +331,8 @@ describe('activating and closing', () => {
 
 describe('the preview tab', () => {
   it('has its name in italics, till a double click on it keeps it', () => {
-    const { area, tabEl } = mount(['a']);
+    const doubled: string[] = [];
+    const { area, tabEl } = mount(['a'], { onTabDoubleClick: (t) => doubled.push(t.id) });
     area.preview(tab('p'));
     const style = (id: string) =>
       getComputedStyle(tabEl(id).querySelector('.cerebro-editor-tab__title') as Element).fontStyle;
@@ -338,6 +341,10 @@ describe('the preview tab', () => {
     expect(style('p')).toBe('normal');
     area.preview(tab('q'));
     expect(shape(area.root)).toBe('[a,p,q]');
+    // Only one that isn't a preview is told of.
+    expect(doubled).toEqual([]);
+    tabEl('p').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(doubled).toEqual(['p']);
   });
 });
 
@@ -570,15 +577,26 @@ describe('tooltips', () => {
     vi.useFakeTimers();
     const area = new EditorArea();
     area.open({ id: 'src/main.ts', title: 'main.ts' });
+    area.open({ id: 'session:1', title: 'One' });
     const container = document.createElement('div');
     container.style.cssText = 'position: fixed; inset: 0;';
     document.body.append(container);
-    const handle = render(() => <EditorAreaView area={area} content={() => null} />, container);
+    const tip = (tab: { id: string }) => (tab.id === 'session:1' ? 'One, somewhere' : tab.id);
+    const handle = render(
+      () => <EditorAreaView area={area} content={() => null} tip={tip} />,
+      container,
+    );
     const tabElement = container.querySelector('[data-tab="src/main.ts"]') as HTMLElement;
     tabElement.dispatchEvent(new PointerEvent('pointerenter'));
     vi.advanceTimersByTime(SHOW_DELAY);
     expect(document.querySelector('.cerebro-tooltip')?.textContent).toBe('src/main.ts');
     tabElement.dispatchEvent(new PointerEvent('pointerleave'));
+    // As said for it, where its id says nothing.
+    const other = container.querySelector('[data-tab="session:1"]') as HTMLElement;
+    other.dispatchEvent(new PointerEvent('pointerenter'));
+    vi.advanceTimersByTime(SHOW_DELAY);
+    expect(document.querySelector('.cerebro-tooltip')?.textContent).toBe('One, somewhere');
+    other.dispatchEvent(new PointerEvent('pointerleave'));
     const close = tabElement.querySelector('.cerebro-editor-tab__close') as HTMLElement;
     close.dispatchEvent(new PointerEvent('pointerenter'));
     vi.advanceTimersByTime(SHOW_DELAY);

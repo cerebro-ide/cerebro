@@ -33,6 +33,8 @@ import {
   recording,
   revert,
   revertFolder,
+  recentChanges,
+  searchHistory,
   textIn,
 } from './history.js';
 import {
@@ -147,6 +149,7 @@ import {
   gitBytes as runGitBytes,
   type GitBytes,
   bytesAt,
+  committedText,
   listChanges,
   trackedFiles,
   listChangesBetween,
@@ -386,7 +389,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // A folder's entries; those git ignores say so, for the Project tree to show them dimmed.
   connection.onRequest('fs.list', async (params) => {
     const folder = text(params, 'path');
-    const entries = await listFolder(folder);
+    const details = (params as { details?: unknown }).details === true;
+    const entries = await listFolder(folder, details);
     const ignored = await ignoredAmong(
       folder,
       entries.map((e) => e.name),
@@ -543,6 +547,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   );
   connection.onRequest('lsp.structure', (params) =>
     servers.structure(text(params, 'worktree'), fileOf(params)),
+  );
+  connection.onRequest('lsp.inherited', (params) =>
+    servers.inherited(text(params, 'worktree'), fileOf(params)),
   );
   connection.onRequest('lsp.folds', (params) =>
     servers.folds(text(params, 'worktree'), fileOf(params)),
@@ -1050,12 +1057,17 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     }
     return { ignoreWhitespace, movements: movements as BlameOptions['movements'] };
   };
+  // A file as last committed, which its editor marks the changed lines against.
+  connection.onRequest('git.committed', (params) =>
+    committedText(text(params, 'path'), text(params, 'file'), git, gitBytes),
+  );
   // Who last changed each line of a file, given its text as the editor has it: IntelliJ's Annotate.
   // An annotation's base: the file's last commit on HEAD.
   connection.onRequest('git.lastCommit', (params) =>
     lastCommitOf(text(params, 'path'), text(params, 'file'), git),
   );
-  // The editor's text (`contents`), or the file at a commit (`hash`): one of them.
+  // The editor's text (`contents`), or the file at a commit (`hash`: a hash, HEAD, or a branch or tag
+  // in full): one of them.
   connection.onRequest('git.blame', (params) => {
     const { contents, hash } = params as { contents?: unknown; hash?: unknown };
     if ((contents === undefined) === (hash === undefined)) {
@@ -1064,7 +1076,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (contents !== undefined && typeof contents !== 'string') {
       throw new ResponseError(ErrorCodes.InvalidParams, 'contents must be a string');
     }
-    const blamed = typeof contents === 'string' ? { text: contents } : { revision: hashOf(params) };
+    const blamed =
+      typeof contents === 'string' ? { text: contents } : { revision: revisionOf(params) };
     return blame(text(params, 'path'), text(params, 'file'), blamed, git, blameOptions(params));
   });
   connection.onRequest('git.conflicts', (params) => listConflicts(text(params, 'path'), git));
@@ -1106,6 +1119,13 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       throw new ResponseError(ErrorCodes.InvalidParams, `${key} must be a commit hash`);
     }
     return hash;
+  };
+  /** A commit by its hash, a branch's or tag's full name, or HEAD: never an option. */
+  const revisionOf = (params: unknown) => {
+    const { hash } = params as { hash?: unknown };
+    return hash === 'HEAD' || (typeof hash === 'string' && /^refs\/[^\s:]+$/.test(hash))
+      ? hash
+      : hashOf(params);
   };
   /** Commits' hashes, as the Log gives them: at least one, never an option. */
   const hashesOf = (params: unknown, key: string) => {
@@ -1562,6 +1582,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const between = range(params);
     const folders = between && foldersIn(between.from);
     let sides: (Uint8Array | undefined)[];
+    /** The file's path on the other side, where it was renamed since. */
+    let renamed: string | undefined;
     if (folders) {
       const left = join(folders.left, file.slice(folders.right.length));
       sides = await Promise.all(
@@ -1580,6 +1602,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
         ? sessionChanges(worktree, from.slice(SESSIONS.length), git)
         : listChangesBetween(worktree, from, to, git);
       const change = (await listed).find((c) => c.path === file);
+      renamed = change?.from;
       sides = await Promise.all([
         bytesAt(worktree, from, change?.from ?? file, gitBytes),
         to !== undefined
@@ -1600,6 +1623,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       }
     } else {
       const change = (await listChanges(worktree, git)).find((c) => c.path === file);
+      renamed = change?.from;
       sides = await Promise.all([
         bytesAt(worktree, 'HEAD', change?.from ?? file, gitBytes),
         change?.status === 'deleted' ? undefined : refusing(readFileBytes(join(worktree, file))),
@@ -1612,7 +1636,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       return { binary: true, original: base64(original), text: base64(current) };
     }
     const decode = (side: Uint8Array | undefined) => (side === undefined ? '' : decodeText(side));
-    return { original: decode(original), text: decode(current) };
+    return {
+      original: decode(original),
+      text: decode(current),
+      ...(renamed === undefined ? {} : { from: renamed }),
+    };
   });
   // A file as it was at a commit, for Open Repository Version: its text, or that it's binary; or
   // its bytes, in base64, when asked (`bytes: true`, an image); null where the commit hasn't it.
@@ -1871,6 +1899,14 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     await saves;
     return fileHistory(text(params, 'path'), text(params, 'file'), git);
   });
+  connection.onRequest('history.recent', async (params) => {
+    await saves;
+    return recentChanges(text(params, 'path'), git);
+  });
+  connection.onRequest('history.search', async (params) => {
+    await saves;
+    return searchHistory(text(params, 'path'), text(params, 'file'), text(params, 'query'), git);
+  });
   connection.onRequest('history.text', async (params) => ({
     text:
       (await textIn(
@@ -1910,7 +1946,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   );
   connection.onRequest('git.lastMessage', (params) => lastMessage(text(params, 'path'), git));
   connection.onRequest('agent.turns', (params) => listTurns(text(params, 'path'), git));
-  // Which turn wrote each line of a file, given its text: null where there have been none.
+  // Which turn wrote each line of a file, given its text, as it is or in a turn's snapshot (`at`):
+  // null where there have been none, or `at` is another commit.
   connection.onRequest('agent.writers', async (params) => {
     const worktree = text(params, 'path');
     const { path: file, text: contents } = fileOf({
@@ -1918,7 +1955,17 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       path: (params as { file?: unknown }).file,
     });
     const underWay = await turns.underWay(worktree);
-    return lineWriters(worktree, file, contents, underWay, git, blameOptions(params));
+    const { at } = params as { at?: unknown };
+    return lineWriters(
+      worktree,
+      file,
+      contents,
+      underWay,
+      git,
+      blameOptions(params),
+      Date.now(),
+      at === undefined ? undefined : hashOf(params, 'at'),
+    );
   });
   // What a session changed in the worktree, from before it to the files as they are.
   connection.onRequest('agent.changes', (params) =>

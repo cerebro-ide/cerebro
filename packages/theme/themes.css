@@ -148,6 +148,11 @@
   --cerebro-diff-deleted: #484a4a;
   --cerebro-diff-conflict: #45302b;
   --cerebro-diff-edge: #5a5d63;
+  /* Lines changed since the last commit, in the editor's gutter (not measured). */
+  --cerebro-editor-change-inserted: #549159;
+  --cerebro-editor-change-modified: #375fad;
+  --cerebro-editor-change-whitespace: #826a41;
+  --cerebro-editor-change-deleted: #868a91;
   /* Changed files' names, by status (not measured). */
   --cerebro-vcs-modified: #6f9fe0;
   /* Files in conflict, from IntelliJ's New UI scheme (FILESTATUS_MERGED_WITH_CONFLICTS). */
@@ -379,6 +384,11 @@
   --cerebro-diff-deleted: #d6d6d6;
   --cerebro-diff-conflict: #ffd5cc;
   --cerebro-diff-edge: #a8adbd;
+  /* Lines changed since the last commit, in the editor's gutter (not measured). */
+  --cerebro-editor-change-inserted: #89c398;
+  --cerebro-editor-change-modified: #88adf7;
+  --cerebro-editor-change-whitespace: #dfb878;
+  --cerebro-editor-change-deleted: #a8adbd;
   /* Changed files' names, by status (not measured). */
   --cerebro-vcs-modified: #2f6fc4;
   /* Files in conflict, from IntelliJ's New UI scheme (FILESTATUS_MERGED_WITH_CONFLICTS). */

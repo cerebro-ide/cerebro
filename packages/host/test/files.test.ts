@@ -6,6 +6,7 @@ import {
   statSync,
   symlinkSync,
   truncateSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { open } from 'node:fs/promises';
@@ -65,6 +66,24 @@ describe('listFolder', () => {
       ]);
     } finally {
       rmSync(links, { recursive: true, force: true });
+    }
+  });
+
+  it('gives each file’s size and time when asked, a broken link without', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cerebro-details-'));
+    try {
+      mkdirSync(join(dir, 'folder'));
+      writeFileSync(join(dir, 'a.txt'), 'four');
+      utimesSync(join(dir, 'a.txt'), 1000, 1000);
+      symlinkSync(join(dir, 'gone'), join(dir, 'b-link'));
+      const base = toSlashes(dir);
+      expect(await listFolder(dir, true)).toEqual([
+        { name: 'folder', path: `${base}/folder`, kind: 'directory' },
+        { name: 'a.txt', path: `${base}/a.txt`, kind: 'file', size: 4, modified: 1_000_000 },
+        { name: 'b-link', path: `${base}/b-link`, kind: 'file' },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 

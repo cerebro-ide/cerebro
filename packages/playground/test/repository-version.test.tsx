@@ -1,7 +1,8 @@
 import { render } from '@cerebro-ide/jsx';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { revisionOf, revisionTab, tabPath } from '../src/changes.js';
+import { tabPath } from '../src/changes.js';
+import { revisionOf, revisionTab } from '../src/tab-ids.js';
 import type { AskAnnotation } from '@cerebro-ide/ui-editor';
 import { RepositoryVersion } from '../src/repository-version.js';
 import { FakeHost } from './fakes.js';

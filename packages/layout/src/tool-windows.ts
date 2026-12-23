@@ -80,6 +80,8 @@ export interface ToolWindowsState {
     Anchor,
     { size: number; split: number; primary: string | undefined; secondary: string | undefined }
   >;
+  /** Those `toggleAll` hid, to show again; none as if there were none. */
+  hidden?: string[];
 }
 
 const SLOTS: readonly Slot[] = ['primary', 'secondary'];
@@ -101,6 +103,8 @@ export class ToolWindows {
   };
 
   #nextOrder = 0;
+  /** The windows `toggleAll` hid. */
+  hidden: readonly string[] = [];
 
   constructor() {
     makeObservable(this);
@@ -145,6 +149,23 @@ export class ToolWindows {
     if (!this.isVisible(id)) return;
     const window = this.get(id);
     this.areas[window.anchor][window.slot] = undefined;
+  }
+
+  get anyOpen(): boolean {
+    return ANCHORS.some((anchor) => this.areas[anchor].open);
+  }
+
+  /** Whether any is open, to hide them all; else whether some were, to show again. */
+  get canToggleAll(): boolean {
+    return this.anyOpen || this.hidden.length > 0;
+  }
+
+  /** Hides every window; with none open, shows those it hid last. */
+  toggleAll(): void {
+    const open = [...this.windows.keys()].filter((id) => this.isVisible(id));
+    if (open.length === 0) for (const id of this.hidden) if (this.windows.has(id)) this.show(id);
+    for (const id of open) this.hide(id);
+    this.hidden = open;
   }
 
   toggle(id: string): void {
@@ -192,6 +213,7 @@ export class ToolWindows {
         right: area(this.areas.right),
         bottom: area(this.areas.bottom),
       },
+      ...(this.hidden.length > 0 ? { hidden: [...this.hidden] } : {}),
     };
   }
 
@@ -202,6 +224,8 @@ export class ToolWindows {
    */
   restore(saved: unknown): void {
     if (!isRecord(saved)) return;
+    const hidden = Array.isArray(saved['hidden']) ? (saved['hidden'] as unknown[]) : [];
+    this.hidden = hidden.filter((id): id is string => typeof id === 'string');
     const places = isRecord(saved['windows']) ? saved['windows'] : {};
     const savedOrder = new Map<string, number>();
     for (const window of this.windows.values()) {

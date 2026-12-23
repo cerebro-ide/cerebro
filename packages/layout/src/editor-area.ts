@@ -16,6 +16,25 @@ export type Direction = 'left' | 'right' | 'up' | 'down';
 /** The smallest share of a split one child can be resized to. */
 export const MIN_PANE = 0.05;
 
+/** Where a group's tabs open and close, as its user chose. Read at each opening and closing. */
+export interface TabPolicy {
+  /** A new tab's place: after the active one, after them all, or by its title among them. */
+  order: 'afterActive' | 'atEnd' | 'sorted';
+  /** The most tabs a group has, those that stay aside: opening another closes the least used. */
+  limit: number;
+  /** The tab shown once the active one is closed. */
+  afterClose: 'right' | 'left' | 'recent';
+  /** Whether a tab stays where it is, first in its group, however many there are: a kept one. */
+  stays: (id: string) => boolean;
+}
+
+export const DEFAULT_POLICY: TabPolicy = {
+  order: 'afterActive',
+  limit: Infinity,
+  afterClose: 'right',
+  stays: () => false,
+};
+
 export class EditorGroup {
   readonly kind = 'group';
   readonly id: string;
@@ -23,6 +42,8 @@ export class EditorGroup {
   active: string | undefined = undefined;
   /** Its preview tab: the one the next file previewed takes the place of. */
   preview: string | undefined = undefined;
+  /** The tabs shown, the last first; some may be closed since. */
+  used: readonly string[] = [];
 
   constructor(id: string) {
     this.id = id;
@@ -31,6 +52,12 @@ export class EditorGroup {
 
   get activeTab(): Tab | undefined {
     return this.tabs.find((tab) => tab.id === this.active);
+  }
+
+  /** Makes the tab `id` its active one. */
+  show(id: string): void {
+    this.active = id;
+    this.used = [id, ...this.used.filter((u) => u !== id)];
   }
 }
 
@@ -64,15 +91,22 @@ export type EditorNodeState =
   | { kind: 'group'; tabs: Tab[]; active: string | undefined; preview?: string }
   | { kind: 'split'; orientation: Orientation; children: EditorNodeState[]; sizes: number[] };
 
+/** How many closed tabs can be reopened (a claim: IntelliJ's own isn't documented). */
+export const MAX_CLOSED = 50;
+
 export class EditorArea {
   root: EditorNode;
   activeGroupId: string;
+  /** The tabs closed, and where each was in its group: the last closed first. */
+  closed: readonly { tab: Tab; index: number }[] = [];
   #nextId = 1;
   /** Told when a tab closes and is left in no group (`Environments`' kept tabs follow it). */
   readonly #closed: ((tab: Tab) => void) | undefined;
+  readonly #policy: () => TabPolicy;
 
-  constructor(closed?: (tab: Tab) => void) {
+  constructor(closed?: (tab: Tab) => void, policy = (): TabPolicy => DEFAULT_POLICY) {
     this.#closed = closed;
+    this.#policy = policy;
     const group = this.createGroup();
     this.root = group;
     this.activeGroupId = group.id;
@@ -101,10 +135,12 @@ export class EditorArea {
   open(tab: Tab, groupId: string = this.activeGroupId): void {
     const group = this.group(groupId);
     if (!group.tabs.some((t) => t.id === tab.id)) {
-      const index = group.tabs.findIndex((t) => t.id === group.active) + 1;
-      group.tabs = [...group.tabs.slice(0, index), tab, ...group.tabs.slice(index)];
+      const { order } = this.#policy();
+      const after = group.tabs.findIndex((t) => t.id === group.active) + 1;
+      group.tabs = insertAt(group.tabs, order === 'atEnd' ? group.tabs.length : after, tab);
     }
-    group.active = tab.id;
+    group.show(tab.id);
+    this.#settle(group);
     if (group.preview === tab.id) group.preview = undefined;
     this.activeGroupId = group.id;
   }
@@ -116,16 +152,46 @@ export class EditorArea {
   preview(tab: Tab): void {
     const group = this.activeGroup;
     if (group.tabs.some((t) => t.id === tab.id)) {
-      group.active = tab.id;
+      group.show(tab.id);
       return;
     }
     const before = group.tabs.find((t) => t.id === group.preview);
     if (before) {
       group.tabs = group.tabs.map((t) => (t === before ? tab : t));
-      group.active = tab.id;
+      group.show(tab.id);
+      this.#settle(group);
       if (!this.has(before.id)) this.#closed?.(before);
     } else this.open(tab);
     group.preview = tab.id;
+  }
+
+  /** A group's tabs as the policy has them, once one is added: in order, and no more than its limit. */
+  #settle(group: EditorGroup): void {
+    const { order, limit, stays } = this.#policy();
+    if (order === 'sorted') {
+      group.tabs = [
+        ...group.tabs.filter((t) => stays(t.id)),
+        ...group.tabs
+          .filter((t) => !stays(t.id))
+          .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true })),
+      ];
+    }
+    const others = group.tabs.filter((t) => !stays(t.id) && t.id !== group.active);
+    const room = limit - (group.active !== undefined && stays(group.active) ? 0 : 1);
+    // Never shown, it's the least used; of several, the first.
+    const last = (t: Tab) => {
+      const at = group.used.indexOf(t.id);
+      return at < 0 ? Infinity : at;
+    };
+    const byUse = [...others].sort((a, b) => (last(a) === last(b) ? 0 : last(b) - last(a)));
+    for (const tab of byUse.slice(0, Math.max(0, others.length - room))) {
+      this.close(group.id, tab.id);
+    }
+  }
+
+  /** Puts every group's tabs as the policy has them now: its order or its limit changed. */
+  settle(): void {
+    for (const group of this.groups) this.#settle(group);
   }
 
   /** The tab `id` stays open, no longer a preview, in every group. */
@@ -138,22 +204,51 @@ export class EditorArea {
     if (!group.tabs.some((t) => t.id === tabId)) {
       throw new Error(`Group "${groupId}" has no tab "${tabId}"`);
     }
-    group.active = tabId;
+    group.show(tabId);
     this.activeGroupId = groupId;
   }
 
-  /** Closes a tab; the next tab (or the previous one) becomes active. An emptied group is removed. */
-  close(groupId: string, tabId: string): void {
+  /**
+   * Closes a tab; if it's the active one, the policy's next becomes active. An emptied group is removed.
+   * `gone`: what it showed is no more (its file deleted), so it can't be reopened.
+   */
+  close(groupId: string, tabId: string, gone = false): void {
     const group = this.group(groupId);
     const tab = group.tabs.find((t) => t.id === tabId);
     if (!tab) return;
     const index = group.tabs.indexOf(tab);
     const tabs = group.tabs.filter((t) => t !== tab);
     group.tabs = tabs;
-    if (group.active === tabId) group.active = (tabs[index] ?? tabs[index - 1])?.id;
+    if (group.active === tabId) {
+      const { afterClose } = this.#policy();
+      const recent =
+        afterClose === 'recent' ? group.used.find((u) => tabs.some((t) => t.id === u)) : undefined;
+      const [left, right] = [tabs[index - 1], tabs[index]];
+      const next = recent ?? (afterClose === 'left' ? (left ?? right) : (right ?? left))?.id;
+      if (next === undefined) group.active = undefined;
+      else group.show(next);
+    }
     if (group.preview === tabId) group.preview = undefined;
     if (tabs.length === 0) this.removeGroup(group);
-    if (!this.has(tabId)) this.#closed?.(tab);
+    if (this.has(tabId)) return;
+    const others = this.closed.filter((c) => c.tab.id !== tabId);
+    this.closed = gone ? others : [{ tab, index }, ...others].slice(0, MAX_CLOSED);
+    this.#closed?.(tab);
+  }
+
+  /** The closed tabs that aren't open again, the last closed first. */
+  get reopenable(): { tab: Tab; index: number }[] {
+    return this.closed.filter(({ tab }) => !this.has(tab.id));
+  }
+
+  /** Opens the tab closed last in the active group, where it was in its own; nothing with none. */
+  reopen(): void {
+    const [last, ...rest] = this.reopenable;
+    if (!last) return;
+    this.closed = rest;
+    const group = this.activeGroupId;
+    this.open(last.tab, group);
+    if (this.#policy().order !== 'sorted') this.move(last.tab.id, group, group, last.index);
   }
 
   /** Whether a group has the tab `id`. */
@@ -177,9 +272,11 @@ export class EditorArea {
    * renamed, its tabs following it.
    */
   replaceTab(id: string, tab: Tab): void {
+    this.closed = this.closed.map((c) => (c.tab.id === id ? { ...c, tab } : c));
     for (const group of this.groups) {
       if (!group.tabs.some((t) => t.id === id)) continue;
       group.tabs = group.tabs.map((t) => (t.id === id ? tab : t));
+      group.used = group.used.map((u) => (u === id ? tab.id : u));
       if (group.active === id) group.active = tab.id;
       if (group.preview === id) group.preview = tab.id;
     }
@@ -193,7 +290,7 @@ export class EditorArea {
       const tab = group.tabs.find((t) => t.id === tabId);
       if (!tab) throw new Error(`Group "${groupId}" has no tab "${tabId}"`);
       created.tabs = [tab];
-      created.active = tab.id;
+      created.show(tab.id);
     }
     const orientation: Orientation =
       direction === 'left' || direction === 'right' ? 'horizontal' : 'vertical';
@@ -249,6 +346,31 @@ export class EditorArea {
     this.move(tabId, fromId, created.id);
   }
 
+  /** The group after `id` in reading order, or before it (`by` -1), round the ends; itself alone. */
+  neighbour(id: string, by: 1 | -1 = 1): EditorGroup {
+    const groups = this.groups;
+    const at = groups.indexOf(this.group(id));
+    return groups[(at + by + groups.length) % groups.length] as EditorGroup;
+  }
+
+  /**
+   * Makes a group and the one it's split from one, or, with `all`, every group: the others' tabs
+   * after its own, those it has once, its active tab still active.
+   */
+  unsplit(groupId: string, all = false): void {
+    const group = this.group(groupId);
+    const { active } = group;
+    const within = all ? this.root : this.parentOf(group);
+    for (const other of within ? groupsOf(within) : []) {
+      if (other === group) continue;
+      for (const tab of other.tabs) this.move(tab.id, other.id, groupId);
+      // One with no tabs had none to leave it empty.
+      if (this.groups.includes(other)) this.removeGroup(other);
+    }
+    group.active = active ?? group.active;
+    this.activeGroupId = groupId;
+  }
+
   /** Moves a tab within a group or to another group, at `index` (default: the end). */
   move(tabId: string, fromId: string, toId: string, index?: number): void {
     const from = this.group(fromId);
@@ -263,9 +385,10 @@ export class EditorArea {
     if (!to.tabs.some((t) => t.id === tabId)) {
       to.tabs = insertAt(to.tabs, clamp(index ?? to.tabs.length, 0, to.tabs.length), tab);
     }
-    to.active = tabId;
+    to.show(tabId);
     this.activeGroupId = to.id;
     this.close(fromId, tabId);
+    this.#settle(to);
   }
 
   /** The area as plain data, to save between runs. */
@@ -313,9 +436,7 @@ export class EditorArea {
         if (!first) return undefined;
         const group = this.createGroup();
         group.tabs = tabs;
-        group.active = tabs.some((t) => t.id === raw['active'])
-          ? (raw['active'] as string)
-          : first.id;
+        group.show(tabs.some((t) => t.id === raw['active']) ? (raw['active'] as string) : first.id);
         group.preview = tabs.find((t) => t.id === raw['preview'])?.id;
         return group;
       }

@@ -3,7 +3,7 @@ import { userEvent } from 'vitest/browser';
 import type { Tab } from '@cerebro-ide/layout';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import type { EditorDocument } from '@cerebro-ide/ui-editor';
-import { diffTab } from '../src/changes.js';
+import { diffTab } from '../src/tab-ids.js';
 import { documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
 import { carets } from '../src/navigation.js';
@@ -545,6 +545,11 @@ describe('the Project tool window', () => {
       'Open Files with Single Click',
       'Open Directories with Single Click',
       'Always Select Opened File',
+      'Ignored Files',
+      'Scratches and Consoles',
+      'File Details',
+      'File Nesting…',
+      'Sort By',
     ]);
     const always = () =>
       [...document.querySelectorAll('.cerebro-menu-item')].find((item) =>
@@ -692,6 +697,8 @@ describe('the main menu', () => {
       '—',
       'Find in Files…',
       'Replace in Files…',
+      '—',
+      'Highlight Usages in File',
     ]);
   });
 });

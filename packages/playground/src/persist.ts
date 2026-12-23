@@ -34,28 +34,40 @@ export function restoreLayout(parts: Parts): boolean {
   return true;
 }
 
-/** Saves the layout whenever it changes. */
-export function saveLayout(parts: Parts): void {
+/**
+ * Saves what it's given under `key`, once changes have settled, and at once when the page goes
+ * away; the value's asked for as it's written.
+ */
+export function savingLater(key: string): (value: () => string) => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let pending: string | undefined;
+  let pending: (() => string) | undefined;
   const write = () => {
     clearTimeout(timer);
     if (pending === undefined) return;
     try {
-      localStorage.setItem(parts.key, pending);
+      localStorage.setItem(key, pending());
     } catch {
-      // Storage may be full or blocked: the layout just isn't kept.
+      // Storage may be full or blocked: it just isn't kept.
     }
     pending = undefined;
   };
+  window.addEventListener('pagehide', write);
+  return (value) => {
+    pending = value;
+    clearTimeout(timer);
+    timer = setTimeout(write, DELAY);
+  };
+}
+
+/** Saves the layout whenever it changes. */
+export function saveLayout(parts: Parts): void {
+  const save = savingLater(parts.key);
   effect(() => {
-    pending = JSON.stringify({
+    const layout = JSON.stringify({
       toolWindows: parts.tools.state(),
       environments: parts.workspace.state(),
     });
-    clearTimeout(timer);
-    timer = setTimeout(write, DELAY);
+    save(() => layout);
     return undefined;
   });
-  window.addEventListener('pagehide', write);
 }

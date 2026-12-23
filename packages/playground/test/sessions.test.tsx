@@ -1,9 +1,10 @@
 import { render } from '@cerebro-ide/jsx';
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { compareTab } from '../src/compare-branches.js';
 import { formatCommitDate } from '../src/dates.js';
 import { projects, useProjects, workspace, type ProjectState } from '../src/environments.js';
-import { agentSessions, sessionGroups, type Session } from '../src/agents.js';
+import { agentSessions, sessionGroups, sessionOf, type Session } from '../src/agents.js';
 import {
   addGroup,
   AgentBadge,
@@ -12,23 +13,25 @@ import {
   followSession,
   groupNamed,
   moveGroup,
+  placeInTab,
   placeOf,
   removeGroup,
   renameGroup,
   renameSession,
-  sessionOf,
   selectedGroup,
   sessionsRead,
   sessionTab,
   setSessionGroup,
   setupFollow,
   setupSessions,
+  tabTip,
   tabTitle,
   toggleByStatus,
   toggleFollow,
   unseen,
   written,
 } from '../src/sessions.js';
+import { diffTab, revisionTab } from '../src/tab-ids.js';
 import type { Tab } from '@cerebro-ide/layout';
 import { FakeHost, project } from './fakes.js';
 
@@ -122,6 +125,33 @@ describe('where a session works', () => {
     expect(placeOf(session('x', '/r/.claude/worktrees/w', 0))).toBe('w · worktree-w');
     expect(placeOf(session('x', '/s', 0))).toBe('s');
     expect(placeOf(session('x', '/elsewhere/t', 0))).toBe('t');
+  });
+
+  it('is said in its tab as Settings say, by default only of another worktree', () => {
+    const inTab = (cwd: string, at: string) =>
+      (['elsewhere', 'worktree', 'branch', 'both', 'none'] as const).map((shows) =>
+        placeInTab(session('x', cwd, 0), shows, at),
+      );
+    expect(inTab('/r/src', '/r')).toEqual([undefined, 'r', 'main', 'r · main', undefined]);
+    const w = '/r/.claude/worktrees/w';
+    expect(inTab(w, '/r')).toEqual(['w', 'w', 'worktree-w', 'w · worktree-w', undefined]);
+    expect(inTab('/elsewhere/t', '/r')).toEqual(['t', 't', 't', 't', undefined]);
+  });
+});
+
+describe('a tab’s tooltip', () => {
+  it('says what it shows, never its id', () => {
+    agentSessions.set('x', { ...session('x', '/r/src', 0, 'Named'), project: '/r' });
+    expect(tabTip(sessionTab('x'))).toBe('Named\nr · main');
+    expect(tabTip(sessionTab('unheard'))).toBe('New session');
+    agentSessions.delete('x');
+    expect(tabTip(revisionTab('src/a.ts', 'c0ffee'))).toBe('src/a.ts (c0ffee)');
+    expect(tabTip(diffTab('src/a.ts'))).toBe('src/a.ts');
+    expect(tabTip(diffTab('src/a.ts', { from: 'c0ffee' }))).toBe('src/a.ts');
+    const files = diffTab('/r/src/a.ts', { from: 'file:/r/src/b.ts' });
+    expect(tabTip(files)).toBe(files.title);
+    expect(tabTip(compareTab('main', 'x'))).toBe('Compare: x and main');
+    expect(tabTip({ id: '/r/a.ts', title: 'a.ts' })).toBe('/r/a.ts');
   });
 });
 

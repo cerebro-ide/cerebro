@@ -35,6 +35,9 @@ import { MainToolbar } from '@cerebro-ide/ui-toolbar';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { installAppScrollbars } from './scrollbars.js';
 import type { DiffSpec } from './bridge.js';
+import { agentSessions, type Session } from './agents.js';
+import { annotatingDiff, setupAnnotateDiff } from './annotate-diff.js';
+import { setupBlame, type AnnotationActions } from './blame.js';
 import {
   comparedName,
   FileDiff,
@@ -144,6 +147,35 @@ setupDiffViewer(
 app.diff.onMove(() => {
   toTab(false);
 });
+// The sides' annotations: what they do, they do in the opener.
+const inOpener =
+  <A extends keyof AnnotationActions>(action: A, shows = true): AnnotationActions[A] =>
+  (...given: unknown[]) => {
+    void app.diff.annotation({ env: spec.env, action, given }, shows);
+  };
+setupBlame(services, {
+  host: () => ({
+    request: (method, params) => app.host.request(spec.project, method, params),
+  }),
+  open: inOpener('open'),
+  showInLog: inOpener('showInLog'),
+  showHistory: inOpener('showHistory'),
+  showTurn: inOpener('showTurn'),
+  openSession: inOpener('openSession'),
+  failed: inOpener('failed', false),
+});
+setupAnnotateDiff(services);
+// The sessions' names, for the lines they wrote.
+app.host
+  .request(spec.project, 'sessions.list')
+  .then((sessions) => {
+    for (const session of sessions as Session[]) {
+      agentSessions.set(session.id, { ...session, project: spec.project });
+    }
+  })
+  .catch((error: unknown) => {
+    console.error('Reading the sessions failed', error);
+  });
 /** Where the window's diff's caret is, on the side last focused; undefined until it shows. */
 const source = () => {
   const diff = document.querySelector('.cerebro-editor-diff');
@@ -306,6 +338,11 @@ render(
             }
             stickyLines={() => stickyLinesMost(settings)}
             swapped={spec.range?.swapped}
+            annotations={annotatingDiff(services, {
+              worktree: spec.env,
+              path,
+              range: spec.range,
+            })}
             worktree={spec.env}
             version={() => version.get()}
             {...(scrollTo ? { scrollTo } : {})}

@@ -11,13 +11,13 @@ import { useProjects, workspace } from '../src/environments.js';
 import { GitTabs, GitWindow, HISTORY_MENU, setupFileHistory } from '../src/file-history.js';
 import {
   closeHistory,
-  EMPTY_TREE,
   gitTab,
   histories,
   setupLog,
   showHistory,
   type LogCommit,
 } from '../src/git-log.js';
+import { EMPTY_TREE } from '../src/git-refs.js';
 import { addReviewNote } from '../src/review-notes.js';
 import { logView, setLogView } from '../src/log-view.js';
 import { readState } from '../src/repository-state.js';

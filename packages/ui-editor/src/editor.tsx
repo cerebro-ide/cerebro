@@ -32,6 +32,7 @@ import {
 } from '@codemirror/commands';
 import {
   bracketMatching,
+  foldedRanges,
   HighlightStyle,
   indentUnit,
   syntaxHighlighting,
@@ -77,14 +78,29 @@ import {
   documentationKeys,
   type AskDocumentation,
   type OpenLink,
+  placeOf,
 } from './documentation.js';
 import { quickDefinitionKeys, type AskQuickDefinition } from './quick-definition.js';
 import { scrollbarPreview } from './scrollbar-preview.js';
 import { bookmarks, showBookmarks, type BookmarkMark } from './bookmarks.js';
+import {
+  changeMarkers,
+  goingToChange,
+  rollBackLines,
+  showCommitted,
+  type Committed,
+} from './changed-lines.js';
 import { addNote, reviewNotes, showNotes, type LineNote, type NoteEvents } from './notes.js';
 import { parameterInfo, parameterKeys, type AskSignatures } from './parameters.js';
 import { renameKeys, renaming, type AskRenaming, type Rename } from './rename.js';
-import { foldKeys, folding, type AskFolds } from './folding.js';
+import {
+  foldedParts,
+  foldKeys,
+  folding,
+  withFolded,
+  type AskFolds,
+  type FoldedPart,
+} from './folding.js';
 import { actionKeys, type EditorAction } from './actions.js';
 import { formattable, formatting, type AskFormat } from './format.js';
 import { findAndReplace } from './find.js';
@@ -101,6 +117,7 @@ import { expandingWord, expandingWordBackward, expansion } from './expand-word.j
 import { extendingSelection, selectionSteps, shrinkingSelection } from './extend-selection.js';
 import { textAnnotations, type AskAnnotation } from './annotations.js';
 import { variable } from './variable.js';
+import { colourMarkers, colourPreviews } from './colour-previews.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
 import { codeVision, type AskVision } from './code-vision.js';
@@ -111,7 +128,15 @@ import { breadcrumbs, type BreadcrumbsPlace } from './breadcrumbs.js';
 import { stickyHeight, stickyLines } from './sticky-lines.js';
 import { columnMode, toggleColumnMode } from './column-mode.js';
 import { goToProblem, problemHighlights, type AskProblems } from './problems.js';
-import { definitionLinks, usageHighlights, type AskDefinition, type AskUsages } from './usages.js';
+import {
+  definitionLinks,
+  forgetUsages,
+  goingToUsage,
+  highlightingUsages,
+  usageHighlights,
+  type AskDefinition,
+  type AskUsages,
+} from './usages.js';
 import { kept } from './kept.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
@@ -209,10 +234,20 @@ export interface CodeEditorProps {
   hasContextActions?: AskContextActions;
   /** The line at the top of the editor, zero-based: each time it scrolls. */
   onScroll?: (top: number) => void;
+  /** What's folded, each time that changes. */
+  onFold?: (folds: FoldedPart[]) => void;
   /** The bookmarks, on their lines (zero-based), shown in a gutter before the line numbers. */
   bookmarks?: () => readonly BookmarkMark[];
   /** Where the bookmarks are once an edit has moved them, as IntelliJ's follow their lines. */
   onBookmarksMoved?: (lines: number[]) => void;
+  /**
+   * The file as last committed: the lines changed since are marked in the gutter, as IntelliJ's, a
+   * click on one showing them as they were. Undefined while it isn't known, or they aren't marked.
+   * None: never.
+   */
+  committed?: () => Committed | undefined;
+  /** Shows the file's diff at a line, zero-based: Show Diff, over a change. */
+  onShowDiff?: (line: number) => void;
   /** The review notes, on their lines; what's done with them goes to `noteEvents`. */
   notes?: () => readonly LineNote[];
   noteEvents?: NoteEvents;
@@ -264,6 +299,8 @@ export interface CodeEditorProps {
   stickyLines?: () => number;
   /** Whether a line is drawn over each function and method, as IntelliJ's method separators. */
   methodSeparators?: () => boolean;
+  /** Whether a style sheet's colours show in the gutter, with `marks`. Default: they don't. */
+  colourPreviews?: () => boolean;
   /** Where the bar with the symbols the caret is in goes, as IntelliJ's; none without. */
   breadcrumbs?: () => BreadcrumbsPlace | undefined;
   /**
@@ -373,6 +410,8 @@ export interface EditorKeys {
   methodDown?: readonly string[];
   methodUp?: readonly string[];
   findUsages?: readonly string[];
+  /** Highlight Usages in File: the symbol's at the caret, kept as it moves on. */
+  highlightUsages?: readonly string[];
   find?: readonly string[];
   replace?: readonly string[];
   /** Basic code completion: what can go at the caret. */
@@ -398,6 +437,10 @@ export interface EditorKeys {
   /** Next and Previous Highlighted Error: the next problem, or the previous. */
   nextProblem?: readonly string[];
   previousProblem?: readonly string[];
+  /** Next and Previous Change: the lines changed since the last commit; Rollback Lines puts them back. */
+  nextChange?: readonly string[];
+  previousChange?: readonly string[];
+  rollBackLines?: readonly string[];
   /** Comment with Line Comment and with Block Comment: the lines, or the selection, (un)commented. */
   lineComment?: readonly string[];
   blockComment?: readonly string[];
@@ -478,6 +521,7 @@ export const DEFAULT_KEYS: Required<EditorKeys> = {
   methodDown: ['Alt-ArrowDown'],
   methodUp: ['Alt-ArrowUp'],
   findUsages: ['Alt-F7'],
+  highlightUsages: ['Mod-Shift-F7'],
   find: ['Mod-f'],
   replace: ['Mod-r'],
   complete: ['Ctrl-Space'],
@@ -494,6 +538,9 @@ export const DEFAULT_KEYS: Required<EditorKeys> = {
   contextActions: ['Alt-Enter'],
   nextProblem: ['F2'],
   previousProblem: ['Shift-F2'],
+  nextChange: ['Mod-Alt-Shift-ArrowDown'],
+  previousChange: ['Mod-Alt-Shift-ArrowUp'],
+  rollBackLines: ['Mod-Alt-z'],
   lineComment: ['Mod-/'],
   blockComment: ['Mod-Shift-/'],
   moveLineUp: ['Alt-Shift-ArrowUp'],
@@ -584,7 +631,6 @@ function centerScroll(view: EditorView, pos: number, down: boolean): StateEffect
 /** Positions already revealed (`reveal`), likewise: a later editor shows where the last was. */
 const revealed = new WeakSet<object>();
 
-/** A position in the editor as a line and column, zero-based. */
 /** What the main selection holds, if it holds anything. */
 function selectedIn(state: EditorState): Selected | undefined {
   const { from, to, empty } = state.selection.main;
@@ -611,11 +657,6 @@ function rightPress(event: MouseEvent, view: EditorView): void {
     (range) => !range.empty && range.from <= pos && pos <= range.to,
   );
   if (!inside) view.dispatch({ selection: { anchor: pos }, userEvent: 'select.pointer' });
-}
-
-function placeOf(state: EditorState, pos: number): { line: number; column: number } {
-  const line = state.doc.lineAt(pos);
-  return { line: line.number - 1, column: pos - line.from };
 }
 
 /** The word at a position in the editor, if there is one. */
@@ -898,6 +939,25 @@ export const theme = EditorView.theme({
   },
   '.cerebro-markers__line': { display: 'flex', gap: '2px' },
   '.cerebro-marker': { display: 'flex', cursor: 'pointer' },
+  '.cerebro-swatches': { display: 'flex', gap: '2px' },
+  '.cerebro-swatch': {
+    position: 'relative',
+    boxSizing: 'border-box',
+    width: '10px',
+    height: '10px',
+    border: `1px solid ${variable('input-border')}`,
+    borderRadius: '2px',
+  },
+  '.cerebro-swatch__picker': {
+    position: 'absolute',
+    inset: '-1px',
+    width: '10px',
+    height: '10px',
+    padding: '0',
+    border: 'none',
+    opacity: '0',
+    cursor: 'pointer',
+  },
   // The bulb, in the problems' icons' colours (a claim: IntelliJ's own weren't measured).
   '.cerebro-bulb': { display: 'flex', cursor: 'pointer', '--bulb': variable('icon-warning') },
   '.cerebro-bulb--error': { '--bulb': variable('icon-error') },
@@ -1047,6 +1107,37 @@ export const theme = EditorView.theme({
     // The stripe lets the pointer through to the scrollbar; its marks take clicks.
     pointerEvents: 'auto',
   },
+  // The lines changed since the last commit: a bar at the gutter's edge, over the room after the
+  // chevrons, so the text stays where it was; a triangle where lines are gone.
+  '.cerebro-changes': { width: '5px', marginLeft: '-5px' },
+  '.cerebro-change': { position: 'relative', cursor: 'pointer' },
+  '.cerebro-change--inserted': { backgroundColor: variable('editor-change-inserted') },
+  '.cerebro-change--modified': { backgroundColor: variable('editor-change-modified') },
+  '.cerebro-change--whitespace': { backgroundColor: variable('editor-change-whitespace') },
+  '.cerebro-change--deleted::before': {
+    content: '""',
+    position: 'absolute',
+    top: '-4px',
+    left: '0',
+    borderStyle: 'solid',
+    borderWidth: '4px 0 4px 6px',
+    borderColor: `transparent transparent transparent ${variable('editor-change-deleted')}`,
+  },
+  '.cerebro-change--below::before': { top: 'auto', bottom: '-4px' },
+  // On the stripe, at the band's left, beside the others' marks.
+  '.cerebro-changeMark': { right: 'auto', width: '3px' },
+  '.cerebro-changeMark.cerebro-change--deleted': {
+    backgroundColor: variable('editor-change-deleted'),
+  },
+  '.cerebro-changeMark::before': { display: 'none' },
+  '.cerebro-changed': { fontFamily: variable('font'), fontSize: variable('font-size') },
+  '.cerebro-changed__toolbar': { display: 'flex', gap: '2px', padding: '2px 4px' },
+  '.cerebro-changed__code': {
+    maxWidth: '900px',
+    maxHeight: '300px',
+    overflow: 'auto',
+    borderTop: `1px solid ${variable('tooltip-border')}`,
+  },
   '.cerebro-usageMark': { backgroundColor: variable('editor-usage-stripe') },
   // A mark is 2px high: easier to hit with 2px more on each side.
   '.cerebro-stripeMark::before': {
@@ -1079,7 +1170,7 @@ export const theme = EditorView.theme({
   '.cerebro-problemMark--weak': { backgroundColor: variable('editor-weak-stripe') },
   // A problem's message under the pointer: as the app's tooltips (`@cerebro-ide/ui-tooltip`). The
   // Quick Documentation, Parameter Info and hints at the caret look the same.
-  '.cm-tooltip.cm-tooltip-hover, .cm-tooltip.cerebro-quickDoc, .cm-tooltip.cm-completionInfo, .cm-tooltip.cerebro-quickDef, .cm-tooltip.cerebro-parameterInfo, .cm-tooltip.cerebro-hint':
+  '.cm-tooltip.cm-tooltip-hover, .cm-tooltip.cerebro-quickDoc, .cm-tooltip.cm-completionInfo, .cm-tooltip.cerebro-quickDef, .cm-tooltip.cerebro-changed, .cm-tooltip.cerebro-parameterInfo, .cm-tooltip.cerebro-hint':
     {
       backgroundColor: variable('tooltip'),
       color: variable('text'),
@@ -1223,6 +1314,8 @@ export const theme = EditorView.theme({
     background: 'none',
     color: variable('text-muted'),
   },
+  '.cerebro-step svg': { fill: 'none', stroke: 'currentColor', strokeWidth: '1.2' },
+  '.cerebro-step--filled svg': { fill: 'currentColor', stroke: 'none' },
   '.cerebro-step:enabled:hover': { background: variable('hover') },
   '.cerebro-step:disabled': { opacity: '0.4' },
   '.cerebro-quickDef__count': { color: variable('text-muted'), fontVariantNumeric: 'tabular-nums' },
@@ -1445,7 +1538,10 @@ export function scroller(fontSize: number) {
 export const highlight = HighlightStyle.define([
   { tag: [tags.keyword, tags.modifier, tags.operatorKeyword], color: variable('syntax-keyword') },
   { tag: [tags.string, tags.special(tags.string), tags.regexp], color: variable('syntax-string') },
-  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: variable('syntax-number') },
+  {
+    tag: [tags.number, tags.bool, tags.null, tags.atom, tags.color],
+    color: variable('syntax-number'),
+  },
   { tag: [tags.comment, tags.meta], color: variable('syntax-comment'), fontStyle: 'italic' },
   {
     tag: [tags.function(tags.variableName), tags.function(tags.propertyName)],
@@ -1454,6 +1550,9 @@ export const highlight = HighlightStyle.define([
   { tag: [tags.typeName, tags.className, tags.namespace], color: variable('syntax-type') },
   { tag: [tags.propertyName, tags.attributeName], color: variable('syntax-property') },
   { tag: [tags.tagName, tags.heading], color: variable('syntax-tag'), fontWeight: 'bold' },
+  // A patch's lines.
+  { tag: tags.inserted, color: variable('vcs-added') },
+  { tag: tags.deleted, color: variable('icon-error') },
 ]);
 
 /** A code editor for one file: editing its document, or showing a text read-only. */
@@ -1526,6 +1625,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       ...going('goToImplementation', props.onGoToImplementation),
       ...going('goToTypeDeclaration', props.onGoToTypeDeclaration),
       ...going('findUsages', props.onFindUsages),
+      actionKeys('highlightUsages', keys.highlightUsages, highlightingUsages(props.usages)),
       // CodeMirror's, as IntelliJ's `EditorMatchBrace`; in a read-only editor too.
       actionKeys('matchBrace', keys.matchBrace, cursorMatchingBracket),
       actionKeys('codeBlockStart', keys.codeBlockStart, movingToCodeBlock(false, false)),
@@ -1590,6 +1690,13 @@ export function CodeEditor(props: CodeEditorProps): Node {
             actionKeys('previousProblem', keys.previousProblem, (v) => goToProblem(v, false)),
           ]
         : []),
+      ...(props.committed
+        ? [
+            actionKeys('nextChange', keys.nextChange, goingToChange(true, changing)),
+            actionKeys('previousChange', keys.previousChange, goingToChange(false, changing)),
+            ...(doc ? [actionKeys('rollBackLines', keys.rollBackLines, rollBackLines)] : []),
+          ]
+        : []),
       ...(doc
         ? [
             actionKeys('lineComment', keys.lineComment, commentByLine),
@@ -1612,9 +1719,17 @@ export function CodeEditor(props: CodeEditorProps): Node {
     ];
     return [given.map((each) => each.action), keymap.of(given.flatMap((each) => each.bindings))];
   };
+  const changing = {
+    path: props.path,
+    look: [theme, syntaxHighlighting(highlight)],
+    editable: props.document !== undefined,
+    onShowDiff: props.onShowDiff,
+  };
   const actions = () => {
     const keys = { ...DEFAULT_KEYS, ...props.keys?.() };
     return [
+      // Before the find bar's, which has them while it's open.
+      keymap.of([{ key: 'F3', run: goingToUsage(true), shift: goingToUsage(false) }]),
       findAndReplace(doc !== undefined, keys),
       doc && props.completions ? completionKeys(keys.complete) : [],
       props.documentation
@@ -1661,6 +1776,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     sticky(props.stickyLines?.() ?? 0),
     crumbs(props.breadcrumbs?.()),
     props.methodSeparators?.() ? separators : [],
+    props.colourPreviews?.() ? colourPreviews : [],
   ];
   const language = languageFor(props.path);
   const doc = props.document;
@@ -1699,7 +1815,10 @@ export function CodeEditor(props: CodeEditorProps): Node {
     highlightActiveLineGutter(),
     props.noteEvents ? reviewNotes(props.noteEvents) : [],
     props.marks
-      ? gutterMarkers(props.marks, (mark) => props.onMark?.(mark), bulb ? [bulbMarkers] : [])
+      ? gutterMarkers(props.marks, (mark) => props.onMark?.(mark), [
+          colourMarkers,
+          ...(bulb ? [bulbMarkers] : []),
+        ])
       : [],
     props.codeVision
       ? codeVision(props.codeVision, {
@@ -1710,12 +1829,14 @@ export function CodeEditor(props: CodeEditorProps): Node {
     hinting.of([]),
     props.scopes ? fileScopes(props.scopes) : [],
     folding(props.folds, [theme, syntaxHighlighting(highlight)]),
+    // The last of the gutter's, beside the text, as IntelliJ's.
+    props.committed ? changeMarkers(changing) : [],
     scrollbarPreview([theme, syntaxHighlighting(highlight)]),
     gutterObstacle,
     fullWidth,
     selection,
     // After the selection: a later layer beneath goes lower.
-    props.usages ? usageHighlights(props.usages) : [],
+    usageHighlights(props.usages),
     props.problems ? problemHighlights(props.problems, props.onShowProblems) : [],
     bulb ?? [],
     doc && props.completions
@@ -1747,6 +1868,13 @@ export function CodeEditor(props: CodeEditorProps): Node {
           if (update.selectionSet || update.docChanged) caret(update.state);
         })
       : [],
+    props.onFold
+      ? EditorView.updateListener.of((update) => {
+          if (foldedRanges(update.startState) !== foldedRanges(update.state)) {
+            props.onFold?.(foldedParts(update.state));
+          }
+        })
+      : [],
     selectionSteps,
     expansion,
     // Several carets, as IntelliJ's: added by the mouse and the occurrence actions.
@@ -1769,6 +1897,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       // IntelliJ's for other actions, and went to the editor first (measured in the app: Ctrl+Shift+K,
       // Push, also deleted the line; Alt+Shift+Down copied it, where IntelliJ moves it).
       { key: 'Escape', run: simplifySelection },
+      { key: 'Escape', run: forgetUsages },
       // Chromium's own Ctrl+Shift+Backspace and Ctrl+Shift+Delete delete to the line's start and
       // end (measured in the editor); IntelliJ's editor has neither, and gives the keys to Last
       // Edit Location and Unwrap/Remove. Kept from the text, and left to the app's keymap.
@@ -1814,15 +1943,28 @@ export function CodeEditor(props: CodeEditorProps): Node {
     // The last, so that what else is behind the text shows over it, a breadcrumb's symbol too.
     activeLine,
   ];
+  // As the document's last editor was left; its first, as an earlier run left it.
+  const start = doc?.state === undefined ? doc?.start : undefined;
+  let opening =
+    doc?.state === undefined
+      ? EditorState.create({ doc: doc ? doc.text.peek() : (props.text ?? ''), extensions })
+      : EditorState.fromJSON(doc.state, { extensions }, KEPT);
+  let scrollTo = doc?.scroll;
+  if (start) {
+    const { caret: at, top } = start;
+    // The file may have changed since: kept within its text.
+    const line = opening.doc.line(Math.min(at.line + 1, opening.doc.lines));
+    const anchor = Math.min(line.from + at.column, line.to);
+    opening = opening.update({ selection: { anchor } }).state;
+    const first = opening.doc.line(Math.min(top + 1, opening.doc.lines));
+    scrollTo = EditorView.scrollIntoView(first.from, { y: 'start', yMargin: 0 });
+  }
   const view = new EditorView({
     parent: shadow,
     root: shadow,
-    state:
-      doc?.state === undefined
-        ? EditorState.create({ doc: doc ? doc.text.peek() : (props.text ?? ''), extensions })
-        : EditorState.fromJSON(doc.state, { extensions }, KEPT),
+    state: withFolded(opening, start?.folds ?? doc?.folds ?? []),
     // Scrolled as the last editor of the document was, as IntelliJ keeps a file's place in its tab.
-    ...(doc?.scroll === undefined ? {} : { scrollTo: doc.scroll }),
+    ...(scrollTo === undefined ? {} : { scrollTo }),
   });
   caret(view.state);
   view.dom.addEventListener('contextmenu', (event) => {
@@ -1916,6 +2058,11 @@ export function CodeEditor(props: CodeEditorProps): Node {
     if (marks) showBookmarks(view, marks);
     return undefined;
   });
+  const { committed } = props;
+  const marking = effect(() => {
+    if (committed) showCommitted(view, committed());
+    return undefined;
+  });
   const noting = effect(() => {
     const notes = props.notes?.();
     if (notes) showNotes(view, notes);
@@ -1956,6 +2103,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     view.scrollDOM.removeEventListener('scroll', scrolled);
     if (doc) {
       doc.state = view.state.toJSON(KEPT);
+      doc.folds = foldedParts(view.state);
       doc.scroll = view.scrollSnapshot();
     }
     watch.dispose();
@@ -1965,6 +2113,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     focusing.dispose();
     bookmarking.dispose();
     noting.dispose();
+    marking.dispose();
     following.dispose();
     view.destroy();
   });

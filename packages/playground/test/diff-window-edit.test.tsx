@@ -34,6 +34,7 @@ beforeAll(async () => {
     host: {
       // As on disk: the document has its edits, unsaved.
       request: (project: string, method: string, params: unknown) => {
+        if (method === 'sessions.list') return Promise.reject(new Error('gone'));
         if (method !== 'lsp.structure') {
           return Promise.resolve({ original, text: 'one\nsaved\n' });
         }

@@ -32,6 +32,7 @@ import { EditorView, keymap, showTooltip, type Rect, type Tooltip } from '@codem
 import type { Place } from './usages.js';
 import { actionKeys } from './actions.js';
 import { asking } from './asking.js';
+import { placeOf } from './documentation.js';
 
 /** A part of the text that folds; what it shows folded, if it says. */
 export interface Fold {
@@ -53,6 +54,13 @@ export const PEEK_AFTER = 300;
 
 /** IntelliJ's text for what's folded. */
 const ELLIPSIS = '...';
+
+/** A part that's folded, and what it shows: kept between editors, and between runs. */
+export interface FoldedPart {
+  from: Place;
+  to: Place;
+  text: string;
+}
 
 /** The keys of folding's actions, as IntelliJ names them. */
 export interface FoldKeys {
@@ -80,6 +88,11 @@ const PAIRS = [
   ['(', ')'],
 ] as const;
 
+/** A place's offset, kept within the text; null past its last line. */
+function offsetOf({ doc }: EditorState, at: Place): number | null {
+  return at.line < doc.lines ? Math.min(doc.line(at.line + 1).from + at.column, doc.length) : null;
+}
+
 /**
  * A fold as it's shown: its own text in its place, if it has one (a region's name); what's between
  * a pair it's in (a block's braces, a comment's marks), as TypeScript's server folds from the space
@@ -87,10 +100,8 @@ const PAIRS = [
  */
 function foldedOf(state: EditorState, fold: Fold): Folded | null {
   const { doc } = state;
-  const offset = (at: Place) =>
-    at.line < doc.lines ? Math.min(doc.line(at.line + 1).from + at.column, doc.length) : null;
-  const from = offset(fold.from);
-  const to = offset(fold.to);
+  const from = offsetOf(state, fold.from);
+  const to = offsetOf(state, fold.to);
   if (from === null || to === null || to <= from) return null;
   if (fold.collapsedText) return { from, to, text: fold.collapsedText };
   const text = doc.sliceString(from, to);
@@ -127,6 +138,15 @@ const foldsField = StateField.define<readonly Folded[] | null>({
   },
 });
 
+/** What a folded part shows: the text it's folded with (`withFolded`), a given fold's, or dots. */
+function shownFor(state: EditorState, range: { from: number; to: number; text?: string }): string {
+  return (
+    range.text ??
+    state.field(foldsField)?.find((f) => f.from === range.from && f.to === range.to)?.text ??
+    ELLIPSIS
+  );
+}
+
 /** The biggest fold given that starts on a line and goes past it. */
 const given = foldService.of((state, lineStart, lineEnd) => {
   let found: Folded | null = null;
@@ -154,6 +174,32 @@ function foldAround(view: EditorView): boolean {
     }
   }
   return false;
+}
+
+/** What's folded, in order. */
+export function foldedParts(state: EditorState): FoldedPart[] {
+  const parts: FoldedPart[] = [];
+  foldedRanges(state).between(0, state.doc.length, (from, to) => {
+    parts.push({
+      from: placeOf(state, from),
+      to: placeOf(state, to),
+      text: shownFor(state, { from, to }),
+    });
+  });
+  return parts;
+}
+
+/** `state` with these parts folded, those past its text left out. */
+export function withFolded(state: EditorState, parts: readonly FoldedPart[]): EditorState {
+  const effects = parts.flatMap(({ from, to, text }) => {
+    const start = offsetOf(state, from);
+    const end = offsetOf(state, to);
+    if (start === null || end === null || end <= start) return [];
+    // With its text, for its box: where it folds hasn't been answered yet.
+    const folded: Folded = { from: start, to: end, text };
+    return [foldEffect.of(folded)];
+  });
+  return state.update({ effects }).state;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -196,9 +242,7 @@ export function folding(ask?: AskFolds, look: Extension = [], after = FOLDS_AFTE
     peekClosing,
     codeFolding({
       // A given fold's own text (a region's name), or IntelliJ's dots.
-      preparePlaceholder: (state, range) =>
-        state.field(foldsField)?.find((f) => f.from === range.from && f.to === range.to)?.text ??
-        ELLIPSIS,
+      preparePlaceholder: shownFor,
       placeholderDOM: (view, onclick, prepared: string) => {
         const element = document.createElement('span');
         element.className = 'cerebro-folded';

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { git, type Git } from '../src/git.js';
 import { inOrder, lineWriters } from '../src/line-writers.js';
-import { TurnRecorder } from '../src/turns.js';
+import { listTurns, TurnRecorder, type Turn } from '../src/turns.js';
 
 const OPTIONS = { ignoreWhitespace: true, movements: 'none' } as const;
 
@@ -155,6 +155,18 @@ describe('who wrote each line, with real git', () => {
       ['later', undefined, 3035],
     ]);
     expect(found?.writers[1]?.turn).toMatchObject({ id: '2010000-1', session: 's1' });
+  });
+
+  it('is as it was at a turn’s snapshot, asked for one; nothing at another commit', async () => {
+    const [one] = (await listTurns(repo, run)).filter((turn) => turn.prompt === 'One');
+    const at = (hash: string, then: string) =>
+      lineWriters(repo, 'f.txt', then, [], run, OPTIONS, clock * 1000, hash);
+    const { start, end } = one as Turn;
+    const said = (found: Awaited<ReturnType<typeof at>>) =>
+      found?.lines.map((place) => found.writers[place]?.turn?.prompt);
+    expect(said(await at(start, 'first\n'))).toEqual([undefined]);
+    expect(said(await at(end, 'first\none\n'))).toEqual([undefined, 'One']);
+    expect(await at((await run(repo, ['rev-parse', 'HEAD'])).trim(), 'first\n')).toBeNull();
   });
 
   it('leaves out a turn whose start failed', async () => {

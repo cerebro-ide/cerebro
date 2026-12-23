@@ -22,13 +22,12 @@ import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import {
   ChangesView,
   changeContent,
-  diffTab,
   REFRESH_MS,
   refreshChanges,
   toShelve,
   type Change,
-  type Range,
 } from './changes.js';
+import { diffTab, type Range } from './tab-ids.js';
 import { copyPatch, createPatch, patchPaths } from './create-patch.js';
 import { branchNameError } from './branch-name.js';
 import { saveBeforeGit } from './documents.js';

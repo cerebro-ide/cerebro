@@ -173,6 +173,27 @@ function typesKnown(
   return { textOf, typesOf, typeAt, basesOf };
 }
 
+/** A type's bases, the nearest first, then theirs, a level at a time. */
+async function* levelsAbove(
+  type: Type,
+  basesOf: (type: Type) => Promise<Type[]>,
+): AsyncGenerator<Type[]> {
+  const seen = new Set<string>();
+  let level = await basesOf(type);
+  for (let depth = 0; depth < DEPTH; depth++) {
+    // Each base once, however it's reached (a base named twice, or a cycle in a broken project).
+    level = level.filter((b) => {
+      const key = `${b.path}:${String(b.symbol.selectionRange.start.line)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (level.length === 0) return;
+    yield level;
+    level = (await Promise.all(level.map(basesOf))).flat();
+  }
+}
+
 /** A class or interface in a type hierarchy: its name, and where it is. */
 export interface TypeItem extends Place {
   name: string;
@@ -233,6 +254,38 @@ export async function subtypesOf(at: Place, ask: Ask): Promise<TypeItem[]> {
   return once(direct.flat());
 }
 
+/** A type of a file, by where its name is, and the members it has from its bases. */
+export interface Inheriting {
+  type: Place;
+  members: { path: string; owner: string; symbol: DocumentSymbol }[];
+}
+
+/**
+ * What a file's types inherit: the members of their bases, the nearest first, but those a type has
+ * itself, or has from a nearer base, by name. Types that inherit nothing are left out.
+ */
+export async function inheritedIn(path: string, ask: Ask): Promise<Inheriting[]> {
+  const symbols = await ask.symbols(path);
+  const { basesOf } = typesKnown(ask, { path, symbols, text: await ask.text(path) });
+  const all = await Promise.all(
+    typesIn(symbols).map(async (type): Promise<Inheriting> => {
+      const names = new Set(membersOf(type).map((m) => m.name));
+      const members: Inheriting['members'] = [];
+      for await (const level of levelsAbove({ path, symbol: type }, basesOf)) {
+        for (const base of level) {
+          for (const symbol of membersOf(base.symbol)) {
+            if (names.has(symbol.name)) continue;
+            names.add(symbol.name);
+            members.push({ path: base.path, owner: base.symbol.name, symbol });
+          }
+        }
+      }
+      return { type: placeOf(path, type), members };
+    }),
+  );
+  return all.filter(({ members }) => members.length > 0);
+}
+
 /** The markers for a file's types and members. */
 export async function markersOf(path: string, ask: Ask): Promise<Marker[]> {
   const symbols = await ask.symbols(path);
@@ -265,17 +318,7 @@ export async function markersOf(path: string, ask: Ask): Promise<Marker[]> {
   const up = async (type: DocumentSymbol): Promise<Marker[]> => {
     const left = new Map(membersOf(type).map((m) => [m.name, m]));
     const markers: Marker[] = [];
-    const seen = new Set<string>();
-    let level = await basesOf({ path, symbol: type });
-    for (let depth = 0; depth < DEPTH && left.size > 0; depth++) {
-      // Each base once, however it's reached (a base named twice, or a cycle in a broken project).
-      level = level.filter((b) => {
-        const key = `${b.path}:${String(b.symbol.selectionRange.start.line)}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-      if (level.length === 0) break;
+    for await (const level of levelsAbove({ path, symbol: type }, basesOf)) {
       const found = new Map<string, { kind: MarkerKind; targets: Target[]; owners: Set<string> }>();
       for (const base of level) {
         for (const member of membersOf(base.symbol)) {
@@ -305,7 +348,7 @@ export async function markersOf(path: string, ask: Ask): Promise<Marker[]> {
           owners: [...owners],
         });
       }
-      level = (await Promise.all(level.map(basesOf))).flat();
+      if (left.size === 0) break;
     }
     return markers;
   };

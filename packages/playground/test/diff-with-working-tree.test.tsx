@@ -4,7 +4,7 @@ import type { Tab } from '@cerebro-ide/layout';
 import { visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { diffTab } from '../src/changes.js';
+import { diffTab } from '../src/tab-ids.js';
 import {
   DiffWithWorkingTree,
   setupDiffWithWorkingTree,

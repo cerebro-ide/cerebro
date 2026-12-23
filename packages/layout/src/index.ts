@@ -13,6 +13,7 @@ export {
   type ToolWindowsState,
 } from './tool-windows.js';
 export {
+  DEFAULT_POLICY,
   EditorArea,
   EditorGroup,
   EditorSplit,
@@ -23,6 +24,7 @@ export {
   type EditorState,
   type Orientation,
   type Tab,
+  type TabPolicy,
 } from './editor-area.js';
 export {
   Environment,

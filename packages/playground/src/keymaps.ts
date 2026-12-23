@@ -36,6 +36,7 @@ export const EDITOR_ACTIONS = {
   methodDown: 'editor.methodDown',
   methodUp: 'editor.methodUp',
   findUsages: 'editor.findUsages',
+  highlightUsages: 'editor.highlightUsages',
   complete: 'editor.codeCompletion',
   quickDocumentation: 'editor.quickDocumentation',
   quickDefinition: 'editor.quickDefinition',
@@ -48,6 +49,9 @@ export const EDITOR_ACTIONS = {
   unfoldAll: 'editor.expandAllRegions',
   nextProblem: 'editor.nextProblem',
   previousProblem: 'editor.previousProblem',
+  nextChange: 'editor.nextChange',
+  previousChange: 'editor.previousChange',
+  rollBackLines: 'editor.rollbackLines',
   contextActions: 'editor.showContextActions',
   lineComment: 'editor.commentWithLineComment',
   blockComment: 'editor.commentWithBlockComment',
@@ -113,6 +117,7 @@ export const INTELLIJ: KeymapPreset = {
     'symbol.goTo': ['Ctrl+Alt+Shift+N'],
     'class.goTo': ['Ctrl+N'],
     'file.goTo': ['Ctrl+Shift+N'],
+    'navigate.test': ['Ctrl+Shift+T'],
     'search.everywhere': ['Shift Shift'],
     'action.find': ['Ctrl+Shift+A'],
     'find.inFiles': ['Ctrl+Shift+F'],
@@ -127,6 +132,7 @@ export const INTELLIJ: KeymapPreset = {
     'navigate.typeHierarchy': ['Ctrl+H'],
     'view.recentFiles': ['Ctrl+E'],
     'view.recentLocations': ['Ctrl+Shift+E'],
+    'history.recentChanges': ['Alt+Shift+C'],
     'view.switcher': ['Ctrl+Tab', 'Ctrl+Shift+Tab'],
     'file.newScratch': ['Ctrl+Alt+Shift+Insert'],
     // IntelliJ has no untitled file: no key (VS Code's keymaps give theirs).
@@ -134,6 +140,8 @@ export const INTELLIJ: KeymapPreset = {
     'file.saveAll': ['Ctrl+S'],
     'file.settings': ['Ctrl+Alt+S'],
     'editor.close': ['Ctrl+F4'],
+    // No key in IntelliJ's; VS Code's and Sublime Text's have one, from memory (a claim).
+    'editor.reopenClosed': [],
     'editor.copyPath': ['Ctrl+Shift+C'],
     'edit.undo': ['Ctrl+Z'],
     'edit.redo': ['Ctrl+Shift+Z'],
@@ -151,6 +159,12 @@ export const INTELLIJ: KeymapPreset = {
     'view.tool.git': ['Alt+9'],
     'view.tool.commit': ['Alt+0'],
     'view.tool.terminal': ['Alt+F12'],
+    'view.hideToolWindows': ['Ctrl+Shift+F12'],
+    'view.fullScreen': [],
+    'view.zen': [],
+    // Alt+Tab is the system's but on macOS.
+    'editor.nextSplitter': [],
+    'editor.previousSplitter': [],
     // Before Show Diff, which acts on one file: this is with two selected.
     'files.compare': ['Ctrl+D'],
     'files.compareFolders': ['Ctrl+D'],
@@ -189,6 +203,7 @@ export const INTELLIJ: KeymapPreset = {
     'changes.amend': ['Alt+M'],
     [EDITOR_ACTIONS.goToDefinition]: ['Ctrl+B', 'Ctrl+Click'],
     [EDITOR_ACTIONS.findUsages]: ['Alt+F7'],
+    [EDITOR_ACTIONS.highlightUsages]: ['Ctrl+Shift+F7'],
     [EDITOR_ACTIONS.contextActions]: ['Alt+Enter'],
     [EDITOR_ACTIONS.find]: ['Ctrl+F'],
     [EDITOR_ACTIONS.replace]: ['Ctrl+R'],
@@ -205,6 +220,10 @@ export const INTELLIJ: KeymapPreset = {
     [EDITOR_ACTIONS.unfoldAll]: ['Ctrl+Shift++'],
     [EDITOR_ACTIONS.nextProblem]: ['F2'],
     [EDITOR_ACTIONS.previousProblem]: ['Shift+F2'],
+    // Next and Previous Change, and Rollback Lines, IntelliJ's from memory (a claim).
+    [EDITOR_ACTIONS.nextChange]: ['Ctrl+Alt+Shift+Down'],
+    [EDITOR_ACTIONS.previousChange]: ['Ctrl+Alt+Shift+Up'],
+    [EDITOR_ACTIONS.rollBackLines]: ['Ctrl+Alt+Z'],
     // A Markdown file's layouts: none here; VS Code's keymaps have keys for two.
     'markdown.layout.split': [],
     'markdown.layout.preview': [],
@@ -302,6 +321,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'diff.previousFile': ['Ctrl+Shift+Left'],
     'symbol.goTo': ['Meta+Alt+O'],
     'class.goTo': ['Meta+O'],
+    'navigate.test': ['Meta+Shift+T'],
     'file.goTo': ['Meta+Shift+O'],
     'search.everywhere': ['Shift Shift'],
     'action.find': ['Meta+Shift+A'],
@@ -317,6 +337,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'navigate.typeHierarchy': ['Ctrl+H'],
     'view.recentFiles': ['Meta+E'],
     'view.recentLocations': ['Meta+Shift+E'],
+    'history.recentChanges': ['Alt+Shift+C'],
     'view.switcher': ['Ctrl+Tab', 'Ctrl+Shift+Tab'],
     'file.newScratch': ['Meta+Shift+N'],
     // IntelliJ has no untitled file: no key (VS Code's keymaps give theirs).
@@ -324,6 +345,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'file.saveAll': ['Meta+S'],
     'file.settings': ['Meta+,'],
     'editor.close': ['Meta+W'],
+    'editor.reopenClosed': [],
     'editor.copyPath': ['Meta+Shift+C'],
     'edit.undo': ['Meta+Z'],
     'edit.redo': ['Meta+Shift+Z'],
@@ -340,6 +362,12 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'view.tool.git': ['Meta+9'],
     'view.tool.commit': ['Meta+0'],
     'view.tool.terminal': ['Alt+F12'],
+    'view.hideToolWindows': ['Meta+Shift+F12'],
+    // IntelliJ's for macOS (a claim, from memory): the system's own.
+    'view.fullScreen': ['Ctrl+Meta+F'],
+    'view.zen': [],
+    'editor.nextSplitter': ['Alt+Tab'],
+    'editor.previousSplitter': ['Alt+Shift+Tab'],
     'files.compare': ['Meta+D'],
     'files.compareFolders': ['Meta+D'],
     'changes.showDiff': ['Meta+D'],
@@ -372,6 +400,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'changes.amend': ['Ctrl+Alt+M'],
     [EDITOR_ACTIONS.goToDefinition]: ['Meta+B', 'Meta+Click', 'MiddleClick'],
     [EDITOR_ACTIONS.findUsages]: ['Alt+F7'],
+    [EDITOR_ACTIONS.highlightUsages]: ['Meta+Shift+F7'],
     [EDITOR_ACTIONS.contextActions]: ['Alt+Enter'],
     [EDITOR_ACTIONS.find]: ['Meta+F'],
     [EDITOR_ACTIONS.replace]: ['Meta+R'],
@@ -387,6 +416,9 @@ export const INTELLIJ_MAC: KeymapPreset = {
     [EDITOR_ACTIONS.unfoldAll]: ['Meta+Shift++'],
     [EDITOR_ACTIONS.nextProblem]: ['F2'],
     [EDITOR_ACTIONS.previousProblem]: ['Shift+F2'],
+    [EDITOR_ACTIONS.nextChange]: ['Meta+Alt+Shift+Down'],
+    [EDITOR_ACTIONS.previousChange]: ['Meta+Alt+Shift+Up'],
+    [EDITOR_ACTIONS.rollBackLines]: ['Meta+Alt+Z'],
     // A Markdown file's layouts: none here; VS Code's keymaps have keys for two.
     'markdown.layout.split': [],
     'markdown.layout.preview': [],
@@ -492,6 +524,9 @@ export const VSCODE_LINUX: KeymapPreset['bindings'] = {
   // Ctrl+Shift+Alt+Down (its source's `linux` keys; their Ctrl+Shift+Up and Down, scrolling here,
   // left out).
   'edit.duplicate': ['Ctrl+Alt+Shift+Down'],
+  // Its own for these, Alt+F3, isn't on its sheets.
+  [EDITOR_ACTIONS.nextChange]: [],
+  [EDITOR_ACTIONS.previousChange]: [],
   [EDITOR_ACTIONS.cloneCaretAbove]: ['Alt+Shift+Up'],
   [EDITOR_ACTIONS.cloneCaretBelow]: ['Alt+Shift+Down'],
 };
@@ -512,6 +547,8 @@ const VSCODE_WINDOWS: KeymapPreset = {
   name: 'VS Code',
   parent: INTELLIJ,
   bindings: {
+    'editor.reopenClosed': ['Ctrl+Shift+T'],
+    'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': [],
     // Copy Line Down, VS Code's nearest.
@@ -543,6 +580,7 @@ const VSCODE_WINDOWS: KeymapPreset = {
     'file.saveAll': ['Ctrl+S', 'Ctrl+K S'],
     'editor.close': ['Ctrl+F4', 'Ctrl+W'],
     'editor.copyPath': ['Ctrl+K P'],
+    'view.zen': ['Ctrl+K Z'],
     'edit.redo': ['Ctrl+Y'],
     'view.darkTheme': ['Ctrl+K Ctrl+T'],
     'view.tool.project': ['Ctrl+Shift+E'],
@@ -617,6 +655,8 @@ export const VSCODE_MAC: KeymapPreset = {
   name: 'VS Code (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    'editor.reopenClosed': ['Meta+Shift+T'],
+    'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': [],
     // Copy Line Down, VS Code's nearest.
@@ -646,6 +686,7 @@ export const VSCODE_MAC: KeymapPreset = {
     'file.saveAll': ['Meta+S', 'Meta+Alt+S'],
     'editor.close': ['Meta+W'],
     'editor.copyPath': ['Meta+K P'],
+    'view.zen': ['Meta+K Z'],
     'view.darkTheme': ['Meta+K Meta+T'],
     'view.tool.project': ['Meta+Shift+E'],
     'view.tool.commit': ['Ctrl+Shift+G'],
@@ -738,6 +779,7 @@ export const ECLIPSE: KeymapPreset = {
     'diff.previousFile': ['Ctrl+Alt+Shift+Right'],
     'vcs.update': [],
     'class.goTo': ['Ctrl+Shift+T'],
+    'navigate.test': [],
     'file.goTo': ['Ctrl+Shift+R'],
     'find.inFiles': ['Ctrl+H'],
     'replace.inFiles': [],
@@ -814,6 +856,7 @@ export const ECLIPSE_MAC: KeymapPreset = {
     'diff.previousFile': [],
     'vcs.update': [],
     'class.goTo': ['Meta+Shift+T'],
+    'navigate.test': [],
     'file.goTo': ['Meta+Shift+R'],
     'action.find': ['Meta+3'],
     'find.inFiles': ['Ctrl+H'],
@@ -1060,6 +1103,7 @@ export const NETBEANS: KeymapPreset = {
     [EDITOR_ACTIONS.nextProblem]: ['F2', 'Ctrl+.'],
     [EDITOR_ACTIONS.previousProblem]: ['Shift+F2', 'Ctrl+,'],
     'navigate.fileStructure': ['Ctrl+F12', 'Ctrl+Shift+F12'],
+    'view.hideToolWindows': [],
     [EDITOR_ACTIONS.lineComment]: ['Ctrl+/', 'Ctrl+Shift+C'],
     [EDITOR_ACTIONS.deleteLine]: ['Ctrl+E'],
     [EDITOR_ACTIONS.matchBrace]: [],
@@ -1113,6 +1157,8 @@ export const SUBLIME: KeymapPreset = {
   name: 'Sublime Text',
   parent: INTELLIJ,
   bindings: {
+    'editor.reopenClosed': ['Ctrl+Shift+T'],
+    'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': [],
     // Its file's carets: Ctrl+D, Alt+F3, Ctrl+click adds one, Ctrl+middle drag a rectangle.
@@ -1192,6 +1238,8 @@ export const SUBLIME_MAC: KeymapPreset = {
   name: 'Sublime Text (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    'editor.reopenClosed': ['Meta+Shift+T'],
+    'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': [],
     // Its file's carets: Cmd+D, Cmd+click adds one, Cmd+Alt or Cmd+middle drag a rectangle.
@@ -1280,6 +1328,7 @@ export const VISUAL_STUDIO: KeymapPreset = {
     'symbol.goTo': ['Ctrl+Alt+Shift+T'],
     'class.goTo': [],
     'file.goTo': ['Ctrl+Shift+T'],
+    'navigate.test': [],
     'replace.inFiles': ['Ctrl+Shift+H'],
     'navigate.back': ['Ctrl+-', 'Button4Click'],
     'navigate.forward': ['Ctrl+Shift+_', 'Ctrl+Shift+-', 'Button5Click'],
@@ -1324,6 +1373,8 @@ export const VISUAL_STUDIO: KeymapPreset = {
     [EDITOR_ACTIONS.moveLineDown]: [],
     [EDITOR_ACTIONS.moveStatementUp]: ['Ctrl+Alt+Shift+Up'],
     [EDITOR_ACTIONS.moveStatementDown]: ['Ctrl+Alt+Shift+Down'],
+    [EDITOR_ACTIONS.nextChange]: [],
+    [EDITOR_ACTIONS.previousChange]: [],
     [EDITOR_ACTIONS.deleteLine]: ['Ctrl+L', 'Ctrl+Shift+L'],
     [EDITOR_ACTIONS.matchBrace]: ['Ctrl+]'],
     [EDITOR_ACTIONS.extendSelection]: ['Alt+Shift++', 'Ctrl+Alt+Right', 'Ctrl+W'],
@@ -1358,6 +1409,7 @@ export const VISUAL_STUDIO_MAC: KeymapPreset = {
     'symbol.goTo': ['Meta+Alt+Shift+T'],
     'class.goTo': [],
     'file.goTo': ['Meta+Shift+T'],
+    'navigate.test': [],
     'replace.inFiles': ['Meta+Shift+H'],
     'navigate.back': ['Meta+-', 'Button4Click'],
     'navigate.forward': ['Meta+Shift+_', 'Meta+Shift+-', 'Button5Click'],
@@ -1403,6 +1455,8 @@ export const VISUAL_STUDIO_MAC: KeymapPreset = {
     [EDITOR_ACTIONS.moveLineDown]: [],
     [EDITOR_ACTIONS.moveStatementUp]: ['Ctrl+Alt+Shift+Up'],
     [EDITOR_ACTIONS.moveStatementDown]: ['Ctrl+Alt+Shift+Down'],
+    [EDITOR_ACTIONS.nextChange]: [],
+    [EDITOR_ACTIONS.previousChange]: [],
     [EDITOR_ACTIONS.deleteLine]: ['Meta+Shift+L'],
     [EDITOR_ACTIONS.matchBrace]: ['Meta+]'],
     [EDITOR_ACTIONS.extendSelection]: ['Meta+Alt+Right'],

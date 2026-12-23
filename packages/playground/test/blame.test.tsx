@@ -14,11 +14,11 @@ import {
   type Blame,
   type LineWriters,
 } from '../src/blame.js';
-import { revisionTab } from '../src/changes.js';
+import { setupAnnotateFile } from '../src/annotate-file.js';
+import { revisionTab } from '../src/tab-ids.js';
 import { formatBriefDate, formatCommitDate, formatPrettyDate } from '../src/dates.js';
 import { agentSessions } from '../src/agents.js';
-import { useProjects, workspace } from '../src/environments.js';
-import { notifications } from '../src/notifications.js';
+import { hostFor, useProjects, workspace } from '../src/environments.js';
 import { readState } from '../src/repository-state.js';
 import { closeAll, FakeHost, menuItem, menuItems, project } from './fakes.js';
 
@@ -388,6 +388,7 @@ describe('Annotate with Git Blame', () => {
   const showHistory = vi.fn();
   const showTurn = vi.fn();
   const openSession = vi.fn();
+  const failed = vi.fn();
   const commands = new CommandRegistry();
   const menus = new MenuRegistry();
   const services: MenuServices = { commands, menus, keymap: new Keymap('other') };
@@ -396,13 +397,15 @@ describe('Annotate with Git Blame', () => {
   beforeAll(() => {
     useProjects([project('/r', host), project('/s', undefined)]);
     setupBlame(services, {
-      activeTab: () => tab,
+      host: hostFor,
       open,
       showInLog,
       showHistory,
       showTurn,
       openSession,
+      failed,
     });
+    setupAnnotateFile(services, { activeTab: () => tab, open });
   });
 
   beforeEach(() => {
@@ -667,6 +670,12 @@ describe('Annotate with Git Blame', () => {
       annotated: { path: 'old/a.ts', hash: cy.hash },
     });
     expect(showHistory).toHaveBeenLastCalledWith('old/a.ts', cy.hash, bob.hash);
+    // A diff's side that's the last commit: the file's, as it is now.
+    annotate('annotate.showInFileHistory')?.run({
+      hash: bob.hash,
+      annotated: { path: 'a.ts', hash: 'HEAD' },
+    });
+    expect(showHistory).toHaveBeenLastCalledWith('a.ts', undefined, bob.hash);
   });
 
   it('shows the diff of a line’s commit to the file: from the commit before, or from nothing', async () => {
@@ -872,13 +881,30 @@ describe('Annotate with Git Blame', () => {
     };
     annotate('vcs.annotate')?.run({ file: '/r/a.ts' });
     expect(await annotationFor('/r/a.ts')?.('text')).toBeUndefined();
-    expect(notifications.all.get(0)).toMatchObject({
-      title: 'Cannot load annotations',
-      content: "fatal: no such path 'a.ts' in HEAD",
-      type: 'error',
-    });
+    expect(failed).toHaveBeenCalledExactlyOnceWith("fatal: no such path 'a.ts' in HEAD");
     expect(annotationFor('/r/a.ts')).toBeUndefined();
     host.answers['git.blame'] = () => BLAME;
+  });
+
+  it('annotates an agent’s turn’s snapshot by its text, with the turns up to it', async () => {
+    const snapshot = 'e'.repeat(40);
+    const file = revisionTab('src/a.ts', snapshot).id;
+    host.answers['agent.writers'] = () => ({
+      writers: [
+        { turn: { start: 's', prompt: 'Do it', started: ada.committed + 1 }, time: ada.time },
+      ],
+      lines: [0, 0, 0, 0],
+    });
+    annotate('vcs.annotate')?.run({ file });
+    const shown = await annotationFor(file)?.('then');
+    expect(host.params('agent.writers').at(-1)).toMatchObject({ at: snapshot, text: 'then' });
+    // No commit of the repository's history: its text is blamed.
+    expect(host.params('git.blame').at(-1)).toMatchObject({ contents: 'then' });
+    expect(shown?.lines[1]?.texts[1]).toBe('Do it');
+    // All at once, as nothing's shown without them.
+    expect(shown?.later).toBeUndefined();
+    annotate('vcs.annotate')?.run({ file });
+    host.answers['agent.writers'] = () => null;
   });
 
   it('keeps the view when the browser’s storage can’t', () => {

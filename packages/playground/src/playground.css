@@ -71,6 +71,28 @@ body,
   text-overflow: ellipsis;
 }
 
+/* The File Nesting dialog: its rules in the editor's font, a line each. */
+.playground-nesting__note,
+.playground-nesting__rules {
+  grid-column: 1 / -1;
+}
+
+.playground-nesting__note {
+  margin: 0;
+  color: var(--cerebro-text-muted);
+}
+
+.playground-form .playground-nesting__rules {
+  height: 200px;
+  font-family: var(--cerebro-font-mono);
+  resize: vertical;
+}
+
+.playground-nesting__defaults {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
 /* The Commit tool window: its toolbar, then the tree. */
 .playground-changes {
   display: flex;
@@ -355,6 +377,12 @@ body,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Structure's inherited members, and the base each is from. */
+.playground-structure__inherited,
+.playground-structure__owner {
+  color: var(--cerebro-text-muted);
 }
 
 /* A changed file in the Commit tool window: its name in its status's colour, then its folder. */
@@ -698,8 +726,9 @@ body,
   margin-bottom: 12px;
 }
 
+.playground-history__search,
 .playground-welcome__search {
-  flex: auto;
+  flex: none;
   min-width: 0;
   padding: 4px 8px;
   border: 1px solid var(--cerebro-input-border);
@@ -709,6 +738,11 @@ body,
   font: inherit;
 }
 
+.playground-welcome__search {
+  flex: auto;
+}
+
+.playground-history__search:focus,
 .playground-welcome__search:focus {
   border-color: var(--cerebro-accent);
   outline: none;
@@ -1203,6 +1237,20 @@ body,
   padding: 0;
   list-style: none;
   border-right: 1px solid var(--cerebro-separator);
+}
+
+/* A file's or a folder's versions, under the field that searches them. */
+.playground-history__found {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 280px;
+  gap: 6px;
+  min-height: 0;
+}
+
+.playground-history__found > .playground-history__revisions {
+  flex: 1;
+  min-height: 0;
 }
 
 .playground-history__revision {

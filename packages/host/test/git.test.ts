@@ -18,7 +18,9 @@ import {
   excludeFile,
   commit,
   bytesAt,
+  committedText,
   git,
+  gitBytes,
   type Git,
   listChanges,
   listMergedChanges,
@@ -50,7 +52,7 @@ import {
 } from '../src/index.js';
 
 /** A file's text in the last commit; empty if it isn't in it. */
-async function committedText(worktree: string, path: string): Promise<string> {
+async function headText(worktree: string, path: string): Promise<string> {
   const bytes = await bytesAt(worktree, 'HEAD', path);
   return bytes === undefined ? '' : new TextDecoder().decode(bytes);
 }
@@ -909,6 +911,24 @@ describe('with real git', () => {
     expect(await bytesAt(binary, 'HEAD', 'gone.png')).toBeUndefined();
   });
 
+  it('gives a file’s text as last committed, under its old name; none for one new or not text', async () => {
+    const at = join(root, 'committed');
+    execFileSync('git', ['init', '-q', '-b', 'main', at]);
+    writeFileSync(join(at, 'a.txt'), 'one\ntwo\n');
+    writeFileSync(join(at, 'old.txt'), 'one\ntwo\nthree\n');
+    writeFileSync(join(at, 'p.png'), new Uint8Array([0x89, 0, 0xff]));
+    run(at, 'add', '.');
+    run(at, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'first');
+    writeFileSync(join(at, 'a.txt'), 'changed\n');
+    writeFileSync(join(at, 'new.txt'), 'new\n');
+    run(at, 'mv', 'old.txt', 'renamed.txt');
+    const text = (path: string) => committedText(at, path, git, gitBytes);
+    expect(await text('a.txt')).toBe('one\ntwo\n');
+    expect(await text('renamed.txt')).toBe('one\ntwo\nthree\n');
+    expect(await text('new.txt')).toBeNull();
+    expect(await text('p.png')).toBeNull();
+  });
+
   it('says which of the files given git tracks, so an edit not saved yet can show as changed', async () => {
     const files = join(root, 'tracked');
     execFileSync('git', ['init', '-q', '-b', 'main', files]);
@@ -982,8 +1002,8 @@ describe('with real git', () => {
       { path: 'b.txt', status: 'untracked' },
       { path: 'c.txt', status: 'renamed', from: 'a.txt' },
     ]);
-    expect(await committedText(path, 'a.txt')).toBe('a');
-    expect(await committedText(path, 'b.txt')).toBe('');
+    expect(await headText(path, 'a.txt')).toBe('a');
+    expect(await headText(path, 'b.txt')).toBe('');
   });
 
   it('lists ignored files, a folder ignored whole as one entry', async () => {
@@ -1116,10 +1136,10 @@ describe('with real git', () => {
       { path: 'staged.txt', status: 'added' },
     ]);
     expect(run(path, 'diff', '--cached', '--name-only')).toBe('staged.txt\n');
-    expect(await committedText(path, 'a.txt')).toBe('changed');
-    expect(await committedText(path, '*.txt')).toBe('new');
-    expect(await committedText(path, 'moved.txt')).toBe('d');
-    expect(await committedText(path, 'd.txt')).toBe('');
+    expect(await headText(path, 'a.txt')).toBe('changed');
+    expect(await headText(path, '*.txt')).toBe('new');
+    expect(await headText(path, 'moved.txt')).toBe('d');
+    expect(await headText(path, 'd.txt')).toBe('');
     expect(await lastMessage(path)).toBe('Commit them\n\nAll of them.');
     // Amended, with no files: only its message changes, and what's staged stays out.
     await commit(path, [], 'Reworded', { amend: true }, as);
@@ -1178,10 +1198,10 @@ describe('with real git', () => {
     // m3 left out: unstaged for the commit, staged again after.
     await commit(path, await pick('m1.txt', 'm2.txt', 'loose.txt'), 'Merged', {}, as);
     expect(run(path, 'log', '-1', '--format=%s %p').split(' ')).toHaveLength(3);
-    expect(await committedText(path, 'm1.txt')).toBe('resolved');
-    expect(await committedText(path, 'm2.txt')).toBe('theirs');
-    expect(await committedText(path, 'm3.txt')).toBe('base');
-    expect(await committedText(path, 'loose.txt')).toBe('new');
+    expect(await headText(path, 'm1.txt')).toBe('resolved');
+    expect(await headText(path, 'm2.txt')).toBe('theirs');
+    expect(await headText(path, 'm3.txt')).toBe('base');
+    expect(await headText(path, 'loose.txt')).toBe('new');
     expect(run(path, 'diff', '--cached', '--name-only')).toBe('m3.txt\n');
   });
 

@@ -64,7 +64,7 @@ describe('a file’s TODOs', () => {
 
   it('are after a comment’s mark in a language the editor doesn’t know', () => {
     expect(
-      found('a.go', 'todo := 1', 'x() // TODO x', '/*', ' * TODO y', ' */', '-- FIXME z'),
+      found('a.unknown', 'todo := 1', 'x() // TODO x', '/*', ' * TODO y', ' */', '-- FIXME z'),
     ).toEqual([
       [1, 'TODO x'],
       [3, 'TODO y'],

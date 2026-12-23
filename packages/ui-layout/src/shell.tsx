@@ -20,6 +20,12 @@ export interface ShellLayoutProps {
   content: (id: string) => Child;
   /** The editor area. */
   editor: () => Child;
+  /**
+   * With `editor`, only the editor shows, its text in the middle, under the header without its tabs;
+   * with `bare`, the header too is away until the pointer's at the top edge. The tool windows open
+   * still show. Read reactively.
+   */
+  only?: () => 'editor' | 'bare' | undefined;
   /** Above everything, full width: the main toolbar and menu bar. */
   header?: () => Child;
   /** Below everything, full width: the status bar. */
@@ -103,6 +109,8 @@ export function ShellLayout(props: ShellLayoutProps): Node {
           'cerebro-shell',
           ctx.drag.id !== undefined && 'cerebro-shell--dragging',
           ctx.drag.resizing && 'cerebro-shell--resizing',
+          props.only?.() !== undefined && 'cerebro-shell--editor-only',
+          props.only?.() === 'bare' && 'cerebro-shell--bare',
         )
       }
     >

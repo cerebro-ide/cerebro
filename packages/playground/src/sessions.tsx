@@ -27,8 +27,12 @@ import {
   type AgentState,
   type Session,
   type SessionGroup,
+  SESSION_TAB,
+  sessionOf,
 } from './agents.js';
+import { compareRefs } from './compare-branches.js';
 import { formatCommitDate } from './dates.js';
+import { comparedName } from './diff-viewer.js';
 import {
   active,
   activeProject,
@@ -38,12 +42,11 @@ import {
   worktreeHolding,
   type ProjectState,
 } from './environments.js';
-
-const TAB = 'session:';
+import { diffPath, diffRange, revisionOf } from './tab-ids.js';
 
 /** A session's tab, named as the session is. */
 export function sessionTab(id: string): Tab {
-  return { id: `${TAB}${id}`, title: agentSessions.get(id)?.name || 'New session' };
+  return { id: `${SESSION_TAB}${id}`, title: agentSessions.get(id)?.name || 'New session' };
 }
 
 /** A turn's session's name: once its host no longer knows it, what it was asked first, or this turn. */
@@ -61,9 +64,21 @@ export function tabTitle(tab: Tab): string {
   return session === undefined ? tab.title : sessionTab(session).title;
 }
 
-/** The session a tab shows; undefined for another tab. */
-export function sessionOf(tabId: string): string | undefined {
-  return tabId.startsWith(TAB) ? tabId.slice(TAB.length) : undefined;
+/**
+ * A tab's tooltip: a session's name and where it works, the path of the file a diff or a repository
+ * version is of, or what's compared; a file's own path.
+ */
+export function tabTip(tab: Tab): string {
+  const id = sessionOf(tab.id);
+  if (id !== undefined) {
+    const session = agentSessions.get(id);
+    return session ? `${tabTitle(tab)}\n${placeOf(session)}` : tabTitle(tab);
+  }
+  const version = revisionOf(tab.id);
+  if (version) return `${version.path} (${version.hash})`;
+  const path = diffPath(tab.id);
+  if (path !== undefined) return comparedName(diffRange(tab.id), path) ?? path;
+  return compareRefs(tab.id) ? tab.title : tab.id;
 }
 
 /** The session whose tab shows, if one's does. Read reactively. */
@@ -284,15 +299,39 @@ export function AgentBadge(props: { worktree: string }): () => Node | null {
   };
 }
 
-/** Where a session is working: its worktree's name and branch, else its folder's name. */
-export function placeOf(session: Session): string {
+/** The worktree a session works in, and its branch, if it has one; else its folder's name. */
+function whereWorks(session: Session): { id?: string; name: string; branch: string } {
   const worktree = worktreeHolding(session.cwd);
   const spec = projects
     .get()
     .flatMap((p) => p.worktrees.get())
     .find((w) => w.id === worktree);
-  if (!spec) return session.cwd.replace(/^.*[\\/]/, '');
-  return spec.branch === '' ? spec.name : `${spec.name} · ${spec.branch}`;
+  return spec ?? { name: session.cwd.replace(/^.*[\\/]/, ''), branch: '' };
+}
+
+/** Where a session is working: its worktree's name and branch, else its folder's name. */
+export function placeOf(session: Session): string {
+  const { name, branch } = whereWorks(session);
+  return branch === '' ? name : `${name} · ${branch}`;
+}
+
+/** What of where its session works a session's tab says after its name (Settings' Editor Tabs). */
+export type SessionTabShows = 'elsewhere' | 'worktree' | 'branch' | 'both' | 'none';
+
+/**
+ * Where a session works, as its tab in the worktree `at` says it, as `shows`: by default only the
+ * name of another worktree than that one, whose own tab is selected above.
+ */
+export function placeInTab(
+  session: Session,
+  shows: SessionTabShows,
+  at: string,
+): string | undefined {
+  if (shows === 'none') return undefined;
+  if (shows === 'both') return placeOf(session);
+  const { id, name, branch } = whereWorks(session);
+  if (shows === 'branch') return branch || name;
+  return shows === 'elsewhere' && id === at ? undefined : name;
 }
 
 const BY_STATUS = 'cerebro.sessions.byStatus';

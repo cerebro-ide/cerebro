@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { userEvent } from 'vitest/browser';
 import { diffSource, type EditorDocument } from '@cerebro-ide/ui-editor';
 import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/bookmarks.js';
-import { diffTab, revisionTab } from '../src/changes.js';
+import { diffTab, revisionTab } from '../src/tab-ids.js';
 import { compareTab } from '../src/compare-branches.js';
 import { comparisonOf } from '../src/compare-files.js';
 import { icon } from '../src/icons.js';
@@ -18,7 +18,7 @@ import { notifications } from '../src/notifications.js';
 import { RECENT_LANGUAGES } from '../src/scratches.js';
 import { loadProjects } from '../src/projects.js';
 import { globalSettings } from '../src/settings.js';
-import { EMPTY_TREE } from '../src/git-log.js';
+import { EMPTY_TREE } from '../src/git-refs.js';
 import {
   added,
   answers,
@@ -32,6 +32,7 @@ import {
   sessionAsked,
   shownAgain,
   tabbed,
+  annotationDoes,
   askedDocument,
   told,
 } from './app-bridge.js';
@@ -521,6 +522,23 @@ describe('a diff tab', () => {
   });
 });
 
+describe('an annotation in a diff window', () => {
+  it('does in this window what it does in its own, in the diff’s worktree if it’s open', async () => {
+    const tab = revisionTab('src/a.ts', 'abcd1234');
+    annotationDoes({ env: '/r', action: 'open', given: [tab] });
+    await expect.poll(() => env().editor.activeGroup.active).toBe(tab.id);
+    env().editor.close(env().editor.activeGroup.id, tab.id);
+    annotationDoes({ env: '/r', action: 'failed', given: ['fatal: no such path'] });
+    expect(notifications.all.get(0)).toMatchObject({
+      title: 'Cannot load annotations',
+      content: 'fatal: no such path',
+    });
+    const before = env().editor.activeGroup.active;
+    annotationDoes({ env: '/closed', action: 'open', given: [tab] });
+    expect(env().editor.activeGroup.active).toBe(before);
+  });
+});
+
 describe('a diff window’s document', () => {
   it('is this window’s, told to its diff windows as it changes, and edited from them', async () => {
     const file = '/r/src/shared.ts';
@@ -922,6 +940,35 @@ describe('Git → Current File → Show Diff', () => {
   });
 });
 
+describe('the lines changed since the last commit', () => {
+  it('are marked in the gutter, their popup opening the file’s diff at them; none in a scratch file', async () => {
+    answers.set('git.state', { conflicts: false, refs: 'marked' });
+    answers.set('git.committed', 'one\ntwo\nthree');
+    fileReads('/r/marked.txt', 'one\ntwo\n3');
+    await readState('/r');
+    env().editor.open({ id: '/r/marked.txt', title: 'marked.txt' });
+    const mark = () => editorRoot()?.querySelector('.cerebro-change--modified') ?? undefined;
+    await expect.poll(mark).toBeDefined();
+    expect(host('/r').params('git.committed').at(-1)).toEqual({ path: '/r', file: 'marked.txt' });
+    await userEvent.click(mark() as Element);
+    const show = () => editorRoot()?.querySelector('.cerebro-changed [aria-label="Show Diff"]');
+    await expect.poll(show).toBeTruthy();
+    await userEvent.click(show() as Element);
+    expect(calls.at(-1)).toEqual([
+      'diff',
+      { project: '/r', env: '/r', path: 'marked.txt', line: 2 },
+    ]);
+    env().editor.close(env().editor.activeGroup.id, '/r/marked.txt');
+    const asked = host('/r').params('git.committed').length;
+    env().editor.open({ id: '/data/scratches/scratch_9.txt', title: 'scratch_9.txt' });
+    await expect.poll(code).toBeDefined();
+    expect(host('/r').params('git.committed')).toHaveLength(asked);
+    env().editor.close(env().editor.activeGroup.id, '/data/scratches/scratch_9.txt');
+    answers.delete('git.committed');
+    answers.delete('git.state');
+  });
+});
+
 describe('Ctrl+D', () => {
   it('duplicates in the editor, shows the Project view’s file’s diff, and nothing elsewhere', async () => {
     const diffs = () => calls.filter((call) => call[0] === 'diff');
@@ -1305,7 +1352,17 @@ describe('the Agent Sessions window', () => {
       time: 1,
     });
     await expect.poll(() => tab().textContent).toContain('Do it');
-    expect(tab().querySelector('.cerebro-editor-tab__detail')?.textContent).toBe('r · main');
+    // In the worktree whose tab is selected, that isn't said, unless asked for in Settings.
+    const said = () => tab().querySelector('.cerebro-editor-tab__detail')?.textContent;
+    expect(said()).toBeUndefined();
+    globalSettings.layers.global.set('editor.sessionTabs', 'both');
+    await expect.poll(said).toBe('r · main');
+    globalSettings.layers.global.reset('editor.sessionTabs');
+    await userEvent.hover(tab());
+    await expect
+      .poll(() => document.querySelector('.cerebro-tooltip')?.textContent)
+      .toBe('Do it\nr · main');
+    await userEvent.unhover(tab());
     // One from the list, resumed.
     await userEvent.dblClick(row('s'));
     expect(env().editor.activeGroup.active).toBe('session:s');
@@ -1845,9 +1902,9 @@ describe('Local History', () => {
     );
     const size = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
     expect(size('.playground-history')?.height).toBe(520);
-    // All the dialog's width past the versions: 280, their border and a gap.
+    // All the dialog's width past the versions: 280 and a gap.
     const width = size('.playground-history')?.width as number;
-    expect(diff.getBoundingClientRect().width).toBeCloseTo(width - 289, 0);
+    expect(diff.getBoundingClientRect().width).toBeCloseTo(width - 288, 0);
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
     answers.delete('history.file');
@@ -4006,12 +4063,12 @@ describe('New Scratch File', () => {
       return `/data/scratches/scratch_${String(made)}.${extension}`;
     });
     // By name, the first time.
-    expect((await create('python')).slice(0, 3)).toEqual(['CSS', 'HTML', 'JavaScript']);
+    expect((await create('python')).slice(0, 3)).toEqual(['C', 'C#', 'C++']);
     expect(host('/r').params('scratches.create')).toEqual([{ extension: 'py' }]);
     await expect.poll(() => env().editor.activeGroup.active).toBe('/data/scratches/scratch_1.py');
     // Then the last ones chosen, the latest first.
-    expect((await create('yaml')).slice(0, 3)).toEqual(['Python', 'CSS', 'HTML']);
-    expect((await create('{Escape}')).slice(0, 3)).toEqual(['YAML', 'Python', 'CSS']);
+    expect((await create('yaml')).slice(0, 3)).toEqual(['Python', 'C', 'C#']);
+    expect((await create('{Escape}')).slice(0, 3)).toEqual(['YAML', 'Python', 'C']);
     expect(host('/r').params('scratches.create')).toHaveLength(2);
     // Storage that can't be written: made all the same, and listed by name next time.
     const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -4023,7 +4080,7 @@ describe('New Scratch File', () => {
     await create('markdown');
     await expect.poll(() => env().editor.activeGroup.active).toBe('/data/scratches/scratch_3.md');
     expect(blocked).toHaveBeenCalled();
-    expect((await create('{Escape}')).slice(0, 1)).toEqual(['CSS']);
+    expect((await create('{Escape}')).slice(0, 1)).toEqual(['C']);
     vi.restoreAllMocks();
     // One that can't be made, said so.
     answers.set('scratches.create', new Error('EACCES: permission denied'));
@@ -4032,6 +4089,19 @@ describe('New Scratch File', () => {
     expect(notifications.all.get(0)?.content).toContain('EACCES');
     answers.delete('scratches.create');
     await closeAll();
+  });
+});
+
+describe('Go to Test', () => {
+  it('opens the editor’s file’s test on Ctrl+Shift+T', async () => {
+    answers.set('git.files', ['src/tested.ts', 'test/tested.test.ts']);
+    env().editor.open({ id: '/r/src/tested.ts', title: 'tested.ts' });
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{Shift>}t{/Shift}{/Control}');
+    await expect.poll(() => env().editor.activeGroup.active).toBe('/r/test/tested.test.ts');
+    expect(env().editor.activeGroup.activeTab?.title).toBe('tested.test.ts');
+    answers.delete('git.files');
+    closeTabs();
   });
 });
 
@@ -4056,6 +4126,12 @@ describe('File Structure', () => {
     await expect.poll(caret).toEqual({ line: 0, column: 0 });
     await userEvent.keyboard('{Control>}{F12}{/Control}');
     expect(await popupItems()).toEqual(['a']);
+    // Its key again, for the inherited members, which it asks for; another does nothing of its own.
+    answers.set('lsp.inherited', []);
+    await userEvent.keyboard('{Shift}{Control>}{F12}{/Control}');
+    await expect
+      .poll(() => host('/r').params('lsp.inherited'))
+      .toEqual([{ worktree: '/r', path: '/r/src/s.ts', text: '// /r/src/s.ts\nconst a = 1;\n' }]);
     expect(host('/r').params('lsp.structure')).toContainEqual({
       worktree: '/r',
       path: '/r/src/s.ts',
@@ -4125,12 +4201,38 @@ describe('the Structure tool window', () => {
         children: [],
       },
     ]);
+    answers.set('git.committed', '// /r/src/tree.ts\nconst a = 0;\n');
+    answers.set('git.state', { conflicts: false, refs: 'structure' });
+    await readState('/r');
     env().editor.open({ id: '/r/src/tree.ts', title: 'tree.ts' });
     await userEvent.click(stripe('structure'));
     const window = q('.cerebro-tool-window[data-id="structure"]');
-    await expect
-      .poll(() => window.querySelector('.playground-occurrences__name')?.textContent)
-      .toBe('a');
+    const symbol = () => window.querySelector('.playground-occurrences__name');
+    await expect.poll(() => symbol()?.textContent).toBe('a');
+    // Changed since the last commit.
+    await expect.poll(() => symbol()?.classList).toContain('playground-change--modified');
+    // The bases' members too, asked for.
+    answers.set('lsp.inherited', []);
+    const askedFor = () => host('/r').params('lsp.inherited').length;
+    const before = askedFor();
+    const inherited = async () => {
+      await userEvent.click(window.querySelector('[data-menu="structure/view"]') as HTMLElement);
+      await menuItems();
+      await userEvent.click(menuItem('Inherited'));
+    };
+    await inherited();
+    await expect.poll(askedFor).toBe(before + 1);
+    await inherited();
+    // A scratch file isn't in git: its last commit isn't asked for.
+    const committed = () => host('/r').params('git.committed').length;
+    const read = committed();
+    env().editor.open({ id: '/data/scratches/scratch_8.ts', title: 'scratch_8.ts' });
+    await expect.poll(() => symbol()?.className).toBe('playground-occurrences__name');
+    expect(committed()).toBe(read);
+    env().editor.close(env().editor.activeGroup.id, '/data/scratches/scratch_8.ts');
+    answers.delete('git.committed');
+    answers.delete('git.state');
+    await expect.poll(() => symbol()?.textContent).toBe('a');
     await userEvent.click(window.querySelector('.playground-occurrences__name') as HTMLElement);
     await expect.poll(() => carets.get('/r/src/tree.ts')).toEqual({ line: 1, column: 6 });
     // The focus stays in the tree, until Enter.
@@ -4865,6 +4967,8 @@ describe('the editor’s file', () => {
     answers.set('fs.read', ({ path }: { path: string }) => ({
       text: disk.get(path) ?? `// ${path}\nconst a = 1;\n`,
     }));
+    env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
+    await expect.poll(() => code()?.textContent).toBe('// /r/src/a.tsconst a = 1;');
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('y');
     const before = writes();
@@ -4993,6 +5097,21 @@ describe('the Switcher', () => {
     expect(selected()).toBe('c.ts');
     await userEvent.keyboard('{ArrowDown}{Enter}');
     await expect.poll(active).toBe('/r/src/a.ts');
+  });
+});
+
+describe('the editor’s tabs, as Settings say', () => {
+  it('have an icon, unless set not to, with no gap where it was', async () => {
+    env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
+    const slot = () =>
+      document.querySelector(
+        '.cerebro-env-editor:not([hidden]) [data-tab="/r/src/a.ts"] .cerebro-editor-tab__icon',
+      ) as HTMLElement;
+    await expect.poll(() => slot().childElementCount).toBe(1);
+    globalSettings.layers.global.set('editor.tabs.icons', false);
+    await expect.poll(() => getComputedStyle(slot()).display).toBe('none');
+    globalSettings.layers.global.reset('editor.tabs.icons');
+    await expect.poll(() => slot().childElementCount).toBe(1);
   });
 });
 

@@ -14,6 +14,7 @@
 // (VcsLogGraphTable). Claims: the lane's width, the dot's size, and the dates as "Today 10:15" or
 // the system's short date and time.
 
+import { EMPTY_TREE } from './git-refs.js';
 import { chordFromEvent, formatSequence, literal, type Platform } from '@cerebro-ide/commands';
 import { onCleanup, type Child } from '@cerebro-ide/jsx';
 import { openDialog } from '@cerebro-ide/ui-dialog';
@@ -35,15 +36,13 @@ import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import { isFavorite, setFavorite } from './branch-favorites.js';
 import {
   changeContent,
-  diffTab,
   fileTab,
   folderContent,
   replacing,
-  revisionTab,
   type Change,
-  type Range,
   OPENED_AT_MOST,
 } from './changes.js';
+import { diffTab, revisionTab, type Range } from './tab-ids.js';
 import { createPatch, patchPaths } from './create-patch.js';
 import { directoryTree } from './directory-tree.js';
 import { saveBeforeGit } from './documents.js';
@@ -1249,9 +1248,6 @@ export function CommitRow(props: { commit: LogCommit; log: Log }) {
     />,
   ];
 }
-
-/** Git's empty tree: what a commit with no parent is compared with (the host's EMPTY_TREE). */
-export const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
 /**
  * The commits a commit's changes are between: its first parent and it. A merge's files are those

@@ -2,12 +2,15 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import { SET_COLOURS } from '../src/colours.js';
+import { FULL_SCREEN, FULL_SCREEN_CHANGED } from '../src/full-screen.js';
 import { SET_SCALE } from '../src/display.js';
 import {
   DIFF_DOCUMENT,
   DIFF_DOCUMENT_ASKED,
   DIFF_DOCUMENT_SHOWN,
   DIFF_DOCUMENT_TEXT,
+  DIFF_ANNOTATION,
+  DIFF_ANNOTATION_ASKED,
   DIFF_JUMP,
   DIFF_JUMPED,
   DIFF_MOVE,
@@ -100,6 +103,7 @@ describe('the preload', () => {
       't',
       'b',
     ]);
+    expect(call('window', 'fullScreen', true)).toEqual(['invoke', FULL_SCREEN, true]);
     expect(call('menu', 'set', [])).toEqual(['send', SET_MENU, []]);
     expect(call('menu', 'edit', 'undo')).toEqual(['send', EDIT, 'undo']);
     expect(call('project', 'current')).toEqual(['invoke', PROJECT_CURRENT]);
@@ -132,6 +136,12 @@ describe('the preload', () => {
     ]);
     expect(call('diff', 'open', { path: 'a' })).toEqual(['invoke', DIFF_OPEN, { path: 'a' }]);
     expect(call('diff', 'jump', { line: 1 })).toEqual(['invoke', DIFF_JUMP, { line: 1 }]);
+    expect(call('diff', 'annotation', { env: '/r' }, true)).toEqual([
+      'invoke',
+      DIFF_ANNOTATION,
+      { env: '/r' },
+      true,
+    ]);
     expect(call('diff', 'toTab', { path: 'a' })).toEqual([
       'invoke',
       DIFF_TAB,
@@ -179,7 +189,9 @@ describe('the preload', () => {
       api['sessions']?.['onOthers']?.((s: unknown) => void heard.push(['others', s])),
       api['sessions']?.['onShow']?.((id: unknown) => void heard.push(['session', id])),
       api['menu']?.['onCommand']?.((c: unknown) => void heard.push(['command', c])),
+      api['window']?.['onFullScreen']?.((on: unknown) => void heard.push(['full', on])),
       api['diff']?.['onJump']?.((at: unknown) => void heard.push(['jump', at])),
+      api['diff']?.['onAnnotation']?.((d: unknown) => void heard.push(['annotation', d])),
       api['diff']?.['onTab']?.((spec: unknown) => void heard.push(['tab', spec])),
       api['diff']?.['onMove']?.(() => void heard.push(['move'])),
       api['diff']?.['onDocument']?.((...d: unknown[]) => void heard.push(['document', ...d])),
@@ -194,7 +206,9 @@ describe('the preload', () => {
     emit(SESSIONS_OTHERS, ['s']);
     emit(SESSIONS_SHOWN, 's');
     emit(MENU_COMMAND, 'file.open');
+    emit(FULL_SCREEN_CHANGED, true);
     emit(DIFF_JUMPED, { line: 1 });
+    emit(DIFF_ANNOTATION_ASKED, { env: '/r' });
     emit(DIFF_TABBED, { path: 'a' });
     emit(DIFF_MOVE);
     emit(DIFF_DOCUMENT_SHOWN, '/a', 't');
@@ -209,7 +223,9 @@ describe('the preload', () => {
       ['others', ['s']],
       ['session', 's'],
       ['command', 'file.open'],
+      ['full', true],
       ['jump', { line: 1 }],
+      ['annotation', { env: '/r' }],
       ['tab', { path: 'a' }],
       ['move'],
       ['document', '/a', 't'],

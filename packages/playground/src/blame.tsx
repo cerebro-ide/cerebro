@@ -25,14 +25,11 @@ import {
 } from '@cerebro-ide/ui-editor';
 import type { Tab } from '@cerebro-ide/layout';
 import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
-import type { TabContext } from './commands.js';
-import { diffTab, notCommitted, revisionOf, revisionTab } from './changes.js';
+import { diffTab, revisionTab } from './tab-ids.js';
 import { formatCommitDate, formatPrettyDate } from './dates.js';
-import { active, gitRepository, hostFor } from './environments.js';
-import { EMPTY_TREE } from './git-log.js';
+import type { Host } from './environments.js';
+import { EMPTY_TREE } from './git-refs.js';
 import { icon } from './icons.js';
-import { notifications } from './notifications.js';
-import { projectTarget } from './project.js';
 import { stateOf } from './repository-state.js';
 import { sessionName } from './sessions.js';
 
@@ -379,14 +376,14 @@ export function present(
 }
 
 /** A file annotated: its worktree, its path in it, and the commit it's at, if not the worktree's. */
-interface Annotated {
+export interface Annotated {
   worktree: string;
   path: string;
   hash?: string;
 }
 
-/** The files annotated, by their tabs' ids. */
-const annotated = new ObservableMap<string, Annotated>();
+/** The files annotated, by their tabs' ids; a diff's sides, by theirs (`diffSideId`). */
+export const annotated = new ObservableMap<string, Annotated>();
 
 /** The tab of a file at a commit, annotated once it's opened. */
 export function annotatedAt(worktree: string, at: { hash: string; path: string }): Tab {
@@ -426,25 +423,32 @@ type CommitContext = AnnotationContext & { hash: string; commit: BlameCommit };
 
 let menuServices: MenuServices | undefined;
 let blameSetup: BlameSetup | undefined;
+const hostOf = (worktree: string) => blameSetup?.host(worktree);
+
+/** What may be a turn's snapshot: a commit's whole hash. */
+const SNAPSHOT = /^[0-9a-f]{40,64}$/;
 
 /** What asks for a file's annotations while it's annotated, in the view as it is. Reactive. */
 export function annotationFor(file: string): AskAnnotation | undefined {
   const target = annotated.get(file);
   if (!target) return undefined;
   const shown = view.get();
+  /** The file as it is, not at a commit. */
+  const asIs = target.hash === undefined;
   /** Whether git's authors showed, the turns not yet known: from then on, both at once. */
   let known = false;
   return async (text) => {
-    const host = hostFor(target.worktree);
+    const host = hostOf(target.worktree);
     const options = { ignoreWhitespace: shown.ignoreWhitespace, movements: shown.movements };
-    // The turns' lines, of the file as it is; git's authors do without.
+    // The turns' lines, of the file as it is, or at a turn's snapshot; git's authors do without.
     const asking =
-      target.hash === undefined
+      asIs || SNAPSHOT.test(target.hash as string)
         ? (host
             ?.request('agent.writers', {
               path: target.worktree,
               file: target.path,
               text,
+              ...(asIs ? {} : { at: target.hash }),
               ...options,
             })
             .catch((error: unknown) => {
@@ -453,15 +457,17 @@ export function annotationFor(file: string): AskAnnotation | undefined {
             }) as Promise<LineWriters | null>)
         : null;
     try {
+      // A snapshot isn't in git's history: its text is blamed, as the editor's is.
+      const byText = asIs || (await asking) !== null;
       const [blame, base] = (await Promise.all([
         host?.request('git.blame', {
           path: target.worktree,
           file: target.path,
-          ...(target.hash === undefined ? { contents: text } : { hash: target.hash }),
+          ...(byText ? { contents: text } : { hash: target.hash }),
           ...options,
         }),
         // A commit's version doesn't move. Unread, none: as IntelliJ's, which then never closes it.
-        target.hash === undefined
+        asIs
           ? host
               ?.request('git.lastCommit', { path: target.worktree, file: target.path })
               .catch(() => null)
@@ -541,7 +547,7 @@ export function annotationFor(file: string): AskAnnotation | undefined {
           writers,
         );
       };
-      if (!asking || known) return shownWith(await asking);
+      if (!asking || !asIs || known) return shownWith(await asking);
       known = true;
       return {
         ...shownWith(null),
@@ -549,19 +555,14 @@ export function annotationFor(file: string): AskAnnotation | undefined {
       };
     } catch (error) {
       annotated.delete(file);
-      notifications.notify({
-        title: 'Cannot load annotations',
-        content: (error as Error).message,
-        type: 'error',
-      });
+      blameSetup?.failed((error as Error).message);
       return undefined;
     }
   };
 }
 
-export interface BlameSetup {
-  /** The active editor tab's id. */
-  activeTab: () => string | undefined;
+/** What an annotation does in its project's window. */
+export interface AnnotationActions {
   /** Opens a tab in the editor, at a line if given: Show Diff's, Annotate Revision's. */
   open: (tab: Tab, line?: number) => void;
   /** Shows a commit in the Git tool window's Log, a file (in the worktree) selected in it. */
@@ -578,6 +579,13 @@ export interface BlameSetup {
    * Show in File History's.
    */
   showHistory: (path: string, revision: string | undefined, select: string) => void;
+  /** Says why a file's annotations couldn't be read. */
+  failed: (message: string) => void;
+}
+
+export interface BlameSetup extends AnnotationActions {
+  /** The host of the project holding a worktree. */
+  host: (worktree: string) => Host | undefined;
 }
 
 /** IntelliJ's Options, in its order, toggled as it toggles them (`GitToggleAnnotationOptionsActionProvider`). */
@@ -615,24 +623,13 @@ const OPTIONS: readonly {
   },
 ];
 
-/** A file in the active git worktree, or one as it was at a commit, by its tab's id. */
-function fileIn(tab: string | undefined): Annotated | undefined {
-  const env = active();
-  if (!env || tab === undefined || !hostFor(env.id) || !gitRepository.get()) return undefined;
-  // A repository version, as IntelliJ's AnnotateVcsVirtualFileAction annotates it.
-  const version = revisionOf(tab);
-  if (version) return { worktree: env.id, ...version };
-  const prefix = `${env.id}/`;
-  return tab.startsWith(prefix) ? { worktree: env.id, path: tab.slice(prefix.length) } : undefined;
-}
-
 /**
  * Closes a worktree's annotations whose base has moved, as IntelliJ's
  * `VcsAnnotationLocalChangesListenerImpl` does (`isBaseRevisionChanged`): after a commit, a
  * checkout, a pull or a reset that changed the file.
  */
 async function closeMoved(worktree: string): Promise<void> {
-  const host = hostFor(worktree);
+  const host = hostOf(worktree);
   for (const [file, target] of [...annotated.entries()]) {
     const base = bases.get(target);
     if (target.worktree !== worktree || base === undefined || base === null) continue;
@@ -648,7 +645,7 @@ async function closeMoved(worktree: string): Promise<void> {
 /** The refs each worktree with annotations had when last looked at. */
 const refsSeen = new Map<string, string | undefined>();
 
-/** Annotate with Git Blame, its menus, and the menu on an annotation. */
+/** What an annotation does, and the menu on it. */
 export function setupBlame(services: MenuServices, setup: BlameSetup): void {
   menuServices = services;
   blameSetup = setup;
@@ -665,46 +662,6 @@ export function setupBlame(services: MenuServices, setup: BlameSetup): void {
     return undefined;
   });
   const { commands, menus } = services;
-  /** The file the Project view's menu is for, while it has the focus: null for a folder. */
-  const inProject = (c: unknown) => {
-    const node = projectTarget(c as TabContext | undefined);
-    return node === undefined ? undefined : node?.kind === 'file' ? node.path : null;
-  };
-  /**
-   * The file a command is for: the gutter's, the Project view's, the tab's (from its menu), or the
-   * active editor's.
-   */
-  const target = (c: unknown) => {
-    const gutter = (c as { file?: string } | undefined)?.file;
-    if (gutter !== undefined) return gutter;
-    const node = inProject(c);
-    if (node !== undefined) return node ?? undefined;
-    const menu = c as TabContext | undefined;
-    return menu?.tabMenu ? menu.tab : setup.activeTab();
-  };
-  commands.register({
-    id: 'vcs.annotate',
-    label: 'A&nnotate with Git Blame',
-    // Hidden for a file git hasn't committed, as IntelliJ's AnnotateToggleAction.
-    visible: (c) => {
-      const file = fileIn(target(c));
-      return (
-        file !== undefined && (file.hash !== undefined || !notCommitted(file.worktree, file.path))
-      );
-    },
-    checked: (c) => annotated.has(target(c) as string),
-    run: (c) => {
-      const file = target(c) as string;
-      if (annotated.has(file)) {
-        annotated.delete(file);
-        return;
-      }
-      annotated.set(file, fileIn(file) as Annotated);
-      // From the Project view, in the file's editor, opened for it as IntelliJ's
-      // AnnotateLocalFileAction opens one.
-      if (inProject(c)) setup.open({ id: file, title: file.slice(file.lastIndexOf('/') + 1) });
-    },
-  });
   // The annotation's commands are only on an annotation: Find Action, asking with none, doesn't
   // list them.
   const onAnnotation = (c: AnnotationContext | undefined) => c !== undefined;
@@ -734,7 +691,7 @@ export function setupBlame(services: MenuServices, setup: BlameSetup): void {
     enabled: onCommit,
     run: (c) => {
       const { annotated: file, hash } = c as CommitContext;
-      setup.showHistory(file.path, file.hash, hash);
+      setup.showHistory(file.path, file.hash === 'HEAD' ? undefined : file.hash, hash);
     },
   });
   // Cerebro's own: the session whose turn wrote the line, at the turn's prompt.
@@ -765,7 +722,7 @@ export function setupBlame(services: MenuServices, setup: BlameSetup): void {
     const tab = annotatedAt(c.worktree, at);
     let line = c.line;
     try {
-      const file = (await hostFor(c.worktree)?.request('git.fileAt', {
+      const file = (await hostOf(c.worktree)?.request('git.fileAt', {
         path: c.worktree,
         hash: at.hash,
         file: at.path,
@@ -840,15 +797,6 @@ export function setupBlame(services: MenuServices, setup: BlameSetup): void {
     },
   });
 
-  // The gutter's menu, Annotate first, as IntelliJ's; Git → Current File, after Uncommitted Changes.
-  menus.contribute({ menu: 'editor/gutter', item: { command: 'vcs.annotate' }, group: 'a' });
-  menus.contribute({
-    menu: 'main/git',
-    item: { submenu: 'main/git/file', label: 'Current File' },
-    group: 'b',
-    order: 1,
-  });
-  menus.contribute({ menu: 'main/git/file', item: { command: 'vcs.annotate' } });
   // On an annotation, as IntelliJ's: Close Annotations, Show Diff, View, Copy Revision Number;
   // then Annotate Revision and Annotate Previous Revision; then Show in File History and Options.
   const first = [

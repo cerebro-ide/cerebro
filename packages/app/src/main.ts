@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { watchEventLoop } from '@cerebro-ide/host/slow';
 import { installWindowColours } from './colours.js';
 import { installFullScreen } from './fullscreen.js';
+import { installFullScreenMode } from './full-screen.js';
 import { show, WindowStates } from './bounds.js';
 import { diffHash, installDiffWindows, windowOf, type DiffSpec } from './diff-windows.js';
 import { installDisplayScale, zoomFor } from './display.js';
@@ -311,6 +312,7 @@ export function start(userData = process.env['CEREBRO_USER_DATA']): void {
   installShell();
   installScrollbars();
   installFullScreen();
+  installFullScreenMode();
   // Its main process held up is reported, as the host's is: a stall's cause (the backlog). And a
   // page that stops answering, with what it was running: Electron collects it with this feature on
   // (webFrameMain's collectJavaScriptCallStack).

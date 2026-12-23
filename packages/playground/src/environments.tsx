@@ -17,7 +17,7 @@ import { fuzzyFilter, openPicker, type PickerHandle, type PickerItem } from '@ce
 import type { Project } from './bridge.js';
 import { saveBeforeGit } from './documents.js';
 import { icon } from './icons.js';
-import { setSettingsRepository } from './settings.js';
+import { setSettingsRepository, tabPolicy } from './settings.js';
 import { closeTerminals, setTerminalProject } from './terminals.js';
 
 /** A repository's worktree, as the host lists it. */
@@ -187,7 +187,7 @@ export function firstWorktree(project = projects.get()[0]): string {
 }
 
 /** The open environments, as tabs. */
-export const workspace = new Environments();
+export const workspace = new Environments(tabPolicy);
 
 export function active(): Environment | undefined {
   return workspace.active;

@@ -51,6 +51,16 @@ export interface DiffJump {
   column: number;
 }
 
+/**
+ * What an annotation in a diff window does in its opener: one of the blame's `AnnotationActions`,
+ * by its name, with what it's given; and the diff's worktree.
+ */
+export interface DiffAnnotationDoes {
+  env: string;
+  action: string;
+  given: unknown[];
+}
+
 /** A session at work, as a window tells the others of it. */
 export interface SessionAtWork {
   id: string;
@@ -91,6 +101,10 @@ declare global {
       };
       window: {
         setColours(frame: string, text: string, fullScreenButtons: string): void;
+        /** Fills the screen with the window, or stops, if `on` is given; whether it does. */
+        fullScreen(on?: boolean): Promise<boolean>;
+        /** Calls `listener` as the window fills the screen, or stops. */
+        onFullScreen(listener: (on: boolean) => void): () => void;
       };
       project: {
         /** The window's projects, in the order they were opened; none in the Welcome window. */
@@ -143,6 +157,13 @@ declare global {
         onMove(listener: () => void): () => void;
         /** In a project's window: each diff its diff windows move to tabs. */
         onTab(listener: (spec: unknown) => void): () => void;
+        /**
+         * From a diff window: its opener does what an annotation in it says (blame.tsx), in front if
+         * it `shows` something there.
+         */
+        annotation(does: DiffAnnotationDoes, shows: boolean): Promise<void>;
+        /** In a project's window: what an annotation in its diff windows does. */
+        onAnnotation(listener: (does: unknown) => void): () => void;
         /** From a diff window: asks its opener for a file's document (`text` null), or edits it. */
         document(path: string, text: string | null): Promise<void>;
         /** In a diff window: each text its opener tells of a document (null if unread). */

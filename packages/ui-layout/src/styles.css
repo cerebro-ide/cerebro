@@ -49,6 +49,41 @@
   flex: none;
 }
 
+.cerebro-shell--editor-only
+  :is(.cerebro-stripe, .cerebro-shell__footer, .cerebro-editor-tab-bar, .cerebro-env-tabs) {
+  display: none;
+}
+
+/*
+ * As wide as its text is to be, in the middle (--cerebro-editor-measure); a split and a diff, which
+ * need the room, in all of it.
+ */
+.cerebro-shell--editor-only
+  .cerebro-shell__editor:not(:has(.cerebro-editor-split)):not(
+    :has(.cerebro-editor-tab-content--active .cerebro-editor-diff)
+  ) {
+  max-width: var(--cerebro-editor-measure);
+  margin-inline: auto;
+}
+
+.cerebro-shell--bare {
+  position: relative;
+}
+
+/* Away but for its bottom edge, at the screen's top, unseen: the pointer there brings it back. */
+.cerebro-shell--bare .cerebro-shell__header {
+  position: absolute;
+  z-index: 10;
+  inset: 0 0 auto;
+  background: var(--cerebro-frame);
+}
+
+.cerebro-shell--bare
+  .cerebro-shell__header:not(:hover, :focus-within, :has([aria-expanded='true'])) {
+  opacity: 0;
+  transform: translateY(calc(-100% + 3px));
+}
+
 .cerebro-shell__body {
   display: flex;
   flex: 1;
@@ -572,6 +607,11 @@
 .cerebro-editor-tab__icon {
   display: grid;
   place-items: center;
+}
+
+/* Icons turned off: no gap where it was. */
+.cerebro-editor-tab__icon:empty {
+  display: none;
 }
 
 .cerebro-tabs-more {

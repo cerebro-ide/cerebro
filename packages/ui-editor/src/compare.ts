@@ -170,7 +170,7 @@ function split(change: Change, a: string, b: string): Change[] {
 }
 
 /** The lines from `from` to `to`, joined: one at least. */
-const slice = (doc: Text, from: number, to: number) =>
+export const linesOf = (doc: Text, from: number, to: number) =>
   doc.sliceString(doc.line(from + 1).from, doc.line(to).to);
 
 /** The changes from `a` to `b`, as IntelliJ's diff finds them under its policies. */
@@ -198,7 +198,7 @@ export function compare(
       changes.push({ ...block, kind, parts: undefined });
       continue;
     }
-    const [textA, textB] = [slice(a, c.fromA, c.toA), slice(b, c.fromB, c.toB)];
+    const [textA, textB] = [linesOf(a, c.fromA, c.toA), linesOf(b, c.fromB, c.toB)];
     const change = { ...block, kind, parts: parts(textA, textB, highlight, ignore) };
     changes.push(...(highlight === 'split' ? split(change, textA, textB) : [change]));
   }

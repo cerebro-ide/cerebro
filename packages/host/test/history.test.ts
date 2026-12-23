@@ -17,11 +17,14 @@ import {
   folderChanges,
   git,
   HISTORY,
+  type Git,
   record,
   recordSave,
+  recentChanges,
   recording,
   revert,
   revertFolder,
+  searchHistory,
   textIn,
 } from '../src/index.js';
 
@@ -238,6 +241,68 @@ describe('Local History', () => {
     await revert(repo, 'c.txt', first, git);
     expect(read(repo, 'a.txt')).toBe('a1');
     expect(existsSync(join(repo, 'c.txt'))).toBe(false);
+  });
+
+  it('finds the versions that have a text, under the file’s name then, and a folder’s', async () => {
+    const repo = repository('search');
+    const at = async (label: string) => (await record(repo, label, git)) as string;
+    writeFileSync(join(repo, 'a.txt'), 'the Total: -x\n');
+    const had = await at('Added');
+    renameSync(join(repo, 'a.txt'), join(repo, 'c.txt'));
+    const renamed = await at('Renamed');
+    // Another file under its old name has the text; it no longer does.
+    writeFileSync(join(repo, 'a.txt'), 'total: -x\n');
+    writeFileSync(join(repo, 'c.txt'), 'gone\n');
+    const gone = await at('Gone');
+    expect(await searchHistory(repo, 'c.txt', 'total: -X', git)).toEqual([renamed, had]);
+    expect(await searchHistory(repo, 'c.txt', '-', git)).toEqual([renamed, had]);
+    expect(await searchHistory(repo, 'c.txt', 'gone', git)).toEqual([gone]);
+    // As it's written, not a pattern.
+    expect(await searchHistory(repo, 'c.txt', 't.tal', git)).toEqual([]);
+    expect(await searchHistory(repo, '.', 'total', git)).toEqual([gone, renamed, had]);
+    // Git failing isn't finding nothing.
+    const broken: Git = (cwd, args, ...rest) =>
+      git(cwd, args[0] === 'grep' ? ['grep', '--no-such'] : args, ...rest);
+    await expect(searchHistory(repo, 'c.txt', 'x', broken)).rejects.toThrow('no-such');
+    // None before the first record.
+    expect(await searchHistory(repository('unsearched'), 'a.txt', 'a1', git)).toEqual([]);
+  });
+
+  it('lists the last records with files changed, each with its own; not the files as found', async () => {
+    const repo = repository('recent');
+    expect(await recentChanges(repo, git)).toEqual([]);
+    let time = 0;
+    const at = (label: string, always = false) =>
+      record(repo, label, git, { now: () => ++time, always });
+    const found = await at('');
+    expect(await recentChanges(repo, git)).toEqual([]);
+    writeFileSync(join(repo, 'a.txt'), 'a2');
+    writeFileSync(join(repo, 'new.txt'), 'new');
+    const edited = await at('External change');
+    const labelled = await at('Mine', true);
+    renameSync(join(repo, 'b.txt'), join(repo, 'c.txt'));
+    const renamed = await at('Rename');
+    const last = {
+      commit: renamed,
+      before: labelled,
+      time: 4,
+      label: 'Rename',
+      changes: [{ path: 'c.txt', from: 'b.txt', status: 'renamed' }],
+    };
+    expect(await recentChanges(repo, git)).toEqual([
+      last,
+      {
+        commit: edited,
+        before: found,
+        time: 2,
+        label: 'External change',
+        changes: [
+          { path: 'a.txt', status: 'modified' },
+          { path: 'new.txt', status: 'added' },
+        ],
+      },
+    ]);
+    expect(await recentChanges(repo, git, 1)).toEqual([last]);
   });
 
   it('records one after another, when asked at once', async () => {

@@ -78,6 +78,17 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Full Screen, Distraction Free and Zen modes (2026-12-23)](#full-screen-distraction-free-and-zen-modes-2026-12-23): the editor alone, its text in the middle; the window filling the screen; both
+- [The editor's tabs, as Settings say (2026-12-23)](#the-editors-tabs-as-settings-say-2026-12-23): a limit, WebStorm's 10; folders told where names are the same; their order; the tab shown after one closes
+- [Annotate in a diff (2026-12-23)](#annotate-in-a-diff-2026-12-23): Annotate with Git Blame from either side's gutter, in tabs and diff windows, an agent's lines naming their session
+- [Where a file was left (2026-12-23)](#where-a-file-was-left-2026-12-23): its caret, its top line and what's folded, kept between editors and between runs
+- [Tabs and splits: the rest of WebStorm's (2026-12-23)](#tabs-and-splits-the-rest-of-webstorms-2026-12-23): Close Tabs to the Left and Right, Split and Move, the opposite group, Unsplit, going between splits; Hide All Tool Windows, by a double click on a tab too
+- [Highlight Usages in File (2026-12-23)](#highlight-usages-in-file-2026-12-23): a symbol's usages kept as the caret moves on (Ctrl+Shift+F7), F3 going between them; a word's or the selected text's too
+- [Colours previewed in the gutter (2026-12-23)](#colours-previewed-in-the-gutter-2026-12-23): a style sheet's colours, a swatch each, clicked to pick another, written as the one it replaces was
+- [More languages coloured in the editor (2026-12-23)](#more-languages-coloured-in-the-editor-2026-12-23): SCSS, Sass and Less by CodeMirror's packages; Vue and Svelte as HTML; SQL, XML, TOML, Dockerfile, Go, Rust, Java and others by its legacy modes; files known by their names
+- [File nesting, and what the Project view shows (2026-12-23)](#file-nesting-and-what-the-project-view-shows-2026-12-23): what's compiled from a file folded under it, by rules changed in File Nesting…; Sort By, Folders Always on Top, File Details, Ignored Files, Scratches and Consoles, in the view's Options
+- [Go to Test, and Reopen Closed Tab (2026-12-23)](#go-to-test-and-reopen-closed-tab-2026-12-23): from a file to its tests and back, by their names (Ctrl+Shift+T); the editor tab closed last, where it was
+- [Lines changed since the last commit, marked in the gutter (2026-12-23)](#lines-changed-since-the-last-commit-marked-in-the-gutter-2026-12-23): bars and triangles in the gutter and on the error stripe; a click shows the lines as they were, with Rollback Lines and Show Diff
 - [Icons per file type (2026-12-23)](#icons-per-file-type-2026-12-23): IntelliJ's own, by a file's name, then its extension, wherever files are listed; plain folders
 - [Method separators (2026-12-23)](#method-separators-2026-12-23): a line over each function and method, off to start with
 - [Comparing files (2026-12-23)](#comparing-files-2026-12-23): two selected in the Project view, one with another or with the editor's, and the editor with the clipboard; two folders
@@ -1011,7 +1022,8 @@ Choices of Claude's, open to change:
   editable, see "Editing and saving".)
 - **Languages by extension:** TypeScript and JavaScript (`ts`, `tsx`, `mts`, `cts`, `js`, `jsx`,
   `mjs`, `cjs`), JSON, CSS, HTML, Markdown, Python, YAML, and Bash through CodeMirror's legacy
-  shell mode. Anything else is plain text.
+  shell mode. Anything else is plain text. (More since 2026-12-23: see "More languages coloured in
+  the editor".)
 - **Colours are theme variables** (`--cerebro-syntax-*`, `--cerebro-editor-*`), taken from
   IntelliJ's dark and light themes, so the editor follows the theme.
 - **The editor settings apply live:** font size, soft wrap and tab size, per environment.
@@ -1623,9 +1635,20 @@ Replace in Files, Rollback, an agent's edits) can be compared with and taken bac
   alone put back as it was then (under its name then, or deleted, as Revert does), the others as they
   are, and the list read again, the dialog open. For an agent's change to several files with one not
   wanted. Its words are IntelliJ's from memory, a claim; one file at a time is Claude's, open to change.
+- **Search** (added 2026-12-23), as IntelliJ's dialog's: "type a piece of file content in the search
+  bar" (its help). The field over the versions leaves those that have the text, whatever its case, in
+  the file under its name then, or in any of a folder's files (`git grep` in the records), so the
+  first left is the last that had what's gone since. The one selected stays, if it has it. Claude's
+  choices, open to change: labels aren't matched, and Show History for Selection has no field.
 - **Its size, fixed** (2026-12-23): the Git window's file history had the same class names, and its
   styles, later, made this dialog as small as its text (110 px high, not 520, measured). That one has
   its own names now.
+- **Recent Changes** (added 2026-12-23): View → Recent Changes (Alt+Shift+C), as WebStorm's
+  documentation has it: the worktree's last 100 records in which files changed, whoever made them,
+  each named by its files and what made it. Under the selected one, its files, each as it was before
+  it and after; a file's Revert Selection puts it back as it was before, later changes to it
+  included. WebStorm's is a tab of its Local History tool window; here it's a dialog, as Show
+  History is. The number and the names are Claude's choice, open to change.
 - **Not yet:** undoing one record's changes alone, later ones kept; files git ignores, and folders that
   aren't git repositories; a limit on how long records are kept (IntelliJ: 5 working days, a
   claim); one record for a Replace in Files across many files (each file's save is one).
@@ -3074,7 +3097,7 @@ change.
   - macOS System Shortcuts' Alt+Shift keys for all: CodeMirror's base fallback is skipped on macOS
     with Alt, so they can't match.
   - Settings' Fold by default page (Imports alone is on there), end-of-fold markers in the gutter,
-    folds kept across reopening a file, and a menu for the actions.
+    and a menu for the actions. (Folds are kept since 2026-12-23: "Where a file was left".)
 
 ## Logging in to remotes (2026-11-08)
 
@@ -4314,9 +4337,19 @@ to change.
     the caret to move.
   - Kept in the browser's storage, one for every project, where IntelliJ keeps them per project
     (Claude's choice, open to change).
-- **Not yet:** the language's own filters and groupings in View Options (Show Fields, Inherited,
-  for JavaScript and TypeScript): WebStorm's are in its JavaScript plugin, which isn't open
-  source, so they can't be read.
+- **What's listed, and its colours** (added 2026-12-23, as WebStorm's documentation has them;
+  Claude's choices, open to change):
+  - View Options' Show heading, over Fields (on; properties too, as a class's fields are to
+    TypeScript's server) and Inherited (off): each type's members from its bases after its own, in
+    grey, each with its base's name, going to it in its file. The words' heading and both defaults
+    are a claim. The host works them out as the gutter's markers (`lsp.inherited`): a member a type
+    has itself, or has from a nearer base, by name, isn't listed again. Asked for only while it's on.
+  - A symbol's name is in the colour of changed files' names if lines of it changed since the last
+    commit, a type's too for its members', and in new files' if all its lines are new. A new file's
+    are as they are.
+  - File Structure (Ctrl+F12) has Inherited members, off each time it opens; its key again turns it
+    on and off (IntelliJ's from memory, a claim), what's highlighted staying so.
+- **Not yet:** Group Methods by Defining Type, for the inherited; the colours in File Structure.
 
 ## Scratch files (2026-11-14)
 
@@ -4597,6 +4630,230 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Full Screen, Distraction Free and Zen modes (2026-12-23)
+
+WebStorm parity: View → Appearance's modes, by its documentation ("IDE viewing modes"); details are
+Claude's, open to change.
+
+- **Distraction Free Mode:** the editor alone, its text in the middle: no tool windows, stripes, tabs or
+  status bar. The tool windows still open by their keys. Leaving it shows again those it hid, unless
+  one was opened meanwhile. 120 columns wide, WebStorm's Hard wrap at by default; a split and a diff
+  take the whole width. The toolbar stays: it's the window's title bar, with its buttons.
+- **Full Screen,** in the app alone, as the system's own controls do it too.
+- **Zen Mode** is both, the toolbar away until the pointer's at the screen's top edge.
+- They're kept between runs. **Keys:** Ctrl+Cmd+F for Full Screen on macOS (a claim, from memory);
+  VS Code's Ctrl+K Z for Zen Mode in its keymaps; none else, as WebStorm's documentation gives none.
+- **Not yet:** Presentation and Compact modes; Quick Switch Scheme's View Mode; showing the status
+  bar, the stripes or the toolbar each on its own.
+
+## The editor's tabs, as Settings say (2026-12-23)
+
+WebStorm parity: its Editor → General → Editor Tabs, by its documentation, which gives one default,
+the limit's. The other defaults and what's below are Claude's, open to change.
+
+- **A tab limit** of 10 in each split, WebStorm's default: one more opened closes the tab not used for
+  longest, which Reopen Closed Tab brings back. Tabs kept open when switching aren't counted or
+  closed, as WebStorm's pinned ones aren't closed; nor are agent sessions', kept or not: an agent at
+  work would be out of sight. Saved tabs over the limit reopen, and go as another is opened.
+- **A file's name with its folders** where another of its name is open: as many as tell them apart
+  (`a/index.ts`, `b/index.ts`). On.
+- **Sort tabs alphabetically,** and **Open new tabs at the end:** off. Sorted, the kept ones stay
+  first; a tab dragged stays where it's put until the next is opened.
+- **When the current tab is closed, activate** the one on the right (as before), on the left, or the
+  most recently used.
+- **Show file icon, Show file extension, Show full path on mouse hover:** on.
+- **What follows a session's name** is there too ("Agent sessions").
+- **Configure Editor Tabs…** in a tab's menu opens the page. Changes apply to the open tabs on Apply.
+- **Not yet:** where the tabs are (or none), several rows, tabs squeezed, the close button's side, a
+  mark on modified files (they're saved by themselves), closing the unchanged first at the limit.
+
+## Annotate in a diff (2026-12-23)
+
+WebStorm parity, Claude's choices, open to change. As IntelliJ's `AnnotateDiffViewerAction`: who last
+wrote each line of a diff, without leaving it.
+
+- **From the gutter of either side,** right-clicked: Annotate with Git Blame, chosen again to close
+  it. Each side is annotated on its own, in a tab and in a diff window, side by side and unified (one
+  column there: a removed line has the left side's, another the right's, else the left's).
+- **An agent's lines name their session** on the side that's the file as it is, and in a turn's
+  snapshots (Agent Changes' diffs): a snapshot isn't in git's history, so its text is blamed.
+- **In a diff window** what an annotation does (its turn, its session, the Log, another diff) happens
+  in the project's window, which is brought to the front.
+- **Not offered** on a side git has no history of: another file, an empty side, a file git hasn't
+  committed, or the files as they were before a session.
+- **Not yet:** annotations kept as a diff window goes to its next file.
+
+## Where a file was left (2026-12-23)
+
+WebStorm parity, Claude's choices, open to change. A file's caret and scroll were kept while the
+app ran, its folds not at all, and after a restart each open file was at its first line.
+
+- **What's folded stays folded** when a file's tab is switched away from or closed, and opened
+  again. Kept with the document (`EditorDocument.folds`), as its caret, its history and its scroll
+  are; folded as the editor opens, so nothing moves under the eye.
+- **Between runs, the caret, the line at the top and the folds** (`file-places.ts`), for the 200
+  files moved in last, a closed file's too, in the browser's storage beside the layout, each
+  window's its own. IntelliJ keeps these in its workspace file: a claim.
+- **A file changed meanwhile** (an agent's work, a checkout): the caret and the top line are kept
+  within the text. Its folds are dropped when the text's length differs, as they may be anywhere;
+  a change that leaves the length the same isn't noticed.
+- Going to a place in the file (a usage, a problem) goes there, as before.
+- Seen in the app: a function folded at line 152, the window reloaded: the same caret and fold, the
+  same line at the top.
+- **Not yet:** the selection and several carets between runs (the caret only). A region folded and
+  kept, then left again before its server answers, shows dots instead of its name.
+
+## Tabs and splits: the rest of WebStorm's (2026-12-23)
+
+For WebStorm parity (Ido, 2026-12-23: "where you make the decisions"). The actions and their names are
+its documentation's ("Editor basics"); how each behaves where that says nothing is Claude's choice,
+open to change.
+
+- **Close Tabs to the Left, and to the Right:** those kept open when switching stay, as with Close
+  Others.
+- **Split and Move Right, and Down:** the tab in the new split alone; Split leaves it in both. Off for
+  a group's only tab, which would stay where it is.
+- **Move To Opposite Group, Open In Opposite Group:** with more than two groups, the next in reading
+  order, round the end. **Unsplit** makes a group one with those it's split from, **Unsplit All**
+  every group: their tabs come after its own, and its active one stays active. All four show in a
+  tab's menu only while the editor is split.
+- **Goto Next and Previous Splitter:** Alt+Tab and Alt+Shift+Tab on macOS, as WebStorm's; elsewhere
+  those are the system's, so they have no key.
+- **Hide All Tool Windows** (Ctrl+Shift+F12, "Maximize editor pane"; in View → Tool Windows), and
+  again to bring back those it hid. A double click on a tab does it, as WebStorm's; on a preview's it
+  makes the tab stay, as before.
+- **Not yet:** the active split maximized with it; Stretch Editor; Detach. (A tab limit and sorting
+  came the same day: "The editor's tabs, as Settings say".)
+
+## Highlight Usages in File (2026-12-23)
+
+For WebStorm parity (Ido, 2026-12-23: "where you make the decisions"): the usages at the caret
+showed only while it stayed there. From WebStorm's documentation ("Search for usages"): Ctrl+Shift+F7
+highlights "all usages of a symbol at caret within the file" and removes them, and F3 and Shift+F3
+"navigate between highlighted symbols". The rest is Claude's choice, open to change.
+
+- **Kept until let go:** run on one of them again, or Escape. Several symbols' may be kept at once.
+  They move with the text; they aren't asked for again as it changes.
+- **Where no server answers** (a language only coloured, as Go or SQL), the word, whole, wherever it
+  is in the file. With text selected, everywhere that text is.
+- **F3 is the find bar's** while it's open. Past the last usage it goes to the first.
+- **In Edit → Find,** after Find in Files (its place there is a claim).
+- **Not yet:** on `return` or `throw`, the function's exits, which the documentation doesn't mention.
+
+## Colours previewed in the gutter (2026-12-23)
+
+For WebStorm parity (Ido, 2026-12-23: "where you make the decisions"). From its documentation ("CSS"):
+"By default, WebStorm displays color preview as icons in the gutter", and "Click a color icon in the
+gutter and pick the desired color in the popup". The rest is Claude's choice, open to change.
+
+- **What's shown:** the colours of CSS, SCSS, Sass, Less and a page's styles, by the syntax tree: in
+  hexadecimal, by name, by function (`rgb`, `hsl`, `oklch`, `color-mix`), as the browser reads them.
+  Not one with a variable in it, nor the system's colours, whose names are other words too
+  (`transition: background`). A line's first three, as many as the gutter has room for.
+- **A click opens Chromium's own picker,** with its eyedropper: nothing to build. It has no alpha, so
+  the colour's own is kept. It's light in the dark theme, though the page says it's dark (seen in the
+  app; its look isn't the page's to choose, a claim).
+- **Written as the one it replaces was:** `rgb` and `hsl` with their commas or spaces, hexadecimal in
+  its case; any other in hexadecimal. Once, as the picker closes, so it's one step to undo.
+- **Color preview** in the settings (Editor, General) turns it off.
+- **Not yet:** Show CSS color preview as background; Change color on Alt+Enter; colours in scripts.
+
+## More languages coloured in the editor (2026-12-23)
+
+For WebStorm parity (Ido, 2026-12-23: "where you make the decisions"): WebStorm colours files it has
+no support for (its TextMate bundles), and Cerebro showed all but the target languages as plain text,
+SCSS and Less among them though its CSS server checks those. Choices of Claude's, open to change:
+
+- **SCSS, Sass and Less** by `@codemirror/lang-sass` and `@codemirror/lang-less` (6.0.2 each, out
+  since 2023): two new dependencies, by CodeMirror's author, as they parse as CSS's does, which the
+  legacy modes' don't.
+- **Vue and Svelte as HTML,** their scripts and styles in their own languages (`lang="ts"` too):
+  no new dependency. What's theirs alone in a template isn't coloured as such.
+- **The rest by `legacy-modes`,** which was there for Bash: C, C++, C#, Clojure, CMake, Dart, Diff,
+  Dockerfile, Go, Groovy, Haskell, Java, Kotlin, Lua, Objective-C, Perl, PowerShell, Properties,
+  Protocol Buffer, R, Ruby, Rust, Scala, SQL, Swift, TOML, XML. Colours and comments only: no
+  servers, no folding by their syntax.
+- **By name too:** `Dockerfile`, `CMakeLists.txt`, `Gemfile`, `.env`, `.editorconfig`, `.zshrc`,
+  `Cargo.lock` and the like.
+- **Their cost, measured:** the page's code grew by 169 KB (2.54 to 2.71 MB), read from the disk.
+- **Colours in style sheets** (`#fff`) are coloured as numbers; they weren't at all. A patch's added
+  and deleted lines have colours of their own.
+- **Not yet:** PHP, GraphQL, Terraform and Makefile, which `legacy-modes` doesn't have.
+
+## File nesting, and what the Project view shows (2026-12-23)
+
+For WebStorm parity (Ido, 2026-12-23: "where you make the decisions"). From WebStorm's documentation
+("File nesting rules", "Project tool window"); what it doesn't say is Claude's choice, open to change.
+
+- **File nesting:** files of the same name in a folder, by their suffixes, one shown with an arrow
+  and the others under it: `a.js` and `a.js.map` under `a.ts`. One level, as WebStorm's ("Multilevel
+  nesting is not supported"): a child's own children go under its parent. Rules that lead round in a
+  circle nest nothing, or none of those files would show.
+- **On to start with** (the documentation doesn't say what WebStorm does), with rules for what
+  compilers and minifiers write: the documentation names only `.js` and `.js.map` under `.ts`.
+- **File Nesting…** in the view's Options turns it off and changes the rules, a line each
+  (`.ts: .js, .js.map`), where WebStorm has a table: less to build, and quicker to change several.
+- **A file with others under it opens** on a double click or Enter, as any file; its arrow shows
+  them. An error in one under it underlines its name too, so a folded one isn't missed. Select Opened
+  File finds a nested one.
+- **Sort By:** Name, Type, Modification Time (Newest First, Oldest First). Folders are always by name,
+  as WebStorm's; with Folders Always on Top off they go among the files when those are by name too,
+  and stay above them otherwise, as they have no order in common.
+- **File Details:** each file's time and size after its name. The host reads them only while they
+  show or sort (`fs.list` with `details`), as the folders are read every two seconds.
+- **Ignored Files** hides what git ignores, in the place of WebStorm's Excluded Files: Cerebro has no
+  excluded folders of its own. **Scratches and Consoles** hides that node.
+- **Not yet:** Members, Customize Tree Views, scope views.
+
+## Go to Test, and Reopen Closed Tab (2026-12-23)
+
+WebStorm parity, where Claude decides: two of its actions Cerebro lacked. Neither's details were
+found in its documentation: the words and keys are from memory, a claim, and the rest is Claude's
+choice, open to change.
+
+- **Navigate → Test** (Ctrl+Shift+T; in the editor's Go To menu too): from a file to its tests, and
+  named Test Subject on a test, back. By their names: `a.test.ts`, `a.spec.ts`, `a-test.js`,
+  `a_test.go`, `test_a.py`, and files in Jest's `__tests__`. A test's language is its subject's;
+  JavaScript, TypeScript, Vue and Svelte count as one. One found is opened; several are listed, the
+  nearest folder first; with none, a notification says so.
+- **Reopen Closed Tab,** in an editor tab's menu: the last closed of the last 50, in the active
+  group, where it was in its own. Each worktree's editor has its own. Not a file deleted, nor a
+  session ended; a file renamed since opens under its new name. IntelliJ gives it no key; VS Code's
+  keymaps and Sublime Text's have theirs, Ctrl+Shift+T, so Go to Test has none there, nor in
+  Eclipse's and Visual Studio's, which use it for Go to Class and Go to File.
+- **Not yet:** creating a test where there's none (an agent does); closed tabs kept between runs.
+
+## Lines changed since the last commit, marked in the gutter (2026-12-23)
+
+WebStorm parity, where Claude decides: the editor had no change markers, the main way to see an
+agent's edits while reading a file. As WebStorm's documentation has them; Claude's choices, open to
+change.
+
+- **A bar beside lines added or modified, a triangle where lines are gone,** each kind in its own
+  colour, beside the text and on the error stripe. The colours are Claude's, not measured.
+- **Against HEAD, not the index:** Cerebro shows no staging area, and its diffs compare with the last
+  commit too. The file's text there comes from the host (`git.committed`), under its old name if it's
+  been renamed. Read as the file opens and again as the repository's refs change. A file the last
+  commit hasn't (new, a scratch file) or one that isn't text has no marks. Line breaks aren't
+  compared: git may write CRLF where the commit has LF.
+- **Compared in the editor,** with the diff's own comparison, 150 ms after the last edit (a claim);
+  the marks move with their lines until then. Typing in a file of 25,000 lines with 100 changes gave
+  no task over 50 ms (measured).
+- **A click on a mark** shows the lines as they were, what went from them marked, under a toolbar:
+  Previous Change, Next Change, Rollback Lines, Show Diff, Copy. WebStorm's documentation shows the
+  popup and names Rollback and Show Diff; the rest is from memory, a claim. Show Diff opens the
+  file's diff at the line, in a window or a tab as other diffs. Escape, an edit or moving the caret
+  closes it.
+- **Next Change, Previous Change** (Ctrl+Alt+Shift+Down and Up, in the Navigate menu) go from the
+  caret and show the same popup. **Rollback Lines** (Ctrl+Alt+Z) puts back the changes the
+  selection touches, as one edit, which Undo names. The keys are IntelliJ's from memory, a claim;
+  VS Code's keymap on Linux and Visual Studio's have other uses for the first two, so none there.
+- **Settings → Version Control** has WebStorm's three, in its words: Highlight modified lines in the
+  gutter (on), in error stripe on the scrollbar (on), and lines with whitespace-only modifications
+  in a different color (off). The defaults are a claim.
+- **Not yet:** rolling back part of a change; the popup's highlighting of words turned on and off;
+  marks in a diff's editor.
+
 ## Icons per file type (2026-12-23)
 
 From Ido: "one done with this round, i want us to look into doing all the file types icons". Shown
@@ -4717,8 +4974,9 @@ by Ido ("do it", 2026-12-23).
   lines the turn didn't write. By the commit's date, not its author's, which an amended commit keeps.
 - **The newest lines are in the latest's colour,** which was the file's last commit's: without turns
   it's the same one.
-- **Not yet:** a file git hasn't committed (Annotate isn't offered on one, as IntelliJ's), a revision's
-  annotations (git's authors alone), and the code vision above functions.
+- **Not yet:** a file git hasn't committed (Annotate isn't offered on one, as IntelliJ's), and
+  the code vision above functions. A turn's snapshot has its sessions (added 2026-12-23, "Annotate
+  in a diff"); another commit's annotations are git's authors alone.
 
 ## Session History (2026-12-23)
 
@@ -5067,6 +5325,14 @@ sessions belong to the project, many to it, each knowing where it's working now.
   running (End Session, to come, ends it), and opening it again shows the same terminal. The tab
   runs `claude --resume <id>` in the folder the session was last in, so it's found there; named as
   the session, with where it works after the name, and the agent's icon.
+  - **Where it works is said only when it's another worktree** (changed 2026-12-23, Ido: "this is
+    getting long so it should be configurable with better defaults"; it was always the worktree and
+    branch): its name, as a kept tab's owner is; the selected worktree's tab above says the rest.
+    Settings → Editor → General → Editor Tabs changes it to the worktree, the branch, both or
+    nothing. The default and the choices are Claude's, open to change.
+  - **Its tooltip** is its name, with its worktree and branch under it (Ido: "it shouldn't be" the
+    session's id). So are other tabs' that showed their ids: a diff's and a repository version's
+    say their file's path, a comparison's its title.
   The tab is found by the session's id (`session:<id>`); its name is read as it's shown, through
   the editor area's `title` (changed 2026-12-22): it was put in a new tab of the same id at each
   rename, and the editor area made that tab's content again, so a first prompt or a rename emptied
@@ -5530,7 +5796,7 @@ Keymap page didn't list them.
     clicked. The editor takes the press: Chromium's own let go of a selection pressed in
     (measured).
 - **Not yet:** the editor's context menu's items Cerebro lacks (Copy/Paste Special, Column
-  Selection Mode, Generate, Run, Search the Web, Compare with Clipboard). A diff window has few
+  Selection Mode, Generate, Run, Search the Web). A diff window has few
   commands of its own (Jump to Source), so not these; its editors' keys work as before.
 
 ## Git → Current File → Show History (2026-11-12)
