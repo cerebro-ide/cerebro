@@ -2,7 +2,7 @@ import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { diffTab } from '../src/changes.js';
+import { diffTab } from '../src/tab-ids.js';
 import { useProjects, workspace } from '../src/environments.js';
 import { setupLog, type LogCommit } from '../src/git-log.js';
 import { notifications } from '../src/notifications.js';

@@ -577,15 +577,26 @@ describe('tooltips', () => {
     vi.useFakeTimers();
     const area = new EditorArea();
     area.open({ id: 'src/main.ts', title: 'main.ts' });
+    area.open({ id: 'session:1', title: 'One' });
     const container = document.createElement('div');
     container.style.cssText = 'position: fixed; inset: 0;';
     document.body.append(container);
-    const handle = render(() => <EditorAreaView area={area} content={() => null} />, container);
+    const tip = (tab: { id: string }) => (tab.id === 'session:1' ? 'One, somewhere' : tab.id);
+    const handle = render(
+      () => <EditorAreaView area={area} content={() => null} tip={tip} />,
+      container,
+    );
     const tabElement = container.querySelector('[data-tab="src/main.ts"]') as HTMLElement;
     tabElement.dispatchEvent(new PointerEvent('pointerenter'));
     vi.advanceTimersByTime(SHOW_DELAY);
     expect(document.querySelector('.cerebro-tooltip')?.textContent).toBe('src/main.ts');
     tabElement.dispatchEvent(new PointerEvent('pointerleave'));
+    // As said for it, where its id says nothing.
+    const other = container.querySelector('[data-tab="session:1"]') as HTMLElement;
+    other.dispatchEvent(new PointerEvent('pointerenter'));
+    vi.advanceTimersByTime(SHOW_DELAY);
+    expect(document.querySelector('.cerebro-tooltip')?.textContent).toBe('One, somewhere');
+    other.dispatchEvent(new PointerEvent('pointerleave'));
     const close = tabElement.querySelector('.cerebro-editor-tab__close') as HTMLElement;
     close.dispatchEvent(new PointerEvent('pointerenter'));
     vi.advanceTimersByTime(SHOW_DELAY);

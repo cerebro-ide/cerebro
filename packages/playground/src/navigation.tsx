@@ -37,7 +37,7 @@ import type {
   Vision,
 } from '@cerebro-ide/ui-editor';
 import type { Blame } from './blame.js';
-import { diffPath } from './changes.js';
+import { diffPath } from './tab-ids.js';
 import { visionOf, type Definition } from './code-vision.js';
 import { settingsFor } from './settings.js';
 import {

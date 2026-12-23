@@ -10,11 +10,15 @@ const requests: unknown[][] = [];
 /** The files whose `.editorconfig` was asked for. */
 const asked: unknown[] = [];
 const jumps: unknown[] = [];
+/** What git says of a side's lines: none in a commit, or why it can't. */
+let blamed: unknown = { lines: [null, null, null], origins: [null, null, null], commits: [] };
 /** What the host reads, as the file is now. */
 let texts = { original: 'one\ntwo\n', text: 'one\nthree\n' };
 const tabs: unknown[] = [];
 /** Whether each move to a tab asked the opener's other diff windows to move too. */
 const alls: unknown[] = [];
+/** What annotations do in the opener, and whether it's shown. */
+const does: unknown[] = [];
 /** What the app calls when another diff window moved. */
 let moved: (() => void) | undefined;
 let tell: (path: string, text: string | null) => void = () => undefined;
@@ -22,7 +26,7 @@ const SPEC: DiffSpec = {
   project: '/r',
   env: '/r/w',
   path: 'src/a.ts',
-  range: { from: '0123456789ab', to: 'abcdef012345' },
+  range: { from: '0123456789ab', to: 'abcdef0123456789abcdef0123456789abcdef01' },
 };
 
 beforeAll(async () => {
@@ -37,6 +41,20 @@ beforeAll(async () => {
           asked.push([project, params]);
           return Promise.resolve({ file: '/r/w/.editorconfig', tabWidth: 7 });
         }
+        if (method === 'sessions.list') {
+          return Promise.resolve([{ id: 's1', name: 'Fix the parser', state: 'done' }]);
+        }
+        if (method === 'agent.writers') {
+          return Promise.resolve({
+            writers: [
+              { turn: { start: 't', prompt: 'Fix it', session: 's1', started: 1 }, time: 2 },
+            ],
+            lines: [0, 0, 0],
+          });
+        }
+        if (method === 'git.blame') {
+          return blamed instanceof Error ? Promise.reject(blamed) : Promise.resolve(blamed);
+        }
         requests.push([project, method, params]);
         return Promise.resolve(texts);
       },
@@ -44,6 +62,10 @@ beforeAll(async () => {
     diff: {
       jump: (at: unknown) => {
         jumps.push(at);
+        return Promise.resolve();
+      },
+      annotation: (what: unknown, shows: boolean) => {
+        does.push([what, shows]);
         return Promise.resolve();
       },
       toTab: (spec: unknown, all: unknown) => {
@@ -118,6 +140,42 @@ describe('a diff window', () => {
     await userEvent.click(lines[0] as HTMLElement);
     await userEvent.keyboard('{Home}{F4}');
     expect(jumps).toEqual([{ env: '/r/w', path: 'src/a.ts', line: 0, column: 0 }]);
+  });
+});
+
+describe('its annotations', () => {
+  const press = async () => {
+    const number = [
+      ...(root()?.querySelectorAll('.cm-diff-b .cm-lineNumbers .cm-gutterElement') ?? []),
+    ].at(-1) as HTMLElement;
+    await userEvent.click(number, { button: 'right' });
+    await userEvent.click(document.querySelector('.cerebro-menu-item') as HTMLElement);
+  };
+  const authors = () =>
+    [...(root()?.querySelectorAll('.cerebro-annotation__column:last-child') ?? [])].map(
+      (e) => e.textContent,
+    );
+
+  it('name the sessions, and act in its opener, from a side’s gutter', async () => {
+    await expect.poll(sides).toEqual(['onetwo', 'onethree']);
+    await press();
+    await expect.poll(authors).toContain('Fix the parser');
+    const [, drawn] = root()?.querySelectorAll('.cm-diff-b .cerebro-annotation') ?? [];
+    await userEvent.click(drawn as HTMLElement);
+    const turn = { start: 't', prompt: 'Fix it', session: 's1', started: 1, time: 2 };
+    expect(does).toEqual([[{ env: '/r/w', action: 'showTurn', given: ['/r/w', turn] }, true]]);
+    does.length = 0;
+    await press();
+    expect(root()?.querySelector('.cerebro-annotations')).toBeNull();
+  });
+
+  it('say in its opener why they couldn’t be read, leaving it behind', async () => {
+    blamed = new Error('fatal: no such path');
+    await press();
+    await expect
+      .poll(() => does)
+      .toEqual([[{ env: '/r/w', action: 'failed', given: ['fatal: no such path'] }, false]]);
+    expect(root()?.querySelector('.cerebro-annotations')).toBeNull();
   });
 });
 

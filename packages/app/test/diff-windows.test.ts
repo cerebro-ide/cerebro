@@ -30,6 +30,8 @@ const electron = vi.hoisted(() => {
 vi.mock('electron', () => ({ ipcMain: electron.ipcMain, BrowserWindow: electron.BrowserWindow }));
 
 const {
+  DIFF_ANNOTATION,
+  DIFF_ANNOTATION_ASKED,
   DIFF_JUMP,
   DIFF_JUMPED,
   DIFF_DOCUMENT,
@@ -122,6 +124,20 @@ describe('diff windows', () => {
     // A window no project window opened: no one to ask.
     windows.askDocument(99, '/repo/a.ts', null);
     expect(opener.send).toHaveBeenCalledOnce();
+  });
+
+  it('has what an annotation does done by its opener, in front if it shows something', () => {
+    const windows = new DiffWindows({ share: vi.fn(), unshare: vi.fn() }, () => fake(11));
+    const opener = fake(1);
+    windows.show(opener, spec);
+    windows.annotation(11, { action: 'failed' }, false);
+    expect(opener.send).toHaveBeenCalledWith(DIFF_ANNOTATION_ASKED, { action: 'failed' });
+    expect(opener.focus).not.toHaveBeenCalled();
+    windows.annotation(11, { action: 'showInLog' }, true);
+    expect(opener.focus).toHaveBeenCalledOnce();
+    // A window no project window opened: no one to do it.
+    windows.annotation(99, {}, true);
+    expect(opener.send).toHaveBeenCalledTimes(2);
   });
 
   it('moves a diff to its opener as a tab, in front, and closes its window', () => {
@@ -222,6 +238,8 @@ describe('diff windows', () => {
     );
     await ask(DIFF_JUMP, 2, { line: 1 });
     expect(opener.send).toHaveBeenCalledWith(DIFF_JUMPED, { line: 1 });
+    await ask(DIFF_ANNOTATION, 2, { action: 'open' }, true);
+    expect(opener.send).toHaveBeenCalledWith(DIFF_ANNOTATION_ASKED, { action: 'open' });
     await ask(DIFF_TAB, 2, spec, true);
     expect(opener.send).toHaveBeenCalledWith(DIFF_TABBED, spec);
     // Its document, asked for through the opener, told of to the diff window.

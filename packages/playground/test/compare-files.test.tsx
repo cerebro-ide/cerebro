@@ -1,7 +1,7 @@
 import { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
 import type { Tab } from '@cerebro-ide/layout';
 import { describe, expect, it } from 'vitest';
-import { diffPath, diffRange, diffTab } from '../src/changes.js';
+import { diffPath, diffRange, diffTab } from '../src/tab-ids.js';
 import { comparisonOf, setupCompareFiles } from '../src/compare-files.js';
 import { foldersRange, otherFile } from '../src/diff-viewer.js';
 

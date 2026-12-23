@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Annotate in a diff (2026-12-23)](#annotate-in-a-diff-2026-12-23): Annotate with Git Blame from either side's gutter, in tabs and diff windows, an agent's lines naming their session
 - [Where a file was left (2026-12-23)](#where-a-file-was-left-2026-12-23): its caret, its top line and what's folded, kept between editors and between runs
 - [Tabs and splits: the rest of WebStorm's (2026-12-23)](#tabs-and-splits-the-rest-of-webstorms-2026-12-23): Close Tabs to the Left and Right, Split and Move, the opposite group, Unsplit, going between splits; Hide All Tool Windows, by a double click on a tab too
 - [Highlight Usages in File (2026-12-23)](#highlight-usages-in-file-2026-12-23): a symbol's usages kept as the caret moves on (Ctrl+Shift+F7), F3 going between them; a word's or the selected text's too
@@ -4627,6 +4628,22 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Annotate in a diff (2026-12-23)
+
+WebStorm parity, Claude's choices, open to change. As IntelliJ's `AnnotateDiffViewerAction`: who last
+wrote each line of a diff, without leaving it.
+
+- **From the gutter of either side,** right-clicked: Annotate with Git Blame, chosen again to close
+  it. Each side is annotated on its own, in a tab and in a diff window, side by side and unified (one
+  column there: a removed line has the left side's, another the right's, else the left's).
+- **An agent's lines name their session** on the side that's the file as it is, and in a turn's
+  snapshots (Agent Changes' diffs): a snapshot isn't in git's history, so its text is blamed.
+- **In a diff window** what an annotation does (its turn, its session, the Log, another diff) happens
+  in the project's window, which is brought to the front.
+- **Not offered** on a side git has no history of: another file, an empty side, a file git hasn't
+  committed, or the files as they were before a session.
+- **Not yet:** annotations kept as a diff window goes to its next file.
+
 ## Where a file was left (2026-12-23)
 
 WebStorm parity, Claude's choices, open to change. A file's caret and scroll were kept while the
@@ -4917,8 +4934,9 @@ by Ido ("do it", 2026-12-23).
   lines the turn didn't write. By the commit's date, not its author's, which an amended commit keeps.
 - **The newest lines are in the latest's colour,** which was the file's last commit's: without turns
   it's the same one.
-- **Not yet:** a file git hasn't committed (Annotate isn't offered on one, as IntelliJ's), a revision's
-  annotations (git's authors alone), and the code vision above functions.
+- **Not yet:** a file git hasn't committed (Annotate isn't offered on one, as IntelliJ's), and
+  the code vision above functions. A turn's snapshot has its sessions (added 2026-12-23, "Annotate
+  in a diff"); another commit's annotations are git's authors alone.
 
 ## Session History (2026-12-23)
 
@@ -5267,6 +5285,14 @@ sessions belong to the project, many to it, each knowing where it's working now.
   running (End Session, to come, ends it), and opening it again shows the same terminal. The tab
   runs `claude --resume <id>` in the folder the session was last in, so it's found there; named as
   the session, with where it works after the name, and the agent's icon.
+  - **Where it works is said only when it's another worktree** (changed 2026-12-23, Ido: "this is
+    getting long so it should be configurable with better defaults"; it was always the worktree and
+    branch): its name, as a kept tab's owner is; the selected worktree's tab above says the rest.
+    Settings → Editor → General → Editor Tabs changes it to the worktree, the branch, both or
+    nothing. The default and the choices are Claude's, open to change.
+  - **Its tooltip** is its name, with its worktree and branch under it (Ido: "it shouldn't be" the
+    session's id). So are other tabs' that showed their ids: a diff's and a repository version's
+    say their file's path, a comparison's its title.
   The tab is found by the session's id (`session:<id>`); its name is read as it's shown, through
   the editor area's `title` (changed 2026-12-22): it was put in a new tab of the same id at each
   rename, and the editor area made that tab's content again, so a first prompt or a rename emptied

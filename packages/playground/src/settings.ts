@@ -21,6 +21,8 @@ registry.registerPage({
   title: 'Breadcrumbs',
   parent: 'editor/general',
 });
+// IntelliJ's page (Editor → General → Editor Tabs).
+registry.registerPage({ id: 'editor/tabs', title: 'Editor Tabs', parent: 'editor/general' });
 registry.registerPage({
   id: 'editor/stickyLines',
   title: 'Sticky Lines',
@@ -180,6 +182,22 @@ registry.register({
     { value: 'top', label: 'Top' },
     { value: 'bottom', label: 'Bottom' },
   ],
+});
+registry.register({
+  id: 'editor.sessionTabs',
+  title: 'After an agent session’s name',
+  description: 'Where the session works. The tab’s tooltip always has its worktree and branch.',
+  page: 'editor/tabs',
+  type: 'enum',
+  default: 'elsewhere',
+  options: [
+    { value: 'elsewhere', label: 'Its worktree, when it’s another one' },
+    { value: 'worktree', label: 'Its worktree' },
+    { value: 'branch', label: 'Its branch' },
+    { value: 'both', label: 'Its worktree and branch' },
+    { value: 'none', label: 'Nothing' },
+  ],
+  scopes: ['global'],
 });
 // WebStorm's (Editor → General → Sticky Lines), with its defaults (its documentation).
 registry.register({

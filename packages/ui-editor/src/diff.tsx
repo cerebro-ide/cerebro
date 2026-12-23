@@ -49,6 +49,7 @@ import {
   type Kind,
   type LineRange,
 } from './compare.js';
+import { textAnnotations, type AskAnnotation } from './annotations.js';
 import { appearance, type Appearance } from './appearance.js';
 import { breadcrumbs } from './breadcrumbs.js';
 import { nameFolds, namesAt } from './fold-names.js';
@@ -121,6 +122,13 @@ export interface DiffEditorProps extends Appearance, DiffNotesProps {
   stickyLines?: () => number;
   /** The symbols the caret is in, under the file as it is, read reactively. Default: not. */
   breadcrumbs?: () => boolean;
+  /**
+   * What asks for a side's annotations (who last changed each line), of its text, while it's
+   * annotated; read reactively.
+   */
+  annotate?: (side: Side) => AskAnnotation | undefined;
+  /** A right-click in the gutter, by a line of this side's; an annotation's is its own menu's. */
+  onGutterMenu?: (side: Side, event: MouseEvent) => void;
 }
 
 /** Where a diff's caret starts: `DiffEditorProps.scrollTo`. */
@@ -138,7 +146,7 @@ export interface DiffControl {
   focus(): void;
 }
 
-type Side = 'a' | 'b';
+export type Side = 'a' | 'b';
 
 /** Context kept around a change when unchanged lines are folded: IntelliJ's default, 4. */
 /** The lines of context folds leave by each change, as IntelliJ's default (`CONTEXT_RANGE`). */
@@ -372,6 +380,35 @@ export function aroundText(props: DiffEditorProps, numbers: LineNumbers): () => 
   return () => [sticky(props.stickyLines?.() ?? 0), crumbs(props.breadcrumbs?.() ?? false)];
 }
 
+/** Calls `open` at a right-click in a diff's editor's gutter, unless an annotation there took it. */
+export function gutterMenu(view: EditorView, open: (event: MouseEvent) => void): void {
+  view.dom.addEventListener('contextmenu', (event) => {
+    if (!event.defaultPrevented && (event.target as Element).closest('.cm-gutters')) open(event);
+  });
+}
+
+/** A diff's editor's annotations, set as they're asked of another (`annotate`). */
+export function annotations(ask: () => AskAnnotation | undefined): {
+  extension: Extension;
+  /** Follows what's asked of, in the editor made with the extension. */
+  watch: (view: EditorView) => { dispose: () => void };
+} {
+  const shown = new Compartment();
+  let asked: AskAnnotation | undefined;
+  return {
+    extension: shown.of([]),
+    watch: (view) =>
+      effect(() => {
+        const now = ask();
+        if (now !== asked) {
+          asked = now;
+          view.dispatch({ effects: shown.reconfigure(now ? textAnnotations(now) : []) });
+        }
+        return undefined;
+      }),
+  };
+}
+
 /** A diff of one file: read-only, or editable on the right to merge. */
 export function DiffEditor(props: DiffEditorProps): Node {
   const container = document.createElement('div');
@@ -407,13 +444,19 @@ export function DiffEditor(props: DiffEditorProps): Node {
   /** Each run of unchanged lines' fold level (`foldedLines`): before change `i`, and after all. */
   let levels: number[] = [];
 
+  const annotated = {
+    a: annotations(() => props.annotate?.('a')),
+    b: annotations(() => props.annotate?.('b')),
+  };
   const pane = (side: Side, doc: string, compartment: Compartment, onEdit?: (t: string) => void) =>
     new EditorView({
       doc,
       root: shadow,
       parent: frame,
       extensions: [
-        // First: the line numbers, which `gutterObstacle` marks.
+        // Before the line numbers, as a code editor's.
+        annotated[side].extension,
+        // First of what's always there: the line numbers, which `gutterObstacle` marks.
         compartment.of(configure(side)),
         // Before `onEdit`: told of an edit first, the notes are where they are in the text it gives.
         props.noteEvents ? diffNotes(props.noteEvents, side === 'a' ? OLDER : undefined) : [],
@@ -448,6 +491,9 @@ export function DiffEditor(props: DiffEditorProps): Node {
     a: pane('a', props.original, settings[0]),
     b: pane('b', props.text, settings[1], props.onEdit),
   };
+  for (const side of ['a', 'b'] as const) {
+    gutterMenu(views[side], (event) => props.onGutterMenu?.(side, event));
+  }
   const divider = document.createElement('div');
   divider.className = 'cm-diff-divider';
   frame.insertBefore(divider, views.b.dom);
@@ -866,6 +912,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
     views.b.dispatch({ effects: settings[1].reconfigure(configure('b')) });
     return undefined;
   });
+  const annotating = [annotated.a.watch(views.a), annotated.b.watch(views.b)];
   let folding: string | undefined;
   const collapsing = effect(() => {
     const collapse = props.collapse?.() ?? false;
@@ -923,6 +970,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
         .filter((draft) => draft !== undefined);
     }
     shownNotes.dispose();
+    for (const watching of annotating) watching.dispose();
     cancelAnimationFrame(frameRequest);
     watch.dispose();
     collapsing.dispose();

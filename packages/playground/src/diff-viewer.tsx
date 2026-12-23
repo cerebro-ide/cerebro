@@ -15,6 +15,7 @@ import {
   IGNORE_POLICIES,
   type DiffControl,
   type AskScopes,
+  type DiffEditorProps,
   type DiffNotesProps,
   type DiffScroll,
   type HighlightPolicy,
@@ -416,6 +417,8 @@ export interface DiffViewerProps {
   scopes?: AskScopes;
   /** The most sticky lines on that side, read reactively. */
   stickyLines?: (() => number) | undefined;
+  /** The sides' annotations, and their gutters' menu (`DiffEditorProps`). */
+  annotations?: Pick<DiffEditorProps, 'annotate' | 'onGutterMenu'> | undefined;
 }
 
 /** A diff and its toolbar. */
@@ -505,6 +508,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
             ...(props.scopes ? { scopes: props.scopes } : {}),
             ...(props.stickyLines ? { stickyLines: props.stickyLines } : {}),
             ...props.notes,
+            ...props.annotations,
           };
           return viewer.get() === 'unified' ? (
             <UnifiedDiffEditor {...shared} />
@@ -569,11 +573,12 @@ export interface DiffDocument {
  * `document`, the right side is its text, and edits it: shown again when it's changed elsewhere.
  */
 /**
- * What the host's `git.diff` gives: the two sides' texts, or a binary file's bytes, in base64, null
+ * What the host's `git.diff` gives: the two sides' texts, and the file's path on the other side,
+ * where it was renamed; or a binary file's bytes, in base64, null
  * for a side it isn't on.
  */
 export type DiffSides =
-  | { original: string; text: string }
+  | { original: string; text: string; from?: string }
   | { binary: true; original: string | null; text: string | null };
 
 export function FileDiff(props: {
@@ -596,6 +601,10 @@ export function FileDiff(props: {
   scopes?: AskScopes;
   /** The most sticky lines on the document's side, read reactively. */
   stickyLines?: () => number;
+  /** The sides' annotations, given what's read of them (annotate-diff.ts). */
+  annotations?: (
+    sides: Extract<DiffSides, { original: string; text: string }>,
+  ) => DiffViewerProps['annotations'];
   version?: () => unknown;
   fontSize: () => number;
   tabSize: () => number;
@@ -624,9 +633,12 @@ export function FileDiff(props: {
   const { document, scopes } = props;
   /** The two sides, the document's text in its place, if it has one. */
   const sides = (
-    { original, text }: { original: string; text: string },
+    read: { original: string; text: string; from?: string },
     now: string | undefined,
-  ) => (props.swapped ? { original: now ?? original, text } : { original, text: now ?? text });
+  ) =>
+    props.swapped
+      ? { ...read, original: now ?? read.original }
+      : { ...read, text: now ?? read.text };
   const watch = effect(() => {
     props.version?.();
     untracked(() => {
@@ -654,7 +666,7 @@ export function FileDiff(props: {
   });
   const edit = (text: string) => {
     const now = loaded.peek() as { original: string; text: string };
-    shown = JSON.stringify({ original: now.original, text });
+    shown = JSON.stringify({ ...now, text });
     document?.edit(text);
   };
   /** The file's notes, for the texts shown: its right side the document, if there's one. */
@@ -698,6 +710,7 @@ export function FileDiff(props: {
             {...(props.focus ? { focus: true } : {})}
             {...(scopes && untracked(() => document?.text()) !== undefined ? { scopes } : {})}
             stickyLines={props.stickyLines}
+            annotations={props.annotations?.(state)}
             {...(props.swapped
               ? { fileSide: 'a' as const }
               : {

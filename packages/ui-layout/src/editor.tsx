@@ -44,6 +44,8 @@ export interface EditorAreaViewProps {
    * tab put in another's place has its content made again). Read reactively.
    */
   title?: (tab: Tab) => string;
+  /** What a tab's tooltip says, where it isn't the tab's id (a file's path). */
+  tip?: (tab: Tab) => string;
   /** After a tab's title, dimmed: what tells it from others of its name. Read reactively. */
   detail?: (tab: Tab) => string | undefined;
   /** A tab that isn't a preview was double-clicked. */
@@ -361,7 +363,7 @@ function TabView(props: { ctx: Context; group: EditorGroup; tab: Tab }): Node {
       role="tab"
       tabIndex={0}
       aria-selected={() => String(group.active === tab.id)}
-      ref={tooltip({ text: () => tab.id })}
+      ref={tooltip({ text: () => ctx.props.tip?.(tab) ?? tab.id })}
       data-tab={tab.id}
       on:pointerdown={(event) => {
         startTabDrag(ctx, group, tab, event);

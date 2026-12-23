@@ -82,7 +82,9 @@ import { fetching, pullingFrom, setupFetchPull } from './fetch-pull.js';
 import { setupFontSize } from './font-size.js';
 import { setupOptimizeImports } from './optimize-imports.js';
 import { activity, lastWords, notifySystem, setupAtWork, showAtWork } from './at-work.js';
-import { annotationFor, setupBlame } from './blame.js';
+import { annotationFor, setupBlame, type AnnotationActions } from './blame.js';
+import { annotatingDiff, setupAnnotateDiff } from './annotate-diff.js';
+import { setupAnnotateFile } from './annotate-file.js';
 import { setupConflicts } from './conflicts.js';
 import { setupMergeRebase } from './merge-rebase.js';
 import { setupBranches } from './branches.js';
@@ -133,16 +135,12 @@ import { setupSwitcher } from './switcher.js';
 import {
   AgentChangesView,
   commitTarget,
-  diffPath,
   tabIcon,
   tabPath,
-  diffRange,
-  diffTab,
-  revisionOf,
   setupChanges,
   showTurn,
-  type Range,
 } from './changes.js';
+import { diffPath, diffRange, diffTab, revisionOf, type Range } from './tab-ids.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { terminalLink, type FilePlace } from './links.js';
@@ -153,7 +151,7 @@ import {
   AgentBadge,
   AgentSessions,
   followSession,
-  placeOf,
+  placeInTab,
   renameSession,
   GROUP_MENU,
   SESSION_MENU,
@@ -174,7 +172,9 @@ import {
   setupSessions,
   toggleFollow,
   TaskCount,
+  tabTip,
   tabTitle,
+  type SessionTabShows,
   unseen,
 } from './sessions.js';
 import {
@@ -286,7 +286,7 @@ import {
   setupProjects,
   windowProjects,
 } from './projects.js';
-import type { DiffSpec, RecentProject } from './bridge.js';
+import type { DiffAnnotationDoes, DiffSpec, RecentProject } from './bridge.js';
 import {
   globalSettings,
   lineSeparatorFor,
@@ -661,8 +661,13 @@ setupEditorGitMenu(services.menus, () => {
   const env = active();
   return env !== undefined && hostFor(env.id) !== undefined && gitRepository.get();
 });
-setupBlame(services, {
+setupAnnotateFile(services, {
   activeTab: () => editor()?.activeGroup.active,
+  open: (tab) => {
+    openTab(tab);
+  },
+});
+const annotationActions: AnnotationActions = {
   open: (tab, line) => {
     openTab(tab, undefined, line);
   },
@@ -677,6 +682,19 @@ setupBlame(services, {
   },
   openSession: (worktree, turn) =>
     showPrompt(projectOf(worktree) as ProjectState, turn, goToSession),
+  failed: (message) => {
+    notifications.notify({ title: 'Cannot load annotations', content: message, type: 'error' });
+  },
+};
+setupBlame(services, { host: hostFor, ...annotationActions });
+setupAnnotateDiff(services);
+// What an annotation in a diff window does, here: in its worktree, if still open.
+window.cerebro?.diff.onAnnotation((does) => {
+  const { env, action, given } = does as DiffAnnotationDoes;
+  if (!workspace.open.some((e) => e.id === env)) return;
+  if (action !== 'failed') workspace.activate(env);
+  const run = annotationActions[action as keyof AnnotationActions] as (...given: unknown[]) => void;
+  run(...given);
 });
 setupSelectionHistory(services, {
   open: (tab) => {
@@ -2925,6 +2943,11 @@ function Diff(props: {
       }
       stickyLines={() => stickyLinesMost(settings)}
       swapped={props.range?.swapped}
+      annotations={annotatingDiff(services, {
+        worktree: props.env,
+        path: props.path,
+        range: props.range,
+      })}
       worktree={props.env}
       fontSize={() => settings.get('editor.fontSize') as number}
       tabSize={askedTabSize(file, settings)}
@@ -3024,6 +3047,7 @@ render(
             <EditorAreaView
               area={env.editor}
               title={tabTitle}
+              tip={tabTip}
               content={(tab) => {
                 // A kept tab's own worktree's, in every environment.
                 const at = workspace.keptIn(tab.id) ?? env.id;
@@ -3097,7 +3121,10 @@ render(
               detail={(tab) => {
                 // A session's: where it's working.
                 const session = agentSessions.get(sessionOf(tab.id) ?? '');
-                if (session) return placeOf(session);
+                if (session) {
+                  const shows = globalSettings.get('editor.sessionTabs') as SessionTabShows;
+                  return placeInTab(session, shows, env.id);
+                }
                 const at = workspace.keptIn(tab.id);
                 const owner = workspace.open.find((e) => e.id === at);
                 return owner && owner !== env ? envName(owner.id, owner.name) : undefined;

@@ -1,4 +1,10 @@
-import type { Project, RecentProject, PastShown, SessionAtWork } from '../src/bridge.js';
+import type {
+  DiffAnnotationDoes,
+  Project,
+  RecentProject,
+  PastShown,
+  SessionAtWork,
+} from '../src/bridge.js';
 import { FakeHost } from './fakes.js';
 
 // The desktop app's bridge, for the page as the app shows it: a window with the project `/r`, and
@@ -23,6 +29,8 @@ export function fileReads(file: string, text: string, after?: Promise<void>): vo
 }
 let terminals = 0;
 const DEFAULTS: Record<string, (params: Record<string, unknown>) => unknown> = {
+  // No turns, as in a worktree no agent has worked in.
+  'agent.writers': () => null,
   'fs.read': ({ path }) => ({ text: `// ${String(path)}\nconst a = 1;\n` }),
   'fs.exists': () => true,
   'git.diff': () => ({ original: 'a\n', text: 'b\n' }),
@@ -102,6 +110,7 @@ let onShow: (path: string) => void = () => undefined;
 let onSessions: (sessions: readonly SessionAtWork[]) => void = () => undefined;
 let onSession: (id: string, project: string, past?: PastShown) => void = () => undefined;
 let onJump: (at: unknown) => void = () => undefined;
+let onAnnotation: (does: unknown) => void = () => undefined;
 let onTab: (spec: unknown) => void = () => undefined;
 let onDocumentAsked: (path: unknown, text: unknown) => void = () => undefined;
 /** A project joins the window, as the app says when one opens. */
@@ -125,6 +134,10 @@ export const sessionAsked: typeof onSession = (id, project, past) => {
 /** Jump to Source from a diff window this window opened. */
 export const jumped = (at: unknown): void => {
   onJump(at);
+};
+/** What an annotation does in a diff window this window opened. */
+export const annotationDoes = (does: DiffAnnotationDoes): void => {
+  onAnnotation(does);
 };
 /** Show Diff in Editor Tab from a diff window this window opened. */
 export const tabbed = (spec: unknown): void => {
@@ -210,6 +223,11 @@ export function installBridge(platform: string, menu: unknown = {}): void {
       jump: () => Promise.resolve(),
       onJump: (listener: typeof onJump) => {
         onJump = listener;
+        return () => undefined;
+      },
+      annotation: () => Promise.resolve(),
+      onAnnotation: (listener: typeof onAnnotation) => {
+        onAnnotation = listener;
         return () => undefined;
       },
       toTab: () => Promise.resolve(),

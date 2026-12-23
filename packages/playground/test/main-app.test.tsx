@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { userEvent } from 'vitest/browser';
 import { diffSource, type EditorDocument } from '@cerebro-ide/ui-editor';
 import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/bookmarks.js';
-import { diffTab, revisionTab } from '../src/changes.js';
+import { diffTab, revisionTab } from '../src/tab-ids.js';
 import { compareTab } from '../src/compare-branches.js';
 import { comparisonOf } from '../src/compare-files.js';
 import { icon } from '../src/icons.js';
@@ -18,7 +18,7 @@ import { notifications } from '../src/notifications.js';
 import { RECENT_LANGUAGES } from '../src/scratches.js';
 import { loadProjects } from '../src/projects.js';
 import { globalSettings } from '../src/settings.js';
-import { EMPTY_TREE } from '../src/git-log.js';
+import { EMPTY_TREE } from '../src/git-refs.js';
 import {
   added,
   answers,
@@ -32,6 +32,7 @@ import {
   sessionAsked,
   shownAgain,
   tabbed,
+  annotationDoes,
   askedDocument,
   told,
 } from './app-bridge.js';
@@ -518,6 +519,23 @@ describe('a diff tab', () => {
     jumped({ env: '/r', path: 'src/c.ts', line: 2, column: 3 });
     await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/c.ts');
     expect(env().editor.activeGroup.tabs.map((tab) => tab.id)).not.toContain('/r/src/gone.ts');
+  });
+});
+
+describe('an annotation in a diff window', () => {
+  it('does in this window what it does in its own, in the diff’s worktree if it’s open', async () => {
+    const tab = revisionTab('src/a.ts', 'abcd1234');
+    annotationDoes({ env: '/r', action: 'open', given: [tab] });
+    await expect.poll(() => env().editor.activeGroup.active).toBe(tab.id);
+    env().editor.close(env().editor.activeGroup.id, tab.id);
+    annotationDoes({ env: '/r', action: 'failed', given: ['fatal: no such path'] });
+    expect(notifications.all.get(0)).toMatchObject({
+      title: 'Cannot load annotations',
+      content: 'fatal: no such path',
+    });
+    const before = env().editor.activeGroup.active;
+    annotationDoes({ env: '/closed', action: 'open', given: [tab] });
+    expect(env().editor.activeGroup.active).toBe(before);
   });
 });
 
@@ -1334,7 +1352,17 @@ describe('the Agent Sessions window', () => {
       time: 1,
     });
     await expect.poll(() => tab().textContent).toContain('Do it');
-    expect(tab().querySelector('.cerebro-editor-tab__detail')?.textContent).toBe('r · main');
+    // In the worktree whose tab is selected, that isn't said, unless asked for in Settings.
+    const said = () => tab().querySelector('.cerebro-editor-tab__detail')?.textContent;
+    expect(said()).toBeUndefined();
+    globalSettings.layers.global.set('editor.sessionTabs', 'both');
+    await expect.poll(said).toBe('r · main');
+    globalSettings.layers.global.reset('editor.sessionTabs');
+    await userEvent.hover(tab());
+    await expect
+      .poll(() => document.querySelector('.cerebro-tooltip')?.textContent)
+      .toBe('Do it\nr · main');
+    await userEvent.unhover(tab());
     // One from the list, resumed.
     await userEvent.dblClick(row('s'));
     expect(env().editor.activeGroup.active).toBe('session:s');

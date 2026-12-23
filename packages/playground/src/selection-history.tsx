@@ -8,7 +8,7 @@ import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { computed, signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import { previousBlock, type Block } from '@cerebro-ide/ui-editor';
-import { diffTab } from './changes.js';
+import { diffTab } from './tab-ids.js';
 import { formatCommitDate } from './dates.js';
 import { DiffViewer } from './diff-viewer.js';
 import { askedTabSize } from './editor-config.js';

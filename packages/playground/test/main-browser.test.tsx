@@ -3,7 +3,7 @@ import { userEvent } from 'vitest/browser';
 import type { Tab } from '@cerebro-ide/layout';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import type { EditorDocument } from '@cerebro-ide/ui-editor';
-import { diffTab } from '../src/changes.js';
+import { diffTab } from '../src/tab-ids.js';
 import { documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
 import { carets } from '../src/navigation.js';

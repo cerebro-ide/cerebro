@@ -663,6 +663,7 @@ describe('changes', () => {
     expect(await ui.request('git.diff', { path: dir, file: 'new.ts' })).toEqual({
       original: 'committed HEAD:old.ts',
       text: 'now',
+      from: 'old.ts',
     });
     expect(await ui.request('git.diff', { path: dir, file: 'gone.ts' })).toEqual({
       original: 'committed HEAD:gone.ts',
@@ -723,6 +724,7 @@ describe('changes', () => {
     expect(await ui.request('git.diff', { ...range, file: 'new.ts' })).toEqual({
       original: 'at c1:old.ts',
       text: 'at c2:new.ts',
+      from: 'old.ts',
     });
     expect(await ui.request('git.diff', { ...range, file: 'b.ts' })).toEqual({
       original: 'at c1:b.ts',
@@ -749,6 +751,7 @@ describe('changes', () => {
     expect(await ui.request('git.diff', { ...range, file: 'new.ts' })).toEqual({
       original: 'at c2:new.ts',
       text: 'at c1:old.ts',
+      from: 'old.ts',
     });
   });
 
@@ -813,7 +816,11 @@ describe('changes', () => {
     const { ui, stop } = connect(vi.fn<Git>(runGit), undefined, undefined, undefined, realBytes);
     const sides = (from: string, file: string) => ui.request('git.diff', { path: dir, from, file });
     // Where it was, if renamed since; as it is now, unsaved edits aside.
-    expect(await sides('refs/heads/other', 'new.ts')).toEqual({ original: 'old\n', text: 'old\n' });
+    expect(await sides('refs/heads/other', 'new.ts')).toEqual({
+      from: 'old.ts',
+      original: 'old\n',
+      text: 'old\n',
+    });
     expect(await sides('refs/heads/other', 'b.ts')).toEqual({
       original: 'b\n',
       text: 'b changed\n',
@@ -1437,6 +1444,14 @@ describe('ignored files and rolling back', () => {
     expect(git.mock.calls[0]?.[1].slice(-3)).toEqual(['abcd1234', '--', 'a.txt']);
     expect(git.mock.calls[0]?.[1]).not.toContain('--contents');
     expect(git.mock.calls[0]?.[3]).toBeUndefined();
+    // As a diff's side is: the last commit, or a branch or a tag by its full name.
+    for (const hash of ['HEAD', 'refs/heads/feat/x']) {
+      await ui.request('git.blame', { path: '/w', file: 'a.txt', hash });
+      expect(git.mock.calls.at(-1)?.[1].slice(-3)).toEqual([hash, '--', 'a.txt']);
+    }
+    await expect(
+      ui.request('git.blame', { path: '/w', file: 'a.txt', hash: 'refs/heads/a b' }),
+    ).rejects.toMatchObject({ code: ErrorCodes.InvalidParams });
   });
 
   it('lists conflicts, gives their versions, and resolves them, as told', async () => {
@@ -3153,7 +3168,11 @@ describe('terminals', () => {
       ],
       lines: [0, 1],
     });
-    for (const bad of [{ text: 1 }, { file: '' }, { movements: 'all' }]) {
+    // At the turn's snapshot before it: nobody's yet.
+    expect(
+      await ui.request('agent.writers', { ...asked, text: 'before', at: turn.start }),
+    ).toMatchObject({ writers: [{ time: expect.any(Number) as number }], lines: [0] });
+    for (const bad of [{ text: 1 }, { file: '' }, { movements: 'all' }, { at: '--x' }]) {
       await expect(ui.request('agent.writers', { ...asked, ...bad })).rejects.toMatchObject({
         code: ErrorCodes.InvalidParams,
       });

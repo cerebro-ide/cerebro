@@ -48,6 +48,8 @@ const DIFF_TABBED = 'cerebro:diff:tabbed';
 const DIFF_MOVE = 'cerebro:diff:move';
 const DIFF_DOCUMENT = 'cerebro:diff:document';
 const DIFF_DOCUMENT_ASKED = 'cerebro:diff:document-asked';
+const DIFF_ANNOTATION = 'cerebro:diff:annotation';
+const DIFF_ANNOTATION_ASKED = 'cerebro:diff:annotation-asked';
 const DIFF_DOCUMENT_TEXT = 'cerebro:diff:document-text';
 const DIFF_DOCUMENT_SHOWN = 'cerebro:diff:document-shown';
 // Kept in step with projects.ts.
@@ -189,6 +191,11 @@ electron.contextBridge.exposeInMainWorld('cerebro', {
     onMove: (listener: () => void) => listen(DIFF_MOVE, listener),
     /** In an opener: calls `listener` with each diff its diff windows move to tabs. */
     onTab: (listener: (spec: unknown) => void) => listen(DIFF_TABBED, listener),
+    /** From a diff window: its opener does what an annotation in it says, in front if it `shows`. */
+    annotation: (does: unknown, shows: unknown): Promise<unknown> =>
+      invoke(DIFF_ANNOTATION, does, shows),
+    /** In an opener: calls `listener` with what an annotation in its diff windows does. */
+    onAnnotation: (listener: (does: unknown) => void) => listen(DIFF_ANNOTATION_ASKED, listener),
     /** From a diff window: asks its opener for a file's document (`text` null), or edits it. */
     document: (path: unknown, text: unknown): Promise<unknown> => invoke(DIFF_DOCUMENT, path, text),
     /** In a diff window: calls `listener` with each text its opener tells of a document. */

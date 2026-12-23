@@ -23,12 +23,15 @@ import { Decoration, EditorView, gutter, GutterMarker, type ViewUpdate } from '@
 import { onCleanup } from '@cerebro-ide/jsx';
 import { effect, signal, untracked } from '@cerebro-ide/reactive';
 import { compare, type Change, type LineRange } from './compare.js';
+import type { TextAnnotation } from './annotations.js';
 import {
+  annotations,
   aroundText,
   CONTEXT,
   diffs,
   Fold,
   foldedLines,
+  gutterMenu,
   unfoldedAt,
   LAYOUT,
   MARKS,
@@ -36,6 +39,7 @@ import {
   setMarks,
   showsScopes,
   type DiffEditorProps,
+  type Side,
 } from './diff.js';
 import { gutterObstacle, highlight, scroller, selection, theme } from './editor.js';
 import { diffTheme } from './diff-theme.js';
@@ -122,6 +126,48 @@ const renumbered = (update: ViewUpdate) =>
 /** The unified text made again after an edit: not the user's, and not refused. */
 const rebuilt = Annotation.define<boolean>();
 
+/**
+ * The sides' annotations among the unified text's lines: a line on the right has the right's, if
+ * it's annotated, else the left's.
+ */
+export function annotatedLines(
+  { lines }: Pick<Unified, 'lines'>,
+  sides: Partial<Record<Side, TextAnnotation | undefined>>,
+): TextAnnotation {
+  const places = lines.map((numbers) => {
+    const side = (['b', 'a'] as const).find((s) => sides[s] && numbers[s] !== undefined);
+    return side && { of: sides[side] as TextAnnotation, line: numbers[side] as number };
+  });
+  // Asked of an annotated line alone: a place's.
+  const at = (n: number) => places[n] as NonNullable<(typeof places)[number]>;
+  const { a, b } = sides;
+  /** A side's with nothing better to come. */
+  const known = (side: TextAnnotation | undefined) => {
+    if (!side) return undefined;
+    const settled = { ...side };
+    delete settled.later;
+    return settled;
+  };
+  return {
+    lines: places.map((place) => place?.of.lines[place.line] ?? null),
+    tooltip: (n) => at(n).of.tooltip(at(n).line),
+    menu: (n, event) => {
+      at(n).of.menu(at(n).line, event);
+    },
+    click: (n) => {
+      at(n).of.click(at(n).line);
+    },
+    hover: async (n) => at(n).of.hover?.(at(n).line),
+    ...(a?.later || b?.later
+      ? {
+          later: Promise.all([a?.later, b?.later]).then(([laterA, laterB]) =>
+            annotatedLines({ lines }, { a: laterA ?? known(a), b: laterB ?? known(b) }),
+          ),
+        }
+      : {}),
+  };
+}
+
 /** A text as CodeMirror splits it into lines. */
 const textOf = (doc: string) => Text.of(doc.split(/\r\n?|\n/));
 
@@ -188,12 +234,24 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     appearance(props, numbers),
     around(),
   ];
+  /** Both sides' annotations, those that are annotated, asked of each side's text. */
+  const annotated = annotations(() => {
+    const asks = { a: props.annotate?.('a'), b: props.annotate?.('b') };
+    if (!asks.a && !asks.b) return undefined;
+    return async () => {
+      const asked = unified;
+      const [ofA, ofB] = await Promise.all([asks.a?.(a.toString()), asks.b?.(b.toString())]);
+      return annotatedLines(asked, { a: ofA, b: ofB });
+    };
+  });
   const language = languageFor(props.path);
   const view = new EditorView({
     root: shadow,
     parent: frame,
     extensions: [
-      // First: the line numbers, which `gutterObstacle` marks.
+      // Before the line numbers, as a code editor's.
+      annotated.extension,
+      // First of what's always there: the line numbers, which `gutterObstacle` marks.
       settings.of(configure()),
       props.noteEvents ? diffNotes(props.noteEvents, noteLines) : [],
       gutterObstacle,
@@ -211,6 +269,12 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       syntaxHighlighting(highlight),
       ...(language ? [language] : []),
     ],
+  });
+
+  gutterMenu(view, (event) => {
+    const block = view.lineBlockAtHeight(event.clientY - view.documentTop);
+    const numbers = unified.lines[view.state.doc.lineAt(block.from).number - 1];
+    props.onGutterMenu?.(numbers?.b === undefined ? 'a' : 'b', event);
   });
 
   /** Where the caret was on the right after an edit, put back there once compared again. */
@@ -423,6 +487,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     view.dispatch({ effects: settings.reconfigure(configure()) });
     return undefined;
   });
+  const annotating = annotated.watch(view);
   let folding: string | undefined;
   const collapsing = effect(() => {
     const collapse = props.collapse?.() ?? false;
@@ -499,6 +564,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       props.noteDraft.kept = now ? [now] : [];
     }
     shownNotes.dispose();
+    annotating.dispose();
     watch.dispose();
     collapsing.dispose();
     comparing.dispose();

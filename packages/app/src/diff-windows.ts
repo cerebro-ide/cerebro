@@ -23,6 +23,9 @@ export const DIFF_MOVE = 'cerebro:diff:move';
 /** From a diff window, and on to its opener: a file's document, to be told of, or its new text. */
 export const DIFF_DOCUMENT = 'cerebro:diff:document';
 export const DIFF_DOCUMENT_ASKED = 'cerebro:diff:document-asked';
+/** From a diff window, and on to its opener: what an annotation in it does there. */
+export const DIFF_ANNOTATION = 'cerebro:diff:annotation';
+export const DIFF_ANNOTATION_ASKED = 'cerebro:diff:annotation-asked';
 /** From an opener, and on to its diff windows: a file's document's text, or null if unread. */
 export const DIFF_DOCUMENT_TEXT = 'cerebro:diff:document-text';
 export const DIFF_DOCUMENT_SHOWN = 'cerebro:diff:document-shown';
@@ -148,6 +151,17 @@ export class DiffWindows {
     opener.focus();
   }
 
+  /**
+   * What an annotation in the diff window `id` does, in its opener (the commit in the Log, say): in
+   * front, if it `shows` something there.
+   */
+  annotation(id: number, does: unknown, shows: boolean): void {
+    const opener = this.openers.get(id);
+    if (!opener) return;
+    opener.send(DIFF_ANNOTATION_ASKED, does);
+    if (shows) opener.focus();
+  }
+
   /** From the diff window `id`: its opener is asked for a file's document, or edits it. */
   askDocument(id: number, path: unknown, text: unknown): void {
     this.openers.get(id)?.send(DIFF_DOCUMENT_ASKED, path, text);
@@ -215,6 +229,9 @@ export function installDiffWindows(hosts: Hosts, create: (spec: DiffSpec) => Win
   });
   handle(DIFF_JUMP, (event, at: unknown) => {
     windows.jump(event.sender.id, at);
+  });
+  handle(DIFF_ANNOTATION, (event, does: unknown, shows: unknown) => {
+    windows.annotation(event.sender.id, does, shows === true);
   });
   handle(DIFF_TAB, (event, spec: unknown, all: unknown) => {
     windows.toTab(windowOf(event.sender), diffSpec(spec), all === true);

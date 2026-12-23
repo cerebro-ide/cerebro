@@ -8,6 +8,8 @@ import {
   DIFF_DOCUMENT_ASKED,
   DIFF_DOCUMENT_SHOWN,
   DIFF_DOCUMENT_TEXT,
+  DIFF_ANNOTATION,
+  DIFF_ANNOTATION_ASKED,
   DIFF_JUMP,
   DIFF_JUMPED,
   DIFF_MOVE,
@@ -132,6 +134,12 @@ describe('the preload', () => {
     ]);
     expect(call('diff', 'open', { path: 'a' })).toEqual(['invoke', DIFF_OPEN, { path: 'a' }]);
     expect(call('diff', 'jump', { line: 1 })).toEqual(['invoke', DIFF_JUMP, { line: 1 }]);
+    expect(call('diff', 'annotation', { env: '/r' }, true)).toEqual([
+      'invoke',
+      DIFF_ANNOTATION,
+      { env: '/r' },
+      true,
+    ]);
     expect(call('diff', 'toTab', { path: 'a' })).toEqual([
       'invoke',
       DIFF_TAB,
@@ -180,6 +188,7 @@ describe('the preload', () => {
       api['sessions']?.['onShow']?.((id: unknown) => void heard.push(['session', id])),
       api['menu']?.['onCommand']?.((c: unknown) => void heard.push(['command', c])),
       api['diff']?.['onJump']?.((at: unknown) => void heard.push(['jump', at])),
+      api['diff']?.['onAnnotation']?.((d: unknown) => void heard.push(['annotation', d])),
       api['diff']?.['onTab']?.((spec: unknown) => void heard.push(['tab', spec])),
       api['diff']?.['onMove']?.(() => void heard.push(['move'])),
       api['diff']?.['onDocument']?.((...d: unknown[]) => void heard.push(['document', ...d])),
@@ -195,6 +204,7 @@ describe('the preload', () => {
     emit(SESSIONS_SHOWN, 's');
     emit(MENU_COMMAND, 'file.open');
     emit(DIFF_JUMPED, { line: 1 });
+    emit(DIFF_ANNOTATION_ASKED, { env: '/r' });
     emit(DIFF_TABBED, { path: 'a' });
     emit(DIFF_MOVE);
     emit(DIFF_DOCUMENT_SHOWN, '/a', 't');
@@ -210,6 +220,7 @@ describe('the preload', () => {
       ['session', 's'],
       ['command', 'file.open'],
       ['jump', { line: 1 }],
+      ['annotation', { env: '/r' }],
       ['tab', { path: 'a' }],
       ['move'],
       ['document', '/a', 't'],

@@ -33,12 +33,12 @@ import {
 import {
   CommitDetails,
   CommitFiles,
-  EMPTY_TREE,
   oneCommit,
   selectedCommit,
   type LogCommit,
   type LogCommitContext,
 } from './git-log.js';
+import { EMPTY_TREE } from './git-refs.js';
 import { notifications } from './notifications.js';
 import { updateProject } from './update.js';
 

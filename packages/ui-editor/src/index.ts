@@ -88,6 +88,7 @@ export {
   type DiffControl,
   type DiffEditorProps,
   type DiffScroll,
+  type Side as DiffSide,
 } from './diff.js';
 export { UnifiedDiffEditor } from './unified.js';
 export {

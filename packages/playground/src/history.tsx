@@ -13,7 +13,7 @@ import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import { selectedLines, type EditorDocument } from '@cerebro-ide/ui-editor';
-import { diffPath } from './changes.js';
+import { diffPath } from './tab-ids.js';
 import { DiffViewer } from './diff-viewer.js';
 import type { TabContext } from './commands.js';
 import { documentFor, editFiles, reloadAll } from './documents.js';

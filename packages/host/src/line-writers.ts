@@ -81,7 +81,8 @@ export function inOrder(turns: readonly Placed[]): Map<string, Writer> {
 
 /**
  * Who wrote each line of a file's text, by the worktree's turns and those under way; null when it
- * has had none. Git's options as for the file's blame, so both follow lines alike.
+ * has had none. With `at`, a snapshot of theirs, the text is the file's then: null for another
+ * commit. Git's options as for the file's blame, so both follow lines alike.
  */
 export async function lineWriters(
   worktree: string,
@@ -91,6 +92,7 @@ export async function lineWriters(
   run: Git,
   options: BlameOptions,
   now = Date.now(),
+  at?: string,
 ): Promise<LineWriters | null> {
   const kept = await listTurns(worktree, run);
   const starts = [...new Set([...kept, ...underWay].map((turn) => turn.start))];
@@ -125,7 +127,9 @@ export async function lineWriters(
   };
   const open = underWay.map((turn) => placed(turn));
   const snapshots = inOrder([...kept.map((turn) => placed(turn, turn.end, turn.time)), ...open]);
-  const chain = [...snapshots.keys()];
+  const taken = [...snapshots.keys()];
+  const chain = at === undefined ? taken : taken.slice(0, taken.indexOf(at) + 1);
+  if (chain.length === 0) return null;
   const folder = await mkdtemp(join(tmpdir(), 'cerebro-lines-'));
   let output: string;
   try {
