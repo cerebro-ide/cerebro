@@ -4,6 +4,7 @@
 // diff beside them (`FrameDiffPreview`, on to start with); its rows' menu IntelliJ's
 // (`Vcs.FileHistory.ContextMenu`), with what Cerebro has of it.
 
+import type { MenuItemSpec } from '@cerebro-ide/commands';
 import type { Tab } from '@cerebro-ide/layout';
 import { onCleanup, render } from '@cerebro-ide/jsx';
 import { computed, effect, signal, untracked, type Disposable } from '@cerebro-ide/reactive';
@@ -20,6 +21,7 @@ import { active, hostFor, type Host } from './environments.js';
 import {
   BranchDropdown,
   closeHistory,
+  CommitDetails,
   CommitRow,
   commitContext,
   getRevision,
@@ -33,17 +35,23 @@ import {
   shortcutOf,
   showInLog,
   sizeColumns,
+  VIEW_MENU,
+  ViewOptions,
   type FileHistory,
   type FileTarget,
   type LogCommit,
 } from './git-log.js';
 import { icon } from './icons.js';
 import { Branches } from './log-branches.js';
+import { logView, setLogView, type LogViewOption } from './log-view.js';
 import { stateOf } from './repository-state.js';
 import { settingsFor } from './settings.js';
 
 /** A history's rows' menu. */
 export const HISTORY_MENU = 'log/history';
+
+/** A history's View Options. */
+export const HISTORY_VIEW_MENU = 'log/history/viewOptions';
 
 /** The history shown in the Git tool window, for the active worktree; the Log, if none. */
 const shownHistory = computed(() => {
@@ -294,8 +302,10 @@ function FileHistoryView(props: {
   });
   const settings = settingsFor(worktree);
   const preview = (
-    <div class="playground-history__diff">
+    <div class="playground-history__diff" hidden={() => !logView('historyDiff')}>
       {() => {
+        // Hidden, it isn't read.
+        if (!logView('historyDiff')) return null;
         const at = picked.get();
         if (!at) return <p class="playground-project__empty">No commits selected</p>;
         const { commit, change } = at;
@@ -349,6 +359,7 @@ function FileHistoryView(props: {
                 shortcut={shortcutOf(services, 'log.files.showDiff')}
                 context={toolbarContext}
               />,
+              <ViewOptions services={services} menu={HISTORY_VIEW_MENU} context={toolbarContext} />,
             ]}
           />
           {/* At the right, as IntelliJ's (`Vcs.FileHistory.Toolbar.RightCorner`). */}
@@ -365,14 +376,22 @@ function FileHistoryView(props: {
           </span>
         </div>
         {commits}
-      </div>
-      <Splitter
-        line="vertical"
-        start={() => preview.offsetWidth}
-        onDrag={(width, delta) => {
-          preview.style.flexBasis = `${String(Math.max(0, width - delta))}px`;
+        {() => {
+          const commit = logView('historyDetails') ? selected.get() : undefined;
+          return commit ? <CommitDetails commit={commit} /> : null;
         }}
-      />
+      </div>
+      {() =>
+        logView('historyDiff') ? (
+          <Splitter
+            line="vertical"
+            start={() => preview.offsetWidth}
+            onDrag={(width, delta) => {
+              preview.style.flexBasis = `${String(Math.max(0, width - delta))}px`;
+            }}
+          />
+        ) : null
+      }
       {preview}
     </div>
   );
@@ -405,6 +424,32 @@ export function setupFileHistory(services: MenuServices, show: () => void): void
       files.open(annotatedAt(files.worktree, { path, hash: files.range().to as string }));
     },
   });
+  // Its View Options, as IntelliJ's (`Vcs.FileHistory.PresentationSettings`): what shows around the
+  // list, then the Log's for its rows.
+  const view = (item: MenuItemSpec, group: string) => {
+    menus.contribute({ menu: HISTORY_VIEW_MENU, item, group });
+  };
+  view({ heading: 'Show' }, 'a');
+  for (const [option, label] of [
+    ['historyDiff', 'Diff Preview'],
+    ['historyDetails', 'Details'],
+  ] as const satisfies [LogViewOption, string][]) {
+    commands.register({
+      id: `log.view.${option}`,
+      label,
+      enabled: (c) => (c as { source?: string } | undefined)?.source === 'history',
+      checked: () => logView(option),
+      run: () => {
+        setLogView(option, !logView(option));
+      },
+    });
+    view({ command: `log.view.${option}` }, 'a');
+  }
+  for (const option of ['tagNames', 'commitTime', 'refsLeft'] satisfies LogViewOption[]) {
+    view({ command: `log.view.${option}` }, 'a');
+  }
+  view({ submenu: `${VIEW_MENU}/columns`, label: 'Columns' }, 'b');
+  view({ submenu: `${VIEW_MENU}/highlight`, label: 'Highlight' }, 'c');
   // IntelliJ's `Vcs.FileHistory.ContextMenu`, with git's (`Git.FileHistory.ContextMenu`, before
   // `VcsHistoryActionsGroup`), in their order: what Cerebro has of them.
   for (const [command, group] of [

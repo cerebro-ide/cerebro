@@ -1381,8 +1381,10 @@ IntelliJ's; choices of Claude's where IntelliJ doesn't decide, open to change.
   - **The places behind,** Back's, the latest first; a place within 4 lines of one listed, or with
     no caret (a diff's), is left out (`isSame`); up to 25 (`recentLocationsLimit`). A file that
     can't be read is left out, as IntelliJ leaves out a place no longer valid.
-  - **Each row:** the file's name in bold (without the place’s breadcrumbs: IntelliJ shows the name
-    alone without them), then its lines as code, highlighted as the editor highlights them, with
+  - **Each row:** the place's breadcrumbs in bold and the file's name after them, muted (added
+    2026-12-23): the symbols it's in, from its file's language server, asked for as the popup opens
+    and shown as they come; the name alone, in bold, without any. What's typed finds either. (The
+    order and the look are from memory of IntelliJ's, a claim.) Then its lines as code, highlighted as the editor highlights them, with
     their numbers: 2 before and after the place's, more on the other side near either end of the
     file, blank ones at either end left out ("Empty lines" when all are).
   - **Show edited only** (Recent Locations' own key flips it, shown beside it) lists the places of
@@ -4573,8 +4575,7 @@ change.
   move.
 - **Claims:** shown by default (the documentation says only that the bottom is the default place);
   the tooltip, the symbol's first line; the sizes and colours.
-- **Not yet:** the languages' checkboxes; a symbol's text highlighted while the pointer is on it; a
-  place's breadcrumbs in Recent Locations.
+- **Not yet:** the languages' checkboxes; a symbol's text highlighted while the pointer is on it.
 
 ## Sticky lines (2026-12-23)
 
@@ -5316,10 +5317,14 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
   words weren't read).
 - **Annotate** (added 2026-12-23), in its rows' menu after Get from Revision, as IntelliJ's: the
   file as the commit left it, annotated, in Annotate Revision's tab; off where the commit deleted it.
-- **Not yet:** the rest of its toolbar (View Options: the Log's apply to it
-  meanwhile; the layout) and of its rows' menu (Show Diff in New Window); the details under the list (IntelliJ's, hidden to start with); the history
-  of several files; the tabs' menu; its
-  icon (IntelliJ's `Vcs.History`).
+- **View Options** (added 2026-12-23), on its toolbar, as IntelliJ's: Diff Preview, on to start
+  with, and Details, off: the selected commit's message, hash, author and date under the list, as the
+  Log shows them. Then the Log's own options for a commit's row (Tag Names, Commit Timestamp,
+  References on the Left, Columns, Highlight), which apply to both. One choice for every history,
+  kept. The two items' words are claims.
+- **Not yet:** the layout; the history of several files; the tabs' menu; its icon (IntelliJ's
+  `Vcs.History`). (Show Diff in New Window needs nothing of its own: Show Diff opens a window, unless
+  Show Diff in Editor Tab was chosen.)
 
 ## Git → Current File → Show History for Selection (2026-11-16)
 

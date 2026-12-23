@@ -20,6 +20,9 @@ const DEFAULTS = {
   myCommits: true,
   mergeCommits: true,
   currentBranch: true,
+  /** In a file's history: the commit's details under the list, its diff beside it. */
+  historyDetails: false,
+  historyDiff: true,
 };
 
 export type LogViewOption = keyof typeof DEFAULTS;

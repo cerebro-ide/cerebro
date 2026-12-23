@@ -1154,7 +1154,8 @@ const FILES_MENU = 'log/files';
 /** The files' Group By menu, from the button over them. */
 const FILES_GROUP_BY = 'log/files/groupBy';
 /** View Options' menu (IntelliJ's `Vcs.Log.PresentationSettings`), from its toolbar button. */
-const VIEW_MENU = 'log/viewOptions';
+/** The Log's View Options; its Columns and Highlight are a file's history's too. */
+export const VIEW_MENU = 'log/viewOptions';
 /** Graph Options' menu, from its button after the filters. */
 const GRAPH_MENU = 'log/graphOptions';
 
@@ -1796,6 +1797,37 @@ export function CommitPane(props: {
   };
 }
 
+/**
+ * IntelliJ's presentation settings, View Options (`Vcs.Log.PresentationSettings`): the Log's, or a
+ * file's history's.
+ */
+export function ViewOptions(props: {
+  services: MenuServices;
+  menu: string;
+  context: () => object;
+}): Node {
+  return (
+    <button
+      type="button"
+      class="cerebro-toolbar-button"
+      aria-label="View Options"
+      data-menu={props.menu}
+      ref={tooltip({ text: () => 'View Options' })}
+      on:click={(event) => {
+        const anchor = event.currentTarget as HTMLElement;
+        openMenu(
+          props.services,
+          props.menu,
+          { anchor, placement: 'below' },
+          { owner: anchor, context: props.context() },
+        );
+      }}
+    >
+      {icon('groupBy')}
+    </button>
+  );
+}
+
 /** How wide the commit's pane and the branches are to start with, in pixels (claims). */
 export const PANE_WIDTH = 400;
 const BRANCHES_WIDTH = 200;
@@ -2199,7 +2231,8 @@ export function setupLog(services: MenuServices, show: () => void): void {
       commands.register({
         id: `log.view.${option}`,
         label,
-        enabled: here,
+        // From a file's history too, whose rows are the Log's.
+        enabled: (c) => here(c) || (c as { source?: string } | undefined)?.source === 'history',
         checked: () => logView(option),
         run: () => {
           setLogView(option, !logView(option));
@@ -3116,25 +3149,7 @@ function LogToolbar(props: {
             icon={icon('cherryPick')}
             context={() => FROM_LOG}
           />,
-          // IntelliJ's presentation settings, View Options (`Vcs.Log.PresentationSettings`).
-          <button
-            type="button"
-            class="cerebro-toolbar-button"
-            aria-label="View Options"
-            data-menu={VIEW_MENU}
-            ref={tooltip({ text: () => 'View Options' })}
-            on:click={(event) => {
-              const anchor = event.currentTarget as HTMLElement;
-              openMenu(
-                services,
-                VIEW_MENU,
-                { anchor, placement: 'below' },
-                { owner: anchor, context: FROM_LOG },
-              );
-            }}
-          >
-            {icon('groupBy')}
-          </button>,
+          <ViewOptions services={services} menu={VIEW_MENU} context={() => FROM_LOG} />,
           // After the presentation settings in IntelliJ's (`Vcs.Log.ToolbarGroup`).
           <ToolbarButton
             commands={services.commands}

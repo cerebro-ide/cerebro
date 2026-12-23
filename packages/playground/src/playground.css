@@ -1456,6 +1456,10 @@ body,
   min-width: 0;
 }
 
+.playground-history__diff[hidden] {
+  display: none;
+}
+
 .playground-history__diff > * {
   flex: auto;
   min-height: 0;
