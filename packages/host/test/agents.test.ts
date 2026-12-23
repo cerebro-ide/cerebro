@@ -2,8 +2,9 @@ import { writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  claudeVersion,
+  HOOK_COMMAND,
   HOOK_STATES,
+  MODEL_HOOK,
   hookSettings,
   listenForHooks,
   parseHookInput,
@@ -29,11 +30,18 @@ const sendRaw = (path: string, text: string) =>
     });
   });
 
+/** Listens for all the hooks tell but a model's switch. */
+const listen = (
+  path: string,
+  notify: Parameters<typeof listenForHooks>[1],
+  platform?: NodeJS.Platform,
+) => listenForHooks(path, notify, () => undefined, platform);
+
 describe('agents’ hooks', () => {
   it('turns hook messages into agents’ states, ignoring ones it doesn’t know', async () => {
     const path = socketPath();
     const statuses: AgentStatus[] = [];
-    const server = listenForHooks(path, (status) => {
+    const server = listen(path, (status) => {
       statuses.push(status);
     });
     await sendHook(path, {
@@ -66,7 +74,7 @@ describe('agents’ hooks', () => {
   it('tells what the session asks, does or answered, in a line', async () => {
     const path = socketPath();
     const statuses: AgentStatus[] = [];
-    const server = listenForHooks(path, (status) => {
+    const server = listen(path, (status) => {
       statuses.push(status);
     });
     const send = async (event: string, input: object) => {
@@ -103,7 +111,7 @@ describe('agents’ hooks', () => {
     server.close();
   });
 
-  it('are the ones its Claude Code has: Interrupt from 2.1.335', () => {
+  it('are the ones its Claude Code has: Interrupt from 2.1.335, the model’s from 2.1.251', () => {
     const interrupts = (version?: string) =>
       (JSON.parse(hookSettings('h', version)) as { hooks: object }).hooks;
     for (const version of ['2.1.335', '2.1.356', '2.2.0', '3.0.0']) {
@@ -112,12 +120,25 @@ describe('agents’ hooks', () => {
     for (const version of [undefined, '2.1.334', '2.0.400', '1.9.900', '2.1']) {
       expect(interrupts(version)).not.toHaveProperty('Interrupt');
     }
+    expect(interrupts('2.1.251')).toHaveProperty(MODEL_HOOK);
+    for (const version of [undefined, '2.1.250']) {
+      expect(interrupts(version)).not.toHaveProperty(MODEL_HOOK);
+    }
   });
 
-  it('ask the version of the program, undefined when it doesn’t say one', async () => {
-    // Node says "v24.1.0".
-    expect(await claudeVersion(process.execPath)).toBeUndefined();
-    expect(await claudeVersion('no-such-program')).toBeUndefined();
+  it('tell a session’s new model, and nothing of what it’s doing', async () => {
+    const path = socketPath();
+    const notify = vi.fn();
+    const switched = vi.fn();
+    const server = listenForHooks(path, notify, switched);
+    const send = (input: object) => sendHook(path, { key: 'k', event: MODEL_HOOK, input });
+    // As measured on 2.1.356, a model picked with /model.
+    await send({ session_id: 's', from_model: 'claude-haiku-5-5', to_model: 'claude-sonnet-5-6' });
+    await send({ session_id: 's' });
+    await send({ to_model: 'claude-sonnet-5-6' });
+    expect(switched.mock.calls).toEqual([['s', 'claude-sonnet-5-6']]);
+    expect(notify).not.toHaveBeenCalled();
+    server.close();
   });
 
   it('are followed by the terminal’s title: an answer has Claude work again', () => {
@@ -142,7 +163,7 @@ describe('agents’ hooks', () => {
   it('tells an agent asks at once, and not by a notification that isn’t a question', async () => {
     const path = socketPath();
     const heard: string[] = [];
-    const server = listenForHooks(path, ({ event, state }) => {
+    const server = listen(path, ({ event, state }) => {
       heard.push(`${event} ${state}`);
     });
     const notify = (type?: string) =>
@@ -161,7 +182,7 @@ describe('agents’ hooks', () => {
   it('tells of background tasks started and ended, from the hooks’ fields (measured, 2.1.354)', async () => {
     const path = socketPath();
     const statuses: AgentStatus[] = [];
-    const server = listenForHooks(path, (status) => {
+    const server = listen(path, (status) => {
       statuses.push(status);
     });
     const send = (event: string, input: object) =>
@@ -203,7 +224,7 @@ describe('agents’ hooks', () => {
   it('tells the tasks still running as a turn ends, subagents and monitors too', async () => {
     const path = socketPath();
     const statuses: AgentStatus[] = [];
-    const server = listenForHooks(path, (status) => {
+    const server = listen(path, (status) => {
       statuses.push(status);
     });
     const send = (input: object) =>
@@ -225,10 +246,25 @@ describe('agents’ hooks', () => {
     server.close();
   });
 
+  it('gives the folder on Windows with slashes, as git gives worktrees', async () => {
+    const path = socketPath();
+    const statuses: AgentStatus[] = [];
+    const server = listen(
+      path,
+      (status) => {
+        statuses.push(status);
+      },
+      'win32',
+    );
+    await sendHook(path, { key: 'k', event: 'Stop', input: { cwd: 'C:\\r\\x' } });
+    expect(statuses.map((status) => status.cwd)).toEqual(['C:/r/x']);
+    server.close();
+  });
+
   it('tells a hook inside a subagent apart, without its own folder and model', async () => {
     const path = socketPath();
     const statuses: AgentStatus[] = [];
-    const server = listenForHooks(path, (status) => {
+    const server = listen(path, (status) => {
       statuses.push(status);
     });
     const input = {
@@ -256,7 +292,7 @@ describe('agents’ hooks', () => {
   it('tells the model, its effort and its window, from the hooks’ fields (measured, 2.1.353)', async () => {
     const path = socketPath();
     const statuses: AgentStatus[] = [];
-    const server = listenForHooks(path, (status) => {
+    const server = listen(path, (status) => {
       statuses.push(status);
     });
     const send = (input: object) =>
@@ -290,7 +326,7 @@ describe('agents’ hooks', () => {
     // the client's end (measured: the hook client went on 60 ms in, the host done at 570 ms).
     const path = socketPath();
     let done = false;
-    const server = listenForHooks(path, async () => {
+    const server = listen(path, async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       done = true;
     });
@@ -313,7 +349,7 @@ describe('agents’ hooks', () => {
   it('has the hook client wait until the host is done with its message', async () => {
     const path = socketPath();
     let done = false;
-    const server = listenForHooks(path, async () => {
+    const server = listen(path, async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       done = true;
     });
@@ -325,12 +361,12 @@ describe('agents’ hooks', () => {
   it('replaces a socket file left behind, except on Windows, whose pipes need none', async () => {
     const path = socketPath('linux');
     writeFileSync(path, '');
-    const server = listenForHooks(path, () => undefined);
+    const server = listen(path, () => undefined);
     await vi.waitFor(() => {
       expect(server.listening).toBe(true);
     });
     server.close();
-    const other = listenForHooks(socketPath('linux'), () => undefined, 'win32');
+    const other = listen(socketPath('linux'), () => undefined, 'win32');
     await vi.waitFor(() => {
       expect(other.listening).toBe(true);
     });
@@ -354,10 +390,23 @@ describe('agents’ hooks', () => {
     const settings = JSON.parse(hookSettings('run hook', '2.1.335')) as {
       hooks: Record<string, [{ hooks: [{ type: string; command: string }] }]>;
     };
-    expect(Object.keys(settings.hooks)).toEqual(Object.keys(HOOK_STATES));
+    expect(Object.keys(settings.hooks)).toEqual([...Object.keys(HOOK_STATES), MODEL_HOOK]);
     expect(settings.hooks['Stop']?.[0].hooks).toEqual([
       { type: 'command', command: 'run hook Stop' },
     ]);
+  });
+
+  it('has cmd.exe run them on Windows, without a shell, the command in the environment', () => {
+    const settings = JSON.parse(hookSettings('run hook', '2.1.335', 'win32')) as {
+      hooks: Record<string, [{ hooks: [unknown] }]>;
+    };
+    expect(Object.keys(settings.hooks)).toEqual([...Object.keys(HOOK_STATES), MODEL_HOOK]);
+    const stop = { type: 'command', args: ['/d', '/c', `%${HOOK_COMMAND}%`, 'Stop'] };
+    expect(settings.hooks['Stop']?.[0].hooks).toEqual([{ ...stop, command: 'cmd.exe' }]);
+    // Windows' own, where it says.
+    vi.stubEnv('ComSpec', 'C:\\Windows\\cmd.exe');
+    expect(hookSettings('run hook', '2.1.335', 'win32')).toContain('Windows');
+    vi.unstubAllEnvs();
   });
 
   it('reads the hook’s input, if it’s a JSON object', () => {

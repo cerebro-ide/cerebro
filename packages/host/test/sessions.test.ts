@@ -54,6 +54,10 @@ describe('the sessions', () => {
     expect(store.rename('t', 'Mine')?.name).toBe('Mine');
     expect(store.heard(hook({ sessionId: 't', prompt: 'Later' }))?.name).toBe('Mine');
     expect(store.rename('none', 'x')).toBeUndefined();
+    // Its model switched: the rest as it was, when it was heard from too.
+    const before = store.get('t');
+    expect(store.switched('t', 'm2')).toEqual({ ...before, model: 'm2' });
+    expect(store.switched('none', 'm2')).toBeUndefined();
     // Its transcript, once told, kept as hooks come without it.
     store.heard(hook({ sessionId: 't', transcript: '/t.jsonl' }));
     expect(store.heard(hook({ sessionId: 't' }))?.transcript).toBe('/t.jsonl');

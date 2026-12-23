@@ -316,12 +316,6 @@ its tests (129 of them ask `git.log`), beyond what collapsing needed.
   icons per file type - but don't work on the icons now just add it to the list of things to
   polish".
 
-- **In-editor hints, as IntelliJ's inlays** (last in the list): from Ido (2026-11-14), "intellij
-  on editor indications, such as usages, type hint, and who authored each definitions are missing
-  too - though that should be at the bottom of the backlog". Code vision (usages and authors) is
-  done (see the decision); IntelliJ's inlay type hints are left. Both servers offer them
-  (`inlayHintProvider`, measured 2026-12-03).
-
 ### Find's e2e test types beside its field on macOS, cause not found
 
 `find.test.ts`, "finds and replaces in the open file, with the find bar", twice on macOS in CI:

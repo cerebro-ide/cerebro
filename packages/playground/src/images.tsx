@@ -9,11 +9,12 @@
 
 import { formatSequence } from '@cerebro-ide/commands';
 import { onCleanup } from '@cerebro-ide/jsx';
-import { effect, signal } from '@cerebro-ide/reactive';
+import { computed, effect, signal } from '@cerebro-ide/reactive';
 import { imageFormat, imageInfo, ImageView, ImageViewer } from '@cerebro-ide/ui-image';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
-import { hostFor } from './environments.js';
+import { deleted, readWithDocuments } from './documents.js';
+import { hostFor, type Host } from './environments.js';
 import { icon } from './icons.js';
 import { focusing } from './navigation.js';
 
@@ -178,29 +179,102 @@ export function setupImages(services: MenuServices): void {
   }
 }
 
-type Loaded = { src: string; info: (view: ImageView) => string } | { error: string };
+interface Content {
+  src: string;
+  info: (view: ImageView) => string;
+}
 
-/** An image file's tab: the toolbar, the image's line, and the image. */
+/** An image being shown: what's read of it, and how it's looked at. */
+class Showing {
+  readonly view = new ImageView(readDefaults());
+  readonly content = signal<Content | undefined>(undefined);
+  /** Why it couldn't be read. */
+  readonly failure = signal<string | undefined>(undefined);
+  /** Whether there's an image to show: one read again changes it in place. */
+  readonly shown = computed(() => this.content.get() !== undefined);
+
+  constructor(readonly path: string) {}
+
+  /** Shows these bytes, in base64. */
+  show(data: string): void {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    const format = imageFormat(bytes);
+    this.content.set({
+      src: `data:${imageType(this.path) as string};base64,${data}`,
+      info: (view) => imageInfo(view, format, bytes.length),
+    });
+    this.view.retry();
+  }
+}
+
+/**
+ * An image file's tab. It's read again when the open text files are, as an agent may write it while
+ * it's looked at: the zoom, the scroll and the keyboard stay as they are.
+ */
 export function ImageTab(props: { path: string; services: MenuServices }): Node {
   const { path, services } = props;
   const host = hostFor(path);
   if (!host) return <p class="playground-code__note">Images show in the desktop app.</p>;
-  const loaded = signal<Loaded | undefined>(undefined);
-  host.request('fs.readBytes', { path }).then(
+  const image = new Showing(path);
+  let stamp: string | undefined;
+  let reading = false;
+  const read = async () => {
+    // Asked again while it's read: the next time, at most 2 seconds later, reads what's new.
+    if (reading) return;
+    reading = true;
+    try {
+      const result = (await host.request('fs.readBytes', {
+        path,
+        ...(stamp === undefined ? {} : { unless: stamp }),
+      })) as { data: string; stamp: string } | null;
+      if (!result) return;
+      stamp = result.stamp;
+      image.show(result.data);
+    } catch (error) {
+      // Deleted while it's shown, its tabs closed; or unreadable now: it keeps what it shows.
+      if (!image.shown.peek() || !(await deleted(path))) {
+        image.failure.set((error as Error).message);
+      }
+    } finally {
+      reading = false;
+    }
+  };
+  onCleanup(readWithDocuments(read));
+  void read();
+  return <ImagePane image={image} tab={path} services={services} />;
+}
+
+/** An image as it was at a commit, as Open Repository Version opens it: `tab` is its tab's id. */
+export function RepositoryImage(props: {
+  host: Host | undefined;
+  worktree: string;
+  path: string;
+  hash: string;
+  tab: string;
+  services: MenuServices;
+}): Node {
+  const { host, worktree, path, hash } = props;
+  if (!host) return <p class="playground-code__note">Images show in the desktop app.</p>;
+  const image = new Showing(path);
+  host.request('git.fileAt', { path: worktree, hash, file: path, bytes: true }).then(
     (result) => {
-      const { data } = result as { data: string };
-      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-      const format = imageFormat(bytes);
-      loaded.set({
-        src: `data:${imageType(path) as string};base64,${data}`,
-        info: (view) => imageInfo(view, format, bytes.length),
-      });
+      const file = result as { data: string } | null;
+      if (file) image.show(file.data);
+      else image.failure.set(`it isn’t in ${hash}`);
     },
     (error: unknown) => {
-      loaded.set({ error: (error as Error).message });
+      image.failure.set((error as Error).message);
     },
   );
-  const view = new ImageView(readDefaults());
+  return <ImagePane image={image} tab={props.tab} services={props.services} />;
+}
+
+/** The toolbar, the image's line, and the image; or why there's none. */
+function ImagePane(props: { image: Showing; tab: string; services: MenuServices }): Node {
+  const { image, tab, services } = props;
+  const { view, shown, failure, path } = image;
+  // Asked only where it's shown.
+  const current = () => image.content.get() as Content;
   const shortcut = (command: string) => () => {
     const keymap = services.keymap;
     const key = keymap?.shortcutsFor(command)[0];
@@ -209,12 +283,11 @@ export function ImageTab(props: { path: string; services: MenuServices }): Node 
   const element = (
     <div class="playground-image">
       {() => {
-        const state = loaded.get();
-        if (!state) return <p class="playground-code__note">Loading…</p>;
-        if ('error' in state) {
+        if (!shown.get()) {
+          const error = failure.get();
           return (
             <p class="playground-code__note">
-              Can’t open {path}: {state.error}
+              {error === undefined ? 'Loading…' : `Can’t open ${path}: ${error}`}
             </p>
           );
         }
@@ -238,10 +311,14 @@ export function ImageTab(props: { path: string; services: MenuServices }): Node 
               />
             ))}
             <span class="playground-image__info">
-              {() => (view.loaded ? state.info(view) : '')}
+              {() => (view.loaded ? current().info(view) : '')}
             </span>
           </div>,
-          <ImageViewer view={view} src={state.src} label={path.slice(path.lastIndexOf('/') + 1)} />,
+          <ImageViewer
+            view={view}
+            src={() => current().src}
+            label={path.slice(path.lastIndexOf('/') + 1)}
+          />,
         ];
       }}
     </div>
@@ -249,7 +326,7 @@ export function ImageTab(props: { path: string; services: MenuServices }): Node 
   views.set(element, view);
   // Opened from a list, it takes the keyboard, as a code editor does: once it's shown.
   const focus = effect(() => {
-    if (focusing.get(path) === undefined || !loaded.get()) return undefined;
+    if (focusing.get(tab) === undefined || !shown.get()) return undefined;
     // After the current task: a new tab isn't in the document yet.
     queueMicrotask(() => {
       element.querySelector<HTMLElement>('.cerebro-image')?.focus();

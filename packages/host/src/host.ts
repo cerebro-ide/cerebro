@@ -10,13 +10,14 @@ import { TimedConnection } from './slow.js';
 import { spawn as spawnPty } from 'node-pty';
 import { Terminals, type SpawnPty } from './terminals.js';
 import {
-  claudeVersion,
+  HOOK_COMMAND,
   hookSettings,
   listenForHooks,
   socketPath,
   watchTitle,
   type AgentStatus,
 } from './agents.js';
+import { claudeVersion, findClaude } from './claude.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { SessionStore } from './sessions.js';
 import { readChat, readPrompts, TranscriptWatch } from './transcripts.js';
@@ -51,6 +52,7 @@ import {
   createScratch,
   exists,
   listFolder,
+  fileStamp,
   readFileBytes,
   isBinary,
   decodeText,
@@ -276,7 +278,10 @@ export function defaultRebaseEditorCommand(
 export function defaultHookCommand(
   execPath = process.execPath,
   entry = process.argv[1] ?? '',
+  platform: NodeJS.Platform = process.platform,
 ): string {
+  // For cmd.exe (`hookSettings`). A path there has no quotes in it.
+  if (platform === 'win32') return `set "ELECTRON_RUN_AS_NODE=1"&& "${execPath}" "${entry}" hook`;
   return `ELECTRON_RUN_AS_NODE=1 ${shellWord(execPath)} ${shellWord(entry)} hook`;
 }
 
@@ -553,6 +558,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('lsp.markers', (params) =>
     servers.markers(text(params, 'worktree'), fileOf(params)),
   );
+  connection.onRequest('lsp.inlays', (params) =>
+    servers.inlays(text(params, 'worktree'), fileOf(params)),
+  );
   connection.onRequest('lsp.codeVision', (params) =>
     servers.codeVision(text(params, 'worktree'), fileOf(params)),
   );
@@ -581,10 +589,15 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   };
   const read = (path: string) => refusing(readTextFile(path));
   connection.onRequest('fs.read', async (params) => ({ text: await read(text(params, 'path')) }));
-  // An image's bytes, in base64: JSON carries no bytes.
-  connection.onRequest('fs.readBytes', async (params) => ({
-    data: Buffer.from(await refusing(readFileBytes(text(params, 'path')))).toString('base64'),
-  }));
+  // An image's bytes, in base64: JSON carries no bytes. With the file's stamp, taken before it's
+  // read, so what's written meanwhile is read next time; null when it's still the one in `unless`.
+  connection.onRequest('fs.readBytes', async (params) => {
+    const path = text(params, 'path');
+    const stamp = await fileStamp(path);
+    if ((params as { unless?: unknown }).unless === stamp) return null;
+    const bytes = await refusing(readFileBytes(path));
+    return { data: Buffer.from(bytes).toString('base64'), stamp };
+  });
   // Whether a file that couldn't be read was deleted: the page closes its tabs, as IntelliJ.
   connection.onRequest('fs.exists', (params) => exists(text(params, 'path')));
   // Rename and Move in the Project view: a file or folder, over a file only when asked.
@@ -1550,8 +1563,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const decode = (side: Uint8Array | undefined) => (side === undefined ? '' : decodeText(side));
     return { original: decode(original), text: decode(current) };
   });
-  // A file as it was at a commit, for Open Repository Version: its text, or that it's binary;
-  // null where the commit hasn't it.
+  // A file as it was at a commit, for Open Repository Version: its text, or that it's binary; or
+  // its bytes, in base64, when asked (`bytes: true`, an image); null where the commit hasn't it.
   connection.onRequest('git.fileAt', async (params) => {
     const bytes = await bytesAt(
       text(params, 'path'),
@@ -1560,6 +1573,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       gitBytes,
     );
     if (bytes === undefined) return null;
+    if ((params as { bytes?: unknown }).bytes === true) {
+      return { data: Buffer.from(bytes).toString('base64') };
+    }
     return isBinary(bytes) ? { binary: true } : { text: decodeText(bytes) };
   });
   connection.onRequest('git.ignored', (params) => listIgnored(text(params, 'path'), git));
@@ -1988,7 +2004,10 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (status.state === 'done') void record(turns.ended(status.key));
     return undefined;
   };
-  const hookServer = listenForHooks(hooks, heard);
+  const hookServer = listenForHooks(hooks, heard, async (id, model) => {
+    const session = (await sessions).switched(id, model);
+    if (session) connection.notify('sessions.changed', session);
+  });
   /** An agent works again: if it was asking, it was answered. */
   const resumed = (key: string) => {
     const asked = latest.get(key);
@@ -2020,7 +2039,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       p.agent === true
         ? {
             args: ['--settings', hookSettings(hookCommand, await version), ...args],
-            env: { CEREBRO_HOOK_SOCKET: hooks, CEREBRO_AGENT_KEY: key },
+            env: {
+              CEREBRO_HOOK_SOCKET: hooks,
+              CEREBRO_AGENT_KEY: key,
+              [HOOK_COMMAND]: hookCommand,
+            },
             onData: watchTitle(() => {
               resumed(key);
             }),
@@ -2034,7 +2057,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     return terminals.open({
       key,
       cwd,
-      ...(typeof p.command === 'string' ? { command: p.command } : {}),
+      ...(typeof p.command === 'string'
+        ? { command: p.command === 'claude' ? findClaude() : p.command }
+        : {}),
       ...agent,
       cols: size(params, 'cols'),
       rows: size(params, 'rows'),

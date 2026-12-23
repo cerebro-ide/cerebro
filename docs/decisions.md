@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Inlay hints (2026-12-22)](#inlay-hints-2026-12-22): types, parameters’ names and enum values the code leaves out, shown in it, from the language server; Settings → Editor → Inlay Hints
 - [Review notes (2026-12-22)](#review-notes-2026-12-22): notes on lines of an agent's work, in the editor and a Review window, sent to a session as one prompt; how a prompt reaches a session
 - [Markdown's language server (2026-12-22)](#markdowns-language-server-2026-12-22): Cerebro's own, on Microsoft's library: links, headings, renaming, links that go nowhere
 - [Keys go to the open popup (2026-12-22)](#keys-go-to-the-open-popup-2026-12-22): wherever the focus is, the topmost first, as IntelliJ's
@@ -2146,9 +2147,14 @@ basic controls like zoom and grid)". As IntelliJ's image editor, from its source
   and the toolbar leaves it there.
 - **A pressed toggle in a toolbar** has the stripe buttons' selected colour (a claim, not
   measured).
+- **An image changed on disk is read again** (added 2026-12-22) when the open text files are: an
+  agent may write it while it's looked at. A zoom changed by hand, the scroll and the keyboard stay;
+  an image fitted to its area is fitted again. The host sends its bytes only when the file's time or
+  size changed, as an image can be 10 MB and it's asked about every 2 seconds. One half written
+  shows "Image not loaded" until the next read; one deleted closes its tabs, as a text file.
 - **Not yet:** Show Color Picker and Change Background, the toolbar's two others (IntelliJ shows
-  Change Background only with a registry key set); the right-click menu; an image changed on disk
-  read again; the Settings page for the chessboard's cell size and the grid's zoom.
+  Change Background only with a registry key set); the right-click menu; the Settings page for the
+  chessboard's cell size and the grid's zoom.
 
 ## The Switcher (2026-11-04)
 
@@ -2607,8 +2613,9 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   file's name and the revision, "a.ts (hash)". Off for a file the commit deleted. The host reads it
   (`git.fileAt`: `git show hash:path`). With several chosen (changed 2026-12-04), a tab for each,
   a folder's files too, leaving out those deleted, and on while one is left, as IntelliJ's
-  (`OpenRepositoryVersionAction.hasValidChanges`, read from its source). **Not yet:** a binary
-  file (an image) only says it's binary, where IntelliJ opens its viewer.
+  (`OpenRepositoryVersionAction.hasValidChanges`, read from its source). An image opens in the
+  image viewer (added 2026-12-22), as IntelliJ's opens its own, so an image an agent committed is
+  seen as it was then; another binary file says it's binary.
 - **Compare with Local in a commit's menu** (added 2026-11-13), after Copy Revision Number and
   Cherry-Pick, as IntelliJ's (`Vcs.ShowDiffWithLocal` in `Vcs.Log.ContextMenu`;
   `ShowDiffAfterWithLocalFromLogActionProvider`, `GitLogDiffHandler.showDiffForPaths`,
@@ -4422,6 +4429,35 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Inlay hints (2026-12-22)
+
+The last of what Ido (2026-11-14) found missing in the editor, "usages, type hint, and who authored
+each definitions"; the other two are "Code vision".
+
+- **What the code leaves out, shown in it,** as IntelliJ's: the types of variables, fields, parameters
+  and what functions return, an argument's parameter, an enum member's value. They aren't in the
+  text: the caret steps over them, and copying leaves them out.
+- **From the language server** (`textDocument/inlayHint`), as WebStorm's for TypeScript (its
+  documentation, "TypeScript": "inlay hints are retrieved from the TypeScript language service").
+  Measured: TypeScript 7's gives none until its settings ask for each kind; basedpyright gives
+  types and parameters' names unasked. Files whose server has none show none.
+- **Asked for the whole file,** as the file opens and once an edit has settled, as code vision is.
+  Measured with TypeScript's: `git-log.tsx`, over 3,000 lines, has 973 hints, given in 273 ms half a second after it's opened; the next file's 911 in 117 ms.
+- **A parameter's name for a literal or a function only,** WebStorm's default for JavaScript (its
+  documentation), in TypeScript's words `literals`; none for an argument that's named as its
+  parameter. basedpyright has no such choice: every argument's.
+- **Settings → Editor → Inlay Hints,** in WebStorm's groups and words: Parameter names, Types, Values.
+  All are on. That WebStorm has Parameter names and Values on to start with is in its documentation;
+  Types isn't said, and is on as Ido asked for them by name. Claude's choice, open to change.
+- **Written as code would be,** `total: number[]`, cut at 40 characters (Claude's choice: half are
+  under 12, the longest measured was 349). In code vision's colour and size; IntelliJ's have a
+  background behind them too, not measured, so left out.
+- **One way of asking:** gutter markers, folds and code vision each had their own copy of asking as
+  the editor opens and after an edit; hints would have been the fourth, so they share `asking.ts`.
+- **Not yet:** a hint as a link to its type or parameter (TypeScript's server says where each is); the
+  menu on a hint that turns its kind off; the hints' background; which contexts of a kind show
+  (WebStorm's checkboxes under each language); types in a chain of calls; the Exclude list.
+
 ## Review notes (2026-12-22)
 
 Phase 2's first piece: notes left on an agent's work, sent to it as one prompt. Designed in
@@ -4750,11 +4786,24 @@ sessions belong to the project, many to it, each knowing where it's working now.
   choices, open to change: a ring and a tooltip, not a popup (Cerebro's popups are lists: a popup
   that holds controls is a proposed reshaping), the share rounded, the model by its id (the hooks
   don't give its name).
+- **The model and the effort are changed in Claude Code's own lists** (2026-12-22): clicked below
+  Chat's field, each sends `/model` or `/effort` and shows the session's terminal, where the list
+  is, with the keyboard; Chat is a click away again. Measured on 2.1.356: both lists open while
+  Claude works too, and their footers say `s` is for this session only and Enter saves the choice
+  as every new session's; chosen with `s`, the user's settings file stayed as it was. Rejected, a
+  list of Cerebro's own: `/model <name>` and `/effort <level>` typed always save the user's default
+  (Claude Code's model configuration page), only the lists know the models the account has, and
+  driving them unseen by their screen would break with any change of it. In a conversation under
+  way the model's asks again first ("Switch model?", as the whole history is read anew), which
+  needs an answer there too. So the choice isn't made in
+  Chat itself, as the design has it: Claude's choice, open to change (`docs/questions.md`). A model
+  switched is told by the PostModelSwitch hook at once (from 2.1.251 on; an earlier one isn't given
+  it, as it warns of hooks it doesn't know); the effort has no hook of its own, so Chat shows a new
+  one from the session's next hook that tells it.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
-- **Not yet** (the design's, to come): choosing the model and the effort from Chat; the usage
-  limits (the status line's alone); sessions started
-  outside Cerebro (no hooks of its own reach them).
+- **Not yet** (the design's, to come): the usage limits (the status line's alone); sessions
+  started outside Cerebro (no hooks of its own reach them).
 
 ## Tabs kept open when switching (2026-12-22)
 
@@ -4778,9 +4827,15 @@ session tabs".
   - Each area makes its own view of the tab (an editor's text is the same document, its scroll and
     caret its own); the design's "the same view" waits for sessions' tabs, whose terminal reattaches
     by its key.
-- **Not yet:** sessions' tabs, kept by default (with the sessions); a mark on a kept tab (IntelliJ
-  pins show one); Close Others and Close All Tabs leaving kept tabs, as IntelliJ's can leave pinned
-  ones.
+- **Closing several leaves them** (added 2026-12-22): a session's tab is kept by default, so Close
+  Others closed every session. As IntelliJ's pinned tabs (read from its source):
+  - Close Others leaves kept tabs (`CloseAllEditorsButActiveAction`), and is off when only those
+    are left.
+  - Close All but Kept Open, IntelliJ's Close All but Pinned (`CloseAllUnpinnedEditorsAction`), is in
+    a tab's menu when its group has tabs of both kinds. The name is Claude's choice, open to change.
+  - Close All Tabs still closes them all. Its action leaves none out in IntelliJ; whether the window
+    that closes them asks first wasn't read.
+- **Not yet:** a mark on a kept tab (IntelliJ's pins show one).
 
 ## Phase 1's end (2026-12-17)
 
@@ -4852,7 +4907,7 @@ each definitions are missing too", and the list of what to work on (2026-12-03).
   a line holds the block widgets above it, so the highlight covered the code vision line too
   (measured in the app: 44 px from the code vision's top, for a 22 px line).
 - **Not yet:** IntelliJ's settings for it (on or off, which entries, where it goes); the author's
-  icon; the "More" entry and its menu; inlay type hints (in the backlog).
+  icon; the "More" entry and its menu. (Inlay type hints: decision "Inlay hints".)
 
 ## Mouse shortcuts in the keymaps (2026-11-16)
 
@@ -7469,7 +7524,19 @@ done, and its session resumes after the app restarts.
   2026-12-03): the client used to end its side and wait for the host's, but on Windows a named pipe
   closed for writing is closed both ways, and the client went on before the host was done (measured
   on Windows: back after 60 ms, the host's 500 ms done after; with the line, back after it, ten
-  times of ten). The command is for a POSIX shell; Windows isn't handled yet (nor is `claude` there).
+  times of ten).
+- **On Windows** (2026-12-22; measured with the host's node-pty and a pretend `claude`):
+  - **`claude.exe` is run by its full path:** in a folder of the PATH, or in npm's package beside its
+    `claude.cmd` (the package's `bin`, read in 2.1.356), or where Claude's own installer puts it.
+    The bare name isn't found. Rejected: `claude.cmd`, where `cmd.exe` cuts a prompt at its first
+    line's end and refuses one of 8,400 characters.
+  - **Its hooks run without a shell** (`args`: Claude Code's hooks reference), as with one Claude Code
+    would use Git Bash, or PowerShell where that isn't installed, and a command can't be written for
+    both. `cmd.exe` runs the command, which is in the agent's environment (`CEREBRO_HOOK`), so its
+    quotes pass through nothing that quotes them again.
+  - **Not yet:** a prompt over about 30,000 characters doesn't start there (Windows' limit for a
+    command: error 206). Not tried with the real Claude Code on Windows, only a pretend one that
+    runs the hooks as documented.
 - **Shown** as a dot on the environment tabs (pulsing while working) and in the status bar for the
   active worktree; clicking the status bar item opens the Claude tool window. Colours not measured.
 - **Resuming:** the session's id from the hooks is kept per worktree (in the page's storage), and
@@ -7562,9 +7629,21 @@ worktree, and a Claude tool window running `claude`.
   worktree. The e2e tests that click in the editor hide it, since it narrows the editor.
 - **The 16 ANSI colours** are theme tokens (`--cerebro-terminal-ansi-0..15`); their values are not
   measured from WebStorm, a claim to check.
-- **Not done:** `claude` on Windows (it needs its `.cmd`), the PATH of an app started from the macOS
-  desktop, small gaps between block characters at line height 1.2, and our cursor's outline showing
-  over Claude's own input while unfocused.
+- **The environment is the user's shell's** (2026-12-22) in an app started from the desktop, whose own
+  PATH is the system's alone: `claude` wasn't found in it, nor a key exported in a startup file.
+  - The host asks the shell (`$SHELL -i -l -c`, as VS Code does: its `shellEnv.ts`) before it serves,
+    and takes what it adds or changes, but the shell's own variables (as IntelliJ's
+    `EnvironmentUtil`). What the UI asks meanwhile waits. So everything it runs has it: agents,
+    terminals, git and the language servers.
+  - Only without `TERM`, which a terminal sets (that no desktop does is a claim), and not on
+    Windows. It took 100 to 180 ms with this machine's bash (measured, five times).
+  - A shell that fails, or takes over 10 s (VS Code's limit), leaves the environment as it was, and
+    the log says so. Each project's host asks for itself: hosts elsewhere (remote mode) will need to.
+  - **Not yet:** shells that take other arguments (csh, Nushell, PowerShell), which fail as above; not
+    tried on macOS from the Dock.
+  - Claude's choices, open to change.
+- **Not done:** small gaps between block characters at line height 1.2, and our cursor's outline
+  showing over Claude's own input while unfocused.
 
 ## The look: WebStorm's Islands theme (2026-10-26)
 

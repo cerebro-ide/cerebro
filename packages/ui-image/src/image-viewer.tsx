@@ -86,15 +86,22 @@ export class ImageView {
     return this.loaded && this.zoom - 1e-14 > this.minimum;
   }
 
-  /** It has loaded at this size: fitted to its area. */
+  /** It has loaded at this size: fitted to its area, unless zoomed by hand (one read again). */
   load(width: number, height: number): void {
     this.width = width;
     this.height = height;
-    this.zoom = fitZoom(this, this.area) ?? 1;
+    if (!this.zoomChanged) this.zoom = fitZoom(this, this.area) ?? 1;
   }
 
   fail(): void {
     this.failed = true;
+    this.width = 0;
+    this.height = 0;
+  }
+
+  /** There's another image to show in its place: tried, though the one before it failed. */
+  retry(): void {
+    this.failed = false;
   }
 
   /** Its area is this size now: fitted again, unless zoomed by hand. */
@@ -140,8 +147,8 @@ export class ImageView {
 
 export interface ImageViewerProps {
   view: ImageView;
-  /** The image's URL: a `data:` URL of its bytes. */
-  src: string;
+  /** The image's URL: a `data:` URL of its bytes; a function's may change (the file's read again). */
+  src: string | (() => string);
   /** For screen readers: the file's name. */
   label: string;
 }

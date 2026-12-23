@@ -76,6 +76,12 @@ export class UnreadableFile extends Error {
   }
 }
 
+/** What changes when a file's written: its time and size, to tell whether to read it again. */
+export async function fileStamp(path: string): Promise<string> {
+  const { mtimeMs, size } = await stat(path);
+  return `${String(mtimeMs)}-${String(size)}`;
+}
+
 /** A file's bytes, as an image viewer shows them; one over MAX_FILE_SIZE isn't read. */
 export async function readFileBytes(path: string): Promise<Uint8Array> {
   const file = await open(path, 'r');

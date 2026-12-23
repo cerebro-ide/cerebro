@@ -141,6 +141,7 @@ describe('language servers', () => {
       markers: vi.fn(() => Promise.resolve([])),
       structure: vi.fn(() => Promise.resolve(null)),
       folds: vi.fn(() => Promise.resolve(null)),
+      inlays: vi.fn(() => Promise.resolve(null)),
       format: vi.fn(() => Promise.resolve([])),
       problems: vi.fn(() => Promise.resolve(null)),
       contextActions: vi.fn(() => Promise.resolve([])),
@@ -234,6 +235,8 @@ describe('language servers', () => {
     expect(servers.structure).toHaveBeenCalledWith('/w', { path: '/w/b.ts', text: 'x' });
     expect(await ui.request('lsp.folds', file)).toBeNull();
     expect(servers.folds).toHaveBeenCalledWith('/w', { path: '/w/b.ts', text: 'x' });
+    expect(await ui.request('lsp.inlays', file)).toBeNull();
+    expect(servers.inlays).toHaveBeenCalledWith('/w', { path: '/w/b.ts', text: 'x' });
     const options = { tabSize: 2, insertSpaces: true };
     expect(await ui.request('lsp.format', { ...file, ...options })).toEqual([]);
     expect(servers.format).toHaveBeenCalledWith(
@@ -675,6 +678,9 @@ describe('changes', () => {
     const at = (file: string) => ui.request('git.fileAt', { path: '/w', hash: 'c0ffee', file });
     expect(await at('a.ts')).toEqual({ text: 'then' });
     expect(await at('b.bin')).toEqual({ binary: true });
+    expect(
+      await ui.request('git.fileAt', { path: '/w', hash: 'c0ffee', file: 'b.bin', bytes: true }),
+    ).toEqual({ data: 'AAE=' });
     expect(await at('gone.ts')).toBeNull();
     expect(git).toHaveBeenCalledWith('/w', ['show', 'c0ffee:a.ts']);
     await expect(
@@ -2213,8 +2219,14 @@ describe('files', () => {
       code: ErrorCodes.InternalError,
     });
     // An image's bytes, in base64.
-    expect(await ui.request('fs.readBytes', { path: join(dir, 'b.bin') })).toEqual({
-      data: 'AAE=',
+    const bytes = { path: join(dir, 'b.bin') };
+    const first = (await ui.request('fs.readBytes', bytes)) as { data: string; stamp: string };
+    expect(first.data).toBe('AAE=');
+    // Asked again: nothing until it's written.
+    expect(await ui.request('fs.readBytes', { ...bytes, unless: first.stamp })).toBeNull();
+    writeFileSync(bytes.path, new Uint8Array([0, 1, 2]));
+    expect(await ui.request('fs.readBytes', { ...bytes, unless: first.stamp })).toMatchObject({
+      data: 'AAEC',
     });
     await expect(ui.request('fs.readBytes', { path: join(dir, 'none') })).rejects.toMatchObject({
       code: ErrorCodes.InternalError,
@@ -2577,6 +2589,11 @@ describe('terminals', () => {
     expect(pty.resize).toHaveBeenCalledWith(80, 24);
     await ui.request('terminal.close', { id: 1 });
     expect(pty.kill).toHaveBeenCalledTimes(1);
+    // Another program is run as it's named.
+    await ui.request('terminal.open', { key: 'p', cwd: '/w', command: 'python3' });
+    expect(spawn).toHaveBeenLastCalledWith('python3', [], expect.anything());
+    await ui.request('terminal.close', { id: 2 });
+    expect(pty.kill).toHaveBeenCalledTimes(2);
     await ui.request('terminal.open', { key: 'k', cwd: '/w' });
     expect(spawn).toHaveBeenLastCalledWith(
       expect.any(String),
@@ -2585,7 +2602,7 @@ describe('terminals', () => {
     );
     // Ending the connection ends its terminals.
     await stop();
-    expect(pty.kill).toHaveBeenCalledTimes(2);
+    expect(pty.kill).toHaveBeenCalledTimes(3);
   });
 
   it('runs an agent with Cerebro’s hooks, telling the UI its status', async () => {
@@ -2752,6 +2769,21 @@ describe('terminals', () => {
     appendFileSync(transcript, '{}\n');
     await vi.waitFor(() => {
       expect(written).toHaveBeenCalledWith({ id: 's' });
+    });
+    // Its model switched: told, and nothing for one not kept.
+    changed.mockClear();
+    const switched = (id: string) =>
+      sendHook(socket, {
+        key: 'claude:/r',
+        event: 'PostModelSwitch',
+        input: { session_id: id, to_model: 'claude-sonnet-5-6' },
+      });
+    await switched('none');
+    await switched('s');
+    await vi.waitFor(() => {
+      expect(changed.mock.calls).toEqual([
+        [expect.objectContaining({ id: 's', model: 'claude-sonnet-5-6' })],
+      ]);
     });
     await stop();
     rmSync(folder, { recursive: true, force: true });
@@ -3131,6 +3163,11 @@ describe('terminals', () => {
   it('runs hooks with this host’s entry, as Node, quoted for the shell', () => {
     expect(defaultHookCommand('/opt/My App/electron', "/it's/main.js")).toBe(
       `ELECTRON_RUN_AS_NODE=1 '/opt/My App/electron' '/it'\\''s/main.js' hook`,
+    );
+    // cmd.exe's.
+    const own = ['C:\\Cerebro IDE\\app.exe', 'C:\\Cerebro IDE\\main.js'] as const;
+    expect(defaultHookCommand(...own, 'win32')).toBe(
+      `set "ELECTRON_RUN_AS_NODE=1"&& "${own[0]}" "${own[1]}" hook`,
     );
     expect(defaultHookCommand()).toContain(shellWord(process.execPath));
     const argv = process.argv;

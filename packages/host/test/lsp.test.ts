@@ -33,6 +33,7 @@ import {
   fileEditsOf,
   filtered,
   foldsOf,
+  inlaysOf,
   structureOf,
   symbolsOf,
   NO_FORMATTING,
@@ -1500,6 +1501,63 @@ describe('folds, by the real servers', () => {
     mkdirSync(`${root}/py`, { recursive: true });
     const python = { path: `${root}/py/f.py`, text: 'def f():\n    pass\n' };
     expect(await pool(undefined, { patience: 60_000 }).folds(`${root}/py`, python)).toBeNull();
+  }, 60_000);
+});
+
+describe('inlay hints', () => {
+  it('read as the code would with them, a long one cut short', () => {
+    const position = { line: 1, character: 2 };
+    const at = { line: 1, column: 2 };
+    expect(
+      inlaysOf([
+        { position, label: [{ value: ': ' }, { value: 'string' }], kind: 1, paddingLeft: true },
+        { position, label: '-> str', kind: 1, paddingLeft: true },
+        { position, label: [{ value: 'text' }, { value: ':' }], kind: 2, paddingRight: true },
+        { position, label: 'left=', kind: 2 },
+        { position, label: '= 0', paddingLeft: true },
+        { position, label: `: ${'x'.repeat(50)}`, kind: 1 },
+      ]),
+    ).toEqual([
+      { ...at, text: ': string', kind: 'type' },
+      { ...at, text: ' -> str', kind: 'type' },
+      { ...at, text: 'text: ', kind: 'parameter' },
+      { ...at, text: 'left=', kind: 'parameter' },
+      { ...at, text: ' = 0', kind: 'value' },
+      { ...at, text: `: ${'x'.repeat(37)}…`, kind: 'type' },
+    ]);
+    expect(inlaysOf(null)).toEqual([]);
+  });
+
+  it('are none from a server that gives none', async () => {
+    expect(await pool([fake('links')]).inlays(root, file)).toBeNull();
+  });
+
+  it('are TypeScript’s and Python’s servers’, of the whole file', async () => {
+    const { mkdirSync } = await import('node:fs');
+    const project = `${root}/tsi`;
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(project, 'tsconfig.json'), '{}');
+    const text = [
+      'enum Colour { Red }',
+      'function pad(text: string, colour: Colour) { return text + colour; }',
+      'const colour = Colour.Red;',
+      "const all = [pad('a', colour)];",
+    ].join('\n');
+    const servers = pool(undefined, { patience: 60_000 });
+    // The argument named as its parameter isn't told again.
+    expect(await servers.inlays(project, { path: `${project}/i.ts`, text })).toEqual([
+      { line: 0, column: 17, text: ' = 0', kind: 'value' },
+      { line: 1, column: 42, text: ': string', kind: 'type' },
+      { line: 2, column: 12, text: ': Colour.Red', kind: 'type' },
+      { line: 3, column: 9, text: ': string[]', kind: 'type' },
+      { line: 3, column: 17, text: 'text: ', kind: 'parameter' },
+    ]);
+    mkdirSync(`${root}/pyi`, { recursive: true });
+    const python = { path: `${root}/pyi/i.py`, text: 'def f(n: int):\n    return n\n\nf(1)' };
+    expect(await servers.inlays(`${root}/pyi`, python)).toEqual([
+      { line: 0, column: 13, text: ' -> int', kind: 'type' },
+      { line: 3, column: 2, text: 'n=', kind: 'parameter' },
+    ]);
   }, 60_000);
 });
 

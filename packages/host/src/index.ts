@@ -64,9 +64,10 @@ export {
   type Worktree,
 } from './git.js';
 export {
-  claudeVersion,
+  HOOK_COMMAND,
   hookSettings,
   HOOK_STATES,
+  MODEL_HOOK,
   listenForHooks,
   parseHookInput,
   sendHook,
@@ -77,6 +78,8 @@ export {
   type Heard,
   type HookMessage,
 } from './agents.js';
+export { claudeVersion, findClaude } from './claude.js';
+export { SHELL_PATIENCE, shellEnvironment } from './shell-environment.js';
 export {
   defaultHookCommand,
   defaultRebaseEditorCommand,
@@ -107,6 +110,7 @@ export {
   createScratch,
   MAPPED_WAIT,
   MAX_FILE_SIZE,
+  fileStamp,
   readFileBytes,
   readTextFile,
   copyEntry,

@@ -125,7 +125,7 @@ import {
 } from './changes.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
-import { ChatView, chooseView, showPrompt, viewOf } from './chat.js';
+import { ChatView, chooseView, showPrompt, showTerminal, viewOf } from './chat.js';
 import {
   AgentBadge,
   agentLabels,
@@ -184,7 +184,7 @@ import {
   sideTitles,
   type DiffSides,
 } from './diff-viewer.js';
-import { ImageTab, isImage, setupImages } from './images.js';
+import { ImageTab, isImage, RepositoryImage, setupImages } from './images.js';
 import {
   active,
   activeProject,
@@ -2657,6 +2657,14 @@ function Code(props: { path: string; env: string }) {
                     navigation.hasDefinition(name, asked(state, at)),
                   marks: (text: string) => navigation.markers(props.path, text),
                   codeVision: (text: string) => navigation.codeVision(props.path, text),
+                  inlays: () => {
+                    const kinds = (['parameter', 'type', 'value'] as const).filter((kind) =>
+                      settings.get(`editor.inlays.${kind}`),
+                    );
+                    return kinds.length === 0
+                      ? undefined
+                      : (text: string) => navigation.inlays(props.path, text, kinds);
+                  },
                   // As IntelliJ's click on a definition's author: Annotate.
                   onCodeAuthor: () => void services.commands.execute('vcs.annotate'),
                   folds: (text: string) => navigation.folds(props.path, text),
@@ -2806,6 +2814,12 @@ render(
                         send={(text) => {
                           sendPrompt(session, text);
                         }}
+                        pick={(command) => {
+                          sendPrompt(session, command);
+                          showTerminal(session);
+                          // Shown by now: its list is chosen from with the keyboard.
+                          sessionTerminal(session, at)?.focus();
+                        }}
                       />
                     ) : (
                       terminal
@@ -2829,6 +2843,17 @@ render(
                   return <Diff path={diff} env={at} range={diffRange(tab.id)} line={line} />;
                 }
                 const version = revisionOf(tab.id);
+                if (version && isImage(version.path)) {
+                  return (
+                    <RepositoryImage
+                      host={hostFor(at)}
+                      worktree={at}
+                      {...version}
+                      tab={tab.id}
+                      services={services}
+                    />
+                  );
+                }
                 if (version) {
                   const settings = settingsFor(at);
                   const line = tabLines.get(tab.id);

@@ -3,10 +3,10 @@
 // and tells the host, over a local socket, which agent did what. The host turns that into a state
 // for the UI: working on a turn, waiting for the user (a permission prompt, say), or done with it.
 
-import { execFile } from 'node:child_process';
 import { createConnection, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { toSlashes } from './files.js';
 import { listenForLines } from './line-socket.js';
 
 export type AgentState = 'working' | 'waiting' | 'done';
@@ -30,8 +30,29 @@ export const HOOK_STATES: Readonly<Record<string, AgentState>> = {
   SessionEnd: 'done',
 };
 
-/** The first Claude Code with the Interrupt hook: one before it warns of a hook it doesn't know. */
-const INTERRUPT_SINCE = [2, 1, 335];
+/**
+ * The hook that tells a session's model once it's changed, in its picker or by Claude Code itself
+ * (Claude Code's hooks reference; measured on 2.1.356): it says nothing of what the session's doing.
+ */
+export const MODEL_HOOK = 'PostModelSwitch';
+
+/**
+ * The first Claude Code with each hook that not every one has: one before it warns of a hook it
+ * doesn't know.
+ */
+const SINCE: Readonly<Record<string, readonly [number, number, number]>> = {
+  Interrupt: [2, 1, 335],
+  [MODEL_HOOK]: [2, 1, 251],
+};
+
+/** Whether a Claude Code of `version` has a hook; one of a version not known has those all have. */
+function hasHook(event: string, version = ''): boolean {
+  const since = SINCE[event];
+  if (since === undefined) return true;
+  const numbers = version.split('.').map(Number);
+  const at = since.findIndex((n, i) => numbers[i] !== n);
+  return at < 0 || (numbers[at] ?? 0) > (since[at] as number);
+}
 
 /**
  * The notifications that tell of something else than a question: a turn ended a minute ago, say, or
@@ -65,6 +86,7 @@ export interface HookMessage {
     tool_input?: unknown;
     tool_response?: unknown;
     model?: unknown;
+    to_model?: unknown;
     effort?: unknown;
     context_window?: unknown;
     background_tasks?: unknown;
@@ -92,7 +114,7 @@ export interface AgentStatus {
   key: string;
   state: AgentState;
   sessionId: string | undefined;
-  /** The folder the session is working in (Claude Code's `cwd`). */
+  /** The folder the session is working in (Claude Code's `cwd`), with `/`, as worktrees' paths. */
   cwd?: string;
   /** The hook that told it. */
   event: string;
@@ -137,29 +159,36 @@ export function socketPath(platform: NodeJS.Platform = process.platform): string
   return platform === 'win32' ? `\\\\.\\pipe\\${name}` : join(tmpdir(), `${name}.sock`);
 }
 
+/** The variable of an agent's environment with its hooks' command, for Windows' (`hookSettings`). */
+export const HOOK_COMMAND = 'CEREBRO_HOOK';
+
 /**
  * `--settings` for `claude`: each hook runs `command` with the hook's name after it. `version` is
- * Claude Code's: without it, or before INTERRUPT_SINCE, Interrupt is left out.
+ * Claude Code's: a hook it doesn't have (`SINCE`) is left out.
+ *
+ * On Windows Claude Code would run it in Git Bash, or in PowerShell where that isn't installed: it's
+ * run by `cmd.exe` in either case, started without a shell (`args`: Claude Code's hooks reference).
+ * The command is in HOOK_COMMAND, so its quotes meet no quoting on the way: `cmd.exe` puts a
+ * variable's text in place before it reads the line.
  */
-export function hookSettings(command: string, version?: string): string {
-  const numbers = (version ?? '').split('.').map(Number);
-  const at = INTERRUPT_SINCE.findIndex((n, i) => numbers[i] !== n);
-  const interrupts = at < 0 || (numbers[at] ?? 0) > (INTERRUPT_SINCE[at] as number);
+export function hookSettings(
+  command: string,
+  version?: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const run = (event: string) =>
+    platform === 'win32'
+      ? {
+          command: process.env['ComSpec'] ?? 'cmd.exe',
+          args: ['/d', '/c', `%${HOOK_COMMAND}%`, event],
+        }
+      : { command: `${command} ${event}` };
   const hooks = Object.fromEntries(
-    Object.keys(HOOK_STATES)
-      .filter((event) => event !== 'Interrupt' || interrupts)
-      .map((event) => [event, [{ hooks: [{ type: 'command', command: `${command} ${event}` }] }]]),
+    [...Object.keys(HOOK_STATES), MODEL_HOOK]
+      .filter((event) => hasHook(event, version))
+      .map((event) => [event, [{ hooks: [{ type: 'command', ...run(event) }] }]]),
   );
   return JSON.stringify({ hooks });
-}
-
-/** Claude Code's version, as `claude --version` says it ("2.1.356 (Claude Code)"); undefined if it can't. */
-export function claudeVersion(command = 'claude'): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    execFile(command, ['--version'], { timeout: 3000 }, (_error, stdout) => {
-      resolve(/^\d+\.\d+\.\d+/.exec(stdout)?.[0]);
-    });
-  });
 }
 
 /** How much of a line is kept of what a session said or was asked, in characters. */
@@ -223,11 +252,12 @@ export function watchTitle(resumed: () => void): (data: string) => void {
 /**
  * Listens for hook messages on `path`, each a line; a message for an unknown hook, or garbled, is
  * ignored. The hook client waits until `notify` is done with its message, so the agent goes on after
- * it.
+ * it. `switched` is told a session's new model.
  */
 export function listenForHooks(
   path: string,
   notify: (status: AgentStatus) => void | Promise<void>,
+  switched: (sessionId: string, model: string) => void | Promise<void>,
   platform: NodeJS.Platform = process.platform,
 ): Server {
   const handle = async (text: string) => {
@@ -235,6 +265,11 @@ export function listenForHooks(
     try {
       message = JSON.parse(text) as HookMessage;
     } catch {
+      return '';
+    }
+    if (message.event === MODEL_HOOK) {
+      const { session_id: id, to_model: model } = message.input;
+      if (typeof id === 'string' && typeof model === 'string') await switched(id, model);
       return '';
     }
     const state = HOOK_STATES[message.event];
@@ -270,7 +305,7 @@ export function listenForHooks(
       ...(typeof prompt === 'string' ? { prompt } : {}),
       ...(last ? { last } : {}),
       ...(own ? {} : { subagent: true as const }),
-      ...(own && typeof cwd === 'string' ? { cwd } : {}),
+      ...(own && typeof cwd === 'string' ? { cwd: toSlashes(cwd, platform) } : {}),
       ...(typeof transcript === 'string' ? { transcript } : {}),
       ...(typeof started === 'string' ? { started } : {}),
       ...(typeof ended === 'string' ? { ended } : {}),

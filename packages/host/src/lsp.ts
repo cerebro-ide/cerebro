@@ -527,6 +527,45 @@ export interface Fold extends Span {
   collapsedText?: string;
 }
 
+/** What a hint tells: a type, an argument's parameter, or a value (an enum member's). */
+export type InlayKind = 'type' | 'parameter' | 'value';
+
+/** A hint shown in the code: where it goes, and its words, with the spaces around them. */
+export interface Inlay {
+  line: number;
+  column: number;
+  text: string;
+  kind: InlayKind;
+}
+
+/** How much of a hint is shown (a claim: most are under 12 characters, a few over 200). */
+const INLAY_LIMIT = 40;
+
+/** LSP's InlayHint; one without a kind is an enum member's value (TypeScript's: measured). */
+interface InlayHint {
+  position: { line: number; character: number };
+  label: string | { value: string }[];
+  kind?: number;
+  paddingLeft?: boolean;
+  paddingRight?: boolean;
+}
+
+/** A server's inlay hints, as the code would read with them: `name: string`, not `name : string`. */
+export function inlaysOf(result: unknown): Inlay[] {
+  if (!Array.isArray(result)) return [];
+  return (result as InlayHint[]).map(({ position, label, kind, paddingLeft, paddingRight }) => {
+    const all = typeof label === 'string' ? label : label.map(({ value }) => value).join('');
+    const words = all.length > INLAY_LIMIT ? `${all.slice(0, INLAY_LIMIT - 1)}…` : all;
+    const before = paddingLeft && !words.startsWith(':') ? ' ' : '';
+    return {
+      line: position.line,
+      column: position.character,
+      text: `${before}${words}${paddingRight ? ' ' : ''}`,
+      kind: kind === 1 ? 'type' : kind === 2 ? 'parameter' : 'value',
+    };
+  });
+}
+
 /** LSP's FoldingRange: a character left out is its line's end. */
 interface FoldingRange {
   startLine: number;
@@ -833,6 +872,8 @@ export class LanguageServer {
   #formatsRanges = false;
   /** Whether it says where a file folds. */
   #folds = false;
+  /** Whether it gives inlay hints. */
+  #hints = false;
   /** The files it wants to be told of before they're renamed, to change what refers to them. */
   #renames: readonly FileFilter[] = [];
   #exited = false;
@@ -912,6 +953,7 @@ export class LanguageServer {
               foldingRangeKind: { valueSet: ['comment', 'imports', 'region'] },
               foldingRange: { collapsedText: true },
             },
+            inlayHint: {},
             // Markdown first: the servers' definitions as code, their documentation's links.
             hover: { contentFormat: ['markdown', 'plaintext'] },
             // Parameters as where they are in the signature; the active one per signature.
@@ -953,6 +995,7 @@ export class LanguageServer {
               documentFormattingProvider?: unknown;
               documentRangeFormattingProvider?: unknown;
               foldingRangeProvider?: unknown;
+              inlayHintProvider?: unknown;
               workspace?: { fileOperations?: { willRename?: { filters: FileFilter[] } } };
             };
           } | null
@@ -963,6 +1006,7 @@ export class LanguageServer {
         this.#formats = Boolean(capabilities?.documentFormattingProvider);
         this.#formatsRanges = Boolean(capabilities?.documentRangeFormattingProvider);
         this.#folds = Boolean(capabilities?.foldingRangeProvider);
+        this.#hints = Boolean(capabilities?.inlayHintProvider);
         this.#renames = capabilities?.workspace?.fileOperations?.willRename?.filters ?? [];
         this.#connection.notify('initialized', {});
         return loaded;
@@ -1188,6 +1232,22 @@ export class LanguageServer {
       textDocument: { uri: uriOf(file.path) },
     });
     return foldsOf(answer, file.text);
+  }
+
+  /** The hints for a whole file; null from a server that gives none. */
+  async inlays(file: OpenFile, languageId: string): Promise<Inlay[] | null> {
+    await this.ready;
+    if (!this.#hints) return null;
+    this.sync(file, languageId);
+    const lines = file.text.split('\n');
+    const answer = await this.#connection.request('textDocument/inlayHint', {
+      textDocument: { uri: uriOf(file.path) },
+      range: {
+        start: { line: 0, character: 0 },
+        end: { line: lines.length - 1, character: (lines.at(-1) as string).length },
+      },
+    });
+    return inlaysOf(answer);
   }
 
   /** What a symbol at a place in a file is implemented or overridden by. */
@@ -1610,6 +1670,15 @@ export class LanguageServers {
         range,
       ),
     );
+  }
+
+  /**
+   * A file's inlay hints; null when its server gives none, or in time: as long as the markers, as
+   * the types they tell take the project read.
+   */
+  inlays(worktree: string, file: OpenFile): Promise<Inlay[] | null> {
+    const found = this.serverFor(worktree, file.path);
+    return this.#worked(found, ({ server, languageId }) => server.inlays(file, languageId));
   }
 
   /** Where a file folds; null when its server doesn't say, or none answers in time. */

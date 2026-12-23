@@ -261,6 +261,18 @@ describe('a repository version’s tab', () => {
     env().editor.close(env().editor.activeGroup.id, revisionTab('src/a.ts', 'c0ffee').id);
     answers.delete('git.fileAt');
   });
+
+  it('shows an image as it was at the commit in the image viewer', async () => {
+    const canvas = document.createElement('canvas');
+    answers.set('git.fileAt', { data: canvas.toDataURL('image/png').split(',')[1] });
+    const tab = revisionTab('src/logo.png', 'c0ffee');
+    env().editor.open(tab);
+    await expect
+      .poll(() => document.querySelector('.playground-image__info')?.textContent)
+      .toMatch(/^300x150 PNG /);
+    env().editor.close(env().editor.activeGroup.id, tab.id);
+    answers.delete('git.fileAt');
+  });
 });
 
 describe('a diff tab', () => {
@@ -1264,8 +1276,23 @@ describe('the Agent Sessions window', () => {
     await expect
       .poll(() => host('/r').params('terminal.write').at(-1))
       .toMatchObject({ data: 'Go on\r' });
-    await userEvent.click(button('Terminal'));
+    // Its model clicked: Claude Code's list of them is asked for, in the terminal, with the keyboard.
+    notify('/r', 'sessions.changed', {
+      id: 'c',
+      name: 'Chat',
+      cwd: '/r',
+      state: 'done',
+      time: 2,
+      model: 'claude-haiku-5-5',
+    });
+    await expect.poll(() => document.querySelector('.playground-chat__model')).not.toBeNull();
+    await userEvent.click(q('.playground-chat__model'));
+    await expect
+      .poll(() => host('/r').params('terminal.write').at(-1))
+      .toMatchObject({ data: '/model\r' });
     await expect.poll(() => document.querySelector('.playground-chat')).toBeNull();
+    const terminal = q('.cerebro-editor-group--active .cerebro-terminal');
+    await expect.poll(() => terminal.contains(document.activeElement)).toBe(true);
     // A prompt opened from the tool window shows the Chat, there.
     answers.set('sessions.prompts', [{ id: 'u1', text: 'Hi', time: 1 }]);
     answers.set('sessions.chat', { entries: [{ kind: 'prompt', id: 'u1', text: 'Hi', time: 1 }] });
@@ -1566,6 +1593,33 @@ describe('navigation in the editor', () => {
     } finally {
       answers.delete('lsp.codeVision');
       answers.delete('git.blame');
+    }
+  });
+
+  it('shows the inlay hints of the kinds Settings → Editor → Inlay Hints has on', async () => {
+    closeTabs();
+    answers.set('lsp.inlays', [
+      { line: 0, column: 0, text: 'T', kind: 'type' },
+      { line: 0, column: 0, text: 'P', kind: 'parameter' },
+      { line: 0, column: 0, text: 'V', kind: 'value' },
+    ]);
+    const { global } = globalSettings.layers;
+    try {
+      env().editor.open({ id: '/r/src/c.ts', title: 'c.ts' });
+      const shown = () =>
+        [...(editorRoot()?.querySelectorAll('.cerebro-inlay') ?? [])]
+          .map((hint) => hint.textContent)
+          .sort()
+          .join('');
+      await expect.poll(shown).toBe('PTV');
+      global.set('editor.inlays.type', false);
+      await expect.poll(shown).toBe('PV');
+      global.set('editor.inlays.parameter', false);
+      global.set('editor.inlays.value', false);
+      await expect.poll(shown).toBe('');
+    } finally {
+      for (const kind of ['type', 'parameter', 'value']) global.reset(`editor.inlays.${kind}`);
+      answers.delete('lsp.inlays');
     }
   });
 

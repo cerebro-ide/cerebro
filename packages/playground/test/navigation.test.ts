@@ -283,6 +283,7 @@ describe('what a language server says of a file', () => {
       'lsp.markers': [{ line: 0 }],
       'lsp.folds': [{ from: { line: 0, column: 1 }, to: { line: 2, column: 0 } }],
       'lsp.problems': [{ message: 'no' }],
+      'lsp.inlays': [{ kind: 'type' }, { kind: 'value' }, { kind: 'parameter' }],
       'lsp.completions': { incomplete: false, items: [{ label: 'a' }] },
       'lsp.hover': { text: 'Counts.' },
       'lsp.completionEdits': [{ text: 'import a;\n' }],
@@ -305,6 +306,11 @@ describe('what a language server says of a file', () => {
     ]);
     expect(host.params('lsp.folds')).toEqual([{ worktree: '/r', path: '/r/a.ts', text: 'text' }]);
     expect(await nav.problems('/r/a.ts', 'text')).toEqual([{ message: 'no' }]);
+    expect(await nav.inlays('/r/a.ts', 'text', ['type', 'parameter'])).toEqual([
+      { kind: 'type' },
+      { kind: 'parameter' },
+    ]);
+    expect(host.params('lsp.inlays')).toEqual([{ worktree: '/r', path: '/r/a.ts', text: 'text' }]);
     expect(host.params('lsp.highlights')).toEqual([{ worktree: '/r', ...asked }]);
     expect(host.params('lsp.markers')).toEqual([{ worktree: '/r', path: '/r/a.ts', text: 'text' }]);
     answers = {};
@@ -315,6 +321,7 @@ describe('what a language server says of a file', () => {
     expect(await nav.markers('/r/a.ts', 'text')).toBeNull();
     expect(await nav.folds('/r/a.ts', 'text')).toBeNull();
     expect(await nav.problems('/r/a.ts', 'text')).toBeNull();
+    expect(await nav.inlays('/r/a.ts', 'text', ['type'])).toBeNull();
   });
 
   it('is the code vision of its definitions, their authors from its blame', async () => {
@@ -355,6 +362,7 @@ describe('what a language server says of a file', () => {
     expect(await nav.codeVision('/s/a.ts', 'text')).toBeNull();
     expect(await nav.folds('/s/a.ts', 'text')).toBeNull();
     expect(await nav.problems('/s/a.ts', 'text')).toBeNull();
+    expect(await nav.inlays('/s/a.ts', 'text', ['type'])).toBeNull();
     expect(await nav.hasDefinition('a', asked)).toBe(false);
     workspace.close('/s');
     workspace.close('/r');
@@ -365,6 +373,7 @@ describe('what a language server says of a file', () => {
       expect(await nav.codeVision('/r/a.ts', 'text')).toBeNull();
       expect(await nav.folds('/r/a.ts', 'text')).toBeNull();
       expect(await nav.problems('/r/a.ts', 'text')).toBeNull();
+      expect(await nav.inlays('/r/a.ts', 'text', ['type'])).toBeNull();
       nav.opened('/r/a.ts', 'text');
       expect(host.asked).toEqual([]);
     } finally {

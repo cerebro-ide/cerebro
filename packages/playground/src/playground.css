@@ -2950,6 +2950,19 @@ body,
   font-size: 12px;
 }
 
+.playground-chat__choice {
+  padding: 2px 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.playground-chat__choice:hover {
+  background: var(--cerebro-hover);
+}
+
 .playground-chat__spacer {
   flex: 1;
 }

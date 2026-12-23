@@ -34,6 +34,8 @@ export async function launch({ repo = newRepository(), width = 1600, height = 10
     // Started at its size: a resize after it shows, Linux's window manager can undo (window.ts).
     env: {
       ...process.env,
+      // As from a terminal: its environment is this one, not what the user's shell sets.
+      TERM: 'xterm',
       CEREBRO_USER_DATA: data,
       CEREBRO_REPO: repo,
       CEREBRO_WINDOW_SIZE: `${width}x${height}`,

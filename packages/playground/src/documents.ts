@@ -146,7 +146,7 @@ async function opened(): Promise<[string, EditorDocument][]> {
  * Whether a file that couldn't be read was deleted; if so, its document is forgotten and its tabs
  * closed.
  */
-async function deleted(path: string): Promise<boolean> {
+export async function deleted(path: string): Promise<boolean> {
   const there = await hostFor(path)
     ?.request('fs.exists', { path })
     .then(
@@ -359,6 +359,17 @@ function readAgain(path: string, doc: EditorDocument, host: Host): Promise<void>
   return now;
 }
 
+/** What else reads its file again when the open files are: an image's tab. */
+const alsoReading = new Set<() => Promise<void>>();
+
+/** Reads a file that isn't text again whenever the open files are, until the returned function. */
+export function readWithDocuments(read: () => Promise<void>): () => void {
+  alsoReading.add(read);
+  return () => {
+    alsoReading.delete(read);
+  };
+}
+
 /**
  * Reads the open files again, taking what changed on disk where there are no unsaved edits; where
  * there are, it's a conflict. Asked while a file's read runs, one more follows it, for all asked
@@ -368,6 +379,7 @@ function readAgain(path: string, doc: EditorDocument, host: Host): Promise<void>
 export async function reloadAll(): Promise<void> {
   if (!currentHost()) return;
   for (const [path, doc] of await opened()) await reload(path, doc);
+  for (const read of alsoReading) await read();
 }
 
 /** Reads an open file again, after the read under way, if any: one for all asked meanwhile. */

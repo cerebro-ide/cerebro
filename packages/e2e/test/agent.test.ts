@@ -1,6 +1,7 @@
 // The agent end to end, with a pretend `claude` on the PATH: it runs the hooks the host gave it
 // (through --settings) as Claude Code would, writes a file during its turn, and shows the arguments
-// it got. Not on Windows, where a script on the PATH can't be run by its #! line.
+// it got. On Windows a program runs it (`claude.exe`, as Claude Code's is), compiled here: a script
+// can't be run by its #! line.
 
 import { execFileSync } from 'node:child_process';
 import {
@@ -19,7 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { diffWindow, launch, type Running } from './app.js';
 
 const FAKE_CLAUDE = `#!/usr/bin/env node
-const { execSync } = require('node:child_process');
+const { execFileSync, execSync } = require('node:child_process');
 const { writeFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 // The version with every hook Cerebro gives.
@@ -35,10 +36,11 @@ const id = args.includes('--session-id') ? args[args.indexOf('--session-id') + 1
 const run = (event, more) => {
   const started = Date.now();
   try {
-    execSync(hooks[event][0].hooks[0].command, {
-      // As Claude Code's, with the folder it's working in.
-      input: JSON.stringify({ session_id: id, prompt: 'Write a file', cwd: process.cwd(), ...more }),
-    });
+    const { command, args } = hooks[event][0].hooks[0];
+    // As Claude Code's, with the folder it's working in; without a shell when it has arguments.
+    const input = JSON.stringify({ session_id: id, prompt: 'Write a file', cwd: process.cwd(), ...more });
+    if (args) execFileSync(command, args, { input });
+    else execSync(command, { input });
     console.log('hook ' + event + ' ran in ' + (Date.now() - started) + ' ms.');
   } catch (error) {
     console.log('hook ' + event + ' failed: ' + error.message);
@@ -48,12 +50,15 @@ console.log('pretend claude: ' + args.filter((_, i) => i !== at && i !== at + 1)
 run('UserPromptSubmit');
 writeFileSync('agent.txt', 'written by the agent\\n');
 const stopped = new Promise((resolve) => {
-  setTimeout(() => resolve(run('Stop')), 500);
+  const now = { model: 'pretend-1', effort: { level: 'medium' } };
+  setTimeout(() => resolve(run('Stop', now)), 500);
 });
+// Sent "/model", it takes another at once, as when one's picked from Claude Code's list.
 // Sent "ask", once its turn is over, it asks for a permission, its title as Claude Code's; sent anything else, it's answered.
 const title = (sign) => process.stdout.write('\\x1b]0;' + sign + ' Pretend\\x07');
 process.stdin.on('data', (data) => {
-  if (String(data).trim() === 'ask') {
+  if (String(data).trim() === '/model') run('PostModelSwitch', { to_model: 'pretend-2' });
+  else if (String(data).trim() === 'ask') {
     void stopped.then(() => {
       run('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'npm test' } });
       title('✳');
@@ -62,7 +67,40 @@ process.stdin.on('data', (data) => {
 });
 `;
 
-describe.skipIf(process.platform === 'win32')('the agent', () => {
+/** Windows' claude.exe: runs the script beside it with Node, its arguments as they came. */
+const LAUNCHER = `using System; using System.Diagnostics; using System.IO;
+class Claude {
+  static int Main() {
+    string all = Environment.CommandLine;
+    string rest = all[0] == '"' ? all.Substring(all.IndexOf('"', 1) + 1) : all.Substring(all.IndexOf(' '));
+    string script = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "claude.js");
+    ProcessStartInfo start = new ProcessStartInfo("node.exe", "\\"" + script + "\\"" + rest);
+    start.UseShellExecute = false;
+    Process node = Process.Start(start);
+    node.WaitForExit();
+    return node.ExitCode;
+  }
+}`;
+
+/** Puts the pretend `claude` in a folder for the PATH. */
+function installClaude(folder: string): void {
+  mkdirSync(folder);
+  if (process.platform !== 'win32') {
+    writeFileSync(join(folder, 'claude'), FAKE_CLAUDE);
+    chmodSync(join(folder, 'claude'), 0o755);
+    return;
+  }
+  writeFileSync(join(folder, 'claude.js'), FAKE_CLAUDE);
+  writeFileSync(join(folder, 'claude.cs'), LAUNCHER);
+  // The C# compiler that comes with Windows' .NET Framework.
+  const compiler = join(
+    process.env['SystemRoot'] ?? 'C:\\Windows',
+    'Microsoft.NET/Framework64/v4.0.30319/csc.exe',
+  );
+  execFileSync(compiler, ['/nologo', '/out:claude.exe', 'claude.cs'], { cwd: folder });
+}
+
+describe('the agent', () => {
   let running: Running;
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cerebro-e2e-agent-')));
   const repo = join(root, 'project');
@@ -70,9 +108,7 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
 
   beforeAll(async () => {
     execFileSync('git', ['init', '-q', '-b', 'main', repo]);
-    mkdirSync(bin);
-    writeFileSync(join(bin, 'claude'), FAKE_CLAUDE);
-    chmodSync(join(bin, 'claude'), 0o755);
+    installClaude(bin);
     running = await launch({
       CEREBRO_REPO: repo,
       PATH: `${bin}${delimiter}${process.env['PATH'] ?? ''}`,
@@ -209,6 +245,24 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
     expect(await tab.locator('.cerebro-editor-tab__detail').textContent()).toBe('project · main');
   });
 
+  it('shows its model in its Chat, and changes it in its terminal, as /model does', async () => {
+    const page = running.page;
+    const active = page.locator('.cerebro-editor-group--active');
+    const view = (name: string) => active.locator(`button[aria-label="${name}"]`);
+    const model = active.locator('.playground-chat__model');
+    await view('Chat').click();
+    await expect.poll(() => model.textContent(), { timeout: 15_000 }).toBe('pretend-1');
+    await model.click();
+    // Its terminal shows, with the keyboard: Claude Code's list is there.
+    const focused = () =>
+      active.locator('.cerebro-terminal').evaluate((at) => at.contains(document.activeElement));
+    await expect.poll(focused).toBe(true);
+    await expect.poll(shown, { timeout: 15_000 }).toContain('hook PostModelSwitch ran');
+    await view('Chat').click();
+    await expect.poll(() => model.textContent(), { timeout: 15_000 }).toBe('pretend-2');
+    await view('Terminal').click();
+  });
+
   it('lists what a session asks over the status bar, goes to it, and hears it answered', async () => {
     const page = running.page;
     const active = page.locator('.cerebro-editor-group--active');
@@ -328,3 +382,31 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
     await expect.poll(() => existsSync(join(repo, 'agent.txt'))).toBe(false);
   });
 });
+
+// Windows' environment is the same however the app's started.
+it.skipIf(process.platform === 'win32')(
+  'runs a claude that only the user’s shell finds, in an app started from the desktop',
+  async () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cerebro-e2e-shell-')));
+    const repo = join(root, 'project');
+    execFileSync('git', ['init', '-q', '-b', 'main', repo]);
+    installClaude(join(root, 'bin'));
+    // Its startup files, then the command it's given ("-i -l -c command"), or a terminal's shell.
+    const shell = join(root, 'shell');
+    writeFileSync(
+      shell,
+      `#!/bin/sh\nexport PATH="${join(root, 'bin')}:$PATH"\n[ "$3" = -c ] && eval "$4" || exec sh\n`,
+    );
+    chmodSync(shell, 0o755);
+    // Empty is unset: only a terminal sets it.
+    const running = await launch({ CEREBRO_REPO: repo, SHELL: shell, TERM: '' });
+    try {
+      await expect
+        .poll(() => running.page.locator('.cerebro-statusbar').innerText(), { timeout: 15_000 })
+        .toContain('Claude is done');
+    } finally {
+      await running.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

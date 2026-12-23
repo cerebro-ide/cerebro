@@ -5,7 +5,8 @@
 // `VcsCodeVisionProvider`'s.
 
 import { RangeSet, StateEffect, StateField, type Extension } from '@codemirror/state';
-import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from '@codemirror/view';
+import { Decoration, EditorView, WidgetType } from '@codemirror/view';
+import { asking } from './asking.js';
 import { MARKS_AFTER } from './markers.js';
 
 /** A definition's code vision: where its name is, from 0, its usages, and its author. */
@@ -111,27 +112,8 @@ const visionField = StateField.define<RangeSet<Decoration>>({
  * one of its entries handed to `actions`.
  */
 export function codeVision(ask: AskVision, actions: VisionActions, after = MARKS_AFTER): Extension {
-  const asker = ViewPlugin.define((view) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const request = () => {
-      const { doc } = view.state;
-      void ask(doc.toString()).then((found) => {
-        // Edited since: a later question answers.
-        if (view.state.doc !== doc) return;
-        view.dispatch({ effects: setVision.of(found ?? []) });
-      });
-    };
-    request();
-    return {
-      update(update: ViewUpdate) {
-        if (!update.docChanged) return;
-        clearTimeout(timer);
-        timer = setTimeout(request, after);
-      },
-      destroy() {
-        clearTimeout(timer);
-      },
-    };
+  const asker = asking(ask, after, (view, found) => {
+    view.dispatch({ effects: setVision.of(found ?? []) });
   });
   return [
     visionField,
