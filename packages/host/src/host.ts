@@ -768,7 +768,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const { worktree, branches, filter, graph } = logParams(params);
     return logGraph(worktree, git, branches, filter, graph);
   });
-  // Commits by their hashes, in the order given: the Log's rows with linear branches collapsed.
+  // Commits by their hashes, in the order given: a page of the Log's rows, from its graph.
   connection.onRequest('git.commits', (params) => {
     const { hashes } = params as { hashes?: unknown };
     if (

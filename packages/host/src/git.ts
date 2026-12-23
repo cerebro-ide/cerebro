@@ -859,8 +859,8 @@ export async function log(
 }
 
 /**
- * The commits named, in the order given, as `log` gives them: the Log's rows while its linear
- * branches are collapsed, which leaves out commits a page by position would bring.
+ * The commits named, in the order given, as `log` gives them: the Log's rows, by the hashes its
+ * graph (`logGraph`) has for them.
  */
 export async function logCommits(
   worktree: string,

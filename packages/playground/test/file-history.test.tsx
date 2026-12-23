@@ -13,7 +13,6 @@ import {
   EMPTY_TREE,
   gitTab,
   histories,
-  PAGE,
   setupLog,
   showHistory,
   type LogCommit,
@@ -181,10 +180,8 @@ describe('a file’s history, in a tab of the Git tool window', () => {
     expect(host.params('git.fileNames')).toEqual([
       { worktree: '/r', revision: 'HEAD', path: 'src/b.ts' },
     ]);
-    expect(host.params('git.log').at(-1)).toEqual({
+    expect(host.params('git.graph').at(-1)).toEqual({
       worktree: '/r',
-      skip: 0,
-      max: PAGE,
       branches: ['HEAD'],
       filter: { paths: ['src/b.ts'], follow: true },
     });
@@ -371,7 +368,8 @@ describe('a file’s history, in a tab of the Git tool window', () => {
     showHistory('a.ts');
     await expect.poll(subjects).toEqual(['Change 0']);
     const reads = () =>
-      host.params('git.log').filter((p) => (p as { filter?: unknown }).filter !== undefined).length;
+      host.params('git.graph').filter((p) => (p as { filter?: unknown }).filter !== undefined)
+        .length;
     const before = reads();
     git.byPaths['a.ts'] = history(2);
     await userEvent.click(page()?.querySelector('[aria-label="Refresh"]') as HTMLElement);

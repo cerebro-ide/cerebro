@@ -280,14 +280,6 @@ Directory after the filter, the branches pane's own action, so one setting group
 read from its source). IntelliJ's popup is a tree; Cerebro's is a searchable list (`openPicker`), so
 folders there need the popup built as a tree, with search over it: proposed first.
 
-### The Log's rows read by their hashes (approved 2026-12-23)
-
-Claude's proposal (2026-12-21), with Collapse Linear Branches: the Log reads the whole graph before
-its first page, so its pages could always be read by their hashes, from the graph (the host's
-`git.commits`), as they are while linear branches are collapsed; `git.log`'s pages by position
-would go, and with them two ways of reading the rows. Not done: it reshapes the Log's reading and
-its tests (129 of them ask `git.log`), beyond what collapsing needed.
-
 ### Polish
 
 - **Icons per file type** in the Project tree (and wherever files are listed: tabs, Go to File,
