@@ -7488,6 +7488,9 @@ changed, in a tool window of its own (the Commit tool window's, until 2026-11-03
   Cerebro as its author, whoever the user is. Each turn's end is kept by a ref under
   `refs/worktree/cerebro/turns/`: git keeps the commits, and other worktrees don't see them
   (measured). The prompt, cut to 200 characters, is the commit's message. Nothing removes them yet.
+- **A turn a background task's end started** is called by the task's summary, as Claude Code writes
+  it (`Background command "…" completed (exit code 0)`; 2026-12-23): its prompt is the task's XML, so
+  the turn was called `<task-notification>`. A session is named so too, when that's its first prompt.
 - **The index's copy keeps the index's time** (fixed 2026-11-03): git trusts a file's size and
   time as the index has them unless the file's time isn't before the index's own; it then reads
   the file ("racy git"). A copy made later hid that, so a file changed in the second the index was
