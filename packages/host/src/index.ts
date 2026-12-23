@@ -182,6 +182,7 @@ export {
   type Renaming,
   type FileEdits,
   type FileSymbol,
+  type Inherited,
   type ContextAction,
   type Highlight,
   type Located,

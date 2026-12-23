@@ -4320,9 +4320,19 @@ to change.
     the caret to move.
   - Kept in the browser's storage, one for every project, where IntelliJ keeps them per project
     (Claude's choice, open to change).
-- **Not yet:** the language's own filters and groupings in View Options (Show Fields, Inherited,
-  for JavaScript and TypeScript): WebStorm's are in its JavaScript plugin, which isn't open
-  source, so they can't be read.
+- **What's listed, and its colours** (added 2026-12-23, as WebStorm's documentation has them;
+  Claude's choices, open to change):
+  - View Options' Show heading, over Fields (on; properties too, as a class's fields are to
+    TypeScript's server) and Inherited (off): each type's members from its bases after its own, in
+    grey, each with its base's name, going to it in its file. The words' heading and both defaults
+    are a claim. The host works them out as the gutter's markers (`lsp.inherited`): a member a type
+    has itself, or has from a nearer base, by name, isn't listed again. Asked for only while it's on.
+  - A symbol's name is in the colour of changed files' names if lines of it changed since the last
+    commit, a type's too for its members', and in new files' if all its lines are new. A new file's
+    are as they are.
+  - File Structure (Ctrl+F12) has Inherited members, off each time it opens; its key again turns it
+    on and off (IntelliJ's from memory, a claim), what's highlighted staying so.
+- **Not yet:** Group Methods by Defining Type, for the inherited; the colours in File Structure.
 
 ## Scratch files (2026-11-14)
 

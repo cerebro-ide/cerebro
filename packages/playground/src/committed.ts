@@ -9,15 +9,13 @@ import { hostFor } from './environments.js';
 import { stateOf } from './repository-state.js';
 
 /**
- * What the editor of the file at `path`, from the worktree's top, marks its lines against, as the
- * settings say: undefined until it's read, where the last commit hasn't the file, or with the marks
- * off. `dispose` with the editor.
+ * The text of the file at `path`, from the worktree's top, as last committed: undefined until it's
+ * read, and where the last commit hasn't the file. `dispose` once it's not needed.
  */
-export function committedOf(
+export function committedText(
   worktree: string,
   path: string,
-  settings: Settings,
-): { committed: () => Committed | undefined; dispose: () => void } {
+): { text: () => string | undefined; dispose: () => void } {
   const text = signal<string | undefined>(undefined);
   const refs = computed(() => stateOf(worktree).refs);
   let asked = 0;
@@ -37,8 +35,24 @@ export function committedOf(
       );
     return undefined;
   });
+  return {
+    text: () => text.get(),
+    dispose: () => {
+      asked++;
+      reading.dispose();
+    },
+  };
+}
+
+/** What the file's editor marks its lines against, as the settings say: none with the marks off. */
+export function committedOf(
+  worktree: string,
+  path: string,
+  settings: Settings,
+): { committed: () => Committed | undefined; dispose: () => void } {
+  const { text, dispose } = committedText(worktree, path);
   const committed = computed((): Committed | undefined => {
-    const found = text.get();
+    const found = text();
     if (found === undefined || !settings.get('vcs.gutterMarkers')) return undefined;
     return {
       text: found,
@@ -46,11 +60,5 @@ export function committedOf(
       whitespace: settings.get('vcs.whitespaceMarkers') as boolean,
     };
   });
-  return {
-    committed: () => committed.get(),
-    dispose: () => {
-      asked++;
-      reading.dispose();
-    },
-  };
+  return { committed: () => committed.get(), dispose };
 }

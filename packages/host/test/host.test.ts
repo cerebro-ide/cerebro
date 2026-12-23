@@ -141,6 +141,7 @@ describe('language servers', () => {
       highlights: vi.fn(() => Promise.resolve([])),
       markers: vi.fn(() => Promise.resolve([])),
       structure: vi.fn(() => Promise.resolve(null)),
+      inherited: vi.fn(() => Promise.resolve([])),
       folds: vi.fn(() => Promise.resolve(null)),
       inlays: vi.fn(() => Promise.resolve(null)),
       format: vi.fn(() => Promise.resolve([])),
@@ -211,6 +212,8 @@ describe('language servers', () => {
       { path: '', line: 2, column: 1 },
     );
     expect(await ui.request('lsp.markers', file)).toEqual([]);
+    expect(await ui.request('lsp.inherited', file)).toEqual([]);
+    expect(servers.inherited).toHaveBeenCalledWith('/w', { path: '/w/b.ts', text: 'x' });
     expect(await ui.request('lsp.codeVision', file)).toEqual([]);
     expect(servers.codeVision).toHaveBeenCalledWith('/w', { path: '/w/b.ts', text: 'x' });
     expect(await ui.request('lsp.prepareTypes', { ...file, line: 1, column: 7 })).toEqual([]);

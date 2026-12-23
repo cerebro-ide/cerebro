@@ -52,7 +52,7 @@ import type { Call, Hierarchy } from './hierarchy.js';
 import { active, currentHost, hostFor, workspace } from './environments.js';
 import { fileIcon } from './file-icons.js';
 import { icon, symbolIcon } from './icons.js';
-import { openStructure, type FileSymbol } from './structure.js';
+import { openStructure, type FileSymbol, type Inherited } from './structure.js';
 
 interface Located {
   path: string;
@@ -554,10 +554,27 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       return ask<FileSymbol[]>('lsp.structure', { path, text });
     },
 
-    async fileStructure(path: string, text: string, caret: Position): Promise<void> {
+    /** What a file's types have from their bases, as its editor has it; null without a server. */
+    inherited(path: string, text: string): Promise<Inherited[] | null> {
+      return ask<Inherited[]>('lsp.inherited', { path, text });
+    },
+
+    /** File Structure; `again` says whether a key is its own, which Inherited members takes. */
+    async fileStructure(
+      path: string,
+      text: string,
+      caret: Position,
+      again?: (event: KeyboardEvent) => boolean,
+    ): Promise<void> {
       const symbols = await ask<FileSymbol[]>('lsp.structure', { path, text });
-      const chosen = await openStructure(path.split('/').at(-1) as string, symbols, caret);
-      if (chosen) openAt({ path, ...chosen.at });
+      const chosen = await openStructure(
+        path.split('/').at(-1) as string,
+        symbols,
+        caret,
+        () => ask<Inherited[]>('lsp.inherited', { path, text }),
+        again,
+      );
+      if (chosen) openAt({ path: chosen.inherited?.path ?? path, ...chosen.at });
     },
 
     /**

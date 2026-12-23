@@ -4085,6 +4085,12 @@ describe('File Structure', () => {
     await expect.poll(caret).toEqual({ line: 0, column: 0 });
     await userEvent.keyboard('{Control>}{F12}{/Control}');
     expect(await popupItems()).toEqual(['a']);
+    // Its key again, for the inherited members, which it asks for; another does nothing of its own.
+    answers.set('lsp.inherited', []);
+    await userEvent.keyboard('{Shift}{Control>}{F12}{/Control}');
+    await expect
+      .poll(() => host('/r').params('lsp.inherited'))
+      .toEqual([{ worktree: '/r', path: '/r/src/s.ts', text: '// /r/src/s.ts\nconst a = 1;\n' }]);
     expect(host('/r').params('lsp.structure')).toContainEqual({
       worktree: '/r',
       path: '/r/src/s.ts',
@@ -4154,12 +4160,38 @@ describe('the Structure tool window', () => {
         children: [],
       },
     ]);
+    answers.set('git.committed', '// /r/src/tree.ts\nconst a = 0;\n');
+    answers.set('git.state', { conflicts: false, refs: 'structure' });
+    await readState('/r');
     env().editor.open({ id: '/r/src/tree.ts', title: 'tree.ts' });
     await userEvent.click(stripe('structure'));
     const window = q('.cerebro-tool-window[data-id="structure"]');
-    await expect
-      .poll(() => window.querySelector('.playground-occurrences__name')?.textContent)
-      .toBe('a');
+    const symbol = () => window.querySelector('.playground-occurrences__name');
+    await expect.poll(() => symbol()?.textContent).toBe('a');
+    // Changed since the last commit.
+    await expect.poll(() => symbol()?.classList).toContain('playground-change--modified');
+    // The bases' members too, asked for.
+    answers.set('lsp.inherited', []);
+    const askedFor = () => host('/r').params('lsp.inherited').length;
+    const before = askedFor();
+    const inherited = async () => {
+      await userEvent.click(window.querySelector('[data-menu="structure/view"]') as HTMLElement);
+      await menuItems();
+      await userEvent.click(menuItem('Inherited'));
+    };
+    await inherited();
+    await expect.poll(askedFor).toBe(before + 1);
+    await inherited();
+    // A scratch file isn't in git: its last commit isn't asked for.
+    const committed = () => host('/r').params('git.committed').length;
+    const read = committed();
+    env().editor.open({ id: '/data/scratches/scratch_8.ts', title: 'scratch_8.ts' });
+    await expect.poll(() => symbol()?.className).toBe('playground-occurrences__name');
+    expect(committed()).toBe(read);
+    env().editor.close(env().editor.activeGroup.id, '/data/scratches/scratch_8.ts');
+    answers.delete('git.committed');
+    answers.delete('git.state');
+    await expect.poll(() => symbol()?.textContent).toBe('a');
     await userEvent.click(window.querySelector('.playground-occurrences__name') as HTMLElement);
     await expect.poll(() => carets.get('/r/src/tree.ts')).toEqual({ line: 1, column: 6 });
     // The focus stays in the tree, until Enter.

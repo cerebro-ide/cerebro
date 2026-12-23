@@ -546,6 +546,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('lsp.structure', (params) =>
     servers.structure(text(params, 'worktree'), fileOf(params)),
   );
+  connection.onRequest('lsp.inherited', (params) =>
+    servers.inherited(text(params, 'worktree'), fileOf(params)),
+  );
   connection.onRequest('lsp.folds', (params) =>
     servers.folds(text(params, 'worktree'), fileOf(params)),
   );

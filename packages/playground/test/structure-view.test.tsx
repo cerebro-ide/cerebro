@@ -12,6 +12,7 @@ import {
   OPTIONS_MENU,
   readStructureSettings,
   setupStructureView,
+  statusOf,
   StructureView,
   UPDATE_DELAY,
   VIEW_MENU,
@@ -33,11 +34,18 @@ const symbol = (name: string, kind: string, line: number, children: FileSymbol[]
   children,
 });
 
-/** Mounts the window; with no caret, as with no editor. */
-function mount(props: Omit<StructureViewProps, 'caret'> & Partial<StructureViewProps>) {
+type Needed = 'file' | 'document' | 'symbols' | 'show';
+
+/** Mounts the window; with no caret, as with no editor, nothing inherited, and outside git. */
+function mount(props: Pick<StructureViewProps, Needed> & Partial<StructureViewProps>) {
   const container = document.createElement('div');
   document.body.append(container);
-  const handle = render(() => <StructureView caret={() => undefined} {...props} />, container);
+  const none = {
+    caret: () => undefined,
+    inherited: () => Promise.resolve(null),
+    committed: () => undefined,
+  };
+  const handle = render(() => <StructureView {...none} {...props} />, container);
   cleanup = () => {
     handle.dispose();
     container.remove();
@@ -159,6 +167,56 @@ describe('the Structure tool window', () => {
   });
 });
 
+describe('the Structure tool window’s names', () => {
+  it('are in the colours of changed files’, by their lines, as the file and the last commit change', async () => {
+    const was = signal<string | undefined>(undefined);
+    const dispose = vi.fn();
+    const doc = new EditorDocument('same\nold\nadded\n');
+    const container = mount({
+      file: () => '/r/a.ts',
+      document: () => Promise.resolve(doc),
+      symbols: () =>
+        Promise.resolve([
+          symbol('same', 'function', 0),
+          symbol('old', 'function', 1),
+          symbol('added', 'function', 2),
+        ]),
+      show: () => undefined,
+      committed: () => ({ text: () => was.get(), dispose }),
+    });
+    const statuses = () =>
+      [...container.querySelectorAll('.playground-occurrences__name')].map(
+        (name) => /playground-change--(\w+)/.exec(name.className)?.[1],
+      );
+    await expect.poll(() => rows(container)).toHaveLength(3);
+    expect(statuses()).toEqual([undefined, undefined, undefined]);
+    was.set('same\nold\n');
+    await expect.poll(statuses).toEqual([undefined, undefined, 'added']);
+    doc.edit([{ from: 5, to: 8, insert: 'new' }]);
+    await expect
+      .poll(statuses, { timeout: UPDATE_DELAY + 1000 })
+      .toEqual([undefined, 'modified', 'modified']);
+    cleanup?.();
+    cleanup = undefined;
+    expect(dispose).toHaveBeenCalled();
+  });
+
+  it('are a changed file’s where lines are gone from a symbol, not from before it', () => {
+    const at = (from: number, to: number) => ({ ...symbol('f', 'function', from), to: place(to) });
+    const place = (line: number) => ({ line, column: 0 });
+    const gone = [{ start1: 2, end1: 3, start2: 2, end2: 2, kind: 'deleted' as const }];
+    expect(statusOf(at(1, 3), gone)).toBe('modified');
+    expect(statusOf(at(2, 3), gone)).toBeUndefined();
+    expect(statusOf(at(0, 1), gone)).toBeUndefined();
+    const added = [{ start1: 2, end1: 2, start2: 2, end2: 4, kind: 'inserted' as const }];
+    expect(statusOf(at(2, 3), added)).toBe('added');
+    expect(statusOf(at(1, 3), added)).toBe('modified');
+    expect(
+      statusOf({ ...at(2, 3), inherited: { path: '/r/b.ts', owner: 'B' } }, added),
+    ).toBeUndefined();
+  });
+});
+
 describe('the Structure tool window’s menus', () => {
   const services: MenuServices = {
     commands: new CommandRegistry(),
@@ -189,6 +247,10 @@ describe('the Structure tool window’s menus', () => {
     expect(menus.entries(VIEW_MENU)).toEqual([
       { heading: 'Sort' },
       { command: 'structure.sortAlphabetically' },
+      { separator: true },
+      { heading: 'Show' },
+      { command: 'structure.showFields' },
+      { command: 'structure.showInherited' },
     ]);
     expect(menus.entries(OPTIONS_MENU).map((e) => ('command' in e ? e.command : e))).toEqual([
       'structure.expandAll',
@@ -200,11 +262,15 @@ describe('the Structure tool window’s menus', () => {
     expect(
       [
         'structure.sortAlphabetically',
+        'structure.showFields',
+        'structure.showInherited',
         'structure.autoscrollToSource',
         'structure.autoscrollFromSource',
       ].map((id) => [commands.get(id)?.label, checked(id)]),
     ).toEqual([
       ['Alphabetically', false],
+      ['Fields', true],
+      ['Inherited', false],
       ['Navigate with Single Click', true],
       ['Always Select Opened Element', false],
     ]);
@@ -221,6 +287,46 @@ describe('the Structure tool window’s menus', () => {
     commands.execute('structure.sortAlphabetically');
     await expect.poll(() => rows(container)).toEqual(['b', 'C', 'y', 'X', 'a']);
     expect(readStructureSettings().alphabetical).toBe(false);
+  });
+
+  it('hides fields and shows them again, what’s expanded kept', async () => {
+    const container = mountFound({
+      symbols: () =>
+        Promise.resolve([
+          symbol('C', 'class', 0, [symbol('x', 'property', 1), symbol('run', 'method', 2)]),
+          symbol('D', 'class', 3, [symbol('y', 'field', 4)]),
+          { ...symbol('odd', '', 5), kind: undefined } as unknown as FileSymbol,
+        ]),
+    });
+    await expect.poll(() => rows(container)).toEqual(['C', 'x', 'run', 'D', 'y', 'odd']);
+    commands.execute('structure.showFields');
+    await expect.poll(() => rows(container)).toEqual(['C', 'run', 'D', 'odd']);
+    expect(readStructureSettings().fields).toBe(false);
+    commands.execute('structure.showFields');
+    await expect.poll(() => rows(container)).toEqual(['C', 'x', 'run', 'D', 'y', 'odd']);
+  });
+
+  it('shows what types inherit after their own, muted, with its base, which it goes to', async () => {
+    const show = vi.fn();
+    const base = { ...symbol('area', 'method', 3), inherited: { path: '/r/b.ts', owner: 'Base' } };
+    const inherited = vi.fn(() =>
+      Promise.resolve([{ at: { line: 2, column: 6 }, members: [base] }]),
+    );
+    const container = mountFound({ show, inherited });
+    await expect.poll(() => rows(container)).toHaveLength(5);
+    expect(inherited).not.toHaveBeenCalled();
+    commands.execute('structure.showInherited');
+    await expect.poll(() => rows(container)).toEqual(['b', 'C', 'y', 'X', 'area', 'a']);
+    expect(inherited).toHaveBeenCalledWith('/r/a.ts', 'text');
+    const row = container.querySelector('.playground-structure__inherited') as HTMLElement;
+    expect(row.nextElementSibling?.textContent).toBe('Base');
+    await userEvent.click(row);
+    await expect
+      .poll(() => show.mock.calls)
+      .toEqual([[{ path: '/r/b.ts', line: 3, column: 6 }, false]]);
+    commands.execute('structure.showInherited');
+    await expect.poll(() => rows(container)).toHaveLength(5);
+    expect(readStructureSettings().inherited).toBe(false);
   });
 
   it('collapses and expands all', async () => {
@@ -302,12 +408,16 @@ describe('readStructureSettings', () => {
       alphabetical: false,
       toSource: true,
       fromSource: false,
+      fields: true,
+      inherited: false,
     });
     localStorage.removeItem('cerebro.structure');
     expect(readStructureSettings()).toEqual({
       alphabetical: false,
       toSource: true,
       fromSource: false,
+      fields: true,
+      inherited: false,
     });
   });
 });

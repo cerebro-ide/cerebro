@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   baseNames,
+  inheritedIn,
   markersOf,
   subtypesOf,
   supertypesOf,
@@ -77,6 +78,43 @@ describe('the names in a type’s header', () => {
     expect(baseNames('class A extends B', place('a', 0, 6), 'A')).toEqual([place('a', 0, 16)]);
     const long = `class A extends ${'B'.repeat(2_000)} implements C {`;
     expect(baseNames(long, place('a', 0, 6), 'A')).toEqual([place('a', 0, 16)]);
+  });
+});
+
+describe('what a type inherits', () => {
+  it('is its bases’ members, the nearest’s of each name, but its own', async () => {
+    // C extends B, which extends A; D extends nothing.
+    const files = {
+      c: {
+        text: 'class C extends B {\n  own() {}\n  run() {}\n}\nclass D {}\n',
+        symbols: [
+          symbol('C', CLASS, 0, 6, [symbol('own', METHOD, 1, 2), symbol('run', METHOD, 2, 2)]),
+          symbol('D', CLASS, 4, 6),
+        ],
+      },
+      b: {
+        text: 'class B extends A {\n  walk() {}\n  run() {}\n}\n',
+        symbols: [
+          symbol('B', CLASS, 0, 6, [symbol('walk', METHOD, 1, 2), symbol('run', METHOD, 2, 2)]),
+        ],
+      },
+      a: {
+        text: 'class A {\n  walk() {}\n  far() {}\n}\n',
+        symbols: [
+          symbol('A', CLASS, 0, 6, [symbol('walk', METHOD, 1, 2), symbol('far', METHOD, 2, 2)]),
+        ],
+      },
+    };
+    const ask = fake(files, { 'c:0:16': [place('b', 0, 6)], 'b:0:16': [place('a', 0, 6)] });
+    expect(await inheritedIn('c', ask)).toEqual([
+      {
+        type: place('c', 0, 6),
+        members: [
+          { path: 'b', owner: 'B', symbol: symbol('walk', METHOD, 1, 2) },
+          { path: 'a', owner: 'A', symbol: symbol('far', METHOD, 2, 2) },
+        ],
+      },
+    ]);
   });
 });
 

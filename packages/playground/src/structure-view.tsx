@@ -10,18 +10,20 @@
 // (`Sorter.ALPHA_SORTER`, names compared ignoring case, off to start with); Options, with Expand
 // All and Collapse All, then IntelliJ's two Autoscrolls under their words, Navigate with Single
 // Click (to source, on) and Always Select Opened Element (from source, off: a second after the
-// caret moves, the innermost symbol holding it selected, without showing it again). The language's
-// own filters and groupings aren't there: JavaScript's aren't in IntelliJ's open source. Kept in
-// the browser's storage, one for every project (IntelliJ keeps them per project): Claude's choice,
-// open to change.
+// caret moves, the innermost symbol holding it selected, without showing it again). View Options'
+// Show has WebStorm's two for JavaScript, by its documentation: Fields (on, a claim), and Inherited
+// (off, a claim), each type's members from its bases after its own, in grey. A symbol with lines
+// changed since the last commit has its name in the colour of changed files' names, one all new in
+// new files'. Kept in the browser's storage, one for every project (IntelliJ keeps them per
+// project): Claude's choice, open to change.
 
 import { onCleanup } from '@cerebro-ide/jsx';
-import { effect, signal, untracked } from '@cerebro-ide/reactive';
+import { computed, effect, signal, untracked } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { TreeModel, TreeView, type TreeRow } from '@cerebro-ide/ui-tree';
-import type { EditorDocument } from '@cerebro-ide/ui-editor';
+import { changedLines, EditorDocument, type ChangedLines } from '@cerebro-ide/ui-editor';
 import { symbolIcon } from './icons.js';
-import type { FileSymbol } from './structure.js';
+import { holds, withInherited, type FileSymbol, type Inherited } from './structure.js';
 
 interface Place {
   path: string;
@@ -42,20 +44,32 @@ export function readStructureSettings(): {
   alphabetical: boolean;
   toSource: boolean;
   fromSource: boolean;
+  fields: boolean;
+  inherited: boolean;
 } {
   try {
     const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as {
       alphabetical?: unknown;
       toSource?: unknown;
       fromSource?: unknown;
+      fields?: unknown;
+      inherited?: unknown;
     };
     return {
       alphabetical: stored.alphabetical === true,
       toSource: stored.toSource !== false,
       fromSource: stored.fromSource === true,
+      fields: stored.fields !== false,
+      inherited: stored.inherited === true,
     };
   } catch {
-    return { alphabetical: false, toSource: true, fromSource: false };
+    return {
+      alphabetical: false,
+      toSource: true,
+      fromSource: false,
+      fields: true,
+      inherited: false,
+    };
   }
 }
 
@@ -63,6 +77,8 @@ const settings = readStructureSettings();
 const alphabetical = signal(settings.alphabetical);
 const toSource = signal(settings.toSource);
 const fromSource = signal(settings.fromSource);
+const fields = signal(settings.fields);
+const inherited = signal(settings.inherited);
 
 function saveSettings() {
   try {
@@ -72,6 +88,8 @@ function saveSettings() {
         alphabetical: alphabetical.peek(),
         toSource: toSource.peek(),
         fromSource: fromSource.peek(),
+        fields: fields.peek(),
+        inherited: inherited.peek(),
       }),
     );
   } catch {
@@ -87,6 +105,8 @@ export function setupStructureView(services: MenuServices): void {
   const { commands, menus } = services;
   const toggles = [
     ['structure.sortAlphabetically', 'Alphabetically', alphabetical],
+    ['structure.showFields', 'Fields', fields],
+    ['structure.showInherited', 'Inherited', inherited],
     ['structure.autoscrollToSource', 'Navigate with Single Click', toSource],
     ['structure.autoscrollFromSource', 'Always Select Opened Element', fromSource],
   ] as const;
@@ -119,6 +139,10 @@ export function setupStructureView(services: MenuServices): void {
   });
   menus.contribute({ menu: VIEW_MENU, item: { heading: 'Sort' } });
   menus.contribute({ menu: VIEW_MENU, item: { command: 'structure.sortAlphabetically' } });
+  menus.contribute({ menu: VIEW_MENU, item: { heading: 'Show' }, group: 'b' });
+  for (const command of ['structure.showFields', 'structure.showInherited']) {
+    menus.contribute({ menu: VIEW_MENU, item: { command }, group: 'b' });
+  }
   for (const command of ['structure.expandAll', 'structure.collapseAll']) {
     menus.contribute({ menu: OPTIONS_MENU, item: { command }, group: 'a' });
   }
@@ -138,6 +162,10 @@ export interface StructureViewProps {
   document: (path: string) => Promise<EditorDocument | { error: string }>;
   /** A file's symbols, for its text, from its language server; null without one. */
   symbols: (path: string, text: string) => Promise<readonly FileSymbol[] | null>;
+  /** What a file's types have from their bases, for its text; null without a server. */
+  inherited: (path: string, text: string) => Promise<readonly Inherited[] | null>;
+  /** A file's text as last committed, read reactively, until disposed; none for one not in git. */
+  committed: (path: string) => { text: () => string | undefined; dispose: () => void } | undefined;
   /** Shows a place in its file's editor; `focus` puts the focus there. */
   show: (at: Place, focus: boolean) => void;
   /** The active editor's caret, read reactively: Always Select Opened Element follows it. */
@@ -149,9 +177,37 @@ interface SymbolNode {
   symbol: FileSymbol;
 }
 
-/** Symbols' nodes, keyed by where they are in the file, so sorting keeps their keys. */
+const FIELDS = new Set(['field', 'property']);
+
+/**
+ * Symbols' nodes, but fields if they're not shown, keyed by where they are in the file, so sorting
+ * and hiding some keep their keys.
+ */
 const nodes = (symbols: readonly FileSymbol[], parent: string): SymbolNode[] =>
-  symbols.map((symbol, index) => ({ key: `${parent}/${String(index)}`, symbol }));
+  symbols
+    .map((symbol, index) => ({ key: `${parent}/${String(index)}`, symbol }))
+    .filter(({ symbol }) => fields.peek() || !FIELDS.has(symbol.kind ?? ''));
+
+/**
+ * What a symbol's lines say of it, as a changed file's status: all of them new, or some changed;
+ * nothing for one as it was, or inherited.
+ */
+export function statusOf(
+  symbol: FileSymbol,
+  changes: readonly ChangedLines[],
+): 'added' | 'modified' | undefined {
+  if (symbol.inherited) return undefined;
+  const first = symbol.from.line;
+  const last = symbol.to.line;
+  // Lines gone are between two of its lines, not before its first.
+  const on = changes.filter(({ start2, end2 }) =>
+    start2 === end2 ? first < start2 && start2 <= last : start2 <= last && end2 > first,
+  );
+  if (on.length === 0) return undefined;
+  return on.some((c) => c.kind === 'inserted' && c.start2 <= first && c.end2 > last)
+    ? 'added'
+    : 'modified';
+}
 
 /** As Java's `compareToIgnoreCase`, which IntelliJ's sorter uses: not by the locale. */
 export function compareIgnoringCase(a: string, b: string): number {
@@ -160,16 +216,12 @@ export function compareIgnoringCase(a: string, b: string): number {
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
-/** Whether `a` is at or before `b`. */
-const upTo = (a: Place | FileSymbol['at'], b: Place | FileSymbol['at']) =>
-  a.line < b.line || (a.line === b.line && a.column <= b.column);
-
 /** The keys from the outermost symbol holding `caret` down to the innermost; none if none does. */
 export function keysAt(symbols: readonly FileSymbol[], caret: FileSymbol['at']): string[] {
   const keys: string[] = [];
   let list = nodes(symbols, '');
   for (;;) {
-    const holding = list.find(({ symbol }) => upTo(symbol.from, caret) && upTo(caret, symbol.to));
+    const holding = list.find(({ symbol }) => holds(symbol, caret));
     if (!holding) return keys;
     keys.push(holding.key);
     list = nodes(holding.symbol.children, holding.key);
@@ -193,13 +245,29 @@ function FileStructure(props: StructureViewProps & { path: string }) {
   const { path } = props;
   /** The symbols last read: undefined until then, null without a server. */
   const read = signal<readonly FileSymbol[] | null | undefined>(undefined);
+  /** The text they were read from, which their lines are compared in. */
+  const readFrom = signal<string | undefined>(undefined);
   let asked = 0;
   const ask = async (text: string) => {
     const mine = ++asked;
-    const symbols = await props.symbols(path, text);
+    const [symbols, types] = await Promise.all([
+      props.symbols(path, text),
+      inherited.peek() ? props.inherited(path, text) : null,
+    ]);
     // Only the latest answer: an earlier one may come after it.
-    if (mine === asked) read.set(symbols);
+    if (mine !== asked) return;
+    readFrom.set(text);
+    read.set(symbols && types ? withInherited(symbols, types) : symbols);
   };
+  const committed = props.committed(path);
+  onCleanup(() => committed?.dispose());
+  const changes = computed(() => {
+    const was = committed?.text();
+    const now = readFrom.get();
+    return was === undefined || now === undefined
+      ? []
+      : changedLines(new EditorDocument(was).text.peek(), new EditorDocument(now).text.peek());
+  });
   // The document's effect is made once it's read: stopped with the view, or at once if it's gone.
   let disposed = false;
   let stop: (() => void) | undefined;
@@ -215,10 +283,14 @@ function FileStructure(props: StructureViewProps & { path: string }) {
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     let first = true;
+    let withBases = inherited.peek();
     const watching = effect(() => {
       const text = doc.text.get().toString();
-      if (first) {
+      const turned = inherited.get() !== withBases;
+      withBases = inherited.peek();
+      if (first || turned) {
         first = false;
+        clearTimeout(timer);
         void ask(text);
       } else {
         clearTimeout(timer);
@@ -241,12 +313,18 @@ function FileStructure(props: StructureViewProps & { path: string }) {
         </p>
       );
     }
-    return untracked(() => <Tree {...props} found={symbols} />);
+    return untracked(() => <Tree {...props} found={symbols} changes={() => changes.get()} />);
   };
 }
 
 /** The symbols' tree, every symbol with members expanded; selecting one shows it. */
-function Tree(props: StructureViewProps & { path: string; found: readonly FileSymbol[] }) {
+function Tree(
+  props: StructureViewProps & {
+    path: string;
+    found: readonly FileSymbol[];
+    changes: () => readonly ChangedLines[];
+  },
+) {
   const sorted = (list: SymbolNode[]) =>
     alphabetical.peek()
       ? list.sort((a, b) => compareIgnoringCase(a.symbol.name, b.symbol.name))
@@ -257,16 +335,16 @@ function Tree(props: StructureViewProps & { path: string; found: readonly FileSy
         sorted(node ? nodes(node.symbol.children, node.key) : nodes(props.found, '')),
       ),
     key: (node) => node.key,
-    isLeaf: (node) => node.symbol.children.length === 0,
+    isLeaf: (node) => nodes(node.symbol.children, node.key).length === 0,
   });
   shownTree.set(model);
-  // Sorted otherwise: read again, what's expanded and selected kept.
-  let sorting = alphabetical.peek();
-  const resorting = effect(() => {
-    if (alphabetical.get() !== sorting) {
-      sorting = alphabetical.peek();
-      void model.refresh();
-    }
+  // Sorted otherwise, or its fields shown or not: read again, what's expanded and selected kept.
+  let first = true;
+  const relisting = effect(() => {
+    alphabetical.get();
+    fields.get();
+    if (!first) void model.refresh();
+    first = false;
     return undefined;
   });
   const expand = (list: readonly SymbolNode[]) => {
@@ -278,7 +356,7 @@ function Tree(props: StructureViewProps & { path: string; found: readonly FileSy
   };
   expand(nodes(props.found, ''));
   const go = (node: SymbolNode, focus: boolean) => {
-    props.show({ path: props.path, ...node.symbol.at }, focus);
+    props.show({ path: node.symbol.inherited?.path ?? props.path, ...node.symbol.at }, focus);
   };
   // Autoscroll to Source: the selected symbol shown, the focus left in the tree; not one
   // Always Select Opened Element selected.
@@ -310,12 +388,18 @@ function Tree(props: StructureViewProps & { path: string; found: readonly FileSy
   });
   onCleanup(() => {
     following.dispose();
-    resorting.dispose();
+    relisting.dispose();
     fromCaret.dispose();
     clearTimeout(timer);
     // A tree goes before the next one's made.
     shownTree.set(undefined);
   });
+  const nameClass = (symbol: FileSymbol) => {
+    const status = statusOf(symbol, props.changes());
+    const name = 'playground-occurrences__name';
+    if (symbol.inherited) return `${name} playground-structure__inherited`;
+    return status ? `${name} playground-change--${status}` : name;
+  };
   return (
     <TreeView
       model={model}
@@ -323,7 +407,10 @@ function Tree(props: StructureViewProps & { path: string; found: readonly FileSy
       openParents
       row={(node) => [
         symbolIcon(node.symbol.kind),
-        <span class="playground-occurrences__name">{node.symbol.name}</span>,
+        <span class={() => nameClass(node.symbol)}>{node.symbol.name}</span>,
+        node.symbol.inherited ? (
+          <span class="playground-structure__owner">{node.symbol.inherited.owner}</span>
+        ) : null,
       ]}
       openSelected
       onOpen={(node) => {

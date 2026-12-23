@@ -357,6 +357,12 @@ body,
   white-space: nowrap;
 }
 
+/* Structure's inherited members, and the base each is from. */
+.playground-structure__inherited,
+.playground-structure__owner {
+  color: var(--cerebro-text-muted);
+}
+
 /* A changed file in the Commit tool window: its name in its status's colour, then its folder. */
 .playground-change--modified,
 .playground-change--renamed {

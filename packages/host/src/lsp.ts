@@ -19,6 +19,7 @@ import { serverFor, servers, type ServerSpec } from '@cerebro-ide/servers';
 import { filesUnder } from './files.js';
 import { definitionsOf, type AskDefinitions, type Definition } from './code-vision.js';
 import {
+  inheritedIn,
   markersOf,
   subtypesOf,
   supertypesOf,
@@ -548,6 +549,12 @@ export interface FileSymbol extends Span {
   /** Where its name starts: where going to it puts the caret. */
   at: { line: number; column: number };
   children: FileSymbol[];
+}
+
+/** What a type of a file inherits: where the type's name is, and the members, each in its file. */
+export interface Inherited {
+  at: { line: number; column: number };
+  members: (FileSymbol & { inherited: { path: string; owner: string } })[];
 }
 
 /** Flat SymbolInformation, as bash-language-server answers (measured). */
@@ -1728,6 +1735,21 @@ export class LanguageServers {
   structure(worktree: string, file: OpenFile): Promise<FileSymbol[] | null> {
     return this.#ask(worktree, file.path, async (server, languageId) =>
       structureOf(await server.symbols(file, languageId)),
+    );
+  }
+
+  /** The members a file's types inherit, for Structure's Inherited; null as the markers. */
+  inherited(worktree: string, file: OpenFile): Promise<Inherited[] | null> {
+    return this.#worked(this.#typesAsk(worktree, file.path, file), async (ask) =>
+      (await inheritedIn(file.path, ask)).map(({ type: { line, column }, members }) => ({
+        at: { line, column },
+        members: members.map(({ path, owner, symbol }) => ({
+          ...(structureOf([symbol])[0] as FileSymbol),
+          // Where it's from says enough: not what's in it.
+          children: [],
+          inherited: { path, owner },
+        })),
+      })),
     );
   }
 

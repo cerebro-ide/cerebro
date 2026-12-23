@@ -90,4 +90,53 @@ describe('File Structure', () => {
     await userEvent.keyboard('{Escape}');
     expect(await none).toBeUndefined();
   });
+
+  it('has the inherited members too, asked for once, from their checkbox or the popup’s key', async () => {
+    const area = { ...symbol('walk', 'method', 9, 9), inherited: { path: '/r/b.ts', owner: 'B' } };
+    let asked = 0;
+    const inherited = () => {
+      asked++;
+      return Promise.resolve([{ at: place(0, 6), members: [area] }]);
+    };
+    const again = (event: KeyboardEvent) => event.key === 'F9';
+    const chosen = openStructure('shapes.ts', SYMBOLS, place(5), inherited, again);
+    const own = ['Square', 'side', 'area', 'make'];
+    expect(await popupItems()).toEqual(own);
+    expect(highlighted()).toBe('make');
+    const labels = () =>
+      [...document.querySelectorAll('.cerebro-popup-item__label')].map((l) => l.textContent);
+    await userEvent.keyboard('{F9}');
+    await expect.poll(labels).toEqual(['Square', 'side', 'area', 'walk', 'make']);
+    // What's highlighted stays so, though it's further down.
+    expect(highlighted()).toBe('make');
+    const box = document.querySelector('.cerebro-popup input[type="checkbox"]') as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    await userEvent.click(box);
+    await expect.poll(labels).toEqual(own);
+    await userEvent.click(box);
+    await expect.poll(labels).toHaveLength(5);
+    expect(asked).toBe(1);
+    await userEvent.keyboard('walk{Enter}');
+    expect((await chosen)?.inherited).toEqual({ path: '/r/b.ts', owner: 'B' });
+  });
+
+  it('has no inherited members without an answer, or without symbols', async () => {
+    let asked = 0;
+    const inherited = () => {
+      asked++;
+      return Promise.resolve(null);
+    };
+    const again = (event: KeyboardEvent) => event.key === 'F9';
+    void openStructure('shapes.ts', SYMBOLS, place(9), inherited, again);
+    expect(await popupItems()).toHaveLength(4);
+    await userEvent.keyboard('{F9}');
+    await expect.poll(() => asked).toBe(1);
+    expect(await popupItems()).toHaveLength(4);
+    await closeAll();
+    void openStructure('a.txt', null, place(0), inherited, again);
+    await expect.poll(() => document.querySelector('.cerebro-popup__empty')).not.toBeNull();
+    await userEvent.keyboard('{F9}');
+    expect(asked).toBe(1);
+    await userEvent.keyboard('{Escape}');
+  });
 });
