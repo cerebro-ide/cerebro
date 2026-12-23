@@ -11,7 +11,7 @@
 // Opened File, each off to start with (`ProjectViewState`), kept in the browser's storage.
 
 import { onCleanup } from '@cerebro-ide/jsx';
-import type { Tab } from '@cerebro-ide/layout';
+import type { EditorArea, Tab } from '@cerebro-ide/layout';
 import { effect, signal, untracked, type Signal } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { TreeModel, TreeView, type TreeSource } from '@cerebro-ide/ui-tree';
@@ -192,6 +192,39 @@ export function setupProjectOptions(services: MenuServices): void {
     });
     menus.contribute({ menu: 'project/options', item: { command: id } });
   }
+}
+
+/**
+ * IntelliJ's Open in Right Split, for the file selected in the Project view: in the split at the
+ * right of the active one, made if there's none.
+ */
+export function setupOpenInRightSplit(
+  { commands, menus, keymap }: MenuServices,
+  editor: () => EditorArea | undefined,
+  open: (tab: Tab) => void,
+): void {
+  const file = (context?: unknown) => {
+    const nodes = projectTargets(context as { tabMenu?: true } | undefined);
+    return nodes?.length === 1 && nodes[0]?.kind === 'file' ? nodes[0] : undefined;
+  };
+  commands.register({
+    id: 'project.openInRightSplit',
+    label: 'Open in Right Split',
+    enabled: (context) => file(context) !== undefined,
+    visible: (context) => file(context) !== undefined,
+    run: (context) => {
+      const { path, name } = file(context) as FileNode;
+      editor()?.activateRight();
+      open({ id: path, title: name });
+    },
+  });
+  keymap?.bindDefault('Shift+Enter', 'project.openInRightSplit');
+  menus.contribute({
+    menu: 'project/node',
+    item: { command: 'project.openInRightSplit' },
+    group: 'e-open',
+    order: -1,
+  });
 }
 
 /**

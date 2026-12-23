@@ -191,6 +191,8 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
       model.selectAll();
       return;
     }
+    // Not the tree's: the app's, as the Project view's Open in Right Split.
+    if (event.key === 'Enter' && event.shiftKey) return;
     const keys: Record<string, () => void> = {
       ArrowDown: () => {
         model.move(1, extend);

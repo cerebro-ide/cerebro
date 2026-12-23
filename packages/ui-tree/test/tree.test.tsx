@@ -93,8 +93,13 @@ async function mount(
   const tree = container.querySelector('.cerebro-tree') as HTMLElement;
   const rows = () => [...container.querySelectorAll<HTMLElement>('.cerebro-tree-row')];
   const row = (key: string) => container.querySelector(`[data-key="${key}"]`) as HTMLElement;
-  const key = (k: string) => {
-    const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+  const key = (k: string, mods: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', {
+      key: k,
+      ...mods,
+      bubbles: true,
+      cancelable: true,
+    });
     tree.dispatchEvent(event);
     return event.defaultPrevented;
   };
@@ -307,6 +312,9 @@ describe('TreeView', () => {
     model.select('top.md');
     key('Enter');
     expect(opened).toHaveBeenCalledWith({ path: 'top.md', folder: false });
+    // Shift+Enter is the app's.
+    key('Enter', { shiftKey: true });
+    expect(opened).toHaveBeenCalledTimes(1);
     model.select('small');
     key('Enter');
     await settle();

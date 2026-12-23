@@ -220,6 +220,25 @@ export class EditorArea {
   }
 
   /**
+   * Activates the group at the active one's right, split off it if it has none, for what's opened
+   * next. Nothing's at the right of a group with no tabs: it stays.
+   */
+  activateRight(): void {
+    const group = this.activeGroup;
+    if (group.tabs.length === 0) return;
+    let node: EditorNode = group;
+    for (let parent = this.parentOf(node); parent; parent = this.parentOf(node)) {
+      const next = parent.children[parent.children.indexOf(node) + 1];
+      if (parent.orientation === 'horizontal' && next) {
+        this.activeGroupId = (groupsOf(next)[0] as EditorGroup).id;
+        return;
+      }
+      node = parent;
+    }
+    this.split(group.id, 'right');
+  }
+
+  /**
    * Moves a tab into a new group split off `toId` in `direction`. Splitting a group's only tab off
    * itself would leave it where it is, so that does nothing.
    */

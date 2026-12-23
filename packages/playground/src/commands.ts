@@ -486,6 +486,7 @@ export function setupCommands(
         recent: recentItems,
         actions: actionItems,
         open: navigation.openAt,
+        toRight: () => ed()?.activateRight(),
       },
       tab,
       text,

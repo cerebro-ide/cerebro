@@ -65,6 +65,7 @@ const sources: SearchSources = {
   recent: () => recent,
   actions: () => actions.map(result),
   open: (at) => void opened.push(at),
+  toRight: () => void ran.push('to the right'),
 };
 
 beforeAll(() => {
@@ -188,6 +189,19 @@ describe('Search Everywhere', () => {
     await userEvent.keyboard('{Enter}');
     await done;
     expect(opened).toEqual([{ path: '/r/src/widget.ts', line: 2, column: 13, end: 19 }]);
+  });
+
+  it('opens what has a place in the right split with Shift+Enter, and only runs an action', async () => {
+    const before = ran.length;
+    void searchEverywhere(sources, 'symbols', 'makeWidget');
+    await popupItems();
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    await expect.poll(() => opened.at(-1)).toMatchObject({ path: '/r/src/widget.ts', line: 9 });
+    expect(ran.slice(before)).toEqual(['to the right']);
+    void searchEverywhere(sources, 'actions', 'Undo');
+    await popupItems();
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    await expect.poll(() => ran.slice(before)).toEqual(['to the right', 'Undo']);
   });
 
   it('moves between the tabs with Tab and Shift+Tab, or a click, each listing its kind', async () => {

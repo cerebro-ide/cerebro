@@ -2537,8 +2537,7 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     `--cherry-pick`, so a branch merged by a squash of several commits isn't seen as applied. Read
     again with the Log.
   - **Not yet:** Show Root Names (Cerebro's Log has one repository); GitHub's checks' column.
-- **Not yet:** a commit's files' menu's other items (Show Diff in a New Tab or Window); a commit's
-  right-click menu's other items; IntelliJ's Log is a tab beside Console in the Git window, here it's all the window
+- **Not yet:** a commit's right-click menu's other items; IntelliJ's Log is a tab beside Console in the Git window, here it's all the window
   holds. (Corrected 2026-11-16: the branches pane's toolbar has all of IntelliJ's actions, its
   `Git.Log.Branches.Toolbar.Actions` being an empty group for plugins, and its search.)
 - **Checkout Revision** (added 2026-11-14), in a commit's menu before Compare with Local, as
@@ -5014,6 +5013,8 @@ sessions belong to the project, many to it, each knowing where it's working now.
   in (the hooks' `cwd`, measured: a session that enters a worktree with Claude Code's EnterWorktree
   gives the worktree from then on), its state (working, waiting, done, as the agent's) and when it
   was last heard from. `sessions.list`, and `sessions.changed` as one changes.
+- **A session's tab takes the keyboard as it's opened** (added 2026-12-23), its terminal or its
+  Chat's field, as a file's editor does. New Session left it on its button, where Enter made another.
 - **`/rename` in the session** (added 2026-12-23; Ido: "a rename inside a session had no effect of the
   tab name and panel data"): Claude Code writes the name to the session's transcript (a
   `custom-title` entry, measured on 2.1.357), which the host watches from the first hook that tells
@@ -7529,8 +7530,13 @@ below, other than following IntelliJ, are Claude's and open to change.
   agent's code calls starts there. Files alone, as the index has the project's definitions only, and
   off each time it opens. Asked of ripgrep as it's turned on: this repository's 38,000 took 0.12 s to
   list, and at most 0.11 s to match against one letter (measured). Claude's choices, open to change.
-- **Not yet:** the filter and "Open In Right Split" from IntelliJ's popup; the classes and symbols of
-  non-project files.
+- **Open in Right Split** (added 2026-12-23), on Shift+Enter: what's chosen, a file or a definition
+  or a line of text, opens in the split at the right of the active one; a line under the list says
+  so (its words are Claude's). Also for the file selected in the Project view, by the same key or its
+  menu, as IntelliJ's help has it ("Split screen"): the split already at the right is used, "the next
+  right split" from there, and one is made where there's none. An agent's change and what it calls
+  can so be read side by side. **Not yet:** in Recent Files.
+- **Not yet:** the filter from IntelliJ's popup; the classes and symbols of non-project files.
 
 ## Search (2026-10-26)
 

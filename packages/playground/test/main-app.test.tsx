@@ -1277,6 +1277,9 @@ describe('the Agent Sessions window', () => {
     });
     const tab = () => q('.cerebro-editor-group--active .cerebro-editor-tab--active');
     expect(tab().textContent).toContain('New session');
+    // Its terminal has the keyboard, not the button: Enter there made another.
+    const focused = () => document.activeElement?.closest('.cerebro-editor-tab-content--active');
+    await expect.poll(() => focused()?.querySelector('.cerebro-terminal')).toBeTruthy();
     expect(tab().querySelector('.cerebro-editor-tab__icon svg')?.outerHTML).toBe(
       (icon('agent') as Element).outerHTML,
     );
@@ -1539,6 +1542,16 @@ describe('the Agent Sessions window', () => {
     await expect
       .poll(() => q('.cerebro-editor-tab--active .cerebro-editor-tab__title').textContent)
       .toBe('Fresh');
+    // Shown again from a list, its Chat's field has the keyboard.
+    const panel = document.querySelector('.cerebro-tool-window[data-id="agentSessions"]');
+    if (!panel) await userEvent.click(stripe('agentSessions'));
+    await userEvent.click(row('k'));
+    expect(document.activeElement?.classList.contains('playground-chat__field')).toBe(false);
+    await userEvent.dblClick(row('k'));
+    await expect
+      .poll(() => document.activeElement?.classList.contains('playground-chat__field'))
+      .toBe(true);
+    if (!panel) await userEvent.click(stripe('agentSessions'));
     expect((q('.playground-chat__field') as HTMLTextAreaElement).value).toBe('Half typed');
     await userEvent.click(button('Terminal'));
     // Another tab has no such buttons.
@@ -2923,6 +2936,34 @@ describe('the Project view’s menu', () => {
     env().editor.open({ id: 'untitled-9', title: 'untitled-9' });
     expect(await directory()).toEqual({ path: '/r/gen', directory: true });
     env().editor.close(env().editor.activeGroupId, 'untitled-9');
+  });
+
+  it('opens the file selected in the Project view in the right split with Shift+Enter', async () => {
+    answers.set('fs.list', [{ path: '/r/a.ts', name: 'a.ts', kind: 'file' }]);
+    if (!document.querySelector('.playground-project')) await userEvent.click(stripe('project'));
+    window.dispatchEvent(new Event('focus'));
+    await vi.waitUntil(() => row('/r/a.ts'));
+    const { editor } = env();
+    editor.open({ id: '/r/b.ts', title: 'b.ts' });
+    const left = editor.activeGroup;
+    const before = editor.groups.length;
+    await userEvent.click(row('/r/a.ts'));
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    await expect.poll(() => editor.groups.length).toBe(before + 1);
+    const right = editor.activeGroup;
+    expect([right.active, left.active]).toEqual(['/r/a.ts', '/r/b.ts']);
+    // The split there, from the left; from its menu too, but not for a folder.
+    editor.activate(left.id, '/r/b.ts');
+    await userEvent.click(row('/r/a.ts'), { button: 'right' });
+    await userEvent.click(menuItem('Open in Right Split'));
+    await expect.poll(() => editor.activeGroupId).toBe(right.id);
+    expect(editor.groups).toHaveLength(before + 1);
+    await userEvent.click(row('/r'), { button: 'right' });
+    expect(await menuItems()).not.toContain('Open in Right Split');
+    await userEvent.keyboard('{Escape}');
+    editor.close(right.id, '/r/a.ts');
+    editor.close(left.id, '/r/b.ts');
+    answers.delete('fs.list');
   });
 
   it('compares the two files selected, or one with another chosen, or with the editor’s', async () => {

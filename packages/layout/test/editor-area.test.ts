@@ -205,6 +205,29 @@ describe('EditorArea: splits', () => {
     expect(shape(area.root)).toBe('[a]');
   });
 
+  it('activates the group at the right, whatever it’s split in, or splits one off', () => {
+    const area = new EditorArea();
+    const first = area.activeGroupId;
+    // Empty: what's opened next goes there.
+    area.activateRight();
+    expect(shape(area.root)).toBe('[]');
+    area.open(tab('a'));
+    area.activateRight();
+    area.open(tab('b'));
+    expect(shape(area.root)).toBe('h([a] [b])');
+    const second = area.activeGroupId;
+    // The one there, from the left; from a group below too, to the first of several.
+    const below = area.split(first, 'down', 'a').id;
+    area.split(second, 'down', 'b');
+    area.activate(below, 'a');
+    area.activateRight();
+    expect(area.activeGroupId).toBe(second);
+    // From the last, a new one.
+    area.activateRight();
+    area.open(tab('c'));
+    expect(shape(area.root)).toBe('h(v([a] [a]) v(h([b] [c]) [b]))');
+  });
+
   it('adds a sibling for a split in the same direction, sharing its space', () => {
     const area = new EditorArea();
     const first = area.activeGroupId;

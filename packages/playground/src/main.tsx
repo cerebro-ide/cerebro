@@ -69,6 +69,7 @@ import {
   projectTarget,
   ProjectTree,
   selectInTree,
+  setupOpenInRightSplit,
   setupProjectOptions,
   type FileNode,
 } from './project.js';
@@ -651,6 +652,7 @@ setupNewFile(services, {
   },
 });
 setupScratches(services, { open: navigation.open });
+setupOpenInRightSplit(services, editor, navigation.open);
 setupEditorGitMenu(services.menus, () => {
   const env = active();
   return env !== undefined && hostFor(env.id) !== undefined && gitRepository.get();
@@ -2920,6 +2922,25 @@ function SessionPane({ session, worktree }: { session: string; worktree: string 
     // Shown by now: what's asked there is answered with the keyboard.
     sessionTerminal(session, worktree)?.focus();
   };
+  // Opened from a list or as a new one, it takes the keyboard, as a file's editor does: once a time.
+  const { id: tab } = sessionTab(session);
+  const focus = effect(() => {
+    if (focusing.get(tab) === undefined) return undefined;
+    // After the current task: a new tab isn't in the document yet.
+    queueMicrotask(() => {
+      focusing.delete(tab);
+      if (viewOf(session) !== 'chat') sessionTerminal(session, worktree)?.focus();
+      else {
+        document
+          .querySelector<HTMLElement>('.cerebro-editor-tab-content--active .playground-chat__field')
+          ?.focus();
+      }
+    });
+    return undefined;
+  });
+  onCleanup(() => {
+    focus.dispose();
+  });
   // Its terminal, kept as the view switches.
   return () =>
     viewOf(session) === 'chat' ? (
