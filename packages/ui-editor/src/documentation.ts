@@ -122,7 +122,7 @@ export function documentationView(
 }
 
 /** The place of a position in the editor, zero-based. */
-function placeOf(state: EditorState, pos: number): Place {
+export function placeOf(state: EditorState, pos: number): Place {
   const line = state.doc.lineAt(pos);
   return { line: line.number - 1, column: pos - line.from };
 }

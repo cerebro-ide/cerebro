@@ -31,7 +31,13 @@ export {
   type Signatures,
 } from './parameters.js';
 export { NOTHING_TO_RENAME, type AskRenaming, type Rename, type Renaming } from './rename.js';
-export { FOLDS_AFTER, type AskFolds, type Fold, type FoldKeys } from './folding.js';
+export {
+  FOLDS_AFTER,
+  type AskFolds,
+  type Fold,
+  type FoldedPart,
+  type FoldKeys,
+} from './folding.js';
 export {
   ALREADY_FORMATTED,
   fileIn,
@@ -105,7 +111,12 @@ export {
   type MergeLeft,
 } from './merge-view.js';
 export { mergeChanges, type Lines, type MergeChange, type MergeKind } from './merge.js';
-export { EditorDocument, type FileFormat, type LineSeparator } from './document.js';
+export {
+  EditorDocument,
+  type EditorPlace,
+  type FileFormat,
+  type LineSeparator,
+} from './document.js';
 export { detectIndent, indentText, indentUnitOf, type Indent } from './indent.js';
 export { formatLineColumn, parseLineColumn, positionText, type Selected } from './line.js';
 export {

@@ -225,6 +225,7 @@ import { openMenu } from '@cerebro-ide/ui-menu';
 import { openDialog, prompt } from '@cerebro-ide/ui-dialog';
 import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 import { computed, effect, ObservableMap, signal, untracked } from '@cerebro-ide/reactive';
+import { FilePlaces } from './file-places.js';
 import { restoreLayout, saveLayout } from './persist.js';
 import { applyTheme } from './theme.js';
 import {
@@ -1533,10 +1534,12 @@ setActiveProject(() => activeProject()?.path);
 window.cerebro?.project.onShow((path) => {
   environments.showProject(path);
 });
+/** Where what a window keeps between runs is kept: each its own, by its first project. */
+const keptAs = (name: string) => (initial[0] ? `${name}:${initial[0].path}` : name);
+const filePlaces = new FilePlaces(keptAs('cerebro.places'));
 // The layout as it was left, else the defaults: one environment open.
 const persisted = {
-  // Each window keeps its own, by its first project.
-  key: initial[0] ? `cerebro.layout:${initial[0].path}` : 'cerebro.layout',
+  key: keptAs('cerebro.layout'),
   tools: layout.toolWindows,
   workspace,
   resolve: existingWorktree,
@@ -2672,6 +2675,7 @@ function Code(props: { path: string; env: string }) {
   const marked = inside === undefined ? undefined : committedOf(props.env, inside, settings);
   onCleanup(() => marked?.dispose());
   void documentFor(props.path, () => sampleText(props.path)).then((result) => {
+    if (!('error' in result)) result.start = filePlaces.placeOf(props.path, result);
     loaded.set(result);
     if (!('error' in result) && navigation.available()) {
       navigation.opened(props.path, result.text.peek().toString());
@@ -2712,6 +2716,7 @@ function Code(props: { path: string; env: string }) {
             focus={() => focusing.get(props.path)}
             onCaret={(at, selected) => {
               carets.set(props.path, at);
+              filePlaces.moved(props.path, state, { caret: at });
               if (selected) selections.set(props.path, selected);
               else selections.delete(props.path);
             }}
@@ -2723,6 +2728,10 @@ function Code(props: { path: string; env: string }) {
             onScroll={(top) => {
               tops.set(props.path, top);
               topLine.set(top);
+              filePlaces.moved(props.path, state, { top });
+            }}
+            onFold={(folds) => {
+              filePlaces.moved(props.path, state, { folds });
             }}
             annotate={() => annotationFor(props.path)}
             bookmarks={() => bookmarkMarks(props.env, props.path)}

@@ -12,14 +12,24 @@ import { historyField } from '@codemirror/commands';
 import { diff } from '@codemirror/merge';
 import { ChangeSet, Text, type StateEffect } from '@codemirror/state';
 import { computed, signal, type Computed, type Signal } from '@cerebro-ide/reactive';
+import type { FoldedPart } from './folding.js';
 import { historyNames } from './history.js';
 import { notesField } from './notes.js';
+import type { Place } from './usages.js';
 
 /**
  * The fields an editor's state is kept with between editors: the undo history, and a review note
  * being typed, with the rest.
  */
 export const KEPT = { history: historyField, historyNames, notes: notesField };
+
+/** Where an editor is in a file: its caret, its top line, and what's folded. */
+export interface EditorPlace {
+  caret: Place;
+  /** The line at the top, zero-based. */
+  top: number;
+  folds: readonly FoldedPart[];
+}
 
 export class EditorDocument {
   /** The text in the editor. */
@@ -34,6 +44,10 @@ export class EditorDocument {
   private readonly diskFormat: Signal<FileFormat>;
   /** The last editor's state (selection, history), for the next one; undefined before any. */
   state: unknown;
+  /** What was folded in the last editor, for the next one. */
+  folds: readonly FoldedPart[] = [];
+  /** Where the document's first editor opens: as it was left in an earlier run. */
+  start: EditorPlace | undefined;
   /** Where the last editor was scrolled (`EditorView.scrollSnapshot`), for the next one. */
   scroll: StateEffect<unknown> | undefined;
   /**

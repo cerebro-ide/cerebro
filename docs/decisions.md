@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Where a file was left (2026-12-23)](#where-a-file-was-left-2026-12-23): its caret, its top line and what's folded, kept between editors and between runs
 - [Tabs and splits: the rest of WebStorm's (2026-12-23)](#tabs-and-splits-the-rest-of-webstorms-2026-12-23): Close Tabs to the Left and Right, Split and Move, the opposite group, Unsplit, going between splits; Hide All Tool Windows, by a double click on a tab too
 - [Highlight Usages in File (2026-12-23)](#highlight-usages-in-file-2026-12-23): a symbol's usages kept as the caret moves on (Ctrl+Shift+F7), F3 going between them; a word's or the selected text's too
 - [Colours previewed in the gutter (2026-12-23)](#colours-previewed-in-the-gutter-2026-12-23): a style sheet's colours, a swatch each, clicked to pick another, written as the one it replaces was
@@ -3093,7 +3094,7 @@ change.
   - macOS System Shortcuts' Alt+Shift keys for all: CodeMirror's base fallback is skipped on macOS
     with Alt, so they can't match.
   - Settings' Fold by default page (Imports alone is on there), end-of-fold markers in the gutter,
-    folds kept across reopening a file, and a menu for the actions.
+    and a menu for the actions. (Folds are kept since 2026-12-23: "Where a file was left".)
 
 ## Logging in to remotes (2026-11-08)
 
@@ -4625,6 +4626,26 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Where a file was left (2026-12-23)
+
+WebStorm parity, Claude's choices, open to change. A file's caret and scroll were kept while the
+app ran, its folds not at all, and after a restart each open file was at its first line.
+
+- **What's folded stays folded** when a file's tab is switched away from or closed, and opened
+  again. Kept with the document (`EditorDocument.folds`), as its caret, its history and its scroll
+  are; folded as the editor opens, so nothing moves under the eye.
+- **Between runs, the caret, the line at the top and the folds** (`file-places.ts`), for the 200
+  files moved in last, a closed file's too, in the browser's storage beside the layout, each
+  window's its own. IntelliJ keeps these in its workspace file: a claim.
+- **A file changed meanwhile** (an agent's work, a checkout): the caret and the top line are kept
+  within the text. Its folds are dropped when the text's length differs, as they may be anywhere;
+  a change that leaves the length the same isn't noticed.
+- Going to a place in the file (a usage, a problem) goes there, as before.
+- Seen in the app: a function folded at line 152, the window reloaded: the same caret and fold, the
+  same line at the top.
+- **Not yet:** the selection and several carets between runs (the caret only). A region folded and
+  kept, then left again before its server answers, shows dots instead of its name.
 
 ## Tabs and splits: the rest of WebStorm's (2026-12-23)
 

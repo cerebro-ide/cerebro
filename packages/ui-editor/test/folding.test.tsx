@@ -186,6 +186,62 @@ describe('folding', () => {
     expect(chevrons(root)[6]).toBe('');
   });
 
+  it('keeps what’s folded for the document’s next editor, and says it as it changes', async () => {
+    const document = new EditorDocument(TEXT);
+    const onFold = vi.fn();
+    const folds = () => Promise.resolve(FOLDS);
+    let root = mount({ document, folds, onFold });
+    await expect.poll(() => chevrons(root).filter(Boolean).length).toBe(4);
+    await userEvent.click(root.querySelector('.cm-content') as HTMLElement);
+    expect(onFold).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Control>}{Shift>}{Minus}{/Shift}{/Control}');
+    const folded = ['/**...*/', 'function f() {...}', 'Setup', 'let a =...', ''];
+    expect(lines(root)).toEqual(folded);
+    expect(onFold).toHaveBeenLastCalledWith([
+      { from: at(0, 3), to: at(2, 1), text: '...' },
+      { from: at(3, 14), to: at(5, 0), text: '...' },
+      { from: at(6, 0), to: at(8, 13), text: 'Setup' },
+      { from: at(9, 7), to: at(10, 4), text: '...' },
+    ]);
+    cleanup?.();
+    // Folded as it opens, before where it folds is answered.
+    root = mount({ document, folds: () => new Promise(() => undefined) });
+    expect(lines(root)).toEqual(folded);
+  });
+
+  it('opens as an earlier run left it: the caret, the line at the top and what was folded', async () => {
+    const text = Array.from({ length: 300 }, (_, i) => `line ${String(i)}`).join('\n');
+    const document = new EditorDocument(text);
+    document.start = {
+      caret: at(120, 2),
+      top: 110,
+      folds: [
+        { from: at(112, 8), to: at(115, 8), text: 'Setup' },
+        // Past the text, or empty in it: left out.
+        { from: at(900, 0), to: at(901, 0), text: '...' },
+        { from: at(2, 0), to: at(900, 0), text: '...' },
+        { from: at(299, 8), to: at(299, 20), text: '...' },
+      ],
+    };
+    const onCaret = vi.fn();
+    const onScroll = vi.fn();
+    const root = mount({ document, onCaret, onScroll });
+    expect(onCaret).toHaveBeenLastCalledWith(at(120, 2), undefined);
+    await vi.waitFor(() => {
+      expect(onScroll).toHaveBeenLastCalledWith(110);
+    });
+    expect(lines(root)).toContain('line 112Setup');
+    expect(root.querySelectorAll('.cerebro-folded')).toHaveLength(1);
+  });
+
+  it('opens within a text shorter than an earlier run left it', () => {
+    const document = new EditorDocument('one\ntwo');
+    document.start = { caret: at(9, 9), top: 9, folds: [] };
+    const onCaret = vi.fn();
+    mount({ document, onCaret });
+    expect(onCaret).toHaveBeenLastCalledWith(at(1, 3), undefined);
+  });
+
   it('shows a folded part’s lines as the pointer rests on it, as IntelliJ’s; gone as it leaves, at a key, a scroll or a click', async () => {
     const root = mount({ document: new EditorDocument(TEXT), folds: () => Promise.resolve(FOLDS) });
     await userEvent.click(root.querySelector('.cm-content') as HTMLElement);

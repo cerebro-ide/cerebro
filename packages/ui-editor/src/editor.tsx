@@ -32,6 +32,7 @@ import {
 } from '@codemirror/commands';
 import {
   bracketMatching,
+  foldedRanges,
   HighlightStyle,
   indentUnit,
   syntaxHighlighting,
@@ -77,6 +78,7 @@ import {
   documentationKeys,
   type AskDocumentation,
   type OpenLink,
+  placeOf,
 } from './documentation.js';
 import { quickDefinitionKeys, type AskQuickDefinition } from './quick-definition.js';
 import { scrollbarPreview } from './scrollbar-preview.js';
@@ -91,7 +93,14 @@ import {
 import { addNote, reviewNotes, showNotes, type LineNote, type NoteEvents } from './notes.js';
 import { parameterInfo, parameterKeys, type AskSignatures } from './parameters.js';
 import { renameKeys, renaming, type AskRenaming, type Rename } from './rename.js';
-import { foldKeys, folding, type AskFolds } from './folding.js';
+import {
+  foldedParts,
+  foldKeys,
+  folding,
+  withFolded,
+  type AskFolds,
+  type FoldedPart,
+} from './folding.js';
 import { actionKeys, type EditorAction } from './actions.js';
 import { formattable, formatting, type AskFormat } from './format.js';
 import { findAndReplace } from './find.js';
@@ -225,6 +234,8 @@ export interface CodeEditorProps {
   hasContextActions?: AskContextActions;
   /** The line at the top of the editor, zero-based: each time it scrolls. */
   onScroll?: (top: number) => void;
+  /** What's folded, each time that changes. */
+  onFold?: (folds: FoldedPart[]) => void;
   /** The bookmarks, on their lines (zero-based), shown in a gutter before the line numbers. */
   bookmarks?: () => readonly BookmarkMark[];
   /** Where the bookmarks are once an edit has moved them, as IntelliJ's follow their lines. */
@@ -620,7 +631,6 @@ function centerScroll(view: EditorView, pos: number, down: boolean): StateEffect
 /** Positions already revealed (`reveal`), likewise: a later editor shows where the last was. */
 const revealed = new WeakSet<object>();
 
-/** A position in the editor as a line and column, zero-based. */
 /** What the main selection holds, if it holds anything. */
 function selectedIn(state: EditorState): Selected | undefined {
   const { from, to, empty } = state.selection.main;
@@ -647,11 +657,6 @@ function rightPress(event: MouseEvent, view: EditorView): void {
     (range) => !range.empty && range.from <= pos && pos <= range.to,
   );
   if (!inside) view.dispatch({ selection: { anchor: pos }, userEvent: 'select.pointer' });
-}
-
-function placeOf(state: EditorState, pos: number): { line: number; column: number } {
-  const line = state.doc.lineAt(pos);
-  return { line: line.number - 1, column: pos - line.from };
 }
 
 /** The word at a position in the editor, if there is one. */
@@ -1863,6 +1868,13 @@ export function CodeEditor(props: CodeEditorProps): Node {
           if (update.selectionSet || update.docChanged) caret(update.state);
         })
       : [],
+    props.onFold
+      ? EditorView.updateListener.of((update) => {
+          if (foldedRanges(update.startState) !== foldedRanges(update.state)) {
+            props.onFold?.(foldedParts(update.state));
+          }
+        })
+      : [],
     selectionSteps,
     expansion,
     // Several carets, as IntelliJ's: added by the mouse and the occurrence actions.
@@ -1931,15 +1943,28 @@ export function CodeEditor(props: CodeEditorProps): Node {
     // The last, so that what else is behind the text shows over it, a breadcrumb's symbol too.
     activeLine,
   ];
+  // As the document's last editor was left; its first, as an earlier run left it.
+  const start = doc?.state === undefined ? doc?.start : undefined;
+  let opening =
+    doc?.state === undefined
+      ? EditorState.create({ doc: doc ? doc.text.peek() : (props.text ?? ''), extensions })
+      : EditorState.fromJSON(doc.state, { extensions }, KEPT);
+  let scrollTo = doc?.scroll;
+  if (start) {
+    const { caret: at, top } = start;
+    // The file may have changed since: kept within its text.
+    const line = opening.doc.line(Math.min(at.line + 1, opening.doc.lines));
+    const anchor = Math.min(line.from + at.column, line.to);
+    opening = opening.update({ selection: { anchor } }).state;
+    const first = opening.doc.line(Math.min(top + 1, opening.doc.lines));
+    scrollTo = EditorView.scrollIntoView(first.from, { y: 'start', yMargin: 0 });
+  }
   const view = new EditorView({
     parent: shadow,
     root: shadow,
-    state:
-      doc?.state === undefined
-        ? EditorState.create({ doc: doc ? doc.text.peek() : (props.text ?? ''), extensions })
-        : EditorState.fromJSON(doc.state, { extensions }, KEPT),
+    state: withFolded(opening, start?.folds ?? doc?.folds ?? []),
     // Scrolled as the last editor of the document was, as IntelliJ keeps a file's place in its tab.
-    ...(doc?.scroll === undefined ? {} : { scrollTo: doc.scroll }),
+    ...(scrollTo === undefined ? {} : { scrollTo }),
   });
   caret(view.state);
   view.dom.addEventListener('contextmenu', (event) => {
@@ -2078,6 +2103,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     view.scrollDOM.removeEventListener('scroll', scrolled);
     if (doc) {
       doc.state = view.state.toJSON(KEPT);
+      doc.folds = foldedParts(view.state);
       doc.scroll = view.scrollSnapshot();
     }
     watch.dispose();
