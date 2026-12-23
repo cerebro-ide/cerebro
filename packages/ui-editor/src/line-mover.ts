@@ -3,7 +3,7 @@
 // after that (`afterMove`), then the moved lines indented again where they land, unless the mover
 // says not to (`MoveInfo.indentTarget`).
 
-import { ensureSyntaxTree, indentRange, syntaxTree } from '@codemirror/language';
+import { indentRange, syntaxTree } from '@codemirror/language';
 import {
   ChangeSet,
   EditorSelection,
@@ -12,6 +12,7 @@ import {
   type TransactionSpec,
 } from '@codemirror/state';
 import type { Tree } from '@lezer/common';
+import { parsed } from './parsed.js';
 
 /** Lines, zero-based, `end` past them: IntelliJ's `LineRange`. */
 export interface Lines {
@@ -98,9 +99,8 @@ export class LineMover {
     // The moved lines, their line break left out, as the mover's own changes left them.
     const from = own.mapPos(movedFrom, -1);
     const to = own.mapPos(movedFrom + text.length - 1, 1);
-    ensureSyntaxTree(fixed, to, 200);
     const indented = this.indentTarget
-      ? indentRange(fixed, from, to)
+      ? indentRange(parsed(fixed, to), from, to)
       : ChangeSet.empty(fixed.doc.length);
     const { anchor, head } = state.selection.main;
     const map = (pos: number) => indented.mapPos(own.mapPos(pos + shift, 1), 1);

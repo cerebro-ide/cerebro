@@ -4,6 +4,7 @@ import {
   compare,
   kindOf,
   lineChange,
+  lineDiff,
   previousBlock,
   translateLine,
   type Change,
@@ -227,5 +228,26 @@ describe('lineChange', () => {
       text: 'd e F',
       parts: [{ from: 4, to: 5, kind: 'modified' }],
     });
+  });
+});
+
+describe('lineDiff', () => {
+  const drawn = (was: string, now: string) =>
+    lineDiff(was, now).map(
+      ({ kind, text }) => `${{ kept: ' ', deleted: '-', inserted: '+' }[kind]}${text}`,
+    );
+
+  it('is the lines taken out and put in, among those left, in one column', () => {
+    expect(drawn('a\nb\nc\nd', 'a\nB\nB2\nc\nd\ne')).toEqual([
+      ' a',
+      '-b',
+      '+B',
+      '+B2',
+      ' c',
+      ' d',
+      '+e',
+    ]);
+    expect(drawn('a\nb', 'b')).toEqual(['-a', ' b']);
+    expect(drawn('a', 'a')).toEqual([' a']);
   });
 });

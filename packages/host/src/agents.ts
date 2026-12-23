@@ -106,8 +106,24 @@ export interface Heard {
   text: string;
 }
 
-/** A background task's end, as Claude Code tells it to the session: as a prompt (measured, 2.1.354). */
+/**
+ * What Claude Code tells the session of a background task: as a prompt, its end with a `<status>`, a
+ * monitor's event without one (measured, 2.1.356).
+ */
 const NOTIFIED = /^<task-notification>\s*<task-id>([^<]+)<\/task-id>/;
+
+const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"' };
+
+/**
+ * A prompt in words: what's told of a background task by its summary (`Background command "…"
+ * completed (exit code 0)`), which every one of 826 had (measured, 2.1.356), its characters escaped
+ * as XML's.
+ */
+function inWords(prompt: string): string {
+  const summary = NOTIFIED.test(prompt) && /<summary>(.*?)<\/summary>/s.exec(prompt)?.[1];
+  if (!summary) return prompt;
+  return summary.replace(/&(amp|lt|gt|quot);/g, (_, name: string) => ENTITIES[name] as string);
+}
 
 /** An agent's status, as the UI hears it. */
 export interface AgentStatus {
@@ -118,7 +134,7 @@ export interface AgentStatus {
   cwd?: string;
   /** The hook that told it. */
   event: string;
-  /** For a prompt sent: the prompt. */
+  /** For a prompt sent: the prompt; for what's told of a background task, its summary. */
   prompt?: string;
   /** What it tells, in a line, if anything. */
   last?: Heard;
@@ -282,9 +298,11 @@ export function listenForHooks(
     };
     const started = result.backgroundTaskId;
     const stopped = message.input.tool_name === 'TaskStop' ? result.task_id : undefined;
-    const ended = typeof prompt === 'string' ? NOTIFIED.exec(prompt)?.[1] : stopped;
-    // A task's end isn't the user's prompt.
-    const said = typeof prompt === 'string' && ended === undefined ? prompt : undefined;
+    const task = typeof prompt === 'string' ? NOTIFIED.exec(prompt)?.[1] : undefined;
+    const over = task !== undefined && (prompt as string).includes('<status>');
+    const ended = over ? task : stopped;
+    // What's told of a task isn't the user's prompt.
+    const said = typeof prompt === 'string' && task === undefined ? prompt : undefined;
     const last = lastOf(message.input, said);
     const { model, background_tasks: tasks } = message.input;
     const own = typeof message.input.agent_id !== 'string';
@@ -302,7 +320,7 @@ export function listenForHooks(
       state,
       sessionId: typeof id === 'string' ? id : undefined,
       event: message.event,
-      ...(typeof prompt === 'string' ? { prompt } : {}),
+      ...(typeof prompt === 'string' ? { prompt: inWords(prompt) } : {}),
       ...(last ? { last } : {}),
       ...(own ? {} : { subagent: true as const }),
       ...(own && typeof cwd === 'string' ? { cwd: toSlashes(cwd, platform) } : {}),

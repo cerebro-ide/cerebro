@@ -1,4 +1,4 @@
-// Lines of a file drawn as code, highlighted as the editor highlights them, each with its number:
+// Lines of a file drawn as code, highlighted as the editor highlights them; and with their numbers,
 // Recent Locations' rows, as IntelliJ's (`RecentLocationsRenderer`, read from its source).
 
 import { highlightCode, type Highlighter } from '@lezer/highlight';
@@ -18,39 +18,29 @@ function highlighter(): Highlighter {
 }
 
 /**
- * Lines `first` to `last` (zero-based, both in the text, both drawn) of a file's text, its language
- * by its path; plain for one without.
+ * Lines `first` to `last` (zero-based, both in the text, both drawn; all of them, not said) of a
+ * file's text as code, its language by its path; plain for one without.
  */
-export function codeSnippet(path: string, text: string, first: number, last: number): HTMLElement {
-  const lines = text.split('\n');
-  const from = lines.slice(0, first).reduce((at, line) => at + line.length + 1, 0);
-  const to = lines.slice(0, last + 1).reduce((at, line) => at + line.length + 1, 0) - 1;
-  const snippet = document.createElement('div');
-  snippet.className = 'cerebro-snippet';
-  let number = first;
-  let code!: HTMLElement;
-  const line = () => {
-    const row = document.createElement('div');
-    row.className = 'cerebro-snippet__line';
-    const gutter = document.createElement('span');
-    gutter.className = 'cerebro-snippet__number';
-    gutter.textContent = String(number + 1);
-    code = document.createElement('span');
-    code.className = 'cerebro-snippet__code';
-    row.append(gutter, code);
-    snippet.append(row);
-    number++;
-  };
-  line();
+export function codeLines(
+  path: string,
+  text: string,
+  first = 0,
+  last = Infinity,
+): DocumentFragment[] {
+  const lines = text.split('\n').slice(0, last + 1);
   const language = fileLanguage(path);
   if (!language) {
-    code.textContent = lines[first] as string;
-    for (let i = first + 1; i <= last; i++) {
-      line();
-      code.textContent = lines[i] as string;
-    }
-    return snippet;
+    return lines.slice(first).map((line) => {
+      const code = document.createDocumentFragment();
+      code.append(line);
+      return code;
+    });
   }
+  const lengthOf = (some: string[]) => some.reduce((at, line) => at + line.length + 1, 0);
+  const from = lengthOf(lines.slice(0, first));
+  const to = lengthOf(lines) - 1;
+  let code = document.createDocumentFragment();
+  const drawn = [code];
   highlightCode(
     text,
     language.parser.parse(text),
@@ -65,9 +55,31 @@ export function codeSnippet(path: string, text: string, first: number, last: num
       span.className = classes;
       code.append(span);
     },
-    line,
+    () => {
+      code = document.createDocumentFragment();
+      drawn.push(code);
+    },
     from,
     Math.max(from, to),
   );
+  return drawn;
+}
+
+/** Lines `first` to `last` of a file's text, as `codeLines` draws them, each with its number. */
+export function codeSnippet(path: string, text: string, first: number, last: number): HTMLElement {
+  const snippet = document.createElement('div');
+  snippet.className = 'cerebro-snippet';
+  codeLines(path, text, first, last).forEach((line, index) => {
+    const row = document.createElement('div');
+    row.className = 'cerebro-snippet__line';
+    const gutter = document.createElement('span');
+    gutter.className = 'cerebro-snippet__number';
+    gutter.textContent = String(first + index + 1);
+    const code = document.createElement('span');
+    code.className = 'cerebro-snippet__code';
+    code.append(line);
+    row.append(gutter, code);
+    snippet.append(row);
+  });
   return snippet;
 }

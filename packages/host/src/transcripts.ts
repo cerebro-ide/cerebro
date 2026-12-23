@@ -5,11 +5,17 @@
 // a string or text (and image) blocks; its tool results are `user` entries of `tool_result` blocks,
 // a skill's text is marked `isMeta`, a subagent's entries `isSidechain`, and a slash command comes
 // as `<command-name>…` (after a `<local-command-caveat>…`, marked `isMeta`), a background task's end
-// as `<task-notification>…`.
+// as `<task-notification>…`. On 2.1.356: a prompt sent while Claude works is an `attachment` entry of
+// type `queued_command`, and nowhere else, as are a task's end (`commandMode: 'task-notification'`)
+// and another session's message (`isMeta`); a compaction is a `system` entry of subtype
+// `compact_boundary`, and the summary it leaves a `user` entry marked `isCompactSummary`; a turn
+// stopped is a `user` entry, `[Request interrupted by user]`; and an answer that failed (a limit
+// reached) is an `assistant` entry marked `isApiErrorMessage`.
 
 import { randomUUID } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
 import { open, type FileHandle } from 'node:fs/promises';
+import { stripVTControlCharacters } from 'node:util';
 
 /** A prompt the user sent in a session. */
 export interface Prompt {
@@ -26,16 +32,44 @@ interface Entry {
   timestamp?: unknown;
   isMeta?: unknown;
   isSidechain?: unknown;
+  isCompactSummary?: unknown;
+  isApiErrorMessage?: unknown;
+  subtype?: unknown;
+  /** A `system` entry's words. */
+  content?: unknown;
   message?: { content?: unknown; usage?: unknown } | null;
+  attachment?: { type?: unknown; commandMode?: unknown; isMeta?: unknown; prompt?: unknown } | null;
 }
 
-/** A prompt's text: a string, or text blocks joined; undefined for anything else. */
+/** A prompt's text: a string, or text blocks joined, or `[image]` for images alone; else undefined. */
 function textOf(content: unknown): string | undefined {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return undefined;
   const blocks = content as { type?: unknown; text?: unknown }[];
   if (!blocks.every((b) => b.type === 'text' || b.type === 'image')) return undefined;
-  return blocks.flatMap((b) => (typeof b.text === 'string' ? [b.text] : [])).join('\n');
+  const text = blocks.flatMap((b) => (typeof b.text === 'string' ? [b.text] : [])).join('\n');
+  return text === '' && blocks.length > 0 ? '[image]' : text;
+}
+
+/** What the user sent, as an entry has it: at once, or while Claude worked. */
+function sentIn(entry: Entry): unknown {
+  if (entry.type === 'user' && entry.isMeta !== true && entry.isCompactSummary !== true) {
+    return entry.message?.content;
+  }
+  const { type, commandMode, isMeta, prompt } = entry.attachment ?? {};
+  const queued = type === 'queued_command' && commandMode === 'prompt' && isMeta !== true;
+  return queued ? prompt : undefined;
+}
+
+/** A turn stopped, as Claude Code writes it among the prompts. */
+const INTERRUPTED = /^\[(Request interrupted by user.*)\]$/;
+
+/** What happened to the conversation, in Claude Code's words: a turn stopped, or a compaction. */
+function noteOf(entry: Entry): string | undefined {
+  if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
+    return typeof entry.content === 'string' ? entry.content : undefined;
+  }
+  return INTERRUPTED.exec(textOf(sentIn(entry)) ?? '')?.[1];
 }
 
 /** A part of an entry's content, as far as it's known: none of it is certain. */
@@ -52,8 +86,7 @@ interface Part {
 
 /** The prompt an entry is, if it's one the user sent. */
 function promptOf(entry: Entry, id: string): Prompt | undefined {
-  if (entry.type !== 'user' || entry.isMeta === true) return undefined;
-  const text = textOf(entry.message?.content);
+  const text = textOf(sentIn(entry));
   if (text === undefined || /^<(command-|local-command-|task-notification>)/.test(text)) {
     return undefined;
   }
@@ -78,21 +111,27 @@ function contextOf(entry: Entry): number | undefined {
 
 /**
  * A session's conversation, as its Chat view shows it: the prompts, the replies (Markdown), and the
- * tool calls, each with its result once it has one. A reply's thinking isn't shown.
+ * tool calls, each with its result once it has one, and what happened to it: a turn stopped, a
+ * compaction. A reply's thinking isn't shown. A reply that's an error is Claude Code's, not Claude's.
  */
 export type ChatEntry =
   | ({ kind: 'prompt' } & Prompt)
-  | { kind: 'reply'; id: string; text: string }
+  | { kind: 'reply'; id: string; text: string; error?: boolean }
+  | { kind: 'note'; id: string; text: string }
   | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; error?: boolean };
 
-/** A tool result's text: a string, or its text blocks joined, an image as `[image]`. */
+/**
+ * A tool result's text: a string, or its text blocks joined, an image as `[image]`; without the
+ * terminal's colours (`ESC[32m`), which some commands print even to a file.
+ */
 function resultText(content: unknown): string {
-  if (typeof content === 'string') return content;
+  if (typeof content === 'string') return stripVTControlCharacters(content);
   if (!Array.isArray(content)) return '';
-  return (content as { type?: unknown; text?: unknown }[])
+  const text = (content as { type?: unknown; text?: unknown }[])
     .map((b) => (typeof b.text === 'string' ? b.text : b.type === 'image' ? '[image]' : ''))
-    .filter((text) => text !== '')
+    .filter((part) => part !== '')
     .join('\n');
+  return stripVTControlCharacters(text);
 }
 
 /**
@@ -257,6 +296,11 @@ export class Transcript {
     if (entry.type === 'assistant') this.#context = contextOf(entry) ?? this.#context;
     if (typeof entry.uuid !== 'string') return;
     const id = entry.uuid;
+    const note = noteOf(entry);
+    if (note !== undefined) {
+      this.#push({ kind: 'note', id, text: note });
+      return;
+    }
     const prompt = promptOf(entry, id);
     if (prompt) {
       this.#push({ kind: 'prompt', ...prompt });
@@ -265,15 +309,16 @@ export class Transcript {
     const content = entry.message?.content;
     if (!Array.isArray(content)) return;
     (content as Part[]).forEach((part, index) => {
-      if (entry.type === 'assistant') this.#addPart(part, `${id}:${String(index)}`);
-      else if (entry.type === 'user' && part.type === 'tool_result') this.#addResult(part);
+      if (entry.type === 'assistant') {
+        this.#addPart(part, `${id}:${String(index)}`, entry.isApiErrorMessage === true);
+      } else if (entry.type === 'user' && part.type === 'tool_result') this.#addResult(part);
     });
   }
 
   /** A part of an answer: a reply, or a tool call. */
-  #addPart(part: Part, id: string): void {
+  #addPart(part: Part, id: string, error: boolean): void {
     if (part.type === 'text' && typeof part.text === 'string') {
-      this.#push({ kind: 'reply', id, text: part.text });
+      this.#push({ kind: 'reply', id, text: part.text, ...(error ? { error } : {}) });
     } else if (
       part.type === 'tool_use' &&
       typeof part.id === 'string' &&

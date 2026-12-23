@@ -384,6 +384,13 @@ body,
   white-space: nowrap;
 }
 
+/* When it ended, after it, and never cut short. */
+.playground-turn__time {
+  flex: none;
+  margin-left: 4px;
+  color: var(--cerebro-text-muted);
+}
+
 /* The name keeps its size; a long folder is cut short. */
 .playground-change {
   flex: none;
@@ -2912,6 +2919,35 @@ body,
 
 /* The prompt field, as the web app's: a rounded box below the conversation, its send button at its
    end; it grows with its lines up to a third of the view. */
+/* What the session is at, over the field: nothing once it's done. */
+.playground-chat__state {
+  display: flex;
+  box-sizing: border-box;
+  gap: 8px;
+  width: calc(100% - 48px);
+  max-width: 712px;
+  margin: 0 auto;
+  padding: 0 0 8px;
+  color: var(--cerebro-text-muted);
+  font-size: 12px;
+}
+
+.playground-chat__state:empty {
+  display: none;
+}
+
+.playground-chat__asks {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--cerebro-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playground-chat__state .playground-link {
+  flex: none;
+}
+
 .playground-chat__composer {
   display: flex;
   box-sizing: border-box;
@@ -3047,6 +3083,18 @@ body,
   font-weight: 600;
 }
 
+/* What happened to the conversation: a turn stopped, a compaction. */
+.playground-chat__note {
+  align-self: center;
+  color: var(--cerebro-text-muted);
+  font-size: 12px;
+}
+
+/* Claude Code's words, not Claude's: a limit reached. The text's colour, in its own root too. */
+.playground-chat__error {
+  --cerebro-text: var(--cerebro-error);
+}
+
 .playground-chat__tool--error .playground-chat__tool-name {
   color: var(--cerebro-error);
 }
@@ -3055,6 +3103,55 @@ body,
   overflow: hidden;
   font-family: var(--cerebro-font-mono);
   text-overflow: ellipsis;
+}
+
+.playground-chat__tool-fields {
+  margin: 6px 0 0 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* What Claude asked, and the choices it gave. */
+.playground-chat__question + .playground-chat__question {
+  margin-top: 8px;
+}
+
+.playground-chat__question ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+
+.playground-chat__option {
+  color: var(--cerebro-text);
+}
+
+/* The file a tool was given: a press opens it. */
+.playground-chat__file {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cerebro-link);
+  font: inherit;
+  text-align: start;
+  user-select: text;
+}
+
+.playground-chat__file:hover {
+  text-decoration: underline;
+}
+
+/* An edit's lines, in the diff viewer's colours, across the box's padding. */
+.playground-chat__line {
+  margin: 0 -12px;
+  padding: 0 12px;
+}
+
+.playground-chat__line--deleted {
+  background: var(--cerebro-diff-deleted);
+}
+
+.playground-chat__line--inserted {
+  background: var(--cerebro-diff-inserted);
 }
 
 .playground-chat__tool-input,

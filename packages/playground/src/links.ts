@@ -1,6 +1,7 @@
 // The files named by links in what an agent writes, in its Chat and its terminal, and by what tools
 // print in a terminal.
 
+import { linkAt } from '@cerebro-ide/ui-terminal';
 import { hostFor, worktreeHolding } from './environments.js';
 import { browse, localPath } from './markdown.js';
 
@@ -33,9 +34,61 @@ export function linkedFile(folder: string, address: string): FilePlace | undefin
   return { path, line: Number(line ?? 1) - 1, column: Number(column ?? 1) - 1 };
 }
 
+/** Each worktree's files by their names, while they're being read: what's drawn at once reads once. */
+const reading = new Map<string, Promise<Map<string, string[]>>>();
+
+async function readFiles(worktree: string): Promise<Map<string, string[]>> {
+  const files = new Map<string, string[]>();
+  const paths = ((await hostFor(worktree)?.request('git.files', { path: worktree })) ??
+    []) as string[];
+  for (const path of paths) {
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    const same = files.get(name);
+    if (same) same.push(path);
+    else files.set(name, [path]);
+  }
+  return files;
+}
+
+function filesByName(worktree: string): Promise<Map<string, string[]>> {
+  let files = reading.get(worktree);
+  if (!files) {
+    files = readFiles(worktree).finally(() => reading.delete(worktree));
+    reading.set(worktree, files);
+  }
+  return files;
+}
+
+/**
+ * The file a text is the name of, as Claude writes one in its replies' code: its path from the
+ * folder, or the end of one (`chat.tsx:12`) when a single file of the worktree has it.
+ */
+export async function namedFile(folder: string, text: string): Promise<FilePlace | undefined> {
+  if (linkAt(text, 0)?.end !== text.length) return undefined;
+  const at = linkedFile(folder, text);
+  if (!at) return undefined;
+  const worktree = worktreeHolding(at.path);
+  if (worktree === undefined) return undefined;
+  let files: Map<string, string[]>;
+  try {
+    files = await filesByName(worktree);
+  } catch {
+    // Its host is gone: there's nothing to open it with.
+    return undefined;
+  }
+  const same = (files.get(at.path.slice(at.path.lastIndexOf('/') + 1)) ?? []).map(
+    (path) => `${worktree}/${path}`,
+  );
+  if (same.includes(at.path)) return at;
+  const end = at.path.startsWith(`${folder}/`) ? at.path.slice(folder.length) : at.path;
+  const ending = same.filter((path) => path.endsWith(end));
+  return ending.length === 1 ? { ...at, path: ending[0] as string } : undefined;
+}
+
 /**
  * What opens a link in a terminal whose program runs in a folder: a web page in the browser, and a
- * file, when it's there and in an open project, with `openFile`.
+ * file, when it's there and in an open project, with `openFile`. One that isn't there may be named
+ * from elsewhere, as Vitest names a test from its package: the one file whose path ends so.
  */
 export async function terminalLink(
   folder: string,
@@ -47,15 +100,19 @@ export async function terminalLink(
       browse(address);
     };
   }
-  const at = linkedFile(folder, address);
-  if (!at || worktreeHolding(at.path) === undefined) return undefined;
+  const named = linkedFile(folder, address);
+  if (!named || worktreeHolding(named.path) === undefined) return undefined;
+  let at: FilePlace | undefined;
   try {
-    if (!(await hostFor(at.path)?.request('fs.exists', { path: at.path }))) return undefined;
+    const there = await hostFor(named.path)?.request('fs.exists', { path: named.path });
+    at = there ? named : await namedFile(folder, address);
   } catch {
     // Its host is gone: there's nothing to open it with.
-    return undefined;
   }
-  return () => {
-    openFile(at);
-  };
+  return (
+    at &&
+    (() => {
+      openFile(at);
+    })
+  );
 }

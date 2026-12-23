@@ -29,6 +29,7 @@ let first = 0;
 /** Whether reading earlier entries fails. */
 let failing = false;
 const host = new FakeHost({
+  'git.files': () => ['src/b.ts'],
   'sessions.chat': (params: { had?: { first: number }; earlier?: true; prompt?: string }) => {
     has.push(params.had);
     if (params.earlier && failing) throw new Error('gone');
@@ -61,6 +62,8 @@ const session = (id: string, project: string, time = 1) =>
 let sent: string[] = [];
 /** The commands whose lists it opened. */
 let picked: string[] = [];
+/** The sessions whose question it went to. */
+const answering: string[] = [];
 /** The files it opened. */
 let opened: FilePlace[] = [];
 let dispose: (() => void) | undefined;
@@ -84,6 +87,7 @@ const mount = (id: string) => {
         id={id}
         send={(text) => sent.push(text)}
         pick={(command) => picked.push(command)}
+        answer={() => answering.push(id)}
         open={(at) => opened.push(at)}
       />
     ),
@@ -123,6 +127,8 @@ describe('what a tool was asked', () => {
     expect(asked({ command: 'ls -la' })).toBe('ls -la');
     expect(asked({ file_path: '/r/a.ts', limit: 3 })).toBe('/r/a.ts');
     expect(asked({ pattern: 'TODO' })).toBe('TODO');
+    expect(asked({ questions: [{ question: 'Which?', options: [] }] })).toBe('Which?');
+    expect(asked({ questions: [null] })).toBe('{"questions":[null]}');
     expect(asked({ todos: [1] })).toBe('{"todos":[1]}');
     expect(asked(undefined)).toBe('');
   });
@@ -156,9 +162,7 @@ describe('the Chat view', () => {
     // Unfolded: what it was given, and what came back.
     await userEvent.click(bash?.querySelector('summary') as Element);
     expect(bash?.open).toBe(true);
-    expect(bash?.querySelector('.playground-chat__tool-input')?.textContent).toBe(
-      JSON.stringify({ command: 'ls' }, null, 2),
-    );
+    expect(bash?.querySelector('.playground-chat__tool-input')?.textContent).toBe('ls');
     expect(bash?.querySelector('.playground-chat__tool-result')?.textContent).toBe('a.ts');
     // Its transcript written, the session the same: a reply written after the turn's end.
     chat = [...chat, { kind: 'reply', id: 'r2', text: 'Done.' }];
@@ -190,6 +194,132 @@ describe('the Chat view', () => {
     delete window.cerebro;
     expect(browsed).toEqual(['https://x.y/pull/1']);
     expect(opened).toEqual([{ path: '/r/src/a.ts', line: 11, column: 0 }]);
+  });
+
+  it('opens what a tool’s output names, once it’s unfolded', async () => {
+    const browsed: string[] = [];
+    window.cerebro = {
+      shell: { browse: (address: string) => browsed.push(address) },
+    } as unknown as NonNullable<Window['cerebro']>;
+    opened = [];
+    const result = '❯ b.ts:3:2\n❯ none.ts:1\nsee https://x.y/1. b.ts:3:2';
+    chat = [
+      { kind: 'tool', id: '1', name: 'Bash', input: undefined, result },
+      { kind: 'tool', id: '2', name: 'Bash', input: undefined, result: 'none.ts' },
+      { kind: 'tool', id: '3', name: 'Bash', input: undefined },
+    ];
+    session('u', '/r');
+    const box = mount('u');
+    await expect.poll(() => box.querySelectorAll('details').length).toBe(3);
+    const links = () => [...box.querySelectorAll<HTMLElement>('.playground-chat__file')];
+    expect(links()).toEqual([]);
+    for (const summary of box.querySelectorAll('summary')) await userEvent.click(summary);
+    await expect
+      .poll(() => links().map((link) => [link.textContent, link.title]))
+      .toEqual([
+        ['b.ts:3:2', '/r/src/b.ts'],
+        ['https://x.y/1', 'https://x.y/1'],
+        ['b.ts:3:2', '/r/src/b.ts'],
+      ]);
+    const outputs = [...box.querySelectorAll('.playground-chat__tool-result')];
+    expect(outputs.map((output) => output.textContent)).toEqual([result, 'none.ts']);
+    for (const link of links().slice(0, 2)) await userEvent.click(link);
+    delete window.cerebro;
+    expect(opened).toEqual([{ path: '/r/src/b.ts', line: 2, column: 1 }]);
+    expect(browsed).toEqual(['https://x.y/1']);
+  });
+
+  it('says that a tool gave no output, rather than showing an empty box', async () => {
+    chat = [{ kind: 'tool', id: 'o', name: 'Bash', input: undefined, result: '\n' }];
+    session('o', '/r');
+    const box = mount('o');
+    const parts = () => [...(box.querySelector('details')?.children ?? [])];
+    await expect.poll(() => parts().at(-1)?.textContent).toBe('No output');
+    expect(box.querySelector('.playground-chat__tool-result')).toBeNull();
+  });
+
+  it('shows what Claude asked with its choices', async () => {
+    const questions = [
+      {
+        question: 'Which one?',
+        header: 'One',
+        multiSelect: false,
+        options: [
+          { label: 'A', description: 'The first' },
+          { label: 'B', preview: 'b()' },
+        ],
+      },
+      { question: 'Sure?', options: [] },
+    ];
+    chat = [{ kind: 'tool', id: 'q', name: 'AskUserQuestion', input: { questions } }];
+    session('q', '/r');
+    const box = mount('q');
+    const shown = () => [...box.querySelectorAll('.playground-chat__question')];
+    await expect
+      .poll(() => shown().map((q) => q.firstChild?.textContent))
+      .toEqual(['Which one?', 'Sure?']);
+    const choices = [...box.querySelectorAll('.playground-chat__question li')];
+    expect(choices.map((choice) => choice.textContent)).toEqual(['A: The first', 'Bb()']);
+    expect(choices[1]?.querySelector('pre')?.textContent).toBe('b()');
+    // Said once: not as JSON too.
+    expect(box.querySelector('details')?.children).toHaveLength(2);
+  });
+
+  it('says that Claude works, and what it asks when it waits for you, answered in the terminal', async () => {
+    chat = [];
+    session('w', '/r');
+    const box = mount('w');
+    const state = () => box.querySelector('.playground-chat__state') as HTMLElement;
+    await expect.poll(() => state().textContent).toBe('Working…');
+    const was = agentSessions.get('w') as NonNullable<ReturnType<typeof agentSessions.get>>;
+    agentSessions.set('w', {
+      ...was,
+      state: 'waiting',
+      last: { tool: 'Bash', text: 'npm test' },
+    });
+    await expect
+      .poll(() => state().querySelector('.playground-chat__asks')?.textContent)
+      .toBe('Wants to run: npm test');
+    await userEvent.click(state().querySelector('button') as Element);
+    expect(answering).toEqual(['w']);
+    agentSessions.set('w', { ...was, state: 'done' });
+    await expect.poll(() => state().textContent).toBe('');
+    // It takes no room.
+    await expect.poll(() => state().offsetHeight).toBe(0);
+  });
+
+  it('sets apart what happened to it, and an answer that failed', async () => {
+    chat = [
+      { kind: 'note', id: 'n', text: 'Conversation compacted' },
+      { kind: 'reply', id: 'r', text: 'Hello' },
+      { kind: 'reply', id: 'e', text: 'Limit reached', error: true },
+    ];
+    session('e', '/r');
+    const box = mount('e');
+    const replies = () => [...box.querySelectorAll('.cerebro-markdown-text')];
+    await expect.poll(() => replies().length).toBe(2);
+    expect(box.querySelector('.playground-chat__note')?.textContent).toBe('Conversation compacted');
+    expect(replies().map((r) => r.parentElement?.className === 'playground-chat__error')).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it('opens a file a reply names in code, at its line', async () => {
+    opened = [];
+    chat = [{ kind: 'reply', id: 'r', text: 'In `b.ts:12`, `const b` is gone; not in `c.ts`.' }];
+    session('n', '/r');
+    const box = mount('n');
+    const links = () =>
+      [
+        ...(box
+          .querySelector('.cerebro-markdown-text')
+          ?.shadowRoot?.querySelectorAll<HTMLElement>('.cerebro-doc__link') ?? []),
+      ].map((link) => [link.textContent, link.title]);
+    await expect.poll(links).toEqual([['b.ts:12', '/r/src/b.ts']]);
+    const root = box.querySelector('.cerebro-markdown-text')?.shadowRoot;
+    await userEvent.click(root?.querySelector('.cerebro-doc__link') as HTMLElement);
+    expect(opened).toEqual([{ path: '/r/src/b.ts', line: 11, column: 0 }]);
   });
 
   it('keeps what’s there as it grows: a tool call unfolded, text selected', async () => {
@@ -308,6 +438,113 @@ describe('the Chat view', () => {
     const box = mount('q');
     const prompts = () => box.querySelectorAll('.playground-chat__prompt').length;
     await expect.poll(prompts).toBeGreaterThan(1);
+  });
+
+  it('shows what a tool was asked as what it is: a command, an edit’s lines, a file’s text', async () => {
+    opened = [];
+    const tool = (id: string, name: string, input: unknown): ChatEntry => ({
+      kind: 'tool',
+      id,
+      name,
+      input,
+    });
+    chat = [
+      tool('1', 'Bash', { command: 'cd a\nls "b"', description: 'List b', timeout: 5000 }),
+      tool('2', 'Edit', {
+        file_path: '/r/a.ts',
+        old_string: 'one\ntwo',
+        new_string: 'one\n2',
+        replace_all: false,
+      }),
+      tool('3', 'Write', { file_path: '/elsewhere/b.ts', content: 'b\nc' }),
+      tool('4', 'Read', { file_path: '/r/a.ts', offset: 12 }),
+      tool('5', 'Ask', ['x']),
+      tool('6', 'Stop', undefined),
+      tool('7', 'Wait', {}),
+    ];
+    session('i', '/r');
+    const box = mount('i');
+    await expect.poll(() => box.querySelectorAll('details').length).toBe(7);
+    const calls = [...box.querySelectorAll('details')];
+    const parts = calls.map((call) =>
+      [...call.children]
+        .slice(1)
+        .map((part) =>
+          [...part.children].length > 0
+            ? [...part.children].map((line) => line.textContent)
+            : part.textContent,
+        ),
+    );
+    expect(parts).toEqual([
+      [['description: List b', 'timeout: 5000'], 'cd a\nls "b"'],
+      [
+        ['file_path: /r/a.ts', 'replace_all: false'],
+        ['  one', '- two', '+ 2'],
+      ],
+      [['file_path: /elsewhere/b.ts'], 'b\nc'],
+      [['file_path: /r/a.ts', 'offset: 12']],
+      [JSON.stringify(['x'], null, 2)],
+      [],
+      [],
+    ]);
+    const lines = [...(calls[1] as Element).querySelectorAll('.playground-chat__line')];
+    expect(lines.map((line) => line.className.replace(/^.*--/, ''))).toEqual([
+      'kept',
+      'deleted',
+      'inserted',
+    ]);
+    // A file opens, if it's in an open project: where it was read from.
+    expect(box.querySelectorAll('.playground-chat__file')).toHaveLength(2);
+    for (const call of [calls[1], calls[3]]) {
+      await userEvent.click(call?.querySelector('summary') as Element);
+      await userEvent.click(call?.querySelector('.playground-chat__file') as Element);
+    }
+    expect(opened).toEqual([
+      { path: '/r/a.ts', line: 0, column: 0 },
+      { path: '/r/a.ts', line: 11, column: 0 },
+    ]);
+  });
+
+  it('colours the code of an edit and a written file once it’s unfolded', async () => {
+    const tool = (id: string, name: string, input: unknown) => ({
+      kind: 'tool' as const,
+      id,
+      name,
+      input,
+    });
+    chat = [
+      tool('1', 'Edit', {
+        file_path: '/r/a.ts',
+        old_string: 'const a = 1;\nlet b;\nreturn;',
+        new_string: 'const a = 1;\nvar c;\nvar d;\nreturn;',
+      }),
+      tool('2', 'Write', { file_path: '/r/b.ts', content: 'const b = 1;\n\nlet c;\n' }),
+      tool('3', 'Write', { file_path: '/r/notes', content: 'const b' }),
+      tool('4', 'Bash', { command: 'const b' }),
+      tool('5', 'Stop', undefined),
+      tool('6', 'NotebookEdit', { file_path: '/r/c.ts', cell: 1 }),
+    ];
+    session('co', '/r');
+    const box = mount('co');
+    await expect.poll(() => box.querySelectorAll('details').length).toBe(6);
+    const calls = [...box.querySelectorAll('details')];
+    const text = calls.map((call) => call.textContent);
+    const coloured = (call: Element | undefined) =>
+      [...(call as Element).querySelectorAll('pre span')].map((span) => span.textContent);
+    expect(calls.flatMap(coloured)).toEqual([]);
+    for (const call of calls) call.open = true;
+    await expect.poll(() => coloured(calls[0])).toContain('const');
+    // Each line as it was, its words now coloured, each side's by its own text.
+    expect(coloured(calls[0]).filter((word) => /^[a-z]{3,}$/.test(word))).toEqual([
+      'const',
+      'let',
+      'var',
+      'var',
+      'return',
+    ]);
+    await expect.poll(() => coloured(calls[1])).toContain('let');
+    expect(calls.map((call) => call.textContent)).toEqual(text);
+    expect(calls.slice(2).flatMap(coloured)).toEqual([]);
   });
 
   it('doesn’t go on asking for earlier entries when that fails', async () => {

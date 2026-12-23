@@ -13,6 +13,7 @@ import {
   type TransactionSpec,
 } from '@codemirror/state';
 import { dispatching } from './command-change.js';
+import { parsed } from './parsed.js';
 
 const grown = StateEffect.define<EditorSelection>();
 const shrunk = StateEffect.define();
@@ -85,7 +86,8 @@ function grow(state: EditorState, range: SelectionRange) {
 export function extendSelection(state: EditorState): TransactionSpec | undefined {
   // Each caret's, as IntelliJ's. Only a selection of the whole text can't grow, and it's the only
   // one: CodeMirror merges any other into it.
-  const grew = state.selection.ranges.map((range) => grow(state, range));
+  const whole = parsed(state);
+  const grew = state.selection.ranges.map((range) => grow(whole, range));
   if (grew.includes(undefined)) return undefined;
   const selection = EditorSelection.create(
     grew.map((next) => EditorSelection.range((next as Range).from, (next as Range).to)),

@@ -47,7 +47,7 @@ import { active, currentHost, gitRepository, hostFor, type Host } from './enviro
 import { target } from './edit.js';
 import type { TabContext } from './commands.js';
 import { projectTarget } from './project.js';
-import { formatCommitDate } from './dates.js';
+import { formatBriefDate, formatCommitDate } from './dates.js';
 import type { LogCommit } from './git-log.js';
 import { compareRefs } from './compare-branches.js';
 import { sessionOf, sessionShown, sessionTab } from './sessions.js';
@@ -1994,13 +1994,6 @@ async function reveal(changes: Changes, path: string): Promise<void> {
   await find(model.rows.filter((row) => row.depth === 0).map((row) => row.node));
 }
 
-/** A turn's label: when it ended, and its prompt's first line. */
-function turnLabel(turn: Turn): string {
-  const time = new Date(turn.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const prompt = turn.prompt.split('\n')[0] as string;
-  return prompt === '' ? `Turn at ${time}` : `${time} ${prompt}`;
-}
-
 const files = (count: number) => (count === 1 ? '1 file' : `${String(count)} files`);
 
 /** A row's checkbox, for the `total` files it stands for: checked when all are, partly when some. */
@@ -2058,7 +2051,7 @@ function flipReviewed(worktree: string, items: readonly Item[]): void {
 }
 
 /**
- * A row: a group's name and how many files it has; a folder's, the same; a turn's time and prompt;
+ * A row: a group's name and how many files it has; a folder's, the same; a turn's prompt and when it ended;
  * a file's name in its status's colour, then its folder unless it's under it. Those that can go
  * into a commit start with a checkbox.
  */
@@ -2147,7 +2140,10 @@ function content(item: Item): Node[] {
     return [
       icon('history'),
       <span class="playground-turn" title={item.turn.prompt}>
-        {turnLabel(item.turn)}
+        {item.turn.prompt.split('\n')[0] || 'Turn'}
+      </span>,
+      <span class="playground-turn__time" title={formatCommitDate(item.turn.time)}>
+        {formatBriefDate(item.turn.time)}
       </span>,
     ] as Node[];
   }

@@ -69,7 +69,7 @@ export { extendSelection, selectionSteps, shrinkSelection } from './extend-selec
 export { duplicate, duplicateLines, editorDuplicate, inChangeableEditor } from './duplicate.js';
 export { historyNamesIn } from './history.js';
 export { languageFor, languageName, languages } from './languages.js';
-export { codeSnippet } from './snippet.js';
+export { codeLines, codeSnippet } from './snippet.js';
 export {
   DiffEditor,
   diffSource,
@@ -87,6 +87,8 @@ export {
   lineChange,
   translateLine,
   type LineChange,
+  lineDiff,
+  type DiffLine,
   previousBlock,
   type Block,
   type LineRange,
@@ -135,6 +137,7 @@ export {
   type MarkdownPreviewProps,
   type MarkdownTextProps,
 } from './markdown-preview.js';
+export type { Named } from './markdown.js';
 export type { BookmarkMark } from './bookmarks.js';
 export type { LineNote, NoteEvents, NotePlace } from './notes.js';
 export { followLines } from './diff-notes.js';

@@ -11,6 +11,7 @@ import {
   type TransactionSpec,
 } from '@codemirror/state';
 import type { Command, EditorView } from '@codemirror/view';
+import { parsed } from './parsed.js';
 
 /** The transaction a CodeMirror command would make in `state`; undefined where it does nothing. */
 export function changeOf(command: StateCommand, state: EditorState): Transaction | undefined {
@@ -36,8 +37,9 @@ export function dispatching(change: (state: EditorState) => TransactionSpec | un
 /**
  * A one-caret change made at every caret, as IntelliJ's editor actions run for each caret
  * (`EditorActionHandler`'s `runForAllCarets`): `one` is asked with a state holding that caret
- * alone, each in the text as the carets before left it, and their changes made one. From the last
- * caret back with `reverse` (a move down, so a caret's lines aren't moved into by the one above).
+ * alone, parsed, each in the text as the carets before left it, and their changes made one. From
+ * the last caret back with `reverse` (a move down, so a caret's lines aren't moved into by the one
+ * above).
  * Carets `one` changes nothing for stay. Undefined where it changes nothing for any.
  */
 export function atEachCaret(
@@ -54,7 +56,7 @@ export function atEachCaret(
   let changed = false;
   for (const i of order) {
     const range = (ranges[i] as SelectionRange).map(changes);
-    const alone = current.update({ selection: EditorSelection.create([range]) }).state;
+    const alone = parsed(current.update({ selection: EditorSelection.create([range]) }).state);
     const spec = one(alone);
     if (spec) changed = true;
     const tr = alone.update(spec ?? {});

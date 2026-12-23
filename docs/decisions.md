@@ -3517,6 +3517,15 @@ saving").
   - **Claims and differences** (IntelliJ's selectioners per language aren't read): IntelliJ also
     stops at a word's camel-case parts, a string's contents, whole lines and a comment; Shrink of a
     selection Extend didn't make does nothing here, where IntelliJ works out the smaller one.
+- **Commands that go by the syntax tree have it finished first** (added 2026-12-23, `parsed.ts`):
+  CodeMirror gives each state's parse 20 ms and leaves the rest for later, so on a busy machine or
+  in a long file the tree could end part way. Extend Selection then took a block without its `}`
+  (seen in a test run, and measured with the parse cut short); the Code Block moves, Toggle Case,
+  the comments, Move Statement and the new lines' indents went wrong the same way. They now wait
+  up to 200 ms for the rest. `ensureSyntaxTree` alone isn't enough: the state it's asked with keeps
+  the tree it had (measured), so what Move Statement did before had no effect.
+  - **Not yet:** a file's detected indent still goes by what's parsed as it opens, so a comment's
+    lines past that can count; waiting there would hold up opening a long file.
 - **Join Lines** (added 2026-11-13), IntelliJ's `EditorJoinLines` (`JoinLinesHandler`, read from
   its source), which CodeMirror hasn't: the caret's line and the next, or the lines a selection
   touches (not one it ends at the start of; none for a selection in one line, as IntelliJ counts
@@ -4716,7 +4725,8 @@ sessions belong to the project, many to it, each knowing where it's working now.
     on its tab ("2 background tasks running" in words), none shown when none. The host keeps them
     from the hooks (measured on 2.1.354): one starts at a PostToolUse whose `tool_response` has its
     `backgroundTaskId`; it ends at a UserPromptSubmit whose prompt is a `<task-notification>` with
-    its `<task-id>`, or at TaskStop's PostToolUse (`tool_response.task_id`), which tells no
+    its `<task-id>` and a `<status>` (without one it's a monitor's event, and the monitor goes on:
+    2026-12-23, measured on 2.1.356), or at TaskStop's PostToolUse (`tool_response.task_id`), which tells no
     notification; all end with the session (SessionEnd), and none are read back from the file, as
     they end with the agent (a claim). An end is told at the session's next step, not as it ends
     (measured: a task ended during a 12 s foreground command was told after it). As a turn ends, the
@@ -4756,7 +4766,10 @@ sessions belong to the project, many to it, each knowing where it's working now.
   skill's text), not `isSidechain` (a subagent's); tool results are `user` entries of
   `tool_result` blocks; a background task's end comes as a `<task-notification>…` prompt (measured),
   not listed. Slash commands (`<command-name>…`) aren't listed: Claude's choice, open to
-  change. Each shows its first line and when it was sent. A double click on a session opens it
+  change. What was sent while Claude works is listed too, and a compaction's summary isn't (changed
+  2026-12-23, measured on 2.1.356): the one is an `attachment` entry (`queued_command`) and no
+  `user` one, so 96 prompts of about 500 on the machine it was built on were missing; the other is a
+  `user` entry marked `isCompactSummary`, and 154 passed as prompts. Each shows its first line and when it was sent. A double click on a session opens it
   rather than expanding it, as a file's does; on a prompt, it opens its session's Chat, scrolled to
   the prompt (the design: "A prompt clicked in the tool window opens Chat at it"); the Chat then
   stays there as the conversation grows, rather than following its end.
@@ -4775,6 +4788,14 @@ sessions belong to the project, many to it, each knowing where it's working now.
   tab row's end switch the tab between Terminal and Chat, as a Markdown file's Editor and Preview;
   each tab keeps its own, and a new one takes the last chosen (Terminal at first). Claude's choices,
   open to change: what a folded line names, red for a failure, the last choice kept.
+  Over the field it says what the session is at (added 2026-12-23): "Working…", or, while it waits for
+  you, what it asks, in the words of the sessions at work ("Wants to run: npm test"), with a link to
+  its terminal, where it's answered: Chat went quiet with nothing to say why. Claude's choices, open
+  to change.
+  What happened to the conversation shows between its entries, muted, in Claude Code's own words
+  (added 2026-12-23): a compaction ("Conversation compacted") and a turn stopped ("Request
+  interrupted by user", which passed as a prompt). An answer that failed, as at a limit, is in red:
+  its words are Claude Code's, not Claude's. Claude's choices, open to change.
   Its text can be selected and copied. Read again with each thing Claude does, it draws only the
   entries that changed (changed 2026-12-22): drawn whole, it folded a tool call you had opened and
   dropped the text you had selected, and took 200 ms for each new entry in a conversation of 1,500,
@@ -4797,8 +4818,27 @@ sessions belong to the project, many to it, each knowing where it's working now.
   A reply's links open (added 2026-12-22): a web page in the browser, as in a Markdown preview, and
   a file in its worktree's editor, from the session's folder or the root, at its line when it names
   one (`a.ts:12`, `a.ts#L12`). A file in no open project doesn't open. In the replies kept on the
-  machine it was built on, most links were to the web, pull requests among them. **Not yet:** a file
-  named in code and not as a link (`src/a.ts:12`), which Claude also writes.
+  machine it was built on, most links were to the web, pull requests among them.
+  A file named in a reply's code (`src/a.ts:12`, `chat.tsx`) is a link too (added 2026-12-23), its
+  path on the pointer: the file at that path, or else the one file of the worktree with that end.
+  Of 1,214 such names in the replies on that machine, 237 had a folder, and 183 of those were there
+  from the root; of the 977 bare names, 431 were a single file's. A name several files have isn't a
+  link, nor is a file git ignores: the names are looked up in what Go to File lists. Claude's
+  choices, open to change.
+  A tool call unfolded shows what it was asked as what it is (changed 2026-12-22), not as the JSON it
+  came in, where a command's or a file's line breaks are `\n`: a command and a written file as text,
+  an edit as the lines it takes out and puts in, coloured as a diff's, questions (AskUserQuestion)
+  with their choices as a list, the first being what the folded line says, and the other fields a line
+  each above it. Its result is without the terminal's colours, which showed as `[32m` among the words
+  (583 of 33,826 results on the machine it was built on; 2026-12-23), and one of nothing says "No
+  output"; the files and web addresses in it are links once it's unfolded (a failing test's line, a
+  search's results), looked up as those in a reply. The file a call was given opens in the editor, at
+  the line it was read from. Claude's
+  choice, open to change; that the web app shows edits as diffs is a claim. An edit's code and a written
+  file's are in the editor's colours, by the file's name (added 2026-12-23), coloured once the call
+  is unfolded; each side of an edit is read as a text of its own, so one that starts inside a
+  comment or a string is coloured as code. **Not yet:** the diff has no line numbers (the call
+  doesn't say where in the file it is).
 - **A prompt sent from Chat** (the design: "Chat isn't read-only: it has a prompt field as Claude's
   web app has it"): a field below the conversation, a rounded box with its send button at its end,
   growing with its lines; Enter sends, Shift+Enter breaks the line, as the web app's. It goes into
@@ -7469,6 +7509,9 @@ changed, in a tool window of its own (the Commit tool window's, until 2026-11-03
   Cerebro as its author, whoever the user is. Each turn's end is kept by a ref under
   `refs/worktree/cerebro/turns/`: git keeps the commits, and other worktrees don't see them
   (measured). The prompt, cut to 200 characters, is the commit's message. Nothing removes them yet.
+- **A turn a background task's end started** is called by the task's summary, as Claude Code writes
+  it (`Background command "…" completed (exit code 0)`; 2026-12-23): its prompt is the task's XML, so
+  the turn was called `<task-notification>`. A session is named so too, when that's its first prompt.
 - **The index's copy keeps the index's time** (fixed 2026-11-03): git trusts a file's size and
   time as the index has them unless the file's time isn't before the index's own; it then reads
   the file ("racy git"). A copy made later hid that, so a file changed in the second the index was
@@ -7478,7 +7521,9 @@ changed, in a tool window of its own (the Commit tool window's, until 2026-11-03
   agent can't change a file before it's taken; the other hooks don't wait.
 - **In a tool window of its own, Agent Changes** (changed 2026-11-03, Ido: "it shouldn't be in
   the commit window, it should have it's own panel", "similar to the FS and the git panels"), on
-  the left stripe after Commit: each turn, the latest first, with its time and prompt; expanded,
+  the left stripe after Commit: each turn, the latest first, its prompt and then when it ended (the
+  time today, else the day, and both on the pointer: 2026-12-23; it was the time alone, so an old
+  turn read as today's); expanded,
   the files it changed, each opening the file (double click, Enter, F4) or the diff between the two
   snapshots (Ctrl/Cmd+D; a tab id `diff@from..to:path`). The Commit window's Show Diff, Jump to
   Source, Refresh, Expand All and Collapse All act on whichever of the two has the keyboard. Its
@@ -7691,8 +7736,10 @@ worktree, and a Claude tool window running `claude`.
     project.
   - One wrapped by the terminal is one link. A program that takes the mouse isn't told of the click,
     and a link goes when the program writes over it.
-  - **Not yet:** paths from a folder the shell went to with `cd`, or a package's (Vitest prints them so);
-    a folder, which WebStorm shows in the Project view; its "Open link" in a tooltip; links a program
+  - A path that isn't there is the one file of the worktree whose path ends so, as in Chat (added
+    2026-12-23): Vitest prints a test's from its package, and a shell may have gone elsewhere with
+    `cd`. Several files' isn't a link.
+  - **Not yet:** a folder, which WebStorm shows in the Project view; its "Open link" in a tooltip; links a program
     marks itself (OSC 8); one a program breaks into lines of its own, as Claude Code may (a claim).
 - **Not done:** small gaps between block characters at line height 1.2, and our cursor's outline
   showing over Claude's own input while unfocused.

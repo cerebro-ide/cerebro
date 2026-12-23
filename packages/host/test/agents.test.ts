@@ -192,9 +192,16 @@ describe('agents’ hooks', () => {
       tool_name: 'Bash',
       tool_response: { stdout: '', backgroundTaskId: 'b1', backgroundOutputPath: '/t/b1.output' },
     });
-    // Ended: told to the session as a prompt, or stopped.
+    // Ended: told to the session as a prompt, which its summary stands for, or stopped.
+    const ended = '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>';
     await send('UserPromptSubmit', {
-      prompt: '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>',
+      prompt: `${ended}\n<summary>Background command "a &amp;&amp; b" completed (exit code 0)</summary>`,
+    });
+    await send('UserPromptSubmit', { prompt: ended });
+    // A monitor's event: it goes on.
+    await send('UserPromptSubmit', {
+      prompt:
+        '<task-notification>\n<task-id>m1</task-id>\n<summary>Monitor event: "CI"</summary>\n<event>1</event>',
     });
     await send('PostToolUse', {
       tool_name: 'TaskStop',
@@ -206,11 +213,13 @@ describe('agents’ hooks', () => {
     await send('PostToolUse', { tool_name: 'Bash' });
     await send('PostToolUse', { tool_name: 'Bash', tool_response: 'text' });
     await vi.waitFor(() => {
-      expect(statuses).toHaveLength(7);
+      expect(statuses).toHaveLength(9);
     });
     expect(statuses.map((s) => [s.started, s.ended])).toEqual([
       ['b1', undefined],
       [undefined, 'b1'],
+      [undefined, 'b1'],
+      [undefined, undefined],
       [undefined, 'b2'],
       [undefined, undefined],
       [undefined, undefined],
@@ -218,6 +227,19 @@ describe('agents’ hooks', () => {
       [undefined, undefined],
     ]);
     expect(statuses[0]).not.toHaveProperty('ended');
+    expect(statuses.flatMap((s) => s.prompt ?? [])).toEqual([
+      'Background command "a && b" completed (exit code 0)',
+      ended,
+      'Monitor event: "CI"',
+      'Fix it',
+    ]);
+    // Only the user's prompt is the last heard of a session.
+    expect(statuses.filter((s) => s.prompt).map((s) => s.last?.text)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      'Fix it',
+    ]);
     server.close();
   });
 

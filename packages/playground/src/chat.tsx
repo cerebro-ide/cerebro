@@ -10,15 +10,18 @@ import { effect, ObservableMap, signal, untracked } from '@cerebro-ide/reactive'
 import { MarkdownText } from '@cerebro-ide/ui-editor';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { agentSessions } from './agents.js';
+import { lastWords } from './at-work.js';
 import { icon } from './icons.js';
-import { linkedFile, type FilePlace } from './links.js';
+import { linkedFile, namedFile, type FilePlace } from './links.js';
 import { browse } from './markdown.js';
 import { hostOf, takesPrompt, written } from './sessions.js';
+import { colourCode, linkOutput, questionsIn, ToolInput } from './tool-call.js';
 
 /** An entry of a session's conversation, as the host gives it. */
 export type ChatEntry =
   | { kind: 'prompt'; id: string; text: string; time: number }
-  | { kind: 'reply'; id: string; text: string }
+  | { kind: 'reply'; id: string; text: string; error?: boolean }
+  | { kind: 'note'; id: string; text: string }
   | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; error?: boolean };
 
 /**
@@ -83,13 +86,15 @@ export function showPrompt(id: string, prompt: string): void {
   aimed.set(id, prompt);
 }
 
-/** What a tool was asked, in a line: its command, file, pattern or address; else its input. */
+/** What a tool was asked, in a line: its command, file, pattern, address or question; else its input. */
 export function asked(input: unknown): string {
   const fields = (input ?? {}) as Record<string, unknown>;
   for (const key of ['command', 'file_path', 'pattern', 'url', 'description', 'query']) {
     const value = fields[key];
     if (typeof value === 'string') return value;
   }
+  const [first] = questionsIn(input);
+  if (first) return first.question;
   // JSON has nothing for no input.
   return input === undefined ? '' : JSON.stringify(input);
 }
@@ -143,7 +148,9 @@ export function ChatView(props: {
   id: string;
   send: (text: string) => void;
   pick: (command: string) => void;
-  /** Opens a file a reply links to. */
+  /** Shows the session's terminal, where what it asks is answered. */
+  answer: () => void;
+  /** Opens a file a reply links to, or names. */
   open: (at: FilePlace) => void;
 }): Node {
   /** What it says in place of entries, while it has none. */
@@ -219,6 +226,26 @@ export function ChatView(props: {
     const at = session && linkedFile(session.cwd, address);
     if (at) props.open(at);
   };
+  const named = async (code: string) => {
+    if (/^https?:/i.test(code)) {
+      return {
+        title: code,
+        open: () => {
+          browse(code);
+        },
+      };
+    }
+    const session = agentSessions.get(props.id);
+    const at = session && (await namedFile(session.cwd, code));
+    return (
+      at && {
+        title: at.path,
+        open: () => {
+          props.open(at);
+        },
+      }
+    );
+  };
   const entry = (item: ChatEntry) => {
     if (item.kind === 'prompt') {
       return (
@@ -227,9 +254,25 @@ export function ChatView(props: {
         </div>
       );
     }
-    if (item.kind === 'reply') return <MarkdownText text={item.text} link={link} />;
+    if (item.kind === 'note') return <div class="playground-chat__note">{item.text}</div>;
+    if (item.kind === 'reply') {
+      const reply = <MarkdownText text={item.text} link={link} named={named} />;
+      return item.error ? <div class="playground-chat__error">{reply}</div> : reply;
+    }
     return (
       <details
+        ref={(details) => {
+          // Once it's unfolded: most never are.
+          details.addEventListener(
+            'toggle',
+            () => {
+              colourCode(details, item.input);
+              const output = details.querySelector<HTMLElement>('.playground-chat__tool-result');
+              if (output) void linkOutput(output, named);
+            },
+            { once: true },
+          );
+        }}
         class={
           item.error
             ? 'playground-chat__tool playground-chat__tool--error'
@@ -240,8 +283,10 @@ export function ChatView(props: {
           <span class="playground-chat__tool-name">{item.name}</span>
           <span class="playground-chat__tool-asked">{asked(item.input)}</span>
         </summary>
-        <pre class="playground-chat__tool-input">{JSON.stringify(item.input, null, 2)}</pre>
-        {item.result === undefined ? null : (
+        {ToolInput({ name: item.name, input: item.input, open: props.open })}
+        {item.result === undefined ? null : item.result.trim() === '' ? (
+          <div class="playground-chat__tool-fields">No output</div>
+        ) : (
           <pre class="playground-chat__tool-result">{item.result}</pre>
         )}
       </details>
@@ -333,6 +378,19 @@ export function ChatView(props: {
             return text === undefined ? null : <p class="playground-code__note">{text}</p>;
           }}
         </div>
+      </div>
+      <div class="playground-chat__state" role="status">
+        {() => {
+          const session = agentSessions.get(props.id);
+          if (session?.state === 'working') return 'Working…';
+          if (session?.state !== 'waiting') return null;
+          return [
+            <span class="playground-chat__asks">{lastWords(session)}</span>,
+            <button type="button" class="playground-link" on:click={props.answer}>
+              Answer in the Terminal
+            </button>,
+          ];
+        }}
       </div>
       <div class="playground-chat__composer">
         <textarea

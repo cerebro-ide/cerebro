@@ -2842,6 +2842,11 @@ render(
                       <p class="playground-project__empty">Sessions run in the desktop app.</p>
                     );
                   }
+                  const toTerminal = () => {
+                    showTerminal(session);
+                    // Shown by now: what's asked there is answered with the keyboard.
+                    sessionTerminal(session, at)?.focus();
+                  };
                   // Its terminal, kept as the view switches.
                   return () =>
                     viewOf(session) === 'chat' ? (
@@ -2852,10 +2857,9 @@ render(
                         }}
                         pick={(command) => {
                           sendPrompt(session, command);
-                          showTerminal(session);
-                          // Shown by now: its list is chosen from with the keyboard.
-                          sessionTerminal(session, at)?.focus();
+                          toTerminal();
                         }}
+                        answer={toTerminal}
                         open={openLinked}
                       />
                     ) : (

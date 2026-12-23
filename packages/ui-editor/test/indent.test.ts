@@ -1,18 +1,19 @@
-import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import { detectIndent, indentText, indentUnitOf, languageFor } from '../src/index.js';
+import { parsed } from '../src/parsed.js';
 
 const settings = { tabs: false, size: 4 };
 
 /** A file's indent, as detected; its language from `path`. */
 function detected(lines: string[], path = 'a.txt') {
   const language = languageFor(path);
-  const state = EditorState.create({
-    doc: lines.join('\n'),
-    extensions: language ? [language] : [],
-  });
-  ensureSyntaxTree(state, state.doc.length, 1000);
+  const state = parsed(
+    EditorState.create({
+      doc: lines.join('\n'),
+      extensions: language ? [language] : [],
+    }),
+  );
   return detectIndent(state, settings, 8);
 }
 

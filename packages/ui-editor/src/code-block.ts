@@ -25,6 +25,7 @@ import {
 } from '@codemirror/state';
 import type { Command } from '@codemirror/view';
 import { JUMP } from './leaves.js';
+import { parsed } from './parsed.js';
 
 /** IntelliJ's `IndentGuideDescriptor`, its lines zero-based, `endLine` past the guide. */
 export interface IndentGuide {
@@ -194,9 +195,10 @@ function target(state: EditorState, head: number, end: boolean): number | undefi
  * it unless selecting.
  */
 export function codeBlockMove(state: EditorState, end: boolean, select: boolean): TransactionSpec {
+  const whole = parsed(state);
   const selection = EditorSelection.create(
     state.selection.ranges.map((range) => {
-      const found = target(state, range.head, end);
+      const found = target(whole, range.head, end);
       if (found === undefined && !end) return range;
       const head = found ?? range.head;
       return select ? EditorSelection.range(range.anchor, head) : EditorSelection.cursor(head);
