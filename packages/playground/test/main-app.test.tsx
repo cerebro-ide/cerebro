@@ -2336,6 +2336,14 @@ describe('the sticky lines', () => {
     };
     await userEvent.click(await gutterMenu());
     await expect.poll(() => line()?.textContent).toBe('1function long() {');
+    // Beside it, the method separators, off to start with.
+    const separated = () => globalSettings.get('editor.methodSeparators');
+    expect(separated()).toBe(false);
+    for (const on of [true, false]) {
+      await gutterMenu();
+      await userEvent.click(menuItem('Show Method Separators'));
+      expect(separated()).toBe(on);
+    }
     // Its page of the settings.
     await userEvent.click(line() as HTMLElement, { button: 'right' });
     await menuItems();

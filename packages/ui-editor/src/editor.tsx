@@ -105,6 +105,7 @@ import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
 import { codeVision, type AskVision } from './code-vision.js';
 import { inlayHints, type AskInlays, type InlayLink } from './inlays.js';
+import { methodSeparators } from './method-separators.js';
 import { fileScopes, type AskScopes } from './scopes.js';
 import { breadcrumbs, type BreadcrumbsPlace } from './breadcrumbs.js';
 import { stickyHeight, stickyLines } from './sticky-lines.js';
@@ -258,6 +259,8 @@ export interface CodeEditorProps {
   scopes?: AskScopes;
   /** The most sticky lines kept at the top as the text scrolls, as IntelliJ's; none without. */
   stickyLines?: () => number;
+  /** Whether a line is drawn over each function and method, as IntelliJ's method separators. */
+  methodSeparators?: () => boolean;
   /** Where the bar with the symbols the caret is in goes, as IntelliJ's; none without. */
   breadcrumbs?: () => BreadcrumbsPlace | undefined;
   /**
@@ -718,6 +721,7 @@ export const theme = EditorView.theme({
   '.cerebro-scrollbarPreview__description + .cerebro-scrollbarPreview__description': {
     marginLeft: '6px',
   },
+  '.cerebro-methodSeparator': { backgroundColor: variable('editor-gutter-line') },
   // The sticky lines, over the text and the gutters (200, CodeMirror's), staying at the scroll
   // area's corner. IntelliJ's have a line under the last; its colours here are a claim.
   '.cerebro-sticky': {
@@ -1635,12 +1639,15 @@ export function CodeEditor(props: CodeEditorProps): Node {
     if (place !== placed.place) placed = { place, bar: place ? breadcrumbs(place) : [] };
     return placed.bar;
   };
+  // The same layer, not drawn anew as another setting changes.
+  const separators = methodSeparators();
   const configure = () => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     props.softWrap?.() ? EditorView.lineWrapping : [],
     EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
     sticky(props.stickyLines?.() ?? 0),
     crumbs(props.breadcrumbs?.()),
+    props.methodSeparators?.() ? separators : [],
   ];
   const language = languageFor(props.path);
   const doc = props.document;

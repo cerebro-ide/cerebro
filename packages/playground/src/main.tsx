@@ -2760,6 +2760,7 @@ function Code(props: { path: string; env: string }) {
             fontSize={() => settings.get('editor.fontSize') as number}
             softWrap={() => settings.get('editor.softWrap') as boolean}
             breadcrumbs={() => breadcrumbsPlace(settings)}
+            methodSeparators={() => settings.get('editor.methodSeparators') as boolean}
             stickyLines={() =>
               settings.get('editor.stickyLines')
                 ? (settings.get('editor.stickyLinesMost') as number)

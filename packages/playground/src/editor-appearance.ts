@@ -1,6 +1,6 @@
 // The menus of what the editor shows around the text, as WebStorm's (its documentation, "Sticky
-// lines" and "Breadcrumbs"): Appearance in the editor's gutter's menu, with Show Sticky Lines and
-// Breadcrumbs (Top, Bottom; Don't Show is Cerebro's); on the sticky lines, Configure Sticky Lines…
+// lines" and "Breadcrumbs"): Appearance in the editor's gutter's menu, with Show Method Separators,
+// Show Sticky Lines and Breadcrumbs (Top, Bottom; Don't Show is Cerebro's); on the sticky lines, Configure Sticky Lines…
 // and Disable; on the breadcrumbs, the same Appearance → Breadcrumbs. The settings are kept as the
 // global ones, as the editors' font size is. On an inlay hint, the menu that hides its kind, or all of
 // them (its documentation, "Inlay hints").
@@ -49,6 +49,15 @@ export function setupEditorAppearance({ commands, menus }: MenuServices): void {
     checked: stickyShown,
     run: () => {
       set({ 'editor.stickyLines': !stickyShown() });
+    },
+  });
+  const separated = () => now().get('editor.methodSeparators') as boolean;
+  commands.register({
+    id: 'editor.showMethodSeparators',
+    label: 'Show Method Separators',
+    checked: separated,
+    run: () => {
+      set({ 'editor.methodSeparators': !separated() });
     },
   });
   commands.register({
@@ -121,7 +130,9 @@ export function setupEditorAppearance({ commands, menus }: MenuServices): void {
       group: 'b',
     });
   }
-  menus.contribute({ menu: gutter, item: { command: 'editor.showStickyLines' }, group: 'a' });
+  for (const command of ['editor.showMethodSeparators', 'editor.showStickyLines']) {
+    menus.contribute({ menu: gutter, item: { command }, group: 'a' });
+  }
   for (const [place, label] of [
     ['top', 'Top'],
     ['bottom', 'Bottom'],

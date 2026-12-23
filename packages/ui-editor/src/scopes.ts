@@ -15,6 +15,8 @@ import type { Place } from './usages.js';
 /** A symbol of a file: its name, where it starts and ends, where its name is, and what's in it. */
 export interface FileScope {
   name: string;
+  /** What it is, as LSP names it (`class`, `method`…). */
+  kind?: string | undefined;
   from: Place;
   to: Place;
   at: Place;
@@ -27,6 +29,7 @@ export type AskScopes = (text: string) => Promise<readonly FileScope[] | null | 
 /** A symbol, by its positions in the text. */
 export interface Scope {
   name: string;
+  kind: string | undefined;
   from: number;
   to: number;
   at: number;
@@ -52,8 +55,8 @@ const scopesField = StateField.define<readonly Scope[]>({
 function placed(doc: Text, scopes: readonly FileScope[]): Scope[] {
   const position = ({ line, column }: Place) => doc.line(line + 1).from + column;
   const all = (some: readonly FileScope[]): Scope[] =>
-    some.flatMap(({ name, from, to, at, children }) => [
-      { name, from: position(from), to: position(to), at: position(at) },
+    some.flatMap(({ name, kind, from, to, at, children }) => [
+      { name, kind, from: position(from), to: position(to), at: position(at) },
       ...all(children),
     ]);
   return all(scopes).sort((a, b) => a.from - b.from || b.to - a.to);

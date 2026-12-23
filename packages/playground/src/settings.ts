@@ -140,6 +140,15 @@ registry.register({
   type: 'boolean',
   default: false,
 });
+// IntelliJ's (Editor → General → Appearance), off by default as there (a claim, from memory).
+registry.register({
+  id: 'editor.methodSeparators',
+  title: 'Show method separators',
+  description: 'A line over each function and method.',
+  page: 'editor/general',
+  type: 'boolean',
+  default: false,
+});
 // WebStorm's (Editor → General → Breadcrumbs): at the bottom by default (its documentation); that
 // they show by default is a claim.
 registry.register({
