@@ -5042,7 +5042,9 @@ then decide about it".
   not a copy, so it's designed with Ido before it's built (backlog, "Several Claude sessions, as
   tabs").
 - **Everything else waits for the end of phase 1:** every other backlog item and Not yet list is
-  kept, not dropped, and Ido decides about each then. Paste from History, half built, is parked on
+  kept, not dropped, and Ido decides about each then. (Changed 2026-12-23, Ido: "I want you to continue
+  working on WebStorm parity where you make the decisions": Claude picks from the Not yet lists, by
+  the test above, and decides.) Paste from History, half built, is parked on
   its branch (`feat/paste-from-history`).
 - **Phase 2 takes Orca as its inspiration** (Ido): "for phase 2, orca is a great inspiration for
   the AI feature we'd like to support" (https://orca.dev/; backlog, "Features from Orca").
@@ -5252,9 +5254,13 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
 - **Claims and differences:** a commit asked for that the history hasn't (Show in File History's)
   isn't selected, where IntelliJ selects its nearest ancestor the history has
   (`jumpToNearestCommit`). Refresh's key acts on the Log, not on a history with the keyboard.
+- **Show All Affected Files** (added 2026-12-23), in its rows' menu and Show History for
+  Selection's, as IntelliJ's (`ShowAllAffectedGenericAction`): every file the commit changed, the
+  history's own selected, over the commit's details; each opens its diff over the dialog. A dialog,
+  its title and its place in the menu are Claude's, open to change (IntelliJ's is a window, and its
+  words weren't read).
 - **Not yet:** the rest of its toolbar (Show All Affected Files, View Options with Prefer Commit
-  Date, the columns and the layout) and of its rows' menu (Annotate, Show Diff in New Window, Show
-  All Affected Files); the details under the list (IntelliJ's, hidden to start with); the history
+  Date, the columns and the layout) and of its rows' menu (Annotate, Show Diff in New Window); the details under the list (IntelliJ's, hidden to start with); the history
   of several files; the tabs' menu; its
   icon (IntelliJ's `Vcs.History`).
 
@@ -5300,7 +5306,7 @@ its source).
 - **No details beside the message:** IntelliJ's git gives this dialog none
   (`GitHistoryProvider.getUICustomization` returns only columns, none, read from its source).
   Corrected 2026-12-22: this entry's Not yet said IntelliJ's git shows the commit's details.
-- **Not yet:** Show All Affected Files in the rows' menu; IntelliJ's selections of a method or
+- **Not yet:** IntelliJ's selections of a method or
   class (`VcsSelectionProvider`, which WebStorm's JavaScript doesn't give, a claim).
 
 ## Git → Current File → Compare with Revision (2026-11-12)

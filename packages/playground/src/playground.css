@@ -246,6 +246,13 @@ body,
   min-width: 0;
 }
 
+/* Show All Affected Files: a commit's files over its details, as the Log's. */
+.playground-affected {
+  display: flex;
+  flex-direction: column;
+  height: 420px;
+}
+
 .playground-push__files {
   border-left: 1px solid var(--cerebro-border);
 }

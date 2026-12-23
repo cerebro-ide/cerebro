@@ -110,6 +110,7 @@ import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
 import { setupSelectionHistory } from './selection-history.js';
+import { setupAffectedFiles } from './affected-files.js';
 import { setupRecentLocations } from './recent-locations.js';
 import { setupSwitcher } from './switcher.js';
 import {
@@ -656,6 +657,7 @@ setupSelectionHistory(services, {
     showInLog(hash, path);
   },
 });
+setupAffectedFiles(services, openOverDialog);
 /** Opens a file at a place with its editor focused: from a list, as IntelliJ's Jump to Source. */
 const jumpTo = (at: { path: string; line: number; column: number }) => {
   navigation.openAt(at);
