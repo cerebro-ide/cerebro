@@ -226,6 +226,8 @@ describe('openPicker', () => {
     expect(highlightedLabel()).toBe('item 199');
     key('ArrowDown');
     expect(highlightedLabel()).toBe('item 200');
+    key('ArrowUp');
+    expect(highlightedLabel()).toBe('item 199');
     for (let page = 0; page < 30; page++) key('PageDown');
     expect(highlightedLabel()).toBe('item 449');
     expect(labels()).toHaveLength(450);

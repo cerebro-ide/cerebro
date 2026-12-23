@@ -90,7 +90,7 @@ export async function moveEntry(moving: Moving): Promise<boolean> {
         path: node.path,
         to,
       })) as FileEdits[] | null;
-      const failed = edits ? await editFiles(edits, title) : [];
+      const { failed } = edits ? await editFiles(edits, title) : { failed: [] };
       if (failed.length > 0) {
         notifications.notify({
           title,

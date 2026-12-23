@@ -7494,6 +7494,13 @@ Code and folding). Claude's choices, open to change.
 - **One change, undone as one:** the typing in the box isn't kept in the undo history. The name is
   put back, and the server's edits are made in each file's document as one edit, as Replace in
   Files does. They're saved, labelled "Rename" in the Local History.
+- **Undone in every file** (added 2026-12-23; `shared-edits.tsx`): Undo in any of the files, where the
+  rename is the next to undo, asks "Undo Rename in 3 files?": All Files, or This File Only, as
+  it did before; Redo the same. In a file first opened since, too, which had nothing to undo. A file
+  changed since keeps its text, and the dialog counts those. They're saved, "Undo Rename" in the
+  Local History. Replace All's in Find in Files is undone so too. IntelliJ asks as well (from memory, a
+  claim); This File Only and leaving out the changed files are Claude's, open to change. A file's
+  move isn't one of these: its imports are undone a file at a time, as undo doesn't move it back.
 - **The files are saved before the server is asked:** it reads the files not open in it from disk,
   so a file with unsaved edits would get edits in the wrong places.
 - **From the file's language server** (`lsp.renaming` and `lsp.rename`, LSP's
@@ -7525,8 +7532,6 @@ Code and folding). Claude's choices, open to change.
   - macOS System Shortcuts: Ctrl+, and F2; Ctrl+Shift+, (written Ctrl+Shift+<) and Shift+F2.
   - Sublime Text (both): none.
 - **Not yet:**
-  - Undo in one file takes the rename back there only. IntelliJ's takes it back in every file at
-    once, which needs an undo shared between documents.
   - The other places the name is in the file don't change as it's typed, as IntelliJ's do.
   - Renaming files, and IntelliJ's Rename dialog (Shift+F6 again), with its options for comments
     and strings.
@@ -8025,8 +8030,9 @@ after IntelliJ, open to change.
   - Lines are then given whole, not cut at 1000 bytes, so every match on them is replaced.
   - The replacements go into the files' documents: an editor showing one can undo them. A line that
     changed since the search (an unsaved edit) is left as it is, and the user is told.
-  - The replaced files are saved straight away. A document with no editor keeps no undo history, so
-    there's no undo there; that's why Replace All asks first.
+  - The replaced files are saved straight away. Undo takes a Replace All back in every file it
+    changed, once asked (changed 2026-12-23: decision "Rename"); a document with no editor kept no undo
+    history, so there was none there, which is why Replace All asks first.
   - Replace waits for the search being typed to finish, so it never uses an earlier answer's
     replacements (a bug the e2e test caught).
 - **The Find tool window** (added 2026-10-27, Ido: "do those"): Open in Find Window (a button
@@ -8104,7 +8110,7 @@ after IntelliJ, open to change.
     is open. **Claude's, open to change:** a selection over several lines isn't taken, since the
     search is within lines (IntelliJ's searches over several).
 - **Not yet:** the Find window's Group By Scope and Module (see above), and its tabs' other menu items (Next and
-  Previous Tab, Show List of Tabs); Replace All undone as one step across files; the selection escaped for Regex
+  Previous Tab, Show List of Tabs); the selection escaped for Regex
   (IntelliJ's, when Regex is on as the popup opens: ours always opens with it off).
 
 ## Editing and saving (2026-10-26)
