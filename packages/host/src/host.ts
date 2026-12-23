@@ -433,6 +433,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // null when no server answers (none for the language, or still loading): the UI falls back to
   // the index's name matches.
   const servers = options.languageServers ?? new LanguageServers();
+  servers.told = (worktree) => {
+    connection.notify('lsp.changed', { worktree });
+  };
   const fileOf = (params: unknown) => {
     const value = (params as { text?: unknown } | null)?.text;
     if (typeof value !== 'string') {

@@ -1969,7 +1969,14 @@ describe('navigation in the editor', () => {
         vi.waitUntil(() => editorRoot()?.querySelector<HTMLElement>(`[data-entry="${kind}"]`));
       const usages = await entry('usages');
       expect(usages.parentElement?.textContent).toBe('2 usagesAnn');
-      await userEvent.click(usages);
+      // Files changed on disk, an agent's say: asked again.
+      const one = { name: 'a', line: 1, column: 0, start: 1, end: 1, usages: 1 };
+      answers.set('lsp.codeVision', [one]);
+      notify('/r', 'lsp.changed', { worktree: '/r' });
+      await expect
+        .poll(async () => (await entry('usages')).textContent, { timeout: 3000 })
+        .toBe('1 usage');
+      await userEvent.click(await entry('usages'));
       await expect
         .poll(() => host('/r').params('index.usages'))
         .toContainEqual({ worktree: '/r', name: 'a' });

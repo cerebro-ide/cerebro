@@ -17,6 +17,7 @@ export const HOST_NOTIFICATION = 'cerebro:host:notification';
 /** The host's notifications the page hears. */
 export const FORWARDED = [
   'index.progress',
+  'lsp.changed',
   'terminal.data',
   'terminal.exit',
   'sessions.changed',

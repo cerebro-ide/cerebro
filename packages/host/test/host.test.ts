@@ -161,6 +161,12 @@ describe('language servers', () => {
       dispose: vi.fn(() => Promise.resolve()),
     };
     const { ui, stop } = connect(undefined, undefined, servers as unknown as LanguageServers);
+    // Files changed on disk, which the servers were told of: said, for the UI to ask again.
+    const changed = new Promise((resolve) => {
+      ui.onNotification('lsp.changed', resolve);
+    });
+    (servers as unknown as LanguageServers).told?.('/w');
+    expect(await changed).toEqual({ worktree: '/w' });
     const file = { worktree: '/w', path: '/w/b.ts', text: 'x' };
     expect(await ui.request('lsp.open', file)).toBeNull();
     expect(servers.open).toHaveBeenCalledWith('/w', { path: '/w/b.ts', text: 'x' });

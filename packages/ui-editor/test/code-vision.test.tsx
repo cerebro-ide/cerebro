@@ -1,6 +1,7 @@
 import '@cerebro-ide/theme/themes.css';
 import '../src/styles.css';
 import { render } from '@cerebro-ide/jsx';
+import { signal } from '@cerebro-ide/reactive';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import {
@@ -162,6 +163,26 @@ describe('code vision', () => {
     await expect.poll(() => answers, { timeout: MARKS_AFTER * 4 }).toHaveLength(3);
     answers[2]?.(null);
     await expect.poll(() => drawn(root)).toEqual([]);
+  });
+
+  it('is asked again when another file changed, the text as it is', async () => {
+    const elsewhere = signal(0);
+    let usages = 1;
+    const codeVision = vi.fn(() =>
+      Promise.resolve([{ name: 'A', line: 0, column: 6, usages: usages++ }]),
+    );
+    const root = mount({
+      document: new EditorDocument(TEXT),
+      codeVision,
+      elsewhere: () => elsewhere.get(),
+    });
+    await expect.poll(() => drawn(root)).toEqual(['1 usage / class A {']);
+    expect(codeVision).toHaveBeenCalledOnce();
+    elsewhere.set(1);
+    await expect
+      .poll(() => drawn(root), { timeout: MARKS_AFTER * 4 })
+      .toEqual(['2 usages / class A {']);
+    expect(codeVision).toHaveBeenCalledTimes(2);
   });
 
   it('isn’t drawn again for the same answer', async () => {

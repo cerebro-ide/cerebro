@@ -1544,6 +1544,9 @@ export class LanguageServers {
     }
   >();
 
+  /** Called once a worktree's servers have been told of files changed: they may answer anew. */
+  told: ((worktree: string) => void) | undefined;
+
   constructor(
     private readonly specs: readonly ServerSpec[] = servers(),
     private readonly options: {
@@ -2032,6 +2035,7 @@ export class LanguageServers {
     for (const [key, { server }] of this.#running) {
       if (key.startsWith(`${worktree}\u0000`)) server.changed(changes);
     }
+    this.told?.(worktree);
   }
 
   /** Stops watching a server's worktree once none of its servers runs. */

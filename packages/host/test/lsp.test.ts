@@ -293,6 +293,8 @@ describe('files changed on disk', () => {
       languageOf: (path) => (path.endsWith('.other') ? 'other' : undefined),
     };
     const servers = pool([fake('pushes'), other], { watch, changesAfter: 20 });
+    const told: string[] = [];
+    servers.told = (worktree) => told.push(worktree);
     await servers.problems(root, file);
     // A second server in the worktree shares its watcher.
     await servers.problems(root, { path: `${root}/b.other`, text: 'x' });
@@ -320,6 +322,8 @@ describe('files changed on disk', () => {
     await expect
       .poll(() => sent('workspace/didChangeWatchedFiles'))
       .toEqual([{ changes }, { changes }]);
+    // And said, once for the worktree, for what was asked of them to be asked again.
+    expect(told).toEqual([root]);
     // Each open file closed in its server, so it reads the disk.
     expect(sent('textDocument/didClose')).toEqual([{ textDocument: { uri: uriOf(file.path) } }]);
     // Asked about again, it's opened with the text given.

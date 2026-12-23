@@ -1,6 +1,7 @@
 import '@cerebro-ide/theme/themes.css';
 import '../src/styles.css';
 import { render } from '@cerebro-ide/jsx';
+import { signal } from '@cerebro-ide/reactive';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import {
@@ -354,6 +355,20 @@ describe('problems', () => {
     expect(marked(root)).toEqual([['n', 'cerebro-problem--error']]);
     release();
     await expect.poll(() => marked(root)).toEqual([]);
+  });
+
+  it('asks again when another file changed: an error can come or go with it', async () => {
+    const elsewhere = signal(0);
+    let found = PROBLEMS.slice(0, 1);
+    const root = mount({
+      document: new EditorDocument(TEXT),
+      problems: () => Promise.resolve(found),
+      elsewhere: () => elsewhere.get(),
+    });
+    await expect.poll(() => marked(root)).toEqual([['n', 'cerebro-problem--error']]);
+    found = [];
+    elsewhere.set(1);
+    await expect.poll(() => marked(root), { timeout: PROBLEMS_AFTER * 5 }).toEqual([]);
   });
 
   it('drops an answer for text since edited, and keeps what’s shown without an answer', async () => {

@@ -1,11 +1,21 @@
 // What the editor asks about its file (its gutter markers, folds, code vision, inlay hints): asked
-// as it opens and once an edit has settled, an answer for a text since edited dropped.
+// as it opens, once an edit has settled, and when what's answered may have changed though the text
+// hasn't (another file changed), an answer for a text since edited dropped.
 
-import type { Extension } from '@codemirror/state';
+import { StateEffect, type Extension } from '@codemirror/state';
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
 
+/** The answers may have changed though the text hasn't: all that's asked is asked again. */
+export const askAgain = StateEffect.define();
+
+/** Whether what's asked of the text is to be asked again after `update`. */
+export const isAsked = (update: ViewUpdate): boolean =>
+  update.docChanged ||
+  update.transactions.some((tr) => tr.effects.some((effect) => effect.is(askAgain)));
+
 /**
- * Asks `ask` of the editor's text, as the editor opens and `after` ms after its last edit, and gives
+ * Asks `ask` of the editor's text, as the editor opens, `after` ms after its last edit and after
+ * `askAgain`, and gives
  * what's found (nothing without an answer) to `answered`, while the text is still the one asked of.
  */
 export function asking<T>(
@@ -26,7 +36,7 @@ export function asking<T>(
     request();
     return {
       update(update: ViewUpdate) {
-        if (!update.docChanged) return;
+        if (!isAsked(update)) return;
         clearTimeout(timer);
         timer = setTimeout(request, after);
       },

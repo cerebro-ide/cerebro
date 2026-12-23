@@ -192,6 +192,7 @@ import {
   tops,
   type Asked,
 } from './navigation.js';
+import { changesIn, setupServerChanges } from './server-changes.js';
 import { progress, setupIndexing } from './indexing.js';
 import { MainToolbar, ToolbarButton, ToolbarDropdown } from '@cerebro-ide/ui-toolbar';
 import '@cerebro-ide/ui-toolbar/styles.css';
@@ -1655,6 +1656,7 @@ if (currentHost()) {
       listener(method, params);
     });
   setupIndexing(fromHosts);
+  setupServerChanges(fromHosts);
   setupSessions((listener) => app.host.onNotification(listener), {
     moved: (project) => void environments.readWorktrees(project),
     running: sessionRunning,
@@ -2907,6 +2909,7 @@ function Code(props: { path: string; env: string }) {
                     navigation.hasDefinition(name, asked(state, at)),
                   marks: (text: string) => navigation.markers(props.path, text),
                   codeVision: (text: string) => navigation.codeVision(props.path, text),
+                  elsewhere: () => changesIn(active()?.id ?? ''),
                   inlays: () => {
                     const kinds = inlaysShown(settings);
                     return kinds.length === 0

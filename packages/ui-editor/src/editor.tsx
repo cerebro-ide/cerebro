@@ -121,6 +121,7 @@ import { variable } from './variable.js';
 import { colourMarkers, colourPreviews } from './colour-previews.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
+import { askAgain } from './asking.js';
 import { codeVision, type AskVision } from './code-vision.js';
 import { inlayHints, type AskInlays, type InlayLink } from './inlays.js';
 import { methodSeparators } from './method-separators.js';
@@ -280,6 +281,11 @@ export interface CodeEditorProps {
    * click on the usages runs `onShowUsages`; on the author, `onCodeAuthor`.
    */
   codeVision?: AskVision;
+  /**
+   * Read reactively: with another value, what's asked of the text (its problems, code vision, hints,
+   * marks, folds) is asked again, as when another file changed.
+   */
+  elsewhere?: () => unknown;
   /** A click on a definition's author in its code vision: Annotate, in the app. */
   onCodeAuthor?: () => void;
   /**
@@ -1957,6 +1963,14 @@ export function CodeEditor(props: CodeEditorProps): Node {
     });
     return undefined;
   });
+  let askedFor = props.elsewhere?.();
+  const askingAgain = effect(() => {
+    const now = props.elsewhere?.();
+    if (now === askedFor) return undefined;
+    askedFor = now;
+    view.dispatch({ effects: askAgain.of(null) });
+    return undefined;
+  });
   // Annotations shown or closed, or asked of another.
   const annotations = effect(() => {
     const ask = props.annotate?.();
@@ -2074,6 +2088,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     noting.dispose();
     marking.dispose();
     following.dispose();
+    askingAgain.dispose();
     view.destroy();
   });
   return container;

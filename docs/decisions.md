@@ -1280,6 +1280,14 @@ change.
   option to skip them. **Rejected:** what Cerebro already knows (an agent's turn, its own saves),
   which misses edits made elsewhere; the index's passes, which miss what the index doesn't read
   (`tsconfig.json`, say) and cost git processes per question.
+- **Open editors ask again as other files change** (added 2026-12-23): once the servers have been told
+  of files changed on disk (an agent's edits, a checkout, a rename), the host says so (`lsp.changed`),
+  and each editor shown asks again for its problems, usages counts, hints, gutter marks and folds.
+  Before, they were asked for only as a file opened or was edited, so an agent's change elsewhere left
+  old errors and counts showing (measured in the app: a file renamed said "no usages", asked before
+  the server knew, until the next edit). They wait until the changes settle for 500 ms, 5 s at most
+  while files keep changing: Claude's choices, open to change. **Not yet:** a file not shown keeps its
+  mark in the tabs and the Project view until it's shown; another file's unsaved edits.
 - **Name matches when no server answers:** a language without a server, a server that fails, or
   one that doesn't answer within 3 seconds (a claim) falls back to the index's "Name matches". A
   server's answer shows without that heading. Find usages leaves the declaration out, as
