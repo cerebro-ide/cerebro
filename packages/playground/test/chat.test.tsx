@@ -26,9 +26,12 @@ const has: unknown[] = [];
 let from = 0;
 /** The first entry the view is given to start with; `earlier` takes two more. */
 let first = 0;
+/** Whether reading earlier entries fails. */
+let failing = false;
 const host = new FakeHost({
   'sessions.chat': (params: { had?: { first: number }; earlier?: true; prompt?: string }) => {
     has.push(params.had);
+    if (params.earlier && failing) throw new Error('gone');
     const had = params.had?.first ?? first;
     const at = chat.findIndex((e) => e.id === params.prompt);
     const start = params.earlier ? Math.max(0, had - 2) : at < 0 ? had : Math.min(had, at);
@@ -66,6 +69,7 @@ afterEach(() => {
   dispose = undefined;
   first = 0;
   from = 0;
+  failing = false;
 });
 
 const mount = (id: string) => {
@@ -304,6 +308,24 @@ describe('the Chat view', () => {
     const box = mount('q');
     const prompts = () => box.querySelectorAll('.playground-chat__prompt').length;
     await expect.poll(prompts).toBeGreaterThan(1);
+  });
+
+  it('doesn’t go on asking for earlier entries when that fails', async () => {
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    chat = ['a', 'b'].map((id) => ({ kind: 'prompt', id, text: id, time: 1 }));
+    first = 1;
+    failing = true;
+    has.length = 0;
+    session('w', '/r');
+    const box = mount('w');
+    await vi.waitFor(() => {
+      expect(failed).toHaveBeenCalled();
+    });
+    // Again as it's scrolled, at most: it was, to its end.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(has.length).toBeLessThan(4);
+    expect(box.querySelectorAll('.playground-chat__prompt')).toHaveLength(1);
+    failed.mockRestore();
   });
 
   it('stays at its end as it grows, unless scrolled up', async () => {
