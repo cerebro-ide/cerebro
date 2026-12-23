@@ -795,15 +795,16 @@ describe('a commit’s pane', () => {
     await expect.poll(subjects).toEqual(['Change 0', 'Change 1', 'Change 2']);
     await userEvent.click(rows()[0] as HTMLElement);
     const all = () =>
-      pane().querySelector('[data-command="log.files.showAllDiffs"]') as HTMLButtonElement;
-    await expect.poll(files).toEqual(['No merged conflicts']);
-    expect(all().disabled).toBe(true);
+      pane().querySelector<HTMLButtonElement>('[data-command="log.files.showAllDiffs"]');
+    await expect.poll(() => pane().textContent).toContain('No merged conflicts');
+    // No toolbar over no files.
+    expect(all()).toBeNull();
     commands.execute('log.files.showChangesToParents');
-    await expect.poll(() => all().disabled).toBe(false);
-    await userEvent.click(all());
+    await expect.poll(() => all()?.disabled).toBe(false);
+    await userEvent.click(all() as Element);
     expect(opened.at(-1)).toEqual(allDiffsTab({ from: 'c1', to: 'c0' }));
     await userEvent.click(fileRows().at(-1) as HTMLElement);
-    await userEvent.click(all());
+    await userEvent.click(all() as Element);
     expect(opened.at(-1)).toEqual(allDiffsTab({ from: 'c2', to: 'c0' }));
     commands.execute('log.files.showChangesToParents');
   });
