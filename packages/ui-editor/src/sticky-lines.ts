@@ -29,7 +29,7 @@ interface Sticky {
 /** What drawing them takes: the gutters' sizes, and what else they follow. */
 interface Measured {
   rows: Sticky[];
-  sizes: { gutter: number; number: number; after: string };
+  sizes: { gutter: number; columns: { width: number; after: string }[] };
   beside: number[];
 }
 
@@ -51,9 +51,11 @@ function stickyAt(view: EditorView, y: number, most: number): Sticky[] {
   for (const scope of scopesOf(view.state)) {
     if (found.length === most || scope.from > last) break;
     if (scope.to < first || scope.from >= around.to) continue;
+    // All of it in a diff's fold, one block: nothing of it shows.
+    if (view.lineBlockAt(scope.at).from === view.lineBlockAt(scope.to).from) continue;
     const line = doc.lineAt(scope.at);
-    // On one line, or on the line of what it's in.
-    if (scope.to <= line.to || found.at(-1)?.line === line.from) continue;
+    // On the line of what it's in.
+    if (found.at(-1)?.line === line.from) continue;
     const top = found.length * height;
     if (textOf(view, line.from).top >= y + top) continue;
     const end = textOf(view, scope.to).bottom - y;
@@ -86,7 +88,10 @@ function highlighted(view: EditorView, line: number, colours: Highlighter): Docu
   return code;
 }
 
-const plugin = (most: number, colours: Highlighter) =>
+/** What the line numbers' columns say on a line (from 1), from the left: a unified diff has two. */
+export type LineNumbers = (line: number) => readonly string[];
+
+const plugin = (most: number, colours: Highlighter, numbersOf: LineNumbers) =>
   ViewPlugin.define<Lines>((view) => {
     const { scrollDOM } = view;
     const dom = document.createElement('div');
@@ -112,12 +117,15 @@ const plugin = (most: number, colours: Highlighter) =>
           const gutter = document.createElement('span');
           gutter.className = 'cerebro-sticky__gutter';
           gutter.style.width = `${String(sizes.gutter)}px`;
-          const number = document.createElement('span');
-          number.className = 'cerebro-sticky__number';
-          number.style.width = `${String(sizes.number)}px`;
-          number.style.paddingRight = sizes.after;
-          number.textContent = String(doc.lineAt(row.line).number);
-          gutter.append(number);
+          const numbers = numbersOf(doc.lineAt(row.line).number);
+          sizes.columns.forEach(({ width, after }, column) => {
+            const number = document.createElement('span');
+            number.className = 'cerebro-sticky__number';
+            number.style.width = `${String(width)}px`;
+            number.style.paddingRight = after;
+            number.textContent = numbers[column] as string;
+            gutter.append(number);
+          });
           const text = document.createElement('span');
           text.className = 'cerebro-sticky__text';
           const code = document.createElement('span');
@@ -149,9 +157,16 @@ const plugin = (most: number, colours: Highlighter) =>
     };
 
     const read = (): Measured => {
-      const gutters = scrollDOM.querySelector('.cm-gutters') as HTMLElement;
-      const numbers = scrollDOM.querySelector('.cm-lineNumbers') as HTMLElement;
-      const one = numbers.querySelector('.cm-gutterElement') as HTMLElement;
+      // None of either in a diff whose line numbers are turned off.
+      const gutters = scrollDOM.querySelector<HTMLElement>('.cm-gutters');
+      let done = gutters?.offsetLeft ?? 0;
+      const columns = [...scrollDOM.querySelectorAll<HTMLElement>('.cm-lineNumbers')].map((one) => {
+        const end = one.offsetLeft + one.offsetWidth;
+        const width = end - done;
+        done = end;
+        const element = one.querySelector('.cm-gutterElement') as HTMLElement;
+        return { width, after: getComputedStyle(element).paddingRight };
+      });
       return {
         // Half the editor at most, of a low one (a claim).
         rows: stickyAt(
@@ -159,11 +174,7 @@ const plugin = (most: number, colours: Highlighter) =>
           scrollDOM.scrollTop - view.documentPadding.top,
           Math.min(most, Math.floor(scrollDOM.clientHeight / 2 / view.defaultLineHeight)),
         ),
-        sizes: {
-          gutter: gutters.offsetWidth,
-          number: numbers.offsetLeft - gutters.offsetLeft + numbers.offsetWidth,
-          after: getComputedStyle(one).paddingRight,
-        },
+        sizes: { gutter: gutters?.offsetWidth ?? 0, columns },
         beside: [scrollDOM.scrollLeft, scrollDOM.clientWidth, view.defaultLineHeight],
       };
     };
@@ -179,7 +190,10 @@ const plugin = (most: number, colours: Highlighter) =>
               measured,
               tabSize,
               syntaxTree(view.state).length,
-              rows.map((row) => doc.lineAt(row.line).text),
+              rows.map((row) => {
+                const { number, text } = doc.lineAt(row.line);
+                return [numbersOf(number), text];
+              }),
             ]);
       if (now === drawn) return;
       drawn = now;
@@ -237,10 +251,16 @@ export const stickyHeight = (view: EditorView): number => view.state.facet(heigh
 
 /**
  * The first lines of the symbols (`fileScopes`) the text at the top is in, `most` at most, kept
- * there, highlighted with `colours`. What's scrolled into view goes below them.
+ * there, highlighted with `colours` and numbered as `numbers` says. What's scrolled into view goes
+ * below them. Nothing with a `most` of 0.
  */
-export function stickyLines(most: number, colours: Highlighter): Extension {
-  const lines = plugin(most, colours);
+export function stickyLines(
+  most: number,
+  colours: Highlighter,
+  numbers: LineNumbers = (line) => [String(line)],
+): Extension {
+  if (most === 0) return [];
+  const lines = plugin(most, colours, numbers);
   return [
     lines,
     heightOf.of((view) => (view.plugin(lines) as Lines).height()),

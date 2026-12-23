@@ -293,6 +293,7 @@ import {
   registry as settingsRegistry,
   save as saveSettings,
   settingsFor,
+  stickyLinesMost,
 } from './settings.js';
 import {
   chordFromEvent,
@@ -2761,11 +2762,7 @@ function Code(props: { path: string; env: string }) {
             softWrap={() => settings.get('editor.softWrap') as boolean}
             breadcrumbs={() => breadcrumbsPlace(settings)}
             methodSeparators={() => settings.get('editor.methodSeparators') as boolean}
-            stickyLines={() =>
-              settings.get('editor.stickyLines')
-                ? (settings.get('editor.stickyLinesMost') as number)
-                : 0
-            }
+            stickyLines={() => stickyLinesMost(settings)}
             tabSize={() => settings.get('editor.tabSize') as number}
             indent={indent}
             detectIndent={() => detecting(settings) && !declined.has(props.path)}
@@ -2857,6 +2854,7 @@ function Diff(props: {
           () => null,
         )
       }
+      stickyLines={() => stickyLinesMost(settings)}
       swapped={props.range?.swapped}
       worktree={props.env}
       fontSize={() => settings.get('editor.fontSize') as number}

@@ -4659,6 +4659,10 @@ change.
   the tooltip, the symbol's first line; the sizes and colours.
 - **A symbol's text is highlighted while the pointer is on it** (added 2026-12-23), behind the text, in
   the usages' colour (a claim).
+- **In diffs** (added 2026-12-23), off to start with: Show Breadcrumbs, in the diff's Settings, under
+  Appearance. Under the side that's the file as it is, or the unified viewer; never above it, as
+  the two sides' texts would no longer start level. The item's name and place are Cerebro's:
+  WebStorm's documentation has no such item.
 - **Not yet:** the languages' checkboxes.
 
 ## Sticky lines (2026-12-23)
@@ -4680,7 +4684,12 @@ change.
 - **Claims:** the last one is pushed up by the end of what it's of; they take half a low editor's
   height at most; the line under them and the hover are the gutter line's and the active line's
   colours.
-- **Not yet:** the languages' checkboxes and "Disable for <language>"; in diffs.
+- **In diffs** (added 2026-12-23), as many as in the editor, by the same setting: at the top of the
+  side that's the file as it is, whose symbols the language server has, or of the unified viewer,
+  with both columns' numbers. WebStorm's documentation says nothing of sticky lines in its diffs:
+  Cerebro has them because a change is read by what it's in. What's all inside a fold has none.
+- **Not yet:** the languages' checkboxes and "Disable for <language>"; on a diff's side that's a
+  commit's (decision "The diff viewer", a fold's names).
 
 ## Inlay hints (2026-12-22)
 
@@ -6044,7 +6053,7 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
 - **A fold names what it's in** (added 2026-12-23), as IntelliJ's fold descriptions, its breadcrumbs
   of the place: the classes and functions the first line after the fold goes on in (`Shape › area`),
   in the band, muted. They're the language server's symbols, as breadcrumbs' and sticky lines',
-  asked for only while unchanged lines are folded. Only the side that's the file as it is has them:
+  asked for only while one of the three shows. Only the side that's the file as it is has them:
   the server keeps one text a file, so asking about an old version would replace the open one's.
   The line chosen, the separator and the colour are from memory of IntelliJ's, not measured:
   Claude's, open to change.
@@ -6092,8 +6101,8 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   `INDENT_GUIDE`, IslandSchemeDark.xml; the light scheme's and Default's). The guides are drawn
   every tab size apart, from the line's start, on through blank lines, over a change's colour and
   on a wrapped line's first row alone: IntelliJ's follow the language's indent and its blocks, so
-  that they match is a claim. Its highlighting level and breadcrumbs, off in IntelliJ unless
-  turned on elsewhere, aren't there.
+  that they match is a claim. Show Breadcrumbs is there too (added 2026-12-23), off as IntelliJ's
+  are unless turned on elsewhere; its highlighting level isn't.
 - **The toolbar** is IntelliJ's left to right: the arrows and Collapse Unchanged Fragments, then
   at the end the viewer's chooser and the gear. In the diff window and Local History; the file
   cache conflict's diff has none, as it's a merge.
@@ -6193,7 +6202,7 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   gutter markers: decision "Merge conflicts"); a fold's names on a side that's a commit's, for which
   the host would need an outline of any text of its own (looked into 2026-12-23: the language server
   takes one text for a path, and the index keeps no text's outline); the gear's
-  highlighting level and breadcrumbs; Ignore formatting and
+  highlighting level; Ignore formatting and
   language-specific changes (they need the language's formatter and parser).
 
 ## Git → Merge… (2026-11-10)

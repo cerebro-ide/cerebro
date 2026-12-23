@@ -112,6 +112,7 @@ import { stickyHeight, stickyLines } from './sticky-lines.js';
 import { columnMode, toggleColumnMode } from './column-mode.js';
 import { goToProblem, problemHighlights, type AskProblems } from './problems.js';
 import { definitionLinks, usageHighlights, type AskDefinition, type AskUsages } from './usages.js';
+import { kept } from './kept.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
 import { fullWidth } from './width.js';
@@ -1645,21 +1646,8 @@ export function CodeEditor(props: CodeEditorProps): Node {
           contextActions(v, onContextActions);
         })
       : undefined;
-  // The same lines while their number is, not drawn anew as another setting changes.
-  let kept: { most: number; lines: Extension } = { most: 0, lines: [] };
-  const sticky = (most: number) => {
-    if (most !== kept.most) kept = { most, lines: most > 0 ? stickyLines(most, highlight) : [] };
-    return kept.lines;
-  };
-  // The same bar while its place is, too.
-  let placed: { place: BreadcrumbsPlace | undefined; bar: Extension } = {
-    place: undefined,
-    bar: [],
-  };
-  const crumbs = (place: BreadcrumbsPlace | undefined) => {
-    if (place !== placed.place) placed = { place, bar: place ? breadcrumbs(place) : [] };
-    return placed.bar;
-  };
+  const sticky = kept((most: number) => stickyLines(most, highlight));
+  const crumbs = kept((place: BreadcrumbsPlace | undefined) => (place ? breadcrumbs(place) : []));
   // The same layer, not drawn anew as another setting changes.
   const separators = methodSeparators();
   const configure = () => [

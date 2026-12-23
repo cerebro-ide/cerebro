@@ -47,13 +47,23 @@ const HIGHLIGHT_LABELS: Record<HighlightPolicy, string> = {
   none: 'None',
 };
 
-/** The gear's Appearance, in IntelliJ's order (`SetEditorSettingsActionGroup`), and its names. */
-const APPEARANCE = ['whitespace', 'lineNumbers', 'indentGuides', 'softWrap'] as const;
+/**
+ * The gear's Appearance, in IntelliJ's order (`SetEditorSettingsActionGroup`), and its names; the
+ * breadcrumbs' place there and its name are Cerebro's.
+ */
+const APPEARANCE = [
+  'whitespace',
+  'lineNumbers',
+  'indentGuides',
+  'softWrap',
+  'breadcrumbs',
+] as const;
 const APPEARANCE_LABELS: Record<(typeof APPEARANCE)[number], string> = {
   whitespace: 'Sh&ow Whitespaces',
   lineNumbers: 'Show L&ine Numbers',
   indentGuides: 'Sh&ow Indent Guides',
   softWrap: 'Soft-Wrap',
+  breadcrumbs: 'Show Breadcrumbs',
 };
 
 /** IntelliJ's two viewers of a text's diff. */
@@ -71,6 +81,7 @@ interface Options {
   lineNumbers: boolean;
   indentGuides: boolean;
   softWrap: boolean;
+  breadcrumbs: boolean;
   /** Diffs open as editor tabs, not windows of their own. */
   inTab: boolean;
 }
@@ -93,6 +104,7 @@ function readOptions(): Options {
     lineNumbers: true,
     indentGuides: false,
     softWrap: false,
+    breadcrumbs: false,
     inTab: false,
   };
   try {
@@ -110,6 +122,7 @@ function readOptions(): Options {
       lineNumbers: stored.lineNumbers !== false,
       indentGuides: stored.indentGuides === true,
       softWrap: stored.softWrap === true,
+      breadcrumbs: stored.breadcrumbs === true,
       inTab: stored.inTab === true,
     };
   } catch {
@@ -138,6 +151,7 @@ const appearance = {
   lineNumbers: signal(true),
   indentGuides: signal(false),
   softWrap: signal(false),
+  breadcrumbs: signal(false),
 };
 /**
  * Whether diffs open as editor tabs, as chosen in a diff's Settings, in this window or another: read
@@ -159,6 +173,7 @@ function saveOptions(inTab = diffsInTabs()): void {
       lineNumbers: appearance.lineNumbers.peek(),
       indentGuides: appearance.indentGuides.peek(),
       softWrap: appearance.softWrap.peek(),
+      breadcrumbs: appearance.breadcrumbs.peek(),
       inTab,
     };
     localStorage.setItem(OPTIONS_KEY, JSON.stringify(options));
@@ -396,8 +411,10 @@ export interface DiffViewerProps {
   fileSide?: 'a' | 'b';
   /** Each side's first line's number in its file, where they're parts of files (`DiffEditorProps`). */
   firstLines?: readonly [number, number];
-  /** The symbols of the side that's the file as it is, for its folds (`DiffEditorProps`). */
+  /** The symbols of the side that's the file as it is (`DiffEditorProps`). */
   scopes?: AskScopes;
+  /** The most sticky lines on that side, read reactively. */
+  stickyLines?: (() => number) | undefined;
 }
 
 /** A diff and its toolbar. */
@@ -475,6 +492,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
             lineNumbers: () => appearance.lineNumbers.get(),
             indentGuides: () => appearance.indentGuides.get(),
             softWrap: () => appearance.softWrap.get(),
+            breadcrumbs: () => appearance.breadcrumbs.get(),
             control: (diff: DiffControl) => {
               control.set(diff);
               if (props.focus) diff.focus();
@@ -483,6 +501,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
             ...(props.onEdit ? { onEdit: props.onEdit } : {}),
             ...(props.fileSide ? { fileSide: props.fileSide } : {}),
             ...(props.scopes ? { scopes: props.scopes } : {}),
+            ...(props.stickyLines ? { stickyLines: props.stickyLines } : {}),
             ...props.notes,
           };
           return viewer.get() === 'unified' ? (
@@ -571,8 +590,10 @@ export function FileDiff(props: {
   worktree: string;
   /** The file as it is, read reactively, where neither side is it: the notes are on its lines. */
   now?: () => string | undefined;
-  /** The document's symbols, from its language server, for its side's folds. */
+  /** The document's symbols, from its language server, for its side. */
   scopes?: AskScopes;
+  /** The most sticky lines on the document's side, read reactively. */
+  stickyLines?: () => number;
   version?: () => unknown;
   fontSize: () => number;
   tabSize: () => number;
@@ -674,6 +695,7 @@ export function FileDiff(props: {
             {...(props.scrollTo ? { scrollTo: props.scrollTo } : {})}
             {...(props.focus ? { focus: true } : {})}
             {...(scopes && untracked(() => document?.text()) !== undefined ? { scopes } : {})}
+            stickyLines={props.stickyLines}
             {...(props.swapped
               ? { fileSide: 'a' as const }
               : {

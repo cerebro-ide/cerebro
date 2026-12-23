@@ -517,3 +517,7 @@ export function lineSeparatorFor(value: unknown, platform: string): LineSeparato
   if (value === 'system' && platform === 'win32') return '\r\n';
   return '\n';
 }
+
+/** The most sticky lines an editor shows, as the settings say: 0 when they aren't shown. */
+export const stickyLinesMost = (settings: Settings): number =>
+  settings.get('editor.stickyLines') ? (settings.get('editor.stickyLinesMost') as number) : 0;

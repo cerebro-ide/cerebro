@@ -306,6 +306,13 @@ failed once in a full local run on a busy machine (2026-12-22); its message wasn
 again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints what was written
 (`fs.write`'s requests), so the next one's log says more: keep it.
 
+### The inlay hints' link test failed once under load, cause not found
+
+`inlays.test.tsx`, "link what they name with the click's modifiers held": after the pointer went back
+on the name with Ctrl held, the name wasn't a link. Once, in a full local run (2026-12-23); not again
+in 180 runs of it alone, three at a time. The test now says which mouse and key events came, when it
+fails there.
+
 ## Known gaps
 
 - **Two hover tooltips at once, in one full e2e run** (2026-11-18, fix/tab-switch-flicker): the

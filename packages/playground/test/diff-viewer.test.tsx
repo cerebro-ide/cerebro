@@ -148,6 +148,7 @@ describe('a diff’s toolbar', () => {
       lineNumbers: true,
       indentGuides: false,
       softWrap: false,
+      breadcrumbs: false,
       inTab: false,
     });
     // A new session takes it.
@@ -281,24 +282,38 @@ describe('a diff’s toolbar', () => {
     expect(menu.indexOf('Appearance')).toBeGreaterThan(menu.indexOf('Highlighting Differences'));
     const checked = (id: string) => services.commands.isChecked(id);
     expect(
-      ['diff.whitespace', 'diff.lineNumbers', 'diff.indentGuides', 'diff.softWrap'].map(checked),
-    ).toEqual([false, true, false, false]);
+      [
+        'diff.whitespace',
+        'diff.lineNumbers',
+        'diff.indentGuides',
+        'diff.softWrap',
+        'diff.breadcrumbs',
+      ].map(checked),
+    ).toEqual([false, true, false, false, false]);
     const item = (label: string) =>
       [...document.querySelectorAll('[role="menuitemcheckbox"]')].find((i) =>
         i.textContent.includes(label),
       ) as Element;
     await userEvent.click(item('Show Line Numbers'));
     await expect.poll(() => shadow().querySelectorAll('.cm-lineNumbers').length).toBe(0);
-    for (const id of ['diff.whitespace', 'diff.indentGuides', 'diff.softWrap']) {
+    for (const id of [
+      'diff.whitespace',
+      'diff.indentGuides',
+      'diff.softWrap',
+      'diff.breadcrumbs',
+    ]) {
       services.commands.execute(id);
     }
     await expect.poll(() => shadow().querySelectorAll('.cm-lineWrapping').length).toBe(2);
     expect(shadow().querySelectorAll('.cm-highlightSpace').length).toBeGreaterThan(0);
+    // Under the file as it is, once its symbols are known.
+    expect(shadow().querySelectorAll('.cm-diff-b .cerebro-breadcrumbs').length).toBe(1);
     expect(JSON.parse(localStorage.getItem('cerebro.diff') as string)).toMatchObject({
       whitespace: true,
       lineNumbers: false,
       indentGuides: true,
       softWrap: true,
+      breadcrumbs: true,
     });
     // A new session takes them.
     dispose?.();

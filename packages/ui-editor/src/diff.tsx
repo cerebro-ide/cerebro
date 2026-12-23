@@ -50,7 +50,9 @@ import {
   type LineRange,
 } from './compare.js';
 import { appearance, type Appearance } from './appearance.js';
+import { breadcrumbs } from './breadcrumbs.js';
 import { nameFolds, namesAt } from './fold-names.js';
+import { kept } from './kept.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
 import {
@@ -63,6 +65,7 @@ import {
 } from './diff-notes.js';
 import { showNotes, type FileLines } from './notes.js';
 import type { AskScopes } from './scopes.js';
+import { stickyLines, type LineNumbers } from './sticky-lines.js';
 import { fullWidth } from './width.js';
 
 export interface DiffEditorProps extends Appearance, DiffNotesProps {
@@ -107,10 +110,15 @@ export interface DiffEditorProps extends Appearance, DiffNotesProps {
   /** The side that's the file as it is, where Jump to Source goes: the right one, by default. */
   fileSide?: Side;
   /**
-   * The symbols of the file as it is (`fileSide`), asked for while unchanged lines are folded: each
-   * fold on that side names those the text goes on in after it.
+   * The symbols of the file as it is (`fileSide`), asked for while something shows them: each fold
+   * on that side names those the text goes on in after it, and that side has the sticky lines and
+   * the breadcrumbs.
    */
   scopes?: AskScopes;
+  /** The most sticky lines at the top of the file as it is, read reactively. Default: 0, none. */
+  stickyLines?: () => number;
+  /** The symbols the caret is in, under the file as it is, read reactively. Default: not. */
+  breadcrumbs?: () => boolean;
 }
 
 /** Where a diff's caret starts: `DiffEditorProps.scrollTo`. */
@@ -346,6 +354,22 @@ export function diffSource(element: Element): Position | undefined {
 /** The left side's lines, as review notes are on them. */
 const OLDER: FileLines = { of: (line) => ({ line, older: true }), at: ({ line }) => line };
 
+/** Whether a diff shows its file's symbols, in its folds or around its text; read reactively. */
+export const showsScopes = (props: DiffEditorProps): boolean =>
+  [
+    props.collapse?.() ?? false,
+    (props.stickyLines?.() ?? 0) > 0,
+    props.breadcrumbs?.() ?? false,
+  ].includes(true);
+
+/** What a diff's editor of the file as it is shows of its symbols around the text, as asked for. */
+export function aroundText(props: DiffEditorProps, numbers: LineNumbers): () => Extension {
+  const sticky = kept((most: number) => stickyLines(most, highlight, numbers));
+  // Under the text: above it, two sides' texts would no longer start level.
+  const crumbs = kept((shown: boolean) => (shown ? breadcrumbs('bottom') : []));
+  return () => [sticky(props.stickyLines?.() ?? 0), crumbs(props.breadcrumbs?.() ?? false)];
+}
+
 /** A diff of one file: read-only, or editable on the right to merge. */
 export function DiffEditor(props: DiffEditorProps): Node {
   const container = document.createElement('div');
@@ -363,10 +387,13 @@ export function DiffEditor(props: DiffEditorProps): Node {
   const [firstA, firstB] = props.firstLines ?? [0, 0];
   const numbered = (first: number) => lineNumbers({ formatNumber: (n) => String(n + first) });
   const numbers = { a: numbered(firstA), b: numbered(firstB) };
+  const fileSide = props.fileSide ?? 'b';
+  const around = aroundText(props, (n) => [String(n + (fileSide === 'a' ? firstA : firstB))]);
   const configure = (side: Side): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
     appearance(props, numbers[side]),
+    side === fileSide ? around() : [],
   ];
   /** The side last focused, as IntelliJ's current one: the right one to start with. */
   const current = signal<Side>('b');
@@ -427,11 +454,10 @@ export function DiffEditor(props: DiffEditorProps): Node {
     const head = state.selection.main.head;
     const line = state.doc.lineAt(head);
     const at = { line: line.number - 1, column: head - line.from };
-    const file = props.fileSide ?? 'b';
-    if (side === file) return at;
+    if (side === fileSide) return at;
     const ranges = side === 'a' ? changes.peek() : swapped(changes.peek());
     return {
-      line: Math.min(transferLine(at.line, ranges), views[file].state.doc.lines - 1),
+      line: Math.min(transferLine(at.line, ranges), views[fileSide].state.doc.lines - 1),
       column: at.column,
     };
   });
@@ -855,8 +881,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
     return undefined;
   });
   const naming =
-    props.scopes &&
-    nameFolds(views[props.fileSide ?? 'b'], () => props.collapse?.() ?? false, props.scopes, mark);
+    props.scopes && nameFolds(views[fileSide], () => showsScopes(props), props.scopes, mark);
   // Turned on or off: lined up, or not, at once.
   const aligning = effect(() => {
     props.align?.();

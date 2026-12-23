@@ -349,6 +349,103 @@ describe('collapsing unchanged fragments', () => {
     expect(names(swapped, 'b')).toEqual(['', '']);
   });
 
+  /** `Shape`, lines 3 to 91 from 1, and in it `area`, 5 to 80; `small`, all in the first fold. */
+  const symbols = (): FileScope[] => {
+    const scope = (name: string, from: number, to: number, children: FileScope[] = []) => ({
+      name,
+      from: { line: from - 1, column: 0 },
+      to: { line: to - 1, column: 1 },
+      at: { line: from - 1, column: 0 },
+      children,
+    });
+    return [scope('Shape', 3, 91, [scope('small', 4, 8), scope('area', 9, 80)])];
+  };
+  const sticky = (root: ShadowRoot, side: 'a' | 'b') =>
+    [...root.querySelectorAll(`.cm-diff-${side} .cerebro-sticky__line`)].map((l) => l.textContent);
+  /** Scrolls a side, once the diff has scrolled to where its caret starts. */
+  const scrolled = async (root: ShadowRoot, side: 'a' | 'b', top: number) => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    (root.querySelector(`.cm-diff-${side} .cm-scroller`) as HTMLElement).scrollTop = top;
+  };
+
+  it('keeps the first lines of what the text is in at the top, on the side that’s the file', async () => {
+    const most = signal(0);
+    const lineNumbers = signal(true);
+    const ask = vi.fn(() => Promise.resolve(symbols()));
+    const props: DiffEditorProps = {
+      path: 'a.txt',
+      original: original.join('\n'),
+      text: text.join('\n'),
+      firstLines: [100, 200],
+      scopes: ask,
+      stickyLines: () => most.get(),
+      lineNumbers: () => lineNumbers.get(),
+    };
+    const root = mount(props);
+    expect(ask).not.toHaveBeenCalled();
+    most.set(5);
+    await scrolled(root, 'b', 40 * 22);
+    // Numbered as the side's lines are.
+    await expect
+      .poll(() => sticky(root, 'b'))
+      .toEqual([`203${text[2] as string}`, `209${text[8] as string}`]);
+    expect(sticky(root, 'a')).toEqual([]);
+    // Without numbers where the lines have none.
+    lineNumbers.set(false);
+    await expect.poll(() => sticky(root, 'b')).toEqual([text[2], text[8]]);
+    expect(ask).toHaveBeenCalledTimes(1);
+    most.set(0);
+    await expect.poll(() => sticky(root, 'b')).toEqual([]);
+    cleanup?.();
+    most.set(1);
+    lineNumbers.set(true);
+    const swapped = mount({ ...props, fileSide: 'a' });
+    await scrolled(swapped, 'a', 40 * 22);
+    await expect.poll(() => sticky(swapped, 'a')).toEqual([`103${original[2] as string}`]);
+    expect(sticky(swapped, 'b')).toEqual([]);
+  });
+
+  it('keeps no line of what’s all in a fold', async () => {
+    const root = mount({
+      path: 'a.txt',
+      original: original.join('\n'),
+      text: text.join('\n'),
+      collapse: () => true,
+      // Enough lines to scroll.
+      context: () => 8,
+      scopes: () => Promise.resolve(symbols()),
+      stickyLines: () => 5,
+    });
+    // The first line is a fold's, the symbols in it: partly scrolled past.
+    await scrolled(root, 'b', 14);
+    await expect
+      .poll(() => sticky(root, 'b'))
+      .toEqual([`3${text[2] as string}`, `9${text[8] as string}`]);
+  });
+
+  it('says what the caret is in, under the side that’s the file, where asked to', async () => {
+    const shown = signal(false);
+    const ask = vi.fn(() => Promise.resolve(symbols()));
+    const root = mount({
+      path: 'a.txt',
+      original: original.join('\n'),
+      text: text.join('\n'),
+      scrollTo: { line: 20 },
+      scopes: ask,
+      breadcrumbs: () => shown.get(),
+    });
+    expect(ask).not.toHaveBeenCalled();
+    shown.set(true);
+    const crumbs = (side: 'a' | 'b') =>
+      [...root.querySelectorAll(`.cm-diff-${side} .cerebro-breadcrumbs__crumb`)].map(
+        (crumb) => crumb.textContent,
+      );
+    await expect.poll(() => crumbs('b')).toEqual(['Shape', 'area']);
+    expect(root.querySelectorAll('.cerebro-breadcrumbs')).toHaveLength(1);
+    shown.set(false);
+    await expect.poll(() => crumbs('b')).toEqual([]);
+  });
+
   it('shows all at once a fold too short to keep folding', async () => {
     // 12 unchanged lines before the change: 8 folded, then 4, then too few at 16 lines of context.
     const root = mount({
