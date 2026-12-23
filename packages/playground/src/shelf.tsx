@@ -33,6 +33,7 @@ import { copyPatch, createPatch, patchPaths } from './create-patch.js';
 import { branchNameError } from './branch-name.js';
 import { saveBeforeGit } from './documents.js';
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
+import { folderIcon } from './file-icons.js';
 import { icon } from './icons.js';
 import { readState } from './repository-state.js';
 
@@ -428,7 +429,7 @@ function nameField(shelf: Shelf): Node {
 
 function content(item: Item): Child {
   if (item.kind === 'file') return changeContent(item.change);
-  if (item.kind === 'part') return [icon('folder'), item.name];
+  if (item.kind === 'part') return [folderIcon(), item.name];
   const [name, message, time] =
     item.kind === 'shelf'
       ? ['shelf', item.shelf.message, item.shelf.time]

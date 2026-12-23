@@ -18,7 +18,7 @@ import {
   setupFindWindow,
   showOccurrences,
 } from '../src/find-window.js';
-import { FakeHost, project } from './fakes.js';
+import { FakeHost, project, fileIcons } from './fakes.js';
 import type { TextMatch } from '../src/find.js';
 import { setupOccurrences } from '../src/occurrences.js';
 
@@ -253,6 +253,14 @@ it('opens the line selected, the focus left in the tree, by Navigate with Single
     handle.dispose();
   };
   await expect.poll(() => row('line:/r/src/a.ts:3')).not.toBeNull();
+  expect(fileIcons()).toEqual([
+    'markdown',
+    'folder',
+    'typeScript',
+    'typeScript',
+    'folder',
+    'typeScript',
+  ]);
   // Off at first; turned on, from the next line.
   await userEvent.click(row('line:/r/src/a.ts:3'));
   services.commands.execute('find.autoscrollToSource');

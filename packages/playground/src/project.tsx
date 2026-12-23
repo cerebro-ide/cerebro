@@ -18,6 +18,7 @@ import { TreeModel, TreeView, type TreeSource } from '@cerebro-ide/ui-tree';
 import { RELOAD_EVERY } from './documents.js';
 import { target } from './edit.js';
 import { active, currentHost, hostFor, type Host } from './environments.js';
+import { fileIcon, folderIcon } from './file-icons.js';
 import { icon } from './icons.js';
 import { hasErrors, hasErrorsBeneath } from './problems.js';
 
@@ -353,7 +354,11 @@ export function ProjectTree(props: {
             model={model}
             label={`${env.name} files`}
             row={(node) => [
-              icon(node.kind === 'directory' ? 'folder' : node.kind === 'group' ? 'note' : 'file'),
+              node.kind === 'directory'
+                ? folderIcon()
+                : node.kind === 'group'
+                  ? icon('note')
+                  : fileIcon(node.name),
               <span
                 class={() =>
                   [

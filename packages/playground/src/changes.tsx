@@ -57,6 +57,7 @@ import { isFavorite, repositoryOf } from './branch-favorites.js';
 import { directoryTree } from './directory-tree.js';
 import { BEFORE_SESSION, comparedName } from './diff-viewer.js';
 import type { Occurrences } from './find-window.js';
+import { fileIcon, folderIcon } from './file-icons.js';
 import { favoriteIcon, icon } from './icons.js';
 import { KeptLists } from './kept-lists.js';
 import { carets } from './navigation.js';
@@ -186,6 +187,13 @@ export function revisionOf(tabId: string): { path: string; hash: string } | unde
 export function tabPath(tabId: string): string | undefined {
   if (compareRefs(tabId) || sessionOf(tabId) !== undefined) return undefined;
   return diffPath(tabId) ?? revisionOf(tabId)?.path ?? tabId;
+}
+
+/** A tab's icon: a session's, a diff's or a comparison's, else its file's by its type. */
+export function tabIcon(tabId: string): Node {
+  if (sessionOf(tabId) !== undefined) return icon('agent');
+  if (compareRefs(tabId) || diffPath(tabId) !== undefined) return icon('diff');
+  return fileIcon(tabPath(tabId) as string);
 }
 
 /** What a diff tab compares its file with or between, if not with its last commit. */
@@ -2329,7 +2337,7 @@ function content(item: Item): Node[] {
 /** A folder's row in a tree of changes: its name, then how many files are under it. */
 export function folderContent(name: string, count: number): Node[] {
   return [
-    icon('folder'),
+    folderIcon(),
     <span class="playground-change">{name}</span>,
     <span class="playground-change__folder">{files(count)}</span>,
   ] as Node[];
@@ -2342,7 +2350,7 @@ export function changeContent(change: Change, flat = !untracked(() => byDirector
   const folder = slash < 0 ? '' : path.slice(0, slash);
   const after = flat ? folder : '';
   return [
-    icon(isDirectory(change) ? 'folder' : 'file'),
+    isDirectory(change) ? folderIcon() : fileIcon(path),
     <span class={`playground-change playground-change--${change.status}`}>
       {path.slice(slash + 1)}
     </span>,

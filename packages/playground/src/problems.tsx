@@ -29,6 +29,7 @@ import { CodeEditor, problemIcon, type EditorDocument, type Problem } from '@cer
 import { Splitter } from '@cerebro-ide/ui-layout';
 import { TreeModel, TreeView, type TreeSource } from '@cerebro-ide/ui-tree';
 import { documentFor } from './documents.js';
+import { fileIcon } from './file-icons.js';
 import { icon } from './icons.js';
 import { natural } from './compare.js';
 import { todosFound } from './todo-words.js';
@@ -437,7 +438,7 @@ function FileProblems(props: {
         row={(row) =>
           row.kind === 'file'
             ? [
-                icon('file'),
+                fileIcon(row.path),
                 fileName(row.path),
                 <span class="playground-change__folder">
                   {row.path.split('/').slice(0, -1).join('/')}

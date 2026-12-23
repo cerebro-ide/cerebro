@@ -188,6 +188,12 @@ export function menuItem(label: string): HTMLElement {
   return item;
 }
 
+/** The types of the files' and folders' icons shown, in order (`within`: in what it matches). */
+export const fileIcons = (within = 'body'): (string | undefined)[] =>
+  [...document.querySelectorAll<HTMLElement>(`${within} .playground-file-icon`)].map(
+    (one) => one.dataset['type'],
+  );
+
 /** Closes whatever dialog or popup a test left open. */
 export async function closeAll(): Promise<void> {
   for (let i = 0; i < 5; i++) {

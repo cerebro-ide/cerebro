@@ -50,6 +50,7 @@ import {
 } from './documents.js';
 import type { Call, Hierarchy } from './hierarchy.js';
 import { active, currentHost, hostFor, workspace } from './environments.js';
+import { fileIcon } from './file-icons.js';
 import { icon, symbolIcon } from './icons.js';
 import { openStructure, type FileSymbol } from './structure.js';
 
@@ -344,7 +345,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
     detail: `${relative(at.path)}:${String(at.line + 1)}`,
     ...(at.kind === undefined ? {} : { shortcut: at.kind }),
     ...(group === null ? {} : { group }),
-    icon: () => (at.kind === undefined ? icon('file') : symbolIcon(at.kind)),
+    icon: () => (at.kind === undefined ? fileIcon(at.path) : symbolIcon(at.kind)),
     at,
   });
   const request = async (method: string, params: Record<string, string>) => {

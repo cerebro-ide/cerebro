@@ -21,7 +21,7 @@ import {
   selectInTree,
   type FileNode,
 } from '../src/project.js';
-import { FakeHost, project } from './fakes.js';
+import { FakeHost, project, fileIcons } from './fakes.js';
 
 /** The host's folders, as it lists them. */
 const folders: Record<string, FileNode[]> = {
@@ -102,6 +102,7 @@ describe('the Project tool window', () => {
     mount();
     // The worktree's folder at the top, opened: its name in bold, then its path.
     await expect.poll(rows).toEqual(['r/r', 'src', 'dist', 'README.md', 'Scratches and Consoles']);
+    expect(fileIcons()).toEqual(['folder', 'folder', 'folder', 'markdown']);
     expect(host.params('fs.list')).toEqual([{ path: '/r' }]);
     const root = row('/r').querySelector('.playground-project__root') as Element;
     expect([root.textContent, getComputedStyle(root).fontWeight]).toEqual(['r', '600']);

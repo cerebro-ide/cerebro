@@ -1636,6 +1636,18 @@ body,
   height: 26px;
 }
 
+/* A file's icon (file-icons.tsx): IntelliJ's, in the theme's colours. */
+.playground-file-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--file-icon-dark) center / 16px no-repeat;
+}
+
+[data-cerebro-theme='light'] .playground-file-icon {
+  background-image: var(--file-icon-light);
+}
+
 /* A favorite's star, filled. */
 .playground-icon--filled path {
   fill: currentColor;

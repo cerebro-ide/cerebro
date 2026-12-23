@@ -13,6 +13,7 @@ import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { active } from './environments.js';
 import { placeOf, Preview, type TextMatch } from './find.js';
+import { fileIcon, folderIcon } from './file-icons.js';
 import { icon } from './icons.js';
 import { provideOccurrences, treeOccurrences } from './occurrences.js';
 
@@ -562,6 +563,7 @@ export function Results(props: {
               <Line match={item.match} />
             ) : (
               [
+                item.kind === 'file' ? fileIcon(item.name) : folderIcon(),
                 <span class="playground-occurrences__name">{item.name}</span>,
                 <span class="playground-occurrences__count">{count(item.count, noun)}</span>,
               ]

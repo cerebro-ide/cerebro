@@ -89,6 +89,9 @@ describe('images', () => {
     expect(isImage('/r/photo.jpeg')).toBe(true);
     expect(isImage('/r/icon.svg')).toBe(false);
     expect(isImage('/r/png')).toBe(false);
+    // Named so, with no extension.
+    expect(isImage('png')).toBe(false);
+    expect(isImage('constructor')).toBe(false);
   });
 });
 

@@ -284,10 +284,6 @@ folders there need the popup built as a tree, with search over it: proposed firs
 
 ### Polish
 
-- **Icons per file type** in the Project tree (and wherever files are listed: tabs, Go to File,
-  Recent Files), as IntelliJ's. From Ido (2026-10-27), with a screenshot of the tree: "missing
-  icons per file type - but don't work on the icons now just add it to the list of things to
-  polish".
 
 ### Find's e2e test types beside its field on macOS, cause not found
 

@@ -314,7 +314,7 @@ describe('file and folder bookmarks', () => {
     describeBookmark('/fw', { path: '/fw/src/a.ts' }, 'main');
     await expect.poll(rows).toEqual(['fwDefault', 'Amaina.ts(src)', '1:', 'lib', 'b.ts']);
     const mark = row('/fw/src/a.ts').querySelector('.playground-bookmark-mnemonic');
-    expect(mark?.nextElementSibling?.tagName).toBe('svg');
+    expect((mark?.nextElementSibling as HTMLElement).dataset['type']).toBe('typeScript');
     describeBookmark('/fw', { path: '/fw/b.ts' }, 'top');
     await expect.poll(rows).toEqual(['fwDefault', 'Amaina.ts(src)', '1:', 'lib', 'topb.ts']);
     // Gone to as they are.
@@ -337,7 +337,7 @@ describe('file and folder bookmarks', () => {
     // Its mnemonic and the file's icon side by side, as IntelliJ's row icon.
     const [mnemonic, file] = [
       ...document.querySelectorAll(
-        '.cerebro-popup-item__icon .playground-bookmark-mnemonic, .cerebro-popup-item__icon svg',
+        '.cerebro-popup-item__icon .playground-bookmark-mnemonic, .cerebro-popup-item__icon .playground-file-icon',
       ),
     ].map((element) => element.getBoundingClientRect());
     expect(file?.left).toBeGreaterThanOrEqual(mnemonic?.right as number);
@@ -723,11 +723,11 @@ describe('the Bookmarks tool window', () => {
     // file's.
     await expect.poll(rows).toEqual(['rDefault', 'a.tssrc', '5:', '2:', 'top.ts', '1:']);
     const icons = [
-      ...document.querySelectorAll('.cerebro-tree-row svg[viewBox="1.5 1.5 13 13"] path'),
-    ].map((path) => path.getAttribute('d'));
-    const [bookmark, file] = icons;
+      ...document.querySelectorAll<HTMLElement>('.cerebro-tree-row__content > :first-child'),
+    ].map((one) => one.dataset['type'] ?? one.querySelector('path')?.getAttribute('d'));
+    const [bookmark] = icons;
+    const file = 'typeScript';
     expect(icons).toEqual([bookmark, file, bookmark, bookmark, file, bookmark]);
-    expect(bookmark).not.toBe(file);
     await userEvent.dblClick(row('/r/src/a.ts'));
     expect(opened).toEqual([{ path: '/r/src/a.ts' }]);
     await userEvent.click(row('/r/src/a.ts:1'));

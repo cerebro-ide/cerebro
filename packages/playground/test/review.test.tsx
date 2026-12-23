@@ -24,6 +24,7 @@ import {
   popupItems,
   press,
   project,
+  fileIcons,
 } from './fakes.js';
 
 const files: Record<string, string> = { '/r/src/a.ts': 'one\ntwo\nthree', '/r/b.ts': 'x' };
@@ -111,6 +112,7 @@ describe('the Review window', () => {
     add('/r/b.ts', 0, 'Say');
     add('/r/src/a.ts', 0, 'First');
     await expect.poll(rows).toEqual(['b.ts', 'Sayline 1', 'a.tssrc', 'Firstline 1', 'Why?line 3']);
+    expect(fileIcons()).toEqual(['typeScript', 'typeScript']);
     await userEvent.dblClick(row(why));
     expect(went.map((note) => note.id)).toEqual([why]);
     // A file folds, and stays so as its notes change.

@@ -3,6 +3,7 @@ import { userEvent } from 'vitest/browser';
 import { diffSource } from '@cerebro-ide/ui-editor';
 import type { DiffSpec } from '../src/bridge.js';
 import { globalSettings } from '../src/settings.js';
+import { fileIcons } from './fakes.js';
 
 // A diff window opened from a list of files (diff-window.test has one opened alone): it goes through
 // them, as IntelliJ's diff window goes through the files it was opened with. Made once, as it's
@@ -137,6 +138,7 @@ describe('a diff window with a list of files', () => {
     const items = () => [...document.querySelectorAll('.cerebro-popup-item')];
     await expect.poll(() => items().length).toBe(3);
     expect(items().map((item) => item.textContent)).toEqual(['a.tssrc', 'b.ts', 'd.tssrc/c']);
+    expect(fileIcons('.cerebro-popup')).toEqual(['typeScript', 'typeScript', 'typeScript']);
     expect(items()[1]?.getAttribute('aria-selected')).toBe('true');
     await userEvent.click(items()[0] as Element);
     await expect.poll(shown).toBe('src/a.ts');

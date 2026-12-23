@@ -45,6 +45,7 @@ import {
   doubleShift,
   popupItems,
   press,
+  fileIcons,
 } from './fakes.js';
 
 // The page, as the desktop app shows it: a window with a project, its host answering through the
@@ -2977,6 +2978,7 @@ describe('the Project view’s menu', () => {
       await userEvent.click(row('/r/a.ts'), { button: 'right' });
       await userEvent.click(menuItem('Compare With…'));
       await vi.waitUntil(() => document.querySelectorAll('.cerebro-popup-item').length === 2);
+      expect(fileIcons('.cerebro-popup')).toEqual(['typeScript', 'typeScript']);
       if (key === '{Escape}') {
         await userEvent.keyboard(key);
         await expect.poll(() => document.querySelector('.cerebro-popup')).toBeNull();
@@ -4749,8 +4751,7 @@ describe('the editor’s file', () => {
     await expect
       .poll(() => q('.playground-image__info').textContent)
       .toMatch(/^300x150 PNG \(32-bit color\) /);
-    const tab = q('.cerebro-editor-tab--active .cerebro-editor-tab__icon path');
-    expect(tab.getAttribute('d')).toMatch(/^M2\.5 3\.5h11v9h-11zM2\.5 10\.5/);
+    expect(fileIcons('.cerebro-editor-tab--active')).toEqual(['image']);
     env().editor.close(env().editor.activeGroupId, '/r/logo.png');
   });
 
@@ -4792,7 +4793,9 @@ describe('the Switcher', () => {
   const active = () => env().editor.activeGroup.active;
   const labels = (side: string) =>
     [...document.querySelectorAll(`[data-side="${side}"] .cerebro-popup-item`)].map((row) =>
-      [...row.querySelectorAll('span')].map((part) => part.textContent).join('|'),
+      [...row.querySelectorAll('span:not(.playground-file-icon)')]
+        .map((part) => part.textContent)
+        .join('|'),
     );
   const selected = () =>
     document.querySelector(

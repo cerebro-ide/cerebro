@@ -27,6 +27,7 @@ import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import { documentFor, documentRead } from './documents.js';
 import { active } from './environments.js';
 import { Preview } from './find.js';
+import { fileIcon, folderIcon } from './file-icons.js';
 import { icon } from './icons.js';
 import { KeptLists } from './kept-lists.js';
 import { provideOccurrences } from './occurrences.js';
@@ -558,7 +559,7 @@ export async function goToMnemonic(
  * mnemonic on a square; a file's or a folder's is its own, after its mnemonic if it has one.
  */
 function bookmarkIcon(bookmark: Bookmark) {
-  const own = onLine(bookmark) ? null : icon(bookmark.folder ? 'folder' : 'file');
+  const own = onLine(bookmark) ? null : bookmark.folder ? folderIcon() : fileIcon(bookmark.path);
   if (bookmark.mnemonic === undefined) return own ?? icon('bookmark');
   const mnemonic = (
     <span class="playground-bookmark-mnemonic" aria-label={`Bookmark ${bookmark.mnemonic}`}>
@@ -802,7 +803,7 @@ function Tree(props: { env: { id: string; name: string }; go: GoTo; services: Me
           const { name, folder } = nameOf(env.id, bookmark ?? { path: node.key });
           const description = bookmark?.description ?? '';
           return [
-            bookmark ? bookmarkIcon(bookmark) : icon('file'),
+            bookmark ? bookmarkIcon(bookmark) : fileIcon(node.key),
             description === '' ? (
               <span class="playground-occurrences__name">{name}</span>
             ) : (

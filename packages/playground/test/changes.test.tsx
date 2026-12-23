@@ -56,6 +56,7 @@ import {
   project,
   savedBefore,
   unsavedEdit,
+  fileIcons,
 } from './fakes.js';
 import { repositoryOf, setFavorite } from '../src/branch-favorites.js';
 
@@ -409,6 +410,7 @@ describe('the Commit window', () => {
       { path: 'lib/sub/y.ts', status: 'modified' },
     ]);
     await expect.poll(rows).toEqual(['Changes2 files', 'lib2 files', 'sub1 file', 'y.ts', 'x.ts']);
+    expect(fileIcons()).toEqual(['folder', 'folder', 'typeScript', 'typeScript']);
   });
 
   it('lists the files in conflict first, as Merge Conflicts, with Resolve, and not to commit', async () => {

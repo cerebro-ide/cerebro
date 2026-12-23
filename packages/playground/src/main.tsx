@@ -131,6 +131,7 @@ import {
   AgentChangesView,
   commitTarget,
   diffPath,
+  tabIcon,
   tabPath,
   diffRange,
   diffTab,
@@ -3017,13 +3018,7 @@ render(
                 sessionOf(tab.id) !== undefined ? (
                   <SessionIcon id={sessionOf(tab.id) as string} />
                 ) : (
-                  icon(
-                    diffPath(tab.id) !== undefined || compareRefs(tab.id)
-                      ? 'diff'
-                      : isImage(tab.id)
-                        ? 'image'
-                        : 'file',
-                  )
+                  tabIcon(tab.id)
                 )
               }
               hasErrors={(tab) => hasErrors(tab.id)}

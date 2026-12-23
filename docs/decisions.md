@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Icons per file type (2026-12-23)](#icons-per-file-type-2026-12-23): IntelliJ's own, by a file's name, then its extension, wherever files are listed; plain folders
 - [Method separators (2026-12-23)](#method-separators-2026-12-23): a line over each function and method, off to start with
 - [Comparing files (2026-12-23)](#comparing-files-2026-12-23): two selected in the Project view, one with another or with the editor's, and the editor with the clipboard; two folders
 - [TODO comments and their tool window (2026-12-23)](#todo-comments-and-their-tool-window-2026-12-23): coloured in the editor; listed for the project, the current file, or the changed files
@@ -4583,6 +4584,31 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Icons per file type (2026-12-23)
+
+From Ido: "one done with this round, i want us to look into doing all the file types icons". Shown
+IntelliJ's icons and Material's side by side in both themes, they approved IntelliJ's.
+
+- **IntelliJ's own icons,** its new UI's, from https://intellij-icons.jetbrains.design, as published:
+  the gutter markers are already IntelliJ's, and nearly each has a light and a dark version. They
+  keep their files' colours, so these aren't theme tokens.
+- **Only those whose file states Apache 2.0** (the site says to check each). The licence's text is in
+  `packages/playground/public/licenses/`, so it ships with the app. Without the line, and so left
+  out: Go, Rust, C, C++, Sass, Stylus, PostCSS, Vue, Astro, Dart, Scala, CMake, Makefile, Vite. No
+  Docker file icon was found in its index. These show as text, IntelliJ's plain file.
+- **One lookup** (`file-icons.tsx`): the file's name (`package.json`), then how the name looks
+  (`*.test.ts`, `eslint.config.*`), then its extension; text for any other. Which names and
+  extensions have which icon is Claude's, open to change.
+- **Wherever files are listed:** the Project tree, the tabs, Go to File and Search Everywhere, the
+  Switcher and Recent Files, the Commit window, the Log's files, shelves, conflicts, Review,
+  Problems, Bookmarks, the Find and TODO windows, and the choosers of files and paths. A diff's or a
+  comparison's tab keeps the diff's icon, and an agent session's the agent's, in the Switcher too.
+- **Folders:** IntelliJ's plain folder, the same for each.
+- **Rejected:** `material-icon-theme` (MIT, 1,261 icons): it covers nearly everything, but in another
+  style than the rest, mostly with one version for both themes. Filling the gaps from it would mix
+  the two.
+- **Not yet:** the types left out above; IntelliJ's icons for a test or source folder.
+
 ## Method separators (2026-12-23)
 
 Toward WebStorm (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
@@ -8169,7 +8195,7 @@ same spirit, not measured. Choices of Claude's, open to change:
   "Scrollbars over the content".
 - **Stripe buttons' tooltips show at once** (Ido), with no pause; other controls keep the pause.
   Tooltips take a `delay` option for this.
-- **Not done:** the project colour's glow at the toolbar's left, file icons in tabs, and widths
+- **Not done:** the project colour's glow at the toolbar's left, and widths
   that are the user's layout (the Project tool window's, 370px in the screenshot).
 
 ## CI: quick, and few minutes (2026-10-26)

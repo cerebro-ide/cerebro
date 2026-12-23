@@ -46,6 +46,7 @@ import {
 } from './diff-viewer.js';
 import '@cerebro-ide/ui-image/styles.css';
 import { askedTabSize } from './editor-config.js';
+import { fileIcon } from './file-icons.js';
 import { userKeymaps } from './keymap-page.js';
 import { EDITOR_ACTIONS, keymapPlatform, PRESETS } from './keymaps.js';
 import { globalSettings, settingsFor, stickyLinesMost } from './settings.js';
@@ -192,9 +193,12 @@ for (const [id, label, step] of [
 async function goToFile(anchor: Element): Promise<void> {
   const items = chain.map((path) => {
     const slash = path.lastIndexOf('/');
-    return slash < 0
-      ? { label: path, path }
-      : { label: path.slice(slash + 1), detail: path.slice(0, slash), path };
+    return {
+      label: path.slice(slash + 1),
+      ...(slash < 0 ? {} : { detail: path.slice(0, slash) }),
+      icon: () => fileIcon(path),
+      path,
+    };
   });
   const chosen = await openPicker({
     label: 'Go to Changed File',
