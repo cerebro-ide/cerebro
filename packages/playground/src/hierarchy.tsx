@@ -18,11 +18,13 @@
 // from the top down to the type, open, and its subtypes under it; Supertypes Hierarchy, what it
 // extends or implements, and so on up; Subtypes Hierarchy, what extends or implements it, and so on
 // down. An interface opens on its subtypes, its Class Hierarchy disabled, as IntelliJ's.
+// A row's menu bases the hierarchy on it (`BaseOnThisMethodAction`, `BaseOnThisTypeAction`): shown
+// anew with it as the one asked about, the same way round where it has that one.
 
 import { signal, untracked } from '@cerebro-ide/reactive';
 import { effect } from '@cerebro-ide/reactive';
 import { onCleanup } from '@cerebro-ide/jsx';
-import type { MenuServices } from '@cerebro-ide/ui-menu';
+import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
 import { TreeModel, TreeView, type TreeRow } from '@cerebro-ide/ui-tree';
 import { natural } from './compare.js';
@@ -148,9 +150,46 @@ const kindOf = (hierarchy: Hierarchy) => {
   return kind;
 };
 
-/** The toolbar's commands. */
+/** What a row's menu is for: the hierarchy, and the row's function, method or type. */
+interface RowContext {
+  hierarchy: Hierarchy;
+  call: Call;
+}
+
+/** The menu of the tree's rows. */
+const ROW_MENU = 'hierarchy/node';
+
+/** The toolbar's commands, and the rows' menu's. */
 export function setupCallHierarchy(services: MenuServices): void {
-  const { commands } = services;
+  const { commands, menus } = services;
+  // Each in its own hierarchy's menu, off on the one asked about, as IntelliJ's.
+  for (const [id, label, of] of [
+    ['hierarchy.baseOnMethod', 'Base on This Method', 'calls'],
+    ['hierarchy.baseOnType', 'Base on This Type', 'types'],
+  ] as const) {
+    const rowOf = (context: unknown) => {
+      const row = context as Partial<RowContext> | undefined;
+      return row?.hierarchy?.of === of ? (row as RowContext) : undefined;
+    };
+    commands.register({
+      id,
+      label,
+      visible: (context) => rowOf(context) !== undefined,
+      enabled: (context) => {
+        const row = rowOf(context);
+        return row !== undefined && placeKey(row.call) !== placeKey(row.hierarchy.root);
+      },
+      run: (context) => {
+        const { hierarchy, call } = rowOf(context) as RowContext;
+        const based = { ...hierarchy, root: { ...call, calls: [] } };
+        const kind = kindOf(hierarchy).peek();
+        // An interface has no Class Hierarchy: its own first way stays.
+        if (!(kind === 'class' && call.kind === 'interface')) kindOf(based).set(kind);
+        showHierarchy(based);
+      },
+    });
+    menus.contribute({ menu: ROW_MENU, item: { command: id }, group: 'a' });
+  }
   const showing = () => {
     const env = active();
     return env && shown.get().get(env.id);
@@ -412,6 +451,10 @@ function Calls(props: {
         ];
       }}
       openSelected
+      onContextMenu={(event, node) => {
+        const context: RowContext = { hierarchy: props.hierarchy, call: node.call };
+        openContextMenu(props.services, ROW_MENU, event, context);
+      }}
       onOpen={(node) => {
         props.open(node.site, true);
       }}

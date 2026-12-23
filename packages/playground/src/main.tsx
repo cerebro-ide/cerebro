@@ -53,6 +53,7 @@ import {
   positionText,
   reindentIn,
   selectionIn,
+  showHintIn,
   type AskFormat,
   type CompletionItem,
   type EditorDocument,
@@ -1050,9 +1051,15 @@ for (const [id, label, key, asking] of [
     label,
     enabled: () => navigation.available() && activeFile() !== undefined,
     run: async () => {
+      const editor = target();
       const asked = await atCaret();
-      const hierarchy = asked && (await asking(asked));
-      if (!hierarchy) return;
+      if (!asked) return;
+      const hierarchy = await asking(asked);
+      if ('refused' in hierarchy) {
+        // Why there's none, at the caret, as IntelliJ's hint.
+        if (editor) showHintIn(editor, document.createTextNode(hierarchy.refused));
+        return;
+      }
       if (!layout.toolWindows.windows.has('hierarchy')) {
         layout.toolWindows.register({
           id: 'hierarchy',

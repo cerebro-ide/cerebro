@@ -2184,7 +2184,18 @@ describe('navigation in the editor', () => {
     answers.set('lsp.prepareCalls', []);
     await onA();
     await userEvent.keyboard('{Control>}{Alt>}h{/Alt}{/Control}');
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Why there's none, at the caret.
+    const hint = () => editorRoot()?.querySelector('.cerebro-hint')?.textContent;
+    await expect.poll(hint).toBe('No function or method at the caret.');
+    answers.set('lsp.prepareCalls', null);
+    await userEvent.keyboard('{Control>}{Alt>}h{/Alt}{/Control}');
+    await expect.poll(hint).toBe('No language server answered.');
+    answers.set('lsp.prepareTypes', []);
+    await userEvent.keyboard('{Control>}h{/Control}');
+    await expect.poll(hint).toBe('No class or interface at the caret.');
+    answers.set('lsp.prepareTypes', null);
+    await userEvent.keyboard('{Control>}h{/Control}');
+    await expect.poll(hint).toBe('No language server answered.');
     expect(document.querySelector('.playground-occurrences__title')?.textContent).toBe(
       'Callers of b()',
     );

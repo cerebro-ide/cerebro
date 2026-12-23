@@ -482,11 +482,13 @@ describe('Call Hierarchy', () => {
     ]);
   });
 
-  it('is none with nothing there, or no server', async () => {
+  it('says why there’s none: nothing there, or no server', async () => {
     answers = { 'lsp.prepareCalls': [] };
-    expect(await nav.callHierarchy(asked)).toBeNull();
+    expect(await nav.callHierarchy(asked)).toEqual({
+      refused: 'No function or method at the caret.',
+    });
     answers = { 'lsp.prepareCalls': null };
-    expect(await nav.callHierarchy(asked)).toBeNull();
+    expect(await nav.callHierarchy(asked)).toEqual({ refused: 'No language server answered.' });
   });
 });
 
@@ -519,11 +521,13 @@ describe('Type Hierarchy', () => {
     ]);
   });
 
-  it('is none outside a type, or with no server', async () => {
+  it('says why there’s none: outside a type, or no server', async () => {
     answers = { 'lsp.prepareTypes': [] };
-    expect(await nav.typeHierarchy(asked)).toBeNull();
+    expect(await nav.typeHierarchy(asked)).toEqual({
+      refused: 'No class or interface at the caret.',
+    });
     answers = { 'lsp.prepareTypes': null };
-    expect(await nav.typeHierarchy(asked)).toBeNull();
+    expect(await nav.typeHierarchy(asked)).toEqual({ refused: 'No language server answered.' });
   });
 });
 

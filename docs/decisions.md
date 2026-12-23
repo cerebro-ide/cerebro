@@ -4116,8 +4116,9 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
   `openParents` for it. Each worktree shows its last one; a new one replaces it.
 - **From the file's language server:** LSP's call hierarchy (`prepareCallHierarchy`, then
   `incomingCalls` per node, its item given back). Measured with TypeScript's: `twice`, which calls
-  `area` twice on its line, is `area`'s caller with both places, and `top` is `twice`'s. Nothing
-  happens without a server or with no function at the caret.
+  `area` twice on its line, is `area`'s caller with both places, and `top` is `twice`'s. Without
+  a server, or with no function at the caret, a hint there says which (added 2026-12-23; before, the
+  command did nothing at all). The words are Claude's.
 - **In the Navigate menu,** after File Structure, as "Call Hierarch&y" (ActionsBundle). It asks
   about the active file at its caret, as File Structure does (one function for both now).
 - **Its keys,** from IntelliJ's keymap files: Ctrl+Alt+H, on macOS too; macOS System Shortcuts'
@@ -4159,12 +4160,16 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
     and Emacs'), F4 (Eclipse's), Alt+Shift+F12 (NetBeans'), Ctrl+E H and Ctrl+E Ctrl+H (Visual
     Studio's; Cmd on macOS), Ctrl+Alt+H (macOS System Shortcuts'); none in VS Code's and Sublime
     Text's files, which unbind it.
+- **Based on a row** (added 2026-12-23): a row's menu has Base on This Method, or Base on This Type
+  in a type hierarchy (IntelliJ's `BaseOnThisMethodAction` and `BaseOnThisTypeAction`; the words
+  are from memory, a claim), which shows the hierarchy anew with it as the one asked about, the same
+  way round; an interface, which has no Class Hierarchy, on its subtypes. Off on the one asked
+  about.
 - **Not yet:** the scope (all, project, tests: Cerebro has no named scopes or test roots, and what
   WebStorm counts as a test file isn't in IntelliJ's open source, so it waits for Ido); Expand All
   (a function that calls itself would expand forever, and how IntelliJ stops at a recursive call
   for JavaScript isn't in its open source); Pin, Export to Text File, Close, and its tabs, one per
-  hierarchy; Method Hierarchy; the type hierarchy's Base on This Type; a hint when there's nothing
-  to show (IntelliJ's), and the call sites highlighted in the editor once opened.
+  hierarchy; Method Hierarchy; and the call sites highlighted in the editor once opened.
 
 ## Quick Definition (2026-11-14)
 

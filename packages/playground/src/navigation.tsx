@@ -508,12 +508,14 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
      */
     /**
      * Call Hierarchy: the function or method at a place, from its file's language server, and how
-     * to ask what calls it and what it calls; none without a server, or with nothing there.
+     * to ask what calls it and what it calls; why not, without a server or with nothing there.
      */
-    async callHierarchy(asked: Asked): Promise<Hierarchy | null> {
+    async callHierarchy(asked: Asked): Promise<Hierarchy | { refused: string }> {
       const env = active();
-      const [root] = (await ask<Call[]>('lsp.prepareCalls', asked)) ?? [];
-      if (!env || !root) return null;
+      const found = await ask<Call[]>('lsp.prepareCalls', asked);
+      if (!env || !found) return { refused: 'No language server answered.' };
+      const [root] = found;
+      if (!root) return { refused: 'No function or method at the caret.' };
       return {
         of: 'calls',
         worktree: env.id,
@@ -525,20 +527,22 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
 
     /**
      * Type Hierarchy: the class or interface at a place (named there, or the one it's in), from its
-     * file's language server, and how to ask for its supertypes and subtypes; none without a server,
+     * file's language server, and how to ask for its supertypes and subtypes; why not, without one
      * or outside a type.
      */
-    async typeHierarchy(asked: Asked): Promise<Hierarchy | null> {
+    async typeHierarchy(asked: Asked): Promise<Hierarchy | { refused: string }> {
       const env = active();
-      const [root] = (await ask<TypeItem[]>('lsp.prepareTypes', asked)) ?? [];
-      if (!env || !root) return null;
+      const found = await ask<TypeItem[]>('lsp.prepareTypes', asked);
+      if (!env || !found) return { refused: 'No language server answered.' };
+      const [root] = found;
+      if (!root) return { refused: 'No class or interface at the caret.' };
       const types = (request: string) => async (type: Call) => {
-        const found = await ask<TypeItem[]>(request, {
+        const answer = await ask<TypeItem[]>(request, {
           path: type.path,
           line: type.at.line,
           column: type.at.column,
         });
-        return found && found.map(typeCall);
+        return answer && answer.map(typeCall);
       };
       return {
         of: 'types',
