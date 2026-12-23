@@ -136,6 +136,8 @@ describe('the editor’s actions as commands', () => {
       'Add Selection for Next Occurrence',
       'Unselect Occurrence',
       '---',
+      'Find &Usages',
+      '&Show Usages',
       '&Highlight Usages in File',
     ]);
     expect(shown('main/edit')).toEqual([

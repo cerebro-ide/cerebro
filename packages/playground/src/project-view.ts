@@ -64,6 +64,8 @@ export const showIgnored = new Choice('ignoredFiles', true);
 export const showScratches = new Choice('scratches', true);
 /** Each file's time and size after its name. */
 export const fileDetails = new Choice('fileDetails');
+/** A folder with nothing but another in it as one row with it (`src/main`). */
+export const compactFolders = new Choice('compactFolders', true);
 export const nestFiles = new Choice('nestFiles', true);
 export const nestingRules = kept('cerebro.project.nestingRules', DEFAULT_RULES);
 
@@ -72,8 +74,12 @@ export function needsDetails(): boolean {
   return fileDetails.peek() || ['newest', 'oldest'].includes(sortBy.value.peek());
 }
 
+/** An entry's name as its row shows it: after the folders above it that aren't rows. */
+export const shownName = ({ above, name }: FileNode): string =>
+  above === undefined ? name : `${above}/${name}`;
+
 const byName = (a: FileNode, b: FileNode) =>
-  a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  shownName(a).localeCompare(shownName(b), undefined, { sensitivity: 'base' });
 const extension = ({ name }: FileNode) => name.slice(name.lastIndexOf('.') + 1);
 
 /** Two files' order by the sort chosen, by name where it says nothing. */

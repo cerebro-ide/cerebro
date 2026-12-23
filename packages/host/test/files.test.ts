@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -20,9 +21,11 @@ import {
   exists,
   filesUnder,
   listFolder,
+  shownName,
   MAPPED_WAIT,
   MAX_FILE_SIZE,
   readFileBytes,
+  linesOf,
   readTextFile,
   renameEntry,
   copyEntry,
@@ -77,11 +80,46 @@ describe('listFolder', () => {
       utimesSync(join(dir, 'a.txt'), 1000, 1000);
       symlinkSync(join(dir, 'gone'), join(dir, 'b-link'));
       const base = toSlashes(dir);
-      expect(await listFolder(dir, true)).toEqual([
+      expect(await listFolder(dir, { details: true })).toEqual([
         { name: 'folder', path: `${base}/folder`, kind: 'directory' },
         { name: 'a.txt', path: `${base}/a.txt`, kind: 'file', size: 4, modified: 1_000_000 },
         { name: 'b-link', path: `${base}/b-link`, kind: 'file' },
       ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('gives a folder with only another in it as that one, when asked', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cerebro-compact-'));
+    try {
+      for (const path of [
+        'src/main/java/.git',
+        'src/main/java/x',
+        'src/main/java/y',
+        'empty',
+        'z/f',
+      ])
+        mkdirSync(join(dir, path), { recursive: true });
+      writeFileSync(join(dir, 'z', 'a.ts'), '');
+      // Links aren't followed: one could lead back here.
+      mkdirSync(join(dir, 'linked'));
+      symlinkSync(dir, join(dir, 'linked', 'back'), 'dir');
+      const base = toSlashes(dir);
+      const listed = await listFolder(dir, { compact: true });
+      expect(listed).toEqual([
+        { name: 'empty', path: `${base}/empty`, kind: 'directory' },
+        { name: 'linked', path: `${base}/linked`, kind: 'directory' },
+        { name: 'java', path: `${base}/src/main/java`, kind: 'directory', above: 'src/main' },
+        { name: 'z', path: `${base}/z`, kind: 'directory' },
+      ]);
+      expect(listed.map(shownName)).toEqual(['empty', 'linked', 'src/main/java', 'z']);
+      expect((await listFolder(dir)).map((e) => e.name)).toEqual(['empty', 'linked', 'src', 'z']);
+      // One that can't be read is given as it is (Windows has no such mode: it's read there).
+      chmodSync(join(dir, 'src'), 0o000);
+      const unread = (await listFolder(dir, { compact: true })).map(shownName);
+      chmodSync(join(dir, 'src'), 0o755);
+      expect(unread).toContain(process.platform === 'win32' ? 'src/main/java' : 'src');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -106,6 +144,18 @@ describe('listFolder', () => {
     // A byte order mark is kept, for the file to be saved with it.
     writeFileSync(join(root, 'bom.txt'), '\uFEFFmarked');
     expect(await readTextFile(join(root, 'bom.txt'))).toBe('\uFEFFmarked');
+  });
+
+  it('reads lines of several files, empty where there’s none', async () => {
+    writeFileSync(join(root, 'one.ts'), 'a\r\nb\nc');
+    writeFileSync(join(root, 'pixels.png'), new Uint8Array([0, 10, 97]));
+    expect(
+      await linesOf([
+        { path: join(root, 'one.ts'), lines: [2, 0, 7] },
+        { path: join(root, 'missing.ts'), lines: [0] },
+        { path: join(root, 'pixels.png'), lines: [1] },
+      ]),
+    ).toEqual([['c', 'a', ''], [''], ['']]);
   });
 
   it('refuses binary files and oversized ones', async () => {

@@ -119,6 +119,8 @@ const PATHS: Record<string, string> = {
   nextDiff: 'M8 3v10M4.5 9.5L8 13l3.5-3.5',
   // A diff window's Jump to Source (IntelliJ's editSource pencil) and Compare Previous and Next
   // File (its back and forward arrows): a claim, not IntelliJ's drawing.
+  chevronDown: 'M4 6l4 4 4-4',
+  allDiffs: 'M3 2.5h10v4H3zM3 9.5h10v4H3zM8 2.5v4M8 9.5v4',
   editSource: 'M3 13l.5-2.5 7-7 2 2-7 7zM9 5l2 2',
   previousFile: 'M13 8H3M6.5 4.5L3 8l3.5 3.5',
   nextFile: 'M3 8h10M9.5 4.5L13 8l-3.5 3.5',

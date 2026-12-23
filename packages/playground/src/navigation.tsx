@@ -42,14 +42,17 @@ import { visionOf, type Definition } from './code-vision.js';
 import { settingsFor } from './settings.js';
 import {
   documentFor,
+  documentRead,
   editFiles,
   onEdited,
   reloadOpen,
   saveAll,
   type FileEdits,
 } from './documents.js';
+import type { TextMatch } from './find.js';
+import type { Occurrences } from './find-window.js';
 import type { Call, Hierarchy } from './hierarchy.js';
-import { active, currentHost, hostFor, workspace } from './environments.js';
+import { active, currentHost, hostFor, workspace, type Host } from './environments.js';
 import { fileIcon } from './file-icons.js';
 import { icon, symbolIcon } from './icons.js';
 import { openStructure, type FileSymbol, type Inherited } from './structure.js';
@@ -63,6 +66,37 @@ interface Located {
 }
 
 type Choice = PickerItem & { at: Located };
+
+/** A symbol whose usages were found: its name, and where it was asked about. */
+interface FoundSymbol extends Position {
+  name: string;
+  path: string;
+}
+
+/** Each worktree's last symbols whose usages were found, the latest first; until the app closes. */
+const recentUsages = new Map<string, readonly FoundSymbol[]>();
+/** How many (a claim: WebStorm's own isn't documented). */
+const RECENT_USAGES = 20;
+
+/** Where a symbol's name is in a text, the nearest to where it was; there still, if it's nowhere. */
+function nearest(text: string, { name, line, column }: FoundSymbol): Position {
+  const lines = text.split('\n');
+  const places = lines.flatMap((content, at) =>
+    [...content.matchAll(/[\p{L}\p{N}_$]+/gu)]
+      .filter(([word]) => word === name)
+      .map((word) => ({ line: at, column: word.index })),
+  );
+  // The caret was within the word, or at its end.
+  const away = (at: Position) => {
+    const across = Math.max(at.column - column, column - at.column - name.length, 0);
+    return [Math.abs(at.line - line), across] as const;
+  };
+  places.sort((a, b) => {
+    const [first, second] = [away(a), away(b)];
+    return first[0] - second[0] || first[1] - second[1];
+  });
+  return places[0] ?? { line, column };
+}
 
 /**
  * Whether the definitions found are the word asked about itself: the caret is on a declaration,
@@ -371,22 +405,85 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       return null;
     }
   };
-  /** Find Usages: the language server's, or else the index's by name. */
-  const findUsages = async (name: string, asked?: Asked) => {
-    const precise = await ask('lsp.usages', asked);
-    if (precise) {
-      await choose(
-        `Usages of ${name}`,
-        `No usages of ${name}`,
-        precise.map((u) => choice(u, relative(u.path).split('/').at(-1) as string, null)),
-      );
-      return;
+  /** The lines places are on, each once, by path then line, each place's word a match in it. */
+  const linesAt = async (places: Located[]): Promise<TextMatch[]> => {
+    const files = new Map<string, Map<number, number[]>>();
+    for (const { path, line, column } of places) {
+      const lines = files.get(path) ?? new Map<number, number[]>();
+      files.set(path, lines.set(line, [...(lines.get(line) ?? []), column]));
     }
-    const found = await request('index.usages', { name });
+    const asked = [...files]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([path, lines]) => ({ path, lines: [...lines.keys()].sort((a, b) => a - b) }));
+    // There are places only with a host.
+    const read = (await (currentHost() as Host).request('fs.lines', {
+      files: asked,
+    })) as string[][];
+    return asked.flatMap(({ path, lines }, i) => {
+      // As edited, where it's open: the places are of that text.
+      const edited = documentRead(path)?.text.peek();
+      return lines.map((line, j): TextMatch => {
+        const text = edited
+          ? line < edited.lines
+            ? edited.line(line + 1).text
+            : ''
+          : (read[i]?.[j] as string);
+        const columns = (files.get(path)?.get(line) as number[]).sort((a, b) => a - b);
+        const ranges = columns.map((at): [number, number] => {
+          const word = /^[\p{L}\p{N}_$]*/u.exec(text.slice(at)) as RegExpExecArray;
+          return [at, at + word[0].length];
+        });
+        return { path, line, text, ranges };
+      });
+    });
+  };
+  /** The usages of a symbol: the language server's, or else the index's by name. */
+  const usagesOf = async (name: string, asked?: Asked) => {
+    const precise = await ask('lsp.usages', asked);
+    const found = precise ?? (await request('index.usages', { name }));
+    return { byName: !precise, lines: found.length === 0 ? [] : await linesAt(found) };
+  };
+  /** Find Usages: for the Find window, and again for its Rerun. */
+  const findUsages = async (name: string, asked: Asked): Promise<Occurrences> => {
+    const worktree = (active() as Environment).id;
+    const { path, line, column } = asked;
+    const symbol = { name, path, line, column };
+    const { byName, lines } = await usagesOf(name, asked);
+    const others = (recentUsages.get(worktree) ?? []).filter(
+      (other) => other.name !== name || other.path !== path,
+    );
+    recentUsages.set(worktree, [symbol, ...others].slice(0, RECENT_USAGES));
+    const tab = `Usages of '${name}'`;
+    return {
+      worktree,
+      tab,
+      title: `${tab} in Project${byName ? ', by name' : ''}`,
+      matches: lines,
+      limited: false,
+      noun: ['usage', 'usages'],
+      again: () => usagesAgain(symbol),
+    };
+  };
+  /** Finds a symbol's usages again: from where its name is now, the nearest to where it was. */
+  const usagesAgain = async (symbol: FoundSymbol): Promise<Occurrences> => {
+    const { name, path } = symbol;
+    const doc = await documentFor(path);
+    const text = 'error' in doc ? '' : doc.text.peek().toString();
+    return findUsages(name, { path, text, ...nearest(text, symbol) });
+  };
+  /** Show Usages: in a list to choose from. */
+  const showUsages = async (name: string, asked?: Asked) => {
+    const { byName, lines } = await usagesOf(name, asked);
     await choose(
       `Usages of ${name}`,
       `No usages of ${name}`,
-      found.map((u) => choice(u, relative(u.path).split('/').at(-1) as string)),
+      lines.map(({ path, line, text, ranges }) =>
+        choice(
+          { path, line, column: (ranges[0] as [number, number])[0] },
+          text.trim(),
+          byName ? GROUP : null,
+        ),
+      ),
     );
   };
   /** A list to choose a place from, opening the one chosen. */
@@ -508,12 +605,14 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
      */
     /**
      * Call Hierarchy: the function or method at a place, from its file's language server, and how
-     * to ask what calls it and what it calls; none without a server, or with nothing there.
+     * to ask what calls it and what it calls; why not, without a server or with nothing there.
      */
-    async callHierarchy(asked: Asked): Promise<Hierarchy | null> {
+    async callHierarchy(asked: Asked): Promise<Hierarchy | { refused: string }> {
       const env = active();
-      const [root] = (await ask<Call[]>('lsp.prepareCalls', asked)) ?? [];
-      if (!env || !root) return null;
+      const found = await ask<Call[]>('lsp.prepareCalls', asked);
+      if (!env || !found) return { refused: 'No language server answered.' };
+      const [root] = found;
+      if (!root) return { refused: 'No function or method at the caret.' };
       return {
         of: 'calls',
         worktree: env.id,
@@ -525,20 +624,22 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
 
     /**
      * Type Hierarchy: the class or interface at a place (named there, or the one it's in), from its
-     * file's language server, and how to ask for its supertypes and subtypes; none without a server,
+     * file's language server, and how to ask for its supertypes and subtypes; why not, without one
      * or outside a type.
      */
-    async typeHierarchy(asked: Asked): Promise<Hierarchy | null> {
+    async typeHierarchy(asked: Asked): Promise<Hierarchy | { refused: string }> {
       const env = active();
-      const [root] = (await ask<TypeItem[]>('lsp.prepareTypes', asked)) ?? [];
-      if (!env || !root) return null;
+      const found = await ask<TypeItem[]>('lsp.prepareTypes', asked);
+      if (!env || !found) return { refused: 'No language server answered.' };
+      const [root] = found;
+      if (!root) return { refused: 'No class or interface at the caret.' };
       const types = (request: string) => async (type: Call) => {
-        const found = await ask<TypeItem[]>(request, {
+        const answer = await ask<TypeItem[]>(request, {
           path: type.path,
           line: type.at.line,
           column: type.at.column,
         });
-        return found && found.map(typeCall);
+        return answer && answer.map(typeCall);
       };
       return {
         of: 'types',
@@ -818,7 +919,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
     async goToDefinition(name: string, asked?: Asked) {
       const precise = await ask('lsp.definitions', asked);
       if (precise) {
-        if (declaredAt(precise, name, asked)) await findUsages(name, asked);
+        if (declaredAt(precise, name, asked)) await showUsages(name, asked);
         else if (precise.length === 1) openAt(precise[0] as Located);
         else {
           await choose(
@@ -831,7 +932,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
         return;
       }
       const found = await request('index.definitions', { name });
-      if (declaredAt(found, name, asked)) await findUsages(name, asked);
+      if (declaredAt(found, name, asked)) await showUsages(name, asked);
       else if (found.length === 1) openAt(found[0] as Located);
       else {
         await choose(
@@ -875,6 +976,30 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       await choose('Choose Type', '', found.map(typed));
     },
 
+    showUsages,
+
     findUsages,
+
+    /** Recent Find Usages: the last symbols whose usages were found, to find them again. */
+    async recentUsages(): Promise<Occurrences | undefined> {
+      const worktree = (active() as Environment).id;
+      const chosen = await openPicker<PickerItem & { of: FoundSymbol }>({
+        label: 'Recent Find Usages',
+        placeholder: 'Filter',
+        position: 'top',
+        empty: 'No usages found yet',
+        items: (query) =>
+          fuzzyFilter(
+            (recentUsages.get(worktree) ?? []).map((of) => ({
+              label: of.name,
+              detail: relative(of.path),
+              icon: () => fileIcon(of.path),
+              of,
+            })),
+            query,
+          ),
+      }).result;
+      return chosen && usagesAgain(chosen.of);
+    },
   };
 }

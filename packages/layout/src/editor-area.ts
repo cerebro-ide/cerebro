@@ -99,6 +99,9 @@ export class EditorArea {
   activeGroupId: string;
   /** The tabs closed, and where each was in its group: the last closed first. */
   closed: readonly { tab: Tab; index: number }[] = [];
+  /** The group given the splits' space, and their sizes before it was, by their ids. */
+  maximized: { group: string; before: ReadonlyMap<string, readonly number[]> } | undefined =
+    undefined;
   #nextId = 1;
   /** Told when a tab closes and is left in no group (`Environments`' kept tabs follow it). */
   readonly #closed: ((tab: Tab) => void) | undefined;
@@ -285,6 +288,7 @@ export class EditorArea {
   /** Adds a group beside `groupId`, optionally with a copy of one of its tabs, and activates it. */
   split(groupId: string, direction: Direction, tabId?: string): EditorGroup {
     const group = this.group(groupId);
+    this.normalize();
     const created = this.createGroup();
     if (tabId !== undefined) {
       const tab = group.tabs.find((t) => t.id === tabId);
@@ -346,6 +350,35 @@ export class EditorArea {
     this.move(tabId, fromId, created.id);
   }
 
+  /**
+   * Gives a group the space of the splits it's in, the others left `MIN_PANE` each; if it has it
+   * already, their sizes are put back. Splitting, a group gone or a split resized ends it.
+   */
+  toggleMaximized(groupId: string): void {
+    const group = this.group(groupId);
+    const had = this.maximized?.group === groupId;
+    this.normalize();
+    if (had || group === this.root) return;
+    const before = new Map<string, readonly number[]>();
+    let node: EditorNode = group;
+    for (let parent = this.parentOf(node); parent; parent = this.parentOf(node)) {
+      before.set(parent.id, parent.sizes);
+      const rest = 1 - MIN_PANE * (parent.children.length - 1);
+      const own = node;
+      parent.sizes = parent.children.map((child) => (child === own ? rest : MIN_PANE));
+      node = parent;
+    }
+    this.maximized = { group: groupId, before };
+  }
+
+  /** Puts back the sizes the splits had before a group was maximized, if one is. */
+  private normalize(): void {
+    for (const split of splitsOf(this.root)) {
+      split.sizes = this.maximized?.before.get(split.id) ?? split.sizes;
+    }
+    this.maximized = undefined;
+  }
+
   /** The group after `id` in reading order, or before it (`by` -1), round the ends; itself alone. */
   neighbour(id: string, by: 1 | -1 = 1): EditorGroup {
     const groups = this.groups;
@@ -405,7 +438,8 @@ export class EditorArea {
             kind: 'split',
             orientation: node.orientation,
             children: node.children.map(save),
-            sizes: [...node.sizes],
+            // As they'll be put back: what's maximized isn't kept between runs.
+            sizes: [...(this.maximized?.before.get(node.id) ?? node.sizes)],
           };
     return {
       root: save(this.root),
@@ -470,6 +504,7 @@ export class EditorArea {
         normalize(parts.map((p) => (p.size > 0 ? p.size : fallback))),
       );
     };
+    this.maximized = undefined;
     const root = (isRecord(saved) ? build(saved['root']) : undefined) ?? this.createGroup();
     this.root = root;
     const groups = groupsOf(root);
@@ -489,11 +524,14 @@ export class EditorArea {
       );
     }
     split.sizes = normalize(sizes.map((s) => Math.max(MIN_PANE, s)));
+    // The sizes are the user's own again.
+    this.maximized = undefined;
   }
 
   private removeGroup(group: EditorGroup): void {
     const parent = this.parentOf(group);
     if (!parent) return;
+    this.normalize();
     const index = parent.children.indexOf(group);
     const children = parent.children.filter((c) => c !== group);
     const sizes = normalize(parent.sizes.filter((_, i) => i !== index));

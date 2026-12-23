@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { userEvent } from 'vitest/browser';
 import { diffSource, type EditorDocument } from '@cerebro-ide/ui-editor';
 import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/bookmarks.js';
-import { diffTab, revisionTab } from '../src/tab-ids.js';
+import { allDiffsTab, diffTab, revisionTab } from '../src/tab-ids.js';
 import { compareTab } from '../src/compare-branches.js';
 import { comparisonOf } from '../src/compare-files.js';
 import { icon } from '../src/icons.js';
@@ -566,6 +566,40 @@ describe('a diff window’s document', () => {
     askedDocument('/r/src/none.ts', null);
     await expect.poll(() => calls.at(-1)).toEqual(['documentText', '/r/src/none.ts', null]);
     answers.delete('fs.read');
+  });
+});
+
+describe('every file’s diff in one tab', () => {
+  it('shows each file the host lists; a file opens from it, at the line its diff is at', async () => {
+    answers.set('git.changes', [{ path: 'src/a.ts', status: 'modified' }]);
+    answers.set('git.diff', { original: 'a\nb\n', text: 'a\nc\n' });
+    const { id: group, active: before } = env().editor.activeGroup;
+    const tab = allDiffsTab({ from: 'a1', to: 'b2' });
+    env().editor.open(tab);
+    const shown = () =>
+      document.querySelector<HTMLElement>(
+        '.cerebro-editor-group--active .cerebro-editor-tab-content--active .playground-all-diffs',
+      );
+    const right = () =>
+      shown()
+        ?.querySelector('.cerebro-editor-diff')
+        ?.shadowRoot?.querySelector<HTMLElement>('.cm-diff-b .cm-content');
+    await expect.poll(() => right()?.textContent).toBe('ac');
+    expect(host('/r').params('git.diff').at(-1)).toMatchObject({ file: 'src/a.ts', from: 'a1' });
+    // It isn't one file's: none in the status bar, and no window of its own to move to.
+    expect(status().join(' ')).not.toContain('diffs@');
+    await userEvent.click(shown()?.querySelector('[data-menu="diff/settings"]') as Element);
+    expect(await menuItems()).not.toContain('Show Diff in Separate Window');
+    await closeAll();
+    await userEvent.click(right()?.querySelectorAll('.cm-line')[1] as Element);
+    await userEvent.keyboard('{F4}');
+    await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/a.ts');
+    env().editor.activate(group, tab.id);
+    await userEvent.click(shown()?.querySelector('[aria-label="Jump to Source"]') as Element);
+    await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/a.ts');
+    env().editor.close(group, tab.id);
+    // As it was found, for the tests after.
+    env().editor.activate(group, before as string);
   });
 });
 
@@ -2090,11 +2124,45 @@ describe('navigation in the editor', () => {
     await userEvent.keyboard('{Control>}{Shift>}B{/Shift}{/Control}');
     await expect.poll(active).toBe('/r/src/b.ts');
     await onA();
+    // Find Usages: in the Find window, or why there are none, at the caret; Show Usages: in a list.
     await userEvent.keyboard('{Alt>}{F7}{/Alt}');
     await expect
-      .poll(() => host('/r').params('index.usages'))
-      .toContainEqual({ worktree: '/r', name: 'a' });
+      .poll(() => editorRoot()?.querySelector('.cerebro-hint')?.textContent)
+      .toBe('No usages of a');
+    answers.set('index.usages', [b]);
+    answers.set('fs.lines', [['']]);
+    await userEvent.keyboard('{Alt>}{F7}{/Alt}');
+    await expect
+      .poll(() => document.querySelector('.playground-occurrences__title')?.textContent)
+      .toBe("Usages of 'a' in Project, by name1 usage in 1 file");
+    // Again from the window, and from the recent ones, in its place.
+    answers.set('index.usages', [b, { ...b, line: 3 }]);
+    await userEvent.click(q('[data-command="find.rerun"]'));
+    await expect
+      .poll(() => document.querySelector('.playground-occurrences__title')?.textContent)
+      .toBe("Usages of 'a' in Project, by name2 usages in 1 file");
+    answers.set('index.usages', [b]);
+    const recent = async () => {
+      await doubleShift();
+      await userEvent.keyboard('Recent Find Usages');
+      await expect.poll(popupItems).toContain('Recent Find Usages…');
+      await userEvent.keyboard('{Enter}');
+      await expect.poll(popupItems).toEqual(['a']);
+    };
+    await recent();
+    await userEvent.keyboard('{Enter}');
+    await expect
+      .poll(() => document.querySelector('.playground-occurrences__title')?.textContent)
+      .toBe("Usages of 'a' in Project, by name1 usage in 1 file");
+    await recent();
+    await userEvent.keyboard('{Escape}');
+    await onA();
+    await userEvent.keyboard('{Control>}{Alt>}{F7}{/Alt}{/Control}');
+    // The line as its file, open, has it.
+    await expect.poll(popupItems).toEqual(['// /r/src/b.ts']);
     await closeAll();
+    answers.delete('index.usages');
+    await onA();
     // Ctrl over a name asks whether it has a definition, to show it as a link.
     const asked = host('/r').params('index.definitions').length;
     const line = editorRoot()?.querySelectorAll<HTMLElement>('.cm-line')[1] as HTMLElement;
@@ -2184,7 +2252,29 @@ describe('navigation in the editor', () => {
     answers.set('lsp.prepareCalls', []);
     await onA();
     await userEvent.keyboard('{Control>}{Alt>}h{/Alt}{/Control}');
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Why there's none, at the caret.
+    const hint = () => editorRoot()?.querySelector('.cerebro-hint')?.textContent;
+    await expect.poll(hint).toBe('No function or method at the caret.');
+    answers.set('lsp.prepareCalls', null);
+    await userEvent.keyboard('{Control>}{Alt>}h{/Alt}{/Control}');
+    await expect.poll(hint).toBe('No language server answered.');
+    answers.set('lsp.prepareTypes', []);
+    await userEvent.keyboard('{Control>}h{/Control}');
+    await expect.poll(hint).toBe('No class or interface at the caret.');
+    answers.set('lsp.prepareTypes', null);
+    await userEvent.keyboard('{Control>}h{/Control}');
+    await expect.poll(hint).toBe('No language server answered.');
+    // With the keyboard in no editor, as after closing what had it: nowhere to say so.
+    await onA();
+    await expect.poll(hint).toBeUndefined();
+    const button = document.createElement('button');
+    document.body.append(button);
+    button.focus();
+    button.remove();
+    const before = host('/r').params('lsp.prepareTypes').length;
+    await userEvent.keyboard('{Control>}h{/Control}');
+    await expect.poll(() => host('/r').params('lsp.prepareTypes').length).toBe(before + 1);
+    expect(hint()).toBeUndefined();
     expect(document.querySelector('.playground-occurrences__title')?.textContent).toBe(
       'Callers of b()',
     );

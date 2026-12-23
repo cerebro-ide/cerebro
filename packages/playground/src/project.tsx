@@ -27,6 +27,7 @@ import { hasErrors, hasErrorsBeneath } from './problems.js';
 import {
   arrange,
   Choice,
+  compactFolders,
   fileDetails,
   foldersOnTop,
   formatSize,
@@ -34,6 +35,7 @@ import {
   nestFiles,
   nestingRules,
   showIgnored,
+  shownName,
   showScratches,
   sortBy,
   SORTS,
@@ -47,6 +49,8 @@ export interface FileNode {
    * it, whose path is the scratch files' folder.
    */
   kind: 'file' | 'directory' | 'group';
+  /** A folder's, those it's all there is in, which aren't rows of their own (`src/main`). */
+  above?: string;
   /** Git ignores it: its name shows in the ignored colour, as in the Commit tool window. */
   ignored?: boolean;
   /** A file's size and when it last changed, where the view's choices need them. */
@@ -113,6 +117,7 @@ function hostSource(host: Host, root: FileNode): TreeSource<FileNode> {
     (await host.request('fs.list', {
       path,
       ...(needsDetails() ? { details: true } : {}),
+      ...(compactFolders.peek() ? { compact: true } : {}),
     })) as FileNode[];
   return {
     children: async (node) => {
@@ -199,6 +204,7 @@ export function setupProjectOptions({ commands, menus }: MenuServices): void {
   add(options, 'alwaysSelectOpened', 'Always Select Opened File', alwaysSelectOpened);
 
   menus.contribute({ menu: options, item: { heading: 'Appearance' } });
+  add(options, 'compactFolders', 'Compact Middle Directories', compactFolders, refreshTrees);
   add(options, 'ignoredFiles', 'Ignored Files', showIgnored, refreshTrees);
   add(options, 'scratches', 'Scratches and Consoles', showScratches, refreshTrees);
   add(options, 'fileDetails', 'File Details', fileDetails, refreshTrees);
@@ -457,7 +463,7 @@ export function ProjectTree(props: {
                     .join(' ')
                 }
               >
-                {node.name}
+                {shownName(node)}
               </span>,
               // The worktree's folder: its name in bold, then where it is, as IntelliJ's.
               node.path === env.id && hostFor(env.id) && (

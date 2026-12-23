@@ -3,7 +3,7 @@ import { userEvent } from 'vitest/browser';
 import type { Tab } from '@cerebro-ide/layout';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import type { EditorDocument } from '@cerebro-ide/ui-editor';
-import { diffTab } from '../src/tab-ids.js';
+import { allDiffsTab, diffTab } from '../src/tab-ids.js';
 import { documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
 import { carets } from '../src/navigation.js';
@@ -240,6 +240,13 @@ describe('the editor', () => {
     // The status bar names its file.
     expect(status()[1]).toBe('src/main.ts');
     env().editor.close(env().editor.activeGroupId, diffTab('src/main.ts').id);
+    // Nor every file's in one tab, which is of no file.
+    env().editor.open(allDiffsTab());
+    await expect
+      .poll(() => document.querySelector('.playground-code__note')?.textContent)
+      .toBe('Diffs show in the desktop app.');
+    expect(status().join(' ')).not.toContain('diffs@');
+    env().editor.close(env().editor.activeGroupId, allDiffsTab().id);
   });
 });
 
@@ -545,6 +552,7 @@ describe('the Project tool window', () => {
       'Open Files with Single Click',
       'Open Directories with Single Click',
       'Always Select Opened File',
+      'Compact Middle Directories',
       'Ignored Files',
       'Scratches and Consoles',
       'File Details',
@@ -698,7 +706,10 @@ describe('the main menu', () => {
       'Find in Files…',
       'Replace in Files…',
       '—',
+      'Find Usages',
+      'Show Usages',
       'Highlight Usages in File',
+      'Recent Find Usages…',
     ]);
   });
 });

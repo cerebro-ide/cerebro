@@ -252,6 +252,7 @@ describe('the tab commands', () => {
     commands().execute('editor.splitAndMove.right', context());
     expect(groups()).toEqual([['a.ts'], ['b.ts']]);
     expect(shown('editor.unsplit')).toBe(true);
+    expect(shown('editor.maximizeInSplit')).toBe(true);
     commands().execute('editor.openInOpposite', context());
     expect(groups()).toEqual([['a.ts', 'b.ts'], ['b.ts']]);
     commands().execute('editor.nextSplitter');
@@ -269,6 +270,17 @@ describe('the tab commands', () => {
     commands().execute('editor.previousSplitter');
     commands().execute('editor.nextSplitter');
     expect(opened).toHaveLength(3);
+    // The splits' space for one: a tab's menu's, or the active one's.
+    const label = (c?: unknown) => commands().get('editor.maximizeInSplit')?.text?.(c);
+    const first = { group: area.groups[0]?.id, tab: 'a.ts' };
+    expect(label()).toBe('Maximize Editor in Split');
+    commands().execute('editor.maximizeInSplit');
+    expect(area.maximized?.group).toBe(area.activeGroupId);
+    expect([label(), label(first)]).toEqual(['Normalize Splits', 'Maximize Editor in Split']);
+    commands().execute('editor.maximizeInSplit', first);
+    expect(label(first)).toBe('Normalize Splits');
+    commands().execute('editor.maximizeInSplit', first);
+    expect(area.maximized).toBeUndefined();
     commands().execute('editor.unsplitAll', { group: area.groups[0]?.id, tab: 'a.ts' });
     expect(groups()).toEqual([['b.ts', 'a.ts']]);
     commands().execute('editor.closeAll', context());

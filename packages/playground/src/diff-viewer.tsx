@@ -143,6 +143,8 @@ const contextLines = (): number | undefined => {
 
 /** The settings, as kept: read as the commands are set up. */
 const viewer = signal<Viewer>('sideBySide');
+/** The viewer diffs show in, read reactively. */
+export const diffViewer = (): Viewer => viewer.get();
 const collapse = signal(true);
 const syncScroll = signal(true);
 const align = signal(false);
@@ -205,8 +207,11 @@ let ready: Step | undefined;
 /** The hint saying to press again, while it's shown: any key or scrolling hides it, as IntelliJ's. */
 const pressAgain = signal<Step | undefined>(undefined);
 
+/** What the commands ask of a diff: its differences, or several diffs'. */
+export type DiffMoves = Omit<DiffControl, 'focus'>;
+
 /** Each viewer's diff, by its element, for a key pressed in it: the one it shows now. */
-const diffs = new WeakMap<Element, () => DiffControl | undefined>();
+const diffs = new WeakMap<Element, () => DiffMoves | undefined>();
 
 /**
  * The diff a command acts on: its toolbar's, or the one `element` is (by default, the one with the
@@ -215,8 +220,8 @@ const diffs = new WeakMap<Element, () => DiffControl | undefined>();
 function diffOf(
   context: unknown,
   element = document.activeElement?.closest('.playground-diff'),
-): DiffControl | undefined {
-  if (context && typeof context === 'object' && 'next' in context) return context as DiffControl;
+): DiffMoves | undefined {
+  if (context && typeof context === 'object' && 'next' in context) return context as DiffMoves;
   return element ? diffs.get(element)?.() : undefined;
 }
 
@@ -252,7 +257,7 @@ export function setupDiffViewer(services: MenuServices, files?: DiffFiles, move?
     ['diff.nextDifference', 'Next Difference', 1],
   ] as const) {
     /** Whether the diff has a difference that way from its caret. */
-    const has = (diff: DiffControl | undefined) =>
+    const has = (diff: DiffMoves | undefined) =>
       (step > 0 ? diff?.hasNext() : diff?.hasPrevious()) === true;
     /** The diff acted on: in a diff window, its one diff, wherever the keyboard is. */
     const diffFor = (context: unknown) =>
@@ -404,7 +409,7 @@ export interface DiffViewerProps {
    * What goes after Next Difference, as IntelliJ's diff window has Jump to Source and its files
    * there: made with `button`, a command's button as the toolbar's own.
    */
-  navigation?: (button: (command: string) => Node) => Child;
+  navigation?: ((button: (command: string) => Node) => Child) | undefined;
   /** Makes the right side editable: called with its text as it's edited. */
   onEdit?: (text: string) => void;
   /** The file's review notes, on the right side. */
@@ -419,12 +424,20 @@ export interface DiffViewerProps {
   stickyLines?: (() => number) | undefined;
   /** The sides' annotations, and their gutters' menu (`DiffEditorProps`). */
   annotations?: Pick<DiffEditorProps, 'annotate' | 'onGutterMenu'> | undefined;
+  /**
+   * One of several down a page (all-diffs.tsx), which has the toolbar: as high as its text, its
+   * sides' changes lined up, as they scroll with the page; given the diff's controls once it shows.
+   */
+  within?: ((diff: DiffControl) => void) | undefined;
 }
 
-/** A diff and its toolbar. */
-export function DiffViewer(props: DiffViewerProps): Node {
+/** A diff's toolbar, for the diff `control` is of; `navigation` goes after Next Difference. */
+export function DiffToolbar(props: {
+  services: MenuServices;
+  control: () => DiffMoves | undefined;
+  navigation?: DiffViewerProps['navigation'];
+}): Node {
   const { services } = props;
-  const control = signal<DiffControl | undefined>(undefined);
   const shortcut = (command: string) => () => {
     const { keymap } = services;
     const key = keymap?.shortcutsFor(command)[0];
@@ -437,90 +450,116 @@ export function DiffViewer(props: DiffViewerProps): Node {
       command={command}
       icon={icon(services.commands.get(command)?.icon as string)}
       shortcut={shortcut(command)}
-      context={() => control.get()}
+      context={props.control}
     />
   );
-  const element = (
-    <div class="playground-diff">
-      <div
-        class="playground-diff__toolbar"
-        role="toolbar"
-        aria-label="Diff"
-        on:mousedown={(event) => {
-          // The diff keeps the keyboard, as IntelliJ gives it back from its toolbar.
-          event.preventDefault();
-        }}
-      >
-        {button('diff.previousDifference')}
-        {button('diff.nextDifference')}
-        {props.navigation?.(button)}
-        <span class="playground-diff__separator" />
-        {button('diff.collapseUnchanged')}
-        <div class="playground-diff__viewers" role="group" aria-label="Viewer">
-          {button('diff.sideBySide')}
-          {button('diff.unified')}
-        </div>
-        <button
-          type="button"
-          class="cerebro-toolbar-button"
-          aria-label="Settings"
-          data-menu="diff/settings"
-          ref={tooltip({ text: () => 'Settings', placement: 'below' })}
-          on:click={(event) => {
-            const anchor = event.currentTarget as HTMLElement;
-            openMenu(
-              services,
-              'diff/settings',
-              { anchor, placement: 'below' },
-              { owner: anchor, context: anchor },
-            );
-          }}
-        >
-          {icon('settings')}
-        </button>
+  return (
+    <div
+      class="playground-diff__toolbar"
+      role="toolbar"
+      aria-label="Diff"
+      on:mousedown={(event) => {
+        // The diff keeps the keyboard, as IntelliJ gives it back from its toolbar.
+        event.preventDefault();
+      }}
+    >
+      {button('diff.previousDifference')}
+      {button('diff.nextDifference')}
+      {props.navigation?.(button)}
+      <span class="playground-diff__separator" />
+      {button('diff.collapseUnchanged')}
+      <div class="playground-diff__viewers" role="group" aria-label="Viewer">
+        {button('diff.sideBySide')}
+        {button('diff.unified')}
       </div>
-      <div class="playground-diff__body">
-        {() => {
-          // The viewer chosen, made again when another is.
-          const shared = {
-            path: props.path,
-            original: props.original,
-            text: props.text,
-            fontSize: props.fontSize,
-            tabSize: props.tabSize,
-            todos: todosFound,
-            collapse: () => collapse.get() && contextLines() !== undefined,
-            context: () => contextLines() ?? 0,
-            ignore: () => ignore.get(),
-            highlight: () => highlight.get(),
-            whitespace: () => appearance.whitespace.get(),
-            lineNumbers: () => appearance.lineNumbers.get(),
-            indentGuides: () => appearance.indentGuides.get(),
-            softWrap: () => appearance.softWrap.get(),
-            breadcrumbs: () => appearance.breadcrumbs.get(),
-            control: (diff: DiffControl) => {
-              control.set(diff);
-              if (props.focus) diff.focus();
-            },
-            ...(props.scrollTo ? { scrollTo: props.scrollTo } : {}),
-            ...(props.onEdit ? { onEdit: props.onEdit } : {}),
-            ...(props.fileSide ? { fileSide: props.fileSide } : {}),
-            ...(props.scopes ? { scopes: props.scopes } : {}),
-            ...(props.stickyLines ? { stickyLines: props.stickyLines } : {}),
-            ...props.notes,
-            ...props.annotations,
-          };
-          return viewer.get() === 'unified' ? (
-            <UnifiedDiffEditor {...shared} />
-          ) : (
-            <DiffEditor
-              {...shared}
-              syncScroll={() => syncScroll.get()}
-              align={() => align.get()}
-              {...(props.firstLines ? { firstLines: props.firstLines } : {})}
-            />
+      <button
+        type="button"
+        class="cerebro-toolbar-button"
+        aria-label="Settings"
+        data-menu="diff/settings"
+        ref={tooltip({ text: () => 'Settings', placement: 'below' })}
+        on:click={(event) => {
+          const anchor = event.currentTarget as HTMLElement;
+          openMenu(
+            services,
+            'diff/settings',
+            { anchor, placement: 'below' },
+            { owner: anchor, context: anchor },
           );
         }}
+      >
+        {icon('settings')}
+      </button>
+    </div>
+  );
+}
+
+/** Makes `element` the diff its keys act on: the one `control` is of. */
+export function diffIn(element: Element, control: () => DiffMoves | undefined): void {
+  diffs.set(element, control);
+}
+
+/** The file whose diff, among several, an element is in (all-diffs.tsx). */
+export const fileAmong = (element: Element | null): string | undefined =>
+  element?.closest<HTMLElement>('.playground-all-diffs__file')?.dataset['path'];
+
+/** A diff and its toolbar. */
+export function DiffViewer(props: DiffViewerProps): Node {
+  const { services, within } = props;
+  const control = signal<DiffControl | undefined>(undefined);
+  const editors = () => {
+    // The viewer chosen, made again when another is.
+    const shared = {
+      path: props.path,
+      original: props.original,
+      text: props.text,
+      fontSize: props.fontSize,
+      tabSize: props.tabSize,
+      todos: todosFound,
+      collapse: () => collapse.get() && contextLines() !== undefined,
+      context: () => contextLines() ?? 0,
+      ignore: () => ignore.get(),
+      highlight: () => highlight.get(),
+      whitespace: () => appearance.whitespace.get(),
+      lineNumbers: () => appearance.lineNumbers.get(),
+      indentGuides: () => appearance.indentGuides.get(),
+      softWrap: () => appearance.softWrap.get(),
+      breadcrumbs: () => appearance.breadcrumbs.get(),
+      ...(within ? { still: true } : {}),
+      control: (diff: DiffControl) => {
+        control.set(diff);
+        within?.(diff);
+        if (props.focus) diff.focus();
+      },
+      ...(props.scrollTo ? { scrollTo: props.scrollTo } : {}),
+      ...(props.onEdit ? { onEdit: props.onEdit } : {}),
+      ...(props.fileSide ? { fileSide: props.fileSide } : {}),
+      ...(props.scopes ? { scopes: props.scopes } : {}),
+      ...(props.stickyLines ? { stickyLines: props.stickyLines } : {}),
+      ...props.notes,
+      ...props.annotations,
+    };
+    return viewer.get() === 'unified' ? (
+      <UnifiedDiffEditor {...shared} />
+    ) : (
+      <DiffEditor
+        {...shared}
+        syncScroll={() => syncScroll.get()}
+        align={() => within !== undefined || align.get()}
+        {...(props.firstLines ? { firstLines: props.firstLines } : {})}
+      />
+    );
+  };
+  if (within) return <div class="playground-diff__within">{editors}</div>;
+  const element = (
+    <div class="playground-diff">
+      <DiffToolbar
+        services={services}
+        control={() => control.get()}
+        navigation={props.navigation}
+      />
+      <div class="playground-diff__body">
+        {editors}
         {() => {
           const step = pressAgain.get();
           if (step === undefined) return null;
@@ -539,7 +578,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
       </div>
     </div>
   ) as HTMLElement;
-  diffs.set(element, () => control.peek());
+  diffIn(element, () => control.peek());
   // Any key or scrolling hides the hint; the next press still goes on.
   const hide = () => {
     pressAgain.set(undefined);
@@ -611,6 +650,7 @@ export function FileDiff(props: {
   scrollTo?: DiffViewerProps['scrollTo'];
   focus?: boolean;
   navigation?: DiffViewerProps['navigation'];
+  within?: DiffViewerProps['within'];
 }): Node {
   type Loaded = DiffSides | { error: string };
   const loaded = signal<Loaded | undefined>(undefined);
@@ -710,6 +750,7 @@ export function FileDiff(props: {
             {...(props.focus ? { focus: true } : {})}
             {...(scopes && untracked(() => document?.text()) !== undefined ? { scopes } : {})}
             stickyLines={props.stickyLines}
+            within={props.within}
             annotations={props.annotations?.(state)}
             {...(props.swapped
               ? { fileSide: 'a' as const }

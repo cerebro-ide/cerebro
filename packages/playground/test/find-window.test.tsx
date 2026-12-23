@@ -17,6 +17,7 @@ import {
   readOption,
   setupFindWindow,
   showOccurrences,
+  type Occurrences,
 } from '../src/find-window.js';
 import { FakeHost, project, fileIcons } from './fakes.js';
 import type { TextMatch } from '../src/find.js';
@@ -362,6 +363,47 @@ describe('the Find window’s tabs', () => {
     expect(services.commands.get('find.pinTab')?.checked?.(context())).toBe(false);
     expect(services.commands.isEnabled('find.pinTab')).toBe(false);
     expect(services.commands.get('find.pinTab')?.checked?.(undefined)).toBe(false);
+  });
+
+  it('are searched again by Rerun, in their place, unless closed or replaced meanwhile', async () => {
+    const enabled = () => services.commands.isEnabled('find.rerun');
+    expect(enabled()).toBe(false);
+    let answer: (found: Occurrences | undefined) => void = () => undefined;
+    const one: Occurrences = {
+      ...{ worktree: '/r', tab: 'one', title: 'one', matches: [], limited: false },
+      again: () => new Promise((resolve) => (answer = resolve)),
+    };
+    showOccurrences(one);
+    mountTabs();
+    expect(enabled()).toBe(true);
+    tabs()[0]?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    services.commands.execute('find.pinTab', context());
+    const title = () => document.querySelector('.playground-occurrences__title')?.textContent;
+    const rerun = async (
+      found: Occurrences | undefined,
+      meanwhile = () => undefined as unknown,
+    ) => {
+      services.commands.execute('find.rerun');
+      meanwhile();
+      answer(found);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    };
+    await rerun({ ...one, matches: MATCHES });
+    expect(title()).toBe('one6 matches in 4 files');
+    expect(services.commands.get('find.pinTab')?.checked?.(context())).toBe(true);
+    // One that failed has said why; what was found stays.
+    await rerun(undefined);
+    expect(title()).toBe('one6 matches in 4 files');
+    await rerun({ ...one, tab: 'late' }, () => {
+      services.commands.execute('find.closeTab', context());
+    });
+    expect(names()).toEqual([]);
+    // One that can't be, and none with no worktree open.
+    search('two');
+    expect(enabled()).toBe(false);
+    workspace.close('/r');
+    expect(enabled()).toBe(false);
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
   });
 
   it('close: the one after the selected is selected, else the one before; none left, nothing searched', async () => {

@@ -43,7 +43,13 @@ const host = new FakeHost(
             }
           : method === 'fs.read'
             ? () => ({ text: 'text' })
-            : undefined,
+            : // Each line of a file that isn't open: its own number, and the word there.
+              method === 'fs.lines'
+              ? (params: unknown) =>
+                  (params as { files: { lines: number[] }[] }).files.map(({ lines }) =>
+                    lines.map((line) => `  b(${String(line + 1)});`),
+                  )
+              : undefined,
     },
   ),
 );
@@ -482,11 +488,13 @@ describe('Call Hierarchy', () => {
     ]);
   });
 
-  it('is none with nothing there, or no server', async () => {
+  it('says why there’s none: nothing there, or no server', async () => {
     answers = { 'lsp.prepareCalls': [] };
-    expect(await nav.callHierarchy(asked)).toBeNull();
+    expect(await nav.callHierarchy(asked)).toEqual({
+      refused: 'No function or method at the caret.',
+    });
     answers = { 'lsp.prepareCalls': null };
-    expect(await nav.callHierarchy(asked)).toBeNull();
+    expect(await nav.callHierarchy(asked)).toEqual({ refused: 'No language server answered.' });
   });
 });
 
@@ -519,11 +527,13 @@ describe('Type Hierarchy', () => {
     ]);
   });
 
-  it('is none outside a type, or with no server', async () => {
+  it('says why there’s none: outside a type, or no server', async () => {
     answers = { 'lsp.prepareTypes': [] };
-    expect(await nav.typeHierarchy(asked)).toBeNull();
+    expect(await nav.typeHierarchy(asked)).toEqual({
+      refused: 'No class or interface at the caret.',
+    });
     answers = { 'lsp.prepareTypes': null };
-    expect(await nav.typeHierarchy(asked)).toBeNull();
+    expect(await nav.typeHierarchy(asked)).toEqual({ refused: 'No language server answered.' });
   });
 });
 
@@ -723,7 +733,7 @@ describe('Go to Definition', () => {
       'lsp.usages': [at('/r/src/u1.ts', 1)],
     };
     let done = nav.goToDefinition('b', asked);
-    expect(await labels()).toEqual({ items: ['u1.ts'], groups: [], details: ['src/u1.ts:2'] });
+    expect(await labels()).toEqual({ items: ['b(2);'], groups: [], details: ['src/u1.ts:2'] });
     expect(title()).toBe('Usages of b');
     expect(host.params('lsp.usages')).toEqual([{ worktree: '/r', ...asked }]);
     await userEvent.keyboard('{Escape}');
@@ -742,7 +752,7 @@ describe('Go to Definition', () => {
     };
     done = nav.goToDefinition('b', asked);
     expect(await labels()).toEqual({
-      items: ['u2.ts'],
+      items: ['b(5);'],
       groups: ['Name matches'],
       details: ['u2.ts:5'],
     });
@@ -933,18 +943,126 @@ describe('context actions', () => {
 });
 
 describe('Find Usages', () => {
+  it('finds the lines for the Find window, each once, as the files’ documents have them', async () => {
+    const doc = (await documentFor('/r/src/open.ts', () => 'sample')) as EditorDocument;
+    doc.replace('one\nfoo(b, b)\n');
+    answers = {
+      'lsp.usages': [
+        at('/r/src/u1.ts', 7, { column: 2 }),
+        at('/r/src/open.ts', 1, { column: 7 }),
+        at('/r/src/u1.ts', 1, { column: 2 }),
+        at('/r/src/open.ts', 1, { column: 4 }),
+        // A line it hasn't any more.
+        at('/r/src/open.ts', 9, { column: 0 }),
+      ],
+    };
+    expect(await nav.findUsages('b', asked)).toEqual({
+      worktree: '/r',
+      tab: "Usages of 'b'",
+      title: "Usages of 'b' in Project",
+      matches: [
+        {
+          path: '/r/src/open.ts',
+          line: 1,
+          text: 'foo(b, b)',
+          ranges: [
+            [4, 5],
+            [7, 8],
+          ],
+        },
+        { path: '/r/src/open.ts', line: 9, text: '', ranges: [[0, 0]] },
+        { path: '/r/src/u1.ts', line: 1, text: '  b(2);', ranges: [[2, 3]] },
+        { path: '/r/src/u1.ts', line: 7, text: '  b(8);', ranges: [[2, 3]] },
+      ],
+      limited: false,
+      noun: ['usage', 'usages'],
+      again: expect.any(Function) as unknown,
+    });
+    // By name, without a server, which its title says; and none.
+    answers = { 'index.usages': [at('/r/u2.ts', 4, { column: 2 })] };
+    expect(await nav.findUsages('b', asked)).toMatchObject({
+      title: "Usages of 'b' in Project, by name",
+    });
+    answers = { 'lsp.usages': [] };
+    expect(await nav.findUsages('b', asked)).toMatchObject({ matches: [] });
+  });
+
+  it('finds them again from where the name is now, the nearest to where it was', async () => {
+    const doc = (await documentFor('/r/src/again.ts', () => 'sample')) as EditorDocument;
+    const again = async (text: string) => {
+      doc.replace(text);
+      const place = { path: '/r/src/again.ts', text, line: 2, column: 5 };
+      const found = await nav.findUsages('b', place);
+      host.asked.length = 0;
+      return async (now: string) => {
+        doc.replace(now);
+        await found.again?.();
+        const { line, column } = host.params('lsp.usages').at(-1) as Asked;
+        host.asked.length = 0;
+        return [line, column];
+      };
+    };
+    answers = { 'lsp.usages': [at('/r/src/u1.ts', 1, { column: 2 })] };
+    const find = await again('\n\nlet  b;');
+    expect(await find('\n\nlet  b;')).toEqual([2, 5]);
+    // Moved down, with others by it: `ab` isn't it.
+    expect(await find('b\n\n\nab b(b);')).toEqual([3, 5]);
+    expect(await find('\n\nb b')).toEqual([2, 2]);
+    // Gone, or its file: asked where it was.
+    expect(await find('nothing')).toEqual([2, 5]);
+    answers = { ...answers, 'fs.read': new Error('ENOENT') };
+    const gone = await nav.findUsages('b', { ...asked, path: '/r/src/gone.ts' });
+    host.asked.length = 0;
+    await gone.again?.();
+    expect(host.params('lsp.usages')).toEqual([
+      { worktree: '/r', path: '/r/src/gone.ts', text: '', line: 0, column: 10 },
+    ]);
+  });
+
+  it('keeps the symbols whose usages were found last, to find them again', async () => {
+    answers = { 'lsp.usages': [at('/r/src/u1.ts', 1, { column: 2 })] };
+    await nav.findUsages('first', { ...asked, path: '/r/src/one.ts' });
+    await nav.findUsages('second', { ...asked, path: '/r/src/two.ts' });
+    await nav.findUsages('first', { ...asked, path: '/r/src/one.ts' });
+    let done = nav.recentUsages();
+    const { items, details } = await labels();
+    expect([items.slice(0, 2), details.slice(0, 2)]).toEqual([
+      ['first', 'second'],
+      ['src/one.ts', 'src/two.ts'],
+    ]);
+    expect(title()).toBe('Recent Find Usages');
+    await userEvent.keyboard('second{Enter}');
+    expect(await done).toMatchObject({ tab: "Usages of 'second'" });
+    done = nav.recentUsages();
+    expect((await labels()).items.slice(0, 2)).toEqual(['second', 'first']);
+    await userEvent.keyboard('{Escape}');
+    expect(await done).toBeUndefined();
+    // Each worktree's own.
+    workspace.openOrActivate({ id: '/s', name: 's', branch: 'main' });
+    done = nav.recentUsages();
+    await vi.waitUntil(() => document.querySelector('.cerebro-popup__empty'));
+    expect(document.querySelector('.cerebro-popup__empty')?.textContent).toBe(
+      'No usages found yet',
+    );
+    await userEvent.keyboard('{Escape}');
+    await done;
+    workspace.close('/s');
+  });
+});
+
+describe('Show Usages', () => {
   it('lists the language server’s usages, or else the index’s by name', async () => {
     answers = { 'lsp.usages': [at('/r/src/u1.ts', 1)] };
-    let done = nav.findUsages('a', asked);
-    expect(await labels()).toEqual({ items: ['u1.ts'], groups: [], details: ['src/u1.ts:2'] });
+    let done = nav.showUsages('a', asked);
+    expect(await labels()).toEqual({ items: ['b(2);'], groups: [], details: ['src/u1.ts:2'] });
     expect(title()).toBe('Usages of a');
     await userEvent.keyboard('{Enter}');
     await done;
     expect(editor().activeGroup.active).toBe('/r/src/u1.ts');
     answers = { 'index.usages': [at('/r/u2.ts', 4)] };
-    done = nav.findUsages('a');
+    done = nav.showUsages('a');
     expect(await labels()).toEqual({
-      items: ['u2.ts'],
+      items: ['b(5);'],
       groups: ['Name matches'],
       details: ['u2.ts:5'],
     });

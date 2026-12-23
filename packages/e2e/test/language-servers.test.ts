@@ -334,7 +334,7 @@ it('goes straight to the definition meant, not to every function of that name', 
 it('finds the usages of the function meant, not of every one of that name', async () => {
   // The caret is on lib.ts's run, from the last test.
   await untilAnswered(
-    'Alt+F7',
+    'ControlOrMeta+Alt+F7',
     async () =>
       (await popup()
         .getAttribute('aria-label', { timeout: 1_000 })
@@ -345,6 +345,14 @@ it('finds the usages of the function meant, not of every one of that name', asyn
     'main.ts:3',
   ]);
   await page().keyboard.press('Escape');
+  // And in the Find window, with its line's text.
+  await page().keyboard.press('Alt+F7');
+  await page()
+    .locator('.playground-occurrences__title', { hasText: "Usages of 'run' in Project" })
+    .waitFor();
+  expect(await page().locator('.playground-occurrences__text').allTextContents()).toEqual([
+    'run();',
+  ]);
 });
 
 it('does the same for Python', async () => {
@@ -359,7 +367,7 @@ it('does the same for Python', async () => {
   }
   try {
     await untilAnswered(
-      'Alt+F7',
+      'ControlOrMeta+Alt+F7',
       async () =>
         (await popup()
           .getAttribute('aria-label', { timeout: 1_000 })

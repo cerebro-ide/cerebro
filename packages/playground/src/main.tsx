@@ -53,6 +53,7 @@ import {
   positionText,
   reindentIn,
   selectionIn,
+  showHintIn,
   type AskFormat,
   type CompletionItem,
   type EditorDocument,
@@ -88,6 +89,7 @@ import { setupAnnotateFile } from './annotate-file.js';
 import { setupConflicts } from './conflicts.js';
 import { setupMergeRebase } from './merge-rebase.js';
 import { setupBranches } from './branches.js';
+import { AllDiffs } from './all-diffs.js';
 import { CompareBranches, compareRefs, setupCompare } from './compare-branches.js';
 import { DiffWithWorkingTree, setupDiffWithWorkingTree } from './diff-with-working-tree.js';
 import { setupTag } from './tag.js';
@@ -135,12 +137,13 @@ import { setupSwitcher } from './switcher.js';
 import {
   AgentChangesView,
   commitTarget,
+  fileTab,
   tabIcon,
   tabPath,
   setupChanges,
   showTurn,
 } from './changes.js';
-import { diffPath, diffRange, diffTab, revisionOf, type Range } from './tab-ids.js';
+import { allDiffsOf, diffPath, diffRange, diffTab, revisionOf, type Range } from './tab-ids.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { terminalLink, type FilePlace } from './links.js';
@@ -200,6 +203,7 @@ import {
   setupDiffViewer,
   sideTitles,
   type DiffSides,
+  type DiffViewerProps,
 } from './diff-viewer.js';
 import { ImageTab, isImage, RepositoryImage, setupImages } from './images.js';
 import {
@@ -573,7 +577,11 @@ setupDiffViewer(
   window.cerebro && {
     to: 'window',
     // A tab's diff, not Local History's.
-    moves: (button) => button instanceof Element && !!button.closest('.cerebro-editor-group'),
+    // Nor every file's in one tab.
+    moves: (button) =>
+      button instanceof Element &&
+      !!button.closest('.cerebro-editor-group') &&
+      !button.closest('.playground-all-diffs'),
     move: (button) => {
       const group = (button as Element).closest<HTMLElement>(
         '.cerebro-editor-group',
@@ -834,6 +842,24 @@ const inFindWindow = (occurrences: Occurrences, newTab: boolean) => {
   showOccurrences(occurrences, newTab);
   layout.toolWindows.show('find');
 };
+/** Find Usages: in the Find window, or why there are none, at the caret. */
+const findUsages = async (name: string, asked: Asked) => {
+  // Run in an editor, by its key or a menu over it.
+  const editor = target() as Element;
+  const found = await navigation.findUsages(name, asked);
+  if (found.matches.length > 0) inFindWindow(found, false);
+  else showHintIn(editor, document.createTextNode(`No usages of ${name}`));
+};
+services.commands.register({
+  id: 'find.recentUsages',
+  label: 'Recent Find Usages',
+  dialog: true,
+  enabled: navigation.available,
+  run: async () => {
+    const found = await navigation.recentUsages();
+    if (found) inFindWindow(found, false);
+  },
+});
 // From the Project view while it has the focus, they search the folder selected, or the file's.
 const findFolder = (context: unknown) => {
   const node = projectTarget(context as TabContext | undefined);
@@ -883,6 +909,13 @@ services.menus.contribute({
   menu: 'main/edit/find',
   item: { command: 'replace.inFiles' },
   group: 'c',
+});
+// After Find Usages and Highlight Usages in File (editor-actions.ts).
+services.menus.contribute({
+  menu: 'main/edit/find',
+  item: { command: 'find.recentUsages' },
+  group: 'd',
+  order: 1,
 });
 // In the Project view's menu after Copy Path, as IntelliJ's ProjectViewPopupMenu.
 for (const command of ['find.inFiles', 'replace.inFiles']) {
@@ -1050,9 +1083,15 @@ for (const [id, label, key, asking] of [
     label,
     enabled: () => navigation.available() && activeFile() !== undefined,
     run: async () => {
+      const editor = target();
       const asked = await atCaret();
-      const hierarchy = asked && (await asking(asked));
-      if (!hierarchy) return;
+      if (!asked) return;
+      const hierarchy = await asking(asked);
+      if ('refused' in hierarchy) {
+        // Why there's none, at the caret, as IntelliJ's hint.
+        if (editor) showHintIn(editor, document.createTextNode(hierarchy.refused));
+        return;
+      }
       if (!layout.toolWindows.windows.has('hierarchy')) {
         layout.toolWindows.register({
           id: 'hierarchy',
@@ -2783,7 +2822,9 @@ function Code(props: { path: string; env: string }) {
                   onMethod: (at: { line: number; column: number }, down: boolean) =>
                     void navigation.goToMethod(asked(state, at), down),
                   onFindUsages: (name: string, at: { line: number; column: number }) =>
-                    void navigation.findUsages(name, asked(state, at)),
+                    void findUsages(name, asked(state, at)),
+                  onShowUsages: (name: string, at: { line: number; column: number }) =>
+                    void navigation.showUsages(name, asked(state, at)),
                   onContextActions: (
                     at: { line: number; column: number },
                     caret: Pick<Element, 'getBoundingClientRect'>,
@@ -2886,7 +2927,9 @@ function Diff(props: {
   env: string;
   range: Range | undefined;
   /** The line of the file as it is the caret starts at, if not the first change. */
-  line: number | undefined;
+  line?: number | undefined;
+  /** One of several down a page (`DiffViewerProps`). */
+  within?: DiffViewerProps['within'];
 }) {
   const settings = settingsFor(props.env);
   const host = hostFor(props.env);
@@ -2945,6 +2988,7 @@ function Diff(props: {
       }
       stickyLines={() => stickyLinesMost(settings)}
       swapped={props.range?.swapped}
+      within={props.within}
       annotations={annotatingDiff(services, {
         worktree: props.env,
         path: props.path,
@@ -3068,6 +3112,26 @@ render(
                       services={services}
                       open={openTab}
                     />
+                  );
+                }
+                const all = allDiffsOf(tab.id);
+                if (all) {
+                  const host = hostFor(at);
+                  return host ? (
+                    <AllDiffs
+                      services={services}
+                      host={host}
+                      worktree={at}
+                      {...all}
+                      open={(path) => {
+                        navigation.open(fileTab(at, path));
+                      }}
+                      diff={(path, within) => (
+                        <Diff path={path} env={at} range={all.range} within={within} />
+                      )}
+                    />
+                  ) : (
+                    <p class="playground-code__note">Diffs show in the desktop app.</p>
                   );
                 }
                 const diff = diffPath(tab.id);
@@ -3226,6 +3290,13 @@ render(
             ? [
                 // Before Preview Source, as IntelliJ's usage view toolbar.
                 id === 'todo' && menuButton('Filter TODO Items', TODO_FILTER, 'filter'),
+                id === 'find' && (
+                  <ToolbarButton
+                    commands={services.commands}
+                    command="find.rerun"
+                    icon={icon('refresh')}
+                  />
+                ),
                 menuButton('Group By', FIND_GROUP_BY, 'groupBy'),
                 <ToolbarButton
                   commands={services.commands}

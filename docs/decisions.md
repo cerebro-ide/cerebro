@@ -78,6 +78,8 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Find Usages in the Find window (2026-12-23)](#find-usages-in-the-find-window-2026-12-23): the lines, by folder and file, on Alt+F7; Show Usages, the popup, on Ctrl+Alt+F7
+- [Every file's diff in one tab (2026-12-23)](#every-files-diff-in-one-tab-2026-12-23): Show All Diffs in the Commit window, Agent Changes and the Log: a whole change read down one page
 - [Full Screen, Distraction Free and Zen modes (2026-12-23)](#full-screen-distraction-free-and-zen-modes-2026-12-23): the editor alone, its text in the middle; the window filling the screen; both
 - [The editor's tabs, as Settings say (2026-12-23)](#the-editors-tabs-as-settings-say-2026-12-23): a limit, WebStorm's 10; folders told where names are the same; their order; the tab shown after one closes
 - [Annotate in a diff (2026-12-23)](#annotate-in-a-diff-2026-12-23): Annotate with Git Blame from either side's gutter, in tabs and diff windows, an agent's lines naming their session
@@ -1286,7 +1288,7 @@ change.
   can jump from source to usages as well, not just to the source"), as IntelliJ's Go to
   Declaration or Usages (`GotoDeclarationOrUsageHandler2`, `gtdu.kt`'s `fromTargetData`, read from
   its source): Ctrl+B or Ctrl+click on a reference goes to its declaration; on the declaration
-  itself, which refers to nothing else, "Usages of x" lists its usages, as Find Usages does. The
+  itself, which refers to nothing else, "Usages of x" lists its usages, as Show Usages does. The
   declaration is told by its definitions all starting at the word under the caret, the server's
   or else the index's. Measured in the built app with TypeScript's server: Ctrl+B on
   `export function run() {}` listed its two calls, and on a call went to it.
@@ -4116,8 +4118,9 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
   `openParents` for it. Each worktree shows its last one; a new one replaces it.
 - **From the file's language server:** LSP's call hierarchy (`prepareCallHierarchy`, then
   `incomingCalls` per node, its item given back). Measured with TypeScript's: `twice`, which calls
-  `area` twice on its line, is `area`'s caller with both places, and `top` is `twice`'s. Nothing
-  happens without a server or with no function at the caret.
+  `area` twice on its line, is `area`'s caller with both places, and `top` is `twice`'s. Without
+  a server, or with no function at the caret, a hint there says which (added 2026-12-23; before, the
+  command did nothing at all). The words are Claude's.
 - **In the Navigate menu,** after File Structure, as "Call Hierarch&y" (ActionsBundle). It asks
   about the active file at its caret, as File Structure does (one function for both now).
 - **Its keys,** from IntelliJ's keymap files: Ctrl+Alt+H, on macOS too; macOS System Shortcuts'
@@ -4159,12 +4162,16 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
     and Emacs'), F4 (Eclipse's), Alt+Shift+F12 (NetBeans'), Ctrl+E H and Ctrl+E Ctrl+H (Visual
     Studio's; Cmd on macOS), Ctrl+Alt+H (macOS System Shortcuts'); none in VS Code's and Sublime
     Text's files, which unbind it.
+- **Based on a row** (added 2026-12-23): a row's menu has Base on This Method, or Base on This Type
+  in a type hierarchy (IntelliJ's `BaseOnThisMethodAction` and `BaseOnThisTypeAction`; the words
+  are from memory, a claim), which shows the hierarchy anew with it as the one asked about, the same
+  way round; an interface, which has no Class Hierarchy, on its subtypes. Off on the one asked
+  about.
 - **Not yet:** the scope (all, project, tests: Cerebro has no named scopes or test roots, and what
   WebStorm counts as a test file isn't in IntelliJ's open source, so it waits for Ido); Expand All
   (a function that calls itself would expand forever, and how IntelliJ stops at a recursive call
   for JavaScript isn't in its open source); Pin, Export to Text File, Close, and its tabs, one per
-  hierarchy; Method Hierarchy; the type hierarchy's Base on This Type; a hint when there's nothing
-  to show (IntelliJ's), and the call sites highlighted in the editor once opened.
+  hierarchy; Method Hierarchy; and the call sites highlighted in the editor once opened.
 
 ## Quick Definition (2026-11-14)
 
@@ -4630,6 +4637,51 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Find Usages in the Find window (2026-12-23)
+
+WebStorm parity, Claude's choices, open to change. Until now Find Usages listed file names and line
+numbers in a popup, without the lines. That WebStorm has the two below, on these keys, is a claim,
+from memory: its help pages couldn't be read that day.
+
+- **Find Usages (Alt+F7) fills the Find window,** as Find in Files' Open in Find Window does: a tab
+  "Usages of 'x'", the lines by folder and file with each usage bold, the line's file beside them,
+  Next and Previous Occurrence. A line with several is there once.
+- **Show Usages (Ctrl+Alt+F7, Cmd+Alt+F7 on macOS) is the popup,** now with each line's text. It's also
+  what Go to Declaration shows on a declaration, and a click on code vision's usages.
+- **None found** is said at the caret, and the Find window is left as it was.
+- **Name matches still say so:** "by name" in the window's title, the popup's heading as before.
+- **The lines are the files' as edited** where they're open, else read by the host in one request
+  (`fs.lines`), one file after another.
+- **Both are in Edit → Find,** with Highlight Usages in File.
+- **Rerun,** in the Find window's header, searches the selected tab's again, in its place: usages, or
+  a Find in Files. A symbol's are found from where its name is now, the nearest to where it was asked
+  about, so it holds as the file is edited.
+- **Recent Find Usages** (Edit → Find) lists the worktree's last 20 symbols whose usages were found, to
+  find them again; until the app closes.
+- **Not yet:** usages grouped by kind (reads, writes, imports); Find Usages' own options.
+
+## Every file's diff in one tab (2026-12-23)
+
+WebStorm parity, Claude's choices, open to change. WebStorm has a combined diff (a claim, from
+memory: its help pages couldn't be read that day), so its details here are Claude's. It's for reading
+an agent's work, or any change, from top to bottom without opening each file.
+
+- **Show All Diffs,** beside Show Diff: in the Commit window (the uncommitted changes), Agent Changes
+  (the selected turn's, or a session's under All changes) and a commit's files in the Log. It needs no
+  file selected. Not where only a diff window can open, such as the Push dialog. A merge's are all it
+  changes against its first parent, or against the one a row is chosen under in Changes to ….
+- **One tab, the files' diffs one under another,** under one toolbar: Next and Previous Difference go
+  on to the next file at once, without the second press a diff window asks for, as it's in view. The
+  viewer and the settings are every diff's. The sides' changes are always lined up, as they scroll
+  with the page.
+- **A file's name stays at the top** while its diff scrolls by; it folds the file, and has Jump to
+  Source. A deleted file starts folded.
+- **A diff is made as it's scrolled near,** so a change of many files opens at once.
+- **It follows the files** where one side is as they are now; a file's diff and the caret in it stay
+  as others come and go. Switching the viewer keeps the file at the top (without that it jumped three
+  files on, measured).
+- **Not yet:** a window of its own; a file marked reviewed from it.
+
 ## Full Screen, Distraction Free and Zen modes (2026-12-23)
 
 WebStorm parity: View → Appearance's modes, by its documentation ("IDE viewing modes"); details are
@@ -4722,7 +4774,12 @@ open to change.
 - **Hide All Tool Windows** (Ctrl+Shift+F12, "Maximize editor pane"; in View → Tool Windows), and
   again to bring back those it hid. A double click on a tab does it, as WebStorm's; on a preview's it
   makes the tab stay, as before.
-- **Not yet:** the active split maximized with it; Stretch Editor; Detach. (A tab limit and sorting
+- **Maximize Editor in Split,** in a tab's menu while the editor is split, and on Find Action: the
+  group gets the space of every split it's in, the others left a twentieth each, still there to click;
+  Normalize Splits puts the sizes back. A split made, gone or resized by hand ends it. The sizes saved
+  between runs are those from before it. Its name and the double click staying Hide All Tool Windows'
+  are a claim, from memory.
+- **Not yet:** Stretch Editor; Detach. (A tab limit and sorting
   came the same day: "The editor's tabs, as Settings say".)
 
 ## Highlight Usages in File (2026-12-23)
@@ -4803,6 +4860,10 @@ For WebStorm parity (Ido, 2026-12-23: "where you make the decisions"). From WebS
   show or sort (`fs.list` with `details`), as the folders are read every two seconds.
 - **Ignored Files** hides what git ignores, in the place of WebStorm's Excluded Files: Cerebro has no
   excluded folders of its own. **Scratches and Consoles** hides that node.
+- **Compact Middle Directories** (its name in WebStorm is a claim, from memory), on: a folder with
+  nothing but another folder in it is one row with it (`src/main/java`), named and acted on as the
+  innermost. The host finds them (`fs.list` with `compact`), so a folder's still one request; links
+  aren't followed.
 - **Not yet:** Members, Customize Tree Views, scope views.
 
 ## Go to Test, and Reopen Closed Tab (2026-12-23)
@@ -5664,7 +5725,7 @@ each definitions are missing too", and the list of what to work on (2026-12-03).
   line is changed since the last commit, "new *" when none is committed (`VcsBundle.properties`).
   None for a file git doesn't have. Blamed with Annotate's default options, not the ones Annotate
   shows (a claim that it matters little).
-- **A click** on the usages runs Find Usages there (`ReferencesCodeVisionProvider.handleClick`); on
+- **A click** on the usages runs Show Usages there (`ReferencesCodeVisionProvider.handleClick`); on
   the author, Annotate with Git Blame, as IntelliJ's `CodeAuthorClickHandler` (again: closed).
 - **Asked as the file opens and once an edit has settled**, as the gutter markers are, moved with
   edits meanwhile. The usages are asked one request per definition, within the markers' patience.

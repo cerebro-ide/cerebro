@@ -471,11 +471,10 @@ export async function findInFiles(options: FindOptions): Promise<void> {
     if (!confirmed) return;
     reportSkipped((await replaceLines(matches, preserveCase.peek())).skipped);
   };
-  /** Every line found, in the Find window, with the popup closed. */
-  const openInWindow = async () => {
-    if (query.peek() === '') return;
-    const asked = settings();
-    picker.close();
+  /** Every line found, for the Find window, and again for its Rerun; an error in a dialog. */
+  const searchWhole = async (
+    asked: ReturnType<typeof settings>,
+  ): Promise<Occurrences | undefined> => {
     let result: Found;
     try {
       result = (await host.request('search.text', { ...asked, limit: WHOLE_LIMIT })) as Found;
@@ -487,22 +486,28 @@ export async function findInFiles(options: FindOptions): Promise<void> {
         title: 'Find in Files',
         content: () => <p>{result.error.split('\n').at(-1)}</p>,
       });
-      return;
+      return undefined;
     }
     const where =
       asked.path === worktree ? 'Project' : `Directory ${asked.path.slice(worktree.length + 1)}`;
     const masks = asked.masks.length > 0 ? ` with mask '${asked.masks.join(', ')}'` : '';
-    options.showOccurrences(
-      {
-        worktree,
-        // IntelliJ's tab text and title (`FindInProjectUtil.setupViewPresentation`).
-        tab: `Occurrences of '${asked.query}'`,
-        title: `Occurrences of '${asked.query}' in ${where}${masks}`,
-        matches: result.matches,
-        limited: result.limited,
-      },
-      newTab.get(),
-    );
+    return {
+      worktree,
+      // IntelliJ's tab text and title (`FindInProjectUtil.setupViewPresentation`).
+      tab: `Occurrences of '${asked.query}'`,
+      title: `Occurrences of '${asked.query}' in ${where}${masks}`,
+      matches: result.matches,
+      limited: result.limited,
+      again: () => searchWhole(asked),
+    };
+  };
+  /** Every line found, in the Find window, with the popup closed. */
+  const openInWindow = async () => {
+    if (query.peek() === '') return;
+    const asked = settings();
+    picker.close();
+    const found = await searchWhole(asked);
+    if (found) options.showOccurrences(found, newTab.get());
   };
   /** The popup's own keys, wherever the focus is in it: Replace All, and Open in Find Window. */
   const shortcut = (event: KeyboardEvent) => {

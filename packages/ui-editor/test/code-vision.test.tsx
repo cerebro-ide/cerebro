@@ -90,29 +90,29 @@ describe('code vision', () => {
   });
 
   it('finds a definition’s usages, or annotates, as its entry is clicked', async () => {
-    const onFindUsages = vi.fn();
+    const onShowUsages = vi.fn();
     const onCodeAuthor = vi.fn();
     const root = mount({
       document: new EditorDocument(TEXT),
       codeVision: () => Promise.resolve(VISION),
-      onFindUsages,
+      onShowUsages,
       onCodeAuthor,
     });
     await expect.poll(() => drawn(root)).toHaveLength(3);
     await userEvent.click(entry(root, 1, 'usages'));
-    expect(onFindUsages).toHaveBeenCalledWith('run', { line: 1, column: 2 });
+    expect(onShowUsages).toHaveBeenCalledWith('run', { line: 1, column: 2 });
     await userEvent.click(entry(root, 0, 'author'));
     expect(onCodeAuthor).toHaveBeenCalledTimes(1);
     // A line put above: where the name is now, before the next answer.
     await userEvent.click(root.querySelector('.cm-line') as Element);
     await userEvent.keyboard('{Home}{Enter}');
     await userEvent.click(entry(root, 1, 'usages'));
-    expect(onFindUsages).toHaveBeenLastCalledWith('run', { line: 2, column: 2 });
+    expect(onShowUsages).toHaveBeenLastCalledWith('run', { line: 2, column: 2 });
     // The line itself, not an entry: nothing.
     await userEvent.click(root.querySelector('.cerebro-vision') as Element, {
       position: { x: 300, y: 2 },
     });
-    expect(onFindUsages).toHaveBeenCalledTimes(2);
+    expect(onShowUsages).toHaveBeenCalledTimes(2);
   });
 
   it('isn’t in the caret line’s highlight, which is the line’s text', async () => {

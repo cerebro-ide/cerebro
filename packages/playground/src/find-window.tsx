@@ -28,6 +28,10 @@ export interface Occurrences {
   matches: readonly TextMatch[];
   /** Whether the search stopped at its limit, with more to find. */
   limited: boolean;
+  /** What they're counted as; matches, if not given. */
+  noun?: Noun;
+  /** Searches again, for its tab's Rerun; nothing where it can't be, having said why. */
+  again?: () => Promise<Occurrences | undefined>;
 }
 
 type Item =
@@ -76,6 +80,19 @@ export function showOccurrences(occurrences: Occurrences, newTab = false): void 
       ? [...(searches?.list ?? []), search]
       : (searches as Searches).list.map((s) => (s === current ? search : s));
   setSearches(occurrences.worktree, { list, selected: search.id });
+}
+
+/** Searches the active worktree's selected tab's again, its lines in its place, pinned as it was. */
+async function rerun(): Promise<void> {
+  const worktree = (active() as { id: string }).id;
+  // Enabled only for one that can be.
+  const search = selectedIn(shown.peek().get(worktree)) as Search & Pick<Required<Search>, 'again'>;
+  const found = await search.again();
+  // Closed meanwhile, or another search in its place.
+  const searches = shown.peek().get(worktree);
+  if (!found || !searches?.list.includes(search)) return;
+  const list = searches.list.map((s) => (s === search ? { ...s, ...found } : s));
+  setSearches(worktree, { ...searches, list });
 }
 
 /** An option of the window's as kept in the browser's storage; `other` where it can't be read. */
@@ -219,6 +236,15 @@ export function setupFindWindow({ commands, menus }: Pick<MenuServices, 'command
     run: () => {
       toSource.toggle();
     },
+  });
+  commands.register({
+    id: 'find.rerun',
+    label: 'Rerun',
+    enabled: () => {
+      const env = active();
+      return selectedIn(env && shown.get().get(env.id))?.again !== undefined;
+    },
+    run: rerun,
   });
   const tab = (c: unknown) => c as FindTabContext | undefined;
   commands.register({
@@ -445,7 +471,7 @@ export function FindView(props: { open: OpenLine }) {
               occurrences.title,
               <span class="playground-occurrences__count">{found}</span>,
             ]}
-            noun={['match', 'matches']}
+            noun={occurrences.noun ?? ['match', 'matches']}
             by={by}
             open={props.open}
           />

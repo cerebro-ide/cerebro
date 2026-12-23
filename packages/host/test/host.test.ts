@@ -2335,6 +2335,13 @@ describe('files', () => {
       code: ErrorCodes.InternalError,
     });
     expect(await ui.request('fs.exists', { path: join(dir, 'b.bin') })).toBe(true);
+    const none = { path: join(dir, 'none'), lines: [0] };
+    expect(await ui.request('fs.lines', { files: [none] })).toEqual([['']]);
+    for (const files of [undefined, [{ path: 1, lines: [0] }], [{ ...none, lines: ['0'] }]]) {
+      await expect(ui.request('fs.lines', { files })).rejects.toMatchObject({
+        code: ErrorCodes.InvalidParams,
+      });
+    }
     expect(await ui.request('fs.exists', { path: join(dir, 'none') })).toBe(false);
     writeFileSync(join(dir, '.editorconfig'), 'root = true\n[*.bin]\nindent_size = 2\n');
     expect(await ui.request('editorconfig.of', { path: join(dir, 'b.bin') })).toEqual({

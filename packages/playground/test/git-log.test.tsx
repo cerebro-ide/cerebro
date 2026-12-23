@@ -39,6 +39,7 @@ import {
   historyTitle,
   type FileHistory,
 } from '../src/git-log.js';
+import { allDiffsTab } from '../src/tab-ids.js';
 import { EMPTY_TREE } from '../src/git-refs.js';
 import { colorToken, javaHash } from '../src/log-graph.js';
 import { documentFor } from '../src/documents.js';
@@ -785,6 +786,29 @@ describe('a commit’s pane', () => {
     expect(readFilesSettings().toParents).toBe(false);
   });
 
+  it('shows every file’s diff of a merge with none of its own: against the parent chosen, or the first', async () => {
+    const [c0, c1, c2] = history(3) as [LogCommit, LogCommit, LogCommit];
+    git.log = [{ ...c0, parents: ['c1', 'c2'] }, c1, c2];
+    git.changes['c1..c0'] = [];
+    git.changes['c2..c0'] = [{ path: 'ours.ts', status: 'modified' }];
+    mount();
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 1', 'Change 2']);
+    await userEvent.click(rows()[0] as HTMLElement);
+    const all = () =>
+      pane().querySelector<HTMLButtonElement>('[data-command="log.files.showAllDiffs"]');
+    await expect.poll(() => pane().textContent).toContain('No merged conflicts');
+    // No toolbar over no files.
+    expect(all()).toBeNull();
+    commands.execute('log.files.showChangesToParents');
+    await expect.poll(() => all()?.disabled).toBe(false);
+    await userEvent.click(all() as Element);
+    expect(opened.at(-1)).toEqual(allDiffsTab({ from: 'c1', to: 'c0' }));
+    await userEvent.click(fileRows().at(-1) as HTMLElement);
+    await userEvent.click(all() as Element);
+    expect(opened.at(-1)).toEqual(allDiffsTab({ from: 'c2', to: 'c0' }));
+    commands.execute('log.files.showChangesToParents');
+  });
+
   it('shows under each parent only the files the Paths filter holds, with Show Only Affected Changes', async () => {
     git.log = history(1);
     const [h0, h1, h2] = history(3, [], 'h') as [LogCommit, LogCommit, LogCommit];
@@ -1074,8 +1098,11 @@ describe('a commit’s pane', () => {
     await userEvent.click(rows()[0] as HTMLElement);
     await expect.poll(files).toHaveLength(3);
     const button = pane().querySelector('[aria-label^="Show Diff"]') as HTMLButtonElement;
-    // Nothing selected, or a folder: off.
+    // Nothing selected, or a folder: off; every file's diff isn't.
     expect(button.disabled).toBe(true);
+    const all = pane().querySelector('[aria-label^="Show All Diffs"]') as HTMLButtonElement;
+    await userEvent.click(all);
+    expect(opened.splice(0)).toEqual([allDiffsTab({ from: EMPTY_TREE, to: 'c0' })]);
     await userEvent.click(fileRows()[0] as HTMLElement);
     expect(button.disabled).toBe(true);
     await userEvent.click(fileRows()[1] as HTMLElement);
@@ -1083,6 +1110,9 @@ describe('a commit’s pane', () => {
     await userEvent.click(button);
     expect(opened).toEqual([{ id: `diff@${EMPTY_TREE}..c0:src/a.ts`, title: 'a.ts' }]);
     expect(chains.at(-1)).toEqual(['src/a.ts', 'b.ts']);
+    // Every file's in one tab.
+    await userEvent.click(all);
+    expect(opened.at(-1)).toEqual(allDiffsTab({ from: EMPTY_TREE, to: 'c0' }));
     // With the keyboard in the list, its key's command acts on it.
     await userEvent.click(fileRows()[2] as HTMLElement);
     expect(commands.isEnabled('log.files.showDiff')).toBe(true);
@@ -1092,6 +1122,7 @@ describe('a commit’s pane', () => {
     // Elsewhere, none.
     (document.activeElement as HTMLElement).blur();
     expect(commands.isEnabled('log.files.showDiff')).toBe(false);
+    expect(commands.isEnabled('log.files.showAllDiffs')).toBe(false);
   });
 
   it('reverts the selected file’s changes from the toolbar, a rename’s both, or says why not', async () => {
@@ -1110,7 +1141,7 @@ describe('a commit’s pane', () => {
     const button = pane().querySelector(
       '[aria-label="Revert Selected Changes"]',
     ) as HTMLButtonElement;
-    expect(button.previousElementSibling?.getAttribute('aria-label')).toMatch(/^Show Diff/);
+    expect(button.previousElementSibling?.getAttribute('aria-label')).toMatch(/^Show All Diffs/);
     expect(button.disabled).toBe(true);
     // A folder: its files, as IntelliJ's selected changes.
     await userEvent.click(fileRows()[0] as HTMLElement);
@@ -1239,6 +1270,7 @@ describe('a commit’s pane', () => {
     };
     expect(await menuOn('a.ts')).toEqual([
       'Show Diff',
+      'Show All Diffs',
       'Compare with Local',
       'Compare Before with Local',
       'Edit Source',

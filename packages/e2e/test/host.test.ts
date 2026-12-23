@@ -256,7 +256,7 @@ function wordCentre(line: Locator, word: string): Promise<{ x: number; y: number
   }, word);
 }
 
-it('goes to a definition with Ctrl+click, and finds usages with Alt+F7', async () => {
+it('goes to a definition with Ctrl+click, and shows usages with Ctrl+Alt+F7', async () => {
   const page = running.page;
   await page.keyboard.press(KEYS.goToFile);
   await page.keyboard.type('use.ts');
@@ -274,14 +274,14 @@ it('goes to a definition with Ctrl+click, and finds usages with Alt+F7', async (
     await page.keyboard.up('ControlOrMeta');
   }
   await page.locator('.cm-activeLine:visible', { hasText: 'export class Shape' }).waitFor();
-  // Alt+F7 on the class's name: every place the name appears.
+  // Ctrl+Alt+F7 on the class's name: every place the name appears.
   const pressed = performance.now();
-  await page.keyboard.press('Alt+F7');
+  await page.keyboard.press('ControlOrMeta+Alt+F7');
   try {
     await page.locator('.cerebro-popup-item').first().waitFor();
   } catch (error) {
     console.log(
-      'Alt+F7 showed no usages:',
+      'Ctrl+Alt+F7 showed no usages:',
       await page.evaluate(() => ({
         focused: document.activeElement?.className,
         hasFocus: document.hasFocus(),

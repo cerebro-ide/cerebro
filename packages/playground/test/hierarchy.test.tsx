@@ -69,6 +69,13 @@ const rows = () =>
   [...document.querySelectorAll('.cerebro-tree-row')].map((row) => row.textContent);
 const row = (key: string) => document.querySelector(`[data-key="${key}"]`) as HTMLElement;
 
+/** The row's menu: each item, and whether it's disabled. */
+const menu = () =>
+  [...document.querySelectorAll('[role="menuitem"]')].map((item) => [
+    item.textContent,
+    item.getAttribute('aria-disabled'),
+  ]);
+
 describe('the Hierarchy tool window', () => {
   it('says there’s none before one is shown', () => {
     mount();
@@ -233,6 +240,28 @@ describe('the Hierarchy tool window', () => {
       delete document.body.dataset.id;
     });
 
+    it('is based on a row’s function from its menu, the same way round', async () => {
+      const asked: unknown[] = [];
+      show(asked);
+      mount();
+      await expect.poll(rows).toHaveLength(4);
+      // The one asked about: off.
+      await userEvent.click(row('0'), { button: 'right' });
+      await expect.poll(menu).toEqual([['Base on This Method', 'true']]);
+      await userEvent.keyboard('{Escape}');
+      commands.execute('hierarchy.callees');
+      await expect.poll(title).toBe('Callees of area()');
+      await expect.poll(rows).toHaveLength(3);
+      await userEvent.click(row('0/0'), { button: 'right' });
+      await expect.poll(menu).toEqual([['Base on This Method', 'false']]);
+      await userEvent.click(document.querySelector('[role="menuitem"]') as HTMLElement);
+      await expect.poll(title).toBe('Callees of helper()');
+      await expect.poll(rows).toEqual(['fhelper()']);
+      expect(asked.at(-1)).toEqual(['callees', 'helper']);
+      // Off anywhere else.
+      expect(commands.isEnabled('hierarchy.baseOnMethod')).toBe(false);
+    });
+
     it('reads it again, and collapses all', async () => {
       const asked: unknown[] = [];
       show(asked);
@@ -334,6 +363,32 @@ describe('a type hierarchy', () => {
     await userEvent.click(row('0/1'));
     await userEvent.keyboard('{ArrowRight}');
     await expect.poll(rows).toEqual(['IShapeShape.ts', 'CBaseBase.ts', 'COtherOther.ts']);
+  });
+
+  it('is based on a row’s type from its menu, an interface’s on its subtypes', async () => {
+    show(type('Square'));
+    mount();
+    await expect.poll(rows).toHaveLength(4);
+    await userEvent.click(row('0/0'), { button: 'right' });
+    await expect.poll(menu).toEqual([['Base on This Type', 'false']]);
+    await userEvent.click(document.querySelector('[role="menuitem"]') as HTMLElement);
+    await expect.poll(title).toBe('Class Base');
+    commands.execute('hierarchy.supertypes');
+    show(type('Square'));
+    commands.execute('hierarchy.supertypes');
+    await expect.poll(title).toBe('Supertypes of Square');
+    await expect.poll(rows).toHaveLength(3);
+    commands.execute('hierarchy.baseOnType', {
+      hierarchy: {
+        of: 'types',
+        worktree: '/r',
+        root: type('Square'),
+        supertypes: () => Promise.resolve([]),
+        subtypes: () => Promise.resolve([]),
+      },
+      call: type('Shape', 'interface'),
+    });
+    await expect.poll(title).toBe('Subtypes of Shape');
   });
 
   it('follows the superclasses so far, and stops at one met again', async () => {

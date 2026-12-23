@@ -104,7 +104,7 @@ describe('the Project tool window', () => {
     // The worktree's folder at the top, opened: its name in bold, then its path.
     await expect.poll(rows).toEqual(['r/r', 'dist', 'src', 'README.md', 'Scratches and Consoles']);
     expect(fileIcons()).toEqual(['folder', 'folder', 'folder', 'markdown']);
-    expect(host.params('fs.list')).toEqual([{ path: '/r' }]);
+    expect(host.params('fs.list')).toEqual([{ path: '/r', compact: true }]);
     const root = row('/r').querySelector('.playground-project__root') as Element;
     expect([root.textContent, getComputedStyle(root).fontWeight]).toEqual(['r', '600']);
     expect(row('/r').querySelector('.playground-project__location')?.textContent).toBe('/r');
@@ -310,6 +310,7 @@ describe('the Options menu’s Appearance choices', () => {
   it('come after Behavior’s, with Sort By’s in a menu of their own', () => {
     expect(registry.entries('project/options').slice(5)).toEqual([
       { heading: 'Appearance' },
+      { command: 'project.compactFolders' },
       { command: 'project.ignoredFiles' },
       { command: 'project.scratches' },
       { command: 'project.fileDetails' },
@@ -375,18 +376,46 @@ describe('the Options menu’s Appearance choices', () => {
     await expect.poll(rows).not.toContain('main.js');
   });
 
+  it('show a folder with nothing but another in it as one row with it', async () => {
+    const top = folders['/r'] as FileNode[];
+    const inner = { path: '/r/a/b', name: 'b', kind: 'directory' as const };
+    folders['/r'] = [...top, { ...inner, above: 'a' }];
+    folders['/r/a/b'] = [{ path: '/r/a/b/c.ts', name: 'c.ts', kind: 'file' }];
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    mount();
+    // By its name as shown, among the others.
+    commands.execute('project.ignoredFiles');
+    await expect.poll(rows).toContain('a/b');
+    expect(rows().indexOf('a/b')).toBeLessThan(rows().indexOf('src'));
+    // A file in it is found through it.
+    expect(await selectInTree('/r/a/b/c.ts', SAMPLES)).toBe(true);
+    await expect.poll(() => selected('/r/a/b/c.ts')).toBe('true');
+    commands.execute('project.ignoredFiles');
+    // Turned off, each is a row of its own.
+    folders['/r'] = [...top, { path: '/r/a', name: 'a', kind: 'directory' }];
+    folders['/r/a'] = [inner];
+    host.asked.length = 0;
+    commands.execute('project.compactFolders');
+    await expect.poll(rows).toContain('a');
+    expect(host.params('fs.list')).toContainEqual({ path: '/r' });
+    commands.execute('project.compactFolders');
+    folders['/r'] = top;
+    delete folders['/r/a'];
+    delete folders['/r/a/b'];
+  });
+
   it('show each file’s time and size, asked of the host only then; hide scratches', async () => {
     workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
     mount();
     await expect.poll(rows).toContain('README.md');
-    expect(host.params('fs.list')).not.toContainEqual({ path: '/r', details: true });
+    expect(host.params('fs.list')).not.toContainEqual({ path: '/r', details: true, compact: true });
     const top = folders['/r'] as FileNode[];
     folders['/r'] = top.map((one) =>
       one.name === 'README.md' ? { ...one, size: 1200, modified: 0 } : one,
     );
     commands.execute('project.fileDetails');
     await expect.poll(() => row('/r/README.md').textContent).toMatch(/^README\.md.*70.*, 1\.2 KB$/);
-    expect(host.params('fs.list')).toContainEqual({ path: '/r', details: true });
+    expect(host.params('fs.list')).toContainEqual({ path: '/r', details: true, compact: true });
     commands.execute('project.fileDetails');
     await expect.poll(rows).toContain('README.md');
     folders['/r'] = top;

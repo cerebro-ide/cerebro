@@ -758,11 +758,13 @@ describe('CodeEditor', () => {
   it('goes to a definition with Mod+B or Mod+click, and finds usages with Alt+F7', async () => {
     const onGoToDefinition = vi.fn();
     const onFindUsages = vi.fn();
+    const onShowUsages = vi.fn();
     const root = mount({
       path: 'a.ts',
       text: 'const answer = compute(1);',
       onGoToDefinition,
       onFindUsages,
+      onShowUsages,
     });
     // Where the word is, for a language server: within it.
     const within = (from: number, to: number) =>
@@ -775,6 +777,9 @@ describe('CodeEditor', () => {
     expect(onGoToDefinition).toHaveBeenLastCalledWith('answer', within(6, 12));
     await userEvent.keyboard('{Alt>}{F7}{/Alt}');
     expect(onFindUsages).toHaveBeenLastCalledWith('answer', within(6, 12));
+    await userEvent.keyboard('{Control>}{Alt>}{F7}{/Alt}{/Control}');
+    expect(onShowUsages).toHaveBeenLastCalledWith('answer', within(6, 12));
+    expect(onFindUsages).toHaveBeenCalledTimes(1);
     // Ctrl+click: the app's mouse shortcut, which runs Go to Declaration at the caret.
     onGoToDefinition.mockClear();
     await clickWord(root, 'compute', ['Control']);
