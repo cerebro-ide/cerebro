@@ -2124,11 +2124,24 @@ describe('navigation in the editor', () => {
     await userEvent.keyboard('{Control>}{Shift>}B{/Shift}{/Control}');
     await expect.poll(active).toBe('/r/src/b.ts');
     await onA();
+    // Find Usages: in the Find window, or why there are none, at the caret; Show Usages: in a list.
     await userEvent.keyboard('{Alt>}{F7}{/Alt}');
     await expect
-      .poll(() => host('/r').params('index.usages'))
-      .toContainEqual({ worktree: '/r', name: 'a' });
+      .poll(() => editorRoot()?.querySelector('.cerebro-hint')?.textContent)
+      .toBe('No usages of a');
+    answers.set('index.usages', [b]);
+    answers.set('fs.lines', [['']]);
+    await userEvent.keyboard('{Alt>}{F7}{/Alt}');
+    await expect
+      .poll(() => document.querySelector('.playground-occurrences__title')?.textContent)
+      .toBe("Usages of 'a' in Project, by name1 usage in 1 file");
+    await onA();
+    await userEvent.keyboard('{Control>}{Alt>}{F7}{/Alt}{/Control}');
+    // The line as its file, open, has it.
+    await expect.poll(popupItems).toEqual(['// /r/src/b.ts']);
     await closeAll();
+    answers.delete('index.usages');
+    await onA();
     // Ctrl over a name asks whether it has a definition, to show it as a link.
     const asked = host('/r').params('index.definitions').length;
     const line = editorRoot()?.querySelectorAll<HTMLElement>('.cm-line')[1] as HTMLElement;

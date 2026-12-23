@@ -219,6 +219,8 @@ export interface CodeEditorProps {
   onMethod?: (at: { line: number; column: number }, down: boolean) => void;
   /** Find usages of the word at the cursor, given where it is: its keys (Alt+F7 in IntelliJ). */
   onFindUsages?: (word: string, at: { line: number; column: number }) => void;
+  /** Its usages in a list to choose from: its keys (Ctrl+Alt+F7 in IntelliJ, its Show Usages). */
+  onShowUsages?: (word: string, at: { line: number; column: number }) => void;
   /**
    * Show what can be done at the caret, given where it is and its place on the screen, for a list
    * there: its keys (Alt+Enter in IntelliJ, its Show Context Actions).
@@ -274,7 +276,7 @@ export interface CodeEditorProps {
   /**
    * The file's code vision, given its text: a line above each definition with its usages and its
    * author, as IntelliJ's. Asked as it opens, and once an edit has settled. None: no code vision. A
-   * click on the usages runs `onFindUsages`; on the author, `onCodeAuthor`.
+   * click on the usages runs `onShowUsages`; on the author, `onCodeAuthor`.
    */
   codeVision?: AskVision;
   /** A click on a definition's author in its code vision: Annotate, in the app. */
@@ -410,6 +412,7 @@ export interface EditorKeys {
   methodDown?: readonly string[];
   methodUp?: readonly string[];
   findUsages?: readonly string[];
+  showUsages?: readonly string[];
   /** Highlight Usages in File: the symbol's at the caret, kept as it moves on. */
   highlightUsages?: readonly string[];
   find?: readonly string[];
@@ -521,6 +524,7 @@ export const DEFAULT_KEYS: Required<EditorKeys> = {
   methodDown: ['Alt-ArrowDown'],
   methodUp: ['Alt-ArrowUp'],
   findUsages: ['Alt-F7'],
+  showUsages: ['Mod-Alt-F7'],
   highlightUsages: ['Mod-Shift-F7'],
   find: ['Mod-f'],
   replace: ['Mod-r'],
@@ -1625,6 +1629,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       ...going('goToImplementation', props.onGoToImplementation),
       ...going('goToTypeDeclaration', props.onGoToTypeDeclaration),
       ...going('findUsages', props.onFindUsages),
+      ...going('showUsages', props.onShowUsages),
       actionKeys('highlightUsages', keys.highlightUsages, highlightingUsages(props.usages)),
       // CodeMirror's, as IntelliJ's `EditorMatchBrace`; in a read-only editor too.
       actionKeys('matchBrace', keys.matchBrace, cursorMatchingBracket),
@@ -1822,7 +1827,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       : [],
     props.codeVision
       ? codeVision(props.codeVision, {
-          onUsages: (name, at) => props.onFindUsages?.(name, at),
+          onUsages: (name, at) => props.onShowUsages?.(name, at),
           onAuthor: () => props.onCodeAuthor?.(),
         })
       : [],

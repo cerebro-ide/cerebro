@@ -25,6 +25,7 @@ import {
   MAPPED_WAIT,
   MAX_FILE_SIZE,
   readFileBytes,
+  linesOf,
   readTextFile,
   renameEntry,
   copyEntry,
@@ -143,6 +144,18 @@ describe('listFolder', () => {
     // A byte order mark is kept, for the file to be saved with it.
     writeFileSync(join(root, 'bom.txt'), '\uFEFFmarked');
     expect(await readTextFile(join(root, 'bom.txt'))).toBe('\uFEFFmarked');
+  });
+
+  it('reads lines of several files, empty where there’s none', async () => {
+    writeFileSync(join(root, 'one.ts'), 'a\r\nb\nc');
+    writeFileSync(join(root, 'pixels.png'), new Uint8Array([0, 10, 97]));
+    expect(
+      await linesOf([
+        { path: join(root, 'one.ts'), lines: [2, 0, 7] },
+        { path: join(root, 'missing.ts'), lines: [0] },
+        { path: join(root, 'pixels.png'), lines: [1] },
+      ]),
+    ).toEqual([['c', 'a', ''], [''], ['']]);
   });
 
   it('refuses binary files and oversized ones', async () => {

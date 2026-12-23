@@ -351,6 +351,62 @@ describe('EditorArea: splits', () => {
   });
 });
 
+describe('EditorArea: a group maximized', () => {
+  /** Two groups side by side, 30 to 70, the second over a third. */
+  const splitTwice = () => {
+    const area = new EditorArea();
+    area.open(tab('a'));
+    const first = area.activeGroup;
+    const second = area.split(first.id, 'right', 'a');
+    const third = area.split(second.id, 'down', 'a');
+    const outer = area.root as EditorSplit;
+    const inner = outer.children[1] as EditorSplit;
+    area.resize(outer.id, [0.3, 0.7]);
+    return { area, first, second, third, outer, inner };
+  };
+
+  it('has the space of every split it’s in, and gives it back', () => {
+    const { area, first, third, outer, inner } = splitTwice();
+    area.toggleMaximized(third.id);
+    expect(outer.sizes).toEqual([MIN_PANE, 1 - MIN_PANE]);
+    expect(inner.sizes).toEqual([MIN_PANE, 1 - MIN_PANE]);
+    expect(area.maximized?.group).toBe(third.id);
+    // Saved as they'll be put back.
+    expect((area.state().root as { sizes: number[] }).sizes).toEqual([0.3, 0.7]);
+    // Another in its place: the sizes before both are kept.
+    area.toggleMaximized(first.id);
+    expect(outer.sizes).toEqual([1 - MIN_PANE, MIN_PANE]);
+    expect(inner.sizes).toEqual([0.5, 0.5]);
+    area.toggleMaximized(first.id);
+    expect(outer.sizes).toEqual([0.3, 0.7]);
+    expect(area.maximized).toBeUndefined();
+  });
+
+  it('ends as a split is made, resized or goes', () => {
+    const { area, first, second, third, outer, inner } = splitTwice();
+    area.toggleMaximized(first.id);
+    const fourth = area.split(first.id, 'right', 'a');
+    expect(outer.sizes).toEqual([0.15, 0.15, 0.7]);
+    area.toggleMaximized(third.id);
+    area.close(fourth.id, 'a');
+    expect(area.maximized).toBeUndefined();
+    expect(inner.sizes).toEqual([0.5, 0.5]);
+    area.toggleMaximized(second.id);
+    area.resize(inner.id, [0.4, 0.6]);
+    expect(area.maximized).toBeUndefined();
+    area.toggleMaximized(second.id);
+    expect(area.maximized?.before.get(inner.id)).toEqual([0.4, 0.6]);
+    area.restore(area.state());
+    expect(area.maximized).toBeUndefined();
+  });
+
+  it('is nothing for a group alone', () => {
+    const area = new EditorArea();
+    area.toggleMaximized(area.activeGroupId);
+    expect(area.maximized).toBeUndefined();
+  });
+});
+
 describe('EditorArea: unsplitting', () => {
   const tab = (id: string): Tab => ({ id, title: id });
   /** a and b, split right to c, that one split down to b and an empty one. */

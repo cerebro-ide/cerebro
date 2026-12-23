@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Find Usages in the Find window (2026-12-23)](#find-usages-in-the-find-window-2026-12-23): the lines, by folder and file, on Alt+F7; Show Usages, the popup, on Ctrl+Alt+F7
 - [Every file's diff in one tab (2026-12-23)](#every-files-diff-in-one-tab-2026-12-23): Show All Diffs in the Commit window, Agent Changes and the Log: a whole change read down one page
 - [Full Screen, Distraction Free and Zen modes (2026-12-23)](#full-screen-distraction-free-and-zen-modes-2026-12-23): the editor alone, its text in the middle; the window filling the screen; both
 - [The editor's tabs, as Settings say (2026-12-23)](#the-editors-tabs-as-settings-say-2026-12-23): a limit, WebStorm's 10; folders told where names are the same; their order; the tab shown after one closes
@@ -1287,7 +1288,7 @@ change.
   can jump from source to usages as well, not just to the source"), as IntelliJ's Go to
   Declaration or Usages (`GotoDeclarationOrUsageHandler2`, `gtdu.kt`'s `fromTargetData`, read from
   its source): Ctrl+B or Ctrl+click on a reference goes to its declaration; on the declaration
-  itself, which refers to nothing else, "Usages of x" lists its usages, as Find Usages does. The
+  itself, which refers to nothing else, "Usages of x" lists its usages, as Show Usages does. The
   declaration is told by its definitions all starting at the word under the caret, the server's
   or else the index's. Measured in the built app with TypeScript's server: Ctrl+B on
   `export function run() {}` listed its two calls, and on a call went to it.
@@ -4636,6 +4637,25 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Find Usages in the Find window (2026-12-23)
+
+WebStorm parity, Claude's choices, open to change. Until now Find Usages listed file names and line
+numbers in a popup, without the lines. That WebStorm has the two below, on these keys, is a claim,
+from memory: its help pages couldn't be read that day.
+
+- **Find Usages (Alt+F7) fills the Find window,** as Find in Files' Open in Find Window does: a tab
+  "Usages of 'x'", the lines by folder and file with each usage bold, the line's file beside them,
+  Next and Previous Occurrence. A line with several is there once.
+- **Show Usages (Ctrl+Alt+F7, Cmd+Alt+F7 on macOS) is the popup,** now with each line's text. It's also
+  what Go to Declaration shows on a declaration, and a click on code vision's usages.
+- **None found** is said at the caret, and the Find window is left as it was.
+- **Name matches still say so:** "by name" in the window's title, the popup's heading as before.
+- **The lines are the files' as edited** where they're open, else read by the host in one request
+  (`fs.lines`), one file after another.
+- **Both are in Edit → Find,** with Highlight Usages in File.
+- **Not yet:** Recent Find Usages; usages grouped by kind (reads, writes, imports); searching again
+  from the window; Find Usages' own options.
+
 ## Every file's diff in one tab (2026-12-23)
 
 WebStorm parity, Claude's choices, open to change. WebStorm has a combined diff (a claim, from
@@ -4750,7 +4770,12 @@ open to change.
 - **Hide All Tool Windows** (Ctrl+Shift+F12, "Maximize editor pane"; in View → Tool Windows), and
   again to bring back those it hid. A double click on a tab does it, as WebStorm's; on a preview's it
   makes the tab stay, as before.
-- **Not yet:** the active split maximized with it; Stretch Editor; Detach. (A tab limit and sorting
+- **Maximize Editor in Split,** in a tab's menu while the editor is split, and on Find Action: the
+  group gets the space of every split it's in, the others left a twentieth each, still there to click;
+  Normalize Splits puts the sizes back. A split made, gone or resized by hand ends it. The sizes saved
+  between runs are those from before it. Its name and the double click staying Hide All Tool Windows'
+  are a claim, from memory.
+- **Not yet:** Stretch Editor; Detach. (A tab limit and sorting
   came the same day: "The editor's tabs, as Settings say".)
 
 ## Highlight Usages in File (2026-12-23)
@@ -5696,7 +5721,7 @@ each definitions are missing too", and the list of what to work on (2026-12-03).
   line is changed since the last commit, "new *" when none is committed (`VcsBundle.properties`).
   None for a file git doesn't have. Blamed with Annotate's default options, not the ones Annotate
   shows (a claim that it matters little).
-- **A click** on the usages runs Find Usages there (`ReferencesCodeVisionProvider.handleClick`); on
+- **A click** on the usages runs Show Usages there (`ReferencesCodeVisionProvider.handleClick`); on
   the author, Annotate with Git Blame, as IntelliJ's `CodeAuthorClickHandler` (again: closed).
 - **Asked as the file opens and once an edit has settled**, as the gutter markers are, moved with
   edits meanwhile. The usages are asked one request per definition, within the markers' patience.

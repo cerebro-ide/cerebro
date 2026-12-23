@@ -153,6 +153,22 @@ export async function readTextFile(path: string): Promise<string> {
   return decodeText(bytes);
 }
 
+/**
+ * Lines of files, from 0, for each file asked: empty where the file, or the line, can't be read. One
+ * file after another: there may be more of them than can be open at once.
+ */
+export async function linesOf(
+  files: readonly { path: string; lines: readonly number[] }[],
+): Promise<string[][]> {
+  const found: string[][] = [];
+  for (const { path, lines } of files) {
+    const text = await readTextFile(path).catch(() => '');
+    const all = text.split(/\r\n|\r|\n/);
+    found.push(lines.map((line) => all[line] ?? ''));
+  }
+  return found;
+}
+
 /** Whether bytes aren't text: a NUL in the first 8000, as git tells (`buffer_is_binary`). */
 export const isBinary = (bytes: Uint8Array): boolean => bytes.subarray(0, 8000).includes(0);
 

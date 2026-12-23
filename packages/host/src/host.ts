@@ -62,6 +62,7 @@ import {
   readFileBytes,
   isBinary,
   decodeText,
+  linesOf,
   readTextFile,
   copyEntry,
   renameEntry,
@@ -607,6 +608,18 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   };
   const read = (path: string) => refusing(readTextFile(path));
   connection.onRequest('fs.read', async (params) => ({ text: await read(text(params, 'path')) }));
+  // Lines of several files, for a list of places in them; empty where there's none to read.
+  connection.onRequest('fs.lines', (params) => {
+    const { files } = params as { files?: unknown };
+    const asked = (value: unknown): value is { path: string; lines: number[] } => {
+      const { path, lines } = value as { path?: unknown; lines?: unknown };
+      return typeof path === 'string' && Array.isArray(lines) && lines.every(Number.isInteger);
+    };
+    if (!Array.isArray(files) || !files.every(asked)) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'files must be paths, each with its lines');
+    }
+    return linesOf(files);
+  });
   // An image's bytes, in base64: JSON carries no bytes. With the file's stamp, taken before it's
   // read, so what's written meanwhile is read next time; null when it's still the one in `unless`.
   connection.onRequest('fs.readBytes', async (params) => {

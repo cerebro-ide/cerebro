@@ -842,6 +842,14 @@ const inFindWindow = (occurrences: Occurrences, newTab: boolean) => {
   showOccurrences(occurrences, newTab);
   layout.toolWindows.show('find');
 };
+/** Find Usages: in the Find window, or why there are none, at the caret. */
+const findUsages = async (name: string, asked: Asked) => {
+  // Run in an editor, by its key or a menu over it.
+  const editor = target() as Element;
+  const found = await navigation.findUsages(name, asked);
+  if ('refused' in found) showHintIn(editor, document.createTextNode(found.refused));
+  else inFindWindow(found, false);
+};
 // From the Project view while it has the focus, they search the folder selected, or the file's.
 const findFolder = (context: unknown) => {
   const node = projectTarget(context as TabContext | undefined);
@@ -2797,7 +2805,9 @@ function Code(props: { path: string; env: string }) {
                   onMethod: (at: { line: number; column: number }, down: boolean) =>
                     void navigation.goToMethod(asked(state, at), down),
                   onFindUsages: (name: string, at: { line: number; column: number }) =>
-                    void navigation.findUsages(name, asked(state, at)),
+                    void findUsages(name, asked(state, at)),
+                  onShowUsages: (name: string, at: { line: number; column: number }) =>
+                    void navigation.showUsages(name, asked(state, at)),
                   onContextActions: (
                     at: { line: number; column: number },
                     caret: Pick<Element, 'getBoundingClientRect'>,

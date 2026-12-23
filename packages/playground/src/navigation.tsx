@@ -42,14 +42,17 @@ import { visionOf, type Definition } from './code-vision.js';
 import { settingsFor } from './settings.js';
 import {
   documentFor,
+  documentRead,
   editFiles,
   onEdited,
   reloadOpen,
   saveAll,
   type FileEdits,
 } from './documents.js';
+import type { TextMatch } from './find.js';
+import type { Occurrences } from './find-window.js';
 import type { Call, Hierarchy } from './hierarchy.js';
-import { active, currentHost, hostFor, workspace } from './environments.js';
+import { active, currentHost, hostFor, workspace, type Host } from './environments.js';
 import { fileIcon } from './file-icons.js';
 import { icon, symbolIcon } from './icons.js';
 import { openStructure, type FileSymbol, type Inherited } from './structure.js';
@@ -371,22 +374,57 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       return null;
     }
   };
-  /** Find Usages: the language server's, or else the index's by name. */
-  const findUsages = async (name: string, asked?: Asked) => {
-    const precise = await ask('lsp.usages', asked);
-    if (precise) {
-      await choose(
-        `Usages of ${name}`,
-        `No usages of ${name}`,
-        precise.map((u) => choice(u, relative(u.path).split('/').at(-1) as string, null)),
-      );
-      return;
+  /** The lines places are on, each once, by path then line, each place's word a match in it. */
+  const linesAt = async (places: Located[]): Promise<TextMatch[]> => {
+    const files = new Map<string, Map<number, number[]>>();
+    for (const { path, line, column } of places) {
+      const lines = files.get(path) ?? new Map<number, number[]>();
+      files.set(path, lines.set(line, [...(lines.get(line) ?? []), column]));
     }
-    const found = await request('index.usages', { name });
+    const asked = [...files]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([path, lines]) => ({ path, lines: [...lines.keys()].sort((a, b) => a - b) }));
+    // There are places only with a host.
+    const read = (await (currentHost() as Host).request('fs.lines', {
+      files: asked,
+    })) as string[][];
+    return asked.flatMap(({ path, lines }, i) => {
+      // As edited, where it's open: the places are of that text.
+      const edited = documentRead(path)?.text.peek();
+      return lines.map((line, j): TextMatch => {
+        const text = edited
+          ? line < edited.lines
+            ? edited.line(line + 1).text
+            : ''
+          : (read[i]?.[j] as string);
+        const columns = (files.get(path)?.get(line) as number[]).sort((a, b) => a - b);
+        const ranges = columns.map((at): [number, number] => {
+          const word = /^[\p{L}\p{N}_$]*/u.exec(text.slice(at)) as RegExpExecArray;
+          return [at, at + word[0].length];
+        });
+        return { path, line, text, ranges };
+      });
+    });
+  };
+  /** The usages of a symbol: the language server's, or else the index's by name. */
+  const usagesOf = async (name: string, asked?: Asked) => {
+    const precise = await ask('lsp.usages', asked);
+    const found = precise ?? (await request('index.usages', { name }));
+    return { byName: !precise, lines: found.length === 0 ? [] : await linesAt(found) };
+  };
+  /** Show Usages: in a list to choose from. */
+  const showUsages = async (name: string, asked?: Asked) => {
+    const { byName, lines } = await usagesOf(name, asked);
     await choose(
       `Usages of ${name}`,
       `No usages of ${name}`,
-      found.map((u) => choice(u, relative(u.path).split('/').at(-1) as string)),
+      lines.map(({ path, line, text, ranges }) =>
+        choice(
+          { path, line, column: (ranges[0] as [number, number])[0] },
+          text.trim(),
+          byName ? GROUP : null,
+        ),
+      ),
     );
   };
   /** A list to choose a place from, opening the one chosen. */
@@ -822,7 +860,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
     async goToDefinition(name: string, asked?: Asked) {
       const precise = await ask('lsp.definitions', asked);
       if (precise) {
-        if (declaredAt(precise, name, asked)) await findUsages(name, asked);
+        if (declaredAt(precise, name, asked)) await showUsages(name, asked);
         else if (precise.length === 1) openAt(precise[0] as Located);
         else {
           await choose(
@@ -835,7 +873,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
         return;
       }
       const found = await request('index.definitions', { name });
-      if (declaredAt(found, name, asked)) await findUsages(name, asked);
+      if (declaredAt(found, name, asked)) await showUsages(name, asked);
       else if (found.length === 1) openAt(found[0] as Located);
       else {
         await choose(
@@ -879,6 +917,22 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       await choose('Choose Type', '', found.map(typed));
     },
 
-    findUsages,
+    showUsages,
+
+    /** Find Usages: for the Find window; or why there's nothing to show there. */
+    async findUsages(name: string, asked?: Asked): Promise<Occurrences | { refused: string }> {
+      const worktree = (active() as Environment).id;
+      const { byName, lines } = await usagesOf(name, asked);
+      if (lines.length === 0) return { refused: `No usages of ${name}` };
+      const tab = `Usages of '${name}'`;
+      return {
+        worktree,
+        tab,
+        title: `${tab} in Project${byName ? ', by name' : ''}`,
+        matches: lines,
+        limited: false,
+        noun: ['usage', 'usages'],
+      };
+    },
   };
 }

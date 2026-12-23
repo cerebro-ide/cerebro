@@ -380,6 +380,27 @@ export function setupCommands(
     });
     menus.contribute({ menu: 'editor/tab', item: { command: id }, group: 'b-split', order: 1 });
   }
+  // The splits' space for one group, and back: a tab's, or by a key, the active one.
+  commands.register<TabContext | undefined>({
+    id: 'editor.maximizeInSplit',
+    label: 'Maximize Editor in Split',
+    text: (c) =>
+      ed()?.maximized?.group === (c?.group ?? ed()?.activeGroupId) && isSplit()
+        ? 'Normalize Splits'
+        : 'Maximize Editor in Split',
+    enabled: isSplit,
+    visible: isSplit,
+    run: (c) => {
+      const area = ed() as EditorArea;
+      area.toggleMaximized(c?.group ?? area.activeGroupId);
+    },
+  });
+  menus.contribute({
+    menu: 'editor/tab',
+    item: { command: 'editor.maximizeInSplit' },
+    group: 'b-split',
+    order: 2,
+  });
   for (const [id, label, by] of [
     ['editor.nextSplitter', 'Goto Next Splitter', 1],
     ['editor.previousSplitter', 'Goto Previous Splitter', -1],

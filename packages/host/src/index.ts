@@ -115,6 +115,7 @@ export {
   MAX_FILE_SIZE,
   fileStamp,
   readFileBytes,
+  linesOf,
   readTextFile,
   copyEntry,
   filesUnder,

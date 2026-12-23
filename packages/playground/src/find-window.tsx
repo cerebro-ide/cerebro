@@ -28,6 +28,8 @@ export interface Occurrences {
   matches: readonly TextMatch[];
   /** Whether the search stopped at its limit, with more to find. */
   limited: boolean;
+  /** What they're counted as; matches, if not given. */
+  noun?: Noun;
 }
 
 type Item =
@@ -445,7 +447,7 @@ export function FindView(props: { open: OpenLine }) {
               occurrences.title,
               <span class="playground-occurrences__count">{found}</span>,
             ]}
-            noun={['match', 'matches']}
+            noun={occurrences.noun ?? ['match', 'matches']}
             by={by}
             open={props.open}
           />
