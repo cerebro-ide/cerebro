@@ -104,6 +104,40 @@ describe('a session’s conversation', () => {
       { type: 'tool_result', tool_use_id: id, content, ...(error ? { is_error: true } : {}) },
     ]);
 
+  it('says the first line an edit or a write changed, when its result’s patch does', async () => {
+    const hunk = (newStart: unknown, lines: unknown) => ({ oldStart: 1, newStart, lines });
+    const edited = { oldString: 'b' };
+    const results: [unknown, number | undefined][] = [
+      [{ ...edited, structuredPatch: [hunk(5, [' a', ' a', '-b', '+c', ' d'])] }, 7],
+      [{ ...edited, structuredPatch: [hunk(5, ['+a', ' a'])] }, 6],
+      // An edit's with more than the edit in it; a write's.
+      [{ ...edited, structuredPatch: [hunk(5, ['-b']), hunk(20, ['-b'])] }, undefined],
+      [{ structuredPatch: [hunk(5, ['+b']), hunk(20, ['-b'])] }, 5],
+      // A new file's, and other shapes.
+      [{ structuredPatch: [] }, undefined],
+      [{ structuredPatch: [hunk('5', ['+b'])] }, undefined],
+      [{ structuredPatch: [hunk(5, '+b')] }, undefined],
+      ['Error: no such file', undefined],
+      [undefined, undefined],
+    ];
+    const text = results
+      .flatMap(([toolUseResult], i) => [
+        assistant(`a${String(i)}`, [{ type: 'tool_use', id: `t${String(i)}`, name: 'Edit' }]),
+        user(
+          `r${String(i)}`,
+          [{ type: 'tool_result', tool_use_id: `t${String(i)}`, content: '' }],
+          {
+            toolUseResult,
+          },
+        ),
+      ])
+      .join('\n');
+    const { entries } = await transcript(text).read.chat();
+    expect(entries.map((entry) => 'line' in entry && entry.line)).toEqual(
+      results.map(([, line]) => line ?? false),
+    );
+  });
+
   it('is its prompts, replies and tool calls with their results, in order; not thinking', async () => {
     const time = Date.parse('2026-12-22T03:00:00.000Z');
     const text = [
@@ -235,9 +269,9 @@ describe('a session’s conversation', () => {
     const more = await read.chat({ had: grown, earlier: true });
     expect(given(more)).toEqual([50, 50, 401]);
     expect(given(await read.chat({ had: more, earlier: true }))).toEqual([0, 0, 451]);
-    expect(given(await read.chat({ had: more, prompt: 'p20' }))).toEqual([20, 20, 431]);
-    expect(given(await read.chat({ had: more, prompt: 'p100' }))).toEqual([50, 451, 0]);
-    expect(given(await read.chat({ had: more, prompt: 'none' }))).toEqual([50, 451, 0]);
+    expect(given(await read.chat({ had: more, entry: 'p20' }))).toEqual([20, 20, 431]);
+    expect(given(await read.chat({ had: more, entry: 'p100' }))).toEqual([50, 451, 0]);
+    expect(given(await read.chat({ had: more, entry: 'none' }))).toEqual([50, 451, 0]);
   });
 
   it('is read however long its lines are, in pieces', async () => {

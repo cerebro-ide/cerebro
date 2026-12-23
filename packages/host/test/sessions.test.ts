@@ -228,6 +228,18 @@ describe('the sessions', () => {
     await store.saved();
   });
 
+  it('take in one there was before, done; one kept already stays as it is', async () => {
+    const file = join(dir, 'a', 'sessions.json');
+    const store = await SessionStore.open(file, () => 9);
+    const past = { id: 'old', name: 'Old', cwd: '/r', branch: 'main', time: 5, transcript: '/t' };
+    const kept = { id: 'old', name: 'Old', cwd: '/r', state: 'done', time: 5, transcript: '/t' };
+    expect(store.adopt({ ...past, said: { id: 'p', text: 'x' } })).toEqual(kept);
+    store.rename('old', 'Mine');
+    expect(store.adopt(past)).toEqual({ ...kept, name: 'Mine' });
+    await store.saved();
+    expect((await SessionStore.open(file)).list()).toEqual([{ ...kept, name: 'Mine' }]);
+  });
+
   it('say why they couldn’t be kept', async () => {
     // A folder where the file goes.
     const file = join(dir, 'x', 'folder');

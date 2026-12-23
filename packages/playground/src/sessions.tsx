@@ -45,6 +45,12 @@ export function sessionTab(id: string): Tab {
   return { id: `${TAB}${id}`, title: agentSessions.get(id)?.name || 'New session' };
 }
 
+/** A turn's session's name: once its host no longer knows it, what it was asked first, or this turn. */
+export function sessionName(session: string, prompt: string): string {
+  const first = prompt.split('\n')[0] as string;
+  return agentSessions.has(session) || first === '' ? sessionTab(session).title : first;
+}
+
 /**
  * A tab's title as shown: a session's its session's name as it is now, the tab staying the same as
  * it changes (a tab put in its place would have its Chat made again); another's its own.

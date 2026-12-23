@@ -174,6 +174,9 @@ describe('diff windows', () => {
     // Compare with Branch or Tag's: a revision alone, and the current branch.
     const against = { ...spec, range: { from: 'refs/heads/b' }, branch: 'main' };
     expect(diffSpec(against)).toEqual(against);
+    // Its sides swapped.
+    const swapped = { ...spec, range: { from: 'refs/heads/b', swapped: true } };
+    expect(diffSpec(swapped)).toEqual(swapped);
     // Show Diff's: the editor's caret line, kept.
     expect(diffSpec({ ...spec, line: 0 })).toEqual({ ...spec, line: 0 });
     for (const bad of [
@@ -182,6 +185,7 @@ describe('diff windows', () => {
       { ...spec, path: '' },
       { ...spec, range: { to: 'a' } },
       { ...spec, range: { from: 'a', to: '' } },
+      { ...spec, range: { from: 'a', swapped: 'yes' } },
       { ...spec, branch: '' },
       { ...spec, chain: 'b.ts' },
       { ...spec, chain: ['b.ts'] },

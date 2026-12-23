@@ -118,7 +118,7 @@ export const PROJECT_SHOW = 'cerebro:project:show';
 
 /** Tells a page of the other windows' sessions at work: a list, as their pages told it. */
 export const SESSIONS_OTHERS = 'cerebro:sessions:others';
-/** Tells a page to show one of its sessions, asked for in another window: its id. */
+/** Tells a page to show a session of one of its projects: its id, the project, and what was asked. */
 export const SESSIONS_SHOWN = 'cerebro:sessions:shown';
 
 /** A window, as projects need it. */
@@ -258,12 +258,16 @@ export class ProjectWindows {
     this.shareSessions();
   }
 
-  /** Shows a session of a project in its window, in front. */
-  showSession(project: string, id: string): void {
+  /**
+   * Shows a session of a project in its window, in front; `past` says it's one there was before
+   * (its page's to read: only passed on).
+   */
+  showSession(path: string, id: string, past?: unknown): void {
+    const project = resolve(path);
     for (const { window, projects } of this.windows.values()) {
       if (!projects.includes(project)) continue;
       window.focus();
-      window.send(SESSIONS_SHOWN, id);
+      window.send(SESSIONS_SHOWN, id, project, past);
     }
   }
 

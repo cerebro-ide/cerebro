@@ -78,6 +78,8 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Who wrote each line (2026-12-23)](#who-wrote-each-line-2026-12-23): in the annotations, the session whose turn wrote a line, from the turns' snapshots; a click shows the turn
+- [Session History (2026-12-23)](#session-history-2026-12-23): every Claude Code session there has been, found by what was said in it, opened on its Chat at that message
 - [Inlay hints (2026-12-22)](#inlay-hints-2026-12-22): types, parameters’ names and enum values the code leaves out, shown in it, from the language server; Settings → Editor → Inlay Hints
 - [Review notes (2026-12-22)](#review-notes-2026-12-22): notes on lines of an agent's work, in the editor and a Review window, sent to a session as one prompt; how a prompt reaches a session
 - [Markdown's language server (2026-12-22)](#markdowns-language-server-2026-12-22): Cerebro's own, on Microsoft's library: links, headings, renaming, links that go nowhere
@@ -2458,8 +2460,8 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   "Checkout Revision '…'" with the short hash, read from its source): the commit checked out,
   detached, as Checkout Tag or Revision does with what's typed, the files saved first, then the Log
   read again. IntelliJ makes it a Checkout submenu, the commit's local branches first, when it has
-  some besides the one checked out; Cerebro's menus can't make items from the commit yet (backlog,
-  "The Log's Checkout submenu"), so it's this item alone (open to change).
+  some besides the one checked out; here it's this item alone (backlog, "The Log's Checkout
+  submenu"), as Cerebro's menus couldn't make items from the commit until 2026-12-23.
 - **Open on GitHub** (added 2026-11-16), last in a commit's menu, in a group of its own, as
   IntelliJ's GitHub plugin, which WebStorm bundles (`GHOpenInBrowserActionGroup` in
   `Git.Hosting.Open.In.Browser.Group`, `HostedGitRepositoryReferenceActionGroup`, `GitRemoteUrlUtil`
@@ -2672,6 +2674,17 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   Tag…"), then, after Git's, Go to Child Commit and Go to Parent Commit (below). The commit is
   selected first, as a tree row is. No keys: IntelliJ's keymaps give these none (searched), New
   Branch… and the last two aside.
+- **A commit's branches' and tags' actions** (added 2026-12-23, at Ido's word), in the commit menu
+  before New Branch…, as IntelliJ's (`GitLogBranchOperationsActionGroup`): a submenu for each branch
+  and tag at the commit but the branch checked out, "Branch 'feature'" and "Tag 'v1'", with the
+  branches popup's actions for it. Past two branches they're in one Branches submenu, and past one
+  tag in one Tags submenu, each by its name there. With no branch at the commit, "Rebase 'main' onto
+  'abc12345'" instead. None with several commits selected. The names in the Branches and Tags
+  submenus and Rebase's text are Claude's, open to change (IntelliJ's weren't read). For this,
+  menus' items can be made from what the menu acts on, and a submenu can act on something of its own
+  (`MenuRegistry`'s contributions, `commands`; `ui-menu`). The branches are read while a commit's
+  selected in the Log, and again as its refs change, for what the actions go by (the branch checked
+  out, what each tracks, the remotes).
 - **New Branch… from a commit** (added 2026-11-11), in the commit menu before New Tag…, as
   IntelliJ's `GitCreateNewBranchFromCommitAction`: the Create New Branch dialog, titled "Create
   Branch from" and the commit's first 8 characters, its name the one branch at the commit if there's
@@ -3295,8 +3308,7 @@ Cerebro has. They act on the active editor's file, as Git → Current File's do.
   and opens the ignore file, as IntelliJ's `writeIgnoreFileEntries`. Claude's choices, open to
   change:
   - Only the worktree's own .gitignore is offered. IntelliJ lists every .gitignore in the file's
-    folder or above it, each named by its path, which needs menu items made from the context
-    (docs/backlog.md, as the Log's Checkout submenu does).
+    folder or above it, each named by its path (docs/backlog.md, with the Log's Checkout submenu).
   - Where there's no .gitignore, the item is still named ".gitignore", not "Add to .gitignore" as
     IntelliJ's create action is.
   - A failure says so in a dialog ("Couldn’t Add to .gitignore"); IntelliJ shows none.
@@ -4449,6 +4461,56 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Who wrote each line (2026-12-23)
+
+Phase 2's sixth piece, built as designed (`docs/design-line-authors.md`), its recommendations approved
+by Ido ("do it", 2026-12-23).
+
+- **In Annotate with Git Blame,** a line an agent's turn wrote has the session's icon and name in the
+  author's place (30 characters of it), dated by the turn's end; a line changed outside a turn and not
+  committed is "You". Its tooltip has the prompt, the session, when, and the commit once there is one.
+  A click shows the turn in Agent Changes, its files open; Open Session in its menu opens the session's
+  Chat at that prompt. A worktree with no turns is as it was, as IntelliJ's: no "You".
+- **From the turns' snapshots:** `git blame -S` follows them as the file's history, in the order they
+  were taken. A line first seen in the snapshot after a turn is the turn's; one first seen in the
+  snapshot before a turn was changed between turns, or by another turn under way then (the last
+  started); one in no snapshot is the turn's under way, if one is. Measured with 300 turns within
+  seconds, the user's edits between them, on 5,000 lines: every line right, in 0.32 s; 0.05 s with 50.
+- **Git's authors show first,** the turns' as they come; from then on both at once, so an edit doesn't
+  bring git's back between. When the turns can't be read, git's alone, and the error in the console:
+  git before `--contents` could be given with a commit can't (which version is a claim: 2.41 or so;
+  measured with 2.43).
+- **A line in a commit made before its turn began is git's author's:** a pull during a turn brings
+  lines the turn didn't write. By the commit's date, not its author's, which an amended commit keeps.
+- **The newest lines are in the latest's colour,** which was the file's last commit's: without turns
+  it's the same one.
+- **Not yet:** a file git hasn't committed (Annotate isn't offered on one, as IntelliJ's), a revision's
+  annotations (git's authors alone), and the code vision above functions.
+
+## Session History (2026-12-23)
+
+Phase 2's fifth piece, built as designed (`docs/design-session-history.md`), its recommendations
+approved by Ido ("do it", 2026-12-23).
+
+- **Every Claude Code session there has been,** started in Cerebro or not, in a popup from Agent
+  Sessions' header and Find Action: the last written first, each with its name, folder, branch and
+  time. A popup rather than a part of the window, which stays the user's own list, in their groups.
+  This project's (its worktrees') to begin with; "This project only" unchecked, all of them.
+- **What was said is searched,** prompts and answers, and the names; not tools' output or thinking,
+  as a session that read a file isn't about it. ripgrep finds the lines with the text in the JSON
+  fields that hold what's said, and only those lines are read to tell who said it. Measured on one
+  machine (2026-12-23, 43 sessions): the first listing 166 ms, then 6 ms (what's read of a transcript
+  is kept while its size and time are as they were); a search 0.56 to 1.07 s. A new search stops the
+  one before.
+- **One chosen opens on its Chat, at the message found,** and joins its project's Agent Sessions;
+  others never do by themselves. Nothing starts until its terminal shows or a prompt is sent, which
+  resumes it. One of a project that isn't open opens the project first, asking where as Recent
+  Projects does; one whose folder is gone opens in the active project, to be read.
+- **Only read:** Cerebro changes and deletes none of the transcripts. Their format isn't documented
+  (a claim), as for Chat: a new Claude Code can break it.
+- **Not yet:** a session at work in a terminal outside Cerebro isn't told from one that ended, as no
+  hooks of Cerebro's reach it.
+
 ## Inlay hints (2026-12-22)
 
 The last of what Ido (2026-11-14) found missing in the editor, "usages, type hint, and who authored
@@ -4837,8 +4899,12 @@ sessions belong to the project, many to it, each knowing where it's working now.
   choice, open to change; that the web app shows edits as diffs is a claim. An edit's code and a written
   file's are in the editor's colours, by the file's name (added 2026-12-23), coloured once the call
   is unfolded; each side of an edit is read as a text of its own, so one that starts inside a
-  comment or a string is coloured as code. **Not yet:** the diff has no line numbers (the call
-  doesn't say where in the file it is).
+  comment or a string is coloured as code.
+  An edit's lines have their numbers in the file as it was then, and its file opens at the first
+  line changed, as a written file's does (added 2026-12-23): the call's result has the patch it made.
+  An edit whose patch has several hunks has neither, as they can hold what else changed the file: of
+  the 25 edits that could be checked in the transcripts on the machine this was written on, the 22
+  with one hunk were all at its place, and the 3 with two weren't.
 - **A prompt sent from Chat** (the design: "Chat isn't read-only: it has a prompt field as Claude's
   web app has it"): a field below the conversation, a rounded box with its send button at its end,
   growing with its lines; Enter sends, Shift+Enter breaks the line, as the web app's. It goes into
@@ -4877,8 +4943,9 @@ sessions belong to the project, many to it, each knowing where it's working now.
   one from the session's next hook that tells it.
 - **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
   choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
-- **Not yet** (the design's, to come): the usage limits (the status line's alone); sessions
-  started outside Cerebro (no hooks of its own reach them).
+- **Not yet** (the design's, to come): the usage limits (the status line's alone); the
+  state of sessions started outside Cerebro (no hooks of its own reach them; Session History finds
+  them, 2026-12-23).
 
 ## Tabs kept open when switching (2026-12-22)
 
@@ -6160,8 +6227,18 @@ the `Git.Branch` actions, `GitNewBranchDialog`, `GitBrancher`'s operations and t
     Modified File), then the documents are saved (changed 2026-11-13: an unsaved edit wasn't
     asked about, and was overwritten); git's words in IntelliJ's
     "Cannot Copy Changes" error dialog. Its icon, an arrow down onto a line, is IntelliJ's
-    `AllIcons.Actions.Download` (a claim: not IntelliJ's drawing). **Not yet:** IntelliJ's Swap
-    Branches; several files at once (the list selects one); the window's toolbar's other actions.
+    `AllIcons.Actions.Download` (a claim: not IntelliJ's drawing). **Swap Branches** (added
+    2026-12-23, at Ido's word), the link after the window's words, as IntelliJ's
+    (`CompareBranchesDiffPanel.swapSides`): the words turned round ("Difference between files in
+    feature and current working tree on main:"), what was added listed as deleted, and each file's
+    diff with the working tree on the left; kept for the next comparisons, as IntelliJ's
+    `DvcsCompareSettings`. Get from Branch still makes the file as the branch has it. A diff's
+    `Range` says so (`swapped`), its tab's id with the ref on the right (`diff@..feature:a.ts`), and
+    the host swaps what it gives (`git.changes`, `git.diff`). Jump to Source goes to the left
+    side's line there. A renamed file keeps its name here in the list, so that its diff and Jump to
+    Source find it. **Not yet:** editing the file, or leaving review notes on it, in a swapped diff:
+    the diff's editors edit and merge into their right side alone; several files at once (the list
+    selects one); the window's toolbar's other actions.
   - **Update** (added 2026-11-12), after Merge, as IntelliJ's (`GitUpdateSelectedBranchAction`,
     read from its source): for a local branch, the current one too, as the Log's branches pane's
     Update Selected (the same code): the one checked out by Update Project, another fetched from

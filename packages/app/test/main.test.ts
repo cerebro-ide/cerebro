@@ -419,15 +419,15 @@ describe('installProjects', () => {
     await ask(SESSIONS_TELL, first, [{ id: 's' }]);
     expect(second.webContents.send).toHaveBeenLastCalledWith(SESSIONS_OTHERS, [{ id: 's' }]);
     await expect(ask(SESSIONS_TELL, first, 's')).rejects.toThrow('sessions must be a list');
-    await ask(SESSIONS_SHOW, second, a, 's');
-    expect(first.webContents.send).toHaveBeenLastCalledWith(SESSIONS_SHOWN, 's');
+    await ask(SESSIONS_SHOW, second, a, 's', {});
+    expect(first.webContents.send).toHaveBeenLastCalledWith(SESSIONS_SHOWN, 's', a, {});
     await expect(ask(SESSIONS_SHOW, second, a)).rejects.toThrow('id must be');
     // As a click on the system's notification of one does.
     const [show] = system.installSystemNotifications.mock.lastCall as [
       (project: string, id: string) => void,
     ];
     show(b, 't');
-    expect(second.webContents.send).toHaveBeenLastCalledWith(SESSIONS_SHOWN, 't');
+    expect(second.webContents.send).toHaveBeenLastCalledWith(SESSIONS_SHOWN, 't', b, undefined);
   });
 
   it('tells a page its projects, lists the recent ones, and forgets one', async () => {

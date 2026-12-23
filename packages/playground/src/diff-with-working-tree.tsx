@@ -2,7 +2,8 @@
 // `GitShowDiffWithBranchPanel`, `CompareBranchesDiffPanel`): the files that differ between the
 // working tree and a branch or tag, in a Changes tool window on the left, which appears the first
 // time (IntelliJ's `ChangesBrowserToolWindow`). A comparison takes the place of the one before.
-// Each file opens its diff: the file in the branch, and as it is. Get from Branch, in the
+// Each file opens its diff: the file in the branch, and as it is; the other way round once its Swap
+// Branches link is clicked, which is kept (`swapSides`, `DvcsCompareSettings`). Get from Branch, in the
 // toolbar and a file's menu, makes the selected file as the branch has it (IntelliJ's
 // `CompareBranchesDiffPanel.GetVersionActionProvider`, read from its source).
 // A commit's Compare with Local in the Log shows there too, as IntelliJ's (`GitLogDiffHandler`,
@@ -59,6 +60,30 @@ interface WorkingTreeDiff {
    * a branch's reads once (`GitShowDiffWithBranchPanel`).
    */
   refresh?: true;
+  /** Whether it has Swap Branches: a branch's, as IntelliJ's. */
+  swaps?: true;
+}
+
+/** Whether a branch's comparison has the working tree on the left: kept between sessions. */
+const SWAPPED_KEY = 'cerebro.compare.swapped';
+const swapped = signal(false);
+
+function readSwapped(): boolean {
+  try {
+    return localStorage.getItem(SWAPPED_KEY) === 'true';
+  } catch {
+    // No storage: as it starts.
+    return false;
+  }
+}
+
+function swapBranches(): void {
+  swapped.set(!swapped.peek());
+  try {
+    localStorage.setItem(SWAPPED_KEY, String(swapped.peek()));
+  } catch {
+    // Not kept.
+  }
 }
 
 /** What the window shows: a new object each time, read again even for the same ref. */
@@ -80,19 +105,30 @@ const FILE_MENU = 'vcsChanges/file';
 
 /** Shows what differs between the working tree and `diff.ref`, in the Changes tool window. */
 export function showDiffWithWorkingTree(branch: BranchDiff): void {
+  const name = (ref: string) => (
+    <code>
+      <b>{ref}</b>
+    </code>
+  );
   const diff: WorkingTreeDiff = {
     ...branch,
-    explanation: () => [
-      'Difference between current working tree on ',
-      <code>
-        <b>{branch.current}</b>
-      </code>,
-      ' and files in ',
-      <code>
-        <b>{branch.ref}</b>
-      </code>,
-      ':',
-    ],
+    swaps: true,
+    explanation: () =>
+      swapped.get()
+        ? [
+            'Difference between files in ',
+            name(branch.ref),
+            ' and current working tree on ',
+            name(branch.current),
+            ':',
+          ]
+        : [
+            'Difference between current working tree on ',
+            name(branch.current),
+            ' and files in ',
+            name(branch.ref),
+            ':',
+          ],
     get: { label: 'Get from Branch', run: (change) => getFromBranch(diff, change) },
   };
   shown.set(diff);
@@ -222,6 +258,7 @@ export function shortened(text: string): string {
  */
 export function setupDiffWithWorkingTree(services: MenuServices, show: () => void): void {
   reveal = show;
+  swapped.set(readSwapped());
   services.commands.register({
     id: GET,
     label: 'Get from Branch',
@@ -284,10 +321,11 @@ export function setupDiffWithWorkingTree(services: MenuServices, show: () => voi
 /**
  * Makes the file as `diff.ref` has it, as IntelliJ's: after asking when it has local changes,
  * which are lost (`ReplaceFileConfirmationDialog`), the documents saved; then the list read again.
- * The list's sides: the ref's, then the working tree's.
+ * The list's sides: the ref's, then the working tree's, unless they're swapped.
  */
 async function getFromBranch(diff: WorkingTreeDiff, change: Change): Promise<void> {
   const { host, worktree, ref } = diff;
+  const missing = change.status === (swapped.peek() ? 'deleted' : 'added');
   try {
     if (!(await replacing(host, worktree, [change.path], `Get from Branch '${ref}'`))) return;
     await saveBeforeGit();
@@ -295,8 +333,8 @@ async function getFromBranch(diff: WorkingTreeDiff, change: Change): Promise<voi
       path: worktree,
       ref,
       // Not in the ref: removed. Renamed since: the ref's path back in place of this one.
-      checkout: change.status === 'added' ? [] : [change.from ?? change.path],
-      remove: change.status === 'added' || change.from !== undefined ? [change.path] : [],
+      checkout: missing ? [] : [change.from ?? change.path],
+      remove: missing || change.from !== undefined ? [change.path] : [],
     });
   } catch (error) {
     await openDialog({
@@ -321,9 +359,21 @@ export function DiffWithWorkingTree(props: {
   return () => {
     const diff = shown.get();
     if (!diff) return <p class="playground-project__empty">Nothing compared</p>;
+    const swap = diff.swaps === true && swapped.get();
+    const sides = [diff.ref, diff.to ?? 'Current Working Tree'];
     return (
       <div class="playground-working-tree-diff">
-        <p class="playground-compare__explanation">{diff.explanation()}</p>
+        <p class="playground-compare__explanation">
+          {diff.explanation()}
+          {diff.swaps ? (
+            <>
+              {' '}
+              <button type="button" class="playground-link" on:click={swapBranches}>
+                Swap Branches
+              </button>
+            </>
+          ) : null}
+        </p>
         <div class="playground-changes__toolbar" role="toolbar" aria-label="Changes">
           {/* First, as IntelliJ's. */}
           {diff.refresh ? (
@@ -343,9 +393,13 @@ export function DiffWithWorkingTree(props: {
           services={services}
           host={diff.host}
           worktree={diff.worktree}
-          range={diff.to === undefined ? { from: diff.ref } : { from: diff.ref, to: diff.to }}
+          range={{
+            from: diff.ref,
+            ...(diff.to === undefined ? {} : { to: diff.to }),
+            ...(swap ? { swapped: true as const } : {}),
+          }}
           paths={diff.paths}
-          label={`Changes Between ${diff.ref} and ${diff.to ?? 'Current Working Tree'}`}
+          label={`Changes Between ${(swap ? sides.reverse() : sides).join(' and ')}`}
           empty="No differences"
           open={props.open}
           selection={(read) => {

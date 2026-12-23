@@ -1,7 +1,7 @@
 import { CommandRegistry, Keymap, MenuRegistry, displayText } from '@cerebro-ide/commands';
 import { visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TextAnnotation } from '@cerebro-ide/ui-editor';
+import type { LineAnnotation, TextAnnotation } from '@cerebro-ide/ui-editor';
 import {
   annotationFor,
   PALETTE,
@@ -12,9 +12,11 @@ import {
   tooltipOf,
   type AnnotationView,
   type Blame,
+  type LineWriters,
 } from '../src/blame.js';
 import { revisionTab } from '../src/changes.js';
-import { formatBriefDate, formatPrettyDate } from '../src/dates.js';
+import { formatBriefDate, formatCommitDate, formatPrettyDate } from '../src/dates.js';
+import { agentSessions } from '../src/agents.js';
 import { useProjects, workspace } from '../src/environments.js';
 import { notifications } from '../src/notifications.js';
 import { readState } from '../src/repository-state.js';
@@ -229,6 +231,89 @@ describe('a blame, as the gutter shows it', () => {
     expect(one.lines[0]?.background).toBeUndefined();
   });
 
+  it('names the session whose turn wrote a line, and you on one changed outside them', () => {
+    const turn = { start: 's1', prompt: 'Fix the total\nand test it', session: 's', started: 0 };
+    const ended = NOW - 2 * DAY;
+    const writers: LineWriters = {
+      writers: [
+        { turn, time: ended },
+        { time: NOW - DAY },
+        // Bob's commit is from before it: brought in by it, not written.
+        { turn: { start: 's2', prompt: '', started: NOW }, time: NOW },
+        { turn: { start: 's3', prompt: 'x'.repeat(40), started: 0 }, time: NOW },
+      ],
+      lines: [0, 1, 2, 1, 3],
+    };
+    const shown = present(BLAME, VIEW, menu, NOW, writers);
+    const older = (time: number) =>
+      new Date(time).toLocaleDateString(undefined, { dateStyle: 'short' });
+    expect(shown.lines.map((l) => l?.texts.join(' | '))).toEqual([
+      `${older(ended)} | Fix the total`,
+      'Yesterday | You',
+      'Yesterday | Bob',
+      `${older(cy.time)} | Young`,
+      `Today | ${'x'.repeat(30)}…`,
+    ]);
+    // The newest's in the latest's colour.
+    expect(shown.lines.map((l) => l?.latest)).toEqual([false, false, false, false, true]);
+    expect(shown.lines.map((l) => l?.icon !== undefined)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect((shown.lines[0]?.icon?.() as Element).tagName).toBe('svg');
+    const date = (time: number) => formatCommitDate(time);
+    expect(shown.tooltip(0)).toBe(
+      `Fix the total\nand test it\n\nSession: Fix the total\nDate: ${date(ended)}\nCommit: aaaaaaaa Newest`,
+    );
+    expect(shown.tooltip(1)).toBe(
+      `Not committed, changed outside an agent’s turn\nDate: ${date(NOW - DAY)}`,
+    );
+    // Uncommitted, named by its session, or as nothing's known of it; no icon without the column.
+    agentSessions.set('s', {
+      id: 's',
+      name: 'Totals',
+      cwd: '/r',
+      state: 'done',
+      time: 0,
+      project: '/r',
+    });
+    const uncommitted: Blame = { lines: [null, null], origins: [null, null], commits: [] };
+    const named = present(
+      uncommitted,
+      { ...VIEW, aspects: { revision: true, date: false, author: true }, colors: 'author' },
+      menu,
+      NOW,
+      {
+        writers: [
+          { turn, time: NOW },
+          { turn: { start: 's4', prompt: '', started: 0 }, time: NOW },
+        ],
+        lines: [0, 1],
+      },
+    );
+    expect(named.lines.map((l) => l?.texts)).toEqual([
+      ['', 'Totals'],
+      ['', 'Turn'],
+    ]);
+    // By author: each its own colour.
+    expect(named.lines.map((l) => l?.background)).toEqual([PALETTE[4], PALETTE[0]]);
+    expect(named.tooltip(0)).toBe(
+      `Fix the total\nand test it\n\nSession: Totals\nDate: ${date(NOW)}`,
+    );
+    const { icon } = present(
+      uncommitted,
+      { ...VIEW, aspects: { revision: false, date: true, author: false }, colors: 'author' },
+      menu,
+      NOW,
+      { writers: [{ turn, time: NOW }, { time: NOW }], lines: [0, 1] },
+    ).lines[0] as LineAnnotation;
+    expect(icon).toBeUndefined();
+    agentSessions.clear();
+  });
+
   it('is IntelliJ’s five colours with four between each two', () => {
     expect(PALETTE).toHaveLength(21);
     expect(PALETTE[0]).toBe('var(--cerebro-annotations-1)');
@@ -292,6 +377,7 @@ describe('Annotate with Git Blame', () => {
   };
   const host = new FakeHost({
     'git.blame': () => BLAME,
+    'agent.writers': () => null,
     'git.fileAt': ({ hash, file }: { hash: string; file: string }) => {
       const text = FILES[`${hash}:${file}`];
       return text === undefined ? null : { text };
@@ -300,6 +386,8 @@ describe('Annotate with Git Blame', () => {
   const open = vi.fn();
   const showInLog = vi.fn();
   const showHistory = vi.fn();
+  const showTurn = vi.fn();
+  const openSession = vi.fn();
   const commands = new CommandRegistry();
   const menus = new MenuRegistry();
   const services: MenuServices = { commands, menus, keymap: new Keymap('other') };
@@ -307,7 +395,14 @@ describe('Annotate with Git Blame', () => {
 
   beforeAll(() => {
     useProjects([project('/r', host), project('/s', undefined)]);
-    setupBlame(services, { activeTab: () => tab, open, showInLog, showHistory });
+    setupBlame(services, {
+      activeTab: () => tab,
+      open,
+      showInLog,
+      showHistory,
+      showTurn,
+      openSession,
+    });
   });
 
   beforeEach(() => {
@@ -493,6 +588,69 @@ describe('Annotate with Git Blame', () => {
     // Renamed since: its path in that commit.
     shown?.click(3);
     expect(showInLog).toHaveBeenLastCalledWith(cy.hash, 'old/a.ts');
+  });
+
+  it('shows the lines agents wrote once they’re known, with git’s until then; a click, the turn', async () => {
+    const turn = { start: 's1', prompt: 'Fix it', session: 's', started: 0 };
+    host.answers['agent.writers'] = () => ({
+      writers: [{ turn, time: 5 }, { time: 6 }],
+      lines: [0, 0, 1, 1, 1],
+    });
+    annotate('vcs.annotate')?.run({ file: '/r/a.ts' });
+    const ask = annotationFor('/r/a.ts');
+    const first = await ask?.('text');
+    expect(first?.lines.map((l) => l?.texts[1])).toEqual([
+      'Lovelace',
+      undefined,
+      'Bob',
+      'Young',
+      'Lovelace',
+    ]);
+    const names = ['Fix it', 'Fix it', 'Bob', 'Young', 'Lovelace'];
+    const later = await first?.later;
+    expect(later?.lines.map((l) => l?.texts[1])).toEqual(names);
+    expect(host.params('agent.writers')).toEqual([
+      { path: '/r', file: 'a.ts', text: 'text', ignoreWhitespace: true, movements: 'none' },
+    ]);
+    // Asked again, after an edit: both at once, git's not shown between.
+    const again = await ask?.('text');
+    expect(again?.lines.map((l) => l?.texts[1])).toEqual(names);
+    expect(again?.later).toBeUndefined();
+    // A turn in Agent Changes; the Log for a commit's.
+    later?.click(1);
+    expect(showTurn).toHaveBeenLastCalledWith('/r', { ...turn, time: 5 });
+    later?.click(2);
+    expect(showInLog).toHaveBeenLastCalledWith(bob.hash, 'a.ts');
+    // The turn's in no commit yet: nothing of a commit's; its session, at its prompt.
+    later?.menu(1, new MouseEvent('contextmenu', { clientX: 10, clientY: 10 }));
+    expect(await menuItems()).toContain('Open Session');
+    expect(menuItem('Show Diff').getAttribute('aria-disabled')).toBe('true');
+    expect(menuItem('Annotate Previous Revision').getAttribute('aria-disabled')).toBe('true');
+    menuItem('Open Session').click();
+    expect(openSession).toHaveBeenLastCalledWith('/r', { session: 's', prompt: 'Fix it', time: 5 });
+    host.answers['agent.writers'] = () => ({ writers: [{ time: 6 }], lines: [0, 0, 0, 0, 0] });
+    const mine = await ask?.('text');
+    expect(mine?.lines[1]?.texts[1]).toBe('You');
+    // Nowhere to go.
+    showTurn.mockClear();
+    showInLog.mockClear();
+    mine?.click(1);
+    expect(showTurn).not.toHaveBeenCalled();
+    expect(showInLog).not.toHaveBeenCalled();
+    host.answers['agent.writers'] = () => null;
+  });
+
+  it('shows git’s alone where the turns can’t be read', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    host.answers['agent.writers'] = () => {
+      throw new Error('cannot use --contents');
+    };
+    annotate('vcs.annotate')?.run({ file: '/r/a.ts' });
+    const shown = await annotationFor('/r/a.ts')?.('text');
+    expect(await shown?.later).toBeUndefined();
+    expect(shown?.lines[0]?.texts[1]).toBe('Lovelace');
+    expect(logged).toHaveBeenCalledTimes(1);
+    host.answers['agent.writers'] = () => null;
   });
 
   it('shows the file’s history from what’s annotated, the line’s commit selected', async () => {

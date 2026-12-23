@@ -278,8 +278,8 @@ export function installProjects(
     if (!Array.isArray(sessions)) throw new Error('sessions must be a list');
     windows.tellSessions(event.sender.id, sessions);
   });
-  handle(SESSIONS_SHOW, (_event, project: unknown, id: unknown) => {
-    windows.showSession(text(project, 'project'), text(id, 'id'));
+  handle(SESSIONS_SHOW, (_event, project: unknown, id: unknown, past: unknown) => {
+    windows.showSession(text(project, 'project'), text(id, 'id'), past);
   });
   installSystemNotifications((project, id) => {
     windows.showSession(project, id);

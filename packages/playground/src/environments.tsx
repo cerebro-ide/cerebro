@@ -131,7 +131,7 @@ function holding(path: string): { project: ProjectState; worktree: string } | un
 }
 
 /** The project a file is in. */
-function projectHolding(path: string): ProjectState | undefined {
+export function projectHolding(path: string): ProjectState | undefined {
   return holding(path)?.project;
 }
 

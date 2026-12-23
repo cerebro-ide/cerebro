@@ -101,6 +101,8 @@ export interface DiffEditorProps extends Appearance, DiffNotesProps {
    * lines are numbered as there, as IntelliJ's `LINE_NUMBER_CONVERTOR`. Default: 0 for both.
    */
   firstLines?: readonly [number, number];
+  /** The side that's the file as it is, where Jump to Source goes: the right one, by default. */
+  fileSide?: Side;
 }
 
 /** Where a diff's caret starts: `DiffEditorProps.scrollTo`. */
@@ -322,7 +324,7 @@ export const diffs = new WeakMap<Element, () => Position>();
 
 /**
  * Where Jump to Source goes from the diff `element` is in (the focused one, say): the caret's line
- * and column, zero-based, in the file as it is now. From the left side, the last committed text,
+ * and column, zero-based, in the file as it is now. From the other side, the last committed text,
  * its line there, as IntelliJ's. Undefined outside a diff.
  */
 export function diffSource(element: Element): Position | undefined {
@@ -413,9 +415,11 @@ export function DiffEditor(props: DiffEditorProps): Node {
     const head = state.selection.main.head;
     const line = state.doc.lineAt(head);
     const at = { line: line.number - 1, column: head - line.from };
-    if (side === 'b') return at;
+    const file = props.fileSide ?? 'b';
+    if (side === file) return at;
+    const ranges = side === 'a' ? changes.peek() : swapped(changes.peek());
     return {
-      line: Math.min(transferLine(at.line, changes.peek()), views.b.state.doc.lines - 1),
+      line: Math.min(transferLine(at.line, ranges), views[file].state.doc.lines - 1),
       column: at.column,
     };
   });

@@ -42,7 +42,6 @@ import { showFolderDiffWithRef } from './diff-with-working-tree.js';
 import { showSelectionHistory } from './selection-history.js';
 import type { SelectInTarget } from './select-in.js';
 import { documentFor, onEdited, saveBeforeGit, saveFiles, unsavedFiles } from './documents.js';
-import { agentSessions } from './agents.js';
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
 import { target } from './edit.js';
 import type { TabContext } from './commands.js';
@@ -50,7 +49,7 @@ import { projectTarget } from './project.js';
 import { formatBriefDate, formatCommitDate } from './dates.js';
 import type { LogCommit } from './git-log.js';
 import { compareRefs } from './compare-branches.js';
-import { sessionOf, sessionShown, sessionTab } from './sessions.js';
+import { sessionName, sessionOf, sessionShown } from './sessions.js';
 import { branchName, natural } from './git-refs.js';
 import { isFavorite, repositoryOf } from './branch-favorites.js';
 import { directoryTree } from './directory-tree.js';
@@ -97,11 +96,13 @@ const reviewed = new KeptLists<Reviewed>('cerebro.reviewed');
 
 /**
  * Two commits to compare (a turn's snapshots); or a commit, a branch or a tag (named in full, as
- * `refs/tags/v1`) with the file as it is: Compare with Branch or Tag, or a session's changes.
+ * `refs/tags/v1`) with the file as it is: Compare with Branch or Tag, or a session's changes. The
+ * file as it is, is on the right, or on the left if `swapped` (Swap Branches).
  */
 export interface Range {
   from: string;
   to?: string;
+  swapped?: true;
 }
 
 type Group = 'conflicts' | 'changes' | 'unversioned' | 'ignored';
@@ -122,7 +123,7 @@ type Item =
 /**
  * A diff tab's id: the file's path in the worktree, marked as a diff, against its last commit
  * (`diff:path`), between two commits (`diff@from..to:path`), or against a branch or tag as it is
- * (`diff@refs/heads/b..:path`). A ref's name has neither `..` nor `:` (git check-ref-format).
+ * (`diff@refs/heads/b..:path`), or as it is against one (`diff@..refs/heads/b:path`). A ref's name has neither `..` nor `:` (git check-ref-format).
  */
 const DIFF = 'diff';
 
@@ -132,12 +133,14 @@ export const fileTab = (worktree: string, path: string): Tab => ({
   title: path.split('/').at(-1) as string,
 });
 
+const rangeId = ({ from, to, swapped }: Range) => (swapped ? `..${from}` : `${from}..${to ?? ''}`);
+
 export const diffTab = (path: string, range?: Range): Tab => ({
-  id: range ? `${DIFF}@${range.from}..${range.to ?? ''}:${path}` : `${DIFF}:${path}`,
+  id: range ? `${DIFF}@${rangeId(range)}:${path}` : `${DIFF}:${path}`,
   title: path.split('/').at(-1) as string,
 });
 
-const DIFF_ID = /^diff(?:@([^:]+?)\.\.([^:]*))?:(.*)$/s;
+const DIFF_ID = /^diff(?:@([^:]*?)\.\.([^:]*))?:(.*)$/s;
 
 /** The file a diff tab shows, if it's one. */
 export function diffPath(tabId: string): string | undefined {
@@ -174,7 +177,9 @@ export function tabPath(tabId: string): string | undefined {
 export function diffRange(tabId: string): Range | undefined {
   const match = DIFF_ID.exec(tabId);
   if (match?.[1] === undefined) return undefined;
-  return match[2] ? { from: match[1], to: match[2] } : { from: match[1] };
+  const [left, right] = [match[1], match[2] as string];
+  if (left === '') return { from: right, swapped: true };
+  return right ? { from: left, to: right } : { from: left };
 }
 
 /** How often the list is read again while it shows. */
@@ -305,6 +310,8 @@ interface Changes {
   model: TreeModel<Item>;
   /** The agents' turns, by session, for the Agent Changes window. */
   turnsModel: TreeModel<Item>;
+  /** The agents' turns, the latest first. */
+  turns: () => readonly Turn[];
   /** Whether the Agent Changes window shows: what its open sessions changed is then read too. */
   agentShown: boolean;
   /** Whether there's nothing to show: no changes. */
@@ -359,6 +366,23 @@ function changesOf(worktree: string): Changes {
   // Made where they're shown, which needn't run again when they are: making them writes what it
   // reads, and the view would run twice, reading them twice.
   return untracked(() => made(worktree));
+}
+
+/**
+ * Selects a turn in a worktree's Agent Changes, the files it changed open under it; or, not over yet,
+ * its session. `start` is its snapshot before it.
+ */
+export async function showTurn(
+  worktree: string,
+  { start, session }: Pick<Turn, 'start' | 'session'>,
+): Promise<void> {
+  const { refresh, turns, turnsModel } = changesOf(worktree);
+  await refresh();
+  const turn = turns().find((t) => t.start === start && t.session === session);
+  const keys = [sessionKey(session), ...(turn ? [`turn:${turn.id}`] : [])];
+  if (!(await turnsModel.reveal(keys)) || !turn) return;
+  turnsModel.expanded.add(`turn:${turn.id}`);
+  await turnsModel.refresh();
 }
 
 /** A failure's dialog: its title, and the error's words. */
@@ -436,8 +460,9 @@ function made(worktree: string): Changes {
     // What was last read, as JSON: the tree is reloaded only when it changes. Reloading draws the
     // rows again: not while nothing changed, under the user's pointer.
     let last = '';
-    // Reads asked for: only the latest one's answer is shown.
+    // Reads asked for: only the latest one's answer is shown, and an earlier one ends as it does.
     let reads = 0;
+    let latestRead = Promise.resolve();
     const root = `${worktree}/`;
     /** The files whose first edit read the lists: asked about again once saved. */
     const firstEdits = new Set<string>();
@@ -557,10 +582,64 @@ function made(worktree: string): Changes {
     const message = signal(readDraft(worktree));
     /** The merge whose message was given, so it's given once: cleared, it stays so. */
     let mergeMessage: string | undefined;
+    const read = async (force: boolean): Promise<void> => {
+      const asked = ++reads;
+      const ignoredToo = showIgnored.peek();
+      const open = these.agentShown
+        ? untracked(() => [...turnsModel.expanded])
+            .filter((row) => row.startsWith(sessionKey('')) && row !== sessionKey(undefined))
+            .map((row) => row.slice(sessionKey('').length))
+        : [];
+      const [listed, readTurns, readIgnored, ...changed] = (await Promise.all([
+        host.request('git.changes', { path: worktree }),
+        host.request('agent.turns', { path: worktree }),
+        ignoredToo ? host.request('git.ignored', { path: worktree }) : [],
+        ...open.map(readWork),
+      ])) as [Change[], Turn[], string[], ...SessionChange[][]];
+      const unsaved = unsavedFiles();
+      for (const file of firstEdits) if (!unsaved.includes(root + file)) firstEdits.delete(file);
+      const readChanges = await withUnsaved(host, worktree, listed, unsaved);
+      // A later read was asked for while this one ran: it has what's newer.
+      if (asked !== reads) return latestRead;
+      // During a merge, git's message for it, as IntelliJ's Commit window starts with; taken
+      // out, unedited, once the merge is over (committed by Update Project, say, or aborted),
+      // or replaced by the next merge's.
+      const merge = stateOf(worktree).message;
+      if (merge !== mergeMessage) {
+        if (message.peek() === (mergeMessage ?? '')) message.set(merge ?? '');
+        mergeMessage = merge;
+      }
+      const json = JSON.stringify([
+        readChanges,
+        readTurns,
+        readIgnored,
+        open,
+        changed,
+        byDirectory.peek(),
+      ]);
+      if (json === last && !force) return;
+      last = json;
+      conflicted = readChanges.filter((change) => change.status === 'conflict');
+      tracked = readChanges.filter(
+        (change) => change.status !== 'untracked' && change.status !== 'conflict',
+      );
+      unversioned = readChanges.filter((change) => change.status === 'untracked');
+      ignored = readIgnored.map((path) => ({ path, status: 'ignored' }));
+      turns = readTurns;
+      // The last active one's open to start with; then as the user leaves them, but for the one
+      // whose tab shows (`AgentChangesView`).
+      const [latest] = bySession(turns);
+      if (latest && !seen.has('sessions')) {
+        seen.add('sessions');
+        turnsModel.expanded.add(sessionKey(latest.session));
+      }
+      await Promise.all([model.refresh(), turnsModel.refresh()]);
+    };
     changes = {
       path: worktree,
       model,
       turnsModel,
+      turns: () => turns,
       agentShown: false,
       empty: () => empty.get(),
       tracked: () => tracked,
@@ -570,59 +649,7 @@ function made(worktree: string): Changes {
       message,
       amend: signal(false),
       amended: undefined,
-      refresh: async (force = false) => {
-        const asked = ++reads;
-        const ignoredToo = showIgnored.peek();
-        const open = these.agentShown
-          ? untracked(() => [...turnsModel.expanded])
-              .filter((row) => row.startsWith(sessionKey('')) && row !== sessionKey(undefined))
-              .map((row) => row.slice(sessionKey('').length))
-          : [];
-        const [listed, readTurns, readIgnored, ...changed] = (await Promise.all([
-          host.request('git.changes', { path: worktree }),
-          host.request('agent.turns', { path: worktree }),
-          ignoredToo ? host.request('git.ignored', { path: worktree }) : [],
-          ...open.map(readWork),
-        ])) as [Change[], Turn[], string[], ...SessionChange[][]];
-        const unsaved = unsavedFiles();
-        for (const file of firstEdits) if (!unsaved.includes(root + file)) firstEdits.delete(file);
-        const readChanges = await withUnsaved(host, worktree, listed, unsaved);
-        // A later read was asked for while this one ran: it has what's newer.
-        if (asked !== reads) return;
-        // During a merge, git's message for it, as IntelliJ's Commit window starts with; taken
-        // out, unedited, once the merge is over (committed by Update Project, say, or aborted),
-        // or replaced by the next merge's.
-        const merge = stateOf(worktree).message;
-        if (merge !== mergeMessage) {
-          if (message.peek() === (mergeMessage ?? '')) message.set(merge ?? '');
-          mergeMessage = merge;
-        }
-        const json = JSON.stringify([
-          readChanges,
-          readTurns,
-          readIgnored,
-          open,
-          changed,
-          byDirectory.peek(),
-        ]);
-        if (json === last && !force) return;
-        last = json;
-        conflicted = readChanges.filter((change) => change.status === 'conflict');
-        tracked = readChanges.filter(
-          (change) => change.status !== 'untracked' && change.status !== 'conflict',
-        );
-        unversioned = readChanges.filter((change) => change.status === 'untracked');
-        ignored = readIgnored.map((path) => ({ path, status: 'ignored' }));
-        turns = readTurns;
-        // The last active one's open to start with; then as the user leaves them, but for the one
-        // whose tab shows (`AgentChangesView`).
-        const [latest] = bySession(turns);
-        if (latest && !seen.has('sessions')) {
-          seen.add('sessions');
-          turnsModel.expanded.add(sessionKey(latest.session));
-        }
-        await Promise.all([model.refresh(), turnsModel.refresh()]);
-      },
+      refresh: (force = false) => (latestRead = read(force)),
     };
     const these = changes;
     lists.set(worktree, changes);
@@ -2113,14 +2140,8 @@ function content(item: Item): Node[] {
   if (item.kind === 'folder') return folderContent(item.name, item.count);
   if (item.kind === 'session') {
     const { session, turns } = item;
-    // Its first prompt names one its host no longer knows.
-    const first = (turns.at(-1) as Turn).prompt.split('\n')[0] as string;
     const name = () =>
-      session === undefined
-        ? 'Earlier turns'
-        : agentSessions.has(session) || first === ''
-          ? sessionTab(session).title
-          : first;
+      session === undefined ? 'Earlier turns' : sessionName(session, (turns.at(-1) as Turn).prompt);
     return [
       icon('agent'),
       <span class="playground-turn">{name}</span>,

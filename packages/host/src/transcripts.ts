@@ -10,7 +10,8 @@
 // and another session's message (`isMeta`); a compaction is a `system` entry of subtype
 // `compact_boundary`, and the summary it leaves a `user` entry marked `isCompactSummary`; a turn
 // stopped is a `user` entry, `[Request interrupted by user]`; and an answer that failed (a limit
-// reached) is an `assistant` entry marked `isApiErrorMessage`.
+// reached) is an `assistant` entry marked `isApiErrorMessage`. An edit's result has beside its message
+// (`toolUseResult`) the change to the file, as a patch's hunks (`structuredPatch`).
 
 import { randomUUID } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
@@ -38,6 +39,7 @@ interface Entry {
   /** A `system` entry's words. */
   content?: unknown;
   message?: { content?: unknown; usage?: unknown } | null;
+  toolUseResult?: unknown;
   attachment?: { type?: unknown; commandMode?: unknown; isMeta?: unknown; prompt?: unknown } | null;
 }
 
@@ -94,6 +96,40 @@ function promptOf(entry: Entry, id: string): Prompt | undefined {
   return { id, text, time: Date.parse(entry.timestamp) };
 }
 
+/** A line of a transcript as its entry: none for another thing, or a subagent's. */
+function entryOf(line: string): Entry | undefined {
+  try {
+    const entry = JSON.parse(line) as Entry | null;
+    return entry?.isSidechain === true ? undefined : (entry ?? undefined);
+  } catch {
+    return undefined;
+  }
+}
+
+/** What an answer's part is known by: its entry's id, and its place in it. */
+const partId = (id: string, index: number) => `${id}:${String(index)}`;
+
+/**
+ * What was said in a line of a transcript, by the ids its Chat has it by: a prompt, or a reply's
+ * texts. Nothing for what Claude Code said, or a tool.
+ */
+export function saidIn(line: string): { id: string; text: string; prompt: boolean }[] {
+  const entry = entryOf(line);
+  if (typeof entry?.uuid !== 'string' || noteOf(entry) !== undefined) return [];
+  const id = entry.uuid;
+  const prompt = promptOf(entry, id);
+  if (prompt) return [{ id, text: prompt.text, prompt: true }];
+  const content = entry.message?.content;
+  if (entry.type !== 'assistant' || entry.isApiErrorMessage === true || !Array.isArray(content)) {
+    return [];
+  }
+  return (content as Part[]).flatMap(({ type, text }, index) =>
+    type === 'text' && typeof text === 'string'
+      ? [{ id: partId(id, index), text, prompt: false }]
+      : [],
+  );
+}
+
 /**
  * The tokens in a session's context after an answer: what that answer was given, read and written to
  * the cache included. Undefined for one without counts. Measured on 2.1.353: an `assistant` entry's
@@ -118,7 +154,16 @@ export type ChatEntry =
   | ({ kind: 'prompt' } & Prompt)
   | { kind: 'reply'; id: string; text: string; error?: boolean }
   | { kind: 'note'; id: string; text: string }
-  | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; error?: boolean };
+  | {
+      kind: 'tool';
+      id: string;
+      name: string;
+      input: unknown;
+      result?: string;
+      error?: boolean;
+      /** The first line it changed in the file it edited or wrote, from 1, as the file was then. */
+      line?: number;
+    };
 
 /**
  * A tool result's text: a string, or its text blocks joined, an image as `[image]`; without the
@@ -132,6 +177,25 @@ function resultText(content: unknown): string {
     .filter((part) => part !== '')
     .join('\n');
   return stripVTControlCharacters(text);
+}
+
+/**
+ * The first line an edit or a write changed, from its result. None for an edit with several hunks:
+ * they can hold what else changed the file, a hunk before the edit's (3 of the 3 such edits in the
+ * transcripts on the machine this was written on; the 22 with one hunk were all at its place).
+ */
+function changedLine(result: unknown): number | undefined {
+  const { structuredPatch: hunks, oldString } = (result ?? {}) as Record<string, unknown>;
+  if (!Array.isArray(hunks) || (hunks.length > 1 && typeof oldString === 'string'))
+    return undefined;
+  const { newStart, lines } = (hunks[0] ?? {}) as { newStart?: unknown; lines?: unknown };
+  if (typeof newStart !== 'number' || !Array.isArray(lines)) return undefined;
+  // By the text and not the marks: a line put in before one like it can be marked as after it.
+  const side = (other: string) =>
+    lines.map(String).flatMap((line) => (line.startsWith(other) ? [] : [line.slice(1)]));
+  const [was, now] = [side('+'), side('-')];
+  const at = was.findIndex((line, index) => line !== now[index]);
+  return newStart + (at < 0 ? was.length : at);
 }
 
 /**
@@ -149,8 +213,8 @@ export interface Asked {
   had?: Had;
   /** More of those before what it has. */
   earlier?: boolean;
-  /** Those from this prompt on. */
-  prompt?: string;
+  /** Those from this one on, by its id: a prompt, or a reply. */
+  entry?: string;
 }
 
 /** A session's conversation, from its entry `first` on: those that aren't as the page has them. */
@@ -208,8 +272,8 @@ export class Transcript {
     const had = asked.had?.of === this.#id ? asked.had : undefined;
     const has = had?.first ?? length;
     const share = had && !asked.earlier ? has : Math.max(0, has - SHARE);
-    const prompt = this.#entries.findIndex((e) => e.kind === 'prompt' && e.id === asked.prompt);
-    const first = prompt < 0 ? share : Math.min(share, prompt);
+    const wanted = this.#entries.findIndex((e) => e.id === asked.entry);
+    const first = wanted < 0 ? share : Math.min(share, wanted);
     // More than it has: all of it from there; else from the first that changed since.
     const altered = this.#changed.findIndex((r, i) => i >= first && r > (had?.revision ?? 0));
     const from = first < has ? first : altered < 0 ? length : altered;
@@ -286,13 +350,8 @@ export class Transcript {
 
   /** Takes in a line: an entry of Claude Code's, or something else, left out. */
   #add(line: string): void {
-    let entry: Entry;
-    try {
-      entry = JSON.parse(line) as Entry;
-    } catch {
-      return;
-    }
-    if (entry.isSidechain === true) return;
+    const entry = entryOf(line);
+    if (!entry) return;
     if (entry.type === 'assistant') this.#context = contextOf(entry) ?? this.#context;
     if (typeof entry.uuid !== 'string') return;
     const id = entry.uuid;
@@ -310,8 +369,10 @@ export class Transcript {
     if (!Array.isArray(content)) return;
     (content as Part[]).forEach((part, index) => {
       if (entry.type === 'assistant') {
-        this.#addPart(part, `${id}:${String(index)}`, entry.isApiErrorMessage === true);
-      } else if (entry.type === 'user' && part.type === 'tool_result') this.#addResult(part);
+        this.#addPart(part, partId(id, index), entry.isApiErrorMessage === true);
+      } else if (entry.type === 'user' && part.type === 'tool_result') {
+        this.#addResult(part, changedLine(entry.toolUseResult));
+      }
     });
   }
 
@@ -330,13 +391,14 @@ export class Transcript {
   }
 
   /** A tool's result, given to its call. */
-  #addResult(part: Part): void {
+  #addResult(part: Part, line: number | undefined): void {
     const index = this.#tools.get(part.tool_use_id as string);
     if (index === undefined) return;
     this.#entries[index] = {
       ...(this.#entries[index] as Extract<ChatEntry, { kind: 'tool' }>),
       result: resultText(part.content),
       ...(part.is_error === true ? { error: true } : {}),
+      ...(line === undefined ? {} : { line }),
     };
     this.#changed[index] = this.#revision;
   }

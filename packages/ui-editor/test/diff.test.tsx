@@ -576,6 +576,30 @@ describe('previous and next difference', () => {
   });
 });
 
+describe('the file as it is on the left', () => {
+  it('jumps to the left’s line, a right one’s carried across', async () => {
+    const lines = Array.from({ length: 20 }, (_, i) => `line ${String(i)}`);
+    // Two lines only on the left, at 5: the right's 10 is the left's 12.
+    const root = mount({
+      path: 'a.txt',
+      original: [...lines.slice(0, 5), 'own', 'own', ...lines.slice(5)].join('\n'),
+      text: lines.join('\n'),
+      fileSide: 'a',
+    });
+    const click = (side: string, text: string) =>
+      userEvent.click(
+        [...root.querySelectorAll(`.cm-diff-${side} .cm-line`)].find(
+          (line) => line.textContent === text,
+        ) as Element,
+        { position: { x: 7, y: 5 } },
+      );
+    await click('b', 'line 10');
+    expect(diffSource(root.host)?.line).toBe(12);
+    await click('a', 'line 8');
+    expect(diffSource(root.host)?.line).toBe(10);
+  });
+});
+
 describe('a line to start at', () => {
   it('puts the caret on the right’s line asked for, and the left’s beside it, as IntelliJ’s SCROLL_TO_LINE', () => {
     const original = Array.from({ length: 60 }, (_, i) => `line ${String(i)}`);

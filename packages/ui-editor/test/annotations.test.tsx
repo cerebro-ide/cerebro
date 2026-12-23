@@ -96,6 +96,29 @@ describe('text annotations', () => {
     expect(third?.title).toBe('line 2');
   });
 
+  it('show what’s known better later in their place, an icon before the last text', async () => {
+    let answer: (found: TextAnnotation) => void = () => undefined;
+    const later = new Promise<TextAnnotation>((resolve) => {
+      answer = resolve;
+    });
+    const root = mount({
+      text: 'a\nb\nc\n',
+      annotate: () => () => Promise.resolve(annotation({ later })),
+    });
+    await expect.poll(() => drawn(root)).toHaveLength(2);
+    const icon = () => document.createElement('i');
+    answer(
+      annotation({ lines: [{ texts: ['Today', 'Fix it'], icon }, { texts: ['Today', 'You'] }] }),
+    );
+    await expect.poll(() => drawn(root)).toEqual(['1: Today | Fix it', '2: Today | You']);
+    const columns = [...root.querySelectorAll<HTMLElement>('.cerebro-annotation__column')];
+    const last = columns.find((c) => c.textContent === 'Fix it') as HTMLElement;
+    expect(last.firstElementChild?.firstElementChild?.tagName).toBe('I');
+    expect(root.querySelectorAll('.cerebro-annotation__icon')).toHaveLength(1);
+    // Room for both.
+    expect(last.scrollWidth).toBeLessThanOrEqual(last.clientWidth);
+  });
+
   it('are asked once as an editor opens annotated, each read of them a new ask', async () => {
     const asked = vi.fn();
     const root = mount({

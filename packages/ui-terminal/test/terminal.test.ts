@@ -736,6 +736,46 @@ describe('the wheel', () => {
   });
 });
 
+describe('starting', () => {
+  it('can come before it’s shown, and then takes the size it’s shown at', async () => {
+    const host = fakeBackend();
+    const view = new TerminalView(host.backend, { key: 'k', cwd: '/w' });
+    views.push(view);
+    expect(view.running).toBe(false);
+    view.restart();
+    view.restart();
+    expect(host.backend.open).toHaveBeenCalledTimes(1);
+    expect(host.backend.open).toHaveBeenCalledWith(expect.objectContaining({ cols: 80, rows: 24 }));
+    await settle();
+    expect(host.backend.resize).not.toHaveBeenCalled();
+  });
+
+  it('tells the process a size it was given while it started', async () => {
+    const host = fakeBackend();
+    let resolve: (opened: { id: number; buffer: string; end: number }) => void = () => undefined;
+    host.backend.open.mockReturnValueOnce(
+      new Promise((opened) => {
+        resolve = opened;
+      }),
+    );
+    const view = new TerminalView(host.backend, { key: 'k', cwd: '/w' });
+    views.push(view);
+    view.restart();
+    view.element.style.cssText = 'position: fixed; left: 0; top: 0; width: 600px; height: 300px;';
+    document.body.append(view.element);
+    await expect
+      .poll(() => view.element.style.getPropertyValue('--cerebro-terminal-row'))
+      .not.toBe('');
+    await settle();
+    expect(host.backend.resize).not.toHaveBeenCalled();
+    resolve({ id: 1, buffer: '', end: 0 });
+    await vi.waitFor(() => {
+      expect(host.backend.resize).toHaveBeenCalledTimes(1);
+    });
+    expect(host.backend.resize.mock.calls[0]).not.toEqual([1, 80, 24]);
+  });
+});
+
 describe('ending', () => {
   it('is started again by its owner once ended, not while it runs', async () => {
     const { host, view } = await started();

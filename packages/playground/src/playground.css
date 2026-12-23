@@ -2535,6 +2535,15 @@ body,
 }
 
 /* Recent Locations' title, how many are listed, muted, and Show edited only at the right. */
+/* Session History: the line a message was found by, under its session. */
+.playground-history__said {
+  overflow: hidden;
+  padding: 0 10px 4px 24px;
+  color: var(--cerebro-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .playground-locations__header {
   display: flex;
   align-items: center;
@@ -3144,6 +3153,16 @@ body,
 .playground-chat__line {
   margin: 0 -12px;
   padding: 0 12px;
+}
+
+/* Its number in the file, which isn't copied with it. */
+.playground-chat__line[data-line]::before {
+  content: attr(data-line);
+  display: inline-block;
+  min-width: 3ch;
+  margin-right: 12px;
+  color: var(--cerebro-text-muted);
+  text-align: right;
 }
 
 .playground-chat__line--deleted {

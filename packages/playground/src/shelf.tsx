@@ -66,7 +66,13 @@ export interface Stash {
 type Item =
   | { kind: 'shelf'; shelf: Shelf }
   | { kind: 'stash'; stash: Stash }
-  | { kind: 'part'; key: string; name: string; range: Required<Range>; list: Item }
+  | {
+      kind: 'part';
+      key: string;
+      name: string;
+      range: Required<Pick<Range, 'from' | 'to'>>;
+      list: Item;
+    }
   | { kind: 'file'; key: string; change: Change; range: Range; list: Item; under: string };
 
 interface Lists {
@@ -98,7 +104,7 @@ function listsOf(worktree: string): Lists {
     const read = new Map<string, Promise<Change[]>>();
     const filesOf = async (
       list: Item,
-      range: Required<Range>,
+      range: Required<Pick<Range, 'from' | 'to'>>,
       under = keyOf(list),
     ): Promise<Extract<Item, { kind: 'file' }>[]> => {
       const id = `${range.from}..${range.to}`;

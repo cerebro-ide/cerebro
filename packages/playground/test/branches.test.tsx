@@ -1,6 +1,6 @@
 import { CommandRegistry, Keymap, MenuRegistry, type CommandSpec } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
-import type { MenuServices } from '@cerebro-ide/ui-menu';
+import { visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
 import type { Tab } from '@cerebro-ide/layout';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -1039,6 +1039,71 @@ describe('New Branch', () => {
       });
     });
 
+    /** The commit's menu's branch and tag submenus, and Rebase: what they're called, and act on. */
+    const refEntries = (refs: string[], menu = 'log/commit', commits = 1) => {
+      const context = at(refs);
+      return visibleEntries(
+        { commands, menus },
+        menu,
+        commits === 1 ? context : { ...context, commits: [context.commit, context.commit] },
+      ).flatMap((entry) =>
+        'submenu' in entry
+          ? [[entry.label, entry.submenu, entry.context]]
+          : 'command' in entry && entry.command === 'log.rebaseOnto'
+            ? [[entry.label]]
+            : [],
+      );
+    };
+
+    it('has a submenu for each branch and tag but the current branch, as IntelliJ’s', () => {
+      const branch = (name: string, remote = false) => ({ name, remote, tag: false });
+      expect(
+        refEntries(['HEAD -> refs/heads/main', 'refs/heads/a&b', 'refs/remotes/origin/main']),
+      ).toEqual([
+        ["Branch 'a&&b'", 'git/branch', branch('a&b')],
+        ["Branch 'origin/main'", 'git/branch', branch('origin/main', true)],
+      ]);
+      expect(refEntries(['refs/heads/a', 'tag: refs/tags/v1'])).toEqual([
+        ["Branch 'a'", 'git/branch', branch('a')],
+        ["Tag 'v1'", 'git/branch', { name: 'v1', remote: false, tag: true }],
+      ]);
+      // Past two branches, or one tag, in a submenu of them all.
+      const many = ['a', 'b', 'c'].map((name) => `refs/heads/${name}`);
+      const tags = ['tag: refs/tags/v1', 'tag: refs/tags/v2'];
+      expect(refEntries([...many, ...tags])).toEqual([
+        ['Branches', 'log/commit/branches', undefined],
+        ['Tags', 'log/commit/tags', undefined],
+      ]);
+      expect(refEntries(many, 'log/commit/branches').map(([label]) => label)).toEqual([
+        'a',
+        'b',
+        'c',
+      ]);
+      expect(refEntries(tags, 'log/commit/tags').map(([label]) => label)).toEqual(['v1', 'v2']);
+      // Only the current branch there, or several commits selected: none.
+      expect(refEntries(['HEAD -> refs/heads/main'])).toEqual([]);
+      expect(refEntries(['refs/heads/a'], 'log/commit', 2)).toEqual([]);
+    });
+
+    it('rebases the current branch onto a commit with no branch, as IntelliJ’s', async () => {
+      await popup();
+      await userEvent.keyboard('{Escape}');
+      expect(refEntries([])).toEqual([["Rebase 'main' onto 'abc12345'"]]);
+      expect(refEntries(['tag: refs/tags/v1']).map(([label]) => label)).toEqual([
+        "Rebase 'main' onto 'abc12345'",
+        "Tag 'v1'",
+      ]);
+      expect(commands.isEnabled('log.rebaseOnto')).toBe(false);
+      expect(commands.isEnabled('log.rebaseOnto', at([]))).toBe(true);
+      await commands.get('log.rebaseOnto')?.run(at([]));
+      expect(host.params('git.rebaseOnto')).toEqual([{ path: '/r', onto: 'abc1234567890def' }]);
+      expect(last()).toMatchObject({
+        title: 'Rebase successful',
+        content: 'Rebased main on abc12345',
+      });
+      expect(refresh).toHaveBeenCalled();
+    });
+
     it('makes a branch from the commit, as IntelliJ’s, and reads the Log again', async () => {
       expect(menus.entries('log/commit')).toContainEqual({ command: 'log.newBranch' });
       expect(commands.get('log.newBranch')).toMatchObject({ label: 'New Branch', dialog: true });
@@ -1856,7 +1921,7 @@ describe('Show Diff with Working Tree', () => {
     await choose('v1', 'Show Diff with Working Tree');
     await expect.poll(() => revealed).toBe(before + 1);
     expect(box.querySelector('.playground-compare__explanation')?.textContent).toBe(
-      'Difference between current working tree on main and files in v1:',
+      'Difference between current working tree on main and files in v1: Swap Branches',
     );
     expect(host.params('git.changes')).toContainEqual({ path: '/r', from: 'v1' });
     expect(savedBefore(host, '/r/a.ts', 'git.changes')).toBe(true);

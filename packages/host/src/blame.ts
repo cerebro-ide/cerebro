@@ -96,6 +96,17 @@ export function parseBlame(
   return { lines, origins, commits };
 }
 
+/** `git blame` as IntelliJ runs it, with its options. */
+export const blameArgs = (options: BlameOptions): string[] => [
+  'blame',
+  '--porcelain',
+  '-l',
+  '-t',
+  '--encoding=UTF-8',
+  ...(options.ignoreWhitespace ? ['-w'] : []),
+  ...({ none: [], within: ['-M'], across: ['-C'] } as const)[options.movements],
+];
+
 /** What's blamed: a file's text, as the editor has it, or the file at a revision. */
 export type Blamed = { text: string } | { revision: string };
 
@@ -114,13 +125,7 @@ export async function blame(
   const output = await run(
     worktree,
     [
-      'blame',
-      '--porcelain',
-      '-l',
-      '-t',
-      '--encoding=UTF-8',
-      ...(options.ignoreWhitespace ? ['-w'] : []),
-      ...({ none: [], within: ['-M'], across: ['-C'] } as const)[options.movements],
+      ...blameArgs(options),
       ...('text' in blamed ? ['--contents', '-'] : [blamed.revision]),
       '--',
       path,

@@ -283,6 +283,7 @@ render(
             }}
             titles={sideTitles(spec.range, spec.branch)}
             {...(asIs ? { document: file.document } : { now: () => file.document.text() })}
+            swapped={spec.range?.swapped}
             worktree={spec.env}
             version={() => version.get()}
             {...(scrollTo ? { scrollTo } : {})}

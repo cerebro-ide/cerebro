@@ -19,9 +19,11 @@ import {
 } from './agents.js';
 import { claudeVersion, findClaude } from './claude.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
+import { projectAt, SessionHistory } from './session-history.js';
 import { SessionStore } from './sessions.js';
 import { Transcripts, TranscriptWatch, type Asked } from './transcripts.js';
 import { sessionChanges, SESSIONS } from './session-changes.js';
+import { lineWriters } from './line-writers.js';
 import { listTurns, TurnRecorder, worktreeAt } from './turns.js';
 import {
   fileHistory,
@@ -147,6 +149,7 @@ import {
   trackedFiles,
   listChangesBetween,
   listMergedChanges,
+  reversed,
   listIgnored,
   lastMessage,
   listBranches,
@@ -224,6 +227,8 @@ export interface HostOptions {
   scratches?: string;
   /** A folder to keep the agents' sessions in, a file per repository; without it, none is kept. */
   sessions?: string;
+  /** The folder of Claude Code's transcripts. Default: its own. */
+  transcripts?: string;
 }
 
 /** Whether a request's `filter` is a log filter: its text, authors and dates, as given. */
@@ -736,12 +741,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   });
   /**
    * A request's commits to compare (a turn's snapshots), if it names them; or a commit, a branch
-   * or a tag alone, to compare with the files as they are (Compare with Branch or Tag).
+   * or a tag alone, to compare with the files as they are (Compare with Branch or Tag). With
+   * `swapped`, the sides change places: `from` is the right one (Swap Branches).
    */
-  const range = (params: unknown): { from: string; to: string | undefined } | undefined => {
-    const p = params as { from?: unknown; to?: unknown };
+  const range = (
+    params: unknown,
+  ): { from: string; to: string | undefined; swapped: boolean } | undefined => {
+    const p = params as { from?: unknown; to?: unknown; swapped?: unknown };
     if (typeof p.from !== 'string') return undefined;
-    return { from: p.from, to: typeof p.to === 'string' ? p.to : undefined };
+    const to = typeof p.to === 'string' ? p.to : undefined;
+    return { from: p.from, to, swapped: p.swapped === true };
   };
   // A worktree's changes since its last commit, or from one commit to another.
   // The Git tool window's Log: a page of commits, `max` after the first `skip`; of the branches
@@ -1000,6 +1009,23 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     return recording(worktree, 'Update Project', git, () => continueUpdate(worktree, given, git));
   });
   // Merge conflicts: the files, their versions, resolving them, and carrying on after.
+  /** IntelliJ's Options on an annotation; its defaults when not given. */
+  const blameOptions = (params: unknown): BlameOptions => {
+    const { ignoreWhitespace = true, movements = 'none' } = params as {
+      ignoreWhitespace?: unknown;
+      movements?: unknown;
+    };
+    if (
+      typeof ignoreWhitespace !== 'boolean' ||
+      !MOVEMENTS.includes(movements as BlameOptions['movements'])
+    ) {
+      throw new ResponseError(
+        ErrorCodes.InvalidParams,
+        `ignoreWhitespace must be a boolean, movements among ${MOVEMENTS.join(', ')}`,
+      );
+    }
+    return { ignoreWhitespace, movements: movements as BlameOptions['movements'] };
+  };
   // Who last changed each line of a file, given its text as the editor has it: IntelliJ's Annotate.
   // An annotation's base: the file's last commit on HEAD.
   connection.onRequest('git.lastCommit', (params) =>
@@ -1014,25 +1040,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (contents !== undefined && typeof contents !== 'string') {
       throw new ResponseError(ErrorCodes.InvalidParams, 'contents must be a string');
     }
-    // IntelliJ's Options on an annotation; its defaults when not given.
-    const { ignoreWhitespace = true, movements = 'none' } = params as {
-      ignoreWhitespace?: unknown;
-      movements?: unknown;
-    };
-    if (
-      typeof ignoreWhitespace !== 'boolean' ||
-      !MOVEMENTS.includes(movements as BlameOptions['movements'])
-    ) {
-      throw new ResponseError(
-        ErrorCodes.InvalidParams,
-        `ignoreWhitespace must be a boolean, movements among ${MOVEMENTS.join(', ')}`,
-      );
-    }
     const blamed = typeof contents === 'string' ? { text: contents } : { revision: hashOf(params) };
-    return blame(text(params, 'path'), text(params, 'file'), blamed, git, {
-      ignoreWhitespace,
-      movements: movements as BlameOptions['movements'],
-    });
+    return blame(text(params, 'path'), text(params, 'file'), blamed, git, blameOptions(params));
   });
   connection.onRequest('git.conflicts', (params) => listConflicts(text(params, 'path'), git));
   connection.onRequest('git.state', (params) => repositoryState(text(params, 'path'), git));
@@ -1494,7 +1503,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     return trackedFiles(text(params, 'path'), files, git);
   });
   // With `merged`, a merge's other parents: its changes against all of them, as IntelliJ's.
-  connection.onRequest('git.changes', (params) => {
+  connection.onRequest('git.changes', async (params) => {
     const worktree = text(params, 'path');
     const between = range(params);
     const merged = (params as { merged?: unknown }).merged;
@@ -1511,9 +1520,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       }
       return listMergedChanges(worktree, [between.from, ...merged], between.to, git);
     }
-    return between
-      ? listChangesBetween(worktree, between.from, between.to, git)
-      : listChanges(worktree, git);
+    if (!between) return listChanges(worktree, git);
+    const changes = await listChangesBetween(worktree, between.from, between.to, git);
+    return between.swapped ? changes.map(reversed) : changes;
   });
   // A file's two sides for its diff: as last committed (where it was, if renamed), and as it is;
   // or at one commit and another. Binary, if either side is, in base64: JSON carries no bytes.
@@ -1554,7 +1563,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
         change?.status === 'deleted' ? undefined : refusing(readFileBytes(join(worktree, file))),
       ]);
     }
-    const [original, current] = sides;
+    const [original, current] = between?.swapped ? sides.reverse() : sides;
     if (sides.some((side) => side !== undefined && isBinary(side))) {
       const base64 = (side: Uint8Array | undefined) =>
         side === undefined ? null : Buffer.from(side).toString('base64');
@@ -1858,6 +1867,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   );
   connection.onRequest('git.lastMessage', (params) => lastMessage(text(params, 'path'), git));
   connection.onRequest('agent.turns', (params) => listTurns(text(params, 'path'), git));
+  // Which turn wrote each line of a file, given its text: null where there have been none.
+  connection.onRequest('agent.writers', async (params) => {
+    const worktree = text(params, 'path');
+    const { path: file, text: contents } = fileOf({
+      ...(params as object),
+      path: (params as { file?: unknown }).file,
+    });
+    const underWay = await turns.underWay(worktree);
+    return lineWriters(worktree, file, contents, underWay, git, blameOptions(params));
+  });
   // What a session changed in the worktree, from before it to the files as they are.
   connection.onRequest('agent.changes', (params) =>
     sessionChanges(text(params, 'path'), text(params, 'session'), git),
@@ -1924,6 +1943,35 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (session) connection.notify('sessions.changed', session);
     return session ?? null;
   });
+  // Every session there has been, in Cerebro or not: those with a text in their name or in what was
+  // said, all without one; and one of them joining the project's own.
+  const history = new SessionHistory(options.transcripts, options.rg);
+  connection.onRequest('sessions.history', (params) => {
+    const { query, within } = params as { query?: unknown; within?: unknown };
+    // Empty, it's every session.
+    if (typeof query !== 'string') {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'query must be a string');
+    }
+    if (
+      within !== undefined &&
+      !(Array.isArray(within) && within.every((w) => typeof w === 'string'))
+    ) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'within must be strings');
+    }
+    return history.find(query, within);
+  });
+  connection.onRequest('sessions.adopt', async (params) => {
+    const past = await history.get(text(params, 'id'));
+    if (!past) return null;
+    const session = (await sessions).adopt(past);
+    connection.notify('sessions.changed', session);
+    return session;
+  });
+  // The project a session's folder is in, to open it: none once the folder's gone.
+  connection.onRequest(
+    'sessions.project',
+    async (params) => (await projectAt(text(params, 'folder'), git)) ?? null,
+  );
   const transcripts = new Transcripts();
   // A session's prompts, from its transcript: none for one not kept, or not yet told its transcript.
   connection.onRequest('sessions.prompts', async (params) => {

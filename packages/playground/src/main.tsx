@@ -121,12 +121,13 @@ import {
   diffTab,
   revisionOf,
   setupChanges,
+  showTurn,
   type Range,
 } from './changes.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { terminalLink, type FilePlace } from './links.js';
-import { ChatView, chooseView, showPrompt, showTerminal, viewOf } from './chat.js';
+import { ChatView, chooseView, showChat, showTerminal, viewOf } from './chat.js';
 import {
   AgentBadge,
   agentLabels,
@@ -136,6 +137,7 @@ import {
   setupAgents,
   type SessionGroup,
 } from './agents.js';
+import { sessionHistory, showPast, showPrompt } from './session-history.js';
 import {
   AgentSessions,
   followSession,
@@ -638,6 +640,12 @@ setupBlame(services, {
     showInLog(hash, path);
   },
   showHistory,
+  showTurn: (worktree, turn) => {
+    layout.toolWindows.show('agentChanges');
+    void showTurn(worktree, turn);
+  },
+  openSession: (worktree, turn) =>
+    showPrompt(projectOf(worktree) as ProjectState, turn, goToSession),
 });
 setupSelectionHistory(services, {
   open: (tab) => {
@@ -1522,7 +1530,9 @@ if (currentHost()) {
         ],
       }),
   });
-  setupAtWork(app.sessions, goToSession);
+  setupAtWork(app.sessions, goToSession, (project, id, message) => {
+    void showPast(project, id, message, goToSession);
+  });
   setupCredentials(app);
 } else {
   const timer = setInterval(() => {
@@ -2102,6 +2112,15 @@ services.commands.register({
   },
 });
 
+// Session History: every session there has been, found by what was said in it.
+services.commands.register({
+  id: 'agentSessions.history',
+  label: 'Session History',
+  dialog: true,
+  enabled: () => activeProject()?.host !== undefined,
+  run: () => sessionHistory(goToSession),
+});
+
 // New Session: an agent in the active worktree, under an id of Cerebro's, so its tab knows it from
 // the start.
 services.commands.register({
@@ -2501,7 +2520,7 @@ function Content(props: { id: string }) {
     return (
       <AgentSessions
         open={(id, prompt) => {
-          if (prompt !== undefined) showPrompt(id, prompt);
+          if (prompt !== undefined) showChat(id, prompt);
           openSession(id);
         }}
         menu={(event, ids) => {
@@ -2782,6 +2801,7 @@ function Diff(props: {
       titles={sideTitles(props.range, currentBranch(props.env))}
       {...(props.line === undefined ? {} : { scrollTo: { line: props.line } })}
       {...(document ? { document } : { now: () => documentRead(file)?.text.get().toString() })}
+      swapped={props.range?.swapped}
       worktree={props.env}
       fontSize={() => settings.get('editor.fontSize') as number}
       tabSize={() => settings.get('editor.tabSize') as number}
@@ -3044,6 +3064,11 @@ render(
                     commands={services.commands}
                     command="agentSessions.new"
                     icon={icon('add')}
+                  />,
+                  <ToolbarButton
+                    commands={services.commands}
+                    command="agentSessions.history"
+                    icon={icon('history')}
                   />,
                   <ToolbarButton
                     commands={services.commands}

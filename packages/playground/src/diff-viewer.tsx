@@ -391,6 +391,8 @@ export interface DiffViewerProps {
   onEdit?: (text: string) => void;
   /** The file's review notes, on the right side. */
   notes?: DiffNotesProps;
+  /** The side that's the file as it is (`DiffEditorProps`). */
+  fileSide?: 'a' | 'b';
   /** Each side's first line's number in its file, where they're parts of files (`DiffEditorProps`). */
   firstLines?: readonly [number, number];
 }
@@ -476,6 +478,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
             },
             ...(props.scrollTo ? { scrollTo: props.scrollTo } : {}),
             ...(props.onEdit ? { onEdit: props.onEdit } : {}),
+            ...(props.fileSide ? { fileSide: props.fileSide } : {}),
             ...props.notes,
           };
           return viewer.get() === 'unified' ? (
@@ -555,6 +558,11 @@ export function FileDiff(props: {
   /** A binary file's sides' names: the revision, or "Your version". */
   titles: readonly [string, string];
   document?: DiffDocument;
+  /**
+   * The document is the left side: shown, not edited, and without its review notes, which are left
+   * on the right one.
+   */
+  swapped?: boolean | undefined;
   /** The worktree the file's in, for its review notes. */
   worktree: string;
   /** The file as it is, read reactively, where neither side is it: the notes are on its lines. */
@@ -580,21 +588,22 @@ export function FileDiff(props: {
     shown = key;
     // Its notes on their lines, in a text no editor followed them to.
     if (document && 'text' in next && !('binary' in next)) {
-      settleNotes(worktree, file, next.text);
+      settleNotes(worktree, file, props.swapped ? next.original : next.text);
     }
     loaded.set(next);
   };
   const { document } = props;
+  /** The two sides, the document's text in its place, if it has one. */
+  const sides = (
+    { original, text }: { original: string; text: string },
+    now: string | undefined,
+  ) => (props.swapped ? { original: now ?? original, text } : { original, text: now ?? text });
   const watch = effect(() => {
     props.version?.();
     untracked(() => {
       props.read().then(
         (read) => {
-          show(
-            'binary' in read
-              ? read
-              : { original: read.original, text: document?.text() ?? read.text },
-          );
+          show('binary' in read ? read : sides(read, document?.text()));
         },
         (error: unknown) => {
           show({ error: (error as Error).message });
@@ -609,7 +618,7 @@ export function FileDiff(props: {
     untracked(() => {
       const now = loaded.peek();
       if (text !== undefined && now && !('error' in now) && !('binary' in now)) {
-        show({ original: now.original, text });
+        show(sides(now, text));
       }
     });
     return undefined;
@@ -658,8 +667,12 @@ export function FileDiff(props: {
             {...(props.navigation ? { navigation: props.navigation } : {})}
             {...(props.scrollTo ? { scrollTo: props.scrollTo } : {})}
             {...(props.focus ? { focus: true } : {})}
-            {...(untracked(() => document?.text()) === undefined ? {} : { onEdit: edit })}
-            notes={{ ...notesFor(state), noteDraft }}
+            {...(props.swapped
+              ? { fileSide: 'a' as const }
+              : {
+                  notes: { ...notesFor(state), noteDraft },
+                  ...(untracked(() => document?.text()) === undefined ? {} : { onEdit: edit }),
+                })}
           />
         );
       }}
@@ -670,12 +683,17 @@ export function FileDiff(props: {
 /**
  * A diff's sides' names: at two commits, theirs, shortened; against a branch or a tag, its name and
  * the current `branch`'s, as local; against a commit, its hash and "Local"; else the last commit's
- * and "Your version", as IntelliJ names a file as it is (a claim, from memory).
+ * and "Your version", as IntelliJ names a file as it is (a claim, from memory). Swapped, the other
+ * way round.
  */
 export const sideTitles = (
-  range: { from: string; to?: string } | undefined,
+  range: { from: string; to?: string; swapped?: true } | undefined,
   branch?: string,
 ): [string, string] => {
+  if (range?.swapped) {
+    const [theirs, local] = sideTitles({ from: range.from }, branch);
+    return [local, theirs];
+  }
   if (!range) return ['HEAD', 'Your version'];
   // IntelliJ's `DvcsCompareWithAction` and `VcsDiffUtil.getRevisionTitle`, read in its source.
   if (range.to === undefined) {

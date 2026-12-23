@@ -49,6 +49,24 @@ describe('MenuRegistry', () => {
     expect(menus.entries('nothing')).toEqual([]);
   });
 
+  it('makes items from what the menu acts on, none leaving no separator', () => {
+    const menus = new MenuRegistry();
+    menus.contribute({ menu: 'commit', item: { command: 'copy' }, group: 'a' });
+    menus.contribute({
+      menu: 'commit',
+      item: (context) =>
+        (context as string[]).map((name) => ({ submenu: 'branch', label: name, context: name })),
+      group: 'b',
+    });
+    expect(menus.entries('commit', ['x', 'y'])).toEqual([
+      { command: 'copy' },
+      { separator: true },
+      { submenu: 'branch', label: 'x', context: 'x' },
+      { submenu: 'branch', label: 'y', context: 'y' },
+    ]);
+    expect(menus.entries('commit', [])).toEqual([{ command: 'copy' }]);
+  });
+
   it('removes a contribution on dispose, and is reactive', () => {
     const menus = new MenuRegistry();
     const seen: number[] = [];

@@ -158,6 +158,19 @@ describe('a prompt sent', () => {
     endSession('p1');
   });
 
+  it('starts one opened on its Chat, its terminal never shown', async () => {
+    window.cerebro = bridge;
+    const view = sessionTerminal('p2', '/r');
+    expect(view?.running).toBe(false);
+    sendPrompt('p2', 'Go on');
+    await expect.poll(() => view?.running).toBe(true);
+    expect(host('/r').params('terminal.open').at(-1)).toMatchObject({
+      key: 'session:p2',
+      args: ['--session-id', 'p2', 'Go on'],
+    });
+    endSession('p2');
+  });
+
   it('goes to the Claude tool window’s agent while it runs', async () => {
     window.cerebro = bridge;
     expect(runningAgent('/r')).toBeUndefined();

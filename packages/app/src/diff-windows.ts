@@ -29,13 +29,13 @@ export const DIFF_DOCUMENT_SHOWN = 'cerebro:diff:document-shown';
 
 /**
  * What a diff window shows: a file of a project's worktree, against its last commit, between two,
- * or against a branch or a tag as it is (a range without `to`).
+ * or against a branch or a tag as it is (a range without `to`), on the left if `swapped`.
  */
 export interface DiffSpec {
   project: string;
   env: string;
   path: string;
-  range?: { from: string; to?: string };
+  range?: { from: string; to?: string; swapped?: true };
   /** The worktree's branch, against a branch or a tag: its side's title. None when detached. */
   branch?: string;
   /**
@@ -73,7 +73,12 @@ export function diffSpec(value: unknown): DiffSpec {
     !text(spec.project) ||
     !text(spec.env) ||
     !text(spec.path) ||
-    (range !== undefined && !(text(range.from) && (range.to === undefined || text(range.to)))) ||
+    (range !== undefined &&
+      !(
+        text(range.from) &&
+        (range.to === undefined || text(range.to)) &&
+        [undefined, true].includes(range.swapped)
+      )) ||
     (branch !== undefined && !text(branch)) ||
     (chain !== undefined &&
       !(Array.isArray(chain) && chain.every(text) && chain.includes(spec.path))) ||
@@ -88,7 +93,13 @@ export function diffSpec(value: unknown): DiffSpec {
     env: spec.env as string,
     path: spec.path as string,
     ...(range
-      ? { range: { from: range.from, ...(range.to === undefined ? {} : { to: range.to }) } }
+      ? {
+          range: {
+            from: range.from,
+            ...(range.to === undefined ? {} : { to: range.to }),
+            ...(range.swapped ? { swapped: true as const } : {}),
+          },
+        }
       : {}),
     ...(branch === undefined ? {} : { branch: branch as string }),
     ...(chain ? { chain: [...(chain as string[])] } : {}),

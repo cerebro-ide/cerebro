@@ -4,6 +4,7 @@ import {
   chmodSync,
   appendFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -707,6 +708,28 @@ describe('changes', () => {
     expect(await ui.request('git.diff', { ...range, file: 'b.ts' })).toEqual({
       original: 'at c1:b.ts',
       text: 'at c2:b.ts',
+    });
+  });
+
+  it('swaps the sides when asked: what was added is deleted, a renamed file found by the same path', async () => {
+    const git = vi.fn((_cwd: string, args: readonly string[]) =>
+      Promise.resolve(
+        args[0] === 'diff'
+          ? 'A\0a.ts\0D\0b.ts\0M\0c.ts\0R100\0old.ts\0new.ts\0'
+          : `at ${String(args[1])}`,
+      ),
+    );
+    const { ui } = connect(git);
+    const range = { path: '/w', from: 'c1', to: 'c2', swapped: true };
+    expect(await ui.request('git.changes', range)).toEqual([
+      { path: 'a.ts', status: 'deleted' },
+      { path: 'b.ts', status: 'added' },
+      { path: 'c.ts', status: 'modified' },
+      { path: 'new.ts', status: 'renamed', from: 'old.ts' },
+    ]);
+    expect(await ui.request('git.diff', { ...range, file: 'new.ts' })).toEqual({
+      original: 'at c2:new.ts',
+      text: 'at c1:old.ts',
     });
   });
 
@@ -2796,6 +2819,54 @@ describe('terminals', () => {
     rmSync(folder, { recursive: true, force: true });
   });
 
+  it('finds the sessions there have been, and takes one in', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'cerebro-host-history-'));
+    mkdirSync(join(folder, 'p'));
+    writeFileSync(
+      join(folder, 'p', 'old.jsonl'),
+      JSON.stringify({
+        type: 'user',
+        uuid: 'p1',
+        cwd: folder,
+        timestamp: '2026-12-22T03:00:00.000Z',
+        message: { content: 'Fix it' },
+      }),
+    );
+    // eslint-disable-next-line prefer-const -- the two refer to each other
+    let host: Connection;
+    const ui = new Connection((line) => {
+      host.receive(line);
+    });
+    host = new Connection((line) => {
+      ui.receive(line);
+    });
+    const stop = serveOn(host, { repo: '/r', transcripts: folder });
+    const changed = vi.fn();
+    ui.onNotification('sessions.changed', changed);
+    const old = expect.objectContaining({ id: 'old', name: 'Fix it' }) as object;
+    expect(await ui.request('sessions.history', { query: '' })).toEqual([old]);
+    expect(await ui.request('sessions.history', { query: 'fix' })).toEqual([
+      expect.objectContaining({ said: { id: 'p1', text: 'Fix it' } }),
+    ]);
+    expect(await ui.request('sessions.history', { query: '', within: ['/r'] })).toEqual([]);
+    await expect(ui.request('sessions.history', {})).rejects.toThrow('query must be a string');
+    for (const within of ['/r', [1]]) {
+      await expect(ui.request('sessions.history', { query: '', within })).rejects.toThrow(
+        'within must be strings',
+      );
+    }
+    expect(await ui.request('sessions.adopt', { id: 'none' })).toBeNull();
+    expect(changed).not.toHaveBeenCalled();
+    const adopted = await ui.request('sessions.adopt', { id: 'old' });
+    expect(adopted).toMatchObject({ id: 'old', state: 'done' });
+    expect(changed).toHaveBeenCalledWith(adopted);
+    expect(await ui.request('sessions.list')).toEqual([adopted]);
+    expect(await ui.request('sessions.project', { folder })).toBe(folder);
+    expect(await ui.request('sessions.project', { folder: join(folder, 'gone') })).toBeNull();
+    await stop();
+    rmSync(folder, { recursive: true, force: true });
+  });
+
   it('keeps the project’s sessions from their hooks, in its file, and lists them', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'cerebro-host-sessions-'));
     const spawn = vi.fn(() => fake().pty);
@@ -2939,6 +3010,23 @@ describe('terminals', () => {
       original: 'before',
       text: 'after',
     });
+    // Who wrote each line of a file, once git has it in a commit.
+    const commit = ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'one'];
+    execFileSync('git', ['add', '.'], { cwd: dir });
+    execFileSync('git', commit, { cwd: dir });
+    const asked = { path: dir, file: 'a.txt', text: 'after\nsince' };
+    expect(await ui.request('agent.writers', asked)).toMatchObject({
+      writers: [
+        { turn: { prompt: 'Change a', id: turn.id } },
+        { time: expect.any(Number) as number },
+      ],
+      lines: [0, 1],
+    });
+    for (const bad of [{ text: 1 }, { file: '' }, { movements: 'all' }]) {
+      await expect(ui.request('agent.writers', { ...asked, ...bad })).rejects.toMatchObject({
+        code: ErrorCodes.InvalidParams,
+      });
+    }
     await stop();
     rmSync(dir, { recursive: true, force: true });
   });

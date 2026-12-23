@@ -367,16 +367,17 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
   const nextOf = () => blocks.get().find((block) => block.start > caret.get());
   const previousOf = () => blocks.get().findLast((block) => block.end <= caret.get());
 
-  // Jump to Source: a line of the right's, or for a removed one, where its change is on the right.
+  // Jump to Source: a line of the file's side, or for one it doesn't have, where it would be there.
   diffs.set(container, () => {
     const head = view.state.selection.main.head;
     const line = view.state.doc.lineAt(head);
     const n = line.number - 1;
-    // Every line has its numbers; one with none on the right is a change's.
-    const right = (unified.lines[n] as Unified['lines'][number]).b;
-    if (right !== undefined) return { line: right, column: head - line.from };
-    const block = unified.blocks.find(({ start, end }) => start <= n && n < end) as Block;
-    return { line: Math.min(block.change.start2, b.lines - 1), column: 0 };
+    const side = props.fileSide ?? 'b';
+    const own = unified.lines[n]?.[side];
+    if (own !== undefined) return { line: own, column: head - line.from };
+    const before = unified.lines.slice(0, n).findLast((numbers) => numbers[side] !== undefined);
+    const last = (side === 'a' ? a : b).lines - 1;
+    return { line: Math.min((before?.[side] ?? -1) + 1, last), column: 0 };
   });
 
   const kept = draft;

@@ -188,7 +188,7 @@ describe('Show Diff with Working Tree', () => {
     await showDiff('feature');
     await expect
       .poll(words)
-      .toBe('Difference between current working tree on main and files in feature:');
+      .toBe('Difference between current working tree on main and files in feature: Swap Branches');
     // Under its folder, as IntelliJ's changes trees group them.
     await expect
       .poll(() =>
@@ -199,7 +199,7 @@ describe('Show Diff with Working Tree', () => {
     await showDiff('main');
     await expect
       .poll(words)
-      .toBe('Difference between current working tree on main and files in main:');
+      .toBe('Difference between current working tree on main and files in main: Swap Branches');
     expect(document.querySelectorAll('.cerebro-stripe-button[data-id="vcsChanges"]')).toHaveLength(
       1,
     );
@@ -318,6 +318,29 @@ describe('a diff tab', () => {
     doc.saved();
     answers.delete('fs.read');
     env().editor.close(env().editor.activeGroup.id, diffTab('src/edited.ts').id);
+    // Swapped: the document on the left, followed there; neither side edited, nor noted.
+    answers.set('fs.read', { text: 'd\n' });
+    answers.set('git.diff', { original: 'saved\n', text: 'theirs\n' });
+    const swapped = diffTab('src/swapped.ts', { from: 'refs/heads/b', swapped: true });
+    env().editor.open(swapped);
+    await expect.poll(() => sides().map((side) => side.textContent)).toEqual(['d', 'theirs']);
+    const left = documentRead('/r/src/swapped.ts') as EditorDocument;
+    left.replace('typed\n');
+    await expect.poll(() => sides().map((side) => side.textContent)).toEqual(['typed', 'theirs']);
+    for (const side of [0, 1]) {
+      await userEvent.click(sides()[side] as Element);
+      await userEvent.keyboard('x{Control>}{Alt>}c{/Alt}{/Control}');
+    }
+    expect(sides().map((side) => side.textContent)).toEqual(['typed', 'theirs']);
+    expect(notesOf('/r')).toEqual([]);
+    left.saved();
+    env().editor.close(env().editor.activeGroup.id, swapped.id);
+    // Unread, what git has.
+    answers.set('fs.read', new Error('ENOENT'));
+    const unread = diffTab('src/unread.ts', { from: 'refs/heads/b', swapped: true });
+    env().editor.open(unread);
+    await expect.poll(() => sides().map((side) => side.textContent)).toEqual(['saved', 'theirs']);
+    env().editor.close(env().editor.activeGroup.id, unread.id);
     // Deleted: its document can't be read; what git has, not edited.
     answers.set('fs.read', new Error('ENOENT'));
     answers.set('git.diff', { original: 'gone\n', text: '' });
@@ -756,9 +779,13 @@ describe('the Git window', () => {
       .not.toBeNull();
     // A commit's file opens its diff in a window of its own, which goes through its files.
     const window = '.cerebro-tool-window[data-id="git"]';
+    const branchesRead = () => host('/r').params('git.recentCheckouts').length;
+    const read = branchesRead();
     await userEvent.click(
       document.querySelector(`${window} .playground-log__commits .cerebro-tree-row`) as Element,
     );
+    // The branches read, for its menu's branch actions: with one selected.
+    await expect.poll(branchesRead).toBe(read + 1);
     // Under its folder, as IntelliJ's changes trees group them.
     const file = await vi.waitUntil(() =>
       [...document.querySelectorAll(`${window} .playground-log__files .cerebro-tree-row`)].find(
@@ -1087,6 +1114,38 @@ describe('the Agent Changes window', () => {
     await userEvent.dblClick(row('turn:t2:src/t.ts'));
     await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/t.ts');
     await userEvent.click(stripe('agentChanges'));
+  });
+});
+
+describe('a line an agent wrote, annotated', () => {
+  it('shows its turn in Agent Changes on a click, and opens its session from its menu', async () => {
+    const turn = { start: 'b', prompt: 'Fix it', session: 'w', started: 0 };
+    answers.set('git.blame', { lines: [null, null], origins: [null, null], commits: [] });
+    answers.set('agent.writers', { writers: [{ turn, time: 1 }], lines: [0, 0] });
+    answers.set('sessions.adopt', { id: 'w', name: 'Fix it', cwd: '/r', state: 'done', time: 0 });
+    answers.set('sessions.prompts', [{ id: 'p', text: 'Fix it', time: 0 }]);
+    answers.set('agent.changes', []);
+    answers.set('git.changes', []);
+    answers.set('agent.turns', [{ id: 't9', ...turn, end: 'c', time: 1 }]);
+    env().editor.open({ id: '/r/src/w.ts', title: 'w.ts' });
+    const gutters = await vi.waitUntil(() => editorRoot()?.querySelector('.cm-gutters'));
+    await userEvent.click(gutters, { button: 'right' });
+    await userEvent.click(menuItem('Annotate with Git Blame'));
+    const line = () => editorRoot()?.querySelector('.cerebro-annotation__icon') as HTMLElement;
+    await expect.poll(line).toBeTruthy();
+    await userEvent.click(line());
+    await expect
+      .poll(() => document.querySelector('[data-key="turn:t9"]')?.getAttribute('aria-selected'))
+      .toBe('true');
+    await userEvent.click(line(), { button: 'right' });
+    await userEvent.click(menuItem('Open Session'));
+    await expect.poll(() => env().editor.activeGroup.active).toBe('session:w');
+    closeTabs();
+    await userEvent.click(stripe('agentChanges'));
+    agentSessions.delete('w');
+    for (const method of ['git.blame', 'agent.writers', 'sessions.adopt', 'sessions.prompts']) {
+      answers.delete(method);
+    }
   });
 });
 
@@ -4418,12 +4477,37 @@ describe('the window’s projects', () => {
     if (document.querySelector('.cerebro-tool-window[data-id="claude"]')) {
       await userEvent.click(stripe('claude'));
     }
-    sessionAsked('tool');
+    sessionAsked('tool', '/r');
     await expect.poll(() => env().id).toBe('/r');
     await expect
       .poll(() => document.querySelector('.cerebro-tool-window[data-id="claude"]'))
       .not.toBeNull();
     expect(env().editor.activeGroup.active).not.toBe('session:tool');
+    // One there was before, found in another window's Session History: on its Chat, in its project.
+    answers.set('sessions.adopt', {
+      id: 'old',
+      name: 'Old one',
+      cwd: '/r',
+      state: 'done',
+      time: 1,
+    });
+    sessionAsked('old', '/r', {});
+    await expect.poll(() => env().editor.activeGroup.active).toBe('session:old');
+    expect(agentSessions.get('old')?.project).toBe('/r');
+    closeTabs();
+    // And from this window's, from the Agent Sessions' header.
+    answers.set('sessions.history', [{ id: 'old', name: 'Old one', cwd: '/r', time: 1 }]);
+    const agentsShown = document.querySelector('.cerebro-tool-window[data-id="agentSessions"]');
+    if (!agentsShown) await userEvent.click(stripe('agentSessions'));
+    await userEvent.click(q('button[aria-label="Session History…"]'));
+    await expect.poll(popupItems).toEqual(['Old one']);
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => env().editor.activeGroup.active).toBe('session:old');
+    closeTabs();
+    if (!agentsShown) await userEvent.click(stripe('agentSessions'));
+    answers.delete('sessions.adopt');
+    answers.delete('sessions.history');
+    agentSessions.delete('old');
     await userEvent.click(stripe('claude'));
     // None at work: said, from Search Everywhere.
     for (const s of agentSessions.values()) agentSessions.set(s.id, { ...s, state: 'done' });

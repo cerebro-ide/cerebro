@@ -28,7 +28,7 @@ export interface DiffSpec {
   project: string;
   env: string;
   path: string;
-  range?: { from: string; to?: string };
+  range?: { from: string; to?: string; swapped?: true };
   /**
    * The worktree's branch, for a diff against another branch or a tag: its local side's title.
    * Undefined when HEAD is detached.
@@ -64,6 +64,11 @@ export interface SessionAtWork {
   since: number;
   /** What it asks, does, or answered (`Session`'s in agents.tsx). */
   last?: { tool?: string; text: string };
+}
+
+/** A session there was before, to show at a message, if one was found. */
+export interface PastShown {
+  message?: string | undefined;
 }
 
 declare global {
@@ -108,15 +113,18 @@ declare global {
         tell(sessions: readonly SessionAtWork[]): void;
         /** The other windows', each time one's change. */
         onOthers(listener: (sessions: readonly SessionAtWork[]) => void): () => void;
-        /** Shows another window's session there, the window in front. */
-        show(project: string, id: string): Promise<void>;
+        /**
+         * Shows a project's session in its window, in front; or one there was before, at a message
+         * if given, which joins the project's.
+         */
+        show(project: string, id: string, past?: PastShown): Promise<void>;
         /**
          * The system notifies of one of the window's own, a click showing it, unless a window of the
          * app is in use. Fails, saying why, if it can't.
          */
         notify(project: string, id: string, title: string, body: string): Promise<void>;
-        /** One of the window's own is asked for in another: show it. */
-        onShow(listener: (id: string) => void): () => void;
+        /** One of its projects' is asked for, in another window or this one: show it. */
+        onShow(listener: (id: string, project: string, past?: PastShown) => void): () => void;
       };
       /** Diffs in windows of their own. */
       diff: {

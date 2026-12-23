@@ -230,16 +230,6 @@ support".
 Approved in outline (2026-12-22): `docs/phase-2-proposal.md`; the first piece, being built:
 `docs/design-review-notes.md`.
 
-### Swap Branches in Show Diff with Working Tree (proposed: a reshaping, for Ido's word)
-
-IntelliJ's link after the window's label (`CompareBranchesDiffPanel.swapSides`): a saved setting
-(`DvcsCompareSettings`) that turns the label round ("Difference between files in feature and
-current working tree on main:") and each change's sides. A diff tab can't show the working tree on
-its left yet: its `Range` is a ref against a ref, or against the working tree on the right. Swapping
-needs the range, the tab id's encoding, the Diff view's sides (titles, the editable one) and the
-diff window's parameters to carry which side is which. Proposed before doing it, as it reshapes the
-diff's model for one link (CLAUDE.md).
-
 ### A popup that holds controls (proposed: a reshaping, for Ido's word)
 
 IntelliJ shows some choosers as popups with controls of their own, at the caret: Toggle Bookmark
@@ -282,17 +272,6 @@ Through every turn's needs each entry to carry its range: the chain is typed as 
 places (the Log, the shelf, branches, Compare Branches, the app's IPC), so it's proposed first, as
 a reshaping (CLAUDE.md).
 
-### The Log commit menu's branch and tag submenus (proposed: a reshaping, for Ido's word)
-
-Found 2026-12-04, for the Log decision's Not yet. IntelliJ's commit menu has a submenu for each
-branch and tag on the commit, other than the current branch: "Branch 'feature'" with that branch's
-actions (as the branches popup's), "Tag 'v1'" with the tag's, the branches under one "Branches"
-submenu past two, the tags under "Tags" past one; with no branch on it, Rebase onto the commit
-instead (`GitLogBranchOperationsActionGroup`, `MAX_BRANCH_GROUPS` 2, `MAX_TAG_GROUPS` 1, read from
-its source). Cerebro's menus are contributed by id, each submenu another menu acting on the same
-context (`MenuRegistry`); this needs submenus made from the context, each acting on its own (the
-branch's), in `commands` and `ui-menu`: so it's proposed first.
-
 ### Group by Directory in the branches popup (proposed: a reshaping, for Ido's word)
 
 Found 2026-12-04, for the Branches decision's Not yet. IntelliJ's popup settings have Group by
@@ -301,7 +280,7 @@ Directory after the filter, the branches pane's own action, so one setting group
 read from its source). IntelliJ's popup is a tree; Cerebro's is a searchable list (`openPicker`), so
 folders there need the popup built as a tree, with search over it: proposed first.
 
-### The Log's rows read by their hashes (to propose)
+### The Log's rows read by their hashes (approved 2026-12-23)
 
 Claude's proposal (2026-12-21), with Collapse Linear Branches: the Log reads the whole graph before
 its first page, so its pages could always be read by their hashes, from the graph (the host's
@@ -375,14 +354,11 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   Alt+Enter" (the bulb, commands, fixes across files).
 - **Merge conflicts:** see "Not yet" in the decision "Merge conflicts".
 - **The diff viewer:** see "Not yet" in the decision "The diff viewer, as IntelliJ's".
-- **The Log's Checkout submenu needs menu items made from the context** (found 2026-11-11, adding
-  the Log's commit menu, #182): IntelliJ's lists the commit's branches (then Checkout Revision),
-  which change from commit to commit, but `@cerebro-ide/commands`' menus are contributed once and
-  a submenu only refers to another menu, so its items can't come from the commit right-clicked.
-  It needs a contribution that makes its items from the context (as the Branches popup's lists
-  are made today, outside the menus): a change to a shared package, to be proposed before it's
-  built. The Git submenu's Add to .gitignore needs it too (2026-11-16): IntelliJ's lists each
-  .gitignore in the file's folder or above it.
+- **The Log's Checkout submenu** (found 2026-11-11, adding the Log's commit menu, #182):
+  IntelliJ's lists the commit's branches, then Checkout Revision. Menus' items can be made from what
+  the menu acts on since 2026-12-23 (the commit menu's branch and tag submenus), which it waited
+  for. The Git submenu's Add to .gitignore did too (2026-11-16): IntelliJ's lists each .gitignore in
+  the file's folder or above it. Neither is approved yet.
 - **The e2e run's first app start can take over 5 s on macOS and Windows in CI** (measured
   2026-11-11, #179, run 43049756595: `app.test.ts`, the first file, timed out waiting 5 s for the
   window on both, its toolbar showing just then on macOS; the run's other starts took 0.2–0.9 s,

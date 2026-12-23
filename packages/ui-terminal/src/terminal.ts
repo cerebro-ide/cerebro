@@ -243,9 +243,10 @@ export class TerminalView {
     return this.starting || (this.id !== undefined && !this.exited);
   }
 
-  /** Starts a process that ended again, as Enter does; one not started yet starts as it's shown. */
+  /** Starts a process that ended again, as Enter does, or one not started yet, before it's shown. */
   restart(): void {
     if (this.exited) this.send('\r');
+    else if (!this.running) this.begin();
   }
 
   /** Removes the view; the process keeps running in the host, for a view made again. */
@@ -396,14 +397,15 @@ export class TerminalView {
     this.exited = false;
     const { key, cwd, command, agent } = this.options;
     const args = typeof this.options.args === 'function' ? this.options.args() : this.options.args;
+    const { cols, rows } = this.terminal;
     const opened = await this.backend.open({
       key,
       cwd,
       ...(command === undefined ? {} : { command }),
       ...(args === undefined ? {} : { args }),
       ...(agent === true ? { agent } : {}),
-      cols: this.terminal.cols,
-      rows: this.terminal.rows,
+      cols,
+      rows,
     });
     this.id = opened.id;
     this.starting = false;
@@ -416,8 +418,15 @@ export class TerminalView {
       else exitCode = held.exitCode;
     }
     this.held = [];
-    if (exitCode !== undefined) this.ended(exitCode);
-    else if (this.queued !== '') {
+    if (exitCode !== undefined) {
+      this.ended(exitCode);
+      return;
+    }
+    // Shown, or made another size, while it started.
+    if (cols !== this.terminal.cols || rows !== this.terminal.rows) {
+      this.backend.resize(opened.id, this.terminal.cols, this.terminal.rows);
+    }
+    if (this.queued !== '') {
       this.backend.write(opened.id, this.queued);
       this.queued = '';
     }
