@@ -644,6 +644,77 @@ describe('links', () => {
     expect(view.element.classList).not.toContain('cerebro-terminal--link');
   });
 
+  /** Until the pointer is over a link a program marked, by its address: none, ''. */
+  const marked = (view: TerminalView, address: string) =>
+    vi.waitFor(() => {
+      expect(viewport(view).title).toBe(address);
+    });
+  const press = (view: TerminalView, line: number, col: number) => {
+    pointer(viewport(view), 'pointerdown', cellAt(view, line, col), { ctrlKey: true });
+  };
+  /** Starts a link to an address, or ends one without. */
+  const mark = (address = '') => `\x1b]8;${address === '' ? '' : 'id=1'};${address}\x1b\\`;
+
+  it('that a program marks (OSC 8) open their address, whatever their text says', async () => {
+    const { host, view, opened } = await linked(
+      `see ${mark('https://x.y/a;b')}the src/a.ts page${mark()} ${mark('https://x.y/no')}${mark()}src/c.ts`,
+    );
+    // Underlined from the start, as the program said it's one.
+    await shown(view, 'the src/a.ts page');
+    hover(view, 0, 9);
+    await marked(view, 'https://x.y/a;b');
+    expect(view.element.classList).toContain('cerebro-terminal--link');
+    press(view, 0, 9);
+    expect(opened).toEqual(['https://x.y/a;b']);
+    // Beside it, what the text reads as.
+    hover(view, 0, 24);
+    await marked(view, '');
+    await shown(view, 'the src/a.ts pagesrc/c.ts');
+    // Written over, the text's own again.
+    host.output(1, '\rsee the src/b.ts');
+    await settle();
+    hover(view, 0, 9);
+    await vi.waitFor(() => {
+      expect(view.element.classList).toContain('cerebro-terminal--link');
+    });
+    expect(viewport(view).title).toBe('');
+    press(view, 0, 9);
+    expect(opened).toEqual(['https://x.y/a;b', 'src/b.ts']);
+  });
+
+  it('that a program marks go on over lines, and go with them; a thousand are kept', async () => {
+    // One started before another ends the first; the last ends as its line does.
+    const { host, view } = await linked(
+      `${mark('https://x.y/1')}one\r\ntwo${mark('https://x.y/2')}three\r\n${mark()}last`,
+    );
+    hover(view, 0, 1);
+    await marked(view, 'https://x.y/1');
+    hover(view, 1, 4);
+    await marked(view, 'https://x.y/2');
+    hover(view, 2, 1);
+    await marked(view, '');
+    const many = Array.from({ length: 1000 }, (_, i) => `${mark(`https://x.y/n${String(i)}`)}n`);
+    host.output(1, `\r\n${many.join('')}${mark()}`);
+    await settle();
+    const line = view.text().split('\n').length - 1;
+    hover(view, line, 0);
+    await vi.waitFor(() => {
+      expect(viewport(view).title).toContain('https://x.y/n');
+    });
+    hover(view, 0, 1);
+    await marked(view, '');
+    // Their lines cleared, so are they; a new one is one.
+    host.output(1, `${'\r\n'.repeat(30)}\x1b[3J\x1b[Hcleared`);
+    await settle();
+    hover(view, 0, 2);
+    await settle();
+    expect(viewport(view).title).toBe('');
+    host.output(1, `\x1b[H${mark('https://x.y/3')}new${mark()}`);
+    await settle();
+    hover(view, 0, 1);
+    await marked(view, 'https://x.y/3');
+  });
+
   it('go with the lines they were on', async () => {
     const { host, view } = await linked(`${'x\r\n'.repeat(100)}src/a.ts`);
     const line = view.text().split('\n').length - 1;

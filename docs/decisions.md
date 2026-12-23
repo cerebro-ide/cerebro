@@ -7847,8 +7847,11 @@ worktree, and a Claude tool window running `claude`.
   - A path that isn't there is the one file of the worktree whose path ends so, as in Chat (added
     2026-12-23): Vitest prints a test's from its package, and a shell may have gone elsewhere with
     `cd`. Several files' isn't a link.
-  - **Not yet:** a folder, which WebStorm shows in the Project view; its "Open link" in a tooltip; links a program
-    marks itself (OSC 8); one a program breaks into lines of its own, as Claude Code may (a claim).
+  - **Links a program marks itself** (OSC 8, as `ls --hyperlink` does; added 2026-12-23) open the
+    address it gives, whatever their text says, so that address shows as a tooltip. They're
+    underlined from the start (xterm's), and the last 1,000 are kept (Claude's choices, open to
+    change). A `file:` address may name the computer; the name isn't checked against this one's.
+  - **Not yet:** a folder, which WebStorm shows in the Project view; its "Open link" in a tooltip; one a program breaks into lines of its own, as Claude Code may (a claim).
 - **Not done:** small gaps between block characters at line height 1.2, and our cursor's outline
   showing over Claude's own input while unfocused.
 
