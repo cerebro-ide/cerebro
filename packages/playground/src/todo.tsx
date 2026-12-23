@@ -97,13 +97,15 @@ interface Found {
   limited: boolean;
 }
 
+/** A file's TODOs, each a row: one of several lines reads on in it, what ends its comment left out. */
 const matchesOf = (path: string, text: string): TextMatch[] =>
-  todosIn(path, text, todosFound()).map((todo) => ({
-    path,
-    line: todo.line,
-    text: todo.text,
-    ranges: [todo.range],
-  }));
+  todosIn(path, text, todosFound()).map((todo) => {
+    const [from, to] = todo.range;
+    if (todo.rest.length === 0)
+      return { path, line: todo.line, text: todo.text, ranges: [[from, to]] };
+    const whole = [todo.text.slice(0, to), ...todo.rest].join(' ');
+    return { path, line: todo.line, text: whole, ranges: [[from, whole.length]] };
+  });
 
 /** The project's TODOs, or its changed files', each reading keeping what's parsed for the next. */
 function reader(host: Host, worktree: string, tab: 'project' | 'changes') {

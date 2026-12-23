@@ -54,6 +54,14 @@ describe('a file’s TODOs', () => {
     expect(with_()).toEqual([]);
   });
 
+  it('have their next lines, indented further, up to the comment’s end', () => {
+    const text = '/* TODO: split\n *   this one\n *   in two */\n// TODO b\n// c';
+    expect(todosIn('a.ts', text).map(({ line, rest }) => [line, rest])).toEqual([
+      [0, ['this one', 'in two']],
+      [3, []],
+    ]);
+  });
+
   it('are after a comment’s mark in a language the editor doesn’t know', () => {
     expect(
       found('a.go', 'todo := 1', 'x() // TODO x', '/*', ' * TODO y', ' */', '-- FIXME z'),

@@ -100,6 +100,18 @@ describe('the TODO tool window', () => {
     await expect.poll(note).toBe('No TODO items found');
   });
 
+  it('has a TODO’s next lines in its row, all of it one item', async () => {
+    files = [
+      { path: '/r/a.ts', text: 'f(); /* TODO: split\n *         this\n *         one */\n' },
+    ];
+    const { box, rows, title } = mount();
+    await expect.poll(title).toBe('Found 1 TODO item in 1 file');
+    expect(rows().at(-1)).toBe('1f(); /* TODO: split this one');
+    expect(box.querySelector('.playground-occurrences__match')?.textContent).toBe(
+      'TODO: split this one',
+    );
+  });
+
   it('lists those that start with the words Settings → Editor → TODO has, as they change', async () => {
     files = [{ path: '/r/a.ts', text: '// TODO one\n// HACK: two\n' }];
     const { rows } = mount();

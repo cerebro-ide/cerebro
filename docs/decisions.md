@@ -4679,6 +4679,8 @@ The choices below are Claude's, open to change.
   `TODO, FIXME` to begin with, for every project, as WebStorm's. `HACK` or `XXX`, say, or what an agent
   marks its shortcuts with. Words, where WebStorm has a table of regular expressions: the host looks
   for them with ripgrep and the editor with JavaScript's, which don't read every expression alike.
+- **A TODO's next lines** (added 2026-12-23) follow its first in its row, so what an agent left to do
+  reads whole in the window. WebStorm puts them under it (a claim); a row here is one line.
 - **Navigate with Single Click** (added 2026-12-23), in this window's header and the Find window's, one
   setting for both: the line selected opens in the editor, the focus left in the tree. Off to start
   with, as the Hierarchy window's.
@@ -4686,7 +4688,7 @@ The choices below are Claude's, open to change.
   title then counts ("Found 2 HACK items"), and Edit Words…, to the settings' page. WebStorm's filters are
   named sets of its patterns; one word at a time does for a few words. Not kept once the app is
   closed, so that no item stays hidden by a filter chosen another day.
-- **Not yet:** the Scope Based tab (Cerebro has no scopes); each word's own icon and colour; a TODO's next lines in the window.
+- **Not yet:** the Scope Based tab (Cerebro has no scopes); each word's own icon and colour.
 
 ## Who wrote each line (2026-12-23)
 
