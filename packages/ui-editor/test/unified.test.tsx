@@ -11,6 +11,7 @@ import {
   UnifiedDiffEditor,
   type DiffControl,
   type DiffEditorProps,
+  type FileScope,
 } from '../src/index.js';
 import { unify } from '../src/unified.js';
 
@@ -207,6 +208,57 @@ describe('the unified diff editor', () => {
     await expect.poll(folds).toEqual(['29 unchanged lines', '28 unchanged lines']);
     context.set(8);
     await expect.poll(folds).toEqual(['22 unchanged lines', '21 unchanged lines']);
+  });
+
+  it('names what the text goes on in after a fold, in the file’s lines on either side', async () => {
+    // Two lines gone at the 10th, one changed at the 40th; each symbol by its lines in the file.
+    const original = Array.from({ length: 60 }, (_, i) => `line ${String(i)}`);
+    const text = original.with(40, 'changed').toSpliced(10, 2);
+    const scope = (name: string, from: number, to: number): FileScope => ({
+      name,
+      from: { line: from, column: 0 },
+      to: { line: to, column: 1 },
+      at: { line: from, column: 0 },
+      children: [],
+    });
+    const texts = { path: 'a.txt', original: original.join('\n'), text: text.join('\n') };
+    const names = (root: ShadowRoot) =>
+      [...root.querySelectorAll('.cm-diff-fold')].map((fold) => fold.textContent.trim());
+    // The second fold goes on at the original's 36th line, the text's 34th.
+    const answers: ((found: FileScope[]) => void)[] = [];
+    const ignore = signal<'none' | 'whitespacesAndEmptyLines'>('none');
+    const ask = vi.fn(
+      () =>
+        new Promise<FileScope[]>((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    // Not asked for with nothing folded.
+    mount({ ...texts, scopes: ask });
+    expect(ask).not.toHaveBeenCalled();
+    cleanup?.();
+    const root = mount({ ...texts, collapse: () => true, scopes: ask, ignore: () => ignore.get() });
+    await expect.poll(() => ask.mock.calls).toEqual([[texts.text]]);
+    // Compared again before the answer: that one's dropped.
+    ignore.set('whitespacesAndEmptyLines');
+    answers[0]?.([scope('dropped', 1, 50)]);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(names(root)).toEqual(['', '', '']);
+    cleanup?.();
+    const right = mount({
+      ...texts,
+      collapse: () => true,
+      scopes: () => Promise.resolve([scope('until', 20, 33), scope('from', 33, 36)]),
+    });
+    await expect.poll(() => names(right)).toEqual(['', 'from', '']);
+    cleanup?.();
+    const left = mount({
+      ...texts,
+      collapse: () => true,
+      fileSide: 'a',
+      scopes: () => Promise.resolve([scope('until', 20, 35), scope('from', 35, 38)]),
+    });
+    await expect.poll(() => names(left)).toEqual(['', 'from', '']);
   });
 
   it('starts at the last change if asked, and takes the focus when asked', () => {

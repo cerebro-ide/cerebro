@@ -11,6 +11,7 @@ import {
   transferLine,
   type DiffControl,
   type DiffEditorProps,
+  type FileScope,
   type HighlightPolicy,
   type IgnorePolicy,
 } from '../src/index.js';
@@ -290,6 +291,57 @@ describe('collapsing unchanged fragments', () => {
     await expect.poll(() => folds(root, 'b')).toEqual(['46 unchanged lines', '47 unchanged lines']);
     context.set(8);
     await expect.poll(() => folds(root, 'b')).toEqual(['42 unchanged lines', '41 unchanged lines']);
+  });
+
+  it('names what the text goes on in after a fold, on the side that’s the file', async () => {
+    const scope = (name: string, from: number, to: number, children: FileScope[] = []) => ({
+      name,
+      from: { line: from, column: 0 },
+      to: { line: to, column: 1 },
+      at: { line: from, column: 0 },
+      children,
+    });
+    // The first fold ends at line 46: `next` starts there, so it's seen; `past` is over.
+    const found = [scope('Shape', 2, 80, [scope('past', 3, 40), scope('area', 41, 55)])];
+    found[0]?.children.push(scope('next', 46, 50));
+    const collapse = signal(false);
+    const ask = vi.fn(() => Promise.resolve(found));
+    const names = (root: ShadowRoot, side: 'a' | 'b') =>
+      [...root.querySelectorAll(`.cm-diff-${side} .cm-diff-fold`)].map((f) => f.textContent.trim());
+    const props = {
+      path: 'a.txt',
+      original: original.join('\n'),
+      text: text.join('\n'),
+      collapse: () => collapse.get(),
+      scopes: ask,
+    };
+    // Not asked for with nothing folded.
+    mount({ path: 'a.txt', original: props.original, text: props.text, scopes: ask });
+    expect(ask).not.toHaveBeenCalled();
+    cleanup?.();
+    const root = mount(props);
+    expect(ask).not.toHaveBeenCalled();
+    collapse.set(true);
+    // None for the last: no text after it.
+    await expect.poll(() => names(root, 'b')).toEqual(['Shape › area', '']);
+    expect(ask.mock.calls).toEqual([[text.join('\n')]]);
+    expect(folds(root, 'b')).toEqual(['46 unchanged lines, Shape › area', '45 unchanged lines']);
+    await expect.poll(() => names(root, 'a')).toEqual(['', '']);
+    // As high as without: a line.
+    const heights = [...root.querySelectorAll<HTMLElement>('.cm-diff-fold')].map(
+      (fold) => fold.offsetHeight,
+    );
+    expect(new Set(heights).size).toBe(1);
+    // More shown: the text goes on at line 42, then at 34.
+    await userEvent.click(root.querySelector('.cm-diff-b .cm-diff-fold') as Element);
+    await expect.poll(() => names(root, 'b')).toEqual(['Shape › area', '']);
+    await userEvent.click(root.querySelector('.cm-diff-b .cm-diff-fold') as Element);
+    await expect.poll(() => names(root, 'b')).toEqual(['Shape › past', '']);
+    cleanup?.();
+    // The file on the left.
+    const swapped = mount({ ...props, fileSide: 'a' });
+    await expect.poll(() => names(swapped, 'a')).toEqual(['Shape › area', '']);
+    expect(names(swapped, 'b')).toEqual(['', '']);
   });
 
   it('shows all at once a fold too short to keep folding', async () => {

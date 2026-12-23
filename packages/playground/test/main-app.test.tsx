@@ -335,7 +335,39 @@ describe('a diff tab', () => {
     expect(notesOf('/r')).toEqual([]);
     left.saved();
     env().editor.close(env().editor.activeGroup.id, swapped.id);
+    // Its folds name what they're in, from the file's language server; without one, they don't.
+    const same = 'same\n'.repeat(20);
+    const folds = () =>
+      [
+        ...(document
+          .querySelector('.cerebro-editor-tab-content--active .cerebro-editor-diff')
+          ?.shadowRoot?.querySelectorAll('.cm-diff-b .cm-diff-fold') ?? []),
+      ].map((fold) => fold.textContent.trim());
+    answers.set('git.diff', { original: `${same}old\n`, text: '' });
+    answers.set('fs.read', { text: `${same}new\n` });
+    const shape = { line: 0, column: 0 };
+    // A tab still open asks too, of its own text.
+    answers.set('lsp.structure', ({ path }: { path: string }) =>
+      path === '/r/src/folded.ts'
+        ? [{ name: 'Shape', from: shape, to: { line: 20, column: 3 }, at: shape, children: [] }]
+        : [],
+    );
+    const folded = diffTab('src/folded.ts');
+    env().editor.open(folded);
+    await expect.poll(folds).toEqual(['Shape']);
+    expect(host('/r').params('lsp.structure')).toContainEqual({
+      worktree: '/r',
+      path: '/r/src/folded.ts',
+      text: `${same}new\n`,
+    });
+    env().editor.close(env().editor.activeGroup.id, folded.id);
+    answers.set('lsp.structure', new Error('no server'));
+    env().editor.open(diffTab('src/unnamed.ts'));
+    await expect.poll(folds).toEqual(['']);
+    env().editor.close(env().editor.activeGroup.id, diffTab('src/unnamed.ts').id);
+    answers.delete('lsp.structure');
     // Unread, what git has.
+    answers.set('git.diff', { original: 'saved\n', text: 'theirs\n' });
     answers.set('fs.read', new Error('ENOENT'));
     const unread = diffTab('src/unread.ts', { from: 'refs/heads/b', swapped: true });
     env().editor.open(unread);

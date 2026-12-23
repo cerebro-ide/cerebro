@@ -5939,6 +5939,13 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
     (2026-11-11): 1, 2, 4 (its default) or 8, a band's clicks showing as many again, then twice
     that; or Disable, which folds nothing, the toggle disabled. A list where IntelliJ has a slider
     (Claude's choice, open to change: the settings pages have no slider).
+- **A fold names what it's in** (added 2026-12-23), as IntelliJ's fold descriptions, its breadcrumbs
+  of the place: the classes and functions the first line after the fold goes on in (`Shape › area`),
+  in the band, muted. They're the language server's symbols, as breadcrumbs' and sticky lines',
+  asked for only while unchanged lines are folded. Only the side that's the file as it is has them:
+  the server keeps one text a file, so asking about an old version would replace the open one's.
+  The line chosen, the separator and the colour are from memory of IntelliJ's, not measured:
+  Claude's, open to change.
 - **Previous and Next Difference** (Shift+F7 and F7; Visual Studio's F8 too, Eclipse's Ctrl+F7,
   macOS System's Cmd+[ and Cmd+], as IntelliJ's keymaps give them), on the toolbar too: the caret
   to the change before or after it on the side last focused, in the middle of the view; disabled
@@ -6081,7 +6088,7 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   opens. Diffs shown before the setting changed to Always are then listed too. Claude's choice,
   open to change.
 - **Not yet:** the rest of Settings → Tools → Diff & Merge (the merge's import statements and
-  gutter markers: decision "Merge conflicts"); a fold's description (IntelliJ's breadcrumbs of where it is); the gear's
+  gutter markers: decision "Merge conflicts"); a fold's names on a side that's a commit's; the gear's
   highlighting level and breadcrumbs; Ignore formatting and
   language-specific changes (they need the language's formatter and parser).
 

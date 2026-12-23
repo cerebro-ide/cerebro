@@ -24,7 +24,14 @@ export const diffTheme = EditorView.theme({
       [`.cm-diff-after-${kind}`, { boxShadow: `inset 0 -1px 0 ${variable(`diff-${kind}`)}` }],
     ]),
   ),
-  '.cm-diff-fold': { backgroundColor: variable('diff-separator'), cursor: 'pointer' },
+  '.cm-diff-fold': {
+    backgroundColor: variable('diff-separator'),
+    // The names of what it's in.
+    color: variable('text-muted'),
+    paddingLeft: '6px',
+    whiteSpace: 'pre',
+    cursor: 'pointer',
+  },
   ...Object.fromEntries(
     (['inserted', 'deleted'] as const).map((kind) => [
       `.cm-diff-spacer-${kind}`,
