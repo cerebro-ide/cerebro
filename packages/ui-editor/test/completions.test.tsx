@@ -7,7 +7,7 @@ import {
   CodeEditor,
   EditorDocument,
   type CodeEditorProps,
-  type CompletionEdit,
+  type CompletionDetails,
   type CompletionItem,
   type CompletionList,
 } from '../src/index.js';
@@ -298,11 +298,11 @@ describe('completions', () => {
   });
 
   it('asks for a chosen one’s other edits when it has them only by asking, placed in the text as it is', async () => {
-    let answer: (edits: CompletionEdit[]) => void = () => undefined;
+    let answer: (details: CompletionDetails) => void = () => undefined;
     const item: CompletionItem = { label: 'target', resolve: { which: 'target' } };
     const resolveCompletion = vi.fn(
       () =>
-        new Promise<CompletionEdit[]>((resolve) => {
+        new Promise<CompletionDetails>((resolve) => {
           answer = resolve;
         }),
     );
@@ -321,7 +321,9 @@ describe('completions', () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
     await userEvent.keyboard('(');
     now.mockRestore();
-    answer([{ from: { line: 0, column: 0 }, to: { line: 0, column: 0 }, text: 'import t;\n' }]);
+    answer({
+      edits: [{ from: { line: 0, column: 0 }, to: { line: 0, column: 0 }, text: 'import t;\n' }],
+    });
     await vi.waitFor(() => {
       expect(doc.text.peek().toString()).toBe('import t;\nx;\ntarget(');
     });
@@ -330,16 +332,72 @@ describe('completions', () => {
     expect(doc.text.peek().toString()).toBe('x;\nt');
   });
 
+  it('shows what the one selected is beside the list, asked for where it’s had only so', async () => {
+    const onLink = vi.fn();
+    const items: CompletionItem[] = [
+      { label: 'tally', documentation: 'Counts, see [MDN](https://developer.mozilla.org).' },
+      { label: 'tone', resolve: 1 },
+      { label: 'trim', resolve: 2 },
+      { label: 'type' },
+    ];
+    const resolveCompletion = vi.fn((item: CompletionItem) =>
+      Promise.resolve({
+        edits: [],
+        ...(item.label === 'tone'
+          ? { documentation: '```typescript\nconst tone: string\n```\n\nIts sound.' }
+          : {}),
+      }),
+    );
+    const { root } = await editing('', {
+      completions: () => Promise.resolve(list(items)),
+      resolveCompletion,
+      onLink,
+    });
+    const info = () => root.querySelector<HTMLElement>('.cm-completionInfo');
+    await userEvent.keyboard('t');
+    await shown(root);
+    await expect.poll(() => info()?.textContent).toBe('Counts, see MDN.');
+    expect(resolveCompletion).not.toHaveBeenCalled();
+    // Beside the list, not cut off by it, in the tooltips' look.
+    const box = (info() as HTMLElement).getBoundingClientRect();
+    const rowsBox = (
+      root.querySelector('.cm-tooltip-autocomplete ul') as HTMLElement
+    ).getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(rowsBox.right);
+    expect(root.elementFromPoint(box.left + 20, box.top + 15)?.closest('.cm-completionInfo')).toBe(
+      info(),
+    );
+    // A link in it opens, and the list stays.
+    await userEvent.click(root.querySelector('.cerebro-doc__link') as HTMLElement);
+    expect(onLink).toHaveBeenCalledWith('https://developer.mozilla.org');
+    await wait(50);
+    expect(rows(root)).toHaveLength(4);
+    await userEvent.keyboard('{ArrowDown}');
+    await expect
+      .poll(() => info()?.querySelector('.cerebro-doc__definition')?.textContent)
+      .toBe('const tone: string');
+    expect(info()?.querySelector('.cerebro-doc__content')?.textContent).toBe('Its sound.');
+    expect(resolveCompletion).toHaveBeenLastCalledWith(items[1]);
+    // One with nothing said of it, asked or not: none.
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.poll(info).toBeNull();
+    expect(resolveCompletion).toHaveBeenLastCalledWith(items[2]);
+    await userEvent.keyboard('{ArrowDown}');
+    await wait(50);
+    expect(info()).toBeNull();
+    expect(resolveCompletion).toHaveBeenCalledTimes(2);
+  });
+
   it('puts in only the completion when asking for its other edits gives none or fails', async () => {
-    const resolveCompletion = vi
-      .fn()
-      .mockResolvedValueOnce(null)
-      .mockRejectedValueOnce(new Error('gone'));
+    // Asked for its documentation too, as it's selected.
+    let answer = () => Promise.resolve(null);
+    const resolveCompletion = vi.fn(() => answer());
     const { doc, root } = await editing('', {
       completions: () => Promise.resolve(list([{ label: 'target', resolve: 1 }])),
       resolveCompletion,
     });
     for (const expected of ['target', 'target target']) {
+      if (expected !== 'target') answer = () => Promise.reject(new Error('gone'));
       await userEvent.keyboard(expected === 'target' ? 't' : ' t');
       await shown(root);
       await userEvent.keyboard('{Enter}');

@@ -24,6 +24,17 @@ describe('Notifications', () => {
     expect(notifications.notify({ display: 'none' }).balloon.get()).toBe(false);
   });
 
+  it('shows no balloons while they’re turned off, the notifications kept and unread', () => {
+    let balloons = false;
+    const notifications = new Notifications(() => balloons);
+    const quiet = notifications.notify({ content: 'one', display: 'sticky' });
+    expect(quiet.balloon.get()).toBe(false);
+    expect(notifications.unread.get()).toEqual([quiet]);
+    balloons = true;
+    expect(notifications.notify({ content: 'two' }).balloon.get()).toBe(true);
+    expect(quiet.balloon.get()).toBe(false);
+  });
+
   it('are unread until marked read', () => {
     const notifications = new Notifications();
     const one = notifications.notify({ content: 'one' });

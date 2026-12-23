@@ -261,6 +261,48 @@ describe('the unified diff editor', () => {
     await expect.poll(() => names(left)).toEqual(['', 'from', '']);
   });
 
+  it('keeps the first lines of what the text is in at the top, numbered as its lines are', async () => {
+    // An added line, one unchanged, and forty more; `Shape` starts at the right's first, `area` at
+    // its second.
+    const more = Array.from({ length: 40 }, (_, i) => `line ${String(i)}`);
+    const at = (line: number) => ({ line, column: 0 });
+    const scope = (name: string, from: number, children: FileScope[] = []): FileScope => ({
+      name,
+      from: at(from),
+      to: at(41),
+      at: at(from),
+      children,
+    });
+    const root = mount({
+      path: 'a.txt',
+      original: ['old', 'same', ...more].join('\n'),
+      text: ['new', 'same', ...more].join('\n'),
+      scopes: () => Promise.resolve([scope('Shape', 0, [scope('area', 1)])]),
+      stickyLines: () => 5,
+      breadcrumbs: () => true,
+    });
+    // Once it has scrolled to where its caret starts.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    (root.querySelector('.cm-scroller') as HTMLElement).scrollTop = 10 * 22;
+    const columns = () =>
+      [...root.querySelectorAll('.cerebro-sticky__line')].map((line) => [
+        ...[...line.querySelectorAll('.cerebro-sticky__number')].map((n) => n.textContent),
+        line.querySelector('.cerebro-sticky__code')?.textContent,
+      ]);
+    await expect.poll(columns).toEqual([
+      ['', '1', 'new'],
+      ['2', '2', 'same'],
+    ]);
+    // Each number under its column's, to the pixel sizes are rounded to.
+    const columnsOf = [...root.querySelectorAll('.cm-lineNumbers')];
+    columnsOf.forEach((column, i) => {
+      const number = root.querySelectorAll('.cerebro-sticky__number')[i] as Element;
+      const apart = number.getBoundingClientRect().right - column.getBoundingClientRect().right;
+      expect(Math.abs(apart)).toBeLessThan(1);
+    });
+    expect(root.querySelectorAll('.cerebro-breadcrumbs')).toHaveLength(1);
+  });
+
   it('starts at the last change if asked, and takes the focus when asked', () => {
     let control: DiffControl | undefined;
     const root = mount({

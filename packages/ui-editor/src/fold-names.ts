@@ -18,26 +18,27 @@ export function namesAt(state: EditorState, line: number): string {
 }
 
 /**
- * Asks for the symbols of a diff's editor while its unchanged lines are folded (`collapse`, read
- * reactively), and tells `named` as they come, to draw the folds again.
+ * Asks for the symbols of a diff's editor while something shows them (`wanted`, read reactively:
+ * its folds, sticky lines or breadcrumbs), and tells `named` as they come, to draw the folds again.
  */
 export function nameFolds(
   view: EditorView,
-  collapse: () => boolean,
+  wanted: () => boolean,
   ask: AskScopes,
   named: () => void,
 ): { dispose(): void } {
   const asked = new Compartment();
   view.dispatch({ effects: StateEffect.appendConfig.of(asked.of([])) });
+  // The same ones while they're wanted, not asked for again as another thing wants them.
+  const names = [
+    fileScopes(ask),
+    EditorView.updateListener.of((update) => {
+      // Those only moved by an edit are drawn as the texts are compared again.
+      if (!update.docChanged && scopesChanged(update.startState, update.state)) named();
+    }),
+  ];
   return effect(() => {
-    const names = [
-      fileScopes(ask),
-      EditorView.updateListener.of((update) => {
-        // Those only moved by an edit are drawn as the texts are compared again.
-        if (!update.docChanged && scopesChanged(update.startState, update.state)) named();
-      }),
-    ];
-    view.dispatch({ effects: asked.reconfigure(collapse() ? names : []) });
+    view.dispatch({ effects: asked.reconfigure(wanted() ? names : []) });
     return undefined;
   });
 }

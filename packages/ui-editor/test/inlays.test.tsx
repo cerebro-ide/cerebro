@@ -147,8 +147,9 @@ describe('inlay hints', () => {
       await userEvent.keyboard('{Control>}');
       expect(linked()).toBe(true);
       expect(getComputedStyle(name).textDecorationLine).toBe('underline');
-      // Another button's press is the app's; the click's isn't, for a mouse shortcut at the caret.
-      await userEvent.click(name, { button: 'middle' });
+      // Another button's press is the app's; the click's isn't, for a mouse shortcut at the caret. Not
+      // the middle one: on Linux it pastes what's selected, another test's running at the same time.
+      await userEvent.click(name, { button: 'right' });
       expect(pressed).toHaveBeenCalledTimes(2);
       await userEvent.click(name);
       expect(go).toHaveBeenCalledExactlyOnceWith(at);

@@ -1,8 +1,9 @@
 import { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
 import type { Tab } from '@cerebro-ide/layout';
 import { describe, expect, it } from 'vitest';
-import { diffPath, diffRange } from '../src/changes.js';
+import { diffPath, diffRange, diffTab } from '../src/changes.js';
 import { comparisonOf, setupCompareFiles } from '../src/compare-files.js';
+import { foldersRange, otherFile } from '../src/diff-viewer.js';
 
 describe('two files’ diff', () => {
   it('is of the one in the worktree, the first on the left; none where neither is in it', () => {
@@ -18,10 +19,24 @@ describe('two files’ diff', () => {
     expect(comparisonOf('/r', '/s/x.ts', '/s/y.ts')).toBeUndefined();
   });
 
+  it('is of one name in two folders, where they’re compared', () => {
+    const range = foldersRange('/r/a.b', 'x:y/c');
+    const tab = diffTab('x:y/c/in/f.ts', range);
+    expect(diffPath(tab.id)).toBe('x:y/c/in/f.ts');
+    expect(diffRange(tab.id)).toEqual(range);
+    expect(otherFile(range, 'x:y/c/in/f.ts')).toBe('/r/a.b/in/f.ts');
+    expect(tab.title).toBe('a.b/in/f.ts vs c/in/f.ts');
+  });
+
   it('is offered for what’s selected or edited alone', () => {
     const services = { commands: new CommandRegistry(), menus: new MenuRegistry() };
     setupCompareFiles(services, { activeTab: () => undefined, open: () => undefined });
-    for (const id of ['files.compare', 'files.compareWith', 'files.compareWithEditor']) {
+    for (const id of [
+      'files.compare',
+      'files.compareFolders',
+      'files.compareWith',
+      'files.compareWithEditor',
+    ]) {
       expect(services.commands.get(id)?.visible?.(undefined)).toBe(false);
     }
     expect(services.commands.isEnabled('files.compare')).toBe(false);

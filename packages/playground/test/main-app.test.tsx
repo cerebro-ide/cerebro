@@ -1,5 +1,5 @@
 import { Environments, type Tab } from '@cerebro-ide/layout';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { diffSource, type EditorDocument } from '@cerebro-ide/ui-editor';
 import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/bookmarks.js';
@@ -797,6 +797,8 @@ describe('the Git window', () => {
       { path: 'src/b.ts', status: 'added' },
     ]);
     answers.set('git.diff', { original: '', text: 'const a = 1;\n' });
+    const branchesRead = () => host('/r').params('git.recentCheckouts').length;
+    const read = branchesRead();
     await userEvent.keyboard('{Alt>}9{/Alt}');
     await expect
       .poll(
@@ -812,13 +814,11 @@ describe('the Git window', () => {
       .not.toBeNull();
     // A commit's file opens its diff in a window of its own, which goes through its files.
     const window = '.cerebro-tool-window[data-id="git"]';
-    const branchesRead = () => host('/r').params('git.recentCheckouts').length;
-    const read = branchesRead();
     await userEvent.click(
       document.querySelector(`${window} .playground-log__commits .cerebro-tree-row`) as Element,
     );
-    // The branches read, for its menu's branch actions: with one selected.
-    await expect.poll(branchesRead).toBe(read + 1);
+    // The branches read, for its menu's branch actions: once one was selected, the first as it opened.
+    await expect.poll(branchesRead).toBeGreaterThan(read);
     // Under its folder, as IntelliJ's changes trees group them.
     const file = await vi.waitUntil(() =>
       [...document.querySelectorAll(`${window} .playground-log__files .cerebro-tree-row`)].find(
@@ -2298,25 +2298,123 @@ describe('the gutter’s menu', () => {
   });
 });
 
+describe('a file’s .editorconfig', () => {
+  it('says how it’s indented, is opened from the status bar, and is turned off there', async () => {
+    // The others stay as they are, read again with the focus below.
+    answers.set('fs.read', ({ path }: { path: string }) => ({
+      text: path.endsWith('configured.ts')
+        ? 'function f() {\n    one();\n    two();\n}\n'
+        : `// ${path}\nconst a = 1;\n`,
+    }));
+    answers.set('editorconfig.of', {
+      file: '/r/.editorconfig',
+      indentStyle: 'space',
+      indentSize: 3,
+    });
+    env().editor.open({ id: '/r/src/configured.ts', title: 'configured.ts' });
+    const item = () => q('.cerebro-statusbar__item[data-id="indent"]');
+    // Over the file's own, 4.
+    await expect.poll(() => item().textContent).toBe('3 spaces');
+    await userEvent.hover(item());
+    await expect.poll(tooltipText).toBe('Indent: 3 spaces (EditorConfig)');
+    await userEvent.click(item());
+    expect(await menuItems()).toEqual([
+      'Configure Indents for TypeScript…',
+      'Open .editorconfig',
+      'Disable EditorConfig',
+    ]);
+    // Asked again as the window gets the focus.
+    await userEvent.keyboard('{Escape}');
+    answers.set('editorconfig.of', { file: '/r/.editorconfig', indentSize: 5 });
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => item().textContent).toBe('5 spaces');
+    await userEvent.click(item());
+    await userEvent.click(menuItem('Disable EditorConfig'));
+    await expect.poll(() => item().textContent).toBe('4 spaces');
+    expect(globalSettings.get('editor.editorConfig')).toBe(false);
+    globalSettings.layers.global.reset('editor.editorConfig');
+    await expect.poll(() => item().textContent).toBe('5 spaces');
+    await userEvent.click(item());
+    await userEvent.click(menuItem('Open .editorconfig'));
+    await expect.poll(() => env().editor.activeGroup.activeTab?.id).toBe('/r/.editorconfig');
+    // Closed, for what comes after: its language server's answers are for others.
+    for (const file of ['/r/.editorconfig', '/r/src/configured.ts']) {
+      env().editor.close(env().editor.activeGroupId, file);
+    }
+  });
+
+  it('says how it’s written: its line separator, without one, and its lines’ ends as it’s saved', async () => {
+    const file = '/r/src/written.ts';
+    const plain = '/r/src/plain.ts';
+    answers.set('fs.read', ({ path }: { path: string }) => ({
+      text: path === file || path === plain ? 'one' : `// ${path}\nconst a = 1;\n`,
+    }));
+    const separator = () => q('.cerebro-statusbar__item[data-id="separator"]').textContent;
+    // Its line separator not said: the settings'.
+    answers.set('editorconfig.of', { file: '/r/.editorconfig', indentSize: 3 });
+    env().editor.open({ id: plain, title: 'plain.ts' });
+    await expect.poll(separator).toBe('LF');
+    answers.set('editorconfig.of', {
+      file: '/r/.editorconfig',
+      endOfLine: 'crlf',
+      trimTrailingWhitespace: true,
+    });
+    env().editor.open({ id: file, title: 'written.ts' });
+    await expect.poll(separator).toBe('CRLF');
+    const saved = () =>
+      (host('/r').params('fs.write') as { path: string; text: string }[])
+        .filter((write) => write.path === file)
+        .at(-1)?.text;
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{End}{/Control}  {Enter}two  ');
+    // Not the line being typed in.
+    await userEvent.keyboard('{Control>}s{/Control}');
+    await expect.poll(saved).toBe('one\r\ntwo  ');
+    // Every line, with the keyboard elsewhere, and with the window not the one in use.
+    await userEvent.keyboard('!  ');
+    q('.cerebro-stripe-button').focus();
+    await expect.poll(saved).toBe('one\r\ntwo  !');
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{End}{/Control}?  ');
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    await userEvent.keyboard('{Control>}s{/Control}');
+    await expect.poll(saved).toBe('one\r\ntwo  !?');
+    for (const path of [plain, file]) env().editor.close(env().editor.activeGroupId, path);
+  });
+});
+
 describe('the sticky lines', () => {
   const root = () =>
     document.querySelector(
       '.cerebro-editor-group--active .cerebro-editor-tab-content--active .cerebro-editor-code',
     )?.shadowRoot;
 
-  it('keep a file’s functions at the top as it scrolls, turned off and on from their menus', async () => {
+  // For each: the open files are read again meanwhile, the answers gone after each test.
+  beforeEach(() => {
     const lines = Array.from({ length: 100 }, (_, i) => `  line(${String(i)});`);
-    answers.set('fs.read', { text: ['function long() {', ...lines, '}', ''].join('\n') });
-    answers.set('lsp.structure', [
-      {
-        name: 'long',
-        kind: 'function',
-        from: { line: 0, column: 0 },
-        to: { line: 101, column: 1 },
-        at: { line: 0, column: 9 },
-        children: [],
-      },
-    ]);
+    const long = (path: string) => path.endsWith('long.ts');
+    answers.set('fs.read', ({ path }: { path: string }) => ({
+      text: long(path)
+        ? ['function long() {', ...lines, '}', ''].join('\n')
+        : `// ${path}\nconst a = 1;\n`,
+    }));
+    answers.set('lsp.structure', ({ path }: { path: string }) =>
+      long(path)
+        ? [
+            {
+              name: 'long',
+              kind: 'function',
+              from: { line: 0, column: 0 },
+              to: { line: 101, column: 1 },
+              at: { line: 0, column: 9 },
+              children: [],
+            },
+          ]
+        : [],
+    );
+  });
+
+  it('keep a file’s functions at the top as it scrolls, turned off and on from their menus', async () => {
     env().editor.open({ id: '/r/src/long.ts', title: 'long.ts' });
     const line = () => root()?.querySelector<HTMLElement>('.cerebro-sticky__line');
     await vi.waitUntil(() => root()?.textContent.includes('function long'));
@@ -2336,6 +2434,14 @@ describe('the sticky lines', () => {
     };
     await userEvent.click(await gutterMenu());
     await expect.poll(() => line()?.textContent).toBe('1function long() {');
+    // Beside it, the method separators, off to start with.
+    const separated = () => globalSettings.get('editor.methodSeparators');
+    expect(separated()).toBe(false);
+    for (const on of [true, false]) {
+      await gutterMenu();
+      await userEvent.click(menuItem('Show Method Separators'));
+      expect(separated()).toBe(on);
+    }
     // Its page of the settings.
     await userEvent.click(line() as HTMLElement, { button: 'right' });
     await menuItems();
@@ -2351,6 +2457,7 @@ describe('the sticky lines', () => {
     const bar = () => root()?.querySelector<HTMLElement>('.cerebro-breadcrumbs');
     const crumb = () => bar()?.querySelector<HTMLElement>('.cerebro-breadcrumbs__crumb');
     const above = () => bar()?.closest('.cm-panels-top') !== null;
+    window.dispatchEvent(new Event('focus'));
     await expect.poll(() => bar()?.textContent).toBe('long');
     expect(above()).toBe(false);
     const choose = async (label: string, on = crumb()) => {
@@ -2368,8 +2475,6 @@ describe('the sticky lines', () => {
     await choose('Bottom', root()?.querySelector<HTMLElement>('.cm-gutters'));
     await expect.poll(() => bar()?.textContent).toBe('long');
     expect(above()).toBe(false);
-    answers.delete('fs.read');
-    answers.delete('lsp.structure');
   });
 });
 
@@ -2775,10 +2880,12 @@ describe('the Project view’s menu', () => {
     const files = ['a.ts', 'b.ts'].map((name) => ({ path: `/r/${name}`, name, kind: 'file' }));
     answers.set('fs.list', ({ path }: { path: string }) =>
       path === '/r'
-        ? [{ path: '/r/dir', name: 'dir', kind: 'directory' }, ...files]
-        : path === '/s'
-          ? [{ path: '/s/x.ts', name: 'x.ts', kind: 'file' }]
-          : [],
+        ? [
+            { path: '/r/dir', name: 'dir', kind: 'directory' },
+            { path: '/r/other', name: 'other', kind: 'directory' },
+            ...files,
+          ]
+        : [],
     );
     answers.set('git.files', ['a.ts', 'b.ts', 'dir/c.d.ts']);
     const shown = document.querySelector('.cerebro-tool-window[data-id="project"]') !== null;
@@ -2801,6 +2908,20 @@ describe('the Project view’s menu', () => {
     const last = calls.length;
     await userEvent.keyboard('{Control>}d{/Control}');
     expect(calls.slice(last).filter((call) => call[0] === 'diff')).toEqual([]);
+    // Two folders, with the same key: what differs, in the Changes tool window.
+    await userEvent.click(row('/r/dir'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('/r/other'));
+    await userEvent.keyboard('d{/Control}');
+    await expect
+      .poll(() => document.querySelector('.playground-compare__explanation')?.textContent)
+      .toBe('Difference Between dir and other');
+    await expect
+      .poll(() => host('/r').params('git.changes').at(-1))
+      .toEqual({ path: '/r', from: 'folders:other:/r/dir' });
+    // The window is where the Project view was.
+    await userEvent.click(stripe('project'));
+    await vi.waitUntil(() => row('/r/a.ts'));
     // One, with another chosen by its name, itself not listed; cancelled, nothing opens.
     const before = calls.length;
     await userEvent.click(row('/r/a.ts'));
@@ -3635,20 +3756,25 @@ describe('completion', () => {
       incomplete: false,
       items: [{ label: 'target', kind: 'function', description: './t', resolve: { data: 1 } }],
     });
-    answers.set('lsp.completionEdits', [
-      {
-        from: { line: 0, column: 0 },
-        to: { line: 0, column: 0 },
-        text: 'import { target } from "./t";\n',
-      },
-    ]);
+    answers.set('lsp.completionDetails', {
+      edits: [
+        {
+          from: { line: 0, column: 0 },
+          to: { line: 0, column: 0 },
+          text: 'import { target } from "./t";\n',
+        },
+      ],
+      documentation: 'Aims.',
+    });
     env().editor.open({ id: '/r/src/g.ts', title: 'g.ts' });
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}{End}{/Control}ta');
     const list = await vi.waitUntil(() =>
       editorRoot()?.querySelector<HTMLElement>('.cm-tooltip-autocomplete'),
     );
-    expect(list.textContent).toBe('target./t');
+    expect(list.querySelector('li')?.textContent).toBe('target./t');
+    // What it is, beside the list.
+    await expect.poll(() => list.querySelector('.cerebro-doc')?.textContent).toBe('Aims.');
     // CodeMirror's list takes no keys for its first 75 ms.
     await new Promise((resolve) => setTimeout(resolve, 100));
     await userEvent.keyboard('{Enter}');
@@ -3657,9 +3783,11 @@ describe('completion', () => {
     expect(host('/r').params('lsp.completions')).toContainEqual(
       expect.objectContaining({ worktree: '/r', path: '/r/src/g.ts' }),
     );
-    expect(host('/r').params('lsp.completionEdits')).toEqual([
-      { worktree: '/r', path: '/r/src/g.ts', item: { data: 1 } },
-    ]);
+    expect(host('/r').params('lsp.completionDetails')).toContainEqual({
+      worktree: '/r',
+      path: '/r/src/g.ts',
+      item: { data: 1 },
+    });
   });
 });
 

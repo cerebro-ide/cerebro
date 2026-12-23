@@ -152,7 +152,7 @@ describe('language servers', () => {
       renaming: vi.fn(() => Promise.resolve(null)),
       rename: vi.fn(() => Promise.resolve(null)),
       willRename: vi.fn(() => Promise.resolve(null)),
-      completionEdits: vi.fn(() => Promise.resolve([])),
+      completionDetails: vi.fn(() => Promise.resolve({ edits: [] })),
       codeVision: vi.fn(() => Promise.resolve([])),
       prepareTypes: vi.fn(() => Promise.resolve([])),
       supertypes: vi.fn(() => Promise.resolve(null)),
@@ -300,9 +300,9 @@ describe('language servers', () => {
     );
     const item = { label: 'a', data: 1 };
     expect(
-      await ui.request('lsp.completionEdits', { worktree: '/w', path: '/w/b.ts', item }),
-    ).toEqual([]);
-    expect(servers.completionEdits).toHaveBeenCalledWith('/w', '/w/b.ts', item);
+      await ui.request('lsp.completionDetails', { worktree: '/w', path: '/w/b.ts', item }),
+    ).toEqual({ edits: [] });
+    expect(servers.completionDetails).toHaveBeenCalledWith('/w', '/w/b.ts', item);
     expect(servers.contextActions).toHaveBeenCalledWith(
       '/w',
       { path: '/w/b.ts', text: 'x' },
@@ -753,6 +753,23 @@ describe('changes', () => {
     expect(await sides('c.bin')).toEqual({ binary: true, original: 'AAE=', text: 'Ygo=' });
     await expect(sides('gone.ts')).rejects.toThrow();
     expect(git).not.toHaveBeenCalled();
+    // Two folders: what differs, then each file by its name in the right one.
+    mkdirSync(join(dir, 'x'));
+    mkdirSync(join(dir, 'y'));
+    writeFileSync(join(dir, 'x', 'a.ts'), 'left\n');
+    writeFileSync(join(dir, 'y', 'a.ts'), 'right\n');
+    writeFileSync(join(dir, 'x', 'gone.ts'), 'gone\n');
+    git.mockImplementation((cwd) =>
+      Promise.resolve(cwd.endsWith('x') ? 'a.ts\0gone.ts\0' : 'a.ts\0'),
+    );
+    const from = `folders:y:${join(dir, 'x')}`;
+    expect(await ui.request('git.changes', { path: dir, from })).toEqual([
+      { path: 'y/a.ts', status: 'modified' },
+      { path: 'y/gone.ts', status: 'deleted' },
+    ]);
+    const inFolders = (file: string) => ui.request('git.diff', { path: dir, file, from });
+    expect(await inFolders('y/a.ts')).toEqual({ original: 'left\n', text: 'right\n' });
+    expect(await inFolders('y/gone.ts')).toEqual({ original: 'gone\n', text: '' });
     rmSync(dir, { recursive: true });
   });
 
@@ -2279,6 +2296,11 @@ describe('files', () => {
     });
     expect(await ui.request('fs.exists', { path: join(dir, 'b.bin') })).toBe(true);
     expect(await ui.request('fs.exists', { path: join(dir, 'none') })).toBe(false);
+    writeFileSync(join(dir, '.editorconfig'), 'root = true\n[*.bin]\nindent_size = 2\n');
+    expect(await ui.request('editorconfig.of', { path: join(dir, 'b.bin') })).toEqual({
+      file: join(dir, '.editorconfig'),
+      indentSize: 2,
+    });
     await ui.request('fs.create', { path: join(dir, 'new', 'n.ts') });
     await ui.request('fs.create', { path: join(dir, 'folder'), directory: true });
     await ui.request('fs.rename', { path: join(dir, 'folder'), to: join(dir, 'renamed') });

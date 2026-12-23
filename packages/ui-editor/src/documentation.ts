@@ -20,6 +20,7 @@ import { parser } from '@lezer/markdown';
 import { drawMarkdown, type MarkdownStyle } from './markdown.js';
 import type { Place } from './usages.js';
 import { actionKeys } from './actions.js';
+import { stepButton } from './step-button.js';
 
 /** What a symbol is and what its comments say, as Markdown. */
 export interface Documentation {
@@ -36,9 +37,16 @@ export type AskDocumentation = (at: Place) => Promise<Documentation | null | und
  */
 export type OpenLink = (address: string) => Promise<Documentation | null | undefined> | undefined;
 
+/** A page of the documentation: its text, and how far down it was scrolled when left. */
+interface Page {
+  text: string;
+  top: number;
+}
+
 /**
  * Documentation as IntelliJ shows it: a definition it starts with set apart above the rest, as
- * code; the rest as Markdown.
+ * code; the rest as Markdown. Once a link in it was followed, Back and Forward go through the
+ * pages, as IntelliJ's popup's do.
  */
 export function documentationView(
   markdown: string,
@@ -47,8 +55,33 @@ export function documentationView(
 ): HTMLElement {
   const dom = document.createElement('div');
   dom.className = 'cerebro-doc';
+  const pages: Page[] = [{ text: markdown, top: 0 }];
+  let at = 0;
+  /** Shows the page at `index`, scrolled as it was left. */
+  const go = (index: number) => {
+    (pages[at] as Page).top = dom.scrollTop;
+    at = index;
+    const page = pages[at] as Page;
+    draw(page.text);
+    dom.scrollTop = page.top;
+  };
+  /** Back and Forward, off where there's nothing that way. */
+  const history = () => {
+    const bar = document.createElement('div');
+    bar.className = 'cerebro-doc__history';
+    const back = stepButton('Back', () => {
+      go(at - 1);
+    });
+    back.disabled = at === 0;
+    const forward = stepButton('Forward', () => {
+      go(at + 1);
+    });
+    forward.disabled = at === pages.length - 1;
+    bar.append(back, forward);
+    return bar;
+  };
   const draw = (text: string) => {
-    dom.replaceChildren();
+    dom.replaceChildren(...(pages.length > 1 ? [history()] : []));
     const tree = parser.parse(text);
     const blocks: SyntaxNode[] = [];
     for (let child = tree.topNode.firstChild; child; child = child.nextSibling) blocks.push(child);
@@ -69,10 +102,14 @@ export function documentationView(
       dom.append(content);
     }
   };
-  // A symbol's documentation in place of this one, as IntelliJ's next page.
+  // A symbol's documentation in place of this one, as IntelliJ's next page; none if another page
+  // shows by the time it's had.
   const follow = (open: OpenLink) => (address: string) => {
+    const from = pages[at];
     void open(address)?.then((found) => {
-      if (found) draw(found.text);
+      if (!found || pages[at] !== from) return;
+      pages.splice(at + 1, pages.length, { text: found.text, top: 0 });
+      go(at + 1);
     });
   };
   const style: MarkdownStyle = {

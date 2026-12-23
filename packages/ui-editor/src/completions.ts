@@ -4,8 +4,9 @@
 // edits it needs (an import); Tab in place of the rest of the name after the caret too, as
 // IntelliJ's Replace (`ChooseItemAction.Replacing`: what's after the caret, to the identifier's end,
 // deleted first, `calcDefaultIdentifierEnd`). A server that gives those only when asked
-// (TypeScript's) is asked once it's chosen; its edits join the completion's in the undo history, as
-// one change.
+// (TypeScript's) is asked again once it's chosen; its edits join the completion's in the undo history, as
+// one change. What the one selected is and what its comments say shows beside the list, as
+// IntelliJ's documentation popup, asked for as it's selected where the server gives it only then.
 
 import {
   acceptCompletion,
@@ -24,10 +25,12 @@ import {
   Prec,
   StateEffect,
   StateField,
+  type EditorState,
   type Extension,
   type Text,
 } from '@codemirror/state';
 import { keymap, type EditorView } from '@codemirror/view';
+import { documentationView, type OpenLink } from './documentation.js';
 import { joinedToLast } from './history.js';
 import type { Place } from './usages.js';
 import { actionKeys } from './actions.js';
@@ -55,7 +58,9 @@ export interface CompletionItem {
   insert?: string;
   /** Edits elsewhere that it needs (an import). */
   extraEdits?: readonly CompletionEdit[];
-  /** Given when its other edits are only had by asking (`ResolveCompletion`). */
+  /** What it is and what its comments say, as Markdown, when given with it. */
+  documentation?: string;
+  /** Given when more of it is had by asking (`ResolveCompletion`). */
   resolve?: unknown;
 }
 
@@ -73,10 +78,18 @@ export type AskCompletions = (
   at: Place,
 ) => Promise<CompletionList | null | undefined>;
 
-/** Asks for the other edits of a completion given with `resolve`, in the text it was asked for. */
+/** What's told of a completion when it's asked about. */
+export interface CompletionDetails {
+  /** Its other edits, in the text it was asked for. */
+  edits: readonly CompletionEdit[];
+  /** What it is and what its comments say, as Markdown. */
+  documentation?: string;
+}
+
+/** Asks more of a completion given with `resolve`. */
 export type ResolveCompletion = (
   item: CompletionItem,
-) => Promise<readonly CompletionEdit[] | null | undefined>;
+) => Promise<CompletionDetails | null | undefined>;
 
 /** A name's letters, as the word a completion replaces. */
 const WORD = /[\p{L}\p{N}_$]+/u;
@@ -156,10 +169,10 @@ function apply(
   });
   if (!asks) return;
   void resolve(item).then(
-    (edits) => {
+    (details) => {
       const since = view.state.field(waiting).get(key) as ChangeSet;
       view.dispatch({
-        changes: ChangeSet.of((edits ?? []).map(edit), before.length).map(since),
+        changes: ChangeSet.of((details?.edits ?? []).map(edit), before.length).map(since),
         effects: doneWaiting.of(key),
         annotations: joinedToLast.of(true),
       });
@@ -170,8 +183,31 @@ function apply(
   );
 }
 
+/** A completion's documentation, for beside the list; none where there's none. */
+async function describe(
+  item: CompletionItem,
+  resolve: ResolveCompletion | undefined,
+  state: EditorState,
+  link: OpenLink | undefined,
+) {
+  const text =
+    item.documentation ??
+    (item.resolve === undefined ? undefined : (await resolve?.(item))?.documentation);
+  if (!text) return null;
+  const dom = documentationView(text, state, link);
+  // The keyboard stays in the editor: without it, the list closes.
+  dom.addEventListener('mousedown', (event) => {
+    event.preventDefault();
+  });
+  return dom;
+}
+
 /** The list at the caret, from what `ask` answers. */
-function source(ask: AskCompletions, resolve: ResolveCompletion | undefined) {
+function source(
+  ask: AskCompletions,
+  resolve: ResolveCompletion | undefined,
+  link: OpenLink | undefined,
+) {
   return async (context: CompletionContext): Promise<CompletionResult | null> => {
     const word = context.matchBefore(WORD);
     const from = word?.from ?? context.pos;
@@ -196,6 +232,8 @@ function source(ask: AskCompletions, resolve: ResolveCompletion | undefined) {
           ...(detail === undefined ? {} : { detail }),
           ...(item.kind === undefined ? {} : { type: item.kind }),
           ...(item.sortText === undefined ? {} : { sortText: item.sortText }),
+          // One that can't be had is left out.
+          info: () => describe(item, resolve, context.state, link).catch(() => null),
           apply: (view, _, start, end) => {
             apply(view, item, completion, start, end, resolve);
           },
@@ -212,8 +250,12 @@ function source(ask: AskCompletions, resolve: ResolveCompletion | undefined) {
 export function completions(
   ask: AskCompletions,
   resolve: ResolveCompletion | undefined,
+  link: OpenLink | undefined,
 ): Extension {
-  return [autocompletion({ override: [source(ask, resolve)], defaultKeymap: false }), waiting];
+  return [
+    autocompletion({ override: [source(ask, resolve, link)], defaultKeymap: false }),
+    waiting,
+  ];
 }
 
 /** The keys that open the list, and those that move in it and choose from it, as IntelliJ's. */

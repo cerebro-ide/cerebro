@@ -36,7 +36,7 @@ let reportSaving!: (error: unknown) => void;
  * The line separator for a file read without one: Settings' Line separator, read each time; Unix's
  * until `setupSaving` (a test reading files without saving them).
  */
-let separator: (path: string) => LineSeparator = () => '\n';
+let separator: (path: string) => LineSeparator | Promise<LineSeparator> = () => '\n';
 
 /** The files whose conflict is being resolved, which aren't asked about, or saved, meanwhile. */
 const resolving = new Set<string>();
@@ -116,7 +116,12 @@ export function documentFor(path: string, sample?: () => string): Promise<Loaded
     const host = hostFor(path);
     loaded = host
       ? host.request('fs.read', { path }).then(
-          (result) => new EditorDocument((result as { text: string }).text, separator(path)),
+          async (result) => {
+            const { text } = result as { text: string };
+            return /[\r\n]/.test(text)
+              ? new EditorDocument(text)
+              : new EditorDocument(text, await separator(path));
+          },
           (error: unknown) => ({ error: (error as Error).message }),
         )
       : Promise.resolve(new EditorDocument(sample?.() ?? ''));
@@ -417,7 +422,7 @@ export function setupSaving(
   resolver: ConflictResolver,
   close: (path: string) => void,
   idle: () => number | undefined,
-  newFiles: (path: string) => LineSeparator,
+  newFiles: (path: string) => LineSeparator | Promise<LineSeparator>,
 ): void {
   separator = newFiles;
   resolveConflict = resolver;

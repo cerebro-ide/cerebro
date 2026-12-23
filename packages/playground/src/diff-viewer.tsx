@@ -47,13 +47,23 @@ const HIGHLIGHT_LABELS: Record<HighlightPolicy, string> = {
   none: 'None',
 };
 
-/** The gear's Appearance, in IntelliJ's order (`SetEditorSettingsActionGroup`), and its names. */
-const APPEARANCE = ['whitespace', 'lineNumbers', 'indentGuides', 'softWrap'] as const;
+/**
+ * The gear's Appearance, in IntelliJ's order (`SetEditorSettingsActionGroup`), and its names; the
+ * breadcrumbs' place there and its name are Cerebro's.
+ */
+const APPEARANCE = [
+  'whitespace',
+  'lineNumbers',
+  'indentGuides',
+  'softWrap',
+  'breadcrumbs',
+] as const;
 const APPEARANCE_LABELS: Record<(typeof APPEARANCE)[number], string> = {
   whitespace: 'Sh&ow Whitespaces',
   lineNumbers: 'Show L&ine Numbers',
   indentGuides: 'Sh&ow Indent Guides',
   softWrap: 'Soft-Wrap',
+  breadcrumbs: 'Show Breadcrumbs',
 };
 
 /** IntelliJ's two viewers of a text's diff. */
@@ -71,6 +81,7 @@ interface Options {
   lineNumbers: boolean;
   indentGuides: boolean;
   softWrap: boolean;
+  breadcrumbs: boolean;
   /** Diffs open as editor tabs, not windows of their own. */
   inTab: boolean;
 }
@@ -93,6 +104,7 @@ function readOptions(): Options {
     lineNumbers: true,
     indentGuides: false,
     softWrap: false,
+    breadcrumbs: false,
     inTab: false,
   };
   try {
@@ -110,6 +122,7 @@ function readOptions(): Options {
       lineNumbers: stored.lineNumbers !== false,
       indentGuides: stored.indentGuides === true,
       softWrap: stored.softWrap === true,
+      breadcrumbs: stored.breadcrumbs === true,
       inTab: stored.inTab === true,
     };
   } catch {
@@ -138,6 +151,7 @@ const appearance = {
   lineNumbers: signal(true),
   indentGuides: signal(false),
   softWrap: signal(false),
+  breadcrumbs: signal(false),
 };
 /**
  * Whether diffs open as editor tabs, as chosen in a diff's Settings, in this window or another: read
@@ -159,6 +173,7 @@ function saveOptions(inTab = diffsInTabs()): void {
       lineNumbers: appearance.lineNumbers.peek(),
       indentGuides: appearance.indentGuides.peek(),
       softWrap: appearance.softWrap.peek(),
+      breadcrumbs: appearance.breadcrumbs.peek(),
       inTab,
     };
     localStorage.setItem(OPTIONS_KEY, JSON.stringify(options));
@@ -396,8 +411,10 @@ export interface DiffViewerProps {
   fileSide?: 'a' | 'b';
   /** Each side's first line's number in its file, where they're parts of files (`DiffEditorProps`). */
   firstLines?: readonly [number, number];
-  /** The symbols of the side that's the file as it is, for its folds (`DiffEditorProps`). */
+  /** The symbols of the side that's the file as it is (`DiffEditorProps`). */
   scopes?: AskScopes;
+  /** The most sticky lines on that side, read reactively. */
+  stickyLines?: (() => number) | undefined;
 }
 
 /** A diff and its toolbar. */
@@ -475,6 +492,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
             lineNumbers: () => appearance.lineNumbers.get(),
             indentGuides: () => appearance.indentGuides.get(),
             softWrap: () => appearance.softWrap.get(),
+            breadcrumbs: () => appearance.breadcrumbs.get(),
             control: (diff: DiffControl) => {
               control.set(diff);
               if (props.focus) diff.focus();
@@ -483,6 +501,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
             ...(props.onEdit ? { onEdit: props.onEdit } : {}),
             ...(props.fileSide ? { fileSide: props.fileSide } : {}),
             ...(props.scopes ? { scopes: props.scopes } : {}),
+            ...(props.stickyLines ? { stickyLines: props.stickyLines } : {}),
             ...props.notes,
           };
           return viewer.get() === 'unified' ? (
@@ -571,8 +590,10 @@ export function FileDiff(props: {
   worktree: string;
   /** The file as it is, read reactively, where neither side is it: the notes are on its lines. */
   now?: () => string | undefined;
-  /** The document's symbols, from its language server, for its side's folds. */
+  /** The document's symbols, from its language server, for its side. */
   scopes?: AskScopes;
+  /** The most sticky lines on the document's side, read reactively. */
+  stickyLines?: () => number;
   version?: () => unknown;
   fontSize: () => number;
   tabSize: () => number;
@@ -674,6 +695,7 @@ export function FileDiff(props: {
             {...(props.scrollTo ? { scrollTo: props.scrollTo } : {})}
             {...(props.focus ? { focus: true } : {})}
             {...(scopes && untracked(() => document?.text()) !== undefined ? { scopes } : {})}
+            stickyLines={props.stickyLines}
             {...(props.swapped
               ? { fileSide: 'a' as const }
               : {
@@ -702,7 +724,8 @@ export const sideTitles = (
     const [theirs, local] = sideTitles({ from: range.from }, branch, path);
     return [local, theirs];
   }
-  if (range?.from.startsWith(FILE)) return filesNamed(range.from.slice(FILE.length), path);
+  const other = range && otherFile(range, path);
+  if (other !== undefined) return filesNamed(other, path);
   if (!range) return ['HEAD', 'Your version'];
   // IntelliJ's `DvcsCompareWithAction` and `VcsDiffUtil.getRevisionTitle`, read in its source.
   if (range.to === undefined) {
@@ -721,10 +744,30 @@ export const BEFORE_SESSION = 'refs/worktree/cerebro/sessions/';
 /** Before a file's path, where a diff's other side is another file, not a revision: no ref has a `:`. */
 export const FILE = 'file:';
 
-/** Two files' names to tell them apart: with their folders', where they're the same. */
+/**
+ * Two folders in place of a revision, as the host reads them (`foldersIn`): the right one's path in
+ * the worktree, whose files the diffs are of, and the left one's whole path.
+ */
+export const foldersRange = (left: string, right: string) => ({
+  from: `folders:${encodeURIComponent(right)}:${left}`,
+});
+const FOLDERS = /^folders:([^:]+):(.+)$/s;
+
+/** The other file's whole path, where a diff of `path` is with one: given, or in another folder. */
+export function otherFile(range: { from: string }, path: string): string | undefined {
+  if (range.from.startsWith(FILE)) return range.from.slice(FILE.length);
+  const [, right, left] = FOLDERS.exec(range.from) ?? [];
+  return right === undefined || left === undefined
+    ? undefined
+    : left + path.slice(decodeURIComponent(right).length);
+}
+
+/** Two files' names to tell them apart: where they're the same, with their folders' up to the first that isn't. */
 const filesNamed = (a: string, b: string): [string, string] => {
   const last = (path: string, parts: number) => path.split('/').slice(-parts).join('/');
-  const parts = last(a, 1) === last(b, 1) ? 2 : 1;
+  const most = Math.max(...[a, b].map((path) => path.split('/').length));
+  let parts = 1;
+  while (parts < most && last(a, parts) === last(b, parts)) parts++;
   return [last(a, parts), last(b, parts)];
 };
 
@@ -733,7 +776,9 @@ export const comparedName = (
   range: { from: string; swapped?: true } | undefined,
   path: string,
 ): string | undefined =>
-  range?.from.startsWith(FILE) ? sideTitles(range, undefined, path).join(' vs ') : undefined;
+  range && otherFile(range, path) !== undefined
+    ? sideTitles(range, undefined, path).join(' vs ')
+    : undefined;
 
 /** A revision's name to show: a branch's or a tag's (`refs/tags/v1` is `v1`), or a short hash. */
 export const revisionName = (revision: string): string => {

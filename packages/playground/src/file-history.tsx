@@ -445,7 +445,12 @@ export function setupFileHistory(services: MenuServices, show: () => void): void
     });
     view({ command: `log.view.${option}` }, 'a');
   }
-  for (const option of ['tagNames', 'commitTime', 'refsLeft'] satisfies LogViewOption[]) {
+  for (const option of [
+    'compactRefs',
+    'tagNames',
+    'commitTime',
+    'refsLeft',
+  ] satisfies LogViewOption[]) {
     view({ command: `log.view.${option}` }, 'a');
   }
   view({ submenu: `${VIEW_MENU}/columns`, label: 'Columns' }, 'b');

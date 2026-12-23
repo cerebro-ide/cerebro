@@ -47,7 +47,7 @@ import {
 import '@cerebro-ide/ui-image/styles.css';
 import { userKeymaps } from './keymap-page.js';
 import { EDITOR_ACTIONS, keymapPlatform, PRESETS } from './keymaps.js';
-import { globalSettings, settingsFor } from './settings.js';
+import { globalSettings, settingsFor, stickyLinesMost } from './settings.js';
 import type { FileSymbol } from './structure.js';
 import { applyTheme, themeIsDark } from './theme.js';
 import './playground.css';
@@ -299,6 +299,7 @@ render(
                   () => null,
                 )
             }
+            stickyLines={() => stickyLinesMost(settings)}
             swapped={spec.range?.swapped}
             worktree={spec.env}
             version={() => version.get()}

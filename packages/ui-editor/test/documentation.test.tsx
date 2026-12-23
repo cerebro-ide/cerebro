@@ -298,6 +298,75 @@ describe('documentation', () => {
     expect(quick.textContent).toBe('Counts, see nothing.');
   });
 
+  it('goes back to the documentation a link was pressed in, and forward again', async () => {
+    const long = 'Line.\n\n'.repeat(60);
+    const pages: Record<string, string> = {
+      'file:///b.ts#1,1': 'Second, see [third](file:///c.ts#1,1).',
+      'file:///c.ts#1,1': 'Third.',
+      'file:///d.ts#1,1': 'Fourth.',
+    };
+    let late: (found: { text: string }) => void = () => undefined;
+    const root = mount({
+      document: new EditorDocument(TEXT),
+      documentation: () =>
+        Promise.resolve({
+          text: `${long}[second](file:///b.ts#1,1) [fourth](file:///d.ts#1,1) [late](file:///e.ts#1,1)`,
+        }),
+      onLink: (address: string) =>
+        address in pages
+          ? Promise.resolve({ text: pages[address] as string })
+          : new Promise((resolve) => {
+              late = resolve;
+            }),
+      keys: () => ({ quickDocumentation: ['F1'] }),
+    });
+    const content = root.querySelector('.cm-content') as HTMLElement;
+    await userEvent.click(content);
+    await userEvent.keyboard('{Control>}{Home}{/Control}{ArrowRight}{F1}');
+    const quick = await vi.waitUntil(() => root.querySelector<HTMLElement>('.cerebro-quickDoc'), {
+      timeout: 2000,
+    });
+    const press = (label: string) => {
+      const found = [...quick.querySelectorAll<HTMLElement>('.cerebro-doc__link')].find(
+        (l) => l.textContent === label,
+      );
+      (found as HTMLElement).click();
+    };
+    const step = (label: string) =>
+      quick.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement;
+    const said = () => quick.querySelector('.cerebro-doc__content')?.textContent;
+    // None until a link is followed.
+    expect(step('Back')).toBeNull();
+    quick.scrollTop = 300;
+    press('second');
+    await expect.poll(said).toBe('Second, see third.');
+    expect(quick.scrollTop).toBe(0);
+    expect([step('Back').disabled, step('Forward').disabled]).toEqual([false, true]);
+    press('third');
+    await expect.poll(said).toBe('Third.');
+    // With the pointer, the keyboard stays in the editor.
+    await userEvent.click(step('Back'));
+    expect(said()).toBe('Second, see third.');
+    expect(root.activeElement).toBe(content);
+    expect([step('Back').disabled, step('Forward').disabled]).toEqual([false, false]);
+    await userEvent.click(step('Back'));
+    // Where it was left.
+    expect(quick.scrollTop).toBe(300);
+    expect([step('Back').disabled, step('Forward').disabled]).toEqual([true, false]);
+    await userEvent.click(step('Forward'));
+    expect(said()).toBe('Second, see third.');
+    await userEvent.click(step('Back'));
+    // A link's answer that comes once another page shows is left out.
+    press('late');
+    press('fourth');
+    await expect.poll(said).toBe('Fourth.');
+    late({ text: 'Late.' });
+    await wait(20);
+    expect(said()).toBe('Fourth.');
+    // What was forward is gone, as another link was followed.
+    expect(step('Forward').disabled).toBe(true);
+  });
+
   it('shows in place of the pointer’s, and the pointer’s not beside it', async () => {
     const root = mount({
       document: new EditorDocument(TEXT),

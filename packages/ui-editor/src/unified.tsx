@@ -24,6 +24,7 @@ import { onCleanup } from '@cerebro-ide/jsx';
 import { effect, signal, untracked } from '@cerebro-ide/reactive';
 import { compare, type Change, type LineRange } from './compare.js';
 import {
+  aroundText,
   CONTEXT,
   diffs,
   Fold,
@@ -33,6 +34,7 @@ import {
   MARKS,
   marks,
   setMarks,
+  showsScopes,
   type DiffEditorProps,
 } from './diff.js';
 import { gutterObstacle, highlight, scroller, selection, theme } from './editor.js';
@@ -173,10 +175,15 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
         : unified.lines.findIndex(({ b }) => b === line),
   };
   const settings = new Compartment();
+  const around = aroundText(props, (n) => {
+    const { a, b } = unified.lines[n - 1] as Unified['lines'][number];
+    return [a, b].map((line) => (line === undefined ? '' : String(line + 1)));
+  });
   const configure = (): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
     appearance(props, numbers),
+    around(),
   ];
   const language = languageFor(props.path);
   const view = new EditorView({
@@ -456,7 +463,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     scopes &&
     nameFolds(
       view,
-      () => props.collapse?.() ?? false,
+      () => showsScopes(props),
       () => askScopes(scopes),
       mark,
     );

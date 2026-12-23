@@ -140,6 +140,15 @@ registry.register({
   type: 'boolean',
   default: false,
 });
+// IntelliJ's (Editor → General → Appearance), off by default as there (a claim, from memory).
+registry.register({
+  id: 'editor.methodSeparators',
+  title: 'Show method separators',
+  description: 'A line over each function and method.',
+  page: 'editor/general',
+  type: 'boolean',
+  default: false,
+});
 // WebStorm's (Editor → General → Breadcrumbs): at the bottom by default (its documentation); that
 // they show by default is a claim.
 registry.register({
@@ -231,6 +240,15 @@ registry.register({
   type: 'boolean',
   default: true,
 });
+// WebStorm's, by its documentation ("EditorConfig"), on by default.
+registry.register({
+  id: 'editor.editorConfig',
+  title: 'Enable EditorConfig support',
+  description: 'What a project’s .editorconfig files say of a file goes over these settings.',
+  page: 'editor/codeStyle',
+  type: 'boolean',
+  default: true,
+});
 registry.register({
   id: 'editor.fontSize',
   title: 'Size',
@@ -268,6 +286,16 @@ for (const [kind, title, description] of INLAY_KINDS) {
     default: true,
   });
 }
+// WebStorm's, by its documentation ("Notifications").
+registry.register({
+  id: 'notifications.balloons',
+  title: 'Display balloon notifications',
+  description: 'Without them, notifications are in the Notifications tool window alone.',
+  page: 'notifications',
+  type: 'boolean',
+  default: true,
+  scopes: ['global'],
+});
 // The system's notifications of agent sessions, while no window of Cerebro is in use
 // (docs/design-needs-you.md).
 registry.register({
@@ -508,3 +536,7 @@ export function lineSeparatorFor(value: unknown, platform: string): LineSeparato
   if (value === 'system' && platform === 'win32') return '\r\n';
   return '\n';
 }
+
+/** The most sticky lines an editor shows, as the settings say: 0 when they aren't shown. */
+export const stickyLinesMost = (settings: Settings): number =>
+  settings.get('editor.stickyLines') ? (settings.get('editor.stickyLinesMost') as number) : 0;

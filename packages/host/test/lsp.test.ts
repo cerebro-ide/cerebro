@@ -19,6 +19,7 @@ import {
   LanguageServer,
   LanguageServers,
   actionsOf,
+  completionDetailsOf,
   completionsOf,
   hoverOf,
   highlighted,
@@ -39,6 +40,7 @@ import {
   NO_FORMATTING,
   NO_RANGE_FORMATTING,
   uriOf,
+  type CompletionDetails,
   type FileEdits,
   type FileSymbol,
   type Located,
@@ -463,11 +465,25 @@ describe('completions', () => {
       items: [
         { label: 'alpha', kind: 'property', detail: 'number', sortText: '11', resolve: items[0] },
         { label: 'run', kind: 'function', description: './lib', resolve: items[1] },
-        // Its other edits given: none to ask for.
-        { label: 'walk', edit: { ...span, text: 'walk' }, extraEdits: [{ ...span, text: 'x' }] },
+        // Its other edits given; more of it to ask for all the same (its documentation).
+        {
+          label: 'walk',
+          edit: { ...span, text: 'walk' },
+          extraEdits: [{ ...span, text: 'x' }],
+          resolve: items[2],
+        },
         { label: 'odd', insert: 'odd()', resolve: items[3] },
       ],
     });
+    // Documentation given with it: plain text, or Markdown.
+    const said = [
+      { label: 'a', documentation: 'Two * two.' },
+      { label: 'b', documentation: { kind: 'markdown', value: '*Two*' } },
+    ];
+    expect(completionsOf(said, false).items).toEqual([
+      { label: 'a', documentation: 'Two \\* two\\.' },
+      { label: 'b', documentation: '*Two*' },
+    ]);
     // A server that tells no more of them: none to ask; a list on its own: all there is.
     expect(completionsOf([items[0]], false)).toEqual({
       incomplete: false,
@@ -477,18 +493,55 @@ describe('completions', () => {
     expect(completionsOf(null, false)).toEqual({ incomplete: false, items: [] });
   });
 
+  it('reads what a server tells of one: its type as code, its comments, its other edits', () => {
+    const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+    expect(
+      completionDetailsOf(
+        {
+          label: 'map',
+          detail: 'const map: number',
+          documentation: { kind: 'markdown', value: 'Maps.' },
+        },
+        'typescript',
+      ),
+    ).toEqual({
+      edits: [],
+      documentation: '```typescript\nconst map: number\n```\n\nMaps.',
+    });
+    // basedpyright's: the type is in what it says.
+    expect(completionDetailsOf({ label: 'walk', documentation: 'Walks' }, 'python')).toEqual({
+      edits: [],
+      documentation: 'Walks',
+    });
+    // TypeScript's for one to import (measured): where from, in the type's place.
+    expect(
+      completionDetailsOf(
+        {
+          label: 'target',
+          detail: 'Add import from "./b"',
+          additionalTextEdits: [{ range, newText: 'import' }],
+        },
+        'typescript',
+      ),
+    ).toEqual({
+      edits: [{ from: { line: 0, column: 0 }, to: { line: 0, column: 0 }, text: 'import' }],
+    });
+  });
+
   it('asks the file’s server, and for a completion’s other edits when it gives them only then', async () => {
     const servers = pool([fake('completes')]);
     const found = await servers.completions(root, file, at(0, 1));
     expect(found?.items.map((c) => c.label)).toEqual(['alpha', 'beta']);
     const beta = found?.items[1]?.resolve;
-    expect(await servers.completionEdits(root, file.path, beta)).toEqual([
-      { from: { line: 0, column: 0 }, to: { line: 0, column: 0 }, text: 'import beta;\n' },
-    ]);
-    expect(await servers.completionEdits(root, file.path, found?.items[0]?.resolve)).toEqual([]);
+    expect(await servers.completionDetails(root, file.path, beta)).toEqual({
+      edits: [{ from: { line: 0, column: 0 }, to: { line: 0, column: 0 }, text: 'import beta;\n' }],
+    });
+    expect(await servers.completionDetails(root, file.path, found?.items[0]?.resolve)).toEqual({
+      edits: [],
+    });
     // No server for the file: no answer.
     expect(await servers.completions(root, { ...file, path: '/x.other' }, at(0, 0))).toBeNull();
-    expect(await servers.completionEdits(root, '/x.other', beta)).toBeNull();
+    expect(await servers.completionDetails(root, '/x.other', beta)).toBeNull();
     // One that offers none, and can tell no more.
     expect(await pool([fake('pulls')]).completions(root, file, at(0, 0))).toEqual({
       incomplete: false,
@@ -1070,14 +1123,26 @@ describe('TypeScript 7’s server', () => {
     expect(target).toMatchObject({ kind: 'function', description: './a' });
     // Its import only when asked about it (measured).
     expect(target?.extraEdits).toBeUndefined();
-    expect(await servers.completionEdits(project, main.path, target?.resolve)).toEqual([
-      {
-        from: { line: 0, column: 0 },
-        to: { line: 0, column: 0 },
-        // In the file's quotes.
-        text: "import { target } from './a';\n",
-      },
-    ]);
+    expect(await servers.completionDetails(project, main.path, target?.resolve)).toEqual({
+      edits: [
+        {
+          from: { line: 0, column: 0 },
+          to: { line: 0, column: 0 },
+          // In the file's quotes.
+          text: "import { target } from './a';\n",
+        },
+      ],
+    });
+    // What one is, only when asked too (measured).
+    const value = names?.items.find((c) => c.label === 'parseInt');
+    const { documentation } = (await servers.completionDetails(
+      project,
+      main.path,
+      value?.resolve,
+    )) as CompletionDetails;
+    expect(documentation).toMatch(
+      /^```typescript\nfunction parseInt\(string: string, radix\?: number\): number\n```\n\nConverts a string/,
+    );
   }, 60_000);
 
   it('says what a symbol is: its definition, and its documentation, as Markdown', async () => {

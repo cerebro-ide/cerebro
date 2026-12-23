@@ -2964,6 +2964,7 @@ describe('View Options', () => {
     ).toEqual([
       ['Show', null],
       ['Long Edges', 'false'],
+      ['Compact References View', 'true'],
       ['Tag Names', 'true'],
       ['Commit Timestamp', 'false'],
       ['References on the Left', 'false'],
@@ -3068,6 +3069,29 @@ describe('View Options', () => {
     toggle('commitTime');
     await expect.poll(date).toMatch(/20,/);
     toggle('commitTime');
+  });
+
+  it('shows every ref with its name, not compact, the message cut short', async () => {
+    const [one] = history(1) as [LogCommit];
+    const names = Array.from({ length: 6 }, (_, i) => `a-long-name-of-a-branch-${String(i)}`);
+    git.log = [
+      { ...one, subject: 'A subject '.repeat(9), refs: names.map((name) => `refs/heads/${name}`) },
+    ];
+    mount();
+    await expect.poll(subjects).toHaveLength(1);
+    const shown = () =>
+      [...(rows()[0] as HTMLElement).querySelectorAll<HTMLElement>('.playground-log__ref')]
+        .filter((ref) => ref.offsetWidth > 0)
+        .map((ref) => ref.textContent);
+    await expect.poll(() => shown().length).toBeLessThan(names.length);
+    const width = () => inRow(0, 'message')?.offsetWidth as number;
+    const before = width();
+    toggle('compactRefs');
+    expect(shown()).toEqual(names);
+    expect(inRow(0, 'rest')?.offsetWidth).toBe(0);
+    expect(width()).toBeLessThan(before);
+    toggle('compactRefs');
+    await expect.poll(() => shown().length).toBeLessThan(names.length);
   });
 
   it('highlights my commits, merges, and the current branch’s', async () => {

@@ -105,12 +105,14 @@ import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
 import { codeVision, type AskVision } from './code-vision.js';
 import { inlayHints, type AskInlays, type InlayLink } from './inlays.js';
+import { methodSeparators } from './method-separators.js';
 import { fileScopes, type AskScopes } from './scopes.js';
 import { breadcrumbs, type BreadcrumbsPlace } from './breadcrumbs.js';
 import { stickyHeight, stickyLines } from './sticky-lines.js';
 import { columnMode, toggleColumnMode } from './column-mode.js';
 import { goToProblem, problemHighlights, type AskProblems } from './problems.js';
 import { definitionLinks, usageHighlights, type AskDefinition, type AskUsages } from './usages.js';
+import { kept } from './kept.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
 import { fullWidth } from './width.js';
@@ -258,6 +260,8 @@ export interface CodeEditorProps {
   scopes?: AskScopes;
   /** The most sticky lines kept at the top as the text scrolls, as IntelliJ's; none without. */
   stickyLines?: () => number;
+  /** Whether a line is drawn over each function and method, as IntelliJ's method separators. */
+  methodSeparators?: () => boolean;
   /** Where the bar with the symbols the caret is in goes, as IntelliJ's; none without. */
   breadcrumbs?: () => BreadcrumbsPlace | undefined;
   /**
@@ -270,7 +274,10 @@ export interface CodeEditorProps {
    * as IntelliJ's code completion, when the document can be edited. None: no completion.
    */
   completions?: AskCompletions;
-  /** The other edits of a completion chosen, when it has them only by asking (an import). */
+  /**
+   * More of a completion, when it's had only by asking: the documentation of the one selected, shown
+   * beside the list, and the other edits of the one chosen (an import).
+   */
   resolveCompletion?: ResolveCompletion;
   /**
    * The documentation of the symbol at a place: shown with the pointer resting on it, and for the
@@ -718,6 +725,7 @@ export const theme = EditorView.theme({
   '.cerebro-scrollbarPreview__description + .cerebro-scrollbarPreview__description': {
     marginLeft: '6px',
   },
+  '.cerebro-methodSeparator': { backgroundColor: variable('editor-gutter-line') },
   // The sticky lines, over the text and the gutters (200, CodeMirror's), staying at the scroll
   // area's corner. IntelliJ's have a line under the last; its colours here are a claim.
   '.cerebro-sticky': {
@@ -1069,7 +1077,7 @@ export const theme = EditorView.theme({
   '.cerebro-problemMark--weak': { backgroundColor: variable('editor-weak-stripe') },
   // A problem's message under the pointer: as the app's tooltips (`@cerebro-ide/ui-tooltip`). The
   // Quick Documentation, Parameter Info and hints at the caret look the same.
-  '.cm-tooltip.cm-tooltip-hover, .cm-tooltip.cerebro-quickDoc, .cm-tooltip.cerebro-quickDef, .cm-tooltip.cerebro-parameterInfo, .cm-tooltip.cerebro-hint':
+  '.cm-tooltip.cm-tooltip-hover, .cm-tooltip.cerebro-quickDoc, .cm-tooltip.cm-completionInfo, .cm-tooltip.cerebro-quickDef, .cm-tooltip.cerebro-parameterInfo, .cm-tooltip.cerebro-hint':
     {
       backgroundColor: variable('tooltip'),
       color: variable('text'),
@@ -1084,9 +1092,11 @@ export const theme = EditorView.theme({
     border: `1px solid ${variable('separator')}`,
     borderRadius: '4px',
     boxShadow: variable('shadow'),
-    overflow: 'hidden',
   },
+  // The documentation of the one selected, beside the list.
+  '.cm-tooltip.cm-completionInfo': { padding: '0', margin: '0 4px', whiteSpace: 'normal' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': {
+    borderRadius: '4px',
     fontFamily: variable('font-mono'),
     maxHeight: '300px',
     minWidth: '300px',
@@ -1134,6 +1144,20 @@ export const theme = EditorView.theme({
     scrollbarWidth: 'thin',
     scrollbarColor: `${variable('scrollbar')} transparent`,
   },
+  // Back and Forward, once a link in it was followed: at its top right, there as it's scrolled,
+  // over the room the first part leaves for them.
+  '.cerebro-doc__history': {
+    position: 'sticky',
+    top: '0',
+    display: 'flex',
+    justifyContent: 'flex-end',
+    height: '0',
+  },
+  '.cerebro-doc__history .cerebro-step': {
+    height: '20px',
+    backgroundColor: variable('tooltip'),
+  },
+  '.cerebro-doc__history + div': { paddingRight: '56px' },
   '.cerebro-doc__definition': {
     paddingBottom: '6px',
     marginBottom: '6px',
@@ -1188,7 +1212,8 @@ export const theme = EditorView.theme({
     color: variable('text'),
     font: 'inherit',
   },
-  '.cerebro-quickDef__step': {
+  // A popup's Back and Forward.
+  '.cerebro-step': {
     display: 'flex',
     padding: '2px',
     border: 'none',
@@ -1196,7 +1221,8 @@ export const theme = EditorView.theme({
     background: 'none',
     color: variable('text-muted'),
   },
-  '.cerebro-quickDef__step:hover': { background: variable('hover') },
+  '.cerebro-step:enabled:hover': { background: variable('hover') },
+  '.cerebro-step:disabled': { opacity: '0.4' },
   '.cerebro-quickDef__count': { color: variable('text-muted'), fontVariantNumeric: 'tabular-nums' },
   '.cerebro-quickDef__code': { minHeight: '0', overflow: 'auto', padding: '4px 0' },
   // A hint at the caret: why there's nothing to rename, the lines Reformat Code changed.
@@ -1620,27 +1646,17 @@ export function CodeEditor(props: CodeEditorProps): Node {
           contextActions(v, onContextActions);
         })
       : undefined;
-  // The same lines while their number is, not drawn anew as another setting changes.
-  let kept: { most: number; lines: Extension } = { most: 0, lines: [] };
-  const sticky = (most: number) => {
-    if (most !== kept.most) kept = { most, lines: most > 0 ? stickyLines(most, highlight) : [] };
-    return kept.lines;
-  };
-  // The same bar while its place is, too.
-  let placed: { place: BreadcrumbsPlace | undefined; bar: Extension } = {
-    place: undefined,
-    bar: [],
-  };
-  const crumbs = (place: BreadcrumbsPlace | undefined) => {
-    if (place !== placed.place) placed = { place, bar: place ? breadcrumbs(place) : [] };
-    return placed.bar;
-  };
+  const sticky = kept((most: number) => stickyLines(most, highlight));
+  const crumbs = kept((place: BreadcrumbsPlace | undefined) => (place ? breadcrumbs(place) : []));
+  // The same layer, not drawn anew as another setting changes.
+  const separators = methodSeparators();
   const configure = () => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     props.softWrap?.() ? EditorView.lineWrapping : [],
     EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
     sticky(props.stickyLines?.() ?? 0),
     crumbs(props.breadcrumbs?.()),
+    props.methodSeparators?.() ? separators : [],
   ];
   const language = languageFor(props.path);
   const doc = props.document;
@@ -1698,7 +1714,9 @@ export function CodeEditor(props: CodeEditorProps): Node {
     props.usages ? usageHighlights(props.usages) : [],
     props.problems ? problemHighlights(props.problems, props.onShowProblems) : [],
     bulb ?? [],
-    doc && props.completions ? completions(props.completions, props.resolveCompletion) : [],
+    doc && props.completions
+      ? completions(props.completions, props.resolveCompletion, props.onLink)
+      : [],
     // After the problems: below a problem's message, in the same tooltip, as IntelliJ's.
     props.documentation ? documentation(props.documentation, props.onLink) : [],
     props.parameterInfo ? parameterInfo(props.parameterInfo) : [],

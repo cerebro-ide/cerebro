@@ -48,6 +48,7 @@ import {
   unstash,
 } from './shelf.js';
 import { IndexService } from './index-service.js';
+import { bytesIfThere, differingFiles, foldersIn } from './folder-changes.js';
 import { filesByRipgrep, folderFiles } from './folder-files.js';
 import {
   createEntry,
@@ -66,6 +67,7 @@ import {
 } from './files.js';
 import { BadQuery, searchText, todoFiles } from './search.js';
 import { LanguageServers } from './lsp.js';
+import { editorConfigOf } from './editorconfig.js';
 import { formatWithPrettier } from './prettier.js';
 import {
   continueUpdate,
@@ -525,8 +527,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       (params as { item?: unknown }).item,
     ),
   );
-  connection.onRequest('lsp.completionEdits', (params) =>
-    servers.completionEdits(
+  connection.onRequest('lsp.completionDetails', (params) =>
+    servers.completionDetails(
       text(params, 'worktree'),
       text(params, 'path'),
       (params as { item?: unknown }).item,
@@ -605,6 +607,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   });
   // Whether a file that couldn't be read was deleted: the page closes its tabs, as IntelliJ.
   connection.onRequest('fs.exists', (params) => exists(text(params, 'path')));
+  // What the .editorconfig files above a file say of it, for its editor and as it's saved.
+  connection.onRequest('editorconfig.of', (params) => editorConfigOf(text(params, 'path')));
   // Rename and Move in the Project view: a file or folder, over a file only when asked.
   connection.onRequest('fs.rename', (params) =>
     renameEntry(
@@ -1523,20 +1527,29 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       return listMergedChanges(worktree, [between.from, ...merged], between.to, git);
     }
     if (!between) return listChanges(worktree, git);
-    const changes = await listChangesBetween(worktree, between.from, between.to, git);
+    const folders = foldersIn(between.from);
+    const changes = await (folders
+      ? differingFiles(worktree, folders, (folder) => folderFiles(folder, git, options.rg))
+      : listChangesBetween(worktree, between.from, between.to, git));
     return between.swapped ? changes.map(reversed) : changes;
   });
   /** Before a path, in place of a revision: no ref's name has a `:`. */
   const FILE = 'file:';
   // A file's two sides for its diff: as last committed (where it was, if renamed), and as it is;
-  // or at one commit and another; or another file (`from` is `file:` and its path) and it, both as
-  // they are. Binary, if either side is, in base64: JSON carries no bytes.
+  // or at one commit and another; or another file (`from` is `file:` and its path) and it, or the
+  // one of its name in another folder (`foldersIn`), both as they are. Binary, if either side is, in base64: JSON carries no bytes.
   connection.onRequest('git.diff', async (params) => {
     const worktree = text(params, 'path');
     const file = text(params, 'file');
     const between = range(params);
+    const folders = between && foldersIn(between.from);
     let sides: (Uint8Array | undefined)[];
-    if (between?.from.startsWith(FILE)) {
+    if (folders) {
+      const left = join(folders.left, file.slice(folders.right.length));
+      sides = await Promise.all(
+        [left, join(worktree, file)].map((path) => refusing(bytesIfThere(path))),
+      );
+    } else if (between?.from.startsWith(FILE)) {
       sides = await Promise.all(
         [between.from.slice(FILE.length), join(worktree, file)].map((path) =>
           refusing(readFileBytes(path)),

@@ -78,10 +78,12 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
-- [Comparing files (2026-12-23)](#comparing-files-2026-12-23): two selected in the Project view, one with another or with the editor's, and the editor with the clipboard
+- [Method separators (2026-12-23)](#method-separators-2026-12-23): a line over each function and method, off to start with
+- [Comparing files (2026-12-23)](#comparing-files-2026-12-23): two selected in the Project view, one with another or with the editor's, and the editor with the clipboard; two folders
 - [TODO comments and their tool window (2026-12-23)](#todo-comments-and-their-tool-window-2026-12-23): coloured in the editor; listed for the project, the current file, or the changed files
 - [Who wrote each line (2026-12-23)](#who-wrote-each-line-2026-12-23): in the annotations, the session whose turn wrote a line, from the turns' snapshots; a click shows the turn
 - [Session History (2026-12-23)](#session-history-2026-12-23): every Claude Code session there has been, found by what was said in it, opened on its Chat at that message
+- [EditorConfig (2026-12-23)](#editorconfig-2026-12-23): what a project’s `.editorconfig` files say of a file goes over the settings, in its editor and as it’s saved
 - [Breadcrumbs (2026-12-23)](#breadcrumbs-2026-12-23): the classes and functions the caret is in, in a bar by the text, as WebStorm's
 - [Sticky lines (2026-12-23)](#sticky-lines-2026-12-23): the classes and functions the text at the top is in, kept there, as WebStorm's
 - [Inlay hints (2026-12-22)](#inlay-hints-2026-12-22): types, parameters’ names and enum values the code leaves out, shown in it, from the language server; Settings → Editor → Inlay Hints
@@ -1977,8 +1979,14 @@ Documentation").
   (`lsp.completionEdits`), placed in the text as it is by then. Undo takes both back as one: the
   import joins the completion's change in CodeMirror's history. It joins only within CodeMirror's
   500 ms, with no caret move between (CodeMirror's source); past that, it's undone on its own.
-  Asking for it before it's chosen, as VS Code does for the selected item, was left out (Claude's
-  choice, open to change): every move in the list would be a request.
+- **What the one selected is, beside the list** (added 2026-12-23), as WebStorm's documentation popup:
+  its type as code, then what its comments say, drawn as Quick Documentation. TypeScript's server and
+  basedpyright give it only when asked about the item (`completionItem/resolve`: measured, 1 to 5 ms
+  each, basedpyright's first 384 ms), so each move in the list is a request (changed 2026-12-23: that
+  was a reason not to ask before one is chosen, until measured). `lsp.completionDetails` gives it with
+  the other edits, in place of `lsp.completionEdits`. TypeScript 7 says nothing of a function the file
+  exports, nor of one to import but where it's from (measured): none shows for those. WebStorm shows it
+  after a moment and has a setting for it; here it's always, at once: Claude's choices, open to change.
 - **Each keymap's keys for it,** from IntelliJ's files (`CodeCompletion`) and VS Code's sheets
   (Trigger Suggest):
   - IntelliJ IDEA, IntelliJ IDEA (macOS) and IntelliJ IDEA Classic (macOS): Ctrl+Space. The macOS
@@ -1995,8 +2003,7 @@ Documentation").
   `$` here) is deleted first, for a server's item too (IntelliJ's LSP puts its insert range in after
   that). Enter leaves it.
 - **Not yet:** IntelliJ's icons for each kind (CodeMirror's glyphs show, and none for some kinds,
-  a field's); a completion's type and documentation beside the list, which TypeScript's server
-  gives only when asked; signature help; snippets and placeholders; IntelliJ's ranking
+  a field's); signature help; snippets and placeholders; IntelliJ's ranking
   (CodeMirror's match score, then the server's order); Smart Completion (Ctrl+Shift+Space);
   completion in Python's e2e test, which the host's test covers.
 
@@ -2045,9 +2052,11 @@ and Quick Documentation").
   `file:///…/a.ts#2,17-2,22`, the name's line and column from 1, and one it can't resolve as its
   text alone. The documentation is that place's hover, from its file's document (unsaved changes
   too) and server; nothing changes where there's none.
-- **Not yet:** going back to the documentation a link was pressed in (IntelliJ's popup history);
-  IntelliJ's sections (parameters as a table); the Documentation tool window (Ctrl+Q again);
-  documentation of the completion chosen in the completion list. (Signature help: see "Parameter
+- **Back and Forward** (added 2026-12-23) go through the pages once a link was followed, each scrolled
+  as it was left, as IntelliJ's popup's history: two buttons at the popup's top right, Quick Definition's
+  (`step-button.ts`). Their place and look are Claude's, open to change.
+- **Not yet:** keys for Back and Forward; IntelliJ's sections (parameters as a table); the Documentation tool window (Ctrl+Q again).
+  (Signature help: see "Parameter
   Info".)
 
 ## JSON, CSS and HTML: a language server of Cerebro's own (2026-11-04)
@@ -2491,7 +2500,9 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     file's history, a comparison) and are kept in one place; the documentation doesn't say how they
     are to start with: tag names shown, as Cerebro's were, and the three highlights on. The current
     branch's colour is a claim.
-  - **Not yet:** Compact References View; Not Cherry-Picked Commits; Show Root Names (Cerebro's Log
+  - Compact References View (added 2026-12-23), on to start with: the refs that don't fit show as one
+    mark, as they did. Off, each has its name in the row and the message is cut short for them.
+  - **Not yet:** Not Cherry-Picked Commits; Show Root Names (Cerebro's Log
     has one repository); GitHub's checks' column.
 - **Not yet:** a commit's files' menu's other items (Show Diff in a New Tab or Window); a commit's
   right-click menu's other items; IntelliJ's Log is a tab beside Console in the Git window, here it's all the window
@@ -3234,7 +3245,13 @@ themes. A package of its own, `ui-notifications`. Claude's choices, open to chan
 - **A commit says how it went in one,** as IntelliJ's ShowNotificationCommitResultHandler, sticky,
   each replacing the last: `2 files committed` with the message, or `Commit failed with error` with
   why. A failed commit was a dialog before (changed 2026-11-08).
-- **Not yet:** Settings → Notifications (each group's display type, turning balloons off);
+- **Display balloon notifications** (added 2026-12-23), in Settings → Notifications, on to start with,
+  as WebStorm's (its documentation, "Notifications"): off, they're in the tool window alone, its
+  button's dot saying so. For those that come after it's changed. The system's notifications of agent
+  sessions have their own two settings there.
+- **Not yet:** the rest of Settings → Notifications: each group's popup type, Show in tool window and
+  Play sound (Cerebro's notifications name no groups to list: nearly all are git's), and the
+  balloons' location;
   Suggestions, the timeline's other section; a notification's menu (Don't Show Again); search in
   the tool window; other events as notifications.
 
@@ -3282,8 +3299,8 @@ IndentStatusBarUIContributor). Claude's choices, open to change.
   - **A claim:** IntelliJ's Reindent File reformats the indent with its formatter; Cerebro uses the
     language's indentation from its grammar (CodeMirror's `indentRange`), which leaves a line
     alone when its language can't tell.
-- **Not yet:** per-language code style; continuation indent and Keep indents on empty lines;
-  EditorConfig.
+- **A project's `.editorconfig` goes over all of it** (added 2026-12-23): decision "EditorConfig".
+- **Not yet:** per-language code style; continuation indent and Keep indents on empty lines.
 
 ## The editor's Git submenu (2026-11-13)
 
@@ -4523,6 +4540,17 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Method separators (2026-12-23)
+
+Toward WebStorm (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
+decisions"). The choices are Claude's, open to change.
+
+- **A line over each function and method,** from the language server's symbols, as the sticky lines:
+  over the comments and decorators above it, and what's drawn there (usages). Not over one within
+  another function, where every callback would have one, nor at the file's first line.
+- **Off to start with,** as IntelliJ's (from memory, a claim): Settings → Editor → General, or Show
+  Method Separators in the gutter's Appearance menu. Its colour is the gutter's line's, not measured.
+
 ## Comparing files (2026-12-23)
 
 Toward WebStorm (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
@@ -4531,7 +4559,7 @@ folders, and text sources"). The choices below are Claude's, open to change.
 
 - **In the Project view's menu:** Compare Files, for two files selected (Ctrl+D, Cmd+D on a Mac);
   Compare With…, for one, with another chosen by name among the project's files; Compare File with
-  Editor, with the file in the active editor. The first is on the left. With one file selected, Ctrl+D
+  Editor, with the file in the active editor. Of two selected, the upper one is on the left. With one file selected, Ctrl+D
   is still Show Diff against its last commit: that's asked for more here.
 - **A diff as any other:** a window, or a tab where diffs open so, with the same toolbar, folds, images
   and binary files. Its title is "a.ts vs b.ts" (IntelliJ's, from memory, a claim), with their folders'
@@ -4541,7 +4569,11 @@ folders, and text sources"). The choices below are Claude's, open to change.
   saved before it opens. It's read again once its edits are saved, or, in a window, with the focus back.
 - **Compare with Clipboard** in the editor's menu: the clipboard on the left, the selection (or the file)
   on the right, in a dialog, neither edited: WebStorm's window edits the file there.
-- **Not yet:** folders, and three files; two files both outside the worktree (scratches); the left side
+- **Compare Directories,** for two folders selected, with the same key: the files that differ, are added
+  or are in the left one alone, in the Changes tool window, where Compare with Branch shows a folder's;
+  each opens its diff, through the others. By their contents, ignored files left out. A list rather than
+  WebStorm's window of two columns, with no copying from one side to the other: that's an agent's work.
+- **Not yet:** three files; a folder outside the worktree; two files both outside the worktree (scratches); the left side
   edited; Open Blank Diff Window and Swap Sides.
 
 ## TODO comments and their tool window (2026-12-23)
@@ -4618,6 +4650,34 @@ approved by Ido ("do it", 2026-12-23).
 - **Not yet:** a session at work in a terminal outside Cerebro isn't told from one that ended, as no
   hooks of Cerebro's reach it.
 
+## EditorConfig (2026-12-23)
+
+Toward WebStorm's editor (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
+decisions"); its behaviour is from WebStorm's documentation ("EditorConfig") and the EditorConfig
+specification (0.17.2). The choices below are Claude's, open to change.
+
+- **What a project's `.editorconfig` files say of a file goes over Settings → Code Style:** the files
+  from its folder up to one with `root = true`, the closer over the farther. On by default, as
+  WebStorm's; Enable EditorConfig support, there, turns it off (a worktree's or repository's own
+  setting too).
+- **In the editor and Reformat Code:** `indent_style`, `indent_size` and `tab_width`. Over the indent
+  detected in the file too: that WebStorm's go in that order is a claim (its documentation doesn't
+  say).
+- **As a file's saved:** `trim_trailing_whitespace` and `insert_final_newline`, as one change undo takes
+  back. Not the line being typed in, while its editor has the keyboard: files are saved on their own
+  here, and the space just typed, or a new line's indent, would go from under the caret.
+  `insert_final_newline = false` takes none away.
+- **`end_of_line`** is a file's that has no line break yet. One that has them keeps its own: every
+  line of it changing with a one-line edit would bury the edit in its diff.
+- **The status bar's indent** says (EditorConfig) in its tooltip, and its menu has WebStorm's Open
+  .editorconfig, the closest that says something of the file, and Disable EditorConfig.
+- **Asked for as a file's tab shows, as the window gets the focus and before each save,** not watched.
+- **Read by Cerebro's host,** in one file. Rejected: the `editorconfig` package (4.0.3), which
+  brings four more: a WebAssembly parser, a command line's, and two for matching.
+- **Not yet:** `charset` (files are read and written as UTF-8 only), `max_line_length` and IntelliJ's
+  `ij_` options; the tab size in a diff's own window; WebStorm's Show Files Related to Project and New →
+  EditorConfig File, with its preview.
+
 ## Breadcrumbs (2026-12-23)
 
 Toward WebStorm's editor (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
@@ -4636,6 +4696,10 @@ change.
   the tooltip, the symbol's first line; the sizes and colours.
 - **A symbol's text is highlighted while the pointer is on it** (added 2026-12-23), behind the text, in
   the usages' colour (a claim).
+- **In diffs** (added 2026-12-23), off to start with: Show Breadcrumbs, in the diff's Settings, under
+  Appearance. Under the side that's the file as it is, or the unified viewer; never above it, as
+  the two sides' texts would no longer start level. The item's name and place are Cerebro's:
+  WebStorm's documentation has no such item.
 - **Not yet:** the languages' checkboxes.
 
 ## Sticky lines (2026-12-23)
@@ -4657,7 +4721,12 @@ change.
 - **Claims:** the last one is pushed up by the end of what it's of; they take half a low editor's
   height at most; the line under them and the hover are the gutter line's and the active line's
   colours.
-- **Not yet:** the languages' checkboxes and "Disable for <language>"; in diffs.
+- **In diffs** (added 2026-12-23), as many as in the editor, by the same setting: at the top of the
+  side that's the file as it is, whose symbols the language server has, or of the unified viewer,
+  with both columns' numbers. WebStorm's documentation says nothing of sticky lines in its diffs:
+  Cerebro has them because a change is read by what it's in. What's all inside a fold has none.
+- **Not yet:** the languages' checkboxes and "Disable for <language>"; on a diff's side that's a
+  commit's (decision "The diff viewer", a fold's names).
 
 ## Inlay hints (2026-12-22)
 
@@ -6021,7 +6090,7 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
 - **A fold names what it's in** (added 2026-12-23), as IntelliJ's fold descriptions, its breadcrumbs
   of the place: the classes and functions the first line after the fold goes on in (`Shape › area`),
   in the band, muted. They're the language server's symbols, as breadcrumbs' and sticky lines',
-  asked for only while unchanged lines are folded. Only the side that's the file as it is has them:
+  asked for only while one of the three shows. Only the side that's the file as it is has them:
   the server keeps one text a file, so asking about an old version would replace the open one's.
   The line chosen, the separator and the colour are from memory of IntelliJ's, not measured:
   Claude's, open to change.
@@ -6069,8 +6138,8 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   `INDENT_GUIDE`, IslandSchemeDark.xml; the light scheme's and Default's). The guides are drawn
   every tab size apart, from the line's start, on through blank lines, over a change's colour and
   on a wrapped line's first row alone: IntelliJ's follow the language's indent and its blocks, so
-  that they match is a claim. Its highlighting level and breadcrumbs, off in IntelliJ unless
-  turned on elsewhere, aren't there.
+  that they match is a claim. Show Breadcrumbs is there too (added 2026-12-23), off as IntelliJ's
+  are unless turned on elsewhere; its highlighting level isn't.
 - **The toolbar** is IntelliJ's left to right: the arrows and Collapse Unchanged Fragments, then
   at the end the viewer's chooser and the gear. In the diff window and Local History; the file
   cache conflict's diff has none, as it's a merge.
@@ -6170,7 +6239,7 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   gutter markers: decision "Merge conflicts"); a fold's names on a side that's a commit's, for which
   the host would need an outline of any text of its own (looked into 2026-12-23: the language server
   takes one text for a path, and the index keeps no text's outline); the gear's
-  highlighting level and breadcrumbs; Ignore formatting and
+  highlighting level; Ignore formatting and
   language-specific changes (they need the language's formatter and parser).
 
 ## Git → Merge… (2026-11-10)

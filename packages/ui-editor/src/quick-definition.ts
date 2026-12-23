@@ -9,6 +9,7 @@
 import { EditorState, StateEffect, StateField, type Extension } from '@codemirror/state';
 import { EditorView, keymap, showTooltip, type Command, type Tooltip } from '@codemirror/view';
 import { languageFor } from './languages.js';
+import { stepButton } from './step-button.js';
 import type { Place } from './usages.js';
 import { actionKeys } from './actions.js';
 
@@ -65,30 +66,6 @@ const element = (tag: string, className: string, text = '') => {
   return made;
 };
 
-/** IntelliJ's Play_back and Play_forward: a triangle pointing left or right (drawn here, a claim). */
-function arrow(label: string, points: string, run: () => void) {
-  const button = element('button', 'cerebro-quickDef__step') as HTMLButtonElement;
-  button.type = 'button';
-  button.ariaLabel = label;
-  button.title = label;
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('width', '16');
-  svg.setAttribute('height', '16');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('d', points);
-  path.setAttribute('fill', 'currentColor');
-  svg.append(path);
-  button.append(svg);
-  // Keeps the keyboard in the editor, where Left, Right and Enter are the popup's.
-  button.addEventListener('mousedown', (event) => {
-    event.preventDefault();
-  });
-  button.addEventListener('click', run);
-  return button;
-}
-
 /**
  * The popup: its title; the name and the file, or the list of definitions; the switcher; then the
  * lines in an editor of their own, the one `choice` says.
@@ -135,11 +112,11 @@ function popup(
   }
   const count = element('span', 'cerebro-quickDef__count');
   header.append(
-    arrow('Back', 'M11 3v10L4 8z', () => {
+    stepButton('Back', () => {
       choice.step(-1);
     }),
     count,
-    arrow('Forward', 'M5 3v10l7-5z', () => {
+    stepButton('Forward', () => {
       choice.step(1);
     }),
   );
