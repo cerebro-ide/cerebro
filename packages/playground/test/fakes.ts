@@ -28,6 +28,8 @@ export function graphOf(commits: readonly GraphOfCommit[]): {
 /** A host that answers each method as `answers` says, and fails others; it keeps what it's asked. */
 export class FakeHost implements Host {
   readonly asked: { method: string; params: unknown }[] = [];
+  /** The commits of the graphs given, each as the last to have it gave it. */
+  private readonly inGraphs = new Map<string, GraphOfCommit>();
 
   constructor(readonly answers: Record<string, Answer> = {}) {}
 
@@ -38,7 +40,7 @@ export class FakeHost implements Host {
       (method === 'git.graph'
         ? this.graph()
         : method === 'git.commits'
-          ? this.commitsByHash()
+          ? this.commitsNamed.bind(this)
           : undefined);
     if (!answer) return Promise.reject(new Error(`No answer for ${method}`));
     return Promise.resolve().then(() => answer(params as never));
@@ -57,23 +59,14 @@ export class FakeHost implements Host {
         skip: 0,
         max: Number.MAX_SAFE_INTEGER,
       } as never)) as GraphOfCommit[];
+      for (const commit of commits) this.inGraphs.set(commit.hash, commit);
       return graphOf(commits);
     };
   }
 
-  /** Commits by their hashes (`git.commits`), where a test answers the Log's pages alone. */
-  private commitsByHash(): Answer | undefined {
-    const log = this.answers['git.log'];
-    if (!log) return undefined;
-    return async (params: never) => {
-      const { worktree, hashes } = params as { worktree: string; hashes: string[] };
-      const commits = (await log({
-        worktree,
-        skip: 0,
-        max: Number.MAX_SAFE_INTEGER,
-      } as never)) as { hash: string }[];
-      return hashes.flatMap((hash) => commits.filter((commit) => commit.hash === hash));
-    };
+  /** The commits of these hashes, of the graphs given: `git.commits`, where a test gives none. */
+  commitsNamed({ hashes }: { hashes: string[] }): unknown[] {
+    return hashes.map((hash) => this.inGraphs.get(hash));
   }
 
   /** The params of each request for `method`, in order. */

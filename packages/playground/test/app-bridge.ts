@@ -1,5 +1,5 @@
 import type { Project, RecentProject, PastShown, SessionAtWork } from '../src/bridge.js';
-import { FakeHost, graphOf } from './fakes.js';
+import { FakeHost } from './fakes.js';
 
 // The desktop app's bridge, for the page as the app shows it: a window with the project `/r`, and
 // each project's host answering as a test says.
@@ -16,20 +16,12 @@ const DEFAULTS: Record<string, (params: Record<string, unknown>) => unknown> = {
   'git.diff': () => ({ original: 'a\n', text: 'b\n' }),
   'terminal.open': () => ({ id: ++terminals, buffer: '' }),
   'search.text': () => ({ matches: [], limited: false }),
-  // The Log's whole graph: the commits its pages give, as the host would.
-  'git.graph': (params) => {
-    const log = answers.get('git.log');
-    const commits =
-      typeof log === 'function'
-        ? (log as (p: unknown) => unknown)({ ...params, skip: 0, max: Number.MAX_SAFE_INTEGER })
-        : (log ?? []);
-    return graphOf(commits as Parameters<typeof graphOf>[0]);
-  },
 };
 // What lists things lists nothing, unless a test says.
 for (const method of [
   'fs.list',
   'git.files',
+  'git.log',
   'git.branches',
   'git.recentCheckouts',
   'git.remotes',
@@ -61,13 +53,19 @@ const hostFor = (project: string) =>
     new Proxy(
       {},
       {
-        get: (_, method: string) => (params: Record<string, unknown>) => {
-          if (method === 'git.worktrees') return worktreesOf(project);
-          const answer = answers.has(method) ? answers.get(method) : DEFAULTS[method]?.(params);
-          if (answer instanceof Error) throw answer;
-          return typeof answer === 'function'
-            ? (answer as (p: unknown) => unknown)(params)
-            : answer;
+        get: (_, method: string) => {
+          // The Log's graph and its rows: of `git.log`'s commits, as FakeHost gives them.
+          if ((method === 'git.graph' || method === 'git.commits') && !answers.has(method)) {
+            return undefined;
+          }
+          return (params: Record<string, unknown>) => {
+            if (method === 'git.worktrees') return worktreesOf(project);
+            const answer = answers.has(method) ? answers.get(method) : DEFAULTS[method]?.(params);
+            if (answer instanceof Error) throw answer;
+            return typeof answer === 'function'
+              ? (answer as (p: unknown) => unknown)(params)
+              : answer;
+          };
         },
       },
     ),

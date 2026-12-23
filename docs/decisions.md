@@ -2203,8 +2203,15 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   - **The whole graph at once:** the host's `git.graph` gives every commit `git.log` would, with no
     page, as `hash parent…` (its parents in the graph: `joins` when filtered, the first alone for
     First Parent) and the refs at each. Measured on ag-charts (40,586 commits): git gives every
-    commit's parents in 0.3 s, 3.7 MB. It's read with the first page when the Log is read anew; a
-    commit made between the two has no graph until the Log is read again.
+    commit's parents in 0.3 s, 3.7 MB. It's read before the first page when the Log is read anew.
+  - **The rows are read by their hashes** (changed 2026-12-23, approved by Ido), from the graph (the
+    host's `git.commits`), always. They were read by position (`git.log`'s pages) unless linear
+    branches were collapsed: two ways of reading them, and a commit made between the page and the
+    graph had no graph. The other views that list commits still use `git.log`. Measured with git
+    alone on a made repository of 100,000 commits: a page by position 14–29 ms, by hashes 15–46 ms,
+    the graph 258–472 ms (8.8 MB); on this one (2,290 commits) 37–56, 26–32 and 17–36 ms. The first
+    load read both before too. Reading again with nothing changed now reads the graph where it read
+    a page: more on a very large repository, less on this one.
   - **Layout indexes** (`GraphLayoutBuilder`): the heads (no children, or a ref at them) sorted by
     their best ref (`GitRefManager`'s branch layout order: origin/main or master, remote branches,
     main or master, local branches, tags, HEAD, others; by name within a kind, compared by locale:
@@ -2256,7 +2263,7 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   pixels between its colours), and its names on the pointer (IntelliJ's tooltip lists the refs).
 - **Loading:** 1000 commits a page, the next as the list scrolls within 100 rows of its end. The
   list is read again when the window is shown and when the app gets the focus back, as open files
-  are re-read; it's kept as it is when the first page is the same. A page asked for before the list
+  are re-read; it's kept as it is when the graph is the same. A page asked for before the list
   was read again is dropped. Claude's choices, open to change.
 - **The selected commit's pane** (the second PR), on the Log's right as IntelliJ's, a splitter
   between them: its changed files, a flat list with each file's folder after its name, then its
@@ -2436,9 +2443,9 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     is hidden behind a dotted edge. The layout stays the whole graph's, as IntelliJ's.
   - Dotted as IntelliJ's painter draws it (`getDashLength`): spaces of half a row less 2, dashes
     filling the edge's length, half a dash in; an edge with an arrow solid.
-  - Collapsed, the rows are the commits shown, read by their hashes (the host's `git.commits`), the
-    graph read before them; a page by position would read every commit hidden. Measured on
-    ag-charts (40,586 commits): 22,355 shown, collapsed in 218 ms.
+  - Collapsed, the rows are the commits shown, read by their hashes, as they always are (above); a
+    page by position would read every commit hidden. Measured on ag-charts (40,586 commits): 22,355
+    shown, collapsed in 218 ms.
   - **Claims and Claude's choices, open to change:** expanded when the filters or Graph Options
     change, as IntelliJ makes its visible graph anew; a hidden commit shown in the Log expands them
     all (IntelliJ expands its own fragment); fragments' candidates tried in the rows' order (IntelliJ
@@ -2708,9 +2715,11 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   through every page and not gone to, where IntelliJ goes to the row its graph joins (the Log's
   commits keep git's parents, unrewritten). The author lacks IntelliJ's asterisk for a commit
   someone else committed (`getAuthorPresentation`), as the Log reads no committers.
-- **Read again, the Log keeps its list when the first page's commits are the same** (above): the
-  same refs too, since 2026-11-11, so a tag or branch made at a listed commit shows. Measured
-  before: a tag made from the Log didn't show after its refresh, nor after Refresh.
+- **Read again, the Log keeps its list when its graph is the same** (above): the same commits and
+  the same refs, so a tag or branch made at any commit shows. It compared the first page's commits
+  alone, their refs too since 2026-11-11 (measured before: a tag made from the Log didn't show after
+  its refresh, nor after Refresh); since 2026-12-23 it's the whole graph, so one made past the first
+  page shows too.
 - **The branches pane's toolbar** (added 2026-11-12), down the pane's left side as IntelliJ's
   (`Git.Log.Branches`, a vertical toolbar), with what Cerebro has of its actions, in IntelliJ's
   order (BranchesDashboardActions): New Branch, Delete Branch, Fetch, Navigate Log to Selected

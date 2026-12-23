@@ -91,8 +91,6 @@ import { SearchHistory } from './search-history.js';
 export interface LogCommit {
   hash: string;
   parents: string[];
-  /** In a filtered log, the graph's parents: its nearest ancestors listed. */
-  joins?: string[];
   author: string;
   email: string;
   time: number;
@@ -144,9 +142,6 @@ function saveGraph(graph: LogGraph): void {
     // Not kept, where storage can't be had.
   }
 }
-
-/** A commit's parents in the graph: those it's joined to in a filtered log, else its own. */
-const joined = (commit: LogCommit) => commit.joins ?? commit.parents;
 
 /** How many commits a page holds. */
 export const PAGE = 1000;
@@ -305,6 +300,18 @@ export interface Authors {
   me: Author | undefined;
 }
 
+/** Whether two graphs are of the same commits, joined as they were, with the same refs. */
+const sameGraph = (a: readonly GraphCommit[], b: readonly GraphCommit[]) =>
+  a.length === b.length &&
+  a.every((commit, i) => {
+    const other = b[i] as GraphCommit;
+    return (
+      commit.hash === other.hash &&
+      commit.parents.join(' ') === other.parents.join(' ') &&
+      commit.refs.join('\n') === other.refs.join('\n')
+    );
+  });
+
 /** What the Log has loaded, and loads. */
 export class Log {
   readonly commits = signal<readonly LogCommit[]>([]);
@@ -338,17 +345,19 @@ export class Log {
   /** The authors, once read: what the User filter's names stand for, and its popup lists. */
   readonly authors = signal<Authors | undefined>(undefined);
   private reading: Promise<Authors> | undefined;
-  /** Counts the filters' changes: what was asked for under an earlier one is dropped. */
+  /** Counts the changes of what's shown: what was asked for before the last one is dropped. */
   private filtering = 0;
   /** The whole graph, laid out; undefined until it's read. Rows drawn follow it. */
   private readonly layout = signal<GraphLayout | undefined>(undefined);
   /** What it was laid out from, to lay it out again. */
-  private whole: GraphCommit[] = [];
+  private whole: readonly GraphCommit[] = [];
+  /** Each commit's parents in the graph: in a filtered log, the nearest of its ancestors shown. */
+  private parents: ReadonlyMap<string, readonly string[]> = new Map();
   /** View Options' Long Edges, as IntelliJ's (`SHOW_LONG_EDGES`): kept, off to start with. */
   readonly longEdges = signal(readLongEdges());
   /**
    * Graph Options' Collapse Linear Branches, until Expand Linear Branches or the filters change:
-   * the rows are then the commits it leaves, read by their hashes.
+   * the rows are then the commits it leaves.
    */
   readonly collapsed = signal(false);
   /** All there are, loaded. */
@@ -403,26 +412,17 @@ export class Log {
     return Object.keys(filter).length === 0 ? undefined : filter;
   }
 
-  private async ask(skip: number): Promise<LogCommit[]> {
-    const layout = this.layout.peek();
-    if (this.collapsed.peek() && layout) {
-      return (await this.host.request('git.commits', {
-        worktree: this.worktree,
-        hashes: layout.shown.slice(skip, skip + PAGE),
-      })) as LogCommit[];
-    }
-    const filter = await this.filters();
-    return (await this.host.request('git.log', {
+  /** A page of the graph's commits, by their hashes, after the first `skip`. */
+  private async ask(layout: GraphLayout, skip: number): Promise<LogCommit[]> {
+    const hashes = layout.shown.slice(skip, skip + PAGE);
+    if (hashes.length === 0) return [];
+    return (await this.host.request('git.commits', {
       worktree: this.worktree,
-      skip,
-      max: PAGE,
-      ...(this.branch.peek() === undefined ? {} : { branches: [this.branch.peek()] }),
-      ...(filter ? { filter } : {}),
-      ...(this.graphOptions.peek() === 'date' ? {} : { graph: this.graphOptions.peek() }),
+      hashes,
     })) as LogCommit[];
   }
 
-  /** The whole graph, as the Log's pages are asked for. */
+  /** The whole graph, as the filters and Graph Options ask for it. */
   private async askGraph(): Promise<GraphCommit[]> {
     const filter = await this.filters();
     const { commits, refs } = (await this.host.request('git.graph', {
@@ -438,8 +438,7 @@ export class Log {
   }
 
   /**
-   * A commit's row of the graph; undefined while the graph isn't read, or for a commit made between
-   * reading a page and the graph, until the Log is read again.
+   * A commit's row of the graph; undefined while the graph isn't read.
    */
   graphRow(hash: string): GraphRow | undefined {
     const layout = this.layout.get();
@@ -451,7 +450,7 @@ export class Log {
   showLongEdges(on: boolean): void {
     this.longEdges.set(on);
     saveLongEdges(on);
-    this.lay(this.whole);
+    this.layout.set(this.lay(this.whole));
   }
 
   /**
@@ -469,13 +468,13 @@ export class Log {
   /** Collapse Linear Branches (on) or Expand Linear Branches: the rows read again. */
   collapse(on: boolean): Promise<void> {
     this.collapsed.set(on);
+    this.filtering++;
     return this.reload(true);
   }
 
   /** The whole graph, laid out as the View and Graph Options have it. */
-  private lay(whole: GraphCommit[]): void {
-    this.whole = whole;
-    this.layout.set(new GraphLayout(whole, this.longEdges.peek(), this.collapsed.peek()));
+  private lay(whole: readonly GraphCommit[]): GraphLayout {
+    return new GraphLayout(whole, this.longEdges.peek(), this.collapsed.peek());
   }
 
   private take(page: readonly LogCommit[], from: readonly LogCommit[]): void {
@@ -485,37 +484,27 @@ export class Log {
   }
 
   /**
-   * Reads the first page again; what's loaded beyond it goes, unless it's all the same. A new
-   * filter's commits replace the old whatever they are.
+   * Reads the graph again, and its first page's commits, by their hashes; what's loaded beyond it
+   * goes. Nothing more is read if the graph's the same, unless it's to be replaced: a new filter's.
    */
   async reload(replace = false): Promise<void> {
     const filtering = this.filtering;
     try {
-      // Collapsed, a page is of the commits the graph shows: the graph is read before it.
-      const collapsed = this.collapsed.peek();
-      if (collapsed) {
-        const whole = await this.askGraph();
-        if (this.filtering !== filtering) return;
-        this.lay(whole);
-      }
-      const page = await this.ask(0);
+      const whole = await this.askGraph();
       // Asked for before a filter changed: the new filter's is on its way.
       if (this.filtering !== filtering) return;
-      this.error.set(undefined);
-      const before = this.commits.peek();
-      // The same commits with the same refs: a tag or branch made at one since changes the page.
-      const same = page.every(
-        (commit, i) =>
-          before[i]?.hash === commit.hash && before[i].refs.join('\n') === commit.refs.join('\n'),
-      );
-      if (replace || collapsed || !(same && before.length >= page.length && this.loaded.peek())) {
-        if (!collapsed) {
-          const whole = await this.askGraph();
-          if (this.filtering !== filtering) return;
-          this.lay(whole);
-        }
+      if (replace || !this.loaded.peek() || !sameGraph(whole, this.whole)) {
+        const longEdges = this.longEdges.peek();
+        const layout = this.lay(whole);
+        const page = await this.ask(layout, 0);
+        if (this.filtering !== filtering) return;
+        this.whole = whole;
+        this.parents = new Map(whole.map((commit) => [commit.hash, commit.parents]));
+        // Laid out again only if Long Edges changed while the page was read.
+        this.layout.set(longEdges === this.longEdges.peek() ? layout : this.lay(whole));
         this.take(page, []);
       }
+      this.error.set(undefined);
     } catch (error) {
       this.error.set((error as Error).message);
     }
@@ -621,7 +610,7 @@ export class Log {
   more(): void {
     if (this.done || this.loading) return;
     const before = this.commits.peek();
-    this.loading = this.ask(before.length)
+    this.loading = this.ask(this.layout.peek() as GraphLayout, before.length)
       .then(
         (page) => {
           if (this.commits.peek() === before) this.take(page, before);
@@ -687,14 +676,15 @@ export class Log {
    */
   adjacent(commit: LogCommit, parents: boolean): string[] {
     const commits = this.commits.peek();
+    const joined = (hash: string) => this.parents.get(hash) ?? [];
     if (!parents) {
-      return commits.filter((c) => joined(c).includes(commit.hash)).map((c) => c.hash);
+      return commits.filter((c) => joined(c.hash).includes(commit.hash)).map((c) => c.hash);
     }
     const at = (hash: string) => {
       const index = this.indexOf(hash);
       return index < 0 ? commits.length : index;
     };
-    return [...joined(commit)].sort((a, b) => at(a) - at(b));
+    return [...joined(commit.hash)].sort((a, b) => at(a) - at(b));
   }
 
   /** Whether any filter applies. */

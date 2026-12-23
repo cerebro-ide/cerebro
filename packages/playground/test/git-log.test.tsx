@@ -80,6 +80,8 @@ const git = {
   failing: undefined as string | undefined,
   /** A page held until it resolves. */
   hold: undefined as Promise<void> | undefined,
+  /** Likewise, a page of its commits (`git.commits`). */
+  holdPage: undefined as Promise<void> | undefined,
   /** A commit's changes, by its range. */
   changes: {} as Record<string, Change[]>,
   /** The log of a branch the Log is filtered by. */
@@ -89,7 +91,8 @@ const git = {
   /** The log the User filter's authors have, by the authors between commas. */
   byAuthors: {} as Record<string, LogCommit[]>,
   /** The log the Paths filter's paths have, by the paths between commas, in order. */
-  byPaths: {} as Record<string, LogCommit[]>,
+  /** With the parents a filtered log's graph joins them to, where they aren't their own. */
+  byPaths: {} as Record<string, (LogCommit & { joins?: string[] })[]>,
   authors: {
     authors: [] as { name: string; email: string }[],
     me: undefined as undefined | { name: string; email: string },
@@ -139,6 +142,14 @@ const host = new FakeHost({
     await hold;
     if (git.failing !== undefined) throw new Error(git.failing);
     return log.slice(skip, skip + max);
+  },
+  'git.commits': async (page: { hashes: string[] }): Promise<unknown> => {
+    const hold = git.holdPage;
+    git.holdPage = undefined;
+    const commits = host.commitsNamed(page);
+    await hold;
+    if (git.failing !== undefined) throw new Error(git.failing);
+    return commits;
   },
   'git.changes': ({ from, to }: { from: string; to: string }) => {
     if (git.failing !== undefined) throw new Error(git.failing);
@@ -271,7 +282,11 @@ const note = () =>
     '.playground-log > .playground-project__empty, .playground-log__list > .playground-project__empty',
   )?.textContent;
 const tree = () => document.querySelector('.playground-log__commits .cerebro-tree') as HTMLElement;
-const skips = () => host.params('git.log').map((p) => (p as { skip: number }).skip);
+/** Where each page asked for starts, among all the commits. */
+const skips = () =>
+  host
+    .params('git.commits')
+    .map((p) => git.log.findIndex(({ hash }) => hash === (p as { hashes: string[] }).hashes[0]));
 
 describe('a commit’s refs', () => {
   it('are labelled by kind, the checked-out branch first, a remote’s HEAD left out', () => {
@@ -461,7 +476,7 @@ describe('the Log', () => {
     ]);
     mount();
     await expect.poll(subjects).toEqual(['Change 0', 'Change 1', 'Change 2']);
-    expect(host.params('git.log')).toEqual([{ worktree: '/r', skip: 0, max: PAGE }]);
+    expect(host.params('git.graph')).toEqual([{ worktree: '/r' }]);
     const first = rows()[0] as HTMLElement;
     expect(
       [...first.querySelectorAll('.playground-log__ref')].map((ref) => [
@@ -529,8 +544,10 @@ describe('the Log', () => {
     await expect.poll(subjects).toEqual(['Change 0', 'Change 1']);
     const before = rows()[0];
     window.dispatchEvent(new Event('focus'));
-    await expect.poll(skips).toEqual([0, 0]);
+    await expect.poll(() => host.params('git.graph').length).toBe(2);
     await new Promise((resolve) => setTimeout(resolve, 50));
+    // The graph's the same: its commits aren't read again.
+    expect(skips()).toEqual([0]);
     // The same rows, not drawn again.
     expect(rows()[0]).toBe(before);
     git.log = history(3, [], 'd');
@@ -541,7 +558,45 @@ describe('the Log', () => {
     dispose?.();
     dispose = undefined;
     window.dispatchEvent(new Event('focus'));
-    expect(skips()).toHaveLength(3);
+    expect(host.params('git.graph')).toHaveLength(3);
+  });
+
+  it('shows a tag made at a commit past the first page, once read again', async () => {
+    git.log = history(PAGE + 5);
+    const log = new Log(host, '/r');
+    await log.reload();
+    const last = `c${String(PAGE + 4)}`;
+    expect(await log.find(last)).toBe(true);
+    git.log = git.log.with(-1, { ...(git.log.at(-1) as LogCommit), refs: ['tag: refs/tags/v1'] });
+    await log.reload();
+    expect(await log.find(last)).toBe(true);
+    expect(log.commit(last)?.refs).toEqual(['tag: refs/tags/v1']);
+  });
+
+  it('drops a first page asked for before its linear branches were collapsed', async () => {
+    git.log = history(12);
+    const log = new Log(host, '/r');
+    let release: () => void = () => undefined;
+    git.holdPage = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const first = log.reload();
+    await expect.poll(skips).toEqual([0]);
+    await log.collapse(true);
+    const shown = log.commits.peek();
+    release();
+    await first;
+    expect(log.commits.peek()).toBe(shown);
+  });
+
+  it('joins nothing to a commit that’s gone since: its menu was open as the Log was read', async () => {
+    git.log = history(2);
+    const log = new Log(host, '/r');
+    await log.reload();
+    const gone = log.commits.peek()[0] as LogCommit;
+    git.log = history(2, [], 'd');
+    await log.reload();
+    expect(log.adjacent(gone, true)).toEqual([]);
   });
 
   it('drops a page that comes after the list was read again, and says why one couldn’t load', async () => {
@@ -550,7 +605,7 @@ describe('the Log', () => {
     await expect.poll(() => rows().length).toBeGreaterThan(0);
     // The next page is held while the list is read again, changed.
     let release: () => void = () => undefined;
-    git.hold = new Promise<void>((resolve) => {
+    git.holdPage = new Promise<void>((resolve) => {
       release = resolve;
     });
     tree().scrollTop = tree().scrollHeight;
@@ -595,11 +650,11 @@ describe('the Log, following the repository', () => {
     await readState('/r');
     mount();
     await expect.poll(subjects).toHaveLength(2);
-    const reads = skips().length;
+    const reads = host.params('git.graph').length;
     // The same refs: nothing to read.
     await readState('/r');
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(skips()).toHaveLength(reads);
+    expect(host.params('git.graph')).toHaveLength(reads);
     // A commit made in a terminal, say: the Log and its branches read again.
     git.log = history(3);
     git.refs = 'b';
@@ -960,11 +1015,11 @@ describe('a commit’s pane', () => {
     expect(shownLog).toBe(before + 1);
     await expect.poll(subjects).toEqual(['Change 0', 'Change 1']);
     // As IntelliJ's directory history (`VcsLogDirectoryHistoryProvider`): no names asked for.
-    expect(host.params('git.log').at(-1)).toMatchObject({
+    expect(host.params('git.graph').at(-1)).toMatchObject({
       branches: ['HEAD'],
       filter: { paths: ['src/'] },
     });
-    expect(host.params('git.log').at(-1)).not.toHaveProperty('filter.follow');
+    expect(host.params('git.graph').at(-1)).not.toHaveProperty('filter.follow');
     expect(host.params('git.fileNames')).toEqual([]);
     expect(histories.peek()).toEqual([]);
   });
@@ -1498,10 +1553,8 @@ describe('View Commits, after an update', () => {
     await expect.poll(() => rows()[0]?.getAttribute('data-key')).toBe('u0');
     expect(field.value).toBe('');
     // git's range, its ends shortened in the Branch filter.
-    expect(host.params('git.log').at(-1)).toEqual({
+    expect(host.params('git.graph').at(-1)).toEqual({
       worktree: '/r',
-      skip: 0,
-      max: PAGE,
       branches: [`${start}..${end}`],
     });
     expect(
@@ -1535,10 +1588,8 @@ describe('Show History, from Git → Current File', () => {
     expect(gitTab.peek()).toBeUndefined();
     await expect.poll(() => selectedCommit()?.commit.hash).toBe('h1');
     expect(field.value).toBe('');
-    expect(host.params('git.log').at(-1)).toEqual({
+    expect(host.params('git.graph').at(-1)).toEqual({
       worktree: '/r',
-      skip: 0,
-      max: PAGE,
       branches: ['c1'],
       filter: { paths: ['src/'] },
     });
@@ -1656,10 +1707,8 @@ describe('the branches', () => {
     );
     await expect.poll(subjects).toEqual(['Change 0', 'Change 1']);
     expect(rows()[0]?.getAttribute('data-key')).toBe('f0');
-    expect(host.params('git.log').at(-1)).toEqual({
+    expect(host.params('git.graph').at(-1)).toEqual({
       worktree: '/r',
-      skip: 0,
-      max: PAGE,
       branches: ['refs/heads/feat/x'],
     });
     expect(filterText()).toBe('Branch: feat/x');
@@ -1689,7 +1738,7 @@ describe('the branches', () => {
     await userEvent.keyboard('{Enter}');
     await expect.poll(subjects).toEqual(['Change 0', 'Change 1', 'Change 2']);
     expect(filterText()).toBe('Branch');
-    expect(host.params('git.log').at(-1)).toEqual({ worktree: '/r', skip: 0, max: PAGE });
+    expect(host.params('git.graph').at(-1)).toEqual({ worktree: '/r' });
     // Closed without a choice, the filter stays.
     await userEvent.click(dropdown);
     await expect.poll(popupItems).toHaveLength(5);
@@ -1708,7 +1757,7 @@ describe('the branches', () => {
       release = resolve;
     });
     window.dispatchEvent(new Event('focus'));
-    await expect.poll(skips).toEqual([0, 0]);
+    await expect.poll(() => host.params('git.graph').length).toBe(2);
     await userEvent.dblClick(
       branchRows().find((row) => row.textContent.trim() === 'main') as HTMLElement,
     );
@@ -1729,6 +1778,11 @@ describe('the branches', () => {
       if (filter.text.text === 'x') await held;
       return graphAnswer(git.byText[filter.text.text] as LogCommit[]);
     };
+    const pages = host.answers['git.commits'];
+    host.answers['git.commits'] = ({ hashes }: { hashes: string[] }) =>
+      Object.values(git.byText)
+        .flat()
+        .filter((commit) => hashes.includes(commit.hash));
     try {
       const log = new Log(host, '/r');
       const first = log.search('x');
@@ -1740,6 +1794,7 @@ describe('the branches', () => {
       expect(log.graphRow('y0')).toBeDefined();
       expect(log.graphRow('x0')).toBeUndefined();
     } finally {
+      if (pages) host.answers['git.commits'] = pages;
       delete host.answers['git.graph'];
     }
   });
@@ -1905,7 +1960,8 @@ describe('the branches’ toolbar', () => {
     ]);
     await userEvent.keyboard('{Escape}');
     const tree = document.querySelector('.playground-log__branches .cerebro-tree') as HTMLElement;
-    const branchesAsked = () => (host.params('git.log').at(-1) as { branches?: string[] }).branches;
+    const branchesAsked = () =>
+      (host.params('git.graph').at(-1) as { branches?: string[] }).branches;
     // Nothing set: selecting does nothing.
     tree.focus();
     await userEvent.keyboard('{ArrowDown}{ArrowDown}');
@@ -1970,7 +2026,7 @@ describe('the branches’ toolbar', () => {
     // Double-clicked, it filters the Log, named as the Log names it.
     await userEvent.dblClick(named('v1'));
     await expect
-      .poll(() => (host.params('git.log').at(-1) as { branches?: string[] }).branches)
+      .poll(() => (host.params('git.graph').at(-1) as { branches?: string[] }).branches)
       .toEqual(['refs/tags/v1']);
     // The search finds tags too.
     const field = document.querySelector(
@@ -2370,9 +2426,9 @@ describe('the branches’ toolbar', () => {
         },
       },
     ]);
-    const reads = skips().length;
+    const reads = host.params('git.graph').length;
     await (given[1] as { refresh: () => Promise<void> }).refresh();
-    expect(skips().length).toBe(reads + 1);
+    expect(host.params('git.graph')).toHaveLength(reads + 1);
     // HEAD detached: no branch to suggest.
     git.branches = [branch('refs/heads/side')];
     window.dispatchEvent(new Event('focus'));
@@ -2419,7 +2475,7 @@ describe('Refresh', () => {
     expect(commands.isEnabled('log.refresh', { source: 'log' })).toBe(false);
     mount();
     await expect.poll(subjects).toEqual(['Change 0']);
-    const asked = () => [host.params('git.log').length, host.params('git.branches').length];
+    const asked = () => [host.params('git.graph').length, host.params('git.branches').length];
     expect(asked()).toEqual([1, 1]);
     const button = document.querySelector(
       '.playground-log__toolbar [data-command="log.refresh"]',
@@ -2475,7 +2531,7 @@ describe('Refresh', () => {
     more.click();
     const popup = document.querySelector('.cerebro-toolbar-row__popup') as HTMLElement;
     popup.querySelector<HTMLElement>('[data-command="log.refresh"]')?.click();
-    await expect.poll(() => host.params('git.log').length).toBe(2);
+    await expect.poll(() => host.params('git.graph').length).toBe(2);
     await userEvent.click(popup.querySelector('.cerebro-toolbar-dropdown') as HTMLElement);
     await expect.poll(() => document.querySelector('.cerebro-popup')).not.toBeNull();
   });
@@ -2520,7 +2576,7 @@ describe('Graph Options', () => {
     await userEvent.click(entries.find((entry) => entry.textContent === label) as HTMLElement);
   };
   const asked = () => {
-    const { graph, filter } = host.params('git.log').at(-1) as {
+    const { graph, filter } = host.params('git.graph').at(-1) as {
       graph?: string;
       filter?: { noMerges?: boolean };
     };
@@ -2629,10 +2685,11 @@ describe('Graph Options', () => {
     expect(line.getAttribute('d')).toBe('M8 12 L8 24');
     expect(line.getAttribute('stroke-dasharray')).toBe('14 10');
     expect(line.getAttribute('stroke-dashoffset')).toBe('7');
-    // Read again, still collapsed: the graph first, then the rows it shows.
-    const reads = host.params('git.commits').length;
+    // Read again, still collapsed: the graph, and as it's the same, nothing more.
+    const reads = [host.params('git.graph').length, host.params('git.commits').length] as const;
     window.dispatchEvent(new Event('focus'));
-    await expect.poll(() => host.params('git.commits').length).toBe(reads + 1);
+    await expect.poll(() => host.params('git.graph').length).toBe(reads[0] + 1);
+    expect(host.params('git.commits')).toHaveLength(reads[1]);
     expect(subjects()).toEqual(['Change 0', 'Change 4']);
     await choose('Expand Linear Branches');
     await expect.poll(subjects).toHaveLength(5);
@@ -2691,6 +2748,7 @@ describe('Graph Options', () => {
     git.log = history(3, ['HEAD -> refs/heads/main']);
     const log = new Log(host, '/r');
     await log.reload();
+    host.asked.length = 0;
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -2701,7 +2759,7 @@ describe('Graph Options', () => {
     };
     try {
       const collapsing = log.collapse(true);
-      await expect.poll(() => host.params('git.graph').length).toBe(2);
+      await expect.poll(() => host.params('git.graph').length).toBe(1);
       delete host.answers['git.graph'];
       await log.filterMerges(true);
       release();
@@ -2709,7 +2767,6 @@ describe('Graph Options', () => {
       // No Merges' rows, not those collapsing would read.
       expect(log.collapsed.peek()).toBe(false);
       expect(log.commits.peek().map((commit) => commit.hash)).toEqual(['c0']);
-      expect(host.params('git.commits')).toEqual([]);
       // The graph No Merges reads, not the one read before.
       expect(log.graphRow('c1')).toBeUndefined();
     } finally {
@@ -2810,6 +2867,23 @@ describe('View Options', () => {
     mount();
     await expect.poll(() => subjects().length).toBeGreaterThan(20);
     expect(graphOf(20).width).toBe('34');
+    // Turned off while the Log reads its rows again, for a new tag: off once they're read.
+    git.log = [...git.log.slice(0, -1), commit('base', [], ['tag: refs/tags/v1'])];
+    let release: () => void = () => undefined;
+    git.holdPage = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const read = host.params('git.commits').length;
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => host.params('git.commits').length).toBe(read + 1);
+    await userEvent.click(
+      (await menu()).find((entry) => entry.textContent === 'Long Edges') as HTMLElement,
+    );
+    await expect.poll(() => graphOf(20).width).toBe('17');
+    const before = rows()[0];
+    release();
+    await expect.poll(() => rows()[0] !== before).toBe(true);
+    expect(graphOf(20).width).toBe('17');
   });
 
   it('is off while the Log has no commits', async () => {
@@ -2842,7 +2916,7 @@ describe('Cherry-Pick, from the toolbar', () => {
       .toEqual([{ path: '/r', hash: 'c1', protected: ['main', 'master'] }]);
     await expect.poll(() => notifications.all.get(0)?.title).toBe('Cherry-pick successful');
     // The Log read again after.
-    await expect.poll(() => host.params('git.log').length).toBeGreaterThan(1);
+    await expect.poll(() => host.params('git.graph').length).toBeGreaterThan(1);
   });
 });
 
@@ -3112,7 +3186,7 @@ describe('a commit’s menu', () => {
     await userEvent.click(item as HTMLElement);
     expect(given).toMatchObject({ commit: { hash: 'c1' }, worktree: '/r', host, head: 'c0' });
     await given?.refresh();
-    expect(host.params('git.log')).toHaveLength(2);
+    expect(host.params('git.graph')).toHaveLength(2);
     expect(await given?.select('c0')).toBe(true);
     expect(await given?.select('gone')).toBe(false);
   });
@@ -3295,7 +3369,7 @@ describe('the text filter’s history', () => {
 describe('the text filter', () => {
   const field = () => document.querySelector('.playground-log__search-field') as HTMLInputElement;
   const filters = () =>
-    host.params('git.log').map((p) => (p as { filter?: { text?: unknown } }).filter?.text);
+    host.params('git.graph').map((p) => (p as { filter?: { text?: unknown } }).filter?.text);
   const option = (label: string) =>
     document.querySelector(`.playground-log__search [aria-label="${label}"]`) as HTMLElement;
 
@@ -3479,7 +3553,7 @@ describe('the User, Date and Paths filters', () => {
   const items = () =>
     [...document.querySelectorAll('.cerebro-popup-item__label')].map((label) => label.textContent);
   const asked = () =>
-    host.params('git.log').at(-1) as {
+    host.params('git.graph').at(-1) as {
       filter?: { authors?: string[]; after?: number; before?: number; paths?: string[] };
     };
 

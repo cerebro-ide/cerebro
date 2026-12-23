@@ -105,7 +105,7 @@ describe('Compare with Current', () => {
     await expect
       .poll(() => halves()[0]?.querySelector('.cerebro-tree-row')?.textContent)
       .toContain('Feature work');
-    expect(host.params('git.log').map((p) => (p as { branches: string[] }).branches)).toEqual([
+    expect(host.params('git.graph').map((p) => (p as { branches: string[] }).branches)).toEqual([
       ['main..feature'],
       ['feature..main'],
     ]);
@@ -137,9 +137,9 @@ describe('Compare with Current', () => {
       .then(() => halves()[0]?.querySelector('.cerebro-tree-row') as HTMLElement);
     await userEvent.click(row, { button: 'right' });
     await userEvent.click(document.querySelector('.cerebro-menu-item') as HTMLElement);
-    const asked = host.params('git.log').length;
+    const asked = host.params('git.graph').length;
     await context?.refresh();
-    expect(host.params('git.log').length).toBe(asked + 1);
+    expect(host.params('git.graph').length).toBe(asked + 1);
   });
 
   it('takes the height and width its splitters are dragged to, never less than nothing', () => {

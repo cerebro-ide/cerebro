@@ -143,7 +143,7 @@ describe('a comparison’s tab', () => {
       .poll(() => document.querySelector('.playground-compare__explanation')?.textContent)
       .toBe("Commits that exist in feature but don't exist in main");
     expect(env().editor.activeGroup.active).toBe(compareTab('main', 'feature').id);
-    expect(host('/r').params('git.log')).toContainEqual(
+    expect(host('/r').params('git.graph')).toContainEqual(
       expect.objectContaining({ worktree: '/r', branches: ['main..feature'] }),
     );
     expect(
@@ -772,7 +772,7 @@ describe('the Git window', () => {
             ?.textContent,
       )
       .toBe('First');
-    expect(host('/r').params('git.log')).toContainEqual({ worktree: '/r', skip: 0, max: 1000 });
+    expect(host('/r').params('git.graph')).toContainEqual({ worktree: '/r' });
     // The commits take the keyboard, as IntelliJ's commits table does.
     await expect
       .poll(() => document.activeElement?.closest('.playground-log__list'))
@@ -963,11 +963,9 @@ describe('Git → Current File → Show History', () => {
     await expect.poll(popupItems).toContain('Show History');
     await userEvent.keyboard('{Enter}');
     await expect
-      .poll(() => host('/r').params('git.log').at(-1))
+      .poll(() => host('/r').params('git.graph').at(-1))
       .toEqual({
         worktree: '/r',
-        skip: 0,
-        max: 1000,
         branches: ['HEAD'],
         filter: { paths: ['src/a.ts'] },
       });
