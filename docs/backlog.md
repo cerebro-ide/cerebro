@@ -483,6 +483,14 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   returned, and the page answered nothing after; the pushes failing later follow from that. What
   stopped it isn't known: 12 runs of the file on a real Windows machine all passed. From #547 on,
   the tests print where a stuck page is (its call stack) as it happens, so the next one says.
+  And again (#552, job 158146279747, `agent.test.ts`), with a trace: reads of the main window's page
+  answered every 60 ms, then one never came back, 2 s after a diff window was closed; the app then
+  took over 60 s to close. The call stack never came either, which is so when no script runs: the
+  page was held up in Chromium's own code. Both windows had been at work moments before, but each has
+  a process of its own (measured on Linux), so what links them, if anything does, is a process they
+  share, as the GPU's: a guess. From #562 on, a page stuck for 20 s in the e2e tests is ended with a
+  crash dump, kept with the traces (`dumps/`): its main thread's native stack is what to read next,
+  with Electron's symbols.
 - **The editor test "edits its document by real typing, with undo" failed once in CI** (Linux,
   2026-11-04, run 41836677496, on a change to the macOS native module alone): expected `'one'`,
   got `'one '`. Cause not found yet; not reproduced locally.
