@@ -4584,7 +4584,9 @@ change.
   move.
 - **Claims:** shown by default (the documentation says only that the bottom is the default place);
   the tooltip, the symbol's first line; the sizes and colours.
-- **Not yet:** the languages' checkboxes; a symbol's text highlighted while the pointer is on it.
+- **A symbol's text is highlighted while the pointer is on it** (added 2026-12-23), behind the text, in
+  the usages' colour (a claim).
+- **Not yet:** the languages' checkboxes.
 
 ## Sticky lines (2026-12-23)
 

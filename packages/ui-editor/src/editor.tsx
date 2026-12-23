@@ -1009,6 +1009,8 @@ export const theme = EditorView.theme({
   // The symbol at the caret, where it's read and where it's written, as IntelliJ's.
   '.cerebro-usage': { backgroundColor: variable('editor-usage') },
   '.cerebro-usage--write': { backgroundColor: variable('editor-usage-write') },
+  // The symbol whose breadcrumb the pointer is on: in the usages' colour, a claim.
+  '.cerebro-pointed': { backgroundColor: variable('editor-usage') },
   // Their marks over the scrollbar's band: in the thumb's 10px, 2px from the edge (where in the band
   // is a claim; IntelliJ's stripe is 14px beside its thumb), under the thumb, never in the way.
   '.cerebro-stripe': {

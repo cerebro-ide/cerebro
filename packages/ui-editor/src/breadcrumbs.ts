@@ -1,9 +1,16 @@
 // IntelliJ's breadcrumbs: a bar under the text, or above it, with the symbols the caret is in, from
-// the outermost (WebStorm's documentation, "Breadcrumbs"). A click goes to one. The bar is there once
-// the file's symbols are known, empty while the caret is in none, so that the text doesn't move.
+// the outermost (WebStorm's documentation, "Breadcrumbs"). A click goes to one; under the pointer, its
+// text is highlighted. The bar is there once the file's symbols are known, empty while the caret is in
+// none, so that the text doesn't move.
 
-import type { EditorState, Extension } from '@codemirror/state';
-import { EditorView, showPanel, type Panel } from '@codemirror/view';
+import {
+  EditorSelection,
+  StateEffect,
+  StateField,
+  type EditorState,
+  type Extension,
+} from '@codemirror/state';
+import { EditorView, layer, RectangleMarker, showPanel, type Panel } from '@codemirror/view';
 import { JUMP } from './leaves.js';
 import { scopesOf, type Scope } from './scopes.js';
 
@@ -15,6 +22,37 @@ function around(state: EditorState): Scope[] {
   const { head } = state.selection.main;
   return scopesOf(state).filter((scope) => scope.from <= head && head <= scope.to);
 }
+
+const setPointed = StateEffect.define<Scope | undefined>();
+
+/** The symbol whose crumb the pointer is on; none once the caret moves or the text changes. */
+const pointedField = StateField.define<Scope | undefined>({
+  create: () => undefined,
+  update(pointed, tr) {
+    for (const effect of tr.effects) if (effect.is(setPointed)) return effect.value;
+    return tr.docChanged || tr.selection ? undefined : pointed;
+  },
+});
+
+/** Behind its text, under the selection's. */
+const pointedLayer = layer({
+  above: false,
+  class: 'cerebro-pointedLayer',
+  update: (update) =>
+    update.viewportChanged ||
+    update.geometryChanged ||
+    update.startState.field(pointedField) !== update.state.field(pointedField),
+  markers: (view) => {
+    const pointed = view.state.field(pointedField);
+    return pointed
+      ? RectangleMarker.forRange(
+          view,
+          'cerebro-pointed',
+          EditorSelection.range(pointed.from, pointed.to),
+        )
+      : [];
+  },
+});
 
 function bar(view: EditorView, place: BreadcrumbsPlace): Panel {
   const dom = document.createElement('div');
@@ -52,6 +90,12 @@ function bar(view: EditorView, place: BreadcrumbsPlace): Panel {
           });
           view.focus();
         });
+        crumb.addEventListener('mouseenter', () => {
+          view.dispatch({ effects: setPointed.of(around(view.state)[index]) });
+        });
+        crumb.addEventListener('mouseleave', () => {
+          view.dispatch({ effects: setPointed.of(undefined) });
+        });
         return crumb;
       }),
     );
@@ -66,5 +110,5 @@ function bar(view: EditorView, place: BreadcrumbsPlace): Panel {
 
 /** The symbols (`fileScopes`) the caret is in, in a bar at `place`. */
 export function breadcrumbs(place: BreadcrumbsPlace): Extension {
-  return showPanel.of((view) => bar(view, place));
+  return [pointedField, pointedLayer, showPanel.of((view) => bar(view, place))];
 }
