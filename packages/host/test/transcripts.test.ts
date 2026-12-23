@@ -63,6 +63,39 @@ describe('a session’s prompts', () => {
   });
 });
 
+/** A prompt sent while Claude worked, as Claude Code writes one (measured, 2.1.356). */
+const queued = (uuid: string, prompt: unknown, extra: object = {}) =>
+  JSON.stringify({
+    type: 'attachment',
+    uuid,
+    timestamp: '2026-12-22T03:00:00.000Z',
+    attachment: { type: 'queued_command', commandMode: 'prompt', prompt, ...extra },
+  });
+
+describe('what a session’s user sent', () => {
+  it('is also what was sent while Claude worked, not a compaction’s summary or others’ messages', async () => {
+    const { read } = transcript(
+      user('1', 'Fix the bug'),
+      queued('2', 'and the tests'),
+      queued('3', [{ type: 'image' }, { type: 'text', text: 'like this' }]),
+      queued('4', '<task-notification>…', { commandMode: 'task-notification' }),
+      queued('5', '<agent-message>…', { isMeta: true }),
+      queued('6', undefined, { type: 'date' }),
+      JSON.stringify({ type: 'attachment', uuid: '7', attachment: null }),
+      user('8', 'This session is being continued…', { isCompactSummary: true }),
+      user('9', [{ type: 'image' }]),
+      user('10', []),
+    );
+    expect((await read.prompts()).map(({ id, text }) => [id, text])).toEqual([
+      ['1', 'Fix the bug'],
+      ['2', 'and the tests'],
+      ['3', 'like this'],
+      ['9', '[image]'],
+      ['10', ''],
+    ]);
+  });
+});
+
 describe('a session’s conversation', () => {
   const assistant = (uuid: string, content: unknown[], extra: object = {}) =>
     JSON.stringify({ type: 'assistant', uuid, message: { role: 'assistant', content }, ...extra });
@@ -119,6 +152,26 @@ describe('a session’s conversation', () => {
       { kind: 'reply', id: 'a5:0', text: 'Done.' },
       { kind: 'prompt', id: 'u9', text: 'A prompt in blocks', time },
     ]);
+  });
+
+  it('notes a turn stopped and a compaction, and marks an answer that failed', async () => {
+    const system = (uuid: string, subtype: string, content?: string) =>
+      JSON.stringify({ type: 'system', uuid, subtype, content });
+    const { read } = transcript(
+      user('1', [{ type: 'text', text: '[Request interrupted by user for tool use]' }]),
+      system('2', 'compact_boundary', 'Conversation compacted'),
+      system('3', 'compact_boundary'),
+      system('4', 'turn_duration', '3 s'),
+      assistant('5', [{ type: 'text', text: 'You’ve hit your limit' }], {
+        isApiErrorMessage: true,
+      }),
+    );
+    expect((await read.chat()).entries).toEqual([
+      { kind: 'note', id: '1', text: 'Request interrupted by user for tool use' },
+      { kind: 'note', id: '2', text: 'Conversation compacted' },
+      { kind: 'reply', id: '5:0', text: 'You’ve hit your limit', error: true },
+    ]);
+    expect(await read.prompts()).toEqual([]);
   });
 
   it('is read on as it’s written, giving a page what changed since it read it', async () => {

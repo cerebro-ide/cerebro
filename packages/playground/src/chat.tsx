@@ -19,7 +19,8 @@ import { ToolInput } from './tool-call.js';
 /** An entry of a session's conversation, as the host gives it. */
 export type ChatEntry =
   | { kind: 'prompt'; id: string; text: string; time: number }
-  | { kind: 'reply'; id: string; text: string }
+  | { kind: 'reply'; id: string; text: string; error?: boolean }
+  | { kind: 'note'; id: string; text: string }
   | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; error?: boolean };
 
 /**
@@ -240,7 +241,11 @@ export function ChatView(props: {
         </div>
       );
     }
-    if (item.kind === 'reply') return <MarkdownText text={item.text} link={link} named={named} />;
+    if (item.kind === 'note') return <div class="playground-chat__note">{item.text}</div>;
+    if (item.kind === 'reply') {
+      const reply = <MarkdownText text={item.text} link={link} named={named} />;
+      return item.error ? <div class="playground-chat__error">{reply}</div> : reply;
+    }
     return (
       <details
         class={
