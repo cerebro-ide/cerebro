@@ -61,6 +61,10 @@ const host = new FakeHost({
     if (commit === 'broken') throw new Error('gone');
     return { text: TEXTS[commit] };
   },
+  'git.applyChanges': () => {
+    if (failing === 'git.applyChanges') throw new Error('patch does not apply');
+    return null;
+  },
   'history.revert': () => {
     if (failing === 'history.revert') throw new Error('locked');
     return null;
@@ -294,6 +298,9 @@ describe('Local History', () => {
     expect(commands.isEnabled('history.revertSelection')).toBe(false);
     commands.execute('history.show');
     await dialog();
+    // A version has none: it's Revert's.
+    await userEvent.click(revision('c1'), { button: 'right' });
+    expect(document.querySelector('.cerebro-menu')).toBeNull();
     await userEvent.click(revision('c1'));
     const file = () => document.querySelector('.playground-history__change[data-path="src/a.ts"]');
     const choose = async () => {
@@ -399,6 +406,53 @@ describe('Local History', () => {
     recent = [];
     commands.execute('history.recentChanges');
     await expect.poll(() => texts('.playground-history__none')).toEqual(['No local history yet']);
+  });
+
+  it('undoes a recent change alone, or a file’s part of it, and lists what that changed', async () => {
+    const time = REVISIONS[0]?.time;
+    const moved = { path: 'lib/y.ts', from: 'x.ts', status: 'renamed' };
+    const wrong = {
+      commit: 'c1',
+      before: 'c0',
+      time,
+      label: '',
+      changes: [{ path: 'src/a.ts', status: 'modified' }, moved],
+    };
+    const later = { ...wrong, commit: 'c2', before: 'c1', label: 'Later', changes: [moved] };
+    recent = [later, wrong];
+    commands.execute('history.recentChanges');
+    await dialog();
+    await expect.poll(() => revision('c1')).not.toBeNull();
+    const undo = async (on: Element, items: string[]) => {
+      await userEvent.click(on, { button: 'right' });
+      expect(await menuItems()).toEqual(items);
+      await userEvent.click(menuItem('Undo This Change Only'));
+    };
+    // What undid it is a change too.
+    const undone = { ...later, commit: 'c3', before: 'c2', label: 'Rollback' };
+    recent = [undone, later, wrong];
+    await undo(revision('c1'), ['Undo This Change Only']);
+    const range = { path: '/r', from: 'c0', to: 'c1', reverse: true };
+    await expect
+      .poll(() => host.params('git.applyChanges'))
+      .toEqual([{ ...range, files: ['src/a.ts', 'x.ts', 'lib/y.ts'] }]);
+    await expect
+      .poll(() => document.querySelector('.playground-history__label')?.textContent)
+      .toContain('Rollback');
+    expect(revision('c1').getAttribute('aria-selected')).toBe('true');
+    // One file's part; it isn't there to undo any more.
+    failing = 'git.applyChanges';
+    const file = () => document.querySelector('.playground-history__change[data-path="lib/y.ts"]');
+    await expect.poll(file).not.toBeNull();
+    await undo(file() as Element, ['Revert Selection', 'Undo This Change Only']);
+    await expect
+      .poll(() => host.params('git.applyChanges').at(-1))
+      .toEqual({ ...range, files: ['x.ts', 'lib/y.ts'] });
+    await expect.poll(() => document.querySelectorAll('.cerebro-dialog')).toHaveLength(2);
+    expect(document.body.textContent).toContain('patch does not apply');
+    failing = undefined;
+    await closeAll();
+    recent = [];
   });
 
   it('says there’s no history yet, and compares a deleted file, or a version unread, as empty', async () => {

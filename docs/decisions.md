@@ -1659,7 +1659,13 @@ Replace in Files, Rollback, an agent's edits) can be compared with and taken bac
   it and after; a file's Revert Selection puts it back as it was before, later changes to it
   included. WebStorm's is a tab of its Local History tool window; here it's a dialog, as Show
   History is. The number and the names are Claude's choice, open to change.
-- **Not yet:** undoing one record's changes alone, later ones kept; files git ignores, and folders that
+  - **Undo This Change Only** (added 2026-12-23), in the menu of one of them, and of one of its files:
+    what it changed undone in the files as they are, later changes kept, as an agent's one wrong step
+    among good ones. The Log's Revert Selected Changes, on the records' commits, so it lands where the
+    lines have moved to; if they've been changed since, nothing is, and it says so. The list is read
+    again, the undoing first in it ("Rollback"), so it can be undone as well. Its name and place are
+    Claude's choice, open to change.
+- **Not yet:** files git ignores, and folders that
   aren't git repositories; a limit on how long records are kept (IntelliJ: 5 working days, a
   claim); one record for a Replace in Files across many files (each file's save is one).
 ## Saving: one save at a time (2026-11-03)
