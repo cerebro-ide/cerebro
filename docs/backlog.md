@@ -306,6 +306,16 @@ failed once in a full local run on a busy machine (2026-12-22); its message wasn
 again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints what was written
 (`fs.write`'s requests), so the next one's log says more: keep it.
 
+### Go to Line's test stopped at a click, once
+
+`main-browser.test.tsx`, "moves the caret to the line and column typed", timed out in one full local
+check (2026-12-23), and the test after it failed for its caret. Its screenshot has the dialog with
+its field cleared and focused, and nothing typed: it stopped in `userEvent.type(field, '5:3{Enter}')`,
+which clicks the field before it types. It passed in the full check before, with the same page code,
+and in 12 runs of its file since, 9 of them three at once. Cause not known; that the page made no
+frames then, as `testing.md` has it of clicks that wait forever, is a guess. If it's back: count the
+frames while it waits.
+
 ## Known gaps
 
 - **Two hover tooltips at once, in one full e2e run** (2026-11-18, fix/tab-switch-flicker): the
