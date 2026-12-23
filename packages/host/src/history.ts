@@ -10,7 +10,7 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rm } from 'node:fs/promises';
-import { GitError, listChangesBetween, type Change, type Git } from './git.js';
+import { GitError, listChangesBetween, parseNameStatus, type Change, type Git } from './git.js';
 import { IDENTITY, snapshot } from './turns.js';
 
 /** The worktree's latest record; each after the one before it. */
@@ -254,6 +254,41 @@ export async function fileHistory(worktree: string, path: string, run: Git): Pro
         : { commit, time, label, put };
     })
     .filter((revision) => revision.put || changes.has(revision.commit));
+}
+
+/** A record, and the files that changed in it, since the one before it. */
+export interface RecentChange extends Omit<Revision, 'name' | 'put'> {
+  before: string;
+  changes: Change[];
+}
+
+/** The last records in which files changed, the latest first, at most `max`: Recent Changes. */
+export async function recentChanges(
+  worktree: string,
+  run: Git,
+  max = 100,
+): Promise<RecentChange[]> {
+  if ((await latest(worktree, run)) === undefined) return [];
+  // Not the first: the files as found. A path is never empty, so two NULs are only between records.
+  const format = '--format=%x00%H%x1f%P%x1f%s';
+  const args = ['log', '-z', '-M', '--name-status', '--min-parents=1', format, `-n${String(max)}`];
+  return `${await run(worktree, [...args, HISTORY])}\0`
+    .slice(1)
+    .split('\0\0')
+    .flatMap((entry): RecentChange[] => {
+      const end = entry.indexOf('\0\n');
+      // A label the user put, with nothing changed.
+      if (end < 0) return [];
+      const [commit, before, subject] = entry.slice(0, end).split('\x1f') as [
+        string,
+        string,
+        string,
+      ];
+      const { label, time } = JSON.parse(subject) as Omit<Revision, 'commit'>;
+      return [
+        { commit, before, time, label, changes: parseNameStatus(`${entry.slice(end + 2)}\0`) },
+      ];
+    });
 }
 
 /** How many records one `git grep` searches: Windows takes a command line of 32,767 characters. */

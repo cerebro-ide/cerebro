@@ -31,6 +31,8 @@ const REVISIONS = [
 ];
 const TEXTS: Record<string, string | null> = { c2: 'two\n', c1: 'one\n', c0: null };
 let revisions = REVISIONS;
+/** The worktree's last changes. */
+let recent: unknown[] = [];
 /** Whether the folder's files were put back. */
 let putBack = false;
 let failing: string | undefined;
@@ -49,6 +51,7 @@ const host = new FakeHost({
     if (failing === 'history.file') throw new Error('not a repository');
     return revisions;
   },
+  'history.recent': () => recent,
   'history.search': async ({ query }: { query: string }) => {
     if (query === 'slow') await new Promise<void>((resolve) => held.push(resolve));
     if (query === 'broken') throw new Error('no grep');
@@ -331,6 +334,71 @@ describe('Local History', () => {
     expect(commands.isEnabled('history.show')).toBe(false);
     vi.mocked(projectTarget).mockReturnValue(null);
     expect(commands.isEnabled('history.show')).toBe(false);
+  });
+
+  it('lists the worktree’s recent changes, each file as it was before and after; puts one back', async () => {
+    const modified = (path: string) => ({ path, status: 'modified' });
+    recent = [
+      {
+        commit: 'c2',
+        before: 'c1',
+        time: REVISIONS[0]?.time,
+        label: 'External change',
+        changes: [modified('src/a.ts'), modified('b.ts'), modified('c.ts')],
+      },
+      {
+        commit: 'c1',
+        before: 'c0',
+        time: REVISIONS[1]?.time,
+        label: '',
+        changes: [{ path: 'lib/y.ts', from: 'x.ts', status: 'renamed' }],
+      },
+      {
+        commit: 'c0',
+        before: 'c1',
+        time: REVISIONS[2]?.time,
+        label: 'Delete',
+        changes: [{ path: 'z.ts', status: 'deleted' }],
+      },
+    ];
+    commands.execute('history.recentChanges');
+    const all = (selector: string) => [
+      ...document.querySelectorAll<HTMLElement>(`.cerebro-dialog ${selector}`),
+    ];
+    const texts = (selector: string) => all(selector).map((e) => e.textContent);
+    await expect
+      .poll(() => texts('.playground-history__label'))
+      .toEqual(['a.ts, b.ts and 1 more · External change', 'y.ts', 'z.ts · Delete']);
+    // Changes made outside Cerebro are recorded first.
+    expect(host.asked.map((a) => a.method).slice(0, 2)).toEqual([
+      'history.record',
+      'history.recent',
+    ]);
+    await expect.poll(() => texts('.playground-history__change')).toHaveLength(3);
+    const asked = (commit: string, file: string) => ({ path: '/r', file, commit });
+    await expect
+      .poll(() => host.params('history.text'))
+      .toEqual([asked('c1', 'src/a.ts'), asked('c2', 'src/a.ts')]);
+    await userEvent.click(all('.playground-history__revision')[1] as HTMLElement);
+    await expect.poll(() => texts('.playground-history__change')).toEqual(['x.ts → lib/y.ts']);
+    await expect
+      .poll(() => host.params('history.text').slice(2))
+      .toEqual([asked('c0', 'x.ts'), asked('c1', 'lib/y.ts')]);
+    await userEvent.click(all('.playground-history__change')[0] as HTMLElement, {
+      button: 'right',
+    });
+    await menuItems();
+    await userEvent.click(menuItem('Revert Selection'));
+    await expect
+      .poll(() => host.params('history.revertFolder'))
+      .toEqual([{ path: '/r', folder: 'lib/y.ts', commit: 'c0' }]);
+    // Gone after it: empty.
+    await userEvent.click(all('.playground-history__revision')[2] as HTMLElement);
+    await expect.poll(() => host.params('history.text').at(-1)).toEqual(asked('c0', 'z.ts'));
+    await closeAll();
+    recent = [];
+    commands.execute('history.recentChanges');
+    await expect.poll(() => texts('.playground-history__none')).toEqual(['No local history yet']);
   });
 
   it('says there’s no history yet, and compares a deleted file, or a version unread, as empty', async () => {

@@ -237,6 +237,13 @@ describe('visible, as a bar', () => {
     expect(menus()).toEqual(['main/view']);
   });
 
+  it('leaves Alt+Shift and a letter to the keymap', () => {
+    mount(true);
+    const both = key('e', { code: 'KeyE', altKey: true, shiftKey: true });
+    expect(both.defaultPrevented).toBe(false);
+    expect(menus()).toEqual([]);
+  });
+
   it('leaves Alt and a letter to the focused element that claims it, in a shadow root too', () => {
     mount(true);
     const bar = document.createElement('div');

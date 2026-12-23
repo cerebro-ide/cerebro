@@ -130,6 +130,7 @@ export const INTELLIJ: KeymapPreset = {
     'navigate.typeHierarchy': ['Ctrl+H'],
     'view.recentFiles': ['Ctrl+E'],
     'view.recentLocations': ['Ctrl+Shift+E'],
+    'history.recentChanges': ['Alt+Shift+C'],
     'view.switcher': ['Ctrl+Tab', 'Ctrl+Shift+Tab'],
     'file.newScratch': ['Ctrl+Alt+Shift+Insert'],
     // IntelliJ has no untitled file: no key (VS Code's keymaps give theirs).
@@ -324,6 +325,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'navigate.typeHierarchy': ['Ctrl+H'],
     'view.recentFiles': ['Meta+E'],
     'view.recentLocations': ['Meta+Shift+E'],
+    'history.recentChanges': ['Alt+Shift+C'],
     'view.switcher': ['Ctrl+Tab', 'Ctrl+Shift+Tab'],
     'file.newScratch': ['Meta+Shift+N'],
     // IntelliJ has no untitled file: no key (VS Code's keymaps give theirs).

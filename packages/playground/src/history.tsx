@@ -3,7 +3,8 @@
 // each compared with the file as it is, a search for those with a text, and Revert; and Put Label…, which records the files with a
 // name to find them by. Show History for Selection has the selected lines' versions, followed back
 // through the file's, and puts back those lines alone. The Project view's has it for a folder too: its versions, and under each
-// the folder's files changed since. The host records what Cerebro changes; changes made outside it (an agent,
+// the folder's files changed since. View → Recent Changes has the last changes of the whole worktree,
+// each with its files, as they were before it and after (WebStorm's is a tab of a tool window). The host records what Cerebro changes; changes made outside it (an agent,
 // git in a terminal) are recorded when the window gets the focus, and every half minute while it
 // has it.
 
@@ -31,6 +32,12 @@ interface Revision {
   put: boolean;
   /** The file's name then, where it's been renamed since. */
   name?: string;
+}
+
+/** A record and the files changed in it, since the one before it, as the host gives it. */
+interface RecentChange extends Pick<Revision, 'commit' | 'time' | 'label'> {
+  before: string;
+  changes: Change[];
 }
 
 /** The menu on a file changed since a folder's version. */
@@ -143,6 +150,24 @@ export function setupHistory(services: MenuServices, setup: HistorySetup): void 
     dialog: true,
     enabled: () => active() !== undefined && currentHost() !== undefined && gitRepository.get(),
     run: () => putLabel(active() as Environment),
+  });
+
+  commands.register({
+    id: 'history.recentChanges',
+    label: 'Recent C&hanges',
+    dialog: true,
+    enabled: () => historyOf(active()?.id, true) !== undefined,
+    run: () => {
+      const project = historyOf(active()?.id, true) as HistoryFile;
+      showRecent(services, project).catch(fail('Couldn’t Read the History'));
+    },
+  });
+  services.keymap?.bindDefault('Alt+Shift+C', 'history.recentChanges');
+  // After Recent Files and Recent Locations.
+  menus.contribute({
+    menu: 'main/view',
+    item: { command: 'history.recentChanges' },
+    group: 'c',
   });
 
   // On a file under a folder's version: what puts it back alone.
@@ -276,7 +301,8 @@ function Compared(props: {
 const NONE = 'No local history yet';
 
 /** A file's or a folder's versions, the latest first, and a file's text in one. */
-async function versionsOf({ host, worktree, path }: HistoryFile) {
+async function versionsOf(target: HistoryFile) {
+  const { host, worktree, path } = target;
   // What's changed outside Cerebro since: recorded first, so it's listed.
   await host.request('history.record', { path: worktree });
   const revisions = (await host.request('history.file', {
@@ -284,20 +310,81 @@ async function versionsOf({ host, worktree, path }: HistoryFile) {
     // The worktree's top, as git names it.
     file: path === '' ? '.' : path,
   })) as Revision[];
-  /** Each read once: null where the file wasn't. */
+  return { revisions, textOf: textsOf(target) };
+}
+
+/** Files' texts in records, each read once: null where the file wasn't. */
+function textsOf({ host, worktree }: HistoryFile) {
   const texts = new Map<string, Promise<string | null>>();
-  const textOf = (file: string, revision: Revision) => {
-    const key = `${revision.commit}:${file}`;
+  return (file: string, { commit }: { commit: string }) => {
+    const key = `${commit}:${file}`;
     let text = texts.get(key);
     if (!text) {
       text = host
-        .request('history.text', { path: worktree, file, commit: revision.commit })
+        .request('history.text', { path: worktree, file, commit })
         .then((result) => (result as { text: string | null }).text);
       texts.set(key, text);
     }
     return text;
   };
-  return { revisions, textOf };
+}
+
+/** A record's files' names, the first few, and what made it. */
+function described({ changes, label }: RecentChange): string {
+  const names = changes.slice(0, 2).map(({ path }) => path.slice(path.lastIndexOf('/') + 1));
+  const more = changes.length - names.length;
+  const files = `${names.join(', ')}${more > 0 ? ` and ${String(more)} more` : ''}`;
+  return label === '' ? files : `${files} · ${label}`;
+}
+
+/**
+ * Recent Changes: the last records of the whole worktree, whoever made them, each with the files
+ * changed in it, compared with what they were before it.
+ */
+async function showRecent(services: MenuServices, project: HistoryFile): Promise<void> {
+  const { host, worktree } = project;
+  await host.request('history.record', { path: worktree });
+  const recent = (await host.request('history.recent', { path: worktree })) as RecentChange[];
+  const revisions = recent.map((change) => ({
+    commit: change.commit,
+    time: change.time,
+    label: described(change),
+    put: false,
+    change,
+  }));
+  const selected = signal<Revision | undefined>(revisions[0]);
+  const textOf = textsOf(project);
+  openDialog({
+    title: 'Recent Changes',
+    width: 1100,
+    content: () => (
+      <div class="playground-history">
+        <Versions
+          revisions={() => revisions}
+          selected={selected}
+          note={() => (revisions.length === 0 ? NONE : undefined)}
+        />
+        <div class="playground-history__diff">
+          {() => {
+            const change = revisions.find((revision) => revision === selected.get())?.change;
+            if (!change) return null;
+            const before = { commit: change.before };
+            return (
+              <ChangedFiles
+                services={services}
+                host={host}
+                worktree={worktree}
+                files={() => Promise.resolve(change.changes)}
+                commit={change.before}
+                before={(file) => textOf(file, before)}
+                after={(file) => textOf(file, change).then((text) => text ?? '')}
+              />
+            );
+          }}
+        </div>
+      </div>
+    ),
+  });
 }
 
 /**
@@ -506,7 +593,19 @@ async function showHistory(services: MenuServices, target: HistoryFile): Promise
             if (!revision) return null;
             if (target.folder) {
               return (
-                <FolderChanges {...{ services, host, worktree, path, revision, textOf, now }} />
+                <ChangedFiles
+                  {...{ services, host, worktree }}
+                  files={async () =>
+                    (await host.request('history.folderChanges', {
+                      path: worktree,
+                      folder: path,
+                      commit: revision.commit,
+                    })) as Change[]
+                  }
+                  commit={revision.commit}
+                  before={(file) => textOf(file, revision)}
+                  after={now}
+                />
               );
             }
             return (
@@ -539,29 +638,26 @@ async function showHistory(services: MenuServices, target: HistoryFile): Promise
 }
 
 /**
- * A folder's files changed since a version, as IntelliJ's directory history lists them under it;
- * the one selected is compared with the file as it is.
+ * Files changed, as IntelliJ's directory history lists them under a version: a folder's since it, or
+ * those of a recent change. The one selected is compared as it was and as it became.
  */
-function FolderChanges(props: {
+function ChangedFiles(props: {
   services: MenuServices;
   host: Host;
   worktree: string;
-  path: string;
-  revision: Revision;
-  textOf: (file: string, revision: Revision) => Promise<string | null>;
-  now: (file: string) => Promise<string>;
+  files: () => Promise<Change[]>;
+  /** The record they changed after, which Revert Selection puts one back to. */
+  commit: string;
+  before: (file: string) => Promise<string | null>;
+  after: (file: string) => Promise<string>;
 }) {
-  const { host, worktree, path, revision } = props;
+  const { host, worktree, commit } = props;
   /** The files, and the one chosen among them: the first to start with. */
   const changes = signal<
     { listed: Change[]; chosen: ReturnType<typeof signal<Change | undefined>> } | undefined
   >(undefined);
   const read = async () => {
-    const listed = (await host.request('history.folderChanges', {
-      path: worktree,
-      folder: path,
-      commit: revision.commit,
-    })) as Change[];
+    const listed = await props.files();
     changes.set({ listed, chosen: signal(listed[0]) });
   };
   void read();
@@ -572,7 +668,7 @@ function FolderChanges(props: {
       await host.request('history.revertFolder', {
         path: worktree,
         folder: change.path,
-        commit: revision.commit,
+        commit,
       });
       await reloadAll();
       await read();
@@ -621,8 +717,8 @@ function FolderChanges(props: {
                 services={props.services}
                 worktree={worktree}
                 path={change.path}
-                read={() => props.textOf(change.from ?? change.path, revision)}
-                now={() => props.now(change.path)}
+                read={() => props.before(change.from ?? change.path)}
+                now={() => props.after(change.path)}
               />
             );
           }}

@@ -211,6 +211,7 @@ export {
   recording,
   revert,
   revertFolder,
+  recentChanges,
   searchHistory,
   textIn,
   type Revision,

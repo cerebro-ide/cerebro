@@ -4,7 +4,8 @@
 // shows the bar with its first menu open, and it collapses again when the menu closes.
 //
 // Keyboard, as in desktop OSes:
-// - Alt plus a mnemonic letter opens that menu, expanding a hidden bar.
+// - Alt plus a mnemonic letter opens that menu, expanding a hidden bar; not with Shift too, which is
+//   a command's (Recent Changes' Alt+Shift+C).
 // - Alt pressed alone highlights the bar's first menu, expanding a hidden bar (arrows, Enter and
 //   letters then work, Escape or Alt leaves).
 // - While a menu is open, Left and Right move to the neighbouring menu.
@@ -146,7 +147,7 @@ export function MenuBar(props: MenuBarProps): Node {
     }
     altAlone = false;
     const letter = letterOf(event);
-    if (event.altKey && !event.ctrlKey && !event.metaKey && letter) {
+    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && letter) {
       if (claimed(event, letter)) return;
       const index = roots().findIndex((r) => parseLabel(r.label).mnemonic === letter);
       if (index < 0) return;

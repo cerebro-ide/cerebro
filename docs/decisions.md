@@ -1632,6 +1632,12 @@ Replace in Files, Rollback, an agent's edits) can be compared with and taken bac
 - **Its size, fixed** (2026-12-23): the Git window's file history had the same class names, and its
   styles, later, made this dialog as small as its text (110 px high, not 520, measured). That one has
   its own names now.
+- **Recent Changes** (added 2026-12-23): View → Recent Changes (Alt+Shift+C), as WebStorm's
+  documentation has it: the worktree's last 100 records in which files changed, whoever made them,
+  each named by its files and what made it. Under the selected one, its files, each as it was before
+  it and after; a file's Revert Selection puts it back as it was before, later changes to it
+  included. WebStorm's is a tab of its Local History tool window; here it's a dialog, as Show
+  History is. The number and the names are Claude's choice, open to change.
 - **Not yet:** undoing one record's changes alone, later ones kept; files git ignores, and folders that
   aren't git repositories; a limit on how long records are kept (IntelliJ: 5 working days, a
   claim); one record for a Replace in Files across many files (each file's save is one).

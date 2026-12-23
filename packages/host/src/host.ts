@@ -33,6 +33,7 @@ import {
   recording,
   revert,
   revertFolder,
+  recentChanges,
   searchHistory,
   textIn,
 } from './history.js';
@@ -1879,6 +1880,10 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('history.file', async (params) => {
     await saves;
     return fileHistory(text(params, 'path'), text(params, 'file'), git);
+  });
+  connection.onRequest('history.recent', async (params) => {
+    await saves;
+    return recentChanges(text(params, 'path'), git);
   });
   connection.onRequest('history.search', async (params) => {
     await saves;

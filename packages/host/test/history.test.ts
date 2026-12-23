@@ -20,6 +20,7 @@ import {
   type Git,
   record,
   recordSave,
+  recentChanges,
   recording,
   revert,
   revertFolder,
@@ -265,6 +266,43 @@ describe('Local History', () => {
     await expect(searchHistory(repo, 'c.txt', 'x', broken)).rejects.toThrow('no-such');
     // None before the first record.
     expect(await searchHistory(repository('unsearched'), 'a.txt', 'a1', git)).toEqual([]);
+  });
+
+  it('lists the last records with files changed, each with its own; not the files as found', async () => {
+    const repo = repository('recent');
+    expect(await recentChanges(repo, git)).toEqual([]);
+    let time = 0;
+    const at = (label: string, always = false) =>
+      record(repo, label, git, { now: () => ++time, always });
+    const found = await at('');
+    expect(await recentChanges(repo, git)).toEqual([]);
+    writeFileSync(join(repo, 'a.txt'), 'a2');
+    writeFileSync(join(repo, 'new.txt'), 'new');
+    const edited = await at('External change');
+    const labelled = await at('Mine', true);
+    renameSync(join(repo, 'b.txt'), join(repo, 'c.txt'));
+    const renamed = await at('Rename');
+    const last = {
+      commit: renamed,
+      before: labelled,
+      time: 4,
+      label: 'Rename',
+      changes: [{ path: 'c.txt', from: 'b.txt', status: 'renamed' }],
+    };
+    expect(await recentChanges(repo, git)).toEqual([
+      last,
+      {
+        commit: edited,
+        before: found,
+        time: 2,
+        label: 'External change',
+        changes: [
+          { path: 'a.txt', status: 'modified' },
+          { path: 'new.txt', status: 'added' },
+        ],
+      },
+    ]);
+    expect(await recentChanges(repo, git, 1)).toEqual([last]);
   });
 
   it('records one after another, when asked at once', async () => {
