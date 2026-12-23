@@ -476,6 +476,8 @@ describe('the Find window’s tabs', () => {
       .toContain('text of /r/src/a.ts');
     services.commands.execute('find.preview');
     expect(localStorage.getItem('cerebro.find.preview')).toBe('false');
+    // Read back as it was kept, whatever it is at first.
+    expect(readOption('cerebro.find.preview', true)).toBe(false);
     await expect.poll(() => document.querySelector('.playground-occurrences__preview')).toBeNull();
     localStorage.removeItem('cerebro.find.preview');
     // Where the storage can't be read: on, as IntelliJ's at first.
