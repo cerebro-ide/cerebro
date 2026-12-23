@@ -166,6 +166,33 @@ export async function popupItems(): Promise<string[]> {
   return [...document.querySelectorAll('.cerebro-popup-item__label')].map((l) => l.textContent);
 }
 
+/**
+ * Opens Search Everywhere with a double Shift. Twice under load it didn't open (the backlog), the
+ * cause not found: the keys, the focus's changes and what has it are printed if it happens again.
+ */
+export async function doubleShift(): Promise<void> {
+  const heard: string[] = [];
+  const hear = (event: Event) => {
+    const key = event instanceof KeyboardEvent ? ` ${event.key}` : '';
+    const at = [event.timeStamp, performance.now()].map((time) => String(Math.round(time)));
+    heard.push(`${event.type}${key} ${at.join('/')}`);
+  };
+  const types = ['keydown', 'keyup', 'blur'];
+  for (const type of types) window.addEventListener(type, hear);
+  await userEvent.keyboard('{Shift}{Shift}');
+  try {
+    await popupItems();
+  } catch (error) {
+    const focused = document.activeElement?.outerHTML.slice(0, 200) ?? 'nothing';
+    console.log(
+      `Double Shift: ${heard.join(', ')}; focus ${String(document.hasFocus())}, on ${focused}`,
+    );
+    throw error;
+  } finally {
+    for (const type of types) window.removeEventListener(type, hear);
+  }
+}
+
 /** The open menu's items' labels. */
 export async function menuItems(): Promise<string[]> {
   await expect.poll(() => document.querySelector('.cerebro-menu')).not.toBeNull();

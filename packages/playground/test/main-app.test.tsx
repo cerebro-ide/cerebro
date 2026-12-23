@@ -40,6 +40,7 @@ import {
   dialogText,
   menuItem,
   menuItems,
+  doubleShift,
   popupItems,
   press,
 } from './fakes.js';
@@ -127,8 +128,7 @@ describe('a comparison’s tab', () => {
       { ref: 'refs/heads/feature', current: false },
     ]);
     answers.set('git.tags', []);
-    await userEvent.keyboard('{Shift}{Shift}');
-    await popupItems();
+    await doubleShift();
     await userEvent.keyboard('Branches');
     await expect.poll(popupItems).toContain('Branches…');
     await userEvent.keyboard('{Enter}');
@@ -169,8 +169,7 @@ describe('Show Diff with Working Tree', () => {
     answers.set('git.tags', []);
     answers.set('git.changes', [{ path: 'src/a.ts', status: 'modified' }]);
     const showDiff = async (branch: string) => {
-      await userEvent.keyboard('{Shift}{Shift}');
-      await popupItems();
+      await doubleShift();
       await userEvent.keyboard('Branches');
       await expect.poll(popupItems).toContain('Branches…');
       await userEvent.keyboard('{Enter}');
@@ -711,8 +710,7 @@ describe('Find in Files', () => {
     ]);
     await userEvent.keyboard('{Escape}');
     // Replace in Files, from Search Everywhere's actions: the window's there already.
-    await userEvent.keyboard('{Shift}{Shift}');
-    await popupItems();
+    await doubleShift();
     await userEvent.keyboard('Replace in Files');
     await expect.poll(popupItems).toContain('Replace in Files…');
     await userEvent.keyboard('{Enter}');
@@ -801,8 +799,7 @@ describe('Git → Current File → Show Diff', () => {
       // tab, kept open behind, shows too.
       (await vi.waitUntil(code)).focus();
       carets.set('/r/src/a.ts', { line: 1, column: 0 });
-      await userEvent.keyboard('{Shift}{Shift}');
-      await popupItems();
+      await doubleShift();
       await userEvent.keyboard('Show Diff');
       await expect.poll(popupItems).toContain('Show Diff');
       await userEvent.keyboard('{Enter}');
@@ -934,21 +931,7 @@ describe('Git → Current File → Show History', () => {
     ]);
     env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
     await userEvent.click(await vi.waitUntil(code));
-    // Once, in CI (#221, 2026-11-12), the popup didn't open: the taps' times and the window's
-    // focus, to show why if it happens again (double Shift wants its taps 400 ms apart at most).
-    const taps: string[] = [];
-    const tapped = (event: Event) => {
-      taps.push(
-        `${event.type} ${String(Math.round(performance.now()))} ${String(document.hasFocus())}`,
-      );
-    };
-    for (const type of ['keyup', 'blur']) window.addEventListener(type, tapped);
-    await userEvent.keyboard('{Shift}{Shift}');
-    await popupItems().catch((error: unknown) => {
-      console.log('Double Shift:', taps.join(', '));
-      throw error;
-    });
-    for (const type of ['keyup', 'blur']) window.removeEventListener(type, tapped);
+    await doubleShift();
     await userEvent.keyboard('Show History');
     await expect.poll(popupItems).toContain('Show History');
     await userEvent.keyboard('{Enter}');
@@ -995,8 +978,7 @@ describe('Git → Current File → Show History for Selection', () => {
     answers.set('git.fileAt', { text: 'then\n' });
     env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
     await userEvent.click(await vi.waitUntil(code));
-    await userEvent.keyboard('{Shift}{Shift}');
-    await popupItems();
+    await doubleShift();
     await userEvent.keyboard('Show History for Selection');
     await expect.poll(popupItems).toContain('Show History for Selection…');
     await userEvent.keyboard('{Enter}');
@@ -1032,8 +1014,7 @@ describe('Git → Current File → Compare with Branch or Tag…', () => {
     answers.set('git.tags', []);
     env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
     await userEvent.click(await vi.waitUntil(code));
-    await userEvent.keyboard('{Shift}{Shift}');
-    await popupItems();
+    await doubleShift();
     await userEvent.keyboard('Compare with Branch');
     await expect.poll(popupItems).toContain('Compare with Branch or Tag…');
     await userEvent.keyboard('{Enter}');
@@ -1073,8 +1054,7 @@ describe('the Commit window', () => {
     // One file alone: nothing to go through.
     expect(calls.at(-1)).toEqual(['diff', { project: '/r', env: '/r', path: 'src/a.ts' }]);
     // Show Shelf, from Search Everywhere's actions.
-    await userEvent.keyboard('{Shift}{Shift}');
-    await popupItems();
+    await doubleShift();
     await userEvent.keyboard('Show Shelf');
     await expect.poll(popupItems).toContain('Show Shelf');
     await userEvent.keyboard('{Enter}');
@@ -1194,8 +1174,7 @@ describe('the Agent Sessions window', () => {
     };
     // Asked for by Search Everywhere without a session: disabled, so not shown (measured before:
     // End Session's state threw, and the popup never opened).
-    await userEvent.keyboard('{Shift}{Shift}');
-    await popupItems();
+    await doubleShift();
     await userEvent.keyboard('End Session');
     await expect
       .poll(() => document.querySelector('.cerebro-popup')?.textContent)
@@ -1680,8 +1659,7 @@ describe('the Agent Sessions window', () => {
 describe('Local History', () => {
   it('shows the active file’s, from Search Everywhere', async () => {
     env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
-    await userEvent.keyboard('{Shift}{Shift}');
-    await popupItems();
+    await doubleShift();
     await userEvent.keyboard('Show History');
     await expect.poll(popupItems).toContain('Show History');
     await userEvent.keyboard('{Escape}');
@@ -4449,8 +4427,7 @@ describe('the window’s projects', () => {
     await userEvent.click(stripe('claude'));
     // None at work: said, from Search Everywhere.
     for (const s of agentSessions.values()) agentSessions.set(s.id, { ...s, state: 'done' });
-    await userEvent.keyboard('{Shift}{Shift}');
-    await popupItems();
+    await doubleShift();
     await userEvent.keyboard('Sessions at Work');
     await expect.poll(popupItems).toContain('Sessions at Work');
     await userEvent.keyboard('{Enter}');
@@ -4478,8 +4455,7 @@ describe('the window’s projects', () => {
 
   it('close, the last closing the window', async () => {
     const closeProject = async () => {
-      await userEvent.keyboard('{Shift}{Shift}');
-      await popupItems();
+      await doubleShift();
       await userEvent.keyboard('Close Project');
       await expect.poll(popupItems).toContain('Close Project');
       await userEvent.keyboard('{Enter}');
