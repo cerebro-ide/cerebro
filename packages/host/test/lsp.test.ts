@@ -1198,7 +1198,11 @@ describe('TypeScript 7’s server', () => {
     const project = `${root}/ts`;
     mkdirSync(`${project}/lib/deep`, { recursive: true });
     writeFileSync(`${project}/lib/sums.ts`, 'export const sum = 1;\n');
-    writeFileSync(`${project}/lib/deep/products.ts`, 'export const product = 2;\n');
+    // An import between two of the folder's files, which go together: it stays as it is.
+    writeFileSync(
+      `${project}/lib/deep/products.ts`,
+      "import { sum } from '../sums';\nexport const product = sum * 2;\n",
+    );
     // Not a server's: left out.
     writeFileSync(`${project}/lib/notes.txt`, 'notes\n');
     const user = {

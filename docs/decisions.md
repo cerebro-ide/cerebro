@@ -4059,7 +4059,10 @@ IntelliJ's line bookmarks, which WebStorm has. Claude's choices, open to change.
   `workspace/willRenameFiles` per server (the host's `filesUnder`: not `.git` or `node_modules`,
   Claude's choice, open to change), as IntelliJ's changes the references to what's in a folder
   (a claim). The server gives one list of edits per file renamed, each counting from the importing
-  file's text as it is (measured), so the host joins a file's edits into one list, in order. The
+  file's text as it is (measured), so the host joins a file's edits into one list, in order. An
+  import between two of the folder's files comes twice, as if only one of them moved, then only the
+  other (measured: `../source/area.js` and `../src/area.js` for `./area.js`), and both were made, which
+  broke the import; they move together, so it's left as it is (fixed 2026-12-23). The
   edits are made and saved as the editor's Rename makes them; a file that can't be read is said
   so. The field selects a file's name without its extension (added 2026-11-23), as IntelliJ's
   `selectNameWithoutExtension`, as Copy's does (one function, `nameEnd`). Not yet: IntelliJ's

@@ -1521,6 +1521,13 @@ function inProject(worktree: string, path: string, names: readonly string[] | un
   }
 }
 
+/** Whether two edits are of the same part of a file. */
+const samePlace = (a: FileEdits['edits'][number], b: FileEdits['edits'][number]) =>
+  a.from.line === b.from.line &&
+  a.from.column === b.from.column &&
+  a.to.line === b.to.line &&
+  a.to.column === b.to.column;
+
 /** The servers running, one per worktree and server, started as they're needed. */
 export class LanguageServers {
   readonly #running = new Map<
@@ -1696,7 +1703,6 @@ export class LanguageServers {
     );
   }
 
-  /** The edits that change what refers to a file as it's renamed; null without an answer. */
   /**
    * The edits that change what refers to a file or a folder's files as it's renamed: each file's
    * server asked once, with all of its files, as IntelliJ's rename of a folder changes the
@@ -1721,14 +1727,19 @@ export class LanguageServers {
     const answered = answers.filter((answer) => answer != null);
     if (answered.length === 0) return null;
     // One file's edits in one list, in order: TypeScript's server gives one list per file renamed
-    // (an importing file's for each), all counting from its text as it is (measured).
+    // (an importing file's for each), all counting from its text as it is (measured). An import of
+    // one of them from another is given twice, as if only the one, then only the other, were moved
+    // (measured: `../new/a.js`, then `../old/a.js`): they move together, so it stays as it is.
     const byPath = new Map<string, FileEdits['edits'][number][]>();
     for (const file of answered.flat())
       byPath.set(file.path, [...(byPath.get(file.path) ?? []), ...file.edits]);
-    return [...byPath].map(([path, edits]) => ({
-      path,
-      edits: edits.sort((a, b) => a.from.line - b.from.line || a.from.column - b.from.column),
-    }));
+    return [...byPath].flatMap(([path, all]) => {
+      const edits = all.filter(
+        (edit) => !all.some((other) => samePlace(edit, other) && edit.text !== other.text),
+      );
+      edits.sort((a, b) => a.from.line - b.from.line || a.from.column - b.from.column);
+      return edits.length > 0 ? [{ path, edits }] : [];
+    });
   }
 
   /** A file's symbols, for File Structure; null when no server answers in time. */
