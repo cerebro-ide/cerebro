@@ -14,7 +14,7 @@ import { icon } from './icons.js';
 import { linkedFile, namedFile, type FilePlace } from './links.js';
 import { browse } from './markdown.js';
 import { hostOf, takesPrompt, written } from './sessions.js';
-import { ToolInput } from './tool-call.js';
+import { questionsIn, ToolInput } from './tool-call.js';
 
 /** An entry of a session's conversation, as the host gives it. */
 export type ChatEntry =
@@ -85,13 +85,15 @@ export function showPrompt(id: string, prompt: string): void {
   aimed.set(id, prompt);
 }
 
-/** What a tool was asked, in a line: its command, file, pattern or address; else its input. */
+/** What a tool was asked, in a line: its command, file, pattern, address or question; else its input. */
 export function asked(input: unknown): string {
   const fields = (input ?? {}) as Record<string, unknown>;
   for (const key of ['command', 'file_path', 'pattern', 'url', 'description', 'query']) {
     const value = fields[key];
     if (typeof value === 'string') return value;
   }
+  const [first] = questionsIn(input);
+  if (first) return first.question;
   // JSON has nothing for no input.
   return input === undefined ? '' : JSON.stringify(input);
 }

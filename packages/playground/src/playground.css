@@ -3075,6 +3075,20 @@ body,
   overflow-wrap: anywhere;
 }
 
+/* What Claude asked, and the choices it gave. */
+.playground-chat__question + .playground-chat__question {
+  margin-top: 8px;
+}
+
+.playground-chat__question ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+
+.playground-chat__option {
+  color: var(--cerebro-text);
+}
+
 /* The file a tool was given: a press opens it. */
 .playground-chat__file {
   padding: 0;

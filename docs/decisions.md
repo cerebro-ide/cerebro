@@ -4813,7 +4813,8 @@ sessions belong to the project, many to it, each knowing where it's working now.
   choices, open to change.
   A tool call unfolded shows what it was asked as what it is (changed 2026-12-22), not as the JSON it
   came in, where a command's or a file's line breaks are `\n`: a command and a written file as text,
-  an edit as the lines it takes out and puts in, coloured as a diff's, and the other fields a line
+  an edit as the lines it takes out and puts in, coloured as a diff's, questions (AskUserQuestion)
+  with their choices as a list, the first being what the folded line says, and the other fields a line
   each above it. The file it names opens in the editor, at the line it was read from. Claude's
   choice, open to change; that the web app shows edits as diffs is a claim. **Not yet:** the diff has
   no line numbers (the call doesn't say where in the file it is), and code isn't highlighted.

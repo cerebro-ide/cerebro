@@ -124,6 +124,8 @@ describe('what a tool was asked', () => {
     expect(asked({ command: 'ls -la' })).toBe('ls -la');
     expect(asked({ file_path: '/r/a.ts', limit: 3 })).toBe('/r/a.ts');
     expect(asked({ pattern: 'TODO' })).toBe('TODO');
+    expect(asked({ questions: [{ question: 'Which?', options: [] }] })).toBe('Which?');
+    expect(asked({ questions: [null] })).toBe('{"questions":[null]}');
     expect(asked({ todos: [1] })).toBe('{"todos":[1]}');
     expect(asked(undefined)).toBe('');
   });
@@ -189,6 +191,33 @@ describe('the Chat view', () => {
     delete window.cerebro;
     expect(browsed).toEqual(['https://x.y/pull/1']);
     expect(opened).toEqual([{ path: '/r/src/a.ts', line: 11, column: 0 }]);
+  });
+
+  it('shows what Claude asked with its choices', async () => {
+    const questions = [
+      {
+        question: 'Which one?',
+        header: 'One',
+        multiSelect: false,
+        options: [
+          { label: 'A', description: 'The first' },
+          { label: 'B', preview: 'b()' },
+        ],
+      },
+      { question: 'Sure?', options: [] },
+    ];
+    chat = [{ kind: 'tool', id: 'q', name: 'AskUserQuestion', input: { questions } }];
+    session('q', '/r');
+    const box = mount('q');
+    const shown = () => [...box.querySelectorAll('.playground-chat__question')];
+    await expect
+      .poll(() => shown().map((q) => q.firstChild?.textContent))
+      .toEqual(['Which one?', 'Sure?']);
+    const choices = [...box.querySelectorAll('.playground-chat__question li')];
+    expect(choices.map((choice) => choice.textContent)).toEqual(['A: The first', 'Bb()']);
+    expect(choices[1]?.querySelector('pre')?.textContent).toBe('b()');
+    // Said once: not as JSON too.
+    expect(box.querySelector('details')?.children).toHaveLength(2);
   });
 
   it('sets apart what happened to it, and an answer that failed', async () => {
