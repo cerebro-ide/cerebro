@@ -2122,6 +2122,26 @@ describe('the branches’ toolbar', () => {
     services.commands.execute('log.branches.onSelection.navigate');
   });
 
+  it('leaves a branch out of its filter once it’s deleted, and shows all with none left', async () => {
+    git.log = history(1);
+    const main = branch('refs/heads/main', true);
+    git.branches = [main, branch('refs/heads/one'), branch('refs/heads/two')];
+    mount();
+    await expect.poll(branchNames).toContain('two');
+    const asked = () => (host.params('git.graph').at(-1) as { branches?: string[] }).branches;
+    await userEvent.click(named('one'));
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(named('two'));
+    await userEvent.keyboard('{/Shift}{Enter}');
+    await expect.poll(asked).toEqual(['refs/heads/one', 'refs/heads/two']);
+    git.branches = [main, branch('refs/heads/two')];
+    services.commands.execute('log.refresh');
+    await expect.poll(asked).toEqual(['refs/heads/two']);
+    git.branches = [main];
+    services.commands.execute('log.refresh');
+    await expect.poll(asked).toBeUndefined();
+  });
+
   it('shows the tags, as IntelliJ’s, unless Show Tags is off; a tag filters and navigates', async () => {
     git.log = history(2);
     git.branches = [branch('refs/heads/main', true)];

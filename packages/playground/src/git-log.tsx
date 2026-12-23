@@ -3200,6 +3200,20 @@ export function BranchDropdown(props: {
 }): Node {
   const { services, log, branches } = props;
   const platform = services.keymap?.platform ?? 'other';
+  // A branch deleted, here or elsewhere, leaves the filter, as git fails on one it hasn't.
+  const leaving = effect(() => {
+    const there = new Set(branches.branches.get().map((branch) => branch.ref));
+    if (there.size === 0) return undefined;
+    untracked(() => {
+      const filter = log.branches.peek();
+      const left = filter?.filter((ref) => !/^refs\/(heads|remotes)\//.test(ref) || there.has(ref));
+      if (left?.length !== filter?.length) void log.filter(left);
+    });
+    return undefined;
+  });
+  onCleanup(() => {
+    leaving.dispose();
+  });
   return (
     <ToolbarDropdown
       services={services}

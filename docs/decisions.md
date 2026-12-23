@@ -2900,7 +2900,8 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     as does selecting them with Update Branch Filter on, so what several agents' branches have shows in
     one graph. The filter's popup checks each, and its text has their names between bars, as the User
     filter's. Delete Branch deletes them all, one after the other, each with its notification and
-    Restore (a remote one's question first); the toolbar's other actions are off. **Claude's, open to
+    Restore (a remote one's question first); the toolbar's other actions are off. A branch deleted leaves the filter,
+    where git's "bad revision" showed. **Claude's, open to
     change.**
   **Not yet:** updating several branches at once, as IntelliJ's toolbar does; IntelliJ's Show My
   Branches being off until its log is indexed (there's no index here); its Logs' filter toolbar.
