@@ -3,7 +3,16 @@
 // it got. Not on Windows, where a script on the PATH can't be run by its #! line.
 
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -13,17 +22,22 @@ const FAKE_CLAUDE = `#!/usr/bin/env node
 const { execSync } = require('node:child_process');
 const { writeFileSync } = require('node:fs');
 const args = process.argv.slice(2);
+// The version with every hook Cerebro gives.
+if (args[0] === '--version') {
+  console.log('2.1.356 (Claude Code)');
+  process.exit();
+}
 const at = args.indexOf('--settings');
 const hooks = JSON.parse(args[at + 1]).hooks;
 // The session's id: the one it was started under, else always the same.
 const id = args.includes('--session-id') ? args[args.indexOf('--session-id') + 1] : 'fake-session';
 // Each hook's end, or its error, shown in its terminal: the test prints that when it fails.
-const run = (event) => {
+const run = (event, more) => {
   const started = Date.now();
   try {
     execSync(hooks[event][0].hooks[0].command, {
       // As Claude Code's, with the folder it's working in.
-      input: JSON.stringify({ session_id: id, prompt: 'Write a file', cwd: process.cwd() }),
+      input: JSON.stringify({ session_id: id, prompt: 'Write a file', cwd: process.cwd(), ...more }),
     });
     console.log('hook ' + event + ' ran in ' + (Date.now() - started) + ' ms.');
   } catch (error) {
@@ -33,8 +47,19 @@ const run = (event) => {
 console.log('pretend claude: ' + args.filter((_, i) => i !== at && i !== at + 1).join(' '));
 run('UserPromptSubmit');
 writeFileSync('agent.txt', 'written by the agent\\n');
-setTimeout(() => run('Stop'), 500);
-setInterval(() => {}, 1000);
+const stopped = new Promise((resolve) => {
+  setTimeout(() => resolve(run('Stop')), 500);
+});
+// Sent "ask", once its turn is over, it asks for a permission, its title as Claude Code's; sent anything else, it's answered.
+const title = (sign) => process.stdout.write('\\x1b]0;' + sign + ' Pretend\\x07');
+process.stdin.on('data', (data) => {
+  if (String(data).trim() === 'ask') {
+    void stopped.then(() => {
+      run('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'npm test' } });
+      title('✳');
+    });
+  } else title('◐');
+});
 `;
 
 describe.skipIf(process.platform === 'win32')('the agent', () => {
@@ -99,7 +124,8 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
     expect(await page.locator('.cerebro-tree-row', { hasText: 'Write a file' }).count()).toBe(0);
     await page.locator('.cerebro-stripe-button[data-id="agentChanges"]').click();
     // Both runs' turns: the one after the restart wrote the same file again, changing nothing.
-    const turns = page.locator('.cerebro-tree-row', { hasText: 'Write a file' });
+    // Under its session, open.
+    const turns = page.locator('.cerebro-tree-row[data-key^="turn:"]', { hasText: 'Write a file' });
     // Each hook runs the host's entry as Node: slow, so this waits longer than most.
     try {
       await expect.poll(() => turns.count(), { timeout: 15_000 }).toBe(2);
@@ -139,6 +165,25 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
     await diff.close();
   });
 
+  it('shows all its session changed as one, from before it, marked as reviewed until it changes', async () => {
+    const page = running.page;
+    const file = page.locator('.cerebro-tree-row[data-key="all:fake-session:agent.txt"]');
+    const reviewed = file.getByRole('checkbox', { name: 'Reviewed' });
+    await reviewed.check();
+    await file.click();
+    const diff = await diffWindow(running, () => page.keyboard.press('ControlOrMeta+d'));
+    // Git doesn't track it: added all the same, and the right side is the file.
+    const added = diff.locator('.cerebro-editor-diff .cm-diff-b .cm-diff-line');
+    await expect.poll(() => added.allTextContents()).toEqual(['written by the agent']);
+    expect(await diff.title()).toContain('Before the session');
+    await diff.close();
+    expect(await reviewed.isChecked()).toBe(true);
+    appendFileSync(join(repo, 'agent.txt'), 'and by you\n');
+    await expect.poll(() => reviewed.isChecked(), { timeout: 15_000 }).toBe(false);
+    writeFileSync(join(repo, 'agent.txt'), 'written by the agent\n');
+    await expect.poll(() => reviewed.isChecked(), { timeout: 15_000 }).toBe(true);
+  });
+
   it('lists its session in the Agent Sessions tool window, where it works, kept after the restart', async () => {
     const page = running.page;
     await page.locator('.cerebro-stripe-button[data-id="agentSessions"]').click();
@@ -162,6 +207,64 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
       .poll(() => tab.locator('.cerebro-editor-tab__title').textContent())
       .toBe('Write a file');
     expect(await tab.locator('.cerebro-editor-tab__detail').textContent()).toBe('project · main');
+  });
+
+  it('lists what a session asks over the status bar, goes to it, and hears it answered', async () => {
+    const page = running.page;
+    const active = page.locator('.cerebro-editor-group--active');
+    const widget = page.locator('.cerebro-statusbar__item[data-id="sessions"]');
+    await active.locator('.cerebro-terminal').click();
+    await page.keyboard.type('ask\n');
+    await expect.poll(() => widget.textContent(), { timeout: 15_000 }).toContain('1 needs input');
+    await active.locator('.cerebro-editor-tab--active .cerebro-editor-tab__close').click();
+    await widget.click();
+    const popup = page.locator('.cerebro-popup');
+    await expect.poll(() => popup.textContent()).toMatch(/Needs You.*Wants to run: npm test/);
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() => active.locator('.cerebro-editor-tab--active').textContent())
+      .toContain('Write a file');
+    await active.locator('.cerebro-terminal').click();
+    await page.keyboard.type('yes\n');
+    await expect.poll(() => widget.textContent(), { timeout: 5000 }).toContain('1 working');
+  });
+
+  it('has the system tell what a session asks while another app is in use, a click going to it', async () => {
+    const { app, page } = running;
+    // No notification reaches this system, whose window can't be left either under a test's display:
+    // kept instead of shown, as if no window were in use.
+    await app.evaluate(({ BrowserWindow, Notification }) => {
+      const kept: Electron.Notification[] = [];
+      Object.assign(globalThis, { kept });
+      Notification.isSupported = () => true;
+      Notification.prototype.show = function (this: Electron.Notification) {
+        kept.push(this);
+        this.emit('show');
+      };
+      BrowserWindow.getFocusedWindow = () => null;
+    });
+    const told = () =>
+      app.evaluate(() =>
+        (globalThis as unknown as { kept: Electron.Notification[] }).kept.map((n) => [
+          n.title,
+          n.body,
+        ]),
+      );
+    const active = page.locator('.cerebro-editor-group--active');
+    await active.locator('.cerebro-terminal').click();
+    await page.keyboard.type('ask\n');
+    await expect
+      .poll(told, { timeout: 15_000 })
+      .toEqual([['Write a file', 'Wants to run: npm test']]);
+    await active.locator('.cerebro-editor-tab--active .cerebro-editor-tab__close').click();
+    await app.evaluate(() => {
+      (globalThis as unknown as { kept: Electron.Notification[] }).kept[0]?.emit('click');
+    });
+    await expect
+      .poll(() => active.locator('.cerebro-editor-tab--active').textContent())
+      .toContain('Write a file');
+    await active.locator('.cerebro-terminal').click();
+    await page.keyboard.type('yes\n');
   });
 
   it('sends a review note left on its turn’s diff to a new session, as its first prompt', async () => {
@@ -198,5 +301,30 @@ describe.skipIf(process.platform === 'win32')('the agent', () => {
       .poll(shown, { timeout: 15_000 })
       .toMatch(/pretend claude: --session-id [0-9a-f-]{36} .*agent\.txt.*Say which agent\./);
     expect(await review.locator('.playground-review__sent').count()).toBe(1);
+  });
+
+  it('rolls back a turn: the file it wrote is gone', async () => {
+    const page = running.page;
+    // The session the note went to writes the file too: once it's done, nothing else does.
+    await expect
+      .poll(shown, { timeout: 15_000 })
+      .toMatch(/Say which agent\.(?:(?!pretend claude).)*hook Stop ran/);
+    await page.locator('.cerebro-stripe-button[data-id="agentChanges"]').click();
+    // The first run's, expanded above: the one that wrote the file.
+    const file = page.locator('.cerebro-tree-row[data-key^="turn:"][data-key$=":agent.txt"]');
+    await file.first().click({ button: 'right' });
+    await page.locator('.cerebro-menu-item', { hasText: 'Roll Back' }).click();
+    const button = page.locator('.cerebro-dialog__button', { hasText: 'Roll Back' });
+    // With a change since in the way, nothing is.
+    appendFileSync(join(repo, 'agent.txt'), 'and by you\n');
+    await button.click();
+    await page.locator('.cerebro-dialog', { hasText: 'Nothing Was Rolled Back' }).waitFor();
+    await page.locator('.cerebro-dialog__button', { hasText: 'OK' }).click();
+    expect(existsSync(join(repo, 'agent.txt'))).toBe(true);
+    writeFileSync(join(repo, 'agent.txt'), 'written by the agent\n');
+    await file.first().click();
+    await page.keyboard.press('ControlOrMeta+Alt+z');
+    await button.click();
+    await expect.poll(() => existsSync(join(repo, 'agent.txt'))).toBe(false);
   });
 });

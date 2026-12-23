@@ -30,6 +30,7 @@ import {
 } from './agents.js';
 import { formatCommitDate } from './dates.js';
 import {
+  active,
   activeProject,
   projects,
   workspace,
@@ -58,10 +59,16 @@ export function sessionOf(tabId: string): string | undefined {
   return tabId.startsWith(TAB) ? tabId.slice(TAB.length) : undefined;
 }
 
+/** The session whose tab shows, if one's does. Read reactively. */
+export function sessionShown(): string | undefined {
+  const tab = active()?.editor.activeGroup.activeTab;
+  return tab && sessionOf(tab.id);
+}
+
 /**
  * Whether to type a prompt to a session: asked when it's waiting for the user, as one asking
  * something (a permission) doesn't take it (measured on 2.1.355). It may not be asking: no hook
- * tells an interrupted turn's end. `what` is what wouldn't reach it, in words.
+ * of a Claude Code before 2.1.335 tells an interrupted turn's end. `what` is what wouldn't reach it, in words.
  */
 export async function takesPrompt(id: string, what: string): Promise<boolean> {
   if (agentSessions.get(id)?.state !== 'waiting') return true;
@@ -162,6 +169,8 @@ export function setupSessions(
     moved: (project: string) => void;
     /** A session in its tab needs input, or finished, while the tab doesn't show. */
     calls: (session: Session) => void;
+    /** A session needs input, or finished, wherever it runs and whatever shows. */
+    turned: (session: Session & { project: string }) => void;
     /** Whether a session runs in a tab of its own. */
     running: (id: string) => boolean;
   },
@@ -180,6 +189,8 @@ export function setupSessions(
     agentSessions.set(session.id, { ...session, project });
     // A session in a tab of its own: the Claude tool window's agent says so on its worktree's tab.
     const calling = session.state !== 'working' && session.state !== before?.state;
+    // Not one first heard of as it ends: it was never at work.
+    if (calling && before) setup.turned({ ...session, project });
     if (calling && setup.running(session.id) && !shown(session.id)) {
       if (session.state === 'done') unseen.add(session.id);
       setup.calls(session);
@@ -223,21 +234,6 @@ export const unseen = new ObservableSet<string>();
 function shown(id: string): boolean {
   const tab = sessionTab(id).id;
   return workspace.active?.editor.groups.some((g) => g.active === tab) === true;
-}
-
-/** The active project's sessions working, needing input, and done unseen, in words; empty if none. */
-export function activity(): string {
-  const path = activeProject()?.path;
-  const mine = [...agentSessions.values()].filter((s) => s.project === path);
-  const count = (n: number, words: string) => (n === 0 ? [] : [`${String(n)} ${words}`]);
-  return [
-    ...count(mine.filter((s) => s.state === 'working').length, 'working'),
-    ...count(
-      mine.filter((s) => s.state === 'waiting').length,
-      mine.filter((s) => s.state === 'waiting').length === 1 ? 'needs input' : 'need input',
-    ),
-    ...count(mine.filter((s) => unseen.has(s.id)).length, 'done'),
-  ].join(' · ');
 }
 
 /** Where a session is working: its worktree's name and branch, else its folder's name. */

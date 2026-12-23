@@ -97,6 +97,9 @@ vi.mock('electron', () => ({
   session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn() } } },
 }));
 
+const system = vi.hoisted(() => ({ installSystemNotifications: vi.fn() }));
+vi.mock('../src/system-notifications.js', () => system);
+
 const bounds = vi.hoisted(() => ({
   get: vi.fn((): unknown => undefined),
   keep: vi.fn(),
@@ -156,8 +159,10 @@ const {
   PROJECT_OPEN,
   PROJECT_PICK,
   PROJECT_RECENT,
+  SESSIONS_SHOW,
+  SESSIONS_TELL,
 } = await import('../src/main.js');
-const { ProjectStore } = await import('../src/projects.js');
+const { ProjectStore, SESSIONS_OTHERS, SESSIONS_SHOWN } = await import('../src/projects.js');
 
 type FakeWindow = (typeof electron.windows)[number];
 
@@ -398,6 +403,27 @@ describe('projectWindow', () => {
 });
 
 describe('installProjects', () => {
+  it('passes the pages’ sessions at work on, and shows one asked for', async () => {
+    const [a, b] = [folder(), folder()];
+    const store = new ProjectStore(join(folder(), 'projects.json'));
+    store.setOpen([[a], [b]]);
+    const from = electron.windows.length;
+    installProjects(host.hosts as never, store).start();
+    const [first, second] = electron.windows.slice(from) as [FakeWindow, FakeWindow];
+    await ask(SESSIONS_TELL, first, [{ id: 's' }]);
+    expect(second.webContents.send).toHaveBeenLastCalledWith(SESSIONS_OTHERS, [{ id: 's' }]);
+    await expect(ask(SESSIONS_TELL, first, 's')).rejects.toThrow('sessions must be a list');
+    await ask(SESSIONS_SHOW, second, a, 's');
+    expect(first.webContents.send).toHaveBeenLastCalledWith(SESSIONS_SHOWN, 's');
+    await expect(ask(SESSIONS_SHOW, second, a)).rejects.toThrow('id must be');
+    // As a click on the system's notification of one does.
+    const [show] = system.installSystemNotifications.mock.lastCall as [
+      (project: string, id: string) => void,
+    ];
+    show(b, 't');
+    expect(second.webContents.send).toHaveBeenLastCalledWith(SESSIONS_SHOWN, 't');
+  });
+
   it('tells a page its projects, lists the recent ones, and forgets one', async () => {
     const a = folder();
     const store = new ProjectStore(join(folder(), 'projects.json'));

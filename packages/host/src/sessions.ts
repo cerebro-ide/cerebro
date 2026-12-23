@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { AgentState, AgentStatus } from './agents.js';
+import type { AgentState, AgentStatus, Heard } from './agents.js';
 
 /** The longest name made from a first prompt, in characters. */
 const NAME_LIMIT = 100;
@@ -23,6 +23,10 @@ export interface Session {
   state: AgentState;
   /** When it was last heard from, in milliseconds since the epoch. */
   time: number;
+  /** Since when it's in its state, as `time`; undefined for one kept by an earlier version. */
+  since?: number;
+  /** The last thing heard of it: what it asks, does, or answered. */
+  last?: Heard;
   /** The group it's in, if any. */
   group?: string;
   /** Its transcript, once a hook has told it. */
@@ -100,8 +104,9 @@ export class SessionStore {
       const list = (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : []);
       store.#groups = list(saved?.groups).filter(isGroup);
       for (const session of list(saved?.sessions).filter(isSession)) {
-        // Its agent ended with the last run, and its tasks with it (a claim).
+        // Its agent ended with the last run, and its tasks with it (a claim), whatever it was at.
         delete session.tasks;
+        session.state = 'done';
         store.#sessions.set(session.id, session);
       }
     } catch {
@@ -116,18 +121,26 @@ export class SessionStore {
   }
 
   /**
-   * A hook was heard: its session made or updated, and kept. Undefined for a hook without a session
-   * or a folder. A subagent's says little of its session: it's as its own agent left it, but for the
+   * A hook was heard: its session made or updated, and kept. Undefined for a hook without a session,
+   * or one not known without a folder. A subagent's says little of its session: it's as its own agent left it, but for the
    * leave the subagent waits for, or waited for, and what it started.
    */
   heard(status: AgentStatus): Session | undefined {
     const { sessionId: id } = status;
     const before = id === undefined ? undefined : this.#sessions.get(id);
-    const cwd = status.cwd ?? (status.subagent ? before?.cwd : undefined);
+    const cwd = status.cwd ?? before?.cwd;
     if (id === undefined || cwd === undefined) return undefined;
     const asking = [status.state, before?.state].includes('waiting');
     const kept = status.subagent && !asking ? before?.state : undefined;
     const prompt = status.prompt === undefined ? '' : nameOf(status.prompt);
+    const state = kept ?? status.state;
+    const now = this.now();
+    const since = before?.state === state ? before.since : now;
+    // As it was while a subagent works, and through a hook that tells nothing of it; a permission's
+    // notification, after its request, only says there's one.
+    const told =
+      kept === undefined && !(status.event === 'Notification' && before?.state === state);
+    const last = (told ? status.last : undefined) ?? before?.last;
     const group = before ? before.group : this.#pending.get(id);
     const transcript = status.transcript ?? before?.transcript;
     // Its tasks end with it.
@@ -143,8 +156,10 @@ export class SessionStore {
       id,
       name: before?.name || prompt,
       cwd,
-      state: kept ?? status.state,
-      time: this.now(),
+      state,
+      time: now,
+      ...(since === undefined ? {} : { since }),
+      ...(last ? { last } : {}),
       ...(group === undefined ? {} : { group }),
       ...(transcript === undefined ? {} : { transcript }),
       ...(tasks.size === 0 ? {} : { tasks: [...tasks] }),

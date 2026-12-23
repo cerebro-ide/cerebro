@@ -14,6 +14,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   abortOperation,
   applyChanges,
+  rollBackTurn,
+  type Git,
   applyCommit,
   continueApplying,
   getVersion,
@@ -238,6 +240,53 @@ describe('cherry-pick and revert, with real git', () => {
     expect(run(repo, 'diff', '--', 'a.txt')).toContain('+mine');
     // A file the commit didn't change: nothing to undo.
     await applyChanges(repo, { from: before, to: after }, ['b.txt'], true, git);
+  });
+
+  it('undoes an agent’s turn in the files as they are, or says where a later change is in the way', async () => {
+    const lines = (...changed: [number, string][]) => {
+      const all = Array.from({ length: 20 }, (_, i) => `line ${String(i)}`);
+      for (const [at, text] of changed) all[at] = text;
+      return `${all.join('\n')}\n`;
+    };
+    const { repo } = repository();
+    write(repo, { 'a.txt': lines(), 'old.txt': lines([0, 'renamed']), 'gone.txt': 'gone\n' });
+    const from = commit(repo, 'before');
+    write(repo, { 'a.txt': lines([10, 'TURN']), 'new.txt': 'new\n' });
+    run(repo, 'mv', 'old.txt', 'moved.txt');
+    rmSync(join(repo, 'gone.txt'));
+    const to = commit(repo, 'after');
+    const turn = { from, to };
+    const all = new Set(['a.txt', 'new.txt', 'moved.txt', 'gone.txt']);
+    const text = (path: string) => readFileSync(join(repo, path), 'utf8');
+    // Changed since two lines from the turn's, and a file it made: nothing is undone, in any file.
+    write(repo, { 'a.txt': lines([10, 'TURN'], [12, 'since']), 'new.txt': 'new since\n' });
+    expect(await rollBackTurn(repo, turn, all, git)).toEqual(['a.txt', 'new.txt']);
+    expect(text('a.txt')).toBe(lines([10, 'TURN'], [12, 'since']));
+    expect(existsSync(join(repo, 'moved.txt'))).toBe(true);
+    // Those chosen alone; of none of the turn's, nothing.
+    expect(await rollBackTurn(repo, turn, new Set(['gone.txt']), git)).toEqual([]);
+    expect(text('gone.txt')).toBe('gone\n');
+    expect(await rollBackTurn(repo, turn, new Set(['b.txt']), git)).toEqual([]);
+    rmSync(join(repo, 'gone.txt'));
+    // Changed since elsewhere: it stays, and the rest is as before the turn.
+    write(repo, { 'a.txt': lines([2, 'since'], [10, 'TURN']), 'new.txt': 'new\n' });
+    expect(await rollBackTurn(repo, turn, all, git)).toEqual([]);
+    expect(text('a.txt')).toBe(lines([2, 'since']));
+    expect(text('old.txt')).toBe(lines([0, 'renamed']));
+    expect(text('gone.txt')).toBe('gone\n');
+    expect(['new.txt', 'moved.txt'].map((path) => existsSync(join(repo, path)))).toEqual([
+      false,
+      false,
+    ]);
+    // Git failing for another reason, each file's patch being fine: its words.
+    const failing: Git = (cwd, args, ...rest) =>
+      args[0] === 'apply' && !args.includes('--check')
+        ? Promise.reject(new Error('disk full'))
+        : git(cwd, args, ...rest);
+    write(repo, { 'a.txt': lines([10, 'TURN']) });
+    await expect(rollBackTurn(repo, turn, new Set(['a.txt']), failing)).rejects.toThrow(
+      'disk full',
+    );
   });
 
   it('gets a file as a commit has it, or deletes it where the commit hasn’t it', async () => {

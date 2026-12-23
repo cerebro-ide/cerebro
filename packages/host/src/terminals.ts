@@ -28,6 +28,10 @@ export interface OpenOptions {
   env?: Record<string, string>;
   cols: number;
   rows: number;
+  /** Told of its output as it comes. */
+  onData?: (data: string) => void;
+  /** Told as it ends, before the page is. */
+  onExit?: () => void;
 }
 
 /**
@@ -144,6 +148,7 @@ export class Terminals {
     this.byId.set(terminal.id, terminal);
     this.byKey.set(terminal.key, terminal);
     pty.onData((data) => {
+      options.onData?.(data);
       const { chunks } = terminal;
       chunks.push(data);
       terminal.kept += data.length;
@@ -162,6 +167,7 @@ export class Terminals {
     pty.onExit(({ exitCode }) => {
       this.flush(terminal);
       terminal.exitCode = exitCode;
+      options.onExit?.();
       this.notify('terminal.exit', { id: terminal.id, exitCode });
     });
     return { id: terminal.id, buffer: '', end: 0, exitCode: undefined };

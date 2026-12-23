@@ -3,6 +3,7 @@
 // and tells the host, over a local socket, which agent did what. The host turns that into a state
 // for the UI: working on a turn, waiting for the user (a permission prompt, say), or done with it.
 
+import { execFile } from 'node:child_process';
 import { createConnection, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,19 +13,25 @@ export type AgentState = 'working' | 'waiting' | 'done';
 
 /**
  * The hooks Cerebro listens to, and the state each means. A turn ends with Stop, or with
- * StopFailure when an API error ended it, or with SessionEnd; none runs after an interrupt
- * (Claude Code's hooks reference, read 2026-11-15).
+ * StopFailure when an API error ended it, Interrupt when the user did, or SessionEnd. A permission
+ * is asked with PermissionRequest at once, and with a Notification once it's waited six seconds
+ * (Claude Code's hooks reference; measured on 2.1.356).
  */
 export const HOOK_STATES: Readonly<Record<string, AgentState>> = {
   UserPromptSubmit: 'working',
   PostToolUse: 'working',
+  PostToolUseFailure: 'working',
   // As it asks leave; its notification comes some six seconds after (measured, 2.1.355).
   PermissionRequest: 'waiting',
   Notification: 'waiting',
   Stop: 'done',
   StopFailure: 'done',
+  Interrupt: 'done',
   SessionEnd: 'done',
 };
+
+/** The first Claude Code with the Interrupt hook: one before it warns of a hook it doesn't know. */
+const INTERRUPT_SINCE = [2, 1, 335];
 
 /**
  * The notifications that tell of something else than a question: a turn ended a minute ago, say, or
@@ -55,13 +62,26 @@ export interface HookMessage {
     cwd?: unknown;
     transcript_path?: unknown;
     tool_name?: unknown;
+    tool_input?: unknown;
     tool_response?: unknown;
     model?: unknown;
     effort?: unknown;
     context_window?: unknown;
     background_tasks?: unknown;
     agent_id?: unknown;
+    message?: unknown;
+    last_assistant_message?: unknown;
   };
+}
+
+/**
+ * The last thing heard of a session, in a line: the tool it asks to use or used last, and what for
+ * (its command, its file); or, without a tool, the prompt it was sent, its answer's start, or what a
+ * notification says.
+ */
+export interface Heard {
+  tool?: string;
+  text: string;
 }
 
 /** A background task's end, as Claude Code tells it to the session: as a prompt (measured, 2.1.354). */
@@ -78,6 +98,8 @@ export interface AgentStatus {
   event: string;
   /** For a prompt sent: the prompt. */
   prompt?: string;
+  /** What it tells, in a line, if anything. */
+  last?: Heard;
   /** The session's transcript (Claude Code's `transcript_path`). */
   transcript?: string;
   /** A background task it started: a tool's result has its id (`backgroundTaskId`). */
@@ -115,15 +137,87 @@ export function socketPath(platform: NodeJS.Platform = process.platform): string
   return platform === 'win32' ? `\\\\.\\pipe\\${name}` : join(tmpdir(), `${name}.sock`);
 }
 
-/** `--settings` for `claude`: each hook runs `command` with the hook's name after it. */
-export function hookSettings(command: string): string {
+/**
+ * `--settings` for `claude`: each hook runs `command` with the hook's name after it. `version` is
+ * Claude Code's: without it, or before INTERRUPT_SINCE, Interrupt is left out.
+ */
+export function hookSettings(command: string, version?: string): string {
+  const numbers = (version ?? '').split('.').map(Number);
+  const at = INTERRUPT_SINCE.findIndex((n, i) => numbers[i] !== n);
+  const interrupts = at < 0 || (numbers[at] ?? 0) > (INTERRUPT_SINCE[at] as number);
   const hooks = Object.fromEntries(
-    Object.keys(HOOK_STATES).map((event) => [
-      event,
-      [{ hooks: [{ type: 'command', command: `${command} ${event}` }] }],
-    ]),
+    Object.keys(HOOK_STATES)
+      .filter((event) => event !== 'Interrupt' || interrupts)
+      .map((event) => [event, [{ hooks: [{ type: 'command', command: `${command} ${event}` }] }]]),
   );
   return JSON.stringify({ hooks });
+}
+
+/** Claude Code's version, as `claude --version` says it ("2.1.356 (Claude Code)"); undefined if it can't. */
+export function claudeVersion(command = 'claude'): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    execFile(command, ['--version'], { timeout: 3000 }, (_error, stdout) => {
+      resolve(/^\d+\.\d+\.\d+/.exec(stdout)?.[0]);
+    });
+  });
+}
+
+/** How much of a line is kept of what a session said or was asked, in characters. */
+const LINE_LIMIT = 200;
+
+/** A text's first line with anything in it, cut short; undefined if there's none. */
+function lineOf(text: unknown): string | undefined {
+  if (typeof text !== 'string') return undefined;
+  const line = text.trim().split(/\r?\n/, 1)[0] as string;
+  if (line === '') return undefined;
+  return line.length > LINE_LIMIT ? `${line.slice(0, LINE_LIMIT - 1)}…` : line;
+}
+
+/** What a tool's used for, in a line: its command, file, pattern or address, or its question. */
+function usedFor(input: unknown): string {
+  const fields = (input ?? {}) as Record<string, unknown>;
+  const [question] = Array.isArray(fields['questions']) ? (fields['questions'] as unknown[]) : [];
+  for (const value of [
+    (question as { question?: unknown } | null | undefined)?.question,
+    ...['command', 'file_path', 'pattern', 'url', 'description', 'query'].map((k) => fields[k]),
+  ]) {
+    const line = lineOf(value);
+    if (line !== undefined) return line;
+  }
+  return '';
+}
+
+/** What a hook tells of its session, in a line, if anything. */
+function lastOf(input: HookMessage['input'], prompt: string | undefined): Heard | undefined {
+  if (typeof input.tool_name === 'string') {
+    return { tool: input.tool_name, text: usedFor(input.tool_input) };
+  }
+  const text = lineOf(prompt ?? input.last_assistant_message ?? input.message);
+  return text === undefined ? undefined : { text };
+}
+
+const ESC = '\u001b';
+
+/**
+ * Follows an agent's terminal for a question's answer, which no hook tells: a command given leave
+ * tells of itself only once it's done. Claude Code's title starts with ✳ while it asks (and when its
+ * turn is over), and with ◐ or ◑, in turn, while it works (measured on 2.1.356: ◐ back within 80 ms
+ * of the answer). Gives what to call with its output; `resumed` is called as it goes from ✳ to work.
+ */
+export function watchTitle(resumed: () => void): (data: string) => void {
+  const titles = new RegExp(`${ESC}\\][02];(.)`, 'gu');
+  // Output comes in pieces of any length: a title's start is kept for the next.
+  const cut = new RegExp(`${ESC}(?:\\](?:[02];?)?)?$`);
+  let rest = '';
+  let still = false;
+  return (data) => {
+    const text = rest + data;
+    for (const [, mark] of text.matchAll(titles)) {
+      if (still && (mark === '◐' || mark === '◑')) resumed();
+      still = mark === '✳';
+    }
+    rest = cut.exec(text)?.[0] ?? '';
+  };
 }
 
 /**
@@ -154,6 +248,9 @@ export function listenForHooks(
     const started = result.backgroundTaskId;
     const stopped = message.input.tool_name === 'TaskStop' ? result.task_id : undefined;
     const ended = typeof prompt === 'string' ? NOTIFIED.exec(prompt)?.[1] : stopped;
+    // A task's end isn't the user's prompt.
+    const said = typeof prompt === 'string' && ended === undefined ? prompt : undefined;
+    const last = lastOf(message.input, said);
     const { model, background_tasks: tasks } = message.input;
     const own = typeof message.input.agent_id !== 'string';
     const running = Array.isArray(tasks)
@@ -171,6 +268,7 @@ export function listenForHooks(
       sessionId: typeof id === 'string' ? id : undefined,
       event: message.event,
       ...(typeof prompt === 'string' ? { prompt } : {}),
+      ...(last ? { last } : {}),
       ...(own ? {} : { subagent: true as const }),
       ...(own && typeof cwd === 'string' ? { cwd } : {}),
       ...(typeof transcript === 'string' ? { transcript } : {}),

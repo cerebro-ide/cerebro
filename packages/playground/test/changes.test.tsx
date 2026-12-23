@@ -27,7 +27,15 @@ import {
 import { DiffWithWorkingTree, setupDiffWithWorkingTree } from '../src/diff-with-working-tree.js';
 import { formatCommitDate } from '../src/dates.js';
 import { documentFor, unsavedFiles } from '../src/documents.js';
-import { projectOf, useProjects, workspace, type ProjectState } from '../src/environments.js';
+import {
+  active,
+  projectOf,
+  useProjects,
+  workspace,
+  type ProjectState,
+} from '../src/environments.js';
+import { agentSessions, type Session } from '../src/agents.js';
+import { sessionTab } from '../src/sessions.js';
 import { carets } from '../src/navigation.js';
 import { projectTarget } from '../src/project.js';
 import { readState } from '../src/repository-state.js';
@@ -55,6 +63,10 @@ const git = {
   changes: [] as Change[],
   turns: [] as Turn[],
   ignored: [] as string[],
+  /** The files a turn can't be rolled back in. */
+  blocked: [] as string[],
+  /** What each session changed, as one. */
+  sessionFiles: {} as Record<string, (Change & { content: string })[]>,
   /** Each turn's files, by its range. */
   turnFiles: {} as Record<string, Change[]>,
   lastMessage: 'The last commit',
@@ -85,6 +97,14 @@ const host = new FakeHost({
     return changes;
   },
   'agent.turns': () => git.turns,
+  'agent.rollBack': () => {
+    fails('agent.rollBack');
+    return git.blocked;
+  },
+  'agent.changes': ({ session }: { session: string }) => {
+    fails('agent.changes');
+    return git.sessionFiles[session] ?? [];
+  },
   'git.branches': () => [
     { ref: 'refs/heads/main', current: true },
     { ref: 'refs/heads/feature-10', current: false },
@@ -2084,9 +2104,10 @@ describe('the Agent Changes window', () => {
       start: 'b',
       end: 'c',
       prompt: 'Fix the tests\nand more',
+      session: 's',
       time: Date.UTC(2026, 9, 3, 9),
     },
-    { id: 't1', start: 'a', end: 'b', prompt: '', time: Date.UTC(2026, 9, 3, 8) },
+    { id: 't1', start: 'a', end: 'b', prompt: '', session: 's', time: Date.UTC(2026, 9, 3, 8) },
   ];
   const time = (t: number) =>
     new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -2107,10 +2128,11 @@ describe('the Agent Changes window', () => {
       'a..b': [{ path: 'c.ts', status: 'added' }],
     };
     mount(AgentChangesView);
-    await expect.poll(rows).toHaveLength(2);
+    // Under their session, open: the last active one.
+    await expect.poll(rows).toHaveLength(3);
     await userEvent.dblClick(row('turn:t2'));
     await userEvent.dblClick(row('turn:t1'));
-    await expect.poll(rows).toHaveLength(5);
+    await expect.poll(rows).toHaveLength(6);
     await userEvent.click(row('turn:t2:a.ts'));
     await userEvent.keyboard('{Shift>}');
     await userEvent.click(row('turn:t1:c.ts'));
@@ -2119,6 +2141,24 @@ describe('the Agent Changes window', () => {
     expect(opened.at(-1)).toEqual(diffTab('a.ts', { from: 'b', to: 'c' }));
     // Not c.ts, the earlier turn's: its diff isn't of b..c.
     expect(chains.at(-1)).toEqual(['a.ts', 'b.ts']);
+  });
+
+  it('keeps the keyboard, and what’s selected, as the agent adds a turn', async () => {
+    git.turns = TURNS.slice(1);
+    git.turnFiles = { 'a..b': [{ path: 'c.ts', status: 'modified' }] };
+    mount(AgentChangesView);
+    await expect.poll(rows).toHaveLength(2);
+    await userEvent.dblClick(row('turn:t1'));
+    await expect.poll(rows).toHaveLength(3);
+    await userEvent.click(row('turn:t1:c.ts'));
+    const tree = document.activeElement;
+    git.turns = TURNS;
+    commands.execute('changes.refresh', FROM_AGENT);
+    await expect.poll(rows).toHaveLength(4);
+    // The same tree, not one made again: Show Diff's key works still.
+    expect(document.activeElement).toBe(tree);
+    expect(tree?.isConnected).toBe(true);
+    expect(commands.isEnabled('changes.showDiff')).toBe(true);
   });
 
   it('lists each turn, the latest first, with the files it changed, read once', async () => {
@@ -2133,6 +2173,7 @@ describe('the Agent Changes window', () => {
     await expect
       .poll(rows)
       .toEqual([
+        'New session2 turns',
         `${time(TURNS[0]?.time as number)} Fix the tests`,
         `Turn at ${time(TURNS[1]?.time as number)}`,
       ]);
@@ -2140,9 +2181,9 @@ describe('the Agent Changes window', () => {
       'Fix the tests\nand more',
     );
     await userEvent.dblClick(row('turn:t2'));
-    await expect.poll(rows).toHaveLength(5);
+    await expect.poll(rows).toHaveLength(6);
     // Folders first.
-    expect(rows().slice(1, 4)).toEqual(['src1 file', 'a.ts', 'gone.ts']);
+    expect(rows().slice(2, 5)).toEqual(['src1 file', 'a.ts', 'gone.ts']);
     await userEvent.dblClick(row('turn:t2:src/a.ts'));
     await userEvent.dblClick(row('turn:t2:gone.ts'));
     expect(opened).toEqual([{ id: `${wt}/src/a.ts`, title: 'a.ts' }]);
@@ -2162,8 +2203,7 @@ describe('the Agent Changes window', () => {
     commands.execute('changes.collapseAll', FROM_AGENT);
     commands.execute('changes.expandAll', FROM_AGENT);
     // The earlier turn changed nothing; the later's files were read once.
-    await expect.poll(rows).toHaveLength(5);
-    await expect.poll(() => rows().at(-1)).toBe(rows()[4]);
+    await expect.poll(rows).toHaveLength(6);
     expect(
       host.params('git.changes').filter((p) => (p as { from?: string }).from !== undefined),
     ).toHaveLength(2);
@@ -2179,6 +2219,199 @@ describe('the Agent Changes window', () => {
     expect(await menuItems()).toEqual(expect.arrayContaining(['Show Diff', 'Refresh']));
   });
 
+  it('lists the turns by session, the last active first, the one whose tab shows opening itself', async () => {
+    const turn = (id: string, time: number, prompt: string, session?: string): Turn => ({
+      ...{ id, start: 'a', end: 'b', prompt, time },
+      ...(session === undefined ? {} : { session }),
+    });
+    git.turns = [
+      turn('t5', 5, 'Then this', 'gone'),
+      turn('t4', 4, 'Of old'),
+      turn('t3', 3, 'And more', 'known'),
+      turn('t2', 2, 'Look into it\nplease', 'gone'),
+      turn('t1', 1, 'Fix it', 'known'),
+    ];
+    const known: Session & { project: string } = {
+      ...{ id: 'known', name: 'The fix', cwd: wt, time: 1, project: wt },
+      state: 'done',
+    };
+    agentSessions.set('known', known);
+    mount(AgentChangesView);
+    // One its host no longer knows is named by its first prompt.
+    const sessions = () => rows().filter((text) => /turns?$/.test(text));
+    await expect
+      .poll(sessions)
+      .toEqual(['Look into it2 turns', 'The fix2 turns', 'Earlier turns1 turn']);
+    const open = () =>
+      ['gone', 'known', ''].map((id) => row(`session:${id}`).getAttribute('aria-expanded'));
+    expect(open()).toEqual(['true', 'false', 'false']);
+    // Its name as it is now.
+    agentSessions.set('known', { ...known, name: 'Renamed' });
+    await expect.poll(() => sessions()[1]).toBe('Renamed2 turns');
+    const area = active()?.editor;
+    area?.open(sessionTab('known'));
+    await expect.poll(open).toEqual(['true', 'true', 'false']);
+    await expect.poll(() => row('turn:t3')).toBeTruthy();
+    // Closed, it stays so until its tab shows again.
+    await userEvent.click(row('session:known'));
+    await userEvent.keyboard('{ArrowLeft}');
+    commands.execute('changes.refresh', FROM_AGENT);
+    expect(open()).toEqual(['true', 'false', 'false']);
+    // Those of no session have no changes as one.
+    await userEvent.dblClick(row('session:'));
+    await expect.poll(() => rows().at(-1)).toMatch(/Of old$/);
+    // A session's row stands for no files.
+    expect(commands.isEnabled('changes.showDiff', FROM_AGENT)).toBe(false);
+    area?.close(area.activeGroupId, sessionTab('known').id);
+    agentSessions.delete('known');
+  });
+
+  it('shows all a session changed as one, against the files before it, and marks files reviewed until they change', async () => {
+    git.turns = [TURNS[0] as Turn];
+    const file = (path: string, content: string) => ({
+      ...{ path, content },
+      status: 'modified' as const,
+    });
+    git.sessionFiles = { s: [file('a.ts', '1'), file('src/b.ts', '1'), file('src/c.ts', '1')] };
+    mount(AgentChangesView);
+    // Open to start with, above the turns.
+    await expect
+      .poll(rows)
+      .toEqual([
+        'Fix the tests1 turn',
+        'All changes3 files',
+        'src2 files',
+        'b.ts',
+        'c.ts',
+        'a.ts',
+        `${time(TURNS[0]?.time as number)} Fix the tests`,
+      ]);
+    // Its diffs are from before the session to the file as it is, through all of its files.
+    await userEvent.click(row('all:s:src/b.ts'));
+    commands.execute('changes.showDiff', FROM_AGENT);
+    const from = 'refs/worktree/cerebro/sessions/s';
+    expect(opened.at(-1)).toEqual(diffTab('src/b.ts', { from }));
+    expect(diffRange(opened.at(-1)?.id as string)).toEqual({ from });
+    expect(chains.at(-1)).toEqual(['src/b.ts', 'src/c.ts', 'a.ts']);
+    expect(commands.isEnabled('changes.rollback', FROM_AGENT)).toBe(false);
+
+    const check = (key: string) => row(key).querySelector('input') as HTMLInputElement;
+    const state = () =>
+      ['all:s', 'all:s:src/', 'all:s:src/b.ts', 'all:s:src/c.ts', 'all:s:a.ts'].map((key) =>
+        check(key).indeterminate ? 'some' : check(key).checked,
+      );
+    expect(row('turn:t2').querySelector('input')).toBeNull();
+    expect(check('all:s').getAttribute('aria-label')).toBe('Reviewed');
+    expect(state()).toEqual([false, false, false, false, false]);
+    await userEvent.click(check('all:s:src/b.ts'));
+    expect(state()).toEqual(['some', 'some', true, false, false]);
+    // Space, on a folder selected with a file of its: the rest too, then none.
+    await userEvent.click(row('all:s:src/'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('all:s:src/b.ts'));
+    await userEvent.keyboard('{/Control} ');
+    expect(state()).toEqual(['some', true, true, true, false]);
+    await userEvent.keyboard(' ');
+    expect(state()).toEqual([false, false, false, false, false]);
+    await userEvent.click(check('all:s'));
+    expect(state()).toEqual([true, true, true, true, true]);
+    // On a turn, nothing's marked.
+    await userEvent.click(row('turn:t2'));
+    await userEvent.keyboard(' ');
+    expect(state()).toEqual([true, true, true, true, true]);
+    // One changed again isn't reviewed any more, the turns the same.
+    git.sessionFiles = { s: [file('a.ts', '2'), file('src/b.ts', '1'), file('src/c.ts', '1')] };
+    vi.advanceTimersByTime(REFRESH_MS);
+    await expect.poll(state).toEqual(['some', true, true, true, false]);
+    // The marks are kept with the worktree.
+    expect(JSON.parse(localStorage.getItem(`cerebro.reviewed:${wt}`) as string)).toHaveLength(3);
+    // Not read: its turns show all the same.
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    git.failing = 'agent.changes';
+    vi.advanceTimersByTime(REFRESH_MS);
+    await expect.poll(rows).toHaveLength(2);
+    expect(logged.mock.calls[0]?.[0]).toBe('Reading a session’s changes failed');
+    git.failing = undefined;
+    vi.advanceTimersByTime(REFRESH_MS);
+    await expect.poll(rows).toHaveLength(7);
+    // Put back as it was: nothing to show but the turn.
+    git.sessionFiles = {};
+    vi.advanceTimersByTime(REFRESH_MS);
+    await expect.poll(rows).toHaveLength(2);
+    localStorage.removeItem(`cerebro.reviewed:${wt}`);
+  });
+
+  it('rolls back a turn, or files of one, saying where later changes are in the way', async () => {
+    git.turns = TURNS;
+    git.turnFiles = {
+      'b..c': [
+        { path: 'a.ts', status: 'modified' },
+        { path: 'b.ts', status: 'added' },
+      ],
+      'a..b': [{ path: 'c.ts', status: 'modified' }],
+    };
+    git.sessionFiles = { s: [{ path: 'a.ts', status: 'modified', content: '1' }] };
+    git.blocked = [];
+    expect(commands.isEnabled('agent.rollBack', FROM_AGENT)).toBe(false);
+    mount(AgentChangesView);
+    await expect.poll(rows).toHaveLength(5);
+    const enabled = () => commands.isEnabled('agent.rollBack', FROM_AGENT);
+    const asked = () => host.params('agent.rollBack');
+    expect(enabled()).toBe(false);
+    // All the session changed isn't one turn's.
+    await userEvent.click(row('all:s:a.ts'));
+    expect(enabled()).toBe(false);
+    await userEvent.click(row('turn:t2'));
+    expect(enabled()).toBe(true);
+    expect(commands.isEnabled('agent.rollBack', { source: 'changes' })).toBe(false);
+    // Its files aren't read yet: they're asked for.
+    commands.execute('agent.rollBack', FROM_AGENT);
+    expect(await dialogText()).toBe(
+      'What the turn changed will be undone in:a.tsb.tsWhat was changed elsewhere in them since stays.',
+    );
+    await press('Cancel');
+    expect(asked()).toEqual([]);
+    const reads = host.params('agent.turns').length;
+    commands.execute('agent.rollBack', FROM_AGENT);
+    await press('Roll Back');
+    await expect.poll(asked).toEqual([{ path: wt, from: 'b', to: 'c', files: ['a.ts', 'b.ts'] }]);
+    await expect.poll(() => host.params('agent.turns').length).toBeGreaterThan(reads);
+    // A file of one, a later change in the way.
+    await userEvent.dblClick(row('turn:t2'));
+    await userEvent.dblClick(row('turn:t1'));
+    await expect.poll(rows).toHaveLength(8);
+    await userEvent.click(row('turn:t2:a.ts'));
+    git.blocked = ['a.ts'];
+    commands.execute('agent.rollBack', FROM_AGENT);
+    await press('Roll Back');
+    await expect.poll(dialogText).toBe('Later changes are in the way in:a.ts');
+    await press('OK');
+    expect(asked().at(-1)).toMatchObject({ files: ['a.ts'] });
+    // Not with files of two turns, nor a turn among files.
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('turn:t1:c.ts'));
+    expect(enabled()).toBe(false);
+    await userEvent.click(row('turn:t1:c.ts'));
+    expect(enabled()).toBe(true);
+    await userEvent.click(row('turn:t2'));
+    await userEvent.keyboard('{/Control}');
+    expect(enabled()).toBe(false);
+    // One that changed nothing, and git failing.
+    git.turnFiles = {};
+    await userEvent.click(row('turn:t2'));
+    commands.execute('agent.rollBack', FROM_AGENT);
+    expect(await dialogText()).toBe('This turn changed no files.');
+    await press('OK');
+    git.failing = 'agent.rollBack';
+    await userEvent.click(row('turn:t2:b.ts'));
+    commands.execute('agent.rollBack', FROM_AGENT);
+    await press('Roll Back');
+    await expect.poll(dialogText).toBe('agent.rollBack failed');
+    await press('Close');
+    git.failing = undefined;
+    git.sessionFiles = {};
+  });
+
   it('reads a turn’s files again if they couldn’t be', async () => {
     git.turns = [TURNS[0] as Turn];
     git.turnFiles = {};
@@ -2191,7 +2424,7 @@ describe('the Agent Changes window', () => {
       .toBe('Reading the changes failed');
     git.failing = undefined;
     vi.advanceTimersByTime(REFRESH_MS);
-    await expect.poll(rows).toHaveLength(1);
+    await expect.poll(rows).toHaveLength(2);
     git.failing = 'git.changes';
     await userEvent.dblClick(row('turn:t2'));
     await expect.poll(() => host.params('git.changes').length).toBeGreaterThan(1);
@@ -2199,7 +2432,7 @@ describe('the Agent Changes window', () => {
     commands.execute('changes.collapseAll', FROM_AGENT);
     git.turnFiles = { 'b..c': [{ path: 'x.ts', status: 'added' }] };
     commands.execute('changes.expandAll', FROM_AGENT);
-    await expect.poll(rows).toEqual([expect.any(String), 'x.ts']);
+    await expect.poll(rows).toEqual(['Fix the tests1 turn', expect.any(String), 'x.ts']);
     // Read again for a while, until it's gone.
     window.dispatchEvent(new Event('focus'));
     dispose?.();

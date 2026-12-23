@@ -2,12 +2,14 @@ import { writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  claudeVersion,
   HOOK_STATES,
   hookSettings,
   listenForHooks,
   parseHookInput,
   sendHook,
   socketPath,
+  watchTitle,
   type AgentStatus,
 } from '../src/index.js';
 
@@ -53,11 +55,88 @@ describe('agents’ hooks', () => {
         sessionId: 's1',
         event: 'UserPromptSubmit',
         prompt: 'Fix it',
+        last: { text: 'Fix it' },
         transcript: '/t/s1.jsonl',
       },
       { key: 'claude:/w', state: 'done', sessionId: undefined, event: 'Stop' },
     ]);
     server.close();
+  });
+
+  it('tells what the session asks, does or answered, in a line', async () => {
+    const path = socketPath();
+    const statuses: AgentStatus[] = [];
+    const server = listenForHooks(path, (status) => {
+      statuses.push(status);
+    });
+    const send = async (event: string, input: object) => {
+      statuses.length = 0;
+      await sendHook(path, { key: 'k', event, input: { session_id: 's', ...input } });
+      return statuses.map(({ state, last }) => [state, last]);
+    };
+    const bash = { tool_name: 'Bash', tool_input: { command: 'npm test\nnpm run e2e' } };
+    expect(await send('PermissionRequest', bash)).toEqual([
+      ['waiting', { tool: 'Bash', text: 'npm test' }],
+    ]);
+    const questions = [{ question: 'Red or blue?' }];
+    const ask = { tool_name: 'AskUserQuestion', tool_input: { questions } };
+    expect(await send('PermissionRequest', ask)).toEqual([
+      ['waiting', { tool: 'AskUserQuestion', text: 'Red or blue?' }],
+    ]);
+    expect(await send('PostToolUseFailure', { tool_name: 'Other' })).toEqual([
+      ['working', { tool: 'Other', text: '' }],
+    ]);
+    expect(await send('Stop', { last_assistant_message: `\n${'x'.repeat(300)}` })).toEqual([
+      ['done', { text: `${'x'.repeat(199)}…` }],
+    ]);
+    expect(await send('Interrupt', { source: 'user' })).toEqual([['done', undefined]]);
+    expect(await send('Stop', { last_assistant_message: ' ' })).toEqual([['done', undefined]]);
+    // A question's six-second notification; not one that Claude has nothing to do.
+    const asks = {
+      notification_type: 'permission_prompt',
+      message: 'Claude needs your permission',
+    };
+    expect(await send('Notification', asks)).toEqual([
+      ['waiting', { text: 'Claude needs your permission' }],
+    ]);
+    expect(await send('Notification', { notification_type: 'idle_prompt' })).toEqual([]);
+    server.close();
+  });
+
+  it('are the ones its Claude Code has: Interrupt from 2.1.335', () => {
+    const interrupts = (version?: string) =>
+      (JSON.parse(hookSettings('h', version)) as { hooks: object }).hooks;
+    for (const version of ['2.1.335', '2.1.356', '2.2.0', '3.0.0']) {
+      expect(interrupts(version)).toHaveProperty('Interrupt');
+    }
+    for (const version of [undefined, '2.1.334', '2.0.400', '1.9.900', '2.1']) {
+      expect(interrupts(version)).not.toHaveProperty('Interrupt');
+    }
+  });
+
+  it('ask the version of the program, undefined when it doesn’t say one', async () => {
+    // Node says "v24.1.0".
+    expect(await claudeVersion(process.execPath)).toBeUndefined();
+    expect(await claudeVersion('no-such-program')).toBeUndefined();
+  });
+
+  it('are followed by the terminal’s title: an answer has Claude work again', () => {
+    const resumed = vi.fn();
+    const read = watchTitle(resumed);
+    // Working, a question shown, answered (measured on 2.1.356).
+    read('\x1b]0;◐ Fix it\x07text\x1b]0;◑ Fix it\x07');
+    expect(resumed).not.toHaveBeenCalled();
+    read('\x1b]0;✳ Fix it\x07');
+    read('◐ no title');
+    expect(resumed).not.toHaveBeenCalled();
+    // In pieces.
+    for (const piece of ['a\x1b', ']', '0', ';', '◐ Fix', ' it\x07']) read(piece);
+    expect(resumed).toHaveBeenCalledTimes(1);
+    read('\x1b]2;◑ Fix it\x07');
+    expect(resumed).toHaveBeenCalledTimes(1);
+    // Either sign first.
+    read('\x1b]2;✳ Fix it\x07\x1b]2;◑ Fix it\x07');
+    expect(resumed).toHaveBeenCalledTimes(2);
   });
 
   it('tells an agent asks at once, and not by a notification that isn’t a question', async () => {
@@ -272,7 +351,7 @@ describe('agents’ hooks', () => {
   });
 
   it('gives Claude Code its hooks, each running the command with its name', () => {
-    const settings = JSON.parse(hookSettings('run hook')) as {
+    const settings = JSON.parse(hookSettings('run hook', '2.1.335')) as {
       hooks: Record<string, [{ hooks: [{ type: string; command: string }] }]>;
     };
     expect(Object.keys(settings.hooks)).toEqual(Object.keys(HOOK_STATES));

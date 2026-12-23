@@ -35,6 +35,10 @@ const PROJECT_PICK = 'cerebro:project:pick';
 const PROJECT_OPEN = 'cerebro:project:open';
 const PROJECT_CLOSE = 'cerebro:project:close';
 const PROJECT_FORGET = 'cerebro:project:forget';
+const SESSIONS_TELL = 'cerebro:sessions:tell';
+const SESSIONS_SHOW = 'cerebro:sessions:show';
+// Kept in step with system-notifications.ts.
+const SESSIONS_NOTIFY = 'cerebro:sessions:notify';
 // Kept in step with diff-windows.ts.
 const DIFF_OPEN = 'cerebro:diff:open';
 const DIFF_JUMP = 'cerebro:diff:jump';
@@ -49,6 +53,8 @@ const DIFF_DOCUMENT_SHOWN = 'cerebro:diff:document-shown';
 // Kept in step with projects.ts.
 const PROJECT_ADDED = 'cerebro:project:added';
 const PROJECT_SHOW = 'cerebro:project:show';
+const SESSIONS_OTHERS = 'cerebro:sessions:others';
+const SESSIONS_SHOWN = 'cerebro:sessions:shown';
 
 /**
  * Asks the main process on `channel`: its handler's result, or its error thrown again, with only
@@ -127,6 +133,21 @@ electron.contextBridge.exposeInMainWorld('cerebro', {
     onShow: (listener: (path: unknown) => void) => listen(PROJECT_SHOW, listener),
     /** Removes a project from the recent ones. */
     forget: (path: string): Promise<unknown> => invoke(PROJECT_FORGET, path),
+  },
+  sessions: {
+    /** Tells the other windows of this one's agent sessions at work, as they are now. */
+    tell: (sessions: unknown) => {
+      void invoke(SESSIONS_TELL, sessions);
+    },
+    /** Calls `listener` with the other windows' sessions at work, each time one's change. */
+    onOthers: (listener: (sessions: unknown) => void) => listen(SESSIONS_OTHERS, listener),
+    /** Shows a session of a project in its window, in front. */
+    show: (project: string, id: string): Promise<unknown> => invoke(SESSIONS_SHOW, project, id),
+    /** The system notifies of a session, unless a window of the app is in use. */
+    notify: (project: string, id: string, title: string, body: string): Promise<unknown> =>
+      invoke(SESSIONS_NOTIFY, project, id, title, body),
+    /** Calls `listener` with a session of this window's asked for in another: show it. */
+    onShow: (listener: (id: unknown) => void) => listen(SESSIONS_SHOWN, listener),
   },
   passwords: {
     /** A password kept by its key, or null. */

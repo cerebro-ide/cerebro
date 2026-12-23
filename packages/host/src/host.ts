@@ -9,11 +9,19 @@ import { Connection, ErrorCodes, LineReader, ResponseError } from '@cerebro-ide/
 import { TimedConnection } from './slow.js';
 import { spawn as spawnPty } from 'node-pty';
 import { Terminals, type SpawnPty } from './terminals.js';
-import { hookSettings, listenForHooks, socketPath } from './agents.js';
+import {
+  claudeVersion,
+  hookSettings,
+  listenForHooks,
+  socketPath,
+  watchTitle,
+  type AgentStatus,
+} from './agents.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { SessionStore } from './sessions.js';
 import { readChat, readPrompts, TranscriptWatch } from './transcripts.js';
-import { listTurns, TurnRecorder } from './turns.js';
+import { sessionChanges, SESSIONS } from './session-changes.js';
+import { listTurns, TurnRecorder, worktreeAt } from './turns.js';
 import {
   fileHistory,
   folderChanges,
@@ -104,7 +112,13 @@ import {
   validRevision,
   type NewTag,
 } from './tags.js';
-import { applyChanges, applyCommit, continueApplying, getVersion } from './apply-changes.js';
+import {
+  applyChanges,
+  applyCommit,
+  continueApplying,
+  getVersion,
+  rollBackTurn,
+} from './apply-changes.js';
 import { createPatch, writePatch, zippedRange } from './patch.js';
 import { protectedBranchHolding } from './protected-branches.js';
 import { resetHead, undoCommit } from './reset.js';
@@ -189,6 +203,8 @@ export interface HostOptions {
   pty?: SpawnPty;
   /** The command an agent's hooks run, the hook's name after it. Default: this host's entry. */
   hookCommand?: string;
+  /** Claude Code's version, for the hooks it has. Default: what `claude --version` says. */
+  claudeVersion?: () => Promise<string | undefined>;
   /**
    * The command git runs as its editors in an interactive rebase, `sequence` or `message` and a file
    * after it. Default: this host's entry, as `rebase-editor`.
@@ -1495,9 +1511,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     let sides: (Uint8Array | undefined)[];
     if (between) {
       const { from, to } = between;
-      const change = (await listChangesBetween(worktree, from, to, git)).find(
-        (c) => c.path === file,
-      );
+      // From before a session: with the files git doesn't track, which it may have changed too.
+      const listed = from.startsWith(SESSIONS)
+        ? sessionChanges(worktree, from.slice(SESSIONS.length), git)
+        : listChangesBetween(worktree, from, to, git);
+      const change = (await listed).find((c) => c.path === file);
       sides = await Promise.all([
         bytesAt(worktree, from, change?.from ?? file, gitBytes),
         to !== undefined
@@ -1648,6 +1666,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       applyChanges(worktree, { from, to }, paths, reverse, git),
     );
     return null;
+  });
+  // Undoes what an agent's turn changed in `files`; gives those with later changes in the way, and
+  // then nothing's changed.
+  connection.onRequest('agent.rollBack', (params) => {
+    const worktree = text(params, 'path');
+    const turn = { from: hashOf(params, 'from'), to: hashOf(params, 'to') };
+    const chosen = files(params);
+    return recording(worktree, 'Roll back a turn', git, () =>
+      rollBackTurn(worktree, turn, chosen, git),
+    );
   });
   // Create Patch…: what a commit changed in `files` (all, if none), or several commits' changes
   // zipped (`hashes`, oldest first), or without `to`, the working tree's changes (`untracked` files
@@ -1814,6 +1842,10 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   );
   connection.onRequest('git.lastMessage', (params) => lastMessage(text(params, 'path'), git));
   connection.onRequest('agent.turns', (params) => listTurns(text(params, 'path'), git));
+  // What a session changed in the worktree, from before it to the files as they are.
+  connection.onRequest('agent.changes', (params) =>
+    sessionChanges(text(params, 'path'), text(params, 'session'), git),
+  );
   connection.onRequest('git.addWorktree', (params) => {
     const p = params as { create?: unknown; from?: unknown } | null;
     return addWorktree(
@@ -1854,6 +1886,15 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // Each agent's folder, and its turns' snapshots.
   const agents = new Map<string, string>();
   const turns = new TurnRecorder(git);
+  /** The worktree an agent opened in one folder is in, working in another: asked of git once. */
+  const places = new Map<string, Promise<string | undefined>>();
+  const workingIn = async (folder: string | undefined, opened: string | undefined) => {
+    if (folder === undefined || opened === undefined) return undefined;
+    const key = JSON.stringify([folder, opened]);
+    const known = places.get(key) ?? worktreeAt(folder, opened, git);
+    places.set(key, known);
+    return known;
+  };
   const record = (snapshot: Promise<void>) =>
     snapshot.catch((error: unknown) => {
       console.error('A turn’s snapshot failed', error);
@@ -1923,32 +1964,69 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (session) connection.notify('sessions.changed', session);
     return session ?? null;
   });
-  const hookServer = listenForHooks(hooks, async (status) => {
+  /** The last heard of each agent, by its key. */
+  const latest = new Map<string, AgentStatus>();
+  const heard = async (status: AgentStatus) => {
+    latest.set(status.key, status);
     connection.notify('agent.status', status);
     const session = (await sessions).heard(status);
     if (session) connection.notify('sessions.changed', session);
-    const worktree = agents.get(status.key);
-    // The agent waits for the snapshot before its turn, so the turn's changes come after it.
-    if (status.event === 'UserPromptSubmit' && worktree !== undefined) {
-      return record(turns.started(status.key, worktree, status.prompt ?? ''));
+    const opened = agents.get(status.key);
+    // The worktree it's working in now: a session may have entered one of its own.
+    const place = await workingIn(status.cwd, opened);
+    // The agent waits for the snapshot before its turn, so the turn's changes come after it; and,
+    // in another worktree, for the one before what it changes there.
+    if (status.event === 'UserPromptSubmit' && opened !== undefined) {
+      return record(
+        turns.started(status.key, place ?? opened, status.prompt ?? '', status.sessionId),
+      );
+    }
+    if (status.state === 'working' && place !== undefined) {
+      return record(turns.moved(status.key, place));
     }
     // Not waited for: SessionEnd's hooks have 1.5 s between them (Claude Code's hooks reference).
     if (status.state === 'done') void record(turns.ended(status.key));
     return undefined;
-  });
+  };
+  const hookServer = listenForHooks(hooks, heard);
+  /** An agent works again: if it was asking, it was answered. */
+  const resumed = (key: string) => {
+    const asked = latest.get(key);
+    if (asked?.state === 'waiting') void heard({ ...asked, state: 'working', event: 'Answered' });
+  };
+  /**
+   * An agent's process ended. One killed or crashed runs no hook (as on Windows when
+   * its terminal's closed, a claim): its session would go on working, or asking, for good.
+   */
+  const gone = (key: string) => {
+    const { state, sessionId } = latest.get(key) ?? {};
+    latest.delete(key);
+    if (state === undefined || state === 'done') return;
+    void heard({ key, state: 'done', sessionId, event: 'SessionEnd' });
+  };
   const hookCommand = options.hookCommand ?? defaultHookCommand();
-  connection.onRequest('terminal.open', (params) => {
+  let version: Promise<string | undefined> | undefined;
+  connection.onRequest('terminal.open', async (params) => {
     const p = params as { command?: unknown; args?: unknown; agent?: unknown };
     const key = text(params, 'key');
     const cwd = text(params, 'cwd');
     const args = Array.isArray(p.args) ? p.args.map(String) : [];
-    if (p.agent === true) agents.set(key, cwd);
+    if (p.agent === true) {
+      agents.set(key, cwd);
+      version ??= (options.claudeVersion ?? claudeVersion)();
+    }
     // An agent (Claude Code) runs with Cerebro's hooks, which say which agent they're from.
     const agent =
       p.agent === true
         ? {
-            args: ['--settings', hookSettings(hookCommand), ...args],
+            args: ['--settings', hookSettings(hookCommand, await version), ...args],
             env: { CEREBRO_HOOK_SOCKET: hooks, CEREBRO_AGENT_KEY: key },
+            onData: watchTitle(() => {
+              resumed(key);
+            }),
+            onExit: () => {
+              gone(key);
+            },
           }
         : Array.isArray(p.args)
           ? { args }

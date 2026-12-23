@@ -64,14 +64,17 @@ export {
   type Worktree,
 } from './git.js';
 export {
+  claudeVersion,
   hookSettings,
   HOOK_STATES,
   listenForHooks,
   parseHookInput,
   sendHook,
   socketPath,
+  watchTitle,
   type AgentState,
   type AgentStatus,
+  type Heard,
   type HookMessage,
 } from './agents.js';
 export {
@@ -132,7 +135,8 @@ export {
   type Shelf,
   type Stash,
 } from './shelf.js';
-export { listTurns, snapshot, TurnRecorder, TURNS, type Turn } from './turns.js';
+export { SESSIONS, sessionChanges, type SessionChange } from './session-changes.js';
+export { listTurns, snapshot, TurnRecorder, TURNS, worktreeAt, type Turn } from './turns.js';
 export {
   BadQuery,
   byPlace,
@@ -289,6 +293,7 @@ export {
   applyCommit,
   continueApplying,
   getVersion,
+  rollBackTurn,
   type Applied,
   type Applying,
 } from './apply-changes.js';

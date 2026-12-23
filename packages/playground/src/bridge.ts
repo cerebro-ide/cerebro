@@ -51,6 +51,21 @@ export interface DiffJump {
   column: number;
 }
 
+/** A session at work, as a window tells the others of it. */
+export interface SessionAtWork {
+  id: string;
+  name: string;
+  /** Its project's folder. */
+  project: string;
+  projectName: string;
+  /** Done: finished, and not looked at since. */
+  state: 'working' | 'waiting' | 'done';
+  /** Since when, in milliseconds since the epoch. */
+  since: number;
+  /** What it asks, does, or answered (`Session`'s in agents.tsx). */
+  last?: { tool?: string; text: string };
+}
+
 declare global {
   interface Window {
     cerebro?: {
@@ -86,6 +101,22 @@ declare global {
         onAdded(listener: (project: Project & { replaces?: string }) => void): () => void;
         /** One of the window's projects was asked to open again: show it. */
         onShow(listener: (path: string) => void): () => void;
+      };
+      /** The agent sessions at work, in every window. */
+      sessions: {
+        /** The window's own, as they are now, for the others. */
+        tell(sessions: readonly SessionAtWork[]): void;
+        /** The other windows', each time one's change. */
+        onOthers(listener: (sessions: readonly SessionAtWork[]) => void): () => void;
+        /** Shows another window's session there, the window in front. */
+        show(project: string, id: string): Promise<void>;
+        /**
+         * The system notifies of one of the window's own, a click showing it, unless a window of the
+         * app is in use. Fails, saying why, if it can't.
+         */
+        notify(project: string, id: string, title: string, body: string): Promise<void>;
+        /** One of the window's own is asked for in another: show it. */
+        onShow(listener: (id: string) => void): () => void;
       };
       /** Diffs in windows of their own. */
       diff: {

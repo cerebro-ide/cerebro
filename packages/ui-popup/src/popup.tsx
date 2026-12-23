@@ -64,10 +64,13 @@ export interface PickerItem {
 }
 
 /**
- * Where a popup opens: below an element (a toolbar button) or a place (an editor's caret), or at
- * the top centre of the window.
+ * Where a popup opens: below an element (a toolbar button) or a place (an editor's caret), above
+ * one (the status bar's), growing upwards, or at the top centre of the window.
  */
-export type PopupPosition = { below: Pick<Element, 'getBoundingClientRect'> } | 'top';
+export type PopupPosition =
+  | { below: Pick<Element, 'getBoundingClientRect'> }
+  | { above: Pick<Element, 'getBoundingClientRect'> }
+  | 'top';
 
 export interface PickerOptions<T extends PickerItem> {
   /** What is being chosen, for screen readers. */
@@ -320,7 +323,18 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
 
   private place(): void {
     const { position } = this.options;
+    const { style } = this.element;
     const width = this.element.getBoundingClientRect().width;
+    const px = (length: number) => `${String(Math.round(length))}px`;
+    const inside = (left: number) =>
+      px(Math.max(GAP, Math.min(left, window.innerWidth - width - GAP)));
+    if (typeof position === 'object' && 'above' in position) {
+      const anchor = position.above.getBoundingClientRect();
+      style.left = inside(anchor.left);
+      style.bottom = px(window.innerHeight - anchor.top + GAP);
+      style.maxHeight = px(anchor.top - 2 * GAP);
+      return;
+    }
     let left: number;
     let top: number;
     if (position === 'top') {
@@ -331,10 +345,9 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
       left = anchor.left;
       top = anchor.bottom + GAP;
     }
-    left = Math.max(GAP, Math.min(left, window.innerWidth - width - GAP));
-    this.element.style.left = `${String(Math.round(left))}px`;
-    this.element.style.top = `${String(Math.round(top))}px`;
-    this.element.style.maxHeight = `${String(Math.round(window.innerHeight - top - GAP))}px`;
+    style.left = inside(left);
+    style.top = px(top);
+    style.maxHeight = px(window.innerHeight - top - GAP);
   }
 
   private readonly onBlur = () => {

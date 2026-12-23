@@ -230,14 +230,6 @@ support".
 Approved in outline (2026-12-22): `docs/phase-2-proposal.md`; the first piece, being built:
 `docs/design-review-notes.md`.
 
-### Agent Changes, aware of several sessions
-
-From Ido (2026-11-03), on the Agent Changes tool window: "we could have multiple sessions per
-project/worktree and so the changes window needs to be aware of this". Not to work on now. Turns
-are listed per worktree, whichever session they came from; with several Claude sessions as tabs
-(above), the window needs to tell them apart.
-Designed (2026-12-22), for Ido's word: `docs/design-agent-changes.md`.
-
 ### Swap Branches in Show Diff with Working Tree (proposed: a reshaping, for Ido's word)
 
 IntelliJ's link after the window's label (`CompareBranchesDiffPanel.swapSides`): a saved setting
@@ -282,11 +274,7 @@ In the Log, Copy Revision Number takes them all, and the actions for one commit 
 several; Cherry-Pick, Revert and Drop take them all, and Squash Commits makes them one. Since
 2026-12-22, so do the rest of a commit's files' actions, the shelf's Show Diff, Problems' Jump to
 Source and Agent Sessions' menu, which was every tree with an action left. Bookmarks' tree has no
-menu and no Delete yet, for one or several. Left, the two below, for Ido's word.
-
-Rollback in Agent Changes (for Ido's word, 2026-12-04): the window has no Rollback at all (its menu
-is Show Diff, Jump to Source and Refresh), and the Commit window's leaves turns' files out. Rolling
-back an agent's turn, or its files, would be a new action, which WebStorm hasn't.
+menu and no Delete yet, for one or several. Left, the one below, for Ido's word.
 
 Agent Changes' Show Diff with files of several turns selected goes through the first one's turn's
 alone (2026-11-29): the diff window's chain is a list of paths, all shown against one range.

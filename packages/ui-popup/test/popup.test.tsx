@@ -125,6 +125,20 @@ describe('openPicker', () => {
     expect(popup().getBoundingClientRect().right).toBe(window.innerWidth - 4);
   });
 
+  it('opens above an element, growing upwards, kept inside the window', () => {
+    const button = document.createElement('button');
+    button.style.cssText = 'position: fixed; left: 100px; bottom: 0; width: 80px; height: 30px;';
+    document.body.append(button);
+    picker({ position: { above: button } });
+    const { top } = button.getBoundingClientRect();
+    const box = popup().getBoundingClientRect();
+    expect([box.left, box.bottom, box.width]).toEqual([100, top - 4, 360]);
+    type('sh');
+    expect(popup().getBoundingClientRect().top).toBeGreaterThan(box.top);
+    expect(popup().getBoundingClientRect().bottom).toBe(top - 4);
+    button.remove();
+  });
+
   it('filters as you type, showing what matched, and says when nothing does', () => {
     picker({ empty: 'No files' });
     type('sh');

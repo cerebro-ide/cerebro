@@ -2851,6 +2851,11 @@ body,
   flex: none;
 }
 
+/* The popup's rows have a column for it. */
+.playground-at-work__dot {
+  margin: 0;
+}
+
 /* The name first: where the session works takes only the room left (its basis 0), so it's cut
    short before the name is. */
 .playground-sessions__name,

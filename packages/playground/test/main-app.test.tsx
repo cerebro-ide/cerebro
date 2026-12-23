@@ -25,9 +25,12 @@ import {
   installBridge,
   jumped,
   notify,
+  othersAtWork,
+  sessionAsked,
   shownAgain,
   tabbed,
   askedDocument,
+  told,
 } from './app-bridge.js';
 import {
   answer,
@@ -1004,11 +1007,15 @@ describe('the Commit window', () => {
 
 describe('the Agent Changes window', () => {
   it('opens a file a turn changed', async () => {
-    answers.set('agent.turns', [{ id: 't2', start: 'b', end: 'c', prompt: 'Fix it', time: 0 }]);
+    answers.set('agent.turns', [
+      { id: 't2', start: 'b', end: 'c', prompt: 'Fix it', session: 's', time: 0 },
+    ]);
     answers.set('git.changes', ({ from }: { from?: string }) =>
       from === undefined ? [] : [{ path: 'src/t.ts', status: 'modified' }],
     );
+    answers.set('agent.changes', [{ path: 'src/t.ts', status: 'modified', content: '1' }]);
     await userEvent.click(stripe('agentChanges'));
+    await expect.poll(() => row('all:s:src/t.ts')).toBeDefined();
     await expect.poll(() => row('turn:t2')).toBeDefined();
     await userEvent.dblClick(row('turn:t2'));
     await expect.poll(() => row('turn:t2:src/t.ts')).toBeDefined();
@@ -1158,9 +1165,7 @@ describe('the Agent Sessions window', () => {
     await expect.poll(() => widget().hidden).toBe(false);
     expect(widget().textContent).toBe('1 working');
     await userEvent.hover(widget());
-    await expect
-      .poll(tooltipText)
-      .toBe('The project’s agent sessions, in the Agent Sessions tool window');
+    await expect.poll(tooltipText).toBe('The agent sessions at work, in every open project');
     await userEvent.unhover(widget());
     // Running in its tab, which is closed.
     const opened = host('/r').params('terminal.open').length;
@@ -1174,6 +1179,7 @@ describe('the Agent Sessions window', () => {
       cwd: '/r',
       state: 'waiting',
       time: 1,
+      last: { tool: 'Bash', text: 'npm test' },
     });
     /** The balloon of the session. */
     const balloon = () =>
@@ -1181,8 +1187,10 @@ describe('the Agent Sessions window', () => {
         (b) => b.querySelector('.cerebro-notification__title')?.textContent === 'Busy',
       );
     await expect.poll(balloon).toBeDefined();
-    expect(balloon()?.textContent).toContain('Claude is waiting for you');
+    expect(balloon()?.textContent).toContain('Wants to run: npm test');
     expect(widget().textContent).toBe('1 needs input');
+    // The system's told too: the app shows it only while none of its windows is in use.
+    expect(calls).toContainEqual(['notify', '/r', 'b', 'Busy', 'Wants to run: npm test']);
     await userEvent.click(
       [...(balloon() as HTMLElement).querySelectorAll<HTMLElement>('button')].find(
         (b) => b.textContent === 'Open',
@@ -1196,7 +1204,6 @@ describe('the Agent Sessions window', () => {
     notify('/r', 'sessions.changed', { id: 'b', name: 'Busy', cwd: '/r', state: 'done', time: 2 });
     await expect.poll(dot).toBeNull();
     expect(widget().hidden).toBe(true);
-    // The widget shows the window that lists them.
     notify('/r', 'sessions.changed', {
       id: 'b',
       name: 'Busy',
@@ -1221,11 +1228,6 @@ describe('the Agent Sessions window', () => {
     });
     await expect.poll(() => tasks()?.textContent).toBe('2');
     expect(tasks()?.getAttribute('title')).toBe('2 background tasks running');
-    await userEvent.click(widget());
-    await expect
-      .poll(() => document.querySelector('.cerebro-tool-window[data-id="agentSessions"]'))
-      .not.toBeNull();
-    await userEvent.click(stripe('agentSessions'));
     notify('/r', 'sessions.changed', { id: 'b', name: 'Busy', cwd: '/r', state: 'done', time: 4 });
     closeTabs();
   });
@@ -4213,6 +4215,60 @@ describe('the window’s projects', () => {
     shownAgain('/r');
     await expect.poll(() => env().id).toBe('/r');
     await expect.poll(() => q('[aria-label^="Branch:"]')).not.toBeNull();
+  });
+
+  it('have their sessions at work listed over the status bar, with other windows’, to go to', async () => {
+    const atWork = () => userEvent.click(q('.cerebro-statusbar__item[data-id="sessions"]'));
+    const asks = { tool: 'AskUserQuestion', text: 'Red or blue?' };
+    notify('/n', 'sessions.changed', {
+      id: 'n1',
+      name: 'Colours',
+      cwd: '/n',
+      state: 'waiting',
+      time: 5,
+      last: asks,
+    });
+    const session = { id: 'n1', name: 'Colours', project: '/n', projectName: 'n' };
+    await expect
+      .poll(() => told)
+      .toContainEqual({ ...session, state: 'waiting', since: 5, last: asks });
+    // Another project's of this window: it shows, then its tab.
+    await atWork();
+    await expect.poll(popupItems).toContain('Colours');
+    expect(document.querySelector('.cerebro-popup')?.textContent).toContain('Red or blue?');
+    await userEvent.keyboard('Colours{Enter}');
+    await expect.poll(() => env().id).toBe('/n');
+    expect(env().editor.activeGroup.active).toBe('session:n1');
+    // Another window's: shown there.
+    const other = { ...session, id: 'o1', name: 'Elsewhere', project: '/o', projectName: 'o' };
+    othersAtWork([{ ...other, state: 'working', since: 1 }]);
+    await atWork();
+    await userEvent.keyboard('Elsewhere{Enter}');
+    await expect.poll(() => calls).toContainEqual(['session', '/o', 'o1']);
+    othersAtWork([]);
+    // The Claude tool window's own, asked for in another window: there, not in a tab.
+    expect(runningAgent('/r')).toBeDefined();
+    if (document.querySelector('.cerebro-tool-window[data-id="claude"]')) {
+      await userEvent.click(stripe('claude'));
+    }
+    sessionAsked('tool');
+    await expect.poll(() => env().id).toBe('/r');
+    await expect
+      .poll(() => document.querySelector('.cerebro-tool-window[data-id="claude"]'))
+      .not.toBeNull();
+    expect(env().editor.activeGroup.active).not.toBe('session:tool');
+    await userEvent.click(stripe('claude'));
+    // None at work: said, from Search Everywhere.
+    for (const s of agentSessions.values()) agentSessions.set(s.id, { ...s, state: 'done' });
+    await userEvent.keyboard('{Shift}{Shift}');
+    await popupItems();
+    await userEvent.keyboard('Sessions at Work');
+    await expect.poll(popupItems).toContain('Sessions at Work');
+    await userEvent.keyboard('{Enter}');
+    await expect
+      .poll(() => document.querySelector('.cerebro-popup')?.textContent)
+      .toContain('No sessions at work');
+    await userEvent.keyboard('{Escape}');
   });
 
   it('are listed in the Project popup, with the recent ones, which open', async () => {

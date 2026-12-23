@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -11,6 +11,7 @@ import {
   bytesAt,
   TurnRecorder,
   TURNS,
+  worktreeAt,
 } from '../src/index.js';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-turns-')));
@@ -67,6 +68,17 @@ describe('snapshots', () => {
     utimesSync(file, time, time);
     const commit = await snapshot(repo, undefined, 'message', git);
     expect(run(repo, 'show', `${commit}:a.txt`)).toBe('b');
+  });
+
+  it('leave out other worktrees inside it, as Claude Code makes a session’s', async () => {
+    const repo = repository('inside');
+    run(repo, 'worktree', 'add', '-q', '-b', 'fix', join(repo, '.claude', 'worktrees', 'fix'));
+    writeFileSync(join(repo, '.claude', 'b.txt'), 'b');
+    const commit = await snapshot(repo, undefined, 'message', git);
+    expect(run(repo, 'ls-tree', '-r', '--name-only', commit).split('\n').filter(Boolean)).toEqual([
+      '.claude/b.txt',
+      'a.txt',
+    ]);
   });
 
   it('work in a repository without commits or an index', async () => {
@@ -173,6 +185,56 @@ describe('turns', () => {
     // Kept once: nothing's under way after.
     await recorder.endAll();
     expect(await listTurns(repo, git)).toHaveLength(1);
+  });
+
+  it('say their session, and go on in the worktree it enters, each worktree with its part', async () => {
+    const repo = repository('entering');
+    const own = join(root, 'entered');
+    run(repo, 'worktree', 'add', '-q', '-b', 'entered', own);
+    let time = 1000;
+    const recorder = new TurnRecorder(git, () => time++);
+    await recorder.started('claude', repo, 'Fix it in a worktree', 's1');
+    writeFileSync(join(repo, 'before.txt'), 'x');
+    // Where it was: nothing to move.
+    await recorder.moved('claude', repo);
+    await recorder.moved('claude', own);
+    writeFileSync(join(own, 'fixed.txt'), 'x');
+    await recorder.ended('claude');
+    // No turn under way: none to move.
+    await recorder.moved('claude', repo);
+    for (const [worktree, path] of [
+      [repo, 'before.txt'],
+      [own, 'fixed.txt'],
+    ] as const) {
+      const turns = await listTurns(worktree, git);
+      expect(turns.map((t) => [t.prompt, t.session])).toEqual([['Fix it in a worktree', 's1']]);
+      const [turn] = turns as [(typeof turns)[0]];
+      expect(await listChangesBetween(worktree, turn.start, turn.end)).toEqual([
+        { path, status: 'added' },
+      ]);
+    }
+    // Sent its next prompt back in the first: the one cut short is kept where it was; one whose own
+    // snapshot failed is let go.
+    await recorder.started('claude', own, 'Cut short', 's1');
+    await recorder.started('claude', repo, 'Back', 's1');
+    await recorder.ended('claude');
+    expect((await listTurns(own, git)).map((t) => t.prompt)).toContain('Cut short');
+    expect((await listTurns(repo, git)).map((t) => t.prompt)).toContain('Back');
+    recorder.started('claude', join(root, 'nowhere'), 'Lost').catch(() => undefined);
+    await recorder.started('claude', repo, 'After', 's1');
+    await recorder.ended('claude');
+    expect((await listTurns(repo, git)).map((t) => t.prompt)).toContain('After');
+  });
+
+  it('are recorded where a folder is, if in the same repository', async () => {
+    const repo = repository('places');
+    const own = join(root, 'places-own');
+    run(repo, 'worktree', 'add', '-q', '-b', 'own', own);
+    mkdirSync(join(own, 'src'));
+    // As git writes a path: with /, on Windows too.
+    expect(await worktreeAt(join(own, 'src'), repo, git)).toBe(own.replaceAll('\\', '/'));
+    expect(await worktreeAt(repository('places-other'), repo, git)).toBeUndefined();
+    expect(await worktreeAt(root, repo, git)).toBeUndefined();
   });
 
   it('go on after a snapshot fails, and are kept however soon they end', async () => {

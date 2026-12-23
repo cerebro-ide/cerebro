@@ -20,6 +20,7 @@ import { Connection, ErrorCodes } from '@cerebro-ide/protocol';
 import { repoFile } from '../src/host.js';
 import { describe, expect, it, onTestFailed, vi, type Mock } from 'vitest';
 import {
+  SESSIONS,
   defaultHookCommand,
   defaultRebaseEditorCommand,
   git as runGit,
@@ -2588,7 +2589,7 @@ describe('terminals', () => {
   });
 
   it('runs an agent with Cerebro’s hooks, telling the UI its status', async () => {
-    const { pty } = fake();
+    const { pty, output } = fake();
     const spawn = vi.fn(() => pty);
     // eslint-disable-next-line prefer-const -- the two refer to each other
     let host: Connection;
@@ -2598,7 +2599,13 @@ describe('terminals', () => {
     host = new Connection((line) => {
       ui.receive(line);
     });
-    const stop = serveOn(host, { repo: '/r', pty: spawn, hookCommand: 'hook-client' });
+    const versions = vi.fn(() => Promise.resolve('2.1.356'));
+    const stop = serveOn(host, {
+      repo: '/r',
+      pty: spawn,
+      hookCommand: 'hook-client',
+      claudeVersion: versions,
+    });
     await ui.request('terminal.open', {
       key: 'claude:/w',
       cwd: '/w',
@@ -2611,27 +2618,86 @@ describe('terminals', () => {
       string[],
       { env: Record<string, string> },
     ];
-    expect(args.slice(0, 2)).toEqual(['--settings', hookSettings('hook-client')]);
+    expect(args.slice(0, 2)).toEqual(['--settings', hookSettings('hook-client', '2.1.356')]);
     expect(args.slice(2)).toEqual(['--resume', 's']);
     expect(options.env['CEREBRO_AGENT_KEY']).toBe('claude:/w');
     const statuses = vi.fn();
     ui.onNotification('agent.status', statuses);
+    // A title before it asks anything answers nothing.
+    output('\x1b]0;✳ Claude Code\x07\x1b]0;◐ Claude Code\x07');
     await sendHook(options.env['CEREBRO_HOOK_SOCKET'] as string, {
       key: 'claude:/w',
-      event: 'Notification',
-      input: { session_id: 's' },
+      event: 'PermissionRequest',
+      input: { session_id: 's', tool_name: 'Bash', tool_input: { command: 'npm test' } },
     });
+    const asked = {
+      key: 'claude:/w',
+      state: 'waiting',
+      sessionId: 's',
+      event: 'PermissionRequest',
+      last: { tool: 'Bash', text: 'npm test' },
+    };
     await vi.waitFor(() => {
-      expect(statuses).toHaveBeenCalledWith({
-        key: 'claude:/w',
-        state: 'waiting',
-        sessionId: 's',
-        event: 'Notification',
-      });
+      expect(statuses.mock.calls).toEqual([[asked]]);
+    });
+    // Its title tells the answer.
+    output('\x1b]0;✳ Claude Code\x07');
+    output('\x1b]0;◐ Claude Code\x07');
+    await vi.waitFor(() => {
+      expect(statuses).toHaveBeenLastCalledWith({ ...asked, state: 'working', event: 'Answered' });
     });
     // An agent without arguments of its own.
     await ui.request('terminal.open', { key: 'claude:/v', cwd: '/v', agent: true });
     expect((spawn.mock.calls[1] as unknown as [string, string[]])[1]).toHaveLength(2);
+    // Asked once.
+    expect(versions).toHaveBeenCalledTimes(1);
+    await stop();
+  });
+
+  it('has a session done when its agent’s process ends without a hook, told before its end', async () => {
+    const { pty } = fake();
+    const spawn = vi.fn(() => pty);
+    const { ui, stop } = connect(undefined, spawn);
+    const told: unknown[] = [];
+    ui.onNotification('sessions.changed', (session) => {
+      const { id, state, cwd } = session as { id: string; state: string; cwd: string };
+      told.push({ id, state, cwd });
+    });
+    for (const method of ['agent.status', 'terminal.exit'])
+      ui.onNotification(method, () => told.push(method));
+    const open = async (key: string) => {
+      await ui.request('terminal.open', { key, cwd: '/w', agent: true });
+      const { env } = (spawn.mock.lastCall as unknown as [string, string[], { env: object }])[2];
+      const ended = pty.onExit.mock.lastCall?.[0] as (event: { exitCode: number }) => void;
+      const hook = (event: string) =>
+        sendHook((env as Record<string, string>)['CEREBRO_HOOK_SOCKET'] as string, {
+          key,
+          event,
+          input: { session_id: key, cwd: '/w' },
+        });
+      return { hook, ended };
+    };
+    const asking = await open('asking');
+    await asking.hook('PermissionRequest');
+    asking.ended({ exitCode: 1 });
+    const now = (state: string) => ({ id: 'asking', state, cwd: '/w' });
+    await vi.waitFor(() => {
+      expect(told).toEqual([
+        'agent.status',
+        now('waiting'),
+        'agent.status',
+        'terminal.exit',
+        now('done'),
+      ]);
+    });
+    // One that said it's done, or nothing at all, has nothing more to say.
+    const done = await open('done');
+    await done.hook('Stop');
+    told.length = 0;
+    done.ended({ exitCode: 0 });
+    (await open('silent')).ended({ exitCode: 1 });
+    await ui.request('sessions.list');
+    expect(told).toEqual(['terminal.exit', 'terminal.exit']);
     await stop();
   });
 
@@ -2711,17 +2777,18 @@ describe('terminals', () => {
     ui.onNotification('sessions.changed', changed);
     await sendHook(socket, {
       key: 'claude:/r',
-      event: 'Notification',
+      event: 'PermissionRequest',
       input: { session_id: 's', cwd: '/r/w' },
     });
-    // Without a folder: no session.
-    await sendHook(socket, { key: 'claude:/r', event: 'Stop', input: { session_id: 's' } });
+    // One not known, without a folder: no session.
+    await sendHook(socket, { key: 'claude:/r', event: 'Stop', input: { session_id: 't' } });
     const session = {
       id: 's',
       name: '',
       cwd: '/r/w',
       state: 'waiting',
       time: expect.any(Number) as number,
+      since: expect.any(Number) as number,
     };
     await vi.waitFor(() => {
       expect(changed).toHaveBeenCalledWith(session);
@@ -2833,6 +2900,67 @@ describe('terminals', () => {
       original: 'before',
       text: 'after',
     });
+    await stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('keeps a session’s turn in the worktree it enters, from its hooks’ folder', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-entering-')));
+    const repo = join(dir, 'repo');
+    const own = join(dir, 'own');
+    const run = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+    execFileSync('git', ['init', '-q', repo]);
+    run('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one');
+    const spawn = vi.fn(() => fake().pty);
+    // eslint-disable-next-line prefer-const -- the two refer to each other
+    let host: Connection;
+    const ui = new Connection((line) => {
+      host.receive(line);
+    });
+    host = new Connection((line) => {
+      ui.receive(line);
+    });
+    const stop = serveOn(host, { repo, git: runGit, pty: spawn, hookCommand: 'h' });
+    await ui.request('terminal.open', { key: 'k', cwd: repo, agent: true });
+    const socket = (spawn.mock.calls[0] as unknown as [string, string[], { env: Env }])[2].env[
+      'CEREBRO_HOOK_SOCKET'
+    ] as string;
+    const hook = (event: string, cwd: string, prompt?: string) =>
+      sendHook(socket, { key: 'k', event, input: { session_id: 's', cwd, prompt } });
+    await hook('UserPromptSubmit', repo, 'In a worktree');
+    run('worktree', 'add', '-q', '-b', 'own', own);
+    await hook('PostToolUse', own);
+    writeFileSync(join(own, 'a.txt'), 'a');
+    writeFileSync(join(own, 'b.txt'), 'b');
+    await hook('Stop', own);
+    const [turn] = await vi.waitFor(async () => {
+      const listed = (await ui.request('agent.turns', { path: own })) as Turn[];
+      expect(listed).toHaveLength(1);
+      return listed as [Turn];
+    });
+    expect(turn).toMatchObject({ prompt: 'In a worktree', session: 's' });
+    expect(await ui.request('git.changes', { path: own, from: turn.start, to: turn.end })).toEqual([
+      { path: 'a.txt', status: 'added' },
+      { path: 'b.txt', status: 'added' },
+    ]);
+    // All it changed, as one, and a file's diff from before it, though git doesn't track it.
+    writeFileSync(join(own, 'a.txt'), 'a since');
+    expect(await ui.request('agent.changes', { path: own, session: 's' })).toMatchObject([
+      { path: 'a.txt', status: 'added' },
+      { path: 'b.txt', status: 'added' },
+    ]);
+    const from = `${SESSIONS}s`;
+    expect(await ui.request('git.diff', { path: own, file: 'a.txt', from })).toEqual({
+      original: '',
+      text: 'a since',
+    });
+    // Rolled back: not where the file changed since, then where it didn't.
+    const rollBack = (file: string) =>
+      ui.request('agent.rollBack', { path: own, from: turn.start, to: turn.end, files: [file] });
+    expect(await rollBack('a.txt')).toEqual(['a.txt']);
+    expect(await rollBack('b.txt')).toEqual([]);
+    expect(existsSync(join(own, 'a.txt'))).toBe(true);
+    expect(existsSync(join(own, 'b.txt'))).toBe(false);
     await stop();
     rmSync(dir, { recursive: true, force: true });
   });

@@ -1,7 +1,7 @@
 # Agent Changes by session: a design
 
-**For Ido to decide on;** nothing is built. Claude's design for phase 2's second piece
-(`docs/phase-2-proposal.md`).
+**Approved by Ido (2026-12-22),** as recommended, and built: the decision "Agent turns" says how, and
+what came out otherwise. Claude's design for phase 2's second piece (`docs/phase-2-proposal.md`).
 
 Agent Changes lists every turn in the worktree in one row of time, whichever session it was. To judge
 an agent's work, you want one session's work, as one diff; and when a turn went wrong, a way to undo

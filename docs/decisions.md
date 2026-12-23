@@ -4301,7 +4301,7 @@ trees take several rows, and `ui-tree` took one.
   to change). The messages are taken in the Log's order, newest first (a claim: IntelliJ's
   selection order isn't read).
 - **Not yet:** the rest of the trees' actions on several rows: the Log's Create Patch for several,
-  if IntelliJ's Log takes them (above), and the other trees'. Rollback in Agent Changes waits on Ido's word (the backlog).
+  if IntelliJ's Log takes them (above), and the other trees'.
 
 ## Multiple carets (2026-11-23)
 
@@ -4443,8 +4443,8 @@ AI Diff is the inspiration (its docs, not tried).
   meet the question whether the folder's trusted. The Claude tool window's agent gets its own session's
   notes in its terminal: a tab would run that session twice.
 - **Send asks first when the session's waiting for you:** one showing a permission's question didn't
-  take the prompt (measured, once). It isn't refused, as no hook tells that a turn was interrupted: a
-  session can say it's waiting when it isn't asking.
+  take the prompt (measured, once). It isn't refused: with a Claude Code before 2.1.335, whose hooks
+  don't tell that a turn was interrupted, a session can say it's waiting when it isn't asking.
 - **The prompt starts with the files,** "Review notes on checkout.ts: please address them.", as a
   session's named after its first prompt. It quotes 20 lines of a note's at most (a claim that it's
   enough: the agent can read the rest).
@@ -4635,12 +4635,36 @@ sessions belong to the project, many to it, each knowing where it's working now.
     environment); seen once it shows. Only a session running in a tab of its own: the Claude tool
     window's agent says so on its worktree's tab and the status bar, as before (seen in QA: its
     balloons and "done" counted beside the tab's own).
-  - **The status bar's widget,** after the agent's: the active project's sessions "2 working · 1
-    needs input · 1 done" (done: not yet seen), hidden when there are none; a click shows the Agent
-    Sessions window, which lists them. The design's popup listing them isn't built: a menu here
-    is made of fixed items, and the window lists them already.
+  - **The status bar's widget,** after the agent's: the sessions at work in every open project, "2
+    working · 1 needs input · 1 done" (done: not yet seen), hidden when there are none. (Until later
+    on 2026-12-22, the active project's alone, a click showing the Agent Sessions window.)
+  - **A click lists them,** in a popup over it (`docs/design-needs-you.md`, approved by Ido
+    2026-12-22; Find Action has it as Sessions at Work): those that need you, the longest wait first, those
+    working, then those finished and not yet seen, the latest first. Each has its name, one line, and
+    its project. Typing narrows the list, and Enter or a click goes to the session's tab, or to the Claude tool
+    window for its agent's own.
+    - The line is what it asks ("Wants to run: npm test", a question's text), what it did last or is
+      running ("Bash: npm test"), or its answer's first line. The hooks tell it ("Agent status and
+      resuming"), so nothing is read when the list opens.
+    - **Other windows' sessions too:** each window tells the main process of its own as they change,
+      which passes them on; going to one brings its window to the front.
+    - The popup opens above its button and grows upwards, which the picker couldn't do before.
+    - **Not yet:** a permission can't be answered from the list, as the design says. A session showing Claude
+      Code's question whether to trust the folder isn't counted: no hook tells it (seen in QA).
   - **A balloon** when a session in its tab needs input or finishes while the tab doesn't show, its name and
-    state ("Claude is waiting for you"), with Open; a session's balloon replaces its last one.
+    the list's line ("Wants to run: npm test"), with Open; a session's balloon replaces its last one.
+  - **The system's notification** (2026-12-22, the design's second part) when a session needs you or
+    finishes while no window of Cerebro is in use: its name, and the list's line. A click brings its project's
+    window to the front, on its tab. The next of a session takes the place of its last.
+    - In Settings, Notifications: "A session needs you" and "A session finished", both on, for every
+      project.
+    - Not told: a turn's end while its background tasks run (their end starts another turn), a
+      subagent's, or one first heard of as it ends.
+    - The main process shows it, as it knows whether any window's in use; a page knows only its own.
+    - On Windows the installed app takes the id of its installer's shortcut. One run from the
+      sources is given a shortcut named Electron by Electron itself (measured on 44.9.3).
+    - **Not measured:** on macOS, Electron's documentation says a notification needs a signed app, and
+      Cerebro's is signed ad hoc. When the system refuses one, Cerebro says why in a balloon, once a run.
   - **Its background tasks running,** counted in a pill after its name on its row and after its icon
     on its tab ("2 background tasks running" in words), none shown when none. The host keeps them
     from the hooks (measured on 2.1.354): one starts at a PostToolUse whose `tool_response` has its
@@ -7344,9 +7368,9 @@ changed, in a tool window of its own (the Commit tool window's, until 2026-11-03
   hook for an interrupt, so a turn the user cut short was replaced by the next prompt's, its
   changes in no turn (measured by the review). A prompt for an agent with a turn open now keeps
   that turn first, under its own prompt, and the one snapshot is its end and the new turn's start.
-  `SessionEnd` isn't waited for: its hooks have 1.5 s between them (the reference). What the
-  agent's status shows after an interrupt (it stays "working" until another hook comes) isn't
-  measured with the real CLI yet.
+  `SessionEnd` isn't waited for: its hooks have 1.5 s between them (the reference). Since
+  2026-12-22 a turn ends with `Interrupt` too, which Claude Code has had since 2.1.335 ("Agent status
+  and resuming").
 - **A snapshot is a commit** of every file git doesn't ignore, made through a copy of the
   worktree's index (`GIT_INDEX_FILE`), so what the user staged is untouched (measured), with
   Cerebro as its author, whoever the user is. Each turn's end is kept by a ref under
@@ -7367,6 +7391,39 @@ changed, in a tool window of its own (the Commit tool window's, until 2026-11-03
   Source, Refresh, Expand All and Collapse All act on whichever of the two has the keyboard. Its
   name and place are Claude's, open to change. It was in the Commit window, under the uncommitted
   changes, before.
+- **Turns are under their session** (2026-12-22, `docs/design-agent-changes.md`, approved by Ido; asked
+  for on 2026-11-03: "the changes window needs to be aware of this"): a turn's message has its
+  session's id. A session's row is named as its tab is (by its first prompt when the host no longer
+  knows it), the last active first; the last active one is open to start with, and one whose tab shows
+  opens by itself. Turns kept before this are under Earlier turns, last.
+- **All changes: a session's as one** (2026-12-22, the design's second part): the first row under a
+  session, open, with every file its turns changed, each from before the first of them that did to
+  the file as it is (Ido: "since the session started" dropped on 2026-11-03, asked for again in phase
+  2). "Before" is a commit of its own, under `refs/worktree/cerebro/sessions/<session>`: one place for
+  every file's diff to start from, so the diff window goes through them all. It's read from the
+  turns' snapshots again only when there's another turn; what it's compared with, each time (every 2
+  seconds while the window shows, for the sessions open in it), in an index of its own, so files git
+  doesn't track count too. Its files' count is on this row, not on the session's as the design drew
+  it: a closed session's isn't read.
+- **Reviewed marks** (2026-12-22): a checkbox on All changes and the folders and files under it, Space
+  on the selected rows, as the Commit window's. A mark is for the file's content (git's name for it),
+  so it's off once the file changes and on again if it's put back. Kept in the page's storage by
+  worktree, as review notes are.
+- **Roll Back…** (2026-12-22, the design's third part; Ido, 2026-12-22: "yes to all", to "where a later
+  change is in the way, it says so and changes nothing"), in Agent Changes' menu and on Rollback's
+  key there, on a turn or on files of one: git applies the turn's patch reversed to the files as they
+  are, after asking. What was changed elsewhere in them since stays. A change on the turn's own lines
+  or within three of them (git's whole context: stricter than Revert Selected Changes, which makes
+  do with one line) is in the way: nothing's changed in any file, and the files it's in are named.
+  It's in Local History, so it can be undone there. The agent isn't told. Not offered on All changes,
+  nor on several turns: rolling back a session at once was left out.
+- **A turn follows its session into its worktree** (2026-12-22): turns were recorded in the folder the
+  agent was started in, so a session that entered a worktree of its own (Ido: "the session should
+  create the worktree, not us") had turns that changed nothing. The hook after `EnterWorktree` gives
+  the new folder, before anything's written there (measured on 2.1.356), and waits while the turn is
+  kept where it was, as far as it got, and starts again there. Only within the repository: a session
+  that goes into another one leaves nothing there. A worktree inside another (Claude Code's are in
+  `.claude/worktrees`) is left out of the outer one's snapshots, and so of Local History's.
 - **A turn under way when the app quits is kept** (added 2026-11-29), as a turn cut short by an
   interrupt is: the host, stopping, snapshots each one before it ends the agents' terminals, within
   the same limit as its other work. Claude's choice, open to change. (The plan's "since the session
@@ -7383,12 +7440,27 @@ done, and its session resumes after the app restarts.
   that way run, with the session's id in their input. `UserPromptSubmit` and `PostToolUse` mean
   working, `Notification` waiting (a permission prompt, say), `Stop` done; `StopFailure` (an API
   error) and `SessionEnd` done too (2026-11-15).
-- **Waiting is told at once** (changed 2026-12-22), by the `PermissionRequest` hook: the notification
-  comes about six seconds after the question (measured on 2.1.355, and in Claude Code's hooks
-  reference). The notification still counts, as some questions have no such hook (a sandboxed
-  command's network request, an MCP server's form). One that isn't a question, as `idle_prompt` a
-  minute after a turn, no longer makes a finished session a waiting one. A gap: a tool that ends
-  while another waits for leave shows the agent as working, until the notification.
+- **What it asks, at once** (2026-12-22, for the sessions that need you; measured on Claude Code
+  2.1.356):
+  - `PermissionRequest` comes as a permission or a question is asked, with the tool and what for;
+    the `Notification`, which it was known by before, six seconds later. Both mean waiting.
+  - The notification still counts, as some questions have no such hook (a sandboxed command's network
+    request, an MCP server's form). One that isn't a question, as `idle_prompt` a minute after a
+    turn, no longer makes a finished session a waiting one; one of a type not known counts.
+  - A gap: a tool that ends while another waits for leave shows the agent as working, until the
+    notification.
+  - `Interrupt` ends a turn the user cut short, or a permission refused with Escape. It's given only
+    to a Claude Code that has it (2.1.335), as `claude --version` says (10 ms): an earlier one
+    opens with a warning of a hook it doesn't know.
+  - **No hook tells the answer:** a command given leave is heard of once it's done, minutes later
+    perhaps. The terminal's title does: it starts with ✳ while Claude asks, and ◐ or ◑ while it
+    works, back within 80 ms of the answer. The host reads it in the agent's output. Were the title
+    to change, a session would say it's waiting until the command ends, as before.
+  - Rejected: `PreToolUse`, a process more for each tool Claude uses.
+  - A session kept from an earlier run is done, whatever it was at: its agent ended with the app.
+  - So is one whose agent's process ended without a hook: killed or crashed, or its
+    terminal closed on Windows, where that kills it (a claim). The host tells it as the terminal ends; before, it said it was working, or needed you,
+    until the next start.
 - **A hook runs the host's own entry point** (`main.js hook <name>`, as Node in Electron), which
   sends the hook's input over a local socket (a named pipe on Windows) to the host that started the
   agent, with the agent's key from its environment, and waits until the host is done with it. It

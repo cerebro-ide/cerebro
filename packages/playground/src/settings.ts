@@ -23,6 +23,7 @@ registry.registerPage({ id: 'keymap', title: 'Keymap', order: 3 });
 // The plugins, theirs to turn on or off, after Keymap as IntelliJ's.
 registry.registerPage({ id: 'plugins', title: 'Plugins', order: 4 });
 registry.registerPage({ id: 'system', title: 'System Settings', order: 5 });
+registry.registerPage({ id: 'notifications', title: 'Notifications', order: 5.5 });
 registry.registerPage({ id: 'vcs', title: 'Version Control', order: 6 });
 registry.registerPage({ id: 'vcs/git', title: 'Git', parent: 'vcs' });
 // Where plugins for languages put their pages (Prettier's), as IntelliJ's.
@@ -188,6 +189,26 @@ registry.register({
   min: 6,
   max: 72,
   integer: true,
+});
+// The system's notifications of agent sessions, while no window of Cerebro is in use
+// (docs/design-needs-you.md).
+registry.register({
+  id: 'notifications.needsYou',
+  title: 'A session needs you',
+  description: 'The system’s notification, while Cerebro isn’t the window in use.',
+  page: 'notifications',
+  type: 'boolean',
+  default: true,
+  scopes: ['global'],
+});
+registry.register({
+  id: 'notifications.finished',
+  title: 'A session finished',
+  description: 'Not while its background tasks still run.',
+  page: 'notifications',
+  type: 'boolean',
+  default: true,
+  scopes: ['global'],
 });
 // IntelliJ's (Version Control → Git), off by default: git's own credential helpers answer instead
 // of Cerebro's login dialog.
