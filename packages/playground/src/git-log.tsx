@@ -1012,12 +1012,14 @@ export function markKinds(refs: readonly Ref[]): Ref['kind'][] {
 
 /**
  * A commit's subject: its message, then the labels of its refs, as many as fit with their names
- * and the rest as one mark (with the first's name, cut short, when none fits), as IntelliJ's.
+ * and the rest as one mark (with the first's name, cut short, when none fits), as IntelliJ's; all of
+ * them with their names when they aren't to be compact, the message cut short.
  * They're fitted again as the subject's width changes.
  */
 function Subject(props: {
   commit: LogCommit;
   log: Log;
+  compactRefs: boolean;
   tagNames: boolean;
   refsLeft: boolean;
 }): Node {
@@ -1042,7 +1044,7 @@ function Subject(props: {
       {props.refsLeft ? [labels, rest, message] : [message, labels, rest]}
     </span>
   ) as HTMLElement;
-  if (refs.length === 0) return subject;
+  if (refs.length === 0 || !props.compactRefs) return subject;
   const fit = () => {
     for (const label of labels) label.hidden = false;
     rest.hidden = true;
@@ -1172,6 +1174,7 @@ export function CommitRow(props: { commit: LogCommit; log: Log }) {
       <Subject
         commit={commit}
         log={log}
+        compactRefs={logView('compactRefs')}
         tagNames={logView('tagNames')}
         refsLeft={logView('refsLeft')}
       />
@@ -2359,6 +2362,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
       VIEW_MENU,
       'a',
       [
+        ['compactRefs', 'Compact References View'],
         ['tagNames', 'Tag Names'],
         ['commitTime', 'Commit Timestamp'],
         ['refsLeft', 'References on the Left'],

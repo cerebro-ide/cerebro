@@ -313,6 +313,13 @@ on the name with Ctrl held, the name wasn't a link. Once, in a full local run (2
 in 180 runs of it alone, three at a time. The test now says which mouse and key events came, when it
 fails there.
 
+### A file history test needs the ones before it
+
+`file-history.test.tsx`, "reads itself again from Refresh…", passes with its file (3 runs of 3) and
+fails alone (`-t`): the history is read once more than the test counts, as the refs change (seen
+2026-12-23). Cause not looked for yet: the test's own set-up, or a read too many as the first history
+opens.
+
 ## Known gaps
 
 - **Two hover tooltips at once, in one full e2e run** (2026-11-18, fix/tab-switch-flicker): the

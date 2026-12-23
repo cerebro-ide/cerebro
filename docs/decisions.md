@@ -2500,7 +2500,9 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     file's history, a comparison) and are kept in one place; the documentation doesn't say how they
     are to start with: tag names shown, as Cerebro's were, and the three highlights on. The current
     branch's colour is a claim.
-  - **Not yet:** Compact References View; Not Cherry-Picked Commits; Show Root Names (Cerebro's Log
+  - Compact References View (added 2026-12-23), on to start with: the refs that don't fit show as one
+    mark, as they did. Off, each has its name in the row and the message is cut short for them.
+  - **Not yet:** Not Cherry-Picked Commits; Show Root Names (Cerebro's Log
     has one repository); GitHub's checks' column.
 - **Not yet:** a commit's files' menu's other items (Show Diff in a New Tab or Window); a commit's
   right-click menu's other items; IntelliJ's Log is a tab beside Console in the Git window, here it's all the window

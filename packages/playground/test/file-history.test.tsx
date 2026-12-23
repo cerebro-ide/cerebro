@@ -423,6 +423,7 @@ describe('a file history’s View Options', () => {
     expect(await choose('Details')).toEqual([
       'Diff Preview',
       'Details',
+      'Compact References View',
       'Tag Names',
       'Commit Timestamp',
       'References on the Left',

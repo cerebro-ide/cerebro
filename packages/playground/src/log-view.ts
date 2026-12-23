@@ -7,6 +7,8 @@ const KEY = 'cerebro.log.view';
 
 /** Each option, as it is to start with (WebStorm's documentation doesn't say: claims). */
 const DEFAULTS = {
+  /** The refs that don't fit as one mark; else each with its name, the subject cut short for them. */
+  compactRefs: true,
   /** Tags' names beside their marks; else the mark alone, its name in its tooltip. */
   tagNames: true,
   /** When a commit was committed, instead of authored. */
