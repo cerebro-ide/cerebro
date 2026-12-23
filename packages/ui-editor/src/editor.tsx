@@ -273,7 +273,10 @@ export interface CodeEditorProps {
    * as IntelliJ's code completion, when the document can be edited. None: no completion.
    */
   completions?: AskCompletions;
-  /** The other edits of a completion chosen, when it has them only by asking (an import). */
+  /**
+   * More of a completion, when it's had only by asking: the documentation of the one selected, shown
+   * beside the list, and the other edits of the one chosen (an import).
+   */
   resolveCompletion?: ResolveCompletion;
   /**
    * The documentation of the symbol at a place: shown with the pointer resting on it, and for the
@@ -1073,7 +1076,7 @@ export const theme = EditorView.theme({
   '.cerebro-problemMark--weak': { backgroundColor: variable('editor-weak-stripe') },
   // A problem's message under the pointer: as the app's tooltips (`@cerebro-ide/ui-tooltip`). The
   // Quick Documentation, Parameter Info and hints at the caret look the same.
-  '.cm-tooltip.cm-tooltip-hover, .cm-tooltip.cerebro-quickDoc, .cm-tooltip.cerebro-quickDef, .cm-tooltip.cerebro-parameterInfo, .cm-tooltip.cerebro-hint':
+  '.cm-tooltip.cm-tooltip-hover, .cm-tooltip.cerebro-quickDoc, .cm-tooltip.cm-completionInfo, .cm-tooltip.cerebro-quickDef, .cm-tooltip.cerebro-parameterInfo, .cm-tooltip.cerebro-hint':
     {
       backgroundColor: variable('tooltip'),
       color: variable('text'),
@@ -1088,9 +1091,11 @@ export const theme = EditorView.theme({
     border: `1px solid ${variable('separator')}`,
     borderRadius: '4px',
     boxShadow: variable('shadow'),
-    overflow: 'hidden',
   },
+  // The documentation of the one selected, beside the list.
+  '.cm-tooltip.cm-completionInfo': { padding: '0', margin: '0 4px', whiteSpace: 'normal' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': {
+    borderRadius: '4px',
     fontFamily: variable('font-mono'),
     maxHeight: '300px',
     minWidth: '300px',
@@ -1138,16 +1143,20 @@ export const theme = EditorView.theme({
     scrollbarWidth: 'thin',
     scrollbarColor: `${variable('scrollbar')} transparent`,
   },
-  // Back and Forward, once a link in it was followed: at its top right, there as it's scrolled.
+  // Back and Forward, once a link in it was followed: at its top right, there as it's scrolled,
+  // over the room the first part leaves for them.
   '.cerebro-doc__history': {
     position: 'sticky',
     top: '0',
-    float: 'right',
     display: 'flex',
-    marginLeft: '8px',
-    borderRadius: '4px',
+    justifyContent: 'flex-end',
+    height: '0',
+  },
+  '.cerebro-doc__history .cerebro-step': {
+    height: '20px',
     backgroundColor: variable('tooltip'),
   },
+  '.cerebro-doc__history + div': { paddingRight: '56px' },
   '.cerebro-doc__definition': {
     paddingBottom: '6px',
     marginBottom: '6px',
@@ -1717,7 +1726,9 @@ export function CodeEditor(props: CodeEditorProps): Node {
     props.usages ? usageHighlights(props.usages) : [],
     props.problems ? problemHighlights(props.problems, props.onShowProblems) : [],
     bulb ?? [],
-    doc && props.completions ? completions(props.completions, props.resolveCompletion) : [],
+    doc && props.completions
+      ? completions(props.completions, props.resolveCompletion, props.onLink)
+      : [],
     // After the problems: below a problem's message, in the same tooltip, as IntelliJ's.
     props.documentation ? documentation(props.documentation, props.onLink) : [],
     props.parameterInfo ? parameterInfo(props.parameterInfo) : [],

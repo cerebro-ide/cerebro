@@ -152,7 +152,7 @@ describe('language servers', () => {
       renaming: vi.fn(() => Promise.resolve(null)),
       rename: vi.fn(() => Promise.resolve(null)),
       willRename: vi.fn(() => Promise.resolve(null)),
-      completionEdits: vi.fn(() => Promise.resolve([])),
+      completionDetails: vi.fn(() => Promise.resolve({ edits: [] })),
       codeVision: vi.fn(() => Promise.resolve([])),
       prepareTypes: vi.fn(() => Promise.resolve([])),
       supertypes: vi.fn(() => Promise.resolve(null)),
@@ -300,9 +300,9 @@ describe('language servers', () => {
     );
     const item = { label: 'a', data: 1 };
     expect(
-      await ui.request('lsp.completionEdits', { worktree: '/w', path: '/w/b.ts', item }),
-    ).toEqual([]);
-    expect(servers.completionEdits).toHaveBeenCalledWith('/w', '/w/b.ts', item);
+      await ui.request('lsp.completionDetails', { worktree: '/w', path: '/w/b.ts', item }),
+    ).toEqual({ edits: [] });
+    expect(servers.completionDetails).toHaveBeenCalledWith('/w', '/w/b.ts', item);
     expect(servers.contextActions).toHaveBeenCalledWith(
       '/w',
       { path: '/w/b.ts', text: 'x' },

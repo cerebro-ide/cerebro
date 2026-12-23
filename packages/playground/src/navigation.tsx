@@ -16,7 +16,7 @@ import {
 import { effect, ObservableMap } from '@cerebro-ide/reactive';
 import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup';
 import type {
-  CompletionEdit,
+  CompletionDetails,
   CompletionItem,
   CompletionList,
   Documentation,
@@ -588,17 +588,17 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       return ask<CompletionList>('lsp.completions', asked);
     },
 
-    /** A completion's other edits (an import), from the language server that gave it. */
-    async completionEdits(path: string, item: CompletionItem): Promise<CompletionEdit[] | null> {
+    /** A completion's other edits (an import) and documentation, from the server that gave it. */
+    async completionDetails(path: string, item: CompletionItem): Promise<CompletionDetails | null> {
       const env = active();
       const host = env ? hostFor(env.id) : undefined;
       if (!env || !host) return null;
       try {
-        return (await host.request('lsp.completionEdits', {
+        return (await host.request('lsp.completionDetails', {
           worktree: env.id,
           path,
           item: item.resolve,
-        })) as CompletionEdit[] | null;
+        })) as CompletionDetails | null;
       } catch {
         return null;
       }

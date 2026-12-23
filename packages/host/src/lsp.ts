@@ -134,8 +134,18 @@ export interface Completion {
   insert?: string;
   /** Other edits it makes (an import). */
   extraEdits?: TextEdit[];
-  /** The server's own item, to ask it for the other edits when it gives them only then. */
+  /** What its comments say, as Markdown, when given with it. */
+  documentation?: string;
+  /** The server's own item, to ask it for what it gives only then (`CompletionDetails`). */
   resolve?: unknown;
+}
+
+/** What a server tells of a completion when asked about it. */
+export interface CompletionDetails {
+  /** Its other edits (an import). */
+  edits: TextEdit[];
+  /** What it is, as code, then what its comments say, as Markdown; none where it says neither. */
+  documentation?: string;
 }
 
 /** What a server offers at a place: all of it, or only what matches so far (asked again as typed). */
@@ -337,6 +347,8 @@ interface CompletionItem {
   insertText?: string;
   textEdit?: { range: Range; newText: string };
   additionalTextEdits?: { range: Range; newText: string }[];
+  /** Plain text, or marked. */
+  documentation?: string | { kind: string; value: string };
 }
 
 /** A range as a span. */
@@ -351,8 +363,9 @@ const edited = ({ range, newText }: { range: Range; newText: string }): TextEdit
 });
 
 /**
- * A server's completion items as completions. One that may have other edits it gives only when
- * asked about the item (TypeScript's server, for an import: measured) keeps the item, to ask.
+ * A server's completion items as completions. A server that tells more of one when asked about it
+ * (TypeScript's its import and documentation, basedpyright its documentation: measured) has the
+ * item kept, to ask.
  */
 export function completionsOf(result: unknown, resolves: boolean): Completions {
   const list = Array.isArray(result)
@@ -378,9 +391,33 @@ export function completionsOf(result: unknown, resolves: boolean): Completions {
           : { description: labelDetails.description }),
         ...(sortText === undefined ? {} : { sortText }),
         ...(textEdit ? { edit: edited(textEdit) } : text === undefined ? {} : { insert: text }),
-        ...(extra ? { extraEdits: extra.map(edited) } : resolves ? { resolve: item } : {}),
+        ...(extra ? { extraEdits: extra.map(edited) } : {}),
+        ...(item.documentation ? { documentation: commentsOf(item.documentation) } : {}),
+        ...(resolves ? { resolve: item } : {}),
       };
     }),
+  };
+}
+
+/** A completion's documentation as Markdown. */
+const commentsOf = (documentation: string | { kind: string; value: string }) =>
+  markdownOf(
+    typeof documentation === 'string' ? { kind: 'plaintext', value: documentation } : documentation,
+  );
+
+/**
+ * What a server answers about a completion. TypeScript's gives its type as `detail`, but for one to
+ * import says where from in its place (measured), which the list shows already.
+ */
+export function completionDetailsOf(item: CompletionItem, languageId: string): CompletionDetails {
+  const type = item.detail?.replace(/^(Add|Update) import from .*\s*/, '');
+  const documentation = [
+    ...(type ? [`\`\`\`${languageId}\n${type}\n\`\`\``] : []),
+    ...(item.documentation ? [commentsOf(item.documentation)] : []),
+  ].join('\n\n');
+  return {
+    edits: (item.additionalTextEdits ?? []).map(edited),
+    ...(documentation === '' ? {} : { documentation }),
   };
 }
 
@@ -886,7 +923,7 @@ export class LanguageServer {
   readonly #waiting = new Map<string, Set<() => void>>();
   /** Whether it answers when asked for a file's problems; if not, it sends them as they change. */
   #pulls = false;
-  /** Whether it tells more of a completion when asked about it: its other edits, for one. */
+  /** Whether it tells more of a completion when asked about it (`CompletionDetails`). */
   #resolves = false;
   /** Whether it formats a file, and a part of one. */
   #formats = false;
@@ -994,7 +1031,13 @@ export class LanguageServer {
             // Actions as edits, not commands: without it, a server may give only commands (LSP).
             codeAction: { codeActionLiteralSupport: { codeActionKind: { valueSet: KINDS } } },
             // Plain text, not snippets; a module after the label, as IntelliJ shows one.
-            completion: { completionItem: { snippetSupport: false, labelDetailsSupport: true } },
+            completion: {
+              completionItem: {
+                snippetSupport: false,
+                labelDetailsSupport: true,
+                documentationFormat: ['markdown', 'plaintext'],
+              },
+            },
             // Not registered as the server goes: basedpyright then exits (measured, 1.40.2). The
             // tags here too, or TypeScript's answers leave them out (measured).
             diagnostic: { dynamicRegistration: false, tagSupport: { valueSet: [1, 2] } },
@@ -1318,13 +1361,11 @@ export class LanguageServer {
     return callsOf(await this.#connection.request('callHierarchy/outgoingCalls', { item }));
   }
 
-  /** A completion's other edits (an import), as it gives them when asked about the item. */
-  async completionEdits(item: unknown): Promise<TextEdit[]> {
+  /** What it tells of a completion when asked about the item: other edits, its documentation. */
+  async completionDetails(item: unknown, languageId: string): Promise<CompletionDetails> {
     await this.ready;
-    const answer = (await this.#connection.request('completionItem/resolve', item)) as {
-      additionalTextEdits?: { range: Range; newText: string }[];
-    };
-    return (answer.additionalTextEdits ?? []).map(edited);
+    const answer = await this.#connection.request('completionItem/resolve', item);
+    return completionDetailsOf(answer as CompletionItem, languageId);
   }
 
   /** A file's problems, as it is now. */
@@ -1731,9 +1772,15 @@ export class LanguageServers {
     return this.#ask(worktree, path, (server) => server.outgoingCalls(item));
   }
 
-  /** A completion's other edits, from the server of the file it was offered in; none in time: null. */
-  completionEdits(worktree: string, path: string, item: unknown): Promise<TextEdit[] | null> {
-    return this.#ask(worktree, path, (server) => server.completionEdits(item));
+  /** More of a completion, from the server of the file it was offered in; none in time: null. */
+  completionDetails(
+    worktree: string,
+    path: string,
+    item: unknown,
+  ): Promise<CompletionDetails | null> {
+    return this.#ask(worktree, path, (server, languageId) =>
+      server.completionDetails(item, languageId),
+    );
   }
 
   /** What Alt+Enter offers at a place; null when no server answers in time. */

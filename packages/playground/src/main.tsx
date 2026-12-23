@@ -2733,7 +2733,7 @@ function Code(props: { path: string; env: string }) {
                   completions: (text: string, at: { line: number; column: number }) =>
                     navigation.completions({ path: props.path, text, ...at }),
                   resolveCompletion: (item: CompletionItem) =>
-                    navigation.completionEdits(props.path, item),
+                    navigation.completionDetails(props.path, item),
                   canGoToDefinition: (name: string, at: { line: number; column: number }) =>
                     navigation.hasDefinition(name, asked(state, at)),
                   marks: (text: string) => navigation.markers(props.path, text),

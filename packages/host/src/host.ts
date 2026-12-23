@@ -526,8 +526,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       (params as { item?: unknown }).item,
     ),
   );
-  connection.onRequest('lsp.completionEdits', (params) =>
-    servers.completionEdits(
+  connection.onRequest('lsp.completionDetails', (params) =>
+    servers.completionDetails(
       text(params, 'worktree'),
       text(params, 'path'),
       (params as { item?: unknown }).item,

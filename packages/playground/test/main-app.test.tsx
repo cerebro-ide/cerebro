@@ -3659,20 +3659,25 @@ describe('completion', () => {
       incomplete: false,
       items: [{ label: 'target', kind: 'function', description: './t', resolve: { data: 1 } }],
     });
-    answers.set('lsp.completionEdits', [
-      {
-        from: { line: 0, column: 0 },
-        to: { line: 0, column: 0 },
-        text: 'import { target } from "./t";\n',
-      },
-    ]);
+    answers.set('lsp.completionDetails', {
+      edits: [
+        {
+          from: { line: 0, column: 0 },
+          to: { line: 0, column: 0 },
+          text: 'import { target } from "./t";\n',
+        },
+      ],
+      documentation: 'Aims.',
+    });
     env().editor.open({ id: '/r/src/g.ts', title: 'g.ts' });
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}{End}{/Control}ta');
     const list = await vi.waitUntil(() =>
       editorRoot()?.querySelector<HTMLElement>('.cm-tooltip-autocomplete'),
     );
-    expect(list.textContent).toBe('target./t');
+    expect(list.querySelector('li')?.textContent).toBe('target./t');
+    // What it is, beside the list.
+    await expect.poll(() => list.querySelector('.cerebro-doc')?.textContent).toBe('Aims.');
     // CodeMirror's list takes no keys for its first 75 ms.
     await new Promise((resolve) => setTimeout(resolve, 100));
     await userEvent.keyboard('{Enter}');
@@ -3681,9 +3686,11 @@ describe('completion', () => {
     expect(host('/r').params('lsp.completions')).toContainEqual(
       expect.objectContaining({ worktree: '/r', path: '/r/src/g.ts' }),
     );
-    expect(host('/r').params('lsp.completionEdits')).toEqual([
-      { worktree: '/r', path: '/r/src/g.ts', item: { data: 1 } },
-    ]);
+    expect(host('/r').params('lsp.completionDetails')).toContainEqual({
+      worktree: '/r',
+      path: '/r/src/g.ts',
+      item: { data: 1 },
+    });
   });
 });
 

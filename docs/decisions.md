@@ -1978,8 +1978,14 @@ Documentation").
   (`lsp.completionEdits`), placed in the text as it is by then. Undo takes both back as one: the
   import joins the completion's change in CodeMirror's history. It joins only within CodeMirror's
   500 ms, with no caret move between (CodeMirror's source); past that, it's undone on its own.
-  Asking for it before it's chosen, as VS Code does for the selected item, was left out (Claude's
-  choice, open to change): every move in the list would be a request.
+- **What the one selected is, beside the list** (added 2026-12-23), as WebStorm's documentation popup:
+  its type as code, then what its comments say, drawn as Quick Documentation. TypeScript's server and
+  basedpyright give it only when asked about the item (`completionItem/resolve`: measured, 1 to 5 ms
+  each, basedpyright's first 384 ms), so each move in the list is a request (changed 2026-12-23: that
+  was a reason not to ask before one is chosen, until measured). `lsp.completionDetails` gives it with
+  the other edits, in place of `lsp.completionEdits`. TypeScript 7 says nothing of a function the file
+  exports, nor of one to import but where it's from (measured): none shows for those. WebStorm shows it
+  after a moment and has a setting for it; here it's always, at once: Claude's choices, open to change.
 - **Each keymap's keys for it,** from IntelliJ's files (`CodeCompletion`) and VS Code's sheets
   (Trigger Suggest):
   - IntelliJ IDEA, IntelliJ IDEA (macOS) and IntelliJ IDEA Classic (macOS): Ctrl+Space. The macOS
@@ -1996,8 +2002,7 @@ Documentation").
   `$` here) is deleted first, for a server's item too (IntelliJ's LSP puts its insert range in after
   that). Enter leaves it.
 - **Not yet:** IntelliJ's icons for each kind (CodeMirror's glyphs show, and none for some kinds,
-  a field's); a completion's type and documentation beside the list, which TypeScript's server
-  gives only when asked; signature help; snippets and placeholders; IntelliJ's ranking
+  a field's); signature help; snippets and placeholders; IntelliJ's ranking
   (CodeMirror's match score, then the server's order); Smart Completion (Ctrl+Shift+Space);
   completion in Python's e2e test, which the host's test covers.
 
@@ -2049,8 +2054,8 @@ and Quick Documentation").
 - **Back and Forward** (added 2026-12-23) go through the pages once a link was followed, each scrolled
   as it was left, as IntelliJ's popup's history: two buttons at the popup's top right, Quick Definition's
   (`step-button.ts`). Their place and look are Claude's, open to change.
-- **Not yet:** keys for Back and Forward; IntelliJ's sections (parameters as a table); the Documentation tool window (Ctrl+Q again);
-  documentation of the completion chosen in the completion list. (Signature help: see "Parameter
+- **Not yet:** keys for Back and Forward; IntelliJ's sections (parameters as a table); the Documentation tool window (Ctrl+Q again).
+  (Signature help: see "Parameter
   Info".)
 
 ## JSON, CSS and HTML: a language server of Cerebro's own (2026-11-04)

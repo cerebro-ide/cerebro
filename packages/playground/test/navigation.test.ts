@@ -286,18 +286,18 @@ describe('what a language server says of a file', () => {
       'lsp.inlays': [{ kind: 'type' }, { kind: 'value' }, { kind: 'parameter' }],
       'lsp.completions': { incomplete: false, items: [{ label: 'a' }] },
       'lsp.hover': { text: 'Counts.' },
-      'lsp.completionEdits': [{ text: 'import a;\n' }],
+      'lsp.completionDetails': { edits: [{ text: 'import a;\n' }] },
     };
     expect(await nav.usages(asked)).toEqual([{ from: 0, to: 1, kind: 'read' }]);
     expect(await nav.completions(asked)).toEqual({ incomplete: false, items: [{ label: 'a' }] });
     expect(await nav.documentation(asked)).toEqual({ text: 'Counts.' });
     expect(host.params('lsp.hover')).toEqual([{ worktree: '/r', ...asked }]);
-    expect(await nav.completionEdits('/r/a.ts', { label: 'a', resolve: { data: 1 } })).toEqual([
-      { text: 'import a;\n' },
-    ]);
+    expect(await nav.completionDetails('/r/a.ts', { label: 'a', resolve: { data: 1 } })).toEqual({
+      edits: [{ text: 'import a;\n' }],
+    });
     expect(host.params('lsp.completions')).toEqual([{ worktree: '/r', ...asked }]);
     // Asked with the server's own item.
-    expect(host.params('lsp.completionEdits')).toEqual([
+    expect(host.params('lsp.completionDetails')).toEqual([
       { worktree: '/r', path: '/r/a.ts', item: { data: 1 } },
     ]);
     expect(await nav.markers('/r/a.ts', 'text')).toEqual([{ line: 0 }]);
@@ -317,7 +317,7 @@ describe('what a language server says of a file', () => {
     expect(await nav.usages(asked)).toBeNull();
     expect(await nav.completions(asked)).toBeNull();
     expect(await nav.documentation(asked)).toBeNull();
-    expect(await nav.completionEdits('/r/a.ts', { label: 'a' })).toBeNull();
+    expect(await nav.completionDetails('/r/a.ts', { label: 'a' })).toBeNull();
     expect(await nav.markers('/r/a.ts', 'text')).toBeNull();
     expect(await nav.folds('/r/a.ts', 'text')).toBeNull();
     expect(await nav.problems('/r/a.ts', 'text')).toBeNull();
@@ -357,7 +357,7 @@ describe('what a language server says of a file', () => {
   it('is none outside the app', async () => {
     workspace.openOrActivate({ id: '/s', name: 's', branch: 'main' });
     expect(await nav.usages(asked)).toBeNull();
-    expect(await nav.completionEdits('/s/a.ts', { label: 'a' })).toBeNull();
+    expect(await nav.completionDetails('/s/a.ts', { label: 'a' })).toBeNull();
     expect(await nav.markers('/s/a.ts', 'text')).toBeNull();
     expect(await nav.codeVision('/s/a.ts', 'text')).toBeNull();
     expect(await nav.folds('/s/a.ts', 'text')).toBeNull();
@@ -368,7 +368,7 @@ describe('what a language server says of a file', () => {
     workspace.close('/r');
     try {
       expect(await nav.usages(asked)).toBeNull();
-      expect(await nav.completionEdits('/r/a.ts', { label: 'a' })).toBeNull();
+      expect(await nav.completionDetails('/r/a.ts', { label: 'a' })).toBeNull();
       expect(await nav.markers('/r/a.ts', 'text')).toBeNull();
       expect(await nav.codeVision('/r/a.ts', 'text')).toBeNull();
       expect(await nav.folds('/r/a.ts', 'text')).toBeNull();
