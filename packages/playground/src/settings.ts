@@ -30,6 +30,7 @@ registry.registerPage({
   title: 'Sticky Lines',
   parent: 'editor/general',
 });
+registry.registerPage({ id: 'editor/folding', title: 'Code Folding', parent: 'editor/general' });
 registry.registerPage({ id: 'editor/font', title: 'Font', parent: 'editor', order: 2 });
 // IntelliJ's Code Style, for every language (IntelliJ has a page per language too).
 registry.registerPage({ id: 'editor/codeStyle', title: 'Code Style', parent: 'editor', order: 3 });
@@ -381,6 +382,24 @@ for (const [kind, title, description] of INLAY_KINDS) {
     page: 'editor/inlays',
     type: 'boolean',
     default: true,
+  });
+}
+/** What folds as a file first opens: IntelliJ's Fold by default, those a language server tells. */
+export const FOLD_KINDS = [
+  ['header', 'File header', 'A comment before anything else in the file.'],
+  ['imports', 'Imports', undefined],
+  ['documentation', 'Documentation comments', undefined],
+  ['regions', 'Custom folding regions', 'Those between #region and #endregion.'],
+] as const;
+for (const [kind, title, description] of FOLD_KINDS) {
+  registry.register({
+    id: `editor.folded.${kind}`,
+    title: `Fold by default: ${title}`,
+    ...(description ? { description } : {}),
+    page: 'editor/folding',
+    type: 'boolean',
+    // Ido: a file opens with nothing folded.
+    default: false,
   });
 }
 /** What code vision shows over a definition; on this page as WebStorm's are (a claim). */

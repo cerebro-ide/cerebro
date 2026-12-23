@@ -129,6 +129,7 @@ import { setupAffectedFiles } from './affected-files.js';
 import {
   BREADCRUMBS_MENU,
   breadcrumbsPlace,
+  foldedFirst,
   INLAY_MENU,
   inlaysShown,
   setupEditorAppearance,
@@ -2950,6 +2951,7 @@ function Code(props: { path: string; env: string }) {
                   // As IntelliJ's click on a definition's author: Annotate.
                   onCodeAuthor: () => void services.commands.execute('vcs.annotate'),
                   folds: (text: string) => navigation.folds(props.path, text),
+                  foldedFirst: () => foldedFirst(settings),
                   scopes: (text: string) => navigation.structure(props.path, text),
                   onMark: (mark: Mark) => void navigation.goToMarked(mark),
                   problems: (text: string) =>

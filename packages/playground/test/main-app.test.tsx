@@ -2022,6 +2022,30 @@ describe('navigation in the editor', () => {
     }
   });
 
+  it('folds what Settings → Code Folding has on as a file first opens, nothing by default', async () => {
+    closeTabs();
+    answers.set('fs.read', { text: "import a from 'a';\nimport b from 'b';\nlet c;\n" });
+    answers.set('lsp.folds', [
+      { from: { line: 0, column: 0 }, to: { line: 1, column: 18 }, kind: 'imports' },
+    ]);
+    const { global } = globalSettings.layers;
+    const shown = () =>
+      [...(editorRoot()?.querySelectorAll('.cm-line') ?? [])].map((line) => line.textContent);
+    try {
+      env().editor.open({ id: '/r/src/unfolded.ts', title: 'unfolded.ts' });
+      await expect.poll(() => editorRoot()?.querySelector('.cerebro-fold--open')).toBeTruthy();
+      expect(shown()).toHaveLength(4);
+      global.set('editor.folded.imports', true);
+      env().editor.open({ id: '/r/src/folded.ts', title: 'folded.ts' });
+      await expect.poll(shown).toEqual(["import a from 'a';...", 'let c;', '']);
+    } finally {
+      global.reset('editor.folded.imports');
+      answers.delete('lsp.folds');
+      answers.delete('fs.read');
+      closeTabs();
+    }
+  });
+
   it('shows the inlay hints of the kinds Settings → Editor → Inlay Hints has on', async () => {
     closeTabs();
     answers.set('lsp.inlays', [

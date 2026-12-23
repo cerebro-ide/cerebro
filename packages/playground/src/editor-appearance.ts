@@ -6,10 +6,11 @@
 // them (its documentation, "Inlay hints"); on code vision's usages or author, the one that hides those.
 
 import type { MenuServices } from '@cerebro-ide/ui-menu';
-import type { BreadcrumbsPlace, InlayKind } from '@cerebro-ide/ui-editor';
+import type { BreadcrumbsPlace, DefaultFold, InlayKind } from '@cerebro-ide/ui-editor';
 import type { Settings, SettingSpec, SettingValue } from '@cerebro-ide/settings';
 import { active } from './environments.js';
 import {
+  FOLD_KINDS,
   globalSettings,
   INLAY_KINDS,
   registry,
@@ -34,6 +35,11 @@ export interface HintPointed {
 export function inlaysShown(settings: Settings): InlayKind[] {
   if (!settings.get('editor.inlays')) return [];
   return INLAY_KINDS.map(([kind]) => kind).filter((kind) => settings.get(`editor.inlays.${kind}`));
+}
+
+/** The kinds of parts that fold as a file first opens, as the settings say. */
+export function foldedFirst(settings: Settings): DefaultFold[] {
+  return FOLD_KINDS.map(([kind]) => kind).filter((kind) => settings.get(`editor.folded.${kind}`));
 }
 
 /** What code vision shows over a definition, as the settings say. */

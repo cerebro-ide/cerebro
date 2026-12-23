@@ -99,6 +99,7 @@ import {
   folding,
   withFolded,
   type AskFolds,
+  type DefaultFold,
   type FoldedPart,
 } from './folding.js';
 import { actionKeys, type EditorAction } from './actions.js';
@@ -374,6 +375,11 @@ export interface CodeEditorProps extends Appearance {
    * nothing on a line, or with none, the language's grammar says.
    */
   folds?: AskFolds;
+  /**
+   * The kinds of parts that fold as a file first opens, where `folds` answers; none by default. A
+   * document with an editor before, or left in an earlier run, opens as it was left. Read once.
+   */
+  foldedFirst?: () => readonly DefaultFold[];
   onRename?: Rename;
   /** The counts of problems in the corner clicked: IntelliJ's shows the Problems tool window. */
   onShowProblems?: () => void;
@@ -1806,7 +1812,11 @@ export function CodeEditor(props: CodeEditorProps): Node {
     envisioning.of([]),
     hinting.of([]),
     props.scopes ? fileScopes(props.scopes) : [],
-    folding(props.folds, [theme, syntaxHighlighting(highlight)]),
+    folding(
+      props.folds,
+      [theme, syntaxHighlighting(highlight)],
+      doc?.state === undefined && !doc?.start ? props.foldedFirst?.() : [],
+    ),
     // The last of the gutter's, beside the text, as IntelliJ's.
     props.committed ? changeMarkers(changing) : [],
     scrollbarPreview([theme, syntaxHighlighting(highlight)]),

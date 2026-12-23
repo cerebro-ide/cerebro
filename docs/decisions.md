@@ -3115,6 +3115,14 @@ change.
   "it doesn't do it by default", and the fold, arriving after the file was drawn, moved its text
   up as it opened (measured: lines 18–30 folded about 35 ms after the first frame). Imports fold
   by hand, as any part does.
+- **Settings → Editor → General → Code Folding: what folds as a file first opens** (added
+  2026-12-23, Claude's choices, open to change). IntelliJ's Fold by default, all off here, so
+  what Ido decided above holds until one is turned on: the file header (a comment before anything
+  else), imports, documentation comments (`/**`) and custom folding regions. They're the kinds a
+  language server tells; where only the grammar folds (Python), nothing does.
+  - Folded on the server's first answer, so the text moves up as the file opens; not once it's
+    edited, and not a part the caret is in.
+  - Only the first time a file opens: one opened before is as it was left.
 - **A folded part's lines under the pointer** (added 2026-11-16), as IntelliJ's
   (`FoldingPopupManager`, `DocumentFragmentTooltipRenderer`, read from its source): resting on a
   fold's box for 300 ms (its `TOOLTIP_DELAY_MS`) shows the part's whole lines, from its first line
@@ -3128,7 +3136,7 @@ change.
     with a numpad key doesn't reach the editor's actions.
   - macOS System Shortcuts' Alt+Shift keys for all: CodeMirror's base fallback is skipped on macOS
     with Alt, so they can't match.
-  - Settings' Fold by default page (Imports alone is on there), end-of-fold markers in the gutter,
+  - Fold by default's method bodies, end-of-fold markers in the gutter,
     and a menu for the actions. (Folds are kept since 2026-12-23: "Where a file was left".)
 
 ## Logging in to remotes (2026-11-08)

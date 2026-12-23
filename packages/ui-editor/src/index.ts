@@ -35,6 +35,7 @@ export { NOTHING_TO_RENAME, type AskRenaming, type Rename, type Renaming } from 
 export {
   FOLDS_AFTER,
   type AskFolds,
+  type DefaultFold,
   type Fold,
   type FoldedPart,
   type FoldKeys,
