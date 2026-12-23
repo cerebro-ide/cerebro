@@ -3124,7 +3124,7 @@ render(
         ) : id === 'commit' ? (
           <CommitTabs />
         ) : id === 'git' ? (
-          <GitTabs />
+          <GitTabs services={services} />
         ) : id === 'todo' ? (
           <TodoTabs />
         ) : id === 'find' ? (

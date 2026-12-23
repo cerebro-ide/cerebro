@@ -5589,7 +5589,9 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
   Log shows them. Then the Log's own options for a commit's row (Tag Names, Commit Timestamp,
   References on the Left, Columns, Highlight), which apply to both. One choice for every history,
   kept. The two items' words are claims.
-- **Not yet:** the layout; the tabs' menu; its icon (IntelliJ's
+- **A tab's menu** (added 2026-12-23): Close Tab, Close All Tabs and Close Other Tabs, as the Find
+  window's tabs have, of the worktree's own histories; the Log's tab stays and has none.
+- **Not yet:** the layout; its icon (IntelliJ's
   `Vcs.History`). (Show Diff in New Window needs nothing of its own: Show Diff opens a window, unless
   Show Diff in Editor Tab was chosen.)
 
