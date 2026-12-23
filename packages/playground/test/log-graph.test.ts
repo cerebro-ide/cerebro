@@ -325,6 +325,10 @@ describe('Collapse Linear Branches, as IntelliJ’s', () => {
     expect(layout.around(['b', 'a'])).toEqual(['m', 'z']);
     // From below it, up past both sides.
     expect(layout.around(['a', 'z'])).toEqual(['m', 'z']);
+    // The lines in it, those of both sides, for the pointer on one.
+    const within = layout.run(['b', 'a']);
+    expect(within(['m', 'c']) && within(['c', 'a']) && within(['a', 'z'])).toBe(true);
+    expect(within(['z', 'y']) || within(['x', 'm'])).toBe(false);
     // The merge alone, its one run: nothing joins it further.
     const alone = new GraphLayout(merge.slice(0, 3).concat(c('a')));
     expect(lines(alone, 2)).toContain('b-a');

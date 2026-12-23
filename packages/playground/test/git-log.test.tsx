@@ -2743,12 +2743,26 @@ describe('Graph Options', () => {
       at.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
       at.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     };
+    // The run's lines are thicker while the pointer's on one of them.
+    const pointed = () => document.querySelectorAll('.playground-log__folding--pointed').length;
+    const lines = document.querySelectorAll('.playground-log__folding').length;
+    const point = (at: Element, on: boolean) =>
+      (at.parentNode as Element).dispatchEvent(new MouseEvent(on ? 'mouseenter' : 'mouseleave'));
+    point(line(2), true);
+    expect(pointed()).toBe(lines);
+    point(line(2), false);
+    expect(pointed()).toBe(0);
+    point(line(2), true);
     const read = host.params('git.commits').length;
     click(line(2));
     await expect.poll(subjects).toEqual(['Change 0', 'Change 4']);
     // The commit above it selected; none read again.
     await expect.poll(selected).toContain('Change 0');
     expect(host.params('git.commits')).toHaveLength(read);
+    // Not the dotted one in its place, until the pointer's on it: its two halves.
+    expect(pointed()).toBe(0);
+    point(line(0), true);
+    expect(pointed()).toBe(2);
     // Expand Linear Branches opens it too, as a commit it hides being shown does.
     click(line(0));
     await expect.poll(subjects).toHaveLength(5);

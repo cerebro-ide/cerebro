@@ -1729,14 +1729,14 @@ body,
   cursor: pointer;
 }
 
-/* A line of the graph that folds: clicked beside it too, and thicker under the pointer. */
+/* A line of the graph that folds: clicked beside it too, its run thicker while the pointer's on it. */
 .playground-log__folding-area {
   fill: none;
   stroke: transparent;
   stroke-width: 8;
 }
 
-.playground-log__folding:hover .playground-log__line {
+.playground-log__folding--pointed .playground-log__line {
   stroke-width: 3;
 }
 

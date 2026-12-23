@@ -274,6 +274,10 @@ interface GraphClicks {
   /** None where the graph doesn't fold. */
   fold?: ((line: Fold) => void) | undefined;
   unfold: (line: Fold) => void;
+  /** The pointer is on a line, dotted or not; on none. */
+  point: (line?: Fold, dotted?: boolean) => void;
+  /** Whether a line is in the run the pointer is on. Read reactively. */
+  pointed: (line: Fold) => boolean;
 }
 
 /**
@@ -288,6 +292,8 @@ function clickable(element: PrintElement, drawn: Node, clicks: GraphClicks): Nod
   const line = element.kind === 'edge' ? element.line : undefined;
   let click: () => void;
   let area: Node;
+  let look: string | (() => string) = 'playground-log__leading';
+  let hover: { 'on:mouseenter'?: () => void; 'on:mouseleave'?: () => void } = {};
   if (leads !== undefined) {
     click = () => {
       clicks.go(leads);
@@ -306,12 +312,25 @@ function clickable(element: PrintElement, drawn: Node, clicks: GraphClicks): Nod
     click = () => {
       (dotted ? clicks.unfold : fold)(line);
     };
+    look = () =>
+      clicks.pointed(line)
+        ? 'playground-log__folding playground-log__folding--pointed'
+        : 'playground-log__folding';
+    hover = {
+      'on:mouseenter': () => {
+        clicks.point(line, dotted);
+      },
+      'on:mouseleave': () => {
+        clicks.point();
+      },
+    };
     // The line itself, wide enough to hit.
     area = <path class="playground-log__folding-area" d={(drawn as Element).getAttribute('d')} />;
   } else return drawn;
   return (
     <g
-      class={leads === undefined ? 'playground-log__folding' : 'playground-log__leading'}
+      class={look}
+      {...hover}
       on:mousedown={(event) => {
         event.stopPropagation();
         event.preventDefault();
@@ -455,6 +474,8 @@ export class Log {
    * Expand Linear Branches or the filters change: the rows are then the commits it leaves.
    */
   private readonly folding = signal<Folding>(UNFOLDED);
+  /** Whether a line of the graph is in the run the pointer is on; none while it's on none. */
+  readonly pointed = signal<((line: Fold) => boolean) | undefined>(undefined);
   /** Whether any commits are folded away. Read reactively. */
   readonly collapsed = computed(() => {
     const { all, folds } = this.folding.get();
@@ -596,6 +617,16 @@ export class Log {
     return new GraphLayout(whole, this.longEdges.peek(), this.folding.peek());
   }
 
+  /** The pointer on a line of the graph, or on none: the run it's in, or a dotted one alone. */
+  point(line?: Fold, dotted = false): void {
+    this.pointed.set(
+      line &&
+        (dotted
+          ? ([up, down]) => up === line[0] && down === line[1]
+          : (this.layout.peek() as GraphLayout).run(line)),
+    );
+  }
+
   /** Folds the run of commits a line is in away, and selects the commit above it. */
   async fold(line: Fold): Promise<void> {
     const run = (this.layout.peek() as GraphLayout).around(line);
@@ -622,6 +653,8 @@ export class Log {
    * for a reading this one overtook.
    */
   private async refold(): Promise<void> {
+    // The line clicked goes, without the pointer leaving it.
+    this.point();
     const filtering = ++this.filtering;
     const layout = this.lay(this.whole);
     const known = new Map(this.commits.peek().map((commit) => [commit.hash, commit]));
@@ -1125,6 +1158,10 @@ export function CommitRow(props: { commit: LogCommit; log: Log }) {
           go: (hash) => void goTo(log, hash),
           fold: log.collapsible() ? (line) => void log.fold(line) : undefined,
           unfold: (line) => void log.unfold(line),
+          point: (line, dotted) => {
+            log.point(line, dotted);
+          },
+          pointed: (line) => log.pointed.get()?.(line) ?? false,
         }}
       />
     ),

@@ -20,7 +20,7 @@
 //   `LinearFragmentGenerator` and `FragmentGenerator`): from each commit shown, top down, the
 //   longest run of short fragments below it (each closed under 10 commits, its middle without a
 //   branch's head) is hidden behind a dotted edge from its top to its bottom. A click on a line folds
-//   the run it's in, and on a dotted one opens it . The layout is still
+//   the run it's in, and on a dotted one opens it. The layout is still
 //   the whole graph's, as IntelliJ's visible graph keeps its permanent graph's.
 
 /** A commit in the graph: its parents in the graph (those of the Log's), and the refs at it. */
@@ -261,7 +261,7 @@ export class LinearBranches {
   }
 
   /** `FragmentGenerator.getMiddleNodes`, strict: the rows on a path from the top to the bottom. */
-  private between(up: number, down: number): number[] {
+  between(up: number, down: number): number[] {
     const walk = (start: number, rows: Rows, stop: (row: number) => boolean) => {
       const seen = new Set<number>();
       const stack = [start];
@@ -521,6 +521,16 @@ export class GraphLayout {
     const row = (hash: string) => this.whole[this.index.get(hash) as number] as number;
     const [top, bottom] = this.branches.around(row(up), row(down));
     return [this.hashes[top] as string, this.hashes[bottom] as string];
+  }
+
+  /** Whether an edge is in the same run as one that can be folded, by the commits it joins. */
+  run(line: Fold): (edge: Fold) => boolean {
+    const [top, bottom] = this.around(line);
+    const row = (hash: string) => this.whole[this.index.get(hash) as number] as number;
+    const middle = new Set(
+      this.branches.between(row(top), row(bottom)).map((i) => this.hashes[i] as string),
+    );
+    return ([up, down]) => (up === top || middle.has(up)) && (down === bottom || middle.has(down));
   }
 
   /** What a click on an edge folds or opens, as an element says it; nothing for some. */
