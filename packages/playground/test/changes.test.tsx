@@ -1,7 +1,7 @@
 import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
-import { CodeEditor, DiffEditor, type EditorDocument, type Problem } from '@cerebro-ide/ui-editor';
+import { CodeEditor, DiffEditor, EditorDocument, type Problem } from '@cerebro-ide/ui-editor';
 import { openMenu, visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -782,11 +782,14 @@ describe('Git → Current File from a tab’s menu', () => {
 
 describe('Git → Current File → Show History for Selection', () => {
   const id = 'git.file.showHistoryForSelection';
-  const editor = async () => {
+  const editor = async (path = `${wt}/src/main/app.ts`) => {
     activeTab = `${wt}/src/main/app.ts`;
     const box = document.createElement('div');
     document.body.append(box);
-    const handle = render(() => <CodeEditor path="src/main/app.ts" text={'a\nb\nc\n'} />, box);
+    const handle = render(
+      () => <CodeEditor path={path} document={new EditorDocument('a\nb\nc\n')} />,
+      box,
+    );
     dispose = () => {
       handle.dispose();
     };
@@ -814,6 +817,11 @@ describe('Git → Current File → Show History for Selection', () => {
         worktree: wt,
         filter: { paths: ['src/main/app.ts'], follow: true },
       });
+  });
+
+  it('isn’t there with the keyboard in another file’s editor, as the Find window’s preview', async () => {
+    await editor(`${wt}/other.ts`);
+    expect(commands.get(id)?.visible?.(undefined)).toBe(false);
   });
 
   it('shows nothing where the file can’t be read', async () => {

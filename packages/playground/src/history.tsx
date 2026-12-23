@@ -11,7 +11,7 @@ import type { Environment } from '@cerebro-ide/layout';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
-import { fileIn, selectedLines, type EditorDocument } from '@cerebro-ide/ui-editor';
+import { selectedLines, type EditorDocument } from '@cerebro-ide/ui-editor';
 import { diffPath } from './changes.js';
 import { DiffViewer } from './diff-viewer.js';
 import type { TabContext } from './commands.js';
@@ -118,9 +118,9 @@ export function setupHistory(services: MenuServices, setup: HistorySetup): void 
   const selection = (c: unknown) => {
     const file = (c as TabContext | undefined)?.tabMenu ? undefined : target(c);
     const editor = focused();
-    if (!file || !editor || fileIn(editor) !== `${file.worktree}/${file.path}`) return undefined;
     // The last line too where the selection ends at its start, as git's.
-    return { ...file, ...(selectedLines(editor, true) as { first: number; last: number }) };
+    const lines = file && editor && selectedLines(editor, `${file.worktree}/${file.path}`, true);
+    return lines && { ...file, ...lines };
   };
   commands.register({
     id: 'history.showForSelection',
