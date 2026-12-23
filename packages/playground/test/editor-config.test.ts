@@ -2,6 +2,7 @@ import type { EditorDocument } from '@cerebro-ide/ui-editor';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { documentFor, saveAll, setupSaving } from '../src/documents.js';
 import {
+  askedTabSize,
   askEditorConfig,
   editorConfig,
   indentFor,
@@ -74,6 +75,13 @@ describe('what a file’s .editorconfig says', () => {
     settings.layers.worktree.set('editor.editorConfig', false);
     expect(editorConfig(file)).toBeUndefined();
     expect(now()).toEqual([{ tabs: false, size: 4 }, 4, false]);
+  });
+
+  it('says how wide a tab is in a view that isn’t its editor, asked for as it shows', async () => {
+    answer = { tabWidth: 6 };
+    const tabSize = askedTabSize('/r/viewed.ts', settings);
+    expect(tabSize()).toBe(4);
+    await expect.poll(tabSize).toBe(6);
   });
 
   it('is nothing where the host can’t say', async () => {

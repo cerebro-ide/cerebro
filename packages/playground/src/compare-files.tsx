@@ -18,6 +18,7 @@ import { DiffViewer, FILE } from './diff-viewer.js';
 import { showFoldersDiff } from './diff-with-working-tree.js';
 import { documentRead, saveBeforeGit } from './documents.js';
 import { target } from './edit.js';
+import { tabSizeFor } from './editor-config.js';
 import { active, hostFor, type Host } from './environments.js';
 import { notifications } from './notifications.js';
 import { projectTargets, type FileNode } from './project.js';
@@ -204,7 +205,7 @@ export function setupCompareFiles(services: MenuServices, setup: CompareSetup): 
               original={clipboard}
               text={text}
               fontSize={() => settings.get('editor.fontSize') as number}
-              tabSize={() => settings.get('editor.tabSize') as number}
+              tabSize={() => tabSizeFor(path, settings)}
               focus
             />
           </div>

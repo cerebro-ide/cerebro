@@ -296,6 +296,7 @@ import {
   stickyLinesMost,
 } from './settings.js';
 import {
+  askedTabSize,
   askEditorConfig,
   editorConfig,
   indentFor,
@@ -2909,7 +2910,7 @@ function Diff(props: {
       swapped={props.range?.swapped}
       worktree={props.env}
       fontSize={() => settings.get('editor.fontSize') as number}
-      tabSize={() => tabSizeFor(file, settings)}
+      tabSize={askedTabSize(file, settings)}
     />
   );
 }
@@ -3035,7 +3036,7 @@ render(
                         editorMenu(event, tab.id, undefined);
                       }}
                       fontSize={() => settings.get('editor.fontSize') as number}
-                      tabSize={() => settings.get('editor.tabSize') as number}
+                      tabSize={askedTabSize(`${at}/${version.path}`, settings)}
                     />
                   );
                 }

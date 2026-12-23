@@ -45,6 +45,7 @@ import {
   type DiffSides,
 } from './diff-viewer.js';
 import '@cerebro-ide/ui-image/styles.css';
+import { askedTabSize } from './editor-config.js';
 import { userKeymaps } from './keymap-page.js';
 import { EDITOR_ACTIONS, keymapPlatform, PRESETS } from './keymaps.js';
 import { globalSettings, settingsFor, stickyLinesMost } from './settings.js';
@@ -306,7 +307,9 @@ render(
             {...(scrollTo ? { scrollTo } : {})}
             focus
             fontSize={() => settings.get('editor.fontSize') as number}
-            tabSize={() => settings.get('editor.tabSize') as number}
+            tabSize={askedTabSize(`${spec.env}/${path}`, settings, {
+              request: (method, params) => app.host.request(spec.project, method, params),
+            })}
             navigation={(button) => [
               button('changes.jumpToSource'),
               ...(chain.length > 1

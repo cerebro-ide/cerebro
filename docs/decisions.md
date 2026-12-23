@@ -4660,7 +4660,8 @@ specification (0.17.2). The choices below are Claude's, open to change.
   from its folder up to one with `root = true`, the closer over the farther. On by default, as
   WebStorm's; Enable EditorConfig support, there, turns it off (a worktree's or repository's own
   setting too).
-- **In the editor and Reformat Code:** `indent_style`, `indent_size` and `tab_width`. Over the indent
+- **In the editor and Reformat Code:** `indent_style`, `indent_size` and `tab_width`; the tab size in
+  diffs, merges, histories and a file at a commit too, by what's said of the file as it is now. Over the indent
   detected in the file too: that WebStorm's go in that order is a claim (its documentation doesn't
   say).
 - **As a file's saved:** `trim_trailing_whitespace` and `insert_final_newline`, as one change undo takes
@@ -4675,7 +4676,7 @@ specification (0.17.2). The choices below are Claude's, open to change.
 - **Read by Cerebro's host,** in one file. Rejected: the `editorconfig` package (4.0.3), which
   brings four more: a WebAssembly parser, a command line's, and two for matching.
 - **Not yet:** `charset` (files are read and written as UTF-8 only), `max_line_length` and IntelliJ's
-  `ij_` options; the tab size in a diff's own window; WebStorm's Show Files Related to Project and New →
+  `ij_` options; WebStorm's Show Files Related to Project and New →
   EditorConfig File, with its preview.
 
 ## Breadcrumbs (2026-12-23)

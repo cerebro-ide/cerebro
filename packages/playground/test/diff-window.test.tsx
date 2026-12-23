@@ -7,6 +7,8 @@ import { notesOf } from '../src/review-notes.js';
 // hosts. It's made once, as it's imported: each test goes on from where the last left it.
 
 const requests: unknown[][] = [];
+/** The files whose `.editorconfig` was asked for. */
+const asked: unknown[] = [];
 const jumps: unknown[] = [];
 /** What the host reads, as the file is now. */
 let texts = { original: 'one\ntwo\n', text: 'one\nthree\n' };
@@ -30,6 +32,11 @@ beforeAll(async () => {
     window: { setColours: () => undefined },
     host: {
       request: (project: string, method: string, params: unknown) => {
+        // What its .editorconfig says: how wide a tab is.
+        if (method === 'editorconfig.of') {
+          asked.push([project, params]);
+          return Promise.resolve({ file: '/r/w/.editorconfig', tabWidth: 7 });
+        }
         requests.push([project, method, params]);
         return Promise.resolve(texts);
       },
@@ -83,6 +90,17 @@ describe('a diff window', () => {
     expect(document.querySelector('[data-command="changes.jumpToSource"]')).not.toBeNull();
     expect(document.querySelector('[data-command="diff.nextFile"]')).toBeNull();
     expect(document.querySelector('.playground-diff-window__count')).toBeNull();
+  });
+
+  it('has its tabs as wide as the file’s .editorconfig says, asked of its project’s host', async () => {
+    expect(asked).toEqual([['/r', { path: '/r/w/src/a.ts' }]]);
+    await expect
+      .poll(() =>
+        [...(root()?.querySelectorAll('.cm-content') ?? [])].map(
+          (side) => getComputedStyle(side).tabSize,
+        ),
+      )
+      .toEqual(['7', '7']);
   });
 
   it('jumps to the source in its opener, where the caret is (zero-based), on its key', async () => {

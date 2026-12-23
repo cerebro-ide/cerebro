@@ -11,6 +11,7 @@ import { previousBlock, type Block } from '@cerebro-ide/ui-editor';
 import { diffTab } from './changes.js';
 import { formatCommitDate } from './dates.js';
 import { DiffViewer } from './diff-viewer.js';
+import { askedTabSize } from './editor-config.js';
 import type { Host } from './environments.js';
 import { rangeOf, type LogCommit } from './git-log.js';
 import { settingsFor } from './settings.js';
@@ -270,7 +271,7 @@ export async function showSelectionHistory(
         text={side(newer)}
         firstLines={[older?.start ?? 0, newer?.start ?? 0]}
         fontSize={() => settings.get('editor.fontSize') as number}
-        tabSize={() => settings.get('editor.tabSize') as number}
+        tabSize={askedTabSize(`${worktree}/${path}`, settings)}
       />
     );
   };
