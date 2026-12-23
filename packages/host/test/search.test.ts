@@ -209,7 +209,7 @@ describe('ripgrep', () => {
 });
 
 describe('todoFiles', () => {
-  it('are the files with TODO or FIXME as words, with their texts, by path', async () => {
+  it('are the files with any of the words, with their texts, by path', async () => {
     const dir = folder();
     const texts = {
       'src/c.ts': '// todo: c\n// TODO again\n',
@@ -220,7 +220,7 @@ describe('todoFiles', () => {
       'src/g.bin': '// TODO binary\n\0',
     };
     for (const [path, text] of Object.entries(texts)) writeFileSync(join(dir, path), text);
-    const found = await todoFiles(dir);
+    const found = await todoFiles(dir, ['TODO', 'FIXME']);
     expect(found).toEqual({
       files: ['src/c.ts', 'src/d.ts'].map((path) => ({
         path: `${slashes(dir)}/${path}`,
@@ -228,5 +228,8 @@ describe('todoFiles', () => {
       })),
       limited: false,
     });
+    // As they're written, no regular expression; none found of none.
+    expect((await todoFiles(dir, ['to.o'])).files).toEqual([]);
+    expect(await todoFiles(dir, [])).toEqual({ files: [], limited: false });
   });
 });

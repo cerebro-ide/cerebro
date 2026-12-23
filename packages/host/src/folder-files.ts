@@ -11,12 +11,16 @@ export function notARepository(error: unknown): boolean {
   return error instanceof Error && /not a git repository/i.test(error.message);
 }
 
-/** The files ripgrep finds in a folder, relative to it, `/`-separated, sorted. */
-export function filesByRipgrep(folder: string, rg = rgPath): Promise<string[]> {
+/** The files ripgrep finds in a folder, relative to it, `/`-separated, sorted; the `ignored` too, or not. */
+export function filesByRipgrep(folder: string, rg = rgPath, ignored = false): Promise<string[]> {
   return new Promise((resolve, reject) => {
     execFile(
       rg,
-      ['--files', '--no-require-git', '--hidden', '--glob', '!.git', '--null'],
+      [
+        '--files',
+        ignored ? '--no-ignore' : '--no-require-git',
+        ...['--hidden', '--glob', '!.git', '--null'],
+      ],
       { cwd: folder, maxBuffer: 64 * 1024 * 1024 },
       (error, stdout, stderr) => {
         // Exit 1: no files at all.
@@ -46,4 +50,18 @@ export async function folderFiles(
     if (!notARepository(error)) throw error;
     return filesByRipgrep(folder, rg);
   }
+}
+
+/** What's in the folder and isn't one of its files (`folderFiles`): what's ignored, as dependencies are. */
+export async function otherFiles(
+  folder: string,
+  run: Git = runGit,
+  rg = rgPath,
+): Promise<string[]> {
+  const [all, files] = await Promise.all([
+    filesByRipgrep(folder, rg, true),
+    folderFiles(folder, run, rg),
+  ]);
+  const listed = new Set(files);
+  return all.filter((path) => !listed.has(path));
 }

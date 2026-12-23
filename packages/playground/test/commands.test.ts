@@ -16,7 +16,7 @@ import { projects, setupEnvironments, useProjects, workspace } from '../src/envi
 import { userKeymaps } from '../src/keymap-page.js';
 import { carets } from '../src/navigation.js';
 import { globalSettings } from '../src/settings.js';
-import { closeAll, dialog, FakeHost, popupItems, press, project } from './fakes.js';
+import { closeAll, dialog, doubleShift, FakeHost, popupItems, press, project } from './fakes.js';
 
 const FILES = ['README.md', 'src/main.ts'];
 const tabOf = (path: string): Tab => ({ id: path, title: path.split('/').at(-1) as string });
@@ -576,8 +576,7 @@ describe('the keys', () => {
   });
 
   it('open Search Everywhere with Shift tapped twice', async () => {
-    await userEvent.keyboard('{Shift}{Shift}');
-    expect(await popupItems()).toBeDefined();
+    await doubleShift();
     expect(document.querySelector('.cerebro-popup')?.getAttribute('aria-label')).toBe(
       'Search Everywhere',
     );

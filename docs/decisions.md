@@ -2896,7 +2896,14 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     after New Branch from.
   - Compare with Current's keys (added 2026-11-13), while the pane has the keyboard: Show Diff's,
     as IntelliJ's (`ShowBranchDiffAction` takes Diff.ShowDiff's), Ctrl+D, Cmd+D on macOS.
-  **Not yet:** several branches selected (IntelliJ updates them all at once); IntelliJ's Show My
+  - Several branches selected (added 2026-12-23), with Ctrl or Shift: Enter filters the Log by them all,
+    as does selecting them with Update Branch Filter on, so what several agents' branches have shows in
+    one graph. The filter's popup checks each, and its text has their names between bars, as the User
+    filter's. Delete Branch deletes them all, one after the other, each with its notification and
+    Restore (a remote one's question first); the toolbar's other actions are off. A branch deleted leaves the filter,
+    where git's "bad revision" showed. **Claude's, open to
+    change.**
+  **Not yet:** updating several branches at once, as IntelliJ's toolbar does; IntelliJ's Show My
   Branches being off until its log is indexed (there's no index here); its Logs' filter toolbar.
 - **The Log follows the repository** (added 2026-11-12): it reads itself again, with its branches,
   when the refs it shows change, whatever changed them: Cerebro's own Git actions (Fetch, Pull,
@@ -4597,8 +4604,12 @@ The choices below are Claude's, open to change.
   folders kept.
 - **ripgrep finds the files, the UI the comments,** as the parsers are there. Read every 5 seconds while
   the window shows and as the focus comes back, a file parsed again only when its text is another.
-- **Not yet:** the Scope Based tab (Cerebro has no scopes); patterns of one's own and filters by them
-  (Settings → Editor → TODO); a TODO's next lines in the window; Navigate with Single Click.
+- **Words of one's own** (added 2026-12-23): Settings → Editor → TODO has the words one starts with,
+  `TODO, FIXME` to begin with, for every project, as WebStorm's. `HACK` or `XXX`, say, or what an agent
+  marks its shortcuts with. Words, where WebStorm has a table of regular expressions: the host looks
+  for them with ripgrep and the editor with JavaScript's, which don't read every expression alike.
+- **Not yet:** the Scope Based tab (Cerebro has no scopes); filters by the words, and each one's icon and
+  colour; a TODO's next lines in the window; Navigate with Single Click.
 
 ## Who wrote each line (2026-12-23)
 
@@ -4660,7 +4671,8 @@ specification (0.17.2). The choices below are Claude's, open to change.
   from its folder up to one with `root = true`, the closer over the farther. On by default, as
   WebStorm's; Enable EditorConfig support, there, turns it off (a worktree's or repository's own
   setting too).
-- **In the editor and Reformat Code:** `indent_style`, `indent_size` and `tab_width`. Over the indent
+- **In the editor and Reformat Code:** `indent_style`, `indent_size` and `tab_width`; the tab size in
+  diffs, merges, histories and a file at a commit too, by what's said of the file as it is now. Over the indent
   detected in the file too: that WebStorm's go in that order is a claim (its documentation doesn't
   say).
 - **As a file's saved:** `trim_trailing_whitespace` and `insert_final_newline`, as one change undo takes
@@ -4675,7 +4687,7 @@ specification (0.17.2). The choices below are Claude's, open to change.
 - **Read by Cerebro's host,** in one file. Rejected: the `editorconfig` package (4.0.3), which
   brings four more: a WebAssembly parser, a command line's, and two for matching.
 - **Not yet:** `charset` (files are read and written as UTF-8 only), `max_line_length` and IntelliJ's
-  `ij_` options; the tab size in a diff's own window; WebStorm's Show Files Related to Project and New →
+  `ij_` options; WebStorm's Show Files Related to Project and New →
   EditorConfig File, with its preview.
 
 ## Breadcrumbs (2026-12-23)
@@ -7426,9 +7438,13 @@ below, other than following IntelliJ, are Claude's and open to change.
   (`GotoActionModel`, read in its source). Read as one typed, they were the popup's own field's,
   so the code editor's commands (Duplicate Line or Selection, Duplicate Entire Lines) weren't
   listed.
-- **Not yet:**
-  - "Include non-project items", the filter and "Open In Right Split" from IntelliJ's popup.
-  - Double Shift while the popup is open, which IntelliJ uses to include non-project items.
+- **Include non-project items** (added 2026-12-23), in All and Files, by its checkbox or double Shift
+  again, as IntelliJ's: the worktree's ignored files too, after the project's. Reading a dependency an
+  agent's code calls starts there. Files alone, as the index has the project's definitions only, and
+  off each time it opens. Asked of ripgrep as it's turned on: this repository's 38,000 took 0.12 s to
+  list, and at most 0.11 s to match against one letter (measured). Claude's choices, open to change.
+- **Not yet:** the filter and "Open In Right Split" from IntelliJ's popup; the classes and symbols of
+  non-project files.
 
 ## Search (2026-10-26)
 

@@ -111,6 +111,7 @@ import {
 import type { FileSymbol } from './structure.js';
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
+import { todosFound } from './todo-words.js';
 import { TodoTabs, TodoView } from './todo.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
 import { setupSelectionHistory } from './selection-history.js';
@@ -296,6 +297,7 @@ import {
   stickyLinesMost,
 } from './settings.js';
 import {
+  askedTabSize,
   askEditorConfig,
   editorConfig,
   indentFor,
@@ -2813,6 +2815,7 @@ function Code(props: { path: string; env: string }) {
             methodSeparators={() => settings.get('editor.methodSeparators') as boolean}
             stickyLines={() => stickyLinesMost(settings)}
             tabSize={() => tabSizeFor(props.path, settings)}
+            todos={todosFound}
             indent={indent}
             detectIndent={() =>
               detecting(settings) && !declined.has(props.path) && !indentSaid(props.path)
@@ -2909,7 +2912,7 @@ function Diff(props: {
       swapped={props.range?.swapped}
       worktree={props.env}
       fontSize={() => settings.get('editor.fontSize') as number}
-      tabSize={() => tabSizeFor(file, settings)}
+      tabSize={askedTabSize(file, settings)}
     />
   );
 }
@@ -3035,7 +3038,7 @@ render(
                         editorMenu(event, tab.id, undefined);
                       }}
                       fontSize={() => settings.get('editor.fontSize') as number}
-                      tabSize={() => settings.get('editor.tabSize') as number}
+                      tabSize={askedTabSize(`${at}/${version.path}`, settings)}
                     />
                   );
                 }

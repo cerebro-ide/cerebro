@@ -49,7 +49,7 @@ import {
 } from './shelf.js';
 import { IndexService } from './index-service.js';
 import { bytesIfThere, differingFiles, foldersIn } from './folder-changes.js';
-import { filesByRipgrep, folderFiles } from './folder-files.js';
+import { filesByRipgrep, folderFiles, otherFiles } from './folder-files.js';
 import {
   createEntry,
   createScratch,
@@ -583,6 +583,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     );
   }
   connection.onRequest('git.files', (params) => folderFiles(text(params, 'path'), git, options.rg));
+  connection.onRequest('files.others', (params) =>
+    otherFiles(text(params, 'path'), git, options.rg),
+  );
   /** A file's text or bytes; binary (for text) and oversized files are refused with the reason. */
   const refusing = async <T>(reading: Promise<T>): Promise<T> => {
     try {
@@ -705,7 +708,13 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     }
   });
   // The TODO tool window's: apart from Find in Files' search, which a new one stops.
-  connection.onRequest('search.todos', (params) => todoFiles(text(params, 'path'), options.rg));
+  connection.onRequest('search.todos', (params) => {
+    const { words } = params as { words?: unknown };
+    if (!Array.isArray(words) || !words.every((word) => typeof word === 'string' && word !== '')) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'words must be a list of words');
+    }
+    return todoFiles(text(params, 'path'), words as string[], options.rg);
+  });
   connection.onRequest('fs.write', async (params) => {
     const content = (params as { text?: unknown }).text;
     if (typeof content !== 'string') {

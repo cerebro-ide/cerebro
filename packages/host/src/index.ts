@@ -198,7 +198,7 @@ export {
   type MarkerKind,
   type TypeItem,
 } from './markers.js';
-export { filesByRipgrep, folderFiles, notARepository } from './folder-files.js';
+export { filesByRipgrep, folderFiles, notARepository, otherFiles } from './folder-files.js';
 export {
   fileHistory,
   folderChanges,

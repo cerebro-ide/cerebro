@@ -160,30 +160,17 @@ export async function popupItems(): Promise<string[]> {
 }
 
 /**
- * Opens Search Everywhere with a double Shift. Twice under load it didn't open (the backlog), the
- * cause not found: the keys, the focus's changes and what has it are printed if it happens again.
+ * Opens Search Everywhere with a double Shift: its events made here, as Playwright's keys are only as
+ * quick as the machine. Under load the second tap ended 466 ms after the first (measured), over the
+ * 400 the app waits (`DOUBLE_TAP`), rightly no double tap.
  */
 export async function doubleShift(): Promise<void> {
-  const heard: string[] = [];
-  const hear = (event: Event) => {
-    const key = event instanceof KeyboardEvent ? ` ${event.key}` : '';
-    const at = [event.timeStamp, performance.now()].map((time) => String(Math.round(time)));
-    heard.push(`${event.type}${key} ${at.join('/')}`);
-  };
-  const types = ['keydown', 'keyup', 'blur'];
-  for (const type of types) window.addEventListener(type, hear);
-  await userEvent.keyboard('{Shift}{Shift}');
-  try {
-    await popupItems();
-  } catch (error) {
-    const focused = document.activeElement?.outerHTML.slice(0, 200) ?? 'nothing';
-    console.log(
-      `Double Shift: ${heard.join(', ')}; focus ${String(document.hasFocus())}, on ${focused}`,
+  for (const type of ['keydown', 'keyup', 'keydown', 'keyup']) {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent(type, { key: 'Shift', shiftKey: type === 'keydown', bubbles: true }),
     );
-    throw error;
-  } finally {
-    for (const type of types) window.removeEventListener(type, hear);
   }
+  await popupItems();
 }
 
 /** The open menu's items' labels. */

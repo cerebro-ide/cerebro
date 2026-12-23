@@ -16,6 +16,7 @@ import { documentFor } from './documents.js';
 import { active, gitRepository, hostFor, type Host } from './environments.js';
 import type { TextMatch } from './find.js';
 import { groupedBy, Results } from './find-window.js';
+import { todosFound, todoWords } from './todo-words.js';
 
 type TodoTab = 'project' | 'file' | 'changes';
 
@@ -59,7 +60,7 @@ interface Found {
 }
 
 const matchesOf = (path: string, text: string): TextMatch[] =>
-  todosIn(path, text).map((todo) => ({
+  todosIn(path, text, todosFound()).map((todo) => ({
     path,
     line: todo.line,
     text: todo.text,
@@ -71,7 +72,7 @@ function reader(host: Host, worktree: string, tab: 'project' | 'changes') {
   let parsed = new Map<string, { text: string; matches: TextMatch[] }>();
   return async (): Promise<Found> => {
     const [read, changes] = (await Promise.all([
-      host.request('search.todos', { path: worktree }),
+      host.request('search.todos', { path: worktree, words: todoWords.peek() }),
       tab === 'changes' ? host.request('git.changes', { path: worktree }) : undefined,
     ])) as [{ files: { path: string; text: string }[]; limited: boolean }, Change[] | undefined];
     const changed = changes && new Set(changes.map((change) => `${worktree}/${change.path}`));
@@ -111,6 +112,8 @@ export function TodoView(props: {
           return <p class="playground-project__empty">Open a file to see its TODO items</p>;
         }
         const by = groupedBy();
+        // Looked for anew once they're other words.
+        todoWords.get();
         const found = signal<Found | undefined>(undefined);
         let last: string | undefined;
         /** Shown only as it changes, and not once another tab or worktree shows. */

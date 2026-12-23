@@ -1,5 +1,5 @@
-// TODO comments, as WebStorm's (its documentation, "TODO comments"): `TODO` and `FIXME`, in either
-// case, in a comment, to the end of its line; and the comment's next lines while they're indented
+// TODO comments, as WebStorm's (its documentation, "TODO comments"): `TODO` and `FIXME`, or the words
+// given instead, in either case, in a comment, to the end of its line; and the comment's next lines while they're indented
 // further than it. Coloured in the editor, and found in a file for the TODO tool window.
 //
 // Comments are the syntax tree's. In a file of a language the editor doesn't know, they're what
@@ -25,7 +25,16 @@ interface Todo {
   rest: { from: number; to: number }[];
 }
 
-const TODO = /\b(?:todo|fixme)\b/i;
+/** What finds a TODO by its first word: any of `words`, in either case; nothing's one with none. */
+export const todoPattern = (words: readonly string[]): RegExp =>
+  // Not `\b`, which knows only English letters. One of no words would be found everywhere.
+  words.length === 0
+    ? /(?!)/
+    : new RegExp(
+        `(?<![\\p{L}\\p{N}_])(?:${words.map((word) => word.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}_])`,
+        'iu',
+      );
+const TODO = todoPattern(['TODO', 'FIXME']);
 /** What ends a comment on its line, and the spaces before it. */
 const END = /\s*(?:\*+\/|-->)?\s*$/;
 /** What a comment's line starts with, before its words. */
@@ -69,7 +78,13 @@ function comments(state: EditorState, known: boolean, from: number, to: number):
 }
 
 /** The TODOs in the comments between two places. */
-function todos(state: EditorState, known: boolean, from: number, to: number): Todo[] {
+function todos(
+  state: EditorState,
+  known: boolean,
+  pattern: RegExp,
+  from: number,
+  to: number,
+): Todo[] {
   const { doc } = state;
   const found: Todo[] = [];
   /** The one the next line may go on, and how far in it starts. */
@@ -78,7 +93,7 @@ function todos(state: EditorState, known: boolean, from: number, to: number): To
     const line = doc.line(piece.line);
     const text = doc.sliceString(piece.from, piece.to);
     const end = piece.to - (END.exec(text) as RegExpExecArray)[0].length;
-    const word = TODO.exec(text);
+    const word = pattern.exec(text);
     if (word) {
       const start = piece.from + word.index;
       const todo: Todo = { from: start, to: end, rest: [] };
@@ -108,13 +123,13 @@ export interface FileTodo {
   range: [from: number, to: number];
 }
 
-/** A file's TODOs, in their order. */
-export function todosIn(path: string, text: string): FileTodo[] {
-  if (!TODO.test(text)) return [];
+/** A file's TODOs, in their order: what `pattern` (`todoPattern`) finds, by default TODO and FIXME. */
+export function todosIn(path: string, text: string, pattern = TODO): FileTodo[] {
+  if (!pattern.test(text)) return [];
   const language = languageFor(path);
   const state = EditorState.create({ doc: text, ...(language && { extensions: [language] }) });
   const whole = language ? parsed(state) : state;
-  return todos(whole, language !== undefined, 0, whole.doc.length).map(({ from, to }) => {
+  return todos(whole, language !== undefined, pattern, 0, whole.doc.length).map(({ from, to }) => {
     const line = whole.doc.lineAt(from);
     return { line: line.number - 1, text: line.text, range: [from - line.from, to - line.from] };
   });
@@ -123,11 +138,11 @@ export function todosIn(path: string, text: string): FileTodo[] {
 const mark = Decoration.mark({ class: 'cerebro-todo' });
 
 /** The TODOs in the part of the text that's drawn, coloured; `known`: the file has a language. */
-export function todoMarks(known: boolean): Extension {
+export function todoMarks(known: boolean, pattern = TODO): Extension {
   const marks = (view: EditorView): DecorationSet => {
     const { from, to } = view.viewport;
-    const ranges: Range<Decoration>[] = todos(view.state, known, from, to).flatMap((todo) =>
-      [todo, ...todo.rest].map((part) => mark.range(part.from, part.to)),
+    const ranges: Range<Decoration>[] = todos(view.state, known, pattern, from, to).flatMap(
+      (todo) => [todo, ...todo.rest].map((part) => mark.range(part.from, part.to)),
     );
     return Decoration.set(ranges);
   };

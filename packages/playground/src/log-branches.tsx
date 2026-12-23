@@ -152,11 +152,13 @@ export function branchTree(
 
 /**
  * What the pane's toolbar acts on: HEAD, with the branch checked out if one is; a branch, by its
- * ref in full; or nothing, with a directory or nothing selected. With what the branch tracks.
+ * ref in full; several, with nothing else among them; or nothing, with a directory or nothing
+ * selected. With what the one branch tracks.
  */
 export type BranchesSelection =
   | { kind: 'head'; branch: string | undefined; upstream?: string }
   | { kind: 'branch'; ref: string; current: boolean; upstream?: string }
+  | { kind: 'several'; branches: readonly { ref: string; current: boolean }[] }
   | undefined;
 
 /** The pane's toolbar's context: what's selected, and how to read the Log again after a change. */
@@ -354,9 +356,21 @@ export class Branches {
     if (best) model.select(best.key);
   }
 
-  /** The node selected, as the toolbar acts on it. */
+  /** The branches selected, for the Branch filter: HEAD's as itself, a directory's none. */
+  refs(): string[] {
+    return this.model.selectedNodes.flatMap((node) =>
+      node.kind === 'head' ? ['HEAD'] : node.kind === 'branch' ? [node.ref] : [],
+    );
+  }
+
+  /** What's selected, as the toolbar acts on it. */
   selection(): BranchesSelection {
-    const node = this.model.rows.find((row) => row.key === this.model.selected)?.node;
+    const nodes = this.model.selectedNodes;
+    if (nodes.length > 1) {
+      const branches = nodes.filter((selected) => selected.kind === 'branch');
+      return branches.length === nodes.length ? { kind: 'several', branches } : undefined;
+    }
+    const [node] = nodes;
     const tracked = (branch: Branch | undefined) =>
       branch?.upstream === undefined ? {} : { upstream: branch.upstream };
     if (node?.kind === 'head') {
@@ -445,11 +459,11 @@ function row(node: BranchNode, query: () => string) {
 
 /**
  * The branches pane: its search field over the tree, as IntelliJ's (BranchesTreeSearchField). A
- * double click or Enter on a branch, or on HEAD, filters the Log by it.
+ * double click or Enter on a branch, or on HEAD, filters the Log by it; Enter, by all selected.
  */
 export function BranchesPane(props: {
   branches: Branches;
-  filter: (branch: BranchFilter) => void;
+  filter: (branches: readonly BranchFilter[]) => void;
 }): Node {
   const { branches } = props;
   let field!: HTMLInputElement;
@@ -537,8 +551,9 @@ export function BranchesPane(props: {
             model={branches.model}
             label="Branches"
             row={(node) => row(node, () => branches.query.get())}
-            onOpen={(node) => {
-              props.filter(node.kind === 'branch' ? node.ref : 'HEAD');
+            // Enter, on every branch selected.
+            onOpen={() => {
+              props.filter(branches.refs());
             }}
           />
         ) : (

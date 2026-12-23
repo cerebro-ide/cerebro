@@ -158,6 +158,15 @@ export function setupCommands(
         },
       };
     });
+  /** A worktree's files, by their paths in it, as items. */
+  const itemsIn = (worktree: string, paths: readonly string[]) =>
+    toItems(
+      paths,
+      (path) => {
+        navigation.open({ id: `${worktree}/${path}`, title: path.split('/').at(-1) as string });
+      },
+      (path) => `${worktree}/${path}`,
+    );
   const sampleItems = toItems(files, (path) => {
     navigation.open(tabOf(path));
   });
@@ -176,15 +185,7 @@ export function setupCommands(
     const target = items;
     host.request('git.files', { path: env.id }).then(
       (paths) => {
-        target.set(
-          toItems(
-            paths as string[],
-            (path) => {
-              navigation.open({ id: `${env.id}/${path}`, title: path.split('/').at(-1) as string });
-            },
-            (path) => `${env.id}/${path}`,
-          ),
-        );
+        target.set(itemsIn(env.id, paths as string[]));
       },
       () => undefined,
     );
@@ -194,6 +195,13 @@ export function setupCommands(
     if (!currentHost()) return sampleItems;
     const env = active();
     return (env && worktreeItems.get(env.id)?.get()) ?? [];
+  };
+  /** What's in the active worktree's folder and isn't its file; in a browser, nothing. */
+  const otherItems = async (): Promise<Result[]> => {
+    const env = active();
+    const host = env && hostFor(env.id);
+    if (!host) return [];
+    return itemsIn(env.id, (await host.request('files.others', { path: env.id })) as string[]);
   };
   /** Enabled commands as popup items, with their shortcuts. */
   const actionItems = () =>
@@ -473,6 +481,7 @@ export function setupCommands(
     return searchEverywhere(
       {
         files: fileItems,
+        others: otherItems,
         recent: recentItems,
         actions: actionItems,
         open: navigation.openAt,

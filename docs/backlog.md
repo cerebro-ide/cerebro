@@ -344,14 +344,6 @@ opens.
   Once locally too, in a full check on 2026-12-23 (5,067 ms): the commands printed had all ended, so
   none was stuck then.
 
-- **Double Shift twice didn't open Search Everywhere in main-app's tests,** cause not found: in CI in
-  the Show History test (#221, 2026-11-12), and in a local full check with other tests running beside
-  it, at the second double Shift of "shows the files that differ in a Changes tool window"
-  (2026-12-23). The screenshot of the second shows the app idle, no popup open. That the taps came
-  over 400 ms apart (`ModifierTaps`) isn't borne out: of 280 double taps with seven runs at once, the
-  widest gap was 27 ms, and all opened it. A lost focus or another key forgets taps too. From #568
-  on, every double Shift of that file prints the keys, the focus's changes and what has it when
-  nothing opens.
 - **Editing:** see "Not yet" in the decision "Editing and saving".
 - **Errors and warnings:** see "Not yet" in the decisions "Errors and warnings in the editor" (the
   Problems window's Project Errors tab and Group by Inspection, shell scripts) and "Quick fixes:

@@ -4,11 +4,11 @@
 // as it's saved, the ends of its lines and of the file. Asked for as the file shows, as the window
 // gets the focus and before each save, so an edit of one takes effect by then.
 
-import { ObservableMap } from '@cerebro-ide/reactive';
+import { ObservableMap, untracked } from '@cerebro-ide/reactive';
 import type { Settings } from '@cerebro-ide/settings';
 import type { Indent } from '@cerebro-ide/ui-editor';
 import { onBeforeSave } from './documents.js';
-import { hostFor, worktreeHolding } from './environments.js';
+import { hostFor, worktreeHolding, type Host } from './environments.js';
 import { settingsFor } from './settings.js';
 
 /** The host's `editorconfig.of`: what's said of a file, and by the closest file that says any of it. */
@@ -25,17 +25,22 @@ export interface EditorConfig {
 /** What's said of each file, as last asked. */
 const said = new ObservableMap<string, EditorConfig>();
 
-/** Whether Settings → Code Style has EditorConfig on for the file at `path`. */
-const enabled = (path: string) =>
-  settingsFor(worktreeHolding(path)).get('editor.editorConfig') === true;
+/**
+ * What's said of the file at `path`, as last asked; nothing while Settings → Code Style has
+ * EditorConfig off. Read reactively.
+ */
+export const editorConfig = (
+  path: string,
+  settings: Settings = settingsFor(worktreeHolding(path)),
+): EditorConfig | undefined =>
+  settings.get('editor.editorConfig') === true ? said.get(path) : undefined;
 
-/** What's said of the file at `path`, as last asked; nothing while it's turned off. Read reactively. */
-export const editorConfig = (path: string): EditorConfig | undefined =>
-  enabled(path) ? said.get(path) : undefined;
-
-/** Asks again what's said of the file at `path`. */
-export async function askEditorConfig(path: string): Promise<EditorConfig | undefined> {
-  const answer = (await hostFor(path)
+/** Asks again what's said of the file at `path`: its worktree's host, unless given one. */
+export async function askEditorConfig(
+  path: string,
+  host: Pick<Host, 'request'> | undefined = hostFor(path),
+): Promise<EditorConfig | undefined> {
+  const answer = (await host
     ?.request('editorconfig.of', { path })
     // Nothing said: the file still opens, and is still saved.
     .catch((error: unknown) => {
@@ -49,7 +54,7 @@ export async function askEditorConfig(path: string): Promise<EditorConfig | unde
 
 /** The indent the settings say, or an `.editorconfig` over them. Read reactively. */
 export function indentFor(path: string, settings: Settings): Indent {
-  const { indentStyle, indentSize } = editorConfig(path) ?? {};
+  const { indentStyle, indentSize } = editorConfig(path, settings) ?? {};
   return {
     tabs: indentStyle ? indentStyle === 'tab' : (settings.get('editor.useTabCharacter') as boolean),
     size:
@@ -61,11 +66,22 @@ export function indentFor(path: string, settings: Settings): Indent {
 
 /** How wide a tab is, the indent's size where only that's said (the specification's default). */
 export function tabSizeFor(path: string, settings: Settings): number {
-  const { tabWidth, indentSize } = editorConfig(path) ?? {};
+  const { tabWidth, indentSize } = editorConfig(path, settings) ?? {};
   return (
     tabWidth ??
     (typeof indentSize === 'number' ? indentSize : (settings.get('editor.tabSize') as number))
   );
+}
+
+/** How wide a tab is in a view of the file at `path` that isn't its editor, asked for as it shows. */
+export function askedTabSize(
+  path: string,
+  settings: Settings,
+  host?: Pick<Host, 'request'>,
+): () => number {
+  // Not what the view shows by: the worktrees changing isn't a reason to make it again.
+  untracked(() => void askEditorConfig(path, host));
+  return () => tabSizeFor(path, settings);
 }
 
 /** Whether an `.editorconfig` says how the file's indented, so that it isn't detected. */

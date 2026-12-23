@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { useProjects, workspace } from '../src/environments.js';
 import type { Place } from '../src/find.js';
@@ -10,7 +10,7 @@ import {
   type SearchSources,
   type SearchTab,
 } from '../src/search-everywhere.js';
-import { closeAll, FakeHost, popupItems, project } from './fakes.js';
+import { closeAll, doubleShift, FakeHost, popupItems, project } from './fakes.js';
 
 /** The definitions the host's index has: a class, a function, and one outside the worktree. */
 const DEFINITIONS = [
@@ -60,6 +60,8 @@ let recent: Result[] = [];
 let actions = ['Close Widget', 'Undo'];
 const sources: SearchSources = {
   files: () => ['widget.ts', 'window.ts', 'README.md'].map(result),
+  others: () =>
+    failing ? Promise.reject(new Error('no rg')) : Promise.resolve([result('window.js')]),
   recent: () => recent,
   actions: () => actions.map(result),
   open: (at) => void opened.push(at),
@@ -148,6 +150,35 @@ describe('Search Everywhere', () => {
       kinds: ['class', 'interface', 'enum', 'type'],
     });
     expect(host.params('index.symbols').at(-1)).toEqual({ worktree: '/r', query: 'wi' });
+  });
+
+  it('includes the non-project items, the ignored files, once it’s asked to', async () => {
+    const box = () => document.querySelector('.playground-search__others') as HTMLElement;
+    const checked = () => box().querySelector('input')?.checked;
+    await open('files', 'wind');
+    expect(rows()).toEqual(['window.ts']);
+    await userEvent.click(box());
+    expect(checked()).toBe(true);
+    await expect.poll(rows).toEqual(['window.ts', 'window.js']);
+    // The keyboard's still in the field.
+    expect(document.activeElement).toBe(search());
+    // Not where there's nothing of theirs.
+    await userEvent.keyboard('{Tab}');
+    expect(selectedTab()).toBe('Symbols');
+    expect(box().hidden).toBe(true);
+    await doubleShift();
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(checked()).toBe(true);
+    // Double Shift: left out, in the same popup.
+    await doubleShift();
+    expect(document.querySelectorAll('.cerebro-popup')).toHaveLength(1);
+    expect(checked()).toBe(false);
+    expect(rows()).toEqual(['window.ts']);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    failing = true;
+    await doubleShift();
+    await expect.poll(() => error.mock.calls.length).toBe(1);
+    error.mockRestore();
   });
 
   it('shows the highlighted definition’s file, and opens it there', async () => {

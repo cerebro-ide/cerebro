@@ -15,7 +15,7 @@ import { fetchingRemote, pushing } from '../src/push.js';
 import { updating } from '../src/update.js';
 import { userKeymaps } from '../src/keymap-page.js';
 import { globalSettings } from '../src/settings.js';
-import { closeAll, dialog, menuItem, menuItems, popupItems } from './fakes.js';
+import { closeAll, dialog, doubleShift, menuItem, menuItems, popupItems } from './fakes.js';
 
 // The page, as a browser shows it: the samples, without the app's hosts. It's made once, as it's
 // imported: each test leaves it as it found it, or goes on from where the last left it.
@@ -279,8 +279,7 @@ describe('Recent Files', () => {
   });
 
   it('lists the files edited at once, as Recently Changed Files', async () => {
-    await userEvent.keyboard('{Shift}{Shift}');
-    await popupItems();
+    await doubleShift();
     await userEvent.keyboard('Recently Changed');
     await expect.poll(popupItems).toContain('Recently Changed Files…');
     await userEvent.keyboard('{Enter}');
@@ -817,8 +816,15 @@ describe('the page with nothing open', () => {
       .poll(() => document.querySelector('.cerebro-popup')?.textContent)
       .toContain('No recent files');
     await closeAll();
-    await userEvent.keyboard('{Shift}{Shift}');
-    await popupItems();
+    await doubleShift();
+    // Again: with the non-project items, of which a browser has none.
+    await userEvent.keyboard('index');
+    const files = await popupItems();
+    await doubleShift();
+    expect(
+      document.querySelector<HTMLInputElement>('.playground-search__others input')?.checked,
+    ).toBe(true);
+    expect(await popupItems()).toEqual(files);
     await closeAll();
     // The main menu's commands, with no tab to act on.
     await userEvent.click(q('[aria-label="Main Menu"]'));

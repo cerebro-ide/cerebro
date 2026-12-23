@@ -14,6 +14,7 @@ import { diffPath } from './changes.js';
 import { DiffViewer } from './diff-viewer.js';
 import type { TabContext } from './commands.js';
 import { reloadAll } from './documents.js';
+import { askedTabSize } from './editor-config.js';
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
 import { projectTarget } from './project.js';
 import { settingsFor } from './settings.js';
@@ -208,7 +209,7 @@ function Compared(props: {
         original={texts.original}
         text={texts.text}
         fontSize={() => settings.get('editor.fontSize') as number}
-        tabSize={() => settings.get('editor.tabSize') as number}
+        tabSize={askedTabSize(`${props.worktree}/${props.path}`, settings)}
       />
     );
   };

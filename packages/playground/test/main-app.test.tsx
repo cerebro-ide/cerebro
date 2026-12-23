@@ -208,6 +208,21 @@ describe('Show Diff with Working Tree', () => {
   });
 });
 
+describe('Search Everywhere', () => {
+  it('has the ignored files too on a second double Shift, and opens one', async () => {
+    answers.set('files.others', ['node_modules/dep/quux.js']);
+    await doubleShift();
+    await userEvent.keyboard('quux');
+    await doubleShift();
+    await expect.poll(popupItems).toContain('quux.js');
+    expect(host('/r').params('files.others')).toEqual([{ path: '/r' }]);
+    await userEvent.keyboard('{Enter}');
+    const opened = '/r/node_modules/dep/quux.js';
+    await expect.poll(() => env().editor.activeGroup.activeTab?.id).toBe(opened);
+    env().editor.close(env().editor.activeGroupId, opened);
+  });
+});
+
 describe('a repository version’s tab', () => {
   it('shows the file as it was at the commit, as Open Repository Version opens it', async () => {
     answers.set('git.fileAt', { text: 'then\n' });

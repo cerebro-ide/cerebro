@@ -42,6 +42,7 @@ import { diffTheme } from './diff-theme.js';
 import { appearance } from './appearance.js';
 import { nameFolds, namesAt } from './fold-names.js';
 import { changesTo } from './document.js';
+import { kept } from './kept.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
 import { fullWidth } from './width.js';
@@ -179,8 +180,10 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     const { a, b } = unified.lines[n - 1] as Unified['lines'][number];
     return [a, b].map((line) => (line === undefined ? '' : String(line + 1)));
   });
+  const todos = kept((pattern: RegExp | undefined) => todoMarks(language !== undefined, pattern));
   const configure = (): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
+    todos(props.todos?.()),
     EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
     appearance(props, numbers),
     around(),
@@ -206,7 +209,6 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       theme,
       diffTheme,
       syntaxHighlighting(highlight),
-      todoMarks(language !== undefined),
       ...(language ? [language] : []),
     ],
   });
@@ -396,7 +398,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     return { line: Math.min((before?.[side] ?? -1) + 1, last), column: 0 };
   });
 
-  const kept = draft;
+  const typing = draft;
   rediff();
   // The caret at the first change, as IntelliJ opens a diff (or the last, if asked), scrolled to
   // the middle.
@@ -486,9 +488,9 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     return undefined;
   });
   // After the current task: the diff isn't in the document yet.
-  if (kept) {
+  if (typing) {
     queueMicrotask(() => {
-      refocusDraft(view, kept);
+      refocusDraft(view, typing);
     });
   }
   onCleanup(() => {

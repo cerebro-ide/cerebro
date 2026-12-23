@@ -13,6 +13,7 @@ import {
   GitLogView,
   matchRanges,
   PAGE,
+  oneSelected,
   paneContext,
   rangeOf,
   readBranchesShown,
@@ -2036,6 +2037,109 @@ describe('the branches’ toolbar', () => {
       .toEqual(['HEAD (Current Branch)', 'Local', 'main', 'feat/x', 'Remote', 'origin', 'fix/y']);
     await choose('Group by Directory');
     await expect.poll(branchNames).toContain('feat');
+  });
+
+  it('filters the Log by every branch selected, on Enter or as they’re selected', async () => {
+    git.log = history(3);
+    const main = 'refs/heads/main';
+    const fix = 'refs/heads/fix';
+    git.branches = [branch(main, true), branch(fix), branch('refs/heads/other')];
+    // The two's, HEAD's among them.
+    git.byBranch[main] = [...history(2, ['HEAD -> refs/heads/main'], 'h'), ...history(1, [], 'f')];
+    git.revisions = { [main]: 'c1', [fix]: 'c2' };
+    mount();
+    await expect.poll(branchNames).toContain('other');
+    const filterText = () =>
+      document.querySelector('.playground-log__toolbar .cerebro-toolbar-dropdown')?.textContent;
+    const asked = () => host.params('git.graph') as { branches?: string[] }[];
+    const before = asked().length;
+    await userEvent.click(named('main'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(named('fix'));
+    await userEvent.keyboard('{/Control}');
+    // The toolbar's actions are one branch's, but for those that take several.
+    expect(button('log.branches.navigate').disabled).toBe(true);
+    expect(oneSelected(undefined)).toBeUndefined();
+    expect(paneContext(undefined)?.selection).toMatchObject({
+      kind: 'several',
+      branches: [
+        { ref: main, current: true },
+        { ref: fix, current: false },
+      ],
+    });
+    expect(asked()).toHaveLength(before);
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => asked().at(-1)?.branches).toEqual([main, fix]);
+    expect(asked()).toHaveLength(before + 1);
+    await expect.poll(filterText).toBe('Branch: main|fix');
+    // The current branch's still stand out from the other's.
+    await expect
+      .poll(() =>
+        rows()
+          .filter((row) => row.querySelector('.playground-log__is-current'))
+          .map((row) => row.getAttribute('data-key')),
+      )
+      .toEqual(['h0', 'h1']);
+    // Both are checked in the filter's popup.
+    await userEvent.click(
+      document.querySelector('.playground-log__toolbar .cerebro-toolbar-dropdown') as HTMLElement,
+    );
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll('.cerebro-popup [role="option"]')]
+          .filter((option) => option.querySelector('svg'))
+          .map((option) => option.textContent),
+      )
+      .toEqual(['main', 'fix']);
+    // One chosen there is the filter alone.
+    await userEvent.keyboard('main{Enter}');
+    await expect.poll(() => asked().at(-1)?.branches).toEqual([main]);
+    // As they're selected, once for each click; a directory alone is All.
+    services.commands.execute('log.branches.onSelection.filter');
+    await userEvent.click(named('other'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(named('fix'));
+    await userEvent.keyboard('{/Control}');
+    await expect.poll(() => asked().at(-1)?.branches).toEqual([fix, 'refs/heads/other']);
+    expect(asked()).toHaveLength(before + 4);
+    // Not with a directory among them.
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(named('Local'));
+    await userEvent.keyboard('{/Control}');
+    expect(paneContext(undefined)?.selection).toBeUndefined();
+    expect(asked().at(-1)?.branches).toEqual([fix, 'refs/heads/other']);
+    await userEvent.click(named('Local'));
+    await expect.poll(filterText).toBe('Branch');
+    // The Log goes to a branch's head by one alone, not two.
+    services.commands.execute('log.branches.onSelection.navigate');
+    await userEvent.click(named('main'));
+    await expect.poll(selected).toBe('c1');
+    const resolved = host.params('git.resolveRevision').length;
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(named('fix'));
+    await userEvent.keyboard('{/Control}');
+    expect(host.params('git.resolveRevision')).toHaveLength(resolved);
+    services.commands.execute('log.branches.onSelection.navigate');
+  });
+
+  it('leaves a branch out of its filter once it’s deleted, and shows all with none left', async () => {
+    git.log = history(1);
+    const main = branch('refs/heads/main', true);
+    git.branches = [main, branch('refs/heads/one'), branch('refs/heads/two')];
+    mount();
+    await expect.poll(branchNames).toContain('two');
+    const asked = () => (host.params('git.graph').at(-1) as { branches?: string[] }).branches;
+    await userEvent.click(named('one'));
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(named('two'));
+    await userEvent.keyboard('{/Shift}{Enter}');
+    await expect.poll(asked).toEqual(['refs/heads/one', 'refs/heads/two']);
+    git.branches = [main, branch('refs/heads/two')];
+    services.commands.execute('log.refresh');
+    await expect.poll(asked).toEqual(['refs/heads/two']);
+    git.branches = [main];
+    services.commands.execute('log.refresh');
+    await expect.poll(asked).toBeUndefined();
   });
 
   it('shows the tags, as IntelliJ’s, unless Show Tags is off; a tag filters and navigates', async () => {

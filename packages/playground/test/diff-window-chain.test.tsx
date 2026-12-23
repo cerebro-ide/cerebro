@@ -25,7 +25,8 @@ beforeAll(async () => {
     platform: 'linux',
     window: { setColours: () => undefined },
     host: {
-      request: (_project: string, _method: string, params: { file: string }) => {
+      request: (_project: string, method: string, params: { file: string }) => {
+        if (method === 'editorconfig.of') return Promise.resolve(null);
         requests.push(params.file);
         // Two changes, lines 0 and 10, far enough apart to be two.
         const middle = Array.from({ length: 9 }, (_, i) => String(i + 1)).join('\n');

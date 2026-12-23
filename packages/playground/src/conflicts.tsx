@@ -13,10 +13,12 @@ import { openDialog } from '@cerebro-ide/ui-dialog';
 import { MergeEditor, type MergeControl, type MergeLeft } from '@cerebro-ide/ui-editor';
 import { changeContent, folderContent } from './changes.js';
 import { directoryTree } from './directory-tree.js';
+import { askedTabSize } from './editor-config.js';
 import { active, currentHost, hostFor, showError, type Host } from './environments.js';
 import { stateOf } from './repository-state.js';
 import { settingsFor } from './settings.js';
 import { refreshAll } from './shelf.js';
+import { todosFound } from './todo-words.js';
 
 type ConflictSide = 'modified' | 'deleted';
 
@@ -268,7 +270,8 @@ async function mergeFile(
             yours={revisions.yours ?? ''}
             theirs={revisions.theirs ?? ''}
             fontSize={() => settings.get('editor.fontSize') as number}
-            tabSize={() => settings.get('editor.tabSize') as number}
+            tabSize={askedTabSize(`${worktree}/${path}`, settings)}
+            todos={todosFound}
             control={(given) => {
               if (settings.get('diff.merge.autoApplyNonConflicting') === true) {
                 given.applyNonConflicting('all');

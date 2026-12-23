@@ -17,6 +17,7 @@ import { diffTab, type Change } from './changes.js';
 import { createPatch, patchPaths } from './create-patch.js';
 import { FileDiff, sideTitles, type DiffSides } from './diff-viewer.js';
 import { documentFor, documentRead } from './documents.js';
+import { askedTabSize } from './editor-config.js';
 import { active, hostFor, type Host } from './environments.js';
 import {
   BranchDropdown,
@@ -329,7 +330,7 @@ function FileHistoryView(props: {
             now={() => documentRead(file)?.text.get().toString()}
             titles={sideTitles(range)}
             fontSize={() => settings.get('editor.fontSize') as number}
-            tabSize={() => settings.get('editor.tabSize') as number}
+            tabSize={askedTabSize(file, settings)}
           />
         );
       }}
