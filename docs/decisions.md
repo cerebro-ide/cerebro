@@ -1619,11 +1619,14 @@ Replace in Files, Rollback, an agent's edits) can be compared with and taken bac
   if the file has changed since the list was opened, as the lines may be elsewhere. Only the file's
   own editor offers it. Claude's choice, open to change: the versions that left the lines alone
   aren't listed.
+- **Revert Selection** (added 2026-12-23), in the menu of a file under a folder's version: that file
+  alone put back as it was then (under its name then, or deleted, as Revert does), the others as they
+  are, and the list read again, the dialog open. For an agent's change to several files with one not
+  wanted. Its words are IntelliJ's from memory, a claim; one file at a time is Claude's, open to change.
 - **Its size, fixed** (2026-12-23): the Git window's file history had the same class names, and its
   styles, later, made this dialog as small as its text (110 px high, not 520, measured). That one has
   its own names now.
-- **Not yet:** Revert for a whole
-  record; files git ignores, and folders that
+- **Not yet:** undoing one record's changes alone, later ones kept; files git ignores, and folders that
   aren't git repositories; a limit on how long records are kept (IntelliJ: 5 working days, a
   claim); one record for a Replace in Files across many files (each file's save is one).
 ## Saving: one save at a time (2026-11-03)
@@ -2172,8 +2175,8 @@ all", to a list that ended with it). Claude's choices, open to change.
   - VS Code and Visual Studio: Ctrl+Shift+Space. VS Code (macOS): Cmd+Shift+Space.
   - Eclipse (macOS): Ctrl+Shift+Space. Emacs: Alt+Shift+P.
   - Eclipse, Sublime Text and Sublime Text (macOS): none (their files take it away).
-- **Not yet:** a signature's documentation, which IntelliJ doesn't show here either;
-  IntelliJ's parameter name hints in the text.
+- **Not yet:** a signature's documentation, which IntelliJ doesn't show here either.
+  (Parameters' names in the text: decision "Inlay hints".)
 
 ## The image viewer (2026-11-04)
 
@@ -6211,6 +6214,8 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   again. On to start with: IntelliJ's default for diffs from the Commit window, the Log and a file's
   history, where Cerebro's are; elsewhere it starts expanded (Claude's choice that one default fits
   every diff here, open to change). Both toggles are kept between sessions, for every diff.
+  - Nothing folds where the texts are the same (2026-12-23; a file only renamed, say): every line did,
+    so neither text showed, and the editor's measuring failed with no line drawn.
   - The lines of context are IntelliJ's setting, Settings → Tools → Diff & Merge → Context lines
     (2026-11-11): 1, 2, 4 (its default) or 8, a band's clicks showing as many again, then twice
     that; or Disable, which folds nothing, the toggle disabled. A list where IntelliJ has a slider

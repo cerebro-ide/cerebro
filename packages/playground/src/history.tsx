@@ -8,7 +8,7 @@
 // has it.
 
 import type { Environment } from '@cerebro-ide/layout';
-import type { MenuServices } from '@cerebro-ide/ui-menu';
+import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import { selectedLines, type EditorDocument } from '@cerebro-ide/ui-editor';
@@ -32,6 +32,9 @@ interface Revision {
   /** The file's name then, where it's been renamed since. */
   name?: string;
 }
+
+/** The menu on a file changed since a folder's version. */
+const CHANGE_MENU = 'localHistory/change';
 
 /** How often changes made outside Cerebro are recorded, while the window has the focus. */
 const RECORD_EVERY = 30_000;
@@ -138,6 +141,17 @@ export function setupHistory(services: MenuServices, setup: HistorySetup): void 
     enabled: () => active() !== undefined && currentHost() !== undefined && gitRepository.get(),
     run: () => putLabel(active() as Environment),
   });
+
+  // On a file under a folder's version: what puts it back alone.
+  commands.register<{ revert: () => void } | undefined>({
+    id: 'history.revertSelection',
+    label: 'Revert Selection',
+    enabled: (c) => c !== undefined,
+    run: (c) => {
+      c?.revert();
+    },
+  });
+  menus.contribute({ menu: CHANGE_MENU, item: { command: 'history.revertSelection' }, group: 'a' });
 
   // In the File menu before Settings and Exit, as IntelliJ's; last in the editor's menus.
   for (const [menu, group] of [
@@ -488,19 +502,38 @@ function FolderChanges(props: {
   now: (file: string) => Promise<string>;
 }) {
   const { host, worktree, path, revision } = props;
-  const changes = signal<Change[] | undefined>(undefined);
-  const chosen = signal<Change | undefined>(undefined);
-  void host
-    .request('history.folderChanges', { path: worktree, folder: path, commit: revision.commit })
-    .then((result) => {
-      const listed = result as Change[];
-      // Chosen first: the list shows one.
-      chosen.set(listed[0]);
-      changes.set(listed);
-    });
+  /** The files, and the one chosen among them: the first to start with. */
+  const changes = signal<
+    { listed: Change[]; chosen: ReturnType<typeof signal<Change | undefined>> } | undefined
+  >(undefined);
+  const read = async () => {
+    const listed = (await host.request('history.folderChanges', {
+      path: worktree,
+      folder: path,
+      commit: revision.commit,
+    })) as Change[];
+    changes.set({ listed, chosen: signal(listed[0]) });
+  };
+  void read();
+  /** Puts one of them back as it was then, the others as they are: it's no longer listed. */
+  const revert = async (change: Change) => {
+    try {
+      // A file as a folder of itself, which takes in the name it had.
+      await host.request('history.revertFolder', {
+        path: worktree,
+        folder: change.path,
+        commit: revision.commit,
+      });
+      await reloadAll();
+      await read();
+    } catch (error) {
+      fail('Couldn’t Revert')(error);
+    }
+  };
   return () => {
-    const listed = changes.get();
-    if (!listed) return <p class="playground-code__note">Loading…</p>;
+    const read = changes.get();
+    if (!read) return <p class="playground-code__note">Loading…</p>;
+    const { listed, chosen } = read;
     if (listed.length === 0) return <p class="playground-code__note">No changes since</p>;
     return (
       <div class="playground-history__folder">
@@ -517,6 +550,13 @@ function FolderChanges(props: {
               data-path={change.path}
               on:click={() => {
                 chosen.set(change);
+              }}
+              on:contextmenu={(event: MouseEvent) => {
+                event.preventDefault();
+                chosen.set(change);
+                openContextMenu(props.services, CHANGE_MENU, event, {
+                  revert: () => void revert(change),
+                });
               }}
             >
               {change.from === undefined ? change.path : `${change.from} → ${change.path}`}

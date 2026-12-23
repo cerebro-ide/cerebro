@@ -201,6 +201,12 @@ describe('Local History', () => {
     // The worktree's top: every file; its versions as git names it.
     expect(await folderChanges(repo, '', before, git)).toHaveLength(5);
     expect(await fileHistory(repo, '.', git)).toHaveLength(2);
+    // One of the files alone, back under the name it had.
+    await revertFolder(repo, 'lib/y.ts', before, git);
+    expect(read(repo, 'src/y.ts')).toBe('y1');
+    expect(existsSync(join(repo, 'lib/y.ts'))).toBe(false);
+    expect(read(repo, 'src/x.ts')).toBe('x2');
+    renameSync(join(repo, 'src/y.ts'), join(repo, 'lib/y.ts'));
     await revertFolder(repo, 'src', before, git);
     expect(read(repo, 'src/x.ts')).toBe('x1');
     expect(read(repo, 'src/y.ts')).toBe('y1');

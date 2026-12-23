@@ -7,7 +7,17 @@ import { documentFor, saveFiles } from '../src/documents.js';
 import { useProjects, workspace } from '../src/environments.js';
 import { setupHistory } from '../src/history.js';
 import { projectTarget } from '../src/project.js';
-import { answer, closeAll, dialog, dialogText, FakeHost, press, project } from './fakes.js';
+import {
+  answer,
+  closeAll,
+  dialog,
+  dialogText,
+  FakeHost,
+  menuItem,
+  menuItems,
+  press,
+  project,
+} from './fakes.js';
 
 vi.mock('../src/project.js', { spy: true });
 
@@ -21,6 +31,8 @@ const REVISIONS = [
 ];
 const TEXTS: Record<string, string | null> = { c2: 'two\n', c1: 'one\n', c0: null };
 let revisions = REVISIONS;
+/** Whether the folder's files were put back. */
+let putBack = false;
 let failing: string | undefined;
 let recorded: () => Promise<void> = () => Promise.resolve();
 /** Records held back, by `hold`, until released. */
@@ -47,13 +59,17 @@ const host = new FakeHost({
   },
   // A folder's files changed since a version: none since the latest.
   'history.folderChanges': ({ commit }: { commit: string }) =>
-    commit === 'c2'
+    commit === 'c2' || putBack
       ? []
       : [
           { path: 'lib/y.ts', from: 'src/y.ts', status: 'renamed' },
           { path: 'src/a.ts', status: 'modified' },
         ],
-  'history.revertFolder': () => null,
+  'history.revertFolder': () => {
+    if (failing === 'history.revertFolder') throw new Error('locked');
+    putBack = true;
+    return null;
+  },
   'editorconfig.of': () => null,
   'fs.write': () => {
     if (failing === 'fs.write') throw new Error('disk full');
@@ -88,6 +104,7 @@ afterEach(async () => {
   host.asked.length = 0;
   revisions = REVISIONS;
   failing = undefined;
+  putBack = false;
   recorded = () => Promise.resolve();
   activeTab = '/r/src/a.ts';
   vi.mocked(projectTarget).mockReturnValue(undefined);
@@ -214,6 +231,35 @@ describe('Local History', () => {
     await expect
       .poll(() => host.params('history.revertFolder'))
       .toEqual([{ path: '/r', folder: 'src', commit: 'c1' }]);
+  });
+
+  it('reverts one of a folder’s files alone, from its menu, and lists what’s left', async () => {
+    vi.mocked(projectTarget).mockReturnValue({ path: '/r/src', name: 'src', kind: 'directory' });
+    expect(commands.isEnabled('history.revertSelection')).toBe(false);
+    commands.execute('history.show');
+    await dialog();
+    await userEvent.click(revision('c1'));
+    const file = () => document.querySelector('.playground-history__change[data-path="src/a.ts"]');
+    const choose = async () => {
+      await expect.poll(file).not.toBeNull();
+      await userEvent.click(file() as HTMLElement, { button: 'right' });
+      expect(await menuItems()).toEqual(['Revert Selection']);
+      expect(file()?.getAttribute('aria-selected')).toBe('true');
+      await userEvent.click(menuItem('Revert Selection'));
+    };
+    failing = 'history.revertFolder';
+    await choose();
+    await expect.poll(() => document.querySelectorAll('.cerebro-dialog')).toHaveLength(2);
+    expect(document.body.textContent).toContain('Couldn’t Revert');
+    await userEvent.keyboard('{Escape}');
+    failing = undefined;
+    await choose();
+    await expect.poll(dialogText).toContain('No changes since');
+    expect(host.params('history.revertFolder').at(-1)).toEqual({
+      path: '/r',
+      folder: 'src/a.ts',
+      commit: 'c1',
+    });
   });
 
   it('shows the worktree’s top as a folder, and not a group’s node or a folder elsewhere', async () => {
