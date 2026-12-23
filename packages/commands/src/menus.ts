@@ -7,12 +7,13 @@ import { makeObservable, ObservableArray, type Disposable } from '@cerebro-ide/r
 
 /**
  * A command, named there as the menu says if it says (IntelliJ's text for a place, as its
- * `action.GotoDeclaration.MainMenu.text`), else as the command; a submenu, whose items act on what
- * the menu does, or on its own `context`; or a heading, a group's title that isn't an item (IntelliJ's "Group By" in a view options menu), which can depend on what
- * the menu acts on (read reactively).
+ * `action.GotoDeclaration.MainMenu.text`), else as the command; a submenu; or a heading, a group's
+ * title that isn't an item (IntelliJ's "Group By" in a view options menu), which can depend on what
+ * the menu acts on (read reactively). A command, and a submenu's items, act on what the menu does, or
+ * on their own `context`.
  */
 export type MenuItemSpec =
-  | { command: string; label?: string }
+  | { command: string; label?: string; context?: unknown }
   | { submenu: string; label: string; context?: unknown }
   | { heading: string | ((context: unknown) => string) };
 

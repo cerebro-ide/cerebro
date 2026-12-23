@@ -332,6 +332,20 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   (1.3 s at most). Since #569, a failing test of that file prints git's last commands and whether each
   had ended.
 
+  Once locally too, in a full check on 2026-12-23 (5,067 ms): the commands printed had all ended, so
+  none was stuck then.
+
+- **Two browser tests that fail when the computer is slow** (both in that same check; each passes
+  alone):
+  - `code-block.test.tsx`, "take a blank or commented line's indent from the lines around it":
+    CodeMirror stops parsing 20 ms after an editor state is made, and the guides are then made from
+    half a tree. Measured: with the clock made to jump past that, the same wrong guide (`endLine` 3,
+    not 4). The test should wait for the whole parse (`ensureSyntaxTree`).
+  - `tool-tabs.test.tsx`, "scrolls tabs that don't fit, and lists them from the chevron": it checks
+    that the active tab is in view as soon as the chevron shows, which is a frame before the strip,
+    made narrower by it, scrolls again (`overflow.tsx`). From reading the code, not measured. The
+    test should wait for the tab to be in view.
+
 - **Double Shift twice didn't open Search Everywhere in main-app's tests,** cause not found: in CI in
   the Show History test (#221, 2026-11-12), and in a local full check with other tests running beside
   it, at the second double Shift of "shows the files that differ in a Changes tool window"
@@ -346,11 +360,6 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   Alt+Enter" (the bulb, commands, fixes across files).
 - **Merge conflicts:** see "Not yet" in the decision "Merge conflicts".
 - **The diff viewer:** see "Not yet" in the decision "The diff viewer, as IntelliJ's".
-- **The Log's Checkout submenu** (found 2026-11-11, adding the Log's commit menu, #182):
-  IntelliJ's lists the commit's branches, then Checkout Revision. Menus' items can be made from what
-  the menu acts on since 2026-12-23 (the commit menu's branch and tag submenus), which it waited
-  for. The Git submenu's Add to .gitignore did too (2026-11-16): IntelliJ's lists each .gitignore in
-  the file's folder or above it. Neither is approved yet.
 - **The e2e run's first app start can take over 5 s on macOS and Windows in CI** (measured
   2026-11-11, #179, run 43049756595: `app.test.ts`, the first file, timed out waiting 5 s for the
   window on both, its toolbar showing just then on macOS; the run's other starts took 0.2–0.9 s,

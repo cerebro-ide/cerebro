@@ -2,7 +2,7 @@ import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
 import { CodeEditor, DiffEditor, type EditorDocument } from '@cerebro-ide/ui-editor';
-import type { MenuServices } from '@cerebro-ide/ui-menu';
+import { openMenu, visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { setupBlame } from '../src/blame.js';
@@ -46,6 +46,7 @@ import {
   dialog,
   dialogText,
   FakeHost,
+  menuItem,
   menuItems,
   popupItems,
   press,
@@ -1019,6 +1020,50 @@ describe('the Git submenu’s Add to .gitignore', () => {
     vi.mocked(projectTarget).mockReturnValue({ path: wt, name: 'r', kind: 'directory' });
     expect(commands.get('git.file.ignore')?.visible?.(undefined)).toBe(false);
     vi.mocked(projectTarget).mockReset();
+  });
+
+  it('lists each .gitignore in the file’s folder and above it, as IntelliJ’s, or adds one', async () => {
+    git.changes = untracked;
+    activeTab = `${wt}/src/main/loose.ts`;
+    const entries = () => visibleEntries(services, 'editor/git/ignore');
+    const labels = () => entries().map((entry) => ('label' in entry ? entry.label : ''));
+    // None: the worktree's, to be made. Nothing but the exclude file before that's known.
+    expect(labels()).toEqual(['.git/info/exclude']);
+    await expect.poll(labels).toEqual(['Add to .gitignore', '.git/info/exclude']);
+    git.disk[`${wt}/.gitignore`] = '';
+    git.disk[`${wt}/src/main/.gitignore`] = 'dist\n';
+    // Not above it.
+    git.disk[`${wt}/docs/.gitignore`] = '';
+    await expect.poll(labels).toEqual(['src/main/.gitignore', '.gitignore', '.git/info/exclude']);
+    // The path is from the ignore file's folder.
+    openMenu(services, 'editor/git/ignore', { x: 10, y: 10 });
+    await userEvent.click(menuItem('src/main/.gitignore'));
+    await expect.poll(() => git.disk[`${wt}/src/main/.gitignore`]).toBe('dist\n/loose.ts\n');
+    expect(git.disk[`${wt}/.gitignore`]).toBe('');
+    await expect.poll(tabs).toContain(`${wt}/src/main/.gitignore`);
+    // A folder's own isn't one for it: its parent's are.
+    vi.mocked(projectTarget).mockReturnValue({
+      path: `${wt}/src/main`,
+      name: 'main',
+      kind: 'directory',
+    });
+    await expect.poll(labels).toEqual(['.gitignore', '.git/info/exclude']);
+    vi.mocked(projectTarget).mockReset();
+    // Not for a tracked file: no item, and nothing looked for.
+    activeTab = undefined;
+    expect(entries()).toEqual([]);
+  });
+
+  it('logs why the .gitignore files couldn’t be looked for', async () => {
+    git.changes = untracked;
+    activeTab = `${wt}/notes.txt`;
+    const error = new Error('gone');
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(host, 'request').mockRejectedValue(error);
+    visibleEntries(services, 'editor/git/ignore');
+    await expect
+      .poll(() => logged.mock.calls)
+      .toContainEqual(['Looking for .gitignore files failed', error]);
   });
 
   it('adds it to the repository’s .git/info/exclude instead', async () => {

@@ -25,6 +25,7 @@ import {
   batch,
   computed,
   effect,
+  ObservableMap,
   ObservableSet,
   signal,
   untracked,
@@ -1590,17 +1591,64 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
     },
   });
   // The Git submenu's Add to .gitignore: IntelliJ's `Git.Ignore.File` (`GitIgnoreFileActionGroup`,
-  // read from its source), there while Add would add something. Its items: the worktree's
-  // .gitignore (created, once asked, if there's none: `CreateNewIgnoreFileAction`) and the
-  // repository's .git/info/exclude (`AddToGitExcludeAction`). Each adds the file's path from the
-  // worktree's root, a folder's ending in `/` (`buildIgnoreEntryContent`, `ignoreUnderDirectory`),
+  // read from its source), there while Add would add something. Its items: each .gitignore in the
+  // file's folder or above it (`findSuitableIgnoreFiles`), or the worktree's, created once asked, if
+  // there's none (`CreateNewIgnoreFileAction`), and the repository's .git/info/exclude
+  // (`AddToGitExcludeAction`). Each adds the file's path from the ignore file's folder (the exclude
+  // file's, from the worktree's root), a folder's ending in `/` (`buildIgnoreEntryContent`, `ignoreUnderDirectory`),
   // on a line of its own at the end, then opens the ignore file, as IntelliJ's
   // `writeIgnoreFileEntries`. Not for the worktree's root, as IntelliJ's (`getCommonIgnoreFileRoot`).
   const ignorable = (c: unknown) => {
     const at = currentFolder(c) ?? currentFile(c);
     if (!at || at.path === '' || !untrackedHere(c)) return undefined;
-    return { worktree: at.worktree, entry: `/${at.path}${currentFolder(c) ? '/' : ''}` };
+    return { ...at, entry: `/${at.path}${currentFolder(c) ? '/' : ''}` };
   };
+  /** The .gitignore files in a path's folder and above it, from the worktree's root, nearest first. */
+  const ignoreFiles = new ObservableMap<string, readonly string[]>();
+  const findingIgnoreFiles = new Set<string>();
+  /**
+   * Those files as last found, looked for again as each menu that lists them shows: undefined until
+   * they're found the first time. The Git submenu asks as the menu it's in opens, before it does.
+   */
+  const ignoreFilesFor = (worktree: string, path: string) => {
+    const folders = path.split('/').slice(0, -1);
+    const candidates = [...folders.keys(), folders.length]
+      .map((depth) => [...folders.slice(0, depth), '.gitignore'].join('/'))
+      .reverse();
+    const key = `${worktree}/${candidates[0] as string}`;
+    if (!findingIgnoreFiles.has(key)) {
+      findingIgnoreFiles.add(key);
+      const host = hostFor(worktree) as Host;
+      Promise.all(
+        candidates.map((file) => host.request('fs.exists', { path: `${worktree}/${file}` })),
+      )
+        .then((there) => {
+          const found = candidates.filter((_, i) => there[i]);
+          if (found.join('\n') !== ignoreFiles.get(key)?.join('\n')) ignoreFiles.set(key, found);
+        })
+        .catch((error: unknown) => {
+          console.error('Looking for .gitignore files failed', error);
+        })
+        .finally(() => findingIgnoreFiles.delete(key));
+    }
+    return ignoreFiles.get(key);
+  };
+  /** The .gitignore its menu's item names; the worktree's from elsewhere (Find Action). */
+  type IgnoreContext = { ignoreFile?: string } | undefined;
+  menus.contribute({
+    menu: 'editor/git/ignore',
+    item: (c) => {
+      const at = ignorable(c);
+      const files = at && ignoreFilesFor(at.worktree, at.path);
+      if (files?.length === 0) return [{ command: 'git.file.ignore', label: 'Add to .gitignore' }];
+      return (files ?? []).map((ignoreFile) => ({
+        command: 'git.file.ignore',
+        label: ignoreFile.replaceAll('&', '&&'),
+        context: { ...(c as object | undefined), ignoreFile },
+      }));
+    },
+  });
+  menus.contribute({ menu: 'editor/git/ignore', item: { command: 'git.file.exclude' } });
   const ignoreIn = async (file: string, entry: string, tab: Tab) => {
     const doc = await documentFor(file);
     if ('error' in doc) throw new Error(doc.error);
@@ -1618,7 +1666,8 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
     run: async (c) => {
       const { worktree, entry } = ignorable(c) as { worktree: string; entry: string };
       const host = hostFor(worktree) as Host;
-      const file = `${worktree}/.gitignore`;
+      const name = (c as IgnoreContext)?.ignoreFile ?? '.gitignore';
+      const file = `${worktree}/${name}`;
       try {
         if (!(await host.request('fs.exists', { path: file }))) {
           // IntelliJ's question (`vcs.add.to.ignore.file.create.ignore.file.confirmation`).
@@ -1634,7 +1683,9 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
           if (!create) return;
           await host.request('fs.create', { path: file });
         }
-        await ignoreIn(file, entry, fileTab(worktree, '.gitignore'));
+        // Its folder, with the slash the entry starts with, taken off.
+        const from = entry.slice(name.length - '.gitignore'.length);
+        await ignoreIn(file, from, fileTab(worktree, name));
         await lists.get(worktree)?.refresh(true);
       } catch (error) {
         fail('Couldn’t Add to .gitignore')(error);

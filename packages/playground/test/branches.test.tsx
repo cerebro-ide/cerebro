@@ -1,6 +1,6 @@
 import { CommandRegistry, Keymap, MenuRegistry, type CommandSpec } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
-import { visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
+import { openMenu, visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
 import type { Tab } from '@cerebro-ide/layout';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -1039,6 +1039,38 @@ describe('New Branch', () => {
       });
     });
 
+    it('has a Checkout submenu, the commit’s local branches first, as IntelliJ’s', async () => {
+      const refs = ['HEAD -> refs/heads/main', 'refs/heads/a&b', 'refs/remotes/origin/main'];
+      const entries = (names: string[], menu: string) =>
+        visibleEntries({ commands, menus }, menu, at(names)).flatMap((entry) =>
+          'label' in entry && /checkout/i.test('command' in entry ? entry.command : entry.submenu)
+            ? [entry]
+            : [],
+        );
+      expect(entries(refs, 'log/commit')).toEqual([
+        { submenu: 'log/commit/checkout', label: 'Checkout' },
+      ]);
+      const [branch, revision] = entries(refs, 'log/commit/checkout');
+      expect(branch).toMatchObject({ command: 'git.branch.checkout', label: 'a&&b' });
+      expect(revision).toMatchObject({
+        command: 'log.checkoutRevision',
+        label: "Revision 'abc12345'",
+      });
+      // A click checks the branch out, not the commit.
+      openMenu({ commands, menus }, 'log/commit/checkout', { x: 10, y: 10 }, { context: at(refs) });
+      await userEvent.click(menuItem('a&b'));
+      await expect
+        .poll(() => host.params('git.checkout'))
+        .toEqual([{ path: '/r', branch: 'a&b', remote: false }]);
+      expect(host.params('git.checkoutRevision')).toEqual([]);
+      // The current branch, one checked out in another worktree, a remote one, a tag: none to list.
+      for (const none of [refs[0], 'refs/heads/side', refs[2], 'tag: refs/tags/v1']) {
+        expect(entries([none as string], 'log/commit')).toMatchObject([
+          { command: 'log.checkoutRevision', label: "Checkout Revision 'abc12345'" },
+        ]);
+      }
+    });
+
     /** The commit's menu's branch and tag submenus, and Rebase: what they're called, and act on. */
     const refEntries = (refs: string[], menu = 'log/commit', commits = 1) => {
       const context = at(refs);
@@ -1047,7 +1079,7 @@ describe('New Branch', () => {
         menu,
         commits === 1 ? context : { ...context, commits: [context.commit, context.commit] },
       ).flatMap((entry) =>
-        'submenu' in entry
+        'submenu' in entry && entry.label !== 'Checkout'
           ? [[entry.label, entry.submenu, entry.context]]
           : 'command' in entry && entry.command === 'log.rebaseOnto'
             ? [[entry.label]]

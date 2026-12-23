@@ -64,7 +64,7 @@ export interface MenuHandle {
 
 /** An item that can be shown: a registered command, or a submenu with visible items. */
 type Item =
-  | { command: string; label: string; dialog: boolean; icon?: string }
+  | { command: string; label: string; dialog: boolean; icon?: string; context?: unknown }
   | { submenu: string; label: string; context?: unknown };
 
 type Entry = Item | { separator: true } | { heading: string };
@@ -117,9 +117,9 @@ export function openContextMenu(
   return openMenu(services, menu, { x: event.clientX, y: event.clientY }, { context });
 }
 
-/** What a submenu's items act on: its own context, or its menu's. */
-export const submenuContext = (entry: { submenu: string }, context: unknown): unknown =>
-  'context' in entry ? entry.context : context;
+/** What an item acts on, or a submenu's items: its own context, or its menu's. */
+export const itemContext = (item: { context?: unknown }, context: unknown): unknown =>
+  'context' in item ? item.context : context;
 
 /**
  * A menu's visible entries, their labels and headings for `context`: hidden items removed (a
@@ -135,17 +135,19 @@ export function visibleEntries(services: MenuServices, menu: string, context?: u
         return [{ heading: typeof heading === 'string' ? heading : heading(context) }];
       }
       if ('submenu' in entry) {
-        const inside = visibleEntries(services, entry.submenu, submenuContext(entry, context));
+        const inside = visibleEntries(services, entry.submenu, itemContext(entry, context));
         return inside.some((e) => !('separator' in e)) ? [entry] : [];
       }
       const command = services.commands.get(entry.command);
-      if (!command || command.visible?.(context) === false) return [];
+      const on = itemContext(entry, context);
+      if (!command || command.visible?.(on) === false) return [];
       const item: Item = {
         command: command.id,
-        label: entry.label ?? command.text?.(context) ?? command.label,
+        label: entry.label ?? command.text?.(on) ?? command.label,
         dialog: command.dialog ?? false,
       };
       if (command.icon !== undefined) item.icon = command.icon;
+      if ('context' in entry) item.context = entry.context;
       return [item];
     });
   return items.filter(
@@ -272,21 +274,21 @@ class MenuSession implements MenuHandle {
     // Callers only pass items, never separators.
     const entry = visibleEntries(this.services, level.menu, level.context)[index] as Item;
     level.highlight = index;
+    const context = itemContext(entry, level.context);
     if ('submenu' in entry) {
       const open = this.levels[depth + 1];
       if (open?.from === index && !fromKeyboard) return;
       this.truncate(depth + 1);
       const item = level.element?.querySelector(`[data-index="${String(index)}"]`) as Element;
-      const context = submenuContext(entry, level.context);
       const sub = this.push(entry.submenu, { anchor: item, placement: 'right' }, context, index);
       if (fromKeyboard) {
         sub.highlight = step(visibleEntries(this.services, sub.menu, context), -1, 1);
       }
       return;
     }
-    if (!this.services.commands.isEnabled(entry.command, level.context)) return;
+    if (!this.services.commands.isEnabled(entry.command, context)) return;
     this.close('chosen');
-    this.services.commands.execute(entry.command, level.context);
+    this.services.commands.execute(entry.command, context);
   }
 
   private push(menu: string, position: MenuPosition, on: unknown, from: number): Level {
@@ -329,9 +331,10 @@ class MenuSession implements MenuHandle {
         }
         const label = parseLabel(entry.label);
         const isCommand = 'command' in entry;
-        const enabled = () => !isCommand || services.commands.isEnabled(entry.command, context);
+        const on = itemContext(entry, context);
+        const enabled = () => !isCommand || services.commands.isEnabled(entry.command, on);
         const checked = () =>
-          isCommand ? services.commands.isChecked(entry.command, context) : undefined;
+          isCommand ? services.commands.isChecked(entry.command, on) : undefined;
         const shortcut = () => {
           const key = isCommand ? services.keymap?.shortcutsFor(entry.command)[0] : undefined;
           return key === undefined ? '' : formatSequence(key, platform);
