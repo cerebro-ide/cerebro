@@ -2046,8 +2046,10 @@ and Quick Documentation").
   `file:///…/a.ts#2,17-2,22`, the name's line and column from 1, and one it can't resolve as its
   text alone. The documentation is that place's hover, from its file's document (unsaved changes
   too) and server; nothing changes where there's none.
-- **Not yet:** going back to the documentation a link was pressed in (IntelliJ's popup history);
-  IntelliJ's sections (parameters as a table); the Documentation tool window (Ctrl+Q again);
+- **Back and Forward** (added 2026-12-23) go through the pages once a link was followed, each scrolled
+  as it was left, as IntelliJ's popup's history: two buttons at the popup's top right, Quick Definition's
+  (`step-button.ts`). Their place and look are Claude's, open to change.
+- **Not yet:** keys for Back and Forward; IntelliJ's sections (parameters as a table); the Documentation tool window (Ctrl+Q again);
   documentation of the completion chosen in the completion list. (Signature help: see "Parameter
   Info".)
 

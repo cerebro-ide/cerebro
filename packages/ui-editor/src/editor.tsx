@@ -1138,6 +1138,16 @@ export const theme = EditorView.theme({
     scrollbarWidth: 'thin',
     scrollbarColor: `${variable('scrollbar')} transparent`,
   },
+  // Back and Forward, once a link in it was followed: at its top right, there as it's scrolled.
+  '.cerebro-doc__history': {
+    position: 'sticky',
+    top: '0',
+    float: 'right',
+    display: 'flex',
+    marginLeft: '8px',
+    borderRadius: '4px',
+    backgroundColor: variable('tooltip'),
+  },
   '.cerebro-doc__definition': {
     paddingBottom: '6px',
     marginBottom: '6px',
@@ -1192,7 +1202,8 @@ export const theme = EditorView.theme({
     color: variable('text'),
     font: 'inherit',
   },
-  '.cerebro-quickDef__step': {
+  // A popup's Back and Forward.
+  '.cerebro-step': {
     display: 'flex',
     padding: '2px',
     border: 'none',
@@ -1200,7 +1211,8 @@ export const theme = EditorView.theme({
     background: 'none',
     color: variable('text-muted'),
   },
-  '.cerebro-quickDef__step:hover': { background: variable('hover') },
+  '.cerebro-step:enabled:hover': { background: variable('hover') },
+  '.cerebro-step:disabled': { opacity: '0.4' },
   '.cerebro-quickDef__count': { color: variable('text-muted'), fontVariantNumeric: 'tabular-nums' },
   '.cerebro-quickDef__code': { minHeight: '0', overflow: 'auto', padding: '4px 0' },
   // A hint at the caret: why there's nothing to rename, the lines Reformat Code changed.
