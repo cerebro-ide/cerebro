@@ -277,6 +277,16 @@ for (const [kind, title, description] of INLAY_KINDS) {
     default: true,
   });
 }
+// WebStorm's, by its documentation ("Notifications").
+registry.register({
+  id: 'notifications.balloons',
+  title: 'Display balloon notifications',
+  description: 'Without them, notifications are in the Notifications tool window alone.',
+  page: 'notifications',
+  type: 'boolean',
+  default: true,
+  scopes: ['global'],
+});
 // The system's notifications of agent sessions, while no window of Cerebro is in use
 // (docs/design-needs-you.md).
 registry.register({

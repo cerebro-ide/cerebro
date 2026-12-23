@@ -3242,7 +3242,13 @@ themes. A package of its own, `ui-notifications`. Claude's choices, open to chan
 - **A commit says how it went in one,** as IntelliJ's ShowNotificationCommitResultHandler, sticky,
   each replacing the last: `2 files committed` with the message, or `Commit failed with error` with
   why. A failed commit was a dialog before (changed 2026-11-08).
-- **Not yet:** Settings → Notifications (each group's display type, turning balloons off);
+- **Display balloon notifications** (added 2026-12-23), in Settings → Notifications, on to start with,
+  as WebStorm's (its documentation, "Notifications"): off, they're in the tool window alone, its
+  button's dot saying so. For those that come after it's changed. The system's notifications of agent
+  sessions have their own two settings there.
+- **Not yet:** the rest of Settings → Notifications: each group's popup type, Show in tool window and
+  Play sound (Cerebro's notifications name no groups to list: nearly all are git's), and the
+  balloons' location;
   Suggestions, the timeline's other section; a notification's menu (Don't Show Again); search in
   the tool window; other events as notifications.
 

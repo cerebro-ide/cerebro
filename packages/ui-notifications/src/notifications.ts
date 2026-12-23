@@ -70,14 +70,21 @@ export class Notification {
 export class Notifications {
   /** Every notification, newest first. */
   readonly all = new ObservableArray<Notification>();
+  readonly #balloons: () => boolean;
   /** The ones not seen yet; read reactively. */
   readonly unread: Computed<Notification[]> = computed(() =>
     this.all.toArray().filter((n) => !n.read.get()),
   );
 
+  /** `balloons`: whether they show as balloons as they come, not in the tool window alone. */
+  constructor(balloons: () => boolean = () => true) {
+    this.#balloons = balloons;
+  }
+
   /** Adds a notification, shown as it says; `now` is when it came. */
   notify(spec: NotificationSpec, now = Date.now()): Notification {
-    const notification = new Notification(spec, now);
+    const shown: NotificationSpec = this.#balloons() ? spec : { ...spec, display: 'none' };
+    const notification = new Notification(shown, now);
     if (notification.group !== undefined) {
       for (const other of this.all.toArray()) {
         if (other.group === notification.group) other.balloon.set(false);
