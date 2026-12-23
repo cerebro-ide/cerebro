@@ -1742,8 +1742,7 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   takes them out when they're all in. A turn's files and ignored files have none. Which files are in
   is kept per worktree while the app runs, not between runs (Claude's choice, open to change).
 - **Below the tree:** Amend, the message (a plain text field, "Commit Message" as its placeholder),
-  then Commit. The order is a claim about IntelliJ's, from memory. The commit
-  options (author, sign-off), the message's history and commit checks are later.
+  then Commit. The order is a claim about IntelliJ's, from memory.
 - **The message typed is kept between runs** (added 2026-12-04), for each worktree, as IntelliJ
   keeps it in its changelist's description (`AbstractCommitMessagePolicy`, read from its source):
   here in the browser's storage. Only what's typed is kept: a merge's or an amended commit's
@@ -1782,7 +1781,23 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   the host's `git.tracked` (`git ls-files`); an untracked file is already listed, and an ignored one
   isn't asked about again until it's saved. **Commit saves the files it commits first,** so what's
   committed is what the editor shows (a claim that IntelliJ does the same).
-- **Not yet:** partial commits (lines or chunks) and changelists.
+- **Commit options** (added 2026-12-23, toward WebStorm: decision "TODO comments and their tool window"
+  has Ido's request), in a menu from a gear, right of Amend, and in Settings →
+  Version Control → Commit, for every project. The choices are Claude's, open to change; WebStorm's
+  documentation ("Commit and push changes") names the options, and says nothing of what's shown.
+  - **Sign-off Commit:** git's `--signoff`, off to start with.
+  - **Analyze Code:** the errors in the files committed, by their language servers; not warnings, as
+    those don't mark a file elsewhere. A file with no server has none.
+  - **Check TODO:** the TODO comments the last commit hasn't, told by their words, so one moved isn't
+    new: what an agent left to do.
+  - **Both checks are on to start with:** an agent's work is what's committed here, and its errors and
+    what it put off are what one would want to know first. What they find is told above the buttons
+    ("2 errors", "1 new TODO item"), each with Review, which lists them in the Find window, an error with its message, and Commit
+    turns to Commit Anyway. It checks again, and commits unless it finds something not told yet.
+  - A language server may still be loading, up to 30 seconds: after half a second it's said that the
+    files are being checked, with Skip to commit without waiting.
+- **Not yet:** partial commits (lines or chunks) and changelists; the commit options' Author, and the
+  checks that change files (Reformat Code, Optimize Imports) or run tests.
 
 ## Changing keys on the Keymap page (2026-11-01)
 

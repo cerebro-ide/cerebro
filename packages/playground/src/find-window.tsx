@@ -381,9 +381,9 @@ export function occurrencesTree(
   return roots;
 }
 
-/** A line found: its number, then its text with the matches bold. */
+/** A line found: its number, then its text with the matches bold, and what's said of it. */
 function Line(props: { match: TextMatch }) {
-  const { text, ranges } = props.match;
+  const { text, ranges, note } = props.match;
   const indent = text.length - text.trimStart().length;
   const parts: (string | Node)[] = [];
   let at = indent;
@@ -399,6 +399,7 @@ function Line(props: { match: TextMatch }) {
   return [
     <span class="playground-occurrences__number">{String(props.match.line + 1)}</span>,
     <span class="playground-occurrences__text">{parts}</span>,
+    ...(note === undefined ? [] : [<span class="playground-occurrences__count">{note}</span>]),
   ];
 }
 

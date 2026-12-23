@@ -596,6 +596,9 @@ setupChanges(services, {
   },
   openAt: navigation.openAt,
   showHistory,
+  showOccurrences: (found) => {
+    inFindWindow(found, true);
+  },
 });
 setupShelf(services, {
   open: openTab,

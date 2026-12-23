@@ -146,6 +146,7 @@ beforeAll(() => {
     show: () => undefined,
     openAt: () => undefined,
     showHistory: () => undefined,
+    showOccurrences: () => undefined,
   });
   setupShelf(services, {
     open,

@@ -1098,6 +1098,12 @@ body,
   border-top: 1px solid var(--cerebro-separator);
 }
 
+.playground-commit__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .playground-commit__amend {
   display: flex;
   align-items: center;
@@ -1132,9 +1138,19 @@ body,
   color: var(--cerebro-error);
 }
 
+.playground-commit__found {
+  margin: 0;
+}
+
 .playground-commit__buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+/* The buttons under each other where the window's too narrow for both. */
+.playground-commit__buttons > button {
+  white-space: nowrap;
 }
 
 /* A row's checkbox, for the next commit. */

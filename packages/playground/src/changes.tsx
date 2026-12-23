@@ -49,18 +49,21 @@ import type { TabContext } from './commands.js';
 import { projectTarget, projectTargets } from './project.js';
 import { formatBriefDate, formatCommitDate } from './dates.js';
 import type { LogCommit } from './git-log.js';
+import { COMMIT_OPTIONS, commitChecks, setupCommitOptions, type Finding } from './commit-checks.js';
 import { compareRefs } from './compare-branches.js';
 import { sessionName, sessionOf, sessionShown } from './sessions.js';
 import { branchName, natural } from './git-refs.js';
 import { isFavorite, repositoryOf } from './branch-favorites.js';
 import { directoryTree } from './directory-tree.js';
 import { BEFORE_SESSION, comparedName } from './diff-viewer.js';
+import type { Occurrences } from './find-window.js';
 import { favoriteIcon, icon } from './icons.js';
 import { KeptLists } from './kept-lists.js';
 import { carets } from './navigation.js';
 import { notifications } from './notifications.js';
 import { openPush } from './push.js';
 import { stateOf } from './repository-state.js';
+import { globalSettings } from './settings.js';
 
 export interface Change {
   path: string;
@@ -344,12 +347,16 @@ interface Changes {
   amend: Signal<boolean>;
   /** Amend's message, and the one it replaced: put back if Amend is turned off before an edit. */
   amended: { before: string; message: string } | undefined;
+  /** What the last Commit's checks found, for which it didn't: the next one does, if it's the same. */
+  found: Signal<readonly Finding[]>;
 }
 
 const lists = new Map<string, Changes>();
 
 /** The Merge Conflicts group's Resolve: given by `setupChanges`. */
 let resolveFromList: (() => void) | undefined;
+/** A commit's checks' Review: given by `setupChanges`. */
+let showFound: ChangesSetup['showOccurrences'] | undefined;
 
 /**
  * `listed` with the tracked files edited and not saved yet, as modified: IntelliJ lists a file in
@@ -660,6 +667,7 @@ function made(worktree: string): Changes {
       message,
       amend: signal(false),
       amended: undefined,
+      found: signal<readonly Finding[]>([]),
       refresh: (force = false) => (latestRead = read(force)),
     };
     const these = changes;
@@ -986,6 +994,8 @@ export interface ChangesSetup {
   openAt: (at: { path: string; line: number; column: number }) => void;
   /** Shows a file's history in the Log, its path from the repository's top. */
   showHistory: (paths: readonly string[]) => void;
+  /** Shows lines in the Find tool window: what a commit's checks found. */
+  showOccurrences: (occurrences: Occurrences) => void;
 }
 
 /** The commit message's field, if it shows. */
@@ -996,12 +1006,36 @@ const messageField = () =>
 const commitError = signal('');
 /** While a commit is under way. */
 const committing = signal(false);
+/** Goes on without the commit's checks, while they take long: a language server may be starting. */
+const skipChecks = signal<(() => void) | undefined>(undefined);
+/** How long the checks take before it's said that they run, in ms. */
+export const CHECKS_SHOWN_AFTER = 500;
+
+/** What the checks find in the files to commit; nothing once they're skipped. */
+async function checksOf(changes: Changes, files: readonly Change[]): Promise<Finding[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const skipped = new Promise<Finding[]>((resolve) => {
+    timer = setTimeout(() => {
+      skipChecks.set(() => {
+        resolve([]);
+      });
+    }, CHECKS_SHOWN_AFTER);
+  });
+  try {
+    const host = hostFor(changes.path) as Host;
+    return await Promise.race([commitChecks(host, changes.path, files), skipped]);
+  } finally {
+    clearTimeout(timer);
+    skipChecks.set(undefined);
+  }
+}
 
 /**
  * Commits the files put in, with the message, as IntelliJ's Commit button: it says what's missing
  * first. Amending needs no files: it can change only the message. How it went is a notification,
  * as IntelliJ's ShowNotificationCommitResultHandler: "2 files committed" with the message, or
- * "Commit failed with error" with why, each replacing the last. Says whether it committed.
+ * "Commit failed with error" with why, each replacing the last. What the checks find stops it, once:
+ * it's shown, and Commit again commits. Says whether it committed.
  */
 async function commit(changes: Changes): Promise<boolean> {
   if (committing.peek()) return false;
@@ -1027,17 +1061,23 @@ async function commit(changes: Changes): Promise<boolean> {
   try {
     // What's committed is what's on disk: the files put in are saved first, as IntelliJ's.
     await saveFiles(files.map((change) => `${changes.path}/${change.path}`));
+    const found = await checksOf(changes, files);
+    const told = JSON.stringify(found) === JSON.stringify(changes.found.peek());
+    changes.found.set(found);
+    if (found.length > 0 && !told) return false;
     await hostFor(changes.path)?.request('git.commit', {
       path: changes.path,
       files: files.map((change) => change.path),
       message,
       amend,
+      signOff: globalSettings.get('commit.signOff') === true,
     });
     saveDraft(changes.path, '');
     batch(() => {
       changes.message.set('');
       changes.amend.set(false);
       changes.amended = undefined;
+      changes.found.set([]);
     });
     notifications.notify({
       title: `${files.length === 0 ? 'No' : String(files.length)} ${files.length === 1 ? 'file' : 'files'} committed`,
@@ -1255,6 +1295,8 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
     commands.execute('vcs.resolveConflicts');
   };
   /** From the window's toolbar or menus, or a shortcut while it has the keyboard. */
+  showFound = setup.showOccurrences;
+  setupCommitOptions(services, () => current()?.found.set([]));
   /** Whether a command acts on the Commit window. */
   const here = (context: unknown) => viewOf(context) === 'changes';
   showCommit = () => {
@@ -2329,18 +2371,37 @@ function CommitPanel(props: { changes: Changes; services: MenuServices }): Node 
   const mac = props.services.keymap?.platform === 'mac';
   return (
     <div class="playground-commit">
-      <label class="playground-commit__amend">
-        <input
-          type="checkbox"
-          checked={() => changes.amend.get()}
-          on:change={() => {
-            flipAmend(changes).catch((error: unknown) => {
-              console.error('Reading the last commit failed', error);
-            });
+      <div class="playground-commit__top">
+        <label class="playground-commit__amend">
+          <input
+            type="checkbox"
+            checked={() => changes.amend.get()}
+            on:change={() => {
+              flipAmend(changes).catch((error: unknown) => {
+                console.error('Reading the last commit failed', error);
+              });
+            }}
+          />
+          Amend
+        </label>
+        <button
+          type="button"
+          class="cerebro-toolbar-button"
+          aria-label="Show Commit Options"
+          ref={tooltip({ text: () => 'Show Commit Options', placement: 'above' })}
+          on:click={(event) => {
+            const anchor = event.currentTarget as HTMLElement;
+            openMenu(
+              props.services,
+              COMMIT_OPTIONS,
+              { anchor, placement: 'below' },
+              { owner: anchor },
+            );
           }}
-        />
-        Amend
-      </label>
+        >
+          {icon('services')}
+        </button>
+      </div>
       <textarea
         class={() =>
           commitError.get() === ''
@@ -2382,6 +2443,34 @@ function CommitPanel(props: { changes: Changes; services: MenuServices }): Node 
           </p>
         )
       }
+      {() => {
+        const skip = skipChecks.get();
+        if (skip) {
+          return (
+            <p class="playground-commit__found" role="status">
+              Checking the files…{' '}
+              <button type="button" class="playground-link" on:click={skip}>
+                Skip
+              </button>
+            </p>
+          );
+        }
+        return changes.found.get().map(({ title, matches }) => (
+          <p class="playground-commit__found" role="alert">
+            {title}{' '}
+            <button
+              type="button"
+              class="playground-link"
+              on:click={() => {
+                const tab = `${title} to commit`;
+                showFound?.({ worktree: changes.path, tab, title: tab, matches, limited: false });
+              }}
+            >
+              Review
+            </button>
+          </p>
+        ));
+      }}
       <div class="playground-commit__buttons">
         <button
           type="button"
@@ -2391,7 +2480,7 @@ function CommitPanel(props: { changes: Changes; services: MenuServices }): Node 
             void commit(changes);
           }}
         >
-          Commit
+          {() => (changes.found.get().length > 0 ? 'Commit Anyway' : 'Commit')}
         </button>
         <button
           type="button"

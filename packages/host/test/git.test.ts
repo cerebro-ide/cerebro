@@ -1110,7 +1110,7 @@ describe('with real git', () => {
     writeFileSync(join(path, 'e.txt'), 'not committed');
     const named = ['a.txt', 'b.txt', 'c.txt', 'moved.txt', '*.txt'];
     const changes = (await listChanges(path)).filter((c) => named.includes(c.path));
-    await commit(path, changes, 'Commit them\n\nAll of them.', false, as);
+    await commit(path, changes, 'Commit them\n\nAll of them.', { amend: false }, as);
     expect(await listChanges(path)).toEqual([
       { path: 'e.txt', status: 'modified' },
       { path: 'staged.txt', status: 'added' },
@@ -1122,10 +1122,14 @@ describe('with real git', () => {
     expect(await committedText(path, 'd.txt')).toBe('');
     expect(await lastMessage(path)).toBe('Commit them\n\nAll of them.');
     // Amended, with no files: only its message changes, and what's staged stays out.
-    await commit(path, [], 'Reworded', true, as);
+    await commit(path, [], 'Reworded', { amend: true }, as);
     expect(await lastMessage(path)).toBe('Reworded');
     expect(run(path, 'log', '--format=%s', '-2')).toBe('Reworded\nmore\n');
     expect(await listChanges(path)).toHaveLength(2);
+    // Signed off, once.
+    await commit(path, [], 'Reworded', { amend: true, signOff: true }, as);
+    await commit(path, [], await lastMessage(path), { amend: true, signOff: true }, as);
+    expect(await lastMessage(path)).toBe('Reworded\n\nSigned-off-by: t <t@t>');
   });
 
   it('leaves an untracked file untracked when its commit fails', async () => {
@@ -1134,10 +1138,10 @@ describe('with real git', () => {
     writeFileSync(join(path, 'new.txt'), 'new');
     const changes = await listChanges(path);
     // An empty message: git refuses it.
-    await expect(commit(path, changes, '', false, as)).rejects.toThrow();
+    await expect(commit(path, changes, '', { amend: false }, as)).rejects.toThrow();
     expect(await listChanges(path)).toEqual([{ path: 'new.txt', status: 'untracked' }]);
     // Nothing was added: nothing to take back.
-    await expect(commit(path, [], '', true, as)).rejects.toThrow();
+    await expect(commit(path, [], '', { amend: true }, as)).rejects.toThrow();
   });
 
   it('commits a merge, as IntelliJ’s, what was staged besides staged again', async () => {
@@ -1165,14 +1169,14 @@ describe('with real git', () => {
     ).toThrow();
     const pick = async (...names: string[]) =>
       (await listChanges(path)).filter((c) => names.includes(c.path));
-    await expect(commit(path, await pick('m2.txt'), 'Merged', false, as)).rejects.toThrow(
+    await expect(commit(path, await pick('m2.txt'), 'Merged', {}, as)).rejects.toThrow(
       'Committing is not possible because you have unmerged files.',
     );
     writeFileSync(join(path, 'm1.txt'), 'resolved');
     run(path, 'add', 'm1.txt');
     writeFileSync(join(path, 'loose.txt'), 'new');
     // m3 left out: unstaged for the commit, staged again after.
-    await commit(path, await pick('m1.txt', 'm2.txt', 'loose.txt'), 'Merged', false, as);
+    await commit(path, await pick('m1.txt', 'm2.txt', 'loose.txt'), 'Merged', {}, as);
     expect(run(path, 'log', '-1', '--format=%s %p').split(' ')).toHaveLength(3);
     expect(await committedText(path, 'm1.txt')).toBe('resolved');
     expect(await committedText(path, 'm2.txt')).toBe('theirs');
@@ -1204,7 +1208,7 @@ describe('with real git', () => {
     );
     const changes = (await listChanges(path)).filter((c) => c.path === 'f1.txt');
     // An empty message: git refuses it.
-    await expect(commit(path, changes, '', false, as)).rejects.toThrow();
+    await expect(commit(path, changes, '', { amend: false }, as)).rejects.toThrow();
     expect(run(path, 'diff', '--cached', '--name-only')).toBe('f1.txt\nf2.txt\n');
   });
 

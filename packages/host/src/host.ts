@@ -1664,13 +1664,14 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('git.commit', async (params) => {
     const worktree = text(params, 'path');
     const message = text(params, 'message');
-    const p = params as { files?: unknown; amend?: unknown };
+    const p = params as { files?: unknown; amend?: unknown; signOff?: unknown };
     if (!Array.isArray(p.files) || !p.files.every((f) => typeof f === 'string')) {
       throw new ResponseError(ErrorCodes.InvalidParams, 'files must be a list of paths');
     }
     const files = new Set(p.files);
     const changes = (await listChanges(worktree, git)).filter((c) => files.has(c.path));
-    await commit(worktree, changes, message, p.amend === true, git);
+    const options = { amend: p.amend === true, signOff: p.signOff === true };
+    await commit(worktree, changes, message, options, git);
     return listChanges(worktree, git);
   });
   /** A request's list of files, by path: its `files`, or another `key`. */

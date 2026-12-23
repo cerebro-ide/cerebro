@@ -233,6 +233,18 @@ describe('the Find window', () => {
   });
 });
 
+it('says what’s said of a line after it: an error’s message', async () => {
+  showOccurrences({
+    worktree: '/r',
+    tab: '1 error',
+    title: '1 error',
+    matches: [{ ...match('/r/a.ts', 0, 'let a = b;', [[8, 9]]), note: 'Cannot find name b' }],
+    limited: false,
+  });
+  mount();
+  await expect.poll(rows).toEqual(['a.ts1 match', '1let a = b;Cannot find name b']);
+});
+
 describe('the Find window’s tabs', () => {
   const services = { commands: new CommandRegistry(), menus: new MenuRegistry() };
   const menus: { menu: string; tab: unknown }[] = [];
