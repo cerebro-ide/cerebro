@@ -19,7 +19,8 @@
 // - Collapse Linear Branches (`CollapsedActionManager`'s `COLLAPSE_ALL`, with
 //   `LinearFragmentGenerator` and `FragmentGenerator`): from each commit shown, top down, the
 //   longest run of short fragments below it (each closed under 10 commits, its middle without a
-//   branch's head) is hidden behind a dotted edge from its top to its bottom. The layout is still
+//   branch's head) is hidden behind a dotted edge from its top to its bottom. A click on a line folds
+//   the run it's in, and on a dotted one opens it. The layout is still
 //   the whole graph's, as IntelliJ's visible graph keeps its permanent graph's.
 
 /** A commit in the graph: its parents in the graph (those of the Log's), and the refs at it. */
@@ -47,6 +48,8 @@ export type PrintElement =
       color: number;
       /** Hidden commits' place, from Collapse Linear Branches. */
       dotted: boolean;
+      /** The commits it joins, where a click on it folds the run it's in, or opens a dotted one. */
+      line?: Fold;
     }
   /** A short line from the row's middle with an arrow at its end: an edge cut short. */
   | {
@@ -177,80 +180,194 @@ export function colorToken(id: number): number {
 /** IntelliJ's `SHORT_FRAGMENT_MAX_SIZE`: a fragment closes before it has this many commits. */
 const SHORT_FRAGMENT = 10;
 
+/** A run of commits hidden behind a dotted edge: the commits above it and below it, by hash. */
+export type Fold = readonly [up: string, down: string];
+
+/** What's folded in the graph. */
+export interface Folding {
+  /** Collapse Linear Branches. */
+  all: boolean;
+  /** Of those it folds, the ones opened since, by the commit above them. */
+  opened: readonly string[];
+  /** Those folded one by one, the latest last. */
+  folds: readonly Fold[];
+}
+
+export const UNFOLDED: Folding = { all: false, opened: [], folds: [] };
+
+/** The rows hidden, and the dotted edges standing for them, each [its top, its bottom]. */
+interface Hidden {
+  hidden: ReadonlySet<number>;
+  dotted: readonly (readonly [number, number])[];
+}
+
+type Rows = readonly (readonly number[])[];
+
 /**
- * What Collapse Linear Branches hides, as IntelliJ's `COLLAPSE_ALL`: the rows hidden, and the
- * dotted edges standing for them, each [its top, its bottom]. `parents` and `children` are each
- * row's in the graph; `pinned`, the rows a branch's head is at, which no fragment hides
- * (`PermanentGraphInfo.getBranchNodeIds`).
+ * The graph's linear fragments, as IntelliJ's `LinearFragmentGenerator` and `FragmentGenerator`
+ * find them. `parents` and `children` are each row's in the graph; `pinned`, the rows a branch's
+ * head is at, which no fragment hides (`PermanentGraphInfo.getBranchNodeIds`).
  */
-export function collapseLinearBranches(
-  parents: readonly (readonly number[])[],
-  children: readonly (readonly number[])[],
-  pinned: ReadonlySet<number>,
-): { hidden: Set<number>; dotted: [number, number][] } {
-  const at = (rows: readonly (readonly number[])[], row: number) => rows[row] as number[];
-  // `LinearFragmentGenerator.getDownFragment`: from a row, the first row below every path from it
-  // meets, within the fragment's size, with none of a branch's heads, or ends, in its middle.
-  const fragment = (start: number): [number, number] | undefined => {
+export class LinearBranches {
+  constructor(
+    private readonly parents: Rows,
+    private readonly children: Rows,
+    private readonly pinned: ReadonlySet<number>,
+  ) {}
+
+  /**
+   * `getDownFragment`: from a row, the first row below every path from it meets, within the
+   * fragment's size, with none of a branch's heads, or ends, in its middle.
+   */
+  private below(start: number): number | undefined {
+    return this.meeting(start, this.parents, this.children, (a, b) => a - b);
+  }
+
+  /** `getUpFragment`: the same, above it. */
+  private above(start: number): number | undefined {
+    return this.meeting(start, this.children, this.parents, (a, b) => b - a);
+  }
+
+  private meeting(
+    start: number,
+    next: Rows,
+    back: Rows,
+    order: (a: number, b: number) => number,
+  ): number | undefined {
     const black = new Set([start]);
-    const gray = new Set(at(parents, start));
+    const gray = new Set(next[start]);
     while (black.size < SHORT_FRAGMENT) {
       // IntelliJ's walks a hash set; in the rows' order here is a claim.
       const found = [...gray]
-        .sort((a, b) => a - b)
-        .find((row) => at(children, row).every((p) => black.has(p)));
+        .sort(order)
+        .find((row) => (back[row] as number[]).every((p) => black.has(p)));
       if (found === undefined) return undefined;
-      if (gray.size === 1) return [start, found];
-      const after = at(parents, found);
-      if (after.length === 0 || pinned.has(found)) return undefined;
+      if (gray.size === 1) return found;
+      const after = next[found] as number[];
+      if (after.length === 0 || this.pinned.has(found)) return undefined;
       black.add(found);
       gray.delete(found);
       for (const row of after) gray.add(row);
     }
     return undefined;
-  };
-  // `getLongFragment`: short fragments joined down, until a branch's head. IntelliJ's joins them
-  // up too, for the fragment around a commit clicked; from each commit shown, top down, that finds
-  // nothing more (none in 200,000 random graphs of 3 to 9 commits: a claim, not a proof).
-  const long = (start: [number, number] | undefined): [number, number] | undefined => {
-    if (!start) return undefined;
-    const [up] = start;
-    let [, down] = start;
-    let next: [number, number] | undefined;
-    while ((next = fragment(down)) && !pinned.has(down)) down = next[1];
-    if (down !== start[1]) return [up, down];
-    return at(parents, up).length !== 1 ? start : undefined;
-  };
-  // `FragmentGenerator.getMiddleNodes`, strict: the rows on a path from the top to the bottom.
-  const walk = (
-    start: number,
-    rows: readonly (readonly number[])[],
-    stop: (row: number) => boolean,
-  ) => {
-    const seen = new Set<number>();
-    const stack = [start];
-    while (stack.length > 0) {
-      const row = stack.pop() as number;
-      if (seen.has(row) || stop(row)) continue;
-      seen.add(row);
-      stack.push(...at(rows, row));
-    }
-    return seen;
-  };
-  const hidden = new Set<number>();
-  const dotted: [number, number][] = [];
-  for (let row = 0; row < parents.length; row++) {
-    if (hidden.has(row)) continue;
-    const found = long(fragment(row));
-    if (!found) continue;
-    const [up, down] = found;
-    const below = walk(up, parents, (r) => r > down);
-    for (const r of walk(down, children, (r) => r < up)) {
-      if (below.has(r) && r !== up && r !== down) hidden.add(r);
-    }
-    dotted.push(found);
   }
-  return { hidden, dotted };
+
+  /** Short fragments joined down from a fragment's bottom, until a branch's head. */
+  private down(from: number): number {
+    let down = from;
+    let next: number | undefined;
+    while (!this.pinned.has(down) && (next = this.below(down)) !== undefined) down = next;
+    return down;
+  }
+
+  /** `FragmentGenerator.getMiddleNodes`, strict: the rows on a path from the top to the bottom. */
+  between(up: number, down: number): number[] {
+    const walk = (start: number, rows: Rows, stop: (row: number) => boolean) => {
+      const seen = new Set<number>();
+      const stack = [start];
+      while (stack.length > 0) {
+        const row = stack.pop() as number;
+        if (seen.has(row) || stop(row)) continue;
+        seen.add(row);
+        stack.push(...(rows[row] as number[]));
+      }
+      return seen;
+    };
+    const below = walk(up, this.parents, (row) => row > down);
+    return [...walk(down, this.children, (row) => row < up)].filter(
+      (row) => below.has(row) && row !== up && row !== down,
+    );
+  }
+
+  /** The short fragment an edge is in: IntelliJ's `getRelativeFragment` (a claim, from memory). */
+  private near(up: number, down: number): [number, number] | undefined {
+    let top = up;
+    for (let i = 0; i < SHORT_FRAGMENT; i++) {
+      const below = this.below(top);
+      if (below !== undefined && below >= down) return [top, below];
+      // Not from here: from the commit above, along the one line there is.
+      const above = this.children[top] as number[];
+      if (above.length !== 1) return undefined;
+      top = above[0] as number;
+    }
+    return undefined;
+  }
+
+  /** Whether an edge is in a run of commits to fold, without following the run to its ends. */
+  foldable(up: number, down: number): boolean {
+    const found = this.near(up, down);
+    if (!found) return false;
+    const [top, bottom] = found;
+    return (
+      (this.parents[top] as number[]).length !== 1 ||
+      (!this.pinned.has(bottom) && this.below(bottom) !== undefined) ||
+      (!this.pinned.has(top) && this.above(top) !== undefined)
+    );
+  }
+
+  /** `getLongFragment`: the run a foldable edge is in, joined down and up until a branch's head. */
+  around(up: number, down: number): [number, number] {
+    let [top, bottom] = this.near(up, down) as [number, number];
+    bottom = this.down(bottom);
+    let next: number | undefined;
+    while (!this.pinned.has(top) && (next = this.above(top)) !== undefined) top = next;
+    return [top, bottom];
+  }
+
+  /**
+   * Collapse Linear Branches' runs (IntelliJ's `COLLAPSE_ALL`): from each commit left shown, top
+   * down. Joined down alone: up finds nothing more from there (none in 200,000 random graphs of 3
+   * to 9 commits: a claim, not a proof).
+   */
+  private *all(): Generator<[number, number]> {
+    const hidden = new Set<number>();
+    for (let up = 0; up < this.parents.length; up++) {
+      if (hidden.has(up)) continue;
+      const short = this.below(up);
+      if (short === undefined) continue;
+      const down = this.down(short);
+      // A commit and its one parent: nothing between them.
+      if (down === short && (this.parents[up] as number[]).length === 1) continue;
+      for (const row of this.between(up, down)) hidden.add(row);
+      yield [up, down];
+    }
+  }
+
+  /** Whether what's between is still a run: nothing leaves it since, a new branch or its head. */
+  private closed(up: number, middle: readonly number[]): boolean {
+    const own = new Set(middle);
+    return middle.every(
+      (row) =>
+        !this.pinned.has(row) &&
+        (this.children[row] as number[]).every((child) => child === up || own.has(child)),
+    );
+  }
+
+  /**
+   * What's hidden with some runs folded, the first given first, and with `all`, all but those
+   * opened, by their tops. One that overlaps those before it is left out.
+   */
+  hide(
+    folds: readonly (readonly [number, number])[],
+    all: boolean,
+    opened: ReadonlySet<number>,
+  ): Hidden {
+    const hidden = new Set<number>();
+    const ends = new Set<number>();
+    const dotted: (readonly [number, number])[] = [];
+    const fold = (up: number, down: number) => {
+      const middle = this.between(up, down);
+      if (hidden.has(up) || hidden.has(down)) return;
+      if (middle.some((row) => hidden.has(row) || ends.has(row))) return;
+      if (!this.closed(up, middle)) return;
+      for (const row of middle) hidden.add(row);
+      ends.add(up).add(down);
+      dotted.push([up, down]);
+    };
+    for (const [up, down] of folds) fold(up, down);
+    if (all) for (const [up, down] of this.all()) if (!opened.has(up)) fold(up, down);
+    return { hidden, dotted };
+  }
 }
 
 export class GraphLayout {
@@ -264,6 +381,8 @@ export class GraphLayout {
   /** The whole graph's layout indexes, by its rows; a row shown is `whole[row]` there. */
   private readonly layoutIndex: Int32Array;
   private readonly whole: number[] = [];
+  /** The whole graph's commits. */
+  private readonly hashes: readonly string[];
   /** The heads, by their rows in the whole graph. */
   private readonly heads: number[] = [];
   private readonly headIndexes: number[] = [];
@@ -275,14 +394,17 @@ export class GraphLayout {
   private readonly longEdgeSize: number;
   private readonly visiblePartSize: number;
   private readonly edgeWithArrowSize: number;
-  /** The commits shown, in their order: all, unless linear branches are collapsed. */
+  /** The commits shown, in their order: all, unless some are folded. */
   readonly shown: readonly string[];
+  private readonly branches: LinearBranches;
+  private readonly lines = new Map<number, { line?: Fold }>();
 
-  constructor(commits: readonly GraphCommit[], showLongEdges = false, collapse = false) {
+  constructor(commits: readonly GraphCommit[], showLongEdges = false, folding: Folding = UNFOLDED) {
     this.longEdgeSize = showLongEdges ? VERY_LONG_EDGE_SIZE : LONG_EDGE_SIZE;
     this.visiblePartSize = showLongEdges ? VERY_LONG_EDGE_PART_SIZE : LONG_EDGE_PART_SIZE;
     this.edgeWithArrowSize = showLongEdges ? LONG_EDGE_SIZE : Number.MAX_SAFE_INTEGER;
 
+    this.hashes = commits.map((commit) => commit.hash);
     // The whole graph: each commit's parents by row (-1, one not in the graph), and children.
     const rowOf = new Map<string, number>();
     commits.forEach((commit, i) => rowOf.set(commit.hash, i));
@@ -338,9 +460,13 @@ export class GraphLayout {
     }
 
     // The rows shown, and their edges.
-    const { hidden, dotted } = collapse
-      ? collapseLinearBranches(inGraph, children, pinned)
-      : { hidden: new Set<number>(), dotted: [] };
+    this.branches = new LinearBranches(inGraph, children, pinned);
+    const rows = folding.folds.toReversed().flatMap(([a, b]): [number, number][] => {
+      const [up, down] = [rowOf.get(a), rowOf.get(b)];
+      return up === undefined || down === undefined ? [] : [[up, down]];
+    });
+    const opened = new Set(folding.opened.map((hash) => rowOf.get(hash) ?? -1));
+    const { hidden, dotted } = this.branches.hide(rows, folding.all, opened);
     const shownRow = new Map<number, number>();
     commits.forEach((commit, i) => {
       if (hidden.has(i)) return;
@@ -388,6 +514,37 @@ export class GraphLayout {
   /** A commit's row, if it's in the graph. */
   rowOf(hash: string): number | undefined {
     return this.index.get(hash);
+  }
+
+  /** The run of commits an edge that can be folded is in: what folding it hides. */
+  around([up, down]: Fold): Fold {
+    const row = (hash: string) => this.whole[this.index.get(hash) as number] as number;
+    const [top, bottom] = this.branches.around(row(up), row(down));
+    return [this.hashes[top] as string, this.hashes[bottom] as string];
+  }
+
+  /** Whether an edge is in the same run as one that can be folded, by the commits it joins. */
+  run(line: Fold): (edge: Fold) => boolean {
+    const [top, bottom] = this.around(line);
+    const row = (hash: string) => this.whole[this.index.get(hash) as number] as number;
+    const middle = new Set(
+      this.branches.between(row(top), row(bottom)).map((i) => this.hashes[i] as string),
+    );
+    return ([up, down]) => (up === top || middle.has(up)) && (down === bottom || middle.has(down));
+  }
+
+  /** What a click on an edge folds or opens, as an element says it; nothing for some. */
+  private line(id: number): { line?: Fold } {
+    let found = this.lines.get(id);
+    if (!found) {
+      const { up, down, dotted } = this.edges[id] as GraphEdge;
+      const whole = (row: number) => this.whole[row] as number;
+      const does =
+        down !== -1 && (dotted === true || this.branches.foldable(whole(up), whole(down)));
+      found = does ? { line: [this.shown[up] as string, this.shown[down] as string] } : {};
+      this.lines.set(id, found);
+    }
+    return found;
   }
 
   /** What a row draws. */
@@ -535,6 +692,7 @@ export class GraphLayout {
               arrow: arrow === direction,
               color: this.edgeColor(id),
               dotted: (this.edges[id] as GraphEdge).dotted === true,
+              ...this.line(id),
             });
           }
         }
@@ -556,6 +714,7 @@ export class GraphLayout {
             ...(arrow === direction ? this.leads(id, direction) : {}),
             color,
             dotted: (this.edges[id] as GraphEdge).dotted === true,
+            ...this.line(id),
           });
         } else {
           // Its end isn't in the next row: it's cut here, where its arrow is.

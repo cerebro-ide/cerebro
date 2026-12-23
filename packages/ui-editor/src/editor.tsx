@@ -98,7 +98,7 @@ import { variable } from './variable.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
 import { codeVision, type AskVision } from './code-vision.js';
-import { inlayHints, type AskInlays } from './inlays.js';
+import { inlayHints, type AskInlays, type InlayLink } from './inlays.js';
 import { fileScopes, type AskScopes } from './scopes.js';
 import { breadcrumbs, type BreadcrumbsPlace } from './breadcrumbs.js';
 import { stickyHeight, stickyLines } from './sticky-lines.js';
@@ -239,6 +239,11 @@ export interface CodeEditorProps {
    * setting); none while it gives nothing to ask.
    */
   inlays?: () => AskInlays | undefined;
+  /**
+   * Goes to a type or parameter named in a hint, clicked with Go to Declaration's click's modifiers
+   * held (`mouse`). None: they aren't links.
+   */
+  onInlayLink?: (at: InlayLink['at']) => void;
   /**
    * The file's symbols, given its text: its classes, functions and the like, for the sticky lines
    * and the breadcrumbs. Asked as it opens, and once an edit has settled. None: neither.
@@ -1004,6 +1009,8 @@ export const theme = EditorView.theme({
   // The symbol at the caret, where it's read and where it's written, as IntelliJ's.
   '.cerebro-usage': { backgroundColor: variable('editor-usage') },
   '.cerebro-usage--write': { backgroundColor: variable('editor-usage-write') },
+  // The symbol whose breadcrumb the pointer is on: in the usages' colour, a claim.
+  '.cerebro-pointed': { backgroundColor: variable('editor-usage') },
   // Their marks over the scrollbar's band: in the thumb's 10px, 2px from the edge (where in the band
   // is a claim; IntelliJ's stripe is 14px beside its thumb), under the thumb, never in the way.
   '.cerebro-stripe': {
@@ -1674,7 +1681,6 @@ export function CodeEditor(props: CodeEditorProps): Node {
     props.documentation ? documentation(props.documentation, props.onLink) : [],
     props.parameterInfo ? parameterInfo(props.parameterInfo) : [],
     doc && props.renaming && props.onRename ? renaming(props.renaming, props.onRename) : [],
-    activeLine,
     // Marks the caret's line (`cm-activeLine`), painted by the layer.
     highlightActiveLine(),
     indenting.of(indentUnit.of(indentUnitOf(props.indent?.() ?? DEFAULT_INDENT))),
@@ -1761,6 +1767,8 @@ export function CodeEditor(props: CodeEditorProps): Node {
     syntaxHighlighting(highlight),
     ...(language ? [language] : []),
     settings.of(configure()),
+    // The last, so that what else is behind the text shows over it, a breadcrumb's symbol too.
+    activeLine,
   ];
   const view = new EditorView({
     parent: shadow,
@@ -1815,7 +1823,10 @@ export function CodeEditor(props: CodeEditorProps): Node {
   // Hints shown or not, or others asked for.
   const hints = effect(() => {
     const ask = props.inlays?.();
-    view.dispatch({ effects: hinting.reconfigure(ask ? inlayHints(ask) : []) });
+    const { onInlayLink: go, mouse } = props;
+    const links = go &&
+      mouse && { linking: (event: MouseEvent | KeyboardEvent) => mouse().isLink(event), go };
+    view.dispatch({ effects: hinting.reconfigure(ask ? inlayHints(ask, links) : []) });
     return undefined;
   });
   // The settings apply as they change, without rebuilding the editor.

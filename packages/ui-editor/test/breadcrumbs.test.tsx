@@ -1,5 +1,6 @@
 import '@cerebro-ide/theme/themes.css';
 import '../src/styles.css';
+import { Text } from '@codemirror/state';
 import { render } from '@cerebro-ide/jsx';
 import { signal } from '@cerebro-ide/reactive';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -91,6 +92,46 @@ describe('breadcrumbs', () => {
     expect(onLeave).toHaveBeenCalledTimes(1);
     expect(names()).toEqual(['Shape']);
     expect(root.activeElement?.classList.contains('cm-content')).toBe(true);
+  });
+
+  it('highlight a symbol’s text while the pointer is on it', async () => {
+    const doc = new EditorDocument(TEXT);
+    const { root, crumbs, names } = mount({ document: doc });
+    await expect.poll(names).toEqual(['Shape']);
+    const lines = root.querySelectorAll('.cm-line');
+    await userEvent.click(lines[2] as Element);
+    /** The lines behind which it shows, by number. */
+    const highlighted = () => {
+      const marks = [...root.querySelectorAll('.cerebro-pointed')].map((mark) =>
+        mark.getBoundingClientRect(),
+      );
+      return [...root.querySelectorAll('.cm-line')].flatMap((line, i) => {
+        const { top, height } = line.getBoundingClientRect();
+        const middle = top + height / 2;
+        return marks.some((mark) => mark.top < middle && middle < mark.bottom) ? [i + 1] : [];
+      });
+    };
+    expect(highlighted()).toEqual([]);
+    await userEvent.hover(crumbs()[1] as Element);
+    await expect.poll(highlighted).toEqual([2, 3, 4]);
+    // Over the caret's line's background, under the selection.
+    const depth = (layer: string) =>
+      Number(getComputedStyle(root.querySelector(layer) as Element).zIndex);
+    expect(depth('.cerebro-pointedLayer')).toBeGreaterThan(depth('.cerebro-activeLineLayer'));
+    expect(depth('.cerebro-pointedLayer')).toBeLessThan(depth('.cm-selectionLayer'));
+    await userEvent.hover(crumbs()[0] as Element);
+    await expect.poll(highlighted).toEqual([1, 2, 3, 4, 5]);
+    await userEvent.hover(lines[6] as Element);
+    await expect.poll(highlighted).toEqual([]);
+    // Gone once the text changes, or the caret moves, as a click there moves it.
+    await userEvent.hover(crumbs()[0] as Element);
+    await expect.poll(() => highlighted().length).toBe(5);
+    doc.text.set(Text.of(`${TEXT}more();`.split('\n')));
+    await expect.poll(highlighted).toEqual([]);
+    await userEvent.hover(crumbs()[1] as Element);
+    await expect.poll(highlighted).toEqual([2, 3, 4]);
+    await userEvent.click(crumbs()[1] as Element);
+    await expect.poll(highlighted).toEqual([]);
   });
 
   it('go above the text or below it as asked, or nowhere', async () => {

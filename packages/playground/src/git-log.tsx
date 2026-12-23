@@ -81,6 +81,9 @@ import { exactly, ME, resolveUsers, type Author } from './log-users.js';
 import {
   colorToken,
   GraphLayout,
+  UNFOLDED,
+  type Fold,
+  type Folding,
   type GraphCommit,
   type GraphRow,
   type PrintElement,
@@ -265,27 +268,37 @@ function graphElement(element: PrintElement): Node {
   return <path class={`playground-log__line ${color}`} d={d} />;
 }
 
+/** What clicks on a row's graph do. */
+interface GraphClicks {
+  go: (hash: string) => void;
+  /** None where the graph doesn't fold. */
+  fold?: ((line: Fold) => void) | undefined;
+  unfold: (line: Fold) => void;
+  /** The pointer is on a line, dotted or not; on none. */
+  point: (line?: Fold, dotted?: boolean) => void;
+  /** Whether a line is in the run the pointer is on. Read reactively. */
+  pointed: (line: Fold) => boolean;
+}
+
 /**
- * An element as drawn; an arrow's, a click on it, or near it, goes to the commit it leads to, as
- * WebStorm's (its documentation, "Log tab"), without selecting the row it's in.
+ * An element as drawn, with what a click on it, or near it, does, without selecting the row it's
+ * in: an arrow goes to the commit it leads to, as WebStorm's (its documentation, "Log tab"); a line
+ * folds the run of commits it's in; a dotted one opens it.
  */
-function leading(element: PrintElement, drawn: Node, go: (hash: string) => void): Node {
-  const hash = element.kind === 'node' ? undefined : element.leads;
-  if (hash === undefined) return drawn;
-  const { position, direction } = element as Exclude<PrintElement, { kind: 'node' }>;
-  return (
-    <g
-      class="playground-log__leading"
-      on:mousedown={(event) => {
-        event.stopPropagation();
-        event.preventDefault();
-      }}
-      on:click={(event) => {
-        event.stopPropagation();
-        go(hash);
-      }}
-    >
-      {drawn}
+function clickable(element: PrintElement, drawn: Node, clicks: GraphClicks): Node {
+  const { fold } = clicks;
+  if (element.kind === 'node') return drawn;
+  const { position, direction, leads } = element;
+  const line = element.kind === 'edge' ? element.line : undefined;
+  let click: () => void;
+  let area: Node;
+  let look: string | (() => string) = 'playground-log__leading';
+  let hover: { 'on:mouseenter'?: () => void; 'on:mouseleave'?: () => void } = {};
+  if (leads !== undefined) {
+    click = () => {
+      clicks.go(leads);
+    };
+    area = (
       <rect
         class="playground-log__leading-area"
         x={String(x(position) - COLUMN / 2)}
@@ -293,12 +306,48 @@ function leading(element: PrintElement, drawn: Node, go: (hash: string) => void)
         width={String(COLUMN)}
         height={String(ROW / 2)}
       />
+    );
+  } else if (line && fold) {
+    const { dotted } = element as { dotted: boolean };
+    click = () => {
+      (dotted ? clicks.unfold : fold)(line);
+    };
+    look = () =>
+      clicks.pointed(line)
+        ? 'playground-log__folding playground-log__folding--pointed'
+        : 'playground-log__folding';
+    hover = {
+      'on:mouseenter': () => {
+        clicks.point(line, dotted);
+      },
+      'on:mouseleave': () => {
+        clicks.point();
+      },
+    };
+    // The line itself, wide enough to hit.
+    area = <path class="playground-log__folding-area" d={(drawn as Element).getAttribute('d')} />;
+  } else return drawn;
+  return (
+    <g
+      class={look}
+      {...hover}
+      on:mousedown={(event) => {
+        event.stopPropagation();
+        event.preventDefault();
+      }}
+      on:click={(event) => {
+        event.stopPropagation();
+        click();
+      }}
+    >
+      {drawn}
+      {area}
     </g>
   );
 }
 
 /** A row's graph: its lines, then its dot over them; nothing while the graph isn't read. */
-function Graph(props: { row: GraphRow | undefined; go: (hash: string) => void }) {
+function Graph(props: { row: GraphRow | undefined; clicks: GraphClicks }) {
   const row = props.row;
   return (
     <svg
@@ -307,7 +356,8 @@ function Graph(props: { row: GraphRow | undefined; go: (hash: string) => void })
       height={String(ROW)}
       aria-hidden="true"
     >
-      {row?.elements.map((element) => leading(element, graphElement(element), props.go)) ?? []}
+      {row?.elements.map((element) => clickable(element, graphElement(element), props.clicks)) ??
+        []}
     </svg>
   );
 }
@@ -420,10 +470,17 @@ export class Log {
   /** View Options' Long Edges, as IntelliJ's (`SHOW_LONG_EDGES`): kept, off to start with. */
   readonly longEdges = signal(readLongEdges());
   /**
-   * Graph Options' Collapse Linear Branches, until Expand Linear Branches or the filters change:
-   * the rows are then the commits it leaves.
+   * The commits folded away, by Graph Options' Collapse Linear Branches or a click on a line, until
+   * Expand Linear Branches or the filters change: the rows are then the commits it leaves.
    */
-  readonly collapsed = signal(false);
+  private readonly folding = signal<Folding>(UNFOLDED);
+  /** Whether a line of the graph is in the run the pointer is on; none while it's on none. */
+  readonly pointed = signal<((line: Fold) => boolean) | undefined>(undefined);
+  /** Whether any commits are folded away. Read reactively. */
+  readonly collapsed = computed(() => {
+    const { all, folds } = this.folding.get();
+    return all || folds.length > 0;
+  });
   /** All there are, loaded. */
   private done = false;
   private loading: Promise<void> | undefined;
@@ -492,8 +549,12 @@ export class Log {
   }
 
   /** A page of the graph's commits, by their hashes, after the first `skip`. */
-  private async ask(layout: GraphLayout, skip: number): Promise<LogCommit[]> {
-    const hashes = layout.shown.slice(skip, skip + PAGE);
+  private ask(layout: GraphLayout, skip: number): Promise<LogCommit[]> {
+    return this.read(layout.shown.slice(skip, skip + PAGE));
+  }
+
+  /** These commits, by their hashes. */
+  private async read(hashes: readonly string[]): Promise<LogCommit[]> {
     if (hashes.length === 0) return [];
     return (await this.host.request('git.commits', {
       worktree: this.worktree,
@@ -546,18 +607,87 @@ export class Log {
 
   /** Collapse Linear Branches (on) or Expand Linear Branches: the rows read again. */
   collapse(on: boolean): Promise<void> {
-    this.collapsed.set(on);
+    this.folding.set({ ...UNFOLDED, all: on });
     this.filtering++;
     return this.reload(true);
   }
 
   /** The whole graph, laid out as the View and Graph Options have it. */
   private lay(whole: readonly GraphCommit[]): GraphLayout {
-    return new GraphLayout(whole, this.longEdges.peek(), this.collapsed.peek());
+    return new GraphLayout(whole, this.longEdges.peek(), this.folding.peek());
   }
 
-  private take(page: readonly LogCommit[], from: readonly LogCommit[]): void {
-    this.done = page.length < PAGE;
+  /** The pointer on a line of the graph, or on none: the run it's in, or a dotted one alone. */
+  point(line?: Fold, dotted = false): void {
+    this.pointed.set(
+      line &&
+        (dotted
+          ? ([up, down]) => up === line[0] && down === line[1]
+          : (this.layout.peek() as GraphLayout).run(line)),
+    );
+  }
+
+  /** Folds the run of commits a line is in away, and selects the commit above it. */
+  async fold(line: Fold): Promise<void> {
+    const run = (this.layout.peek() as GraphLayout).around(line);
+    const folding = this.folding.peek();
+    this.folding.set({ ...folding, folds: [...folding.folds, run] });
+    await this.refold();
+    if (await this.find(run[0])) this.model.select(run[0]);
+  }
+
+  /** Shows the commits a dotted line hides. */
+  unfold([up, down]: Fold): Promise<void> {
+    const { all, opened, folds } = this.folding.peek();
+    this.folding.set({
+      all,
+      opened: [...opened, up],
+      folds: folds.filter((fold) => fold[0] !== up || fold[1] !== down),
+    });
+    return this.refold();
+  }
+
+  /**
+   * The graph as it's now folded, as far down as it's loaded, so that the list stays where it is:
+   * only the commits not loaded yet are read, a page of them at most. Then the graph's read again,
+   * for a reading this one overtook.
+   */
+  private async refold(): Promise<void> {
+    // The line clicked goes, without the pointer leaving it.
+    this.point();
+    const filtering = ++this.filtering;
+    const layout = this.lay(this.whole);
+    const known = new Map(this.commits.peek().map((commit) => [commit.hash, commit]));
+    // The first commit is never folded away: nothing's above it.
+    const last = [...known.keys()].findLast((hash) => layout.rowOf(hash) !== undefined) as string;
+    const loaded = (layout.rowOf(last) as number) + 1;
+    let shown = layout.shown.slice(0, Math.max(loaded, PAGE));
+    const missing = shown.filter((hash) => !known.has(hash)).slice(0, PAGE + 1);
+    const over = missing[PAGE];
+    if (over !== undefined) {
+      missing.pop();
+      shown = shown.slice(0, shown.indexOf(over));
+    }
+    try {
+      for (const commit of await this.read(missing)) known.set(commit.hash, commit);
+    } catch (error) {
+      this.error.set((error as Error).message);
+      return;
+    }
+    // Folded again, or filtered, since.
+    if (this.filtering !== filtering) return;
+    const commits = shown.map((hash) => known.get(hash)).filter((commit) => commit !== undefined);
+    this.layout.set(layout);
+    this.take(commits, [], shown.length === layout.shown.length);
+    await this.reload();
+  }
+
+  private take(
+    page: readonly LogCommit[],
+    from: readonly LogCommit[],
+    done = page.length < PAGE,
+  ): void {
+    this.done = done;
     this.commits.set([...from, ...page]);
     void this.model.load(undefined, true);
   }
@@ -680,7 +810,7 @@ export class Log {
   private async refilter(): Promise<void> {
     this.filtering++;
     // A new graph, as IntelliJ's visible graph made anew for new filters: expanded (a claim).
-    this.collapsed.set(false);
+    this.folding.set(UNFOLDED);
     // A page on its way, of the filter before, is dropped as these replace the list.
     await this.reload(true);
   }
@@ -1021,7 +1151,20 @@ export function CommitRow(props: { commit: LogCommit; log: Log }) {
   // Drawn near the end of what's loaded: the next page loads.
   if (log.indexOf(commit.hash) >= log.commits.peek().length - AHEAD) log.more();
   return [
-    () => <Graph row={log.graphRow(commit.hash)} go={(hash) => void goTo(log, hash)} />,
+    () => (
+      <Graph
+        row={log.graphRow(commit.hash)}
+        clicks={{
+          go: (hash) => void goTo(log, hash),
+          fold: log.collapsible() ? (line) => void log.fold(line) : undefined,
+          unfold: (line) => void log.unfold(line),
+          point: (line, dotted) => {
+            log.point(line, dotted);
+          },
+          pointed: (line) => log.pointed.get()?.(line) ?? false,
+        }}
+      />
+    ),
     () => (
       <Subject
         commit={commit}

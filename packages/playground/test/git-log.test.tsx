@@ -521,9 +521,9 @@ describe('the Log', () => {
       '8',
       `playground-log__dot playground-log__color-${String(colorToken(javaHash('origin/main')))}`,
     ]);
-    expect([...graph.querySelectorAll('path')].map((line) => line.getAttribute('d'))).toEqual([
-      'M8 12 L8 24',
-    ]);
+    expect(
+      [...graph.querySelectorAll('.playground-log__line')].map((line) => line.getAttribute('d')),
+    ).toEqual(['M8 12 L8 24']);
   });
 
   it('says when there are no commits, or why it couldn’t read them', async () => {
@@ -2729,6 +2729,86 @@ describe('Graph Options', () => {
     await choose('No Merges');
     await expect.poll(collapse).toBe(false);
     expect(commands.isEnabled('log.graph.expand', { source: 'log' })).toBe(false);
+  });
+
+  it('folds the run of commits a line is in, clicked, and opens a dotted one', async () => {
+    git.log = history(5, ['HEAD -> refs/heads/main']);
+    mount();
+    await expect.poll(subjects).toHaveLength(5);
+    const line = (row: number) =>
+      (rows()[row] as HTMLElement).querySelector('.playground-log__folding-area') as Element;
+    const selected = () =>
+      document.querySelector('.playground-log__list .cerebro-tree-row--selected')?.textContent;
+    const click = (at: Element) => {
+      at.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      at.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    };
+    // The run's lines are thicker while the pointer's on one of them.
+    const pointed = () => document.querySelectorAll('.playground-log__folding--pointed').length;
+    const lines = document.querySelectorAll('.playground-log__folding').length;
+    const point = (at: Element, on: boolean) =>
+      (at.parentNode as Element).dispatchEvent(new MouseEvent(on ? 'mouseenter' : 'mouseleave'));
+    point(line(2), true);
+    expect(pointed()).toBe(lines);
+    point(line(2), false);
+    expect(pointed()).toBe(0);
+    point(line(2), true);
+    const read = host.params('git.commits').length;
+    click(line(2));
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 4']);
+    // The commit above it selected; none read again.
+    await expect.poll(selected).toContain('Change 0');
+    expect(host.params('git.commits')).toHaveLength(read);
+    // Not the dotted one in its place, until the pointer's on it: its two halves.
+    expect(pointed()).toBe(0);
+    point(line(0), true);
+    expect(pointed()).toBe(2);
+    // Expand Linear Branches opens it too, as a commit it hides being shown does.
+    click(line(0));
+    await expect.poll(subjects).toHaveLength(5);
+    expect(host.params('git.commits').at(-1)).toMatchObject({ hashes: ['c1', 'c2', 'c3'] });
+    await choose('Collapse Linear Branches');
+    await expect.poll(subjects).toHaveLength(2);
+    click(line(1));
+    await expect.poll(subjects).toHaveLength(5);
+    // Where the graph doesn't fold, no line does.
+    await choose('First Parent');
+    await expect.poll(() => document.querySelector('.playground-log__folding')).toBeNull();
+    await choose('First Parent');
+  });
+
+  it('opens a long run a page at a time, and says why it can’t', async () => {
+    git.log = history(2500, ['HEAD -> refs/heads/main']);
+    const log = new Log(host, '/r');
+    await log.reload();
+    expect(log.commits.peek()).toHaveLength(1000);
+    await log.fold(['c0', 'c1']);
+    expect(log.commits.peek().map((commit) => commit.hash)).toEqual(['c0', 'c2499']);
+    expect(log.model.selected).toBe('c0');
+    await log.unfold(['c0', 'c2499']);
+    expect(log.commits.peek()).toHaveLength(1001);
+    log.more();
+    await expect.poll(() => log.commits.peek().length).toBe(2001);
+    // Filtered while it's read: that's what shows.
+    await log.fold(['c0', 'c1']);
+    const opening = log.unfold(['c0', 'c2499']);
+    await Promise.all([log.collapse(true), opening]);
+    expect(log.commits.peek()).toHaveLength(2);
+    const commits = host.answers['git.commits'] as () => unknown;
+    host.answers['git.commits'] = () => {
+      throw new Error('gone');
+    };
+    try {
+      await log.unfold(['c0', 'c2499']);
+      expect(log.error.peek()).toBe('gone');
+    } finally {
+      host.answers['git.commits'] = commits;
+    }
+    // The history rewritten since: the commit above the run isn't there to select.
+    await log.collapse(false);
+    git.log = history(1).map((commit) => ({ ...commit, hash: 'd0' }));
+    await log.fold(['c0', 'c1']);
+    expect(log.commits.peek().map((commit) => commit.hash)).toEqual(['d0']);
   });
 
   it('fits a dotted edge’s dashes to its length across columns, as IntelliJ’s', async () => {

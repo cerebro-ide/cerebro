@@ -1528,6 +1528,34 @@ describe('inlay hints', () => {
     expect(inlaysOf(null)).toEqual([]);
   });
 
+  it('say where the types and parameters they name are, but not one cut off', () => {
+    const position = { line: 1, character: 2 };
+    const location = {
+      uri: 'file:///s.ts',
+      range: { start: { line: 4, character: 9 }, end: { line: 4, character: 12 } },
+    };
+    const to = { path: '/s.ts', line: 4, column: 9 };
+    const linksOf = (label: unknown, paddingLeft = false) =>
+      inlaysOf([{ position, label, kind: 1, paddingLeft }], 'linux')[0]?.links;
+    expect(linksOf([{ value: ': ' }, { value: 'Box', location }, { value: '[]' }])).toEqual([
+      { from: 2, to: 5, at: to },
+    ]);
+    // After the space before the hint.
+    expect(linksOf([{ value: '-> ' }, { value: 'Box', location }], true)).toEqual([
+      { from: 4, to: 7, at: to },
+    ]);
+    // Cut short: as much of it as shows, and none that doesn't.
+    expect(
+      linksOf([
+        { value: 'x'.repeat(37) },
+        { value: 'Box', location },
+        { value: '<' },
+        { value: 'Box', location },
+      ]),
+    ).toEqual([{ from: 37, to: 39, at: to }]);
+    expect(linksOf(': Box')).toBeUndefined();
+  });
+
   it('are none from a server that gives none', async () => {
     expect(await pool([fake('links')]).inlays(root, file)).toBeNull();
   });
@@ -1545,12 +1573,25 @@ describe('inlay hints', () => {
     ].join('\n');
     const servers = pool(undefined, { patience: 60_000 });
     // The argument named as its parameter isn't told again.
-    expect(await servers.inlays(project, { path: `${project}/i.ts`, text })).toEqual([
+    const path = `${project}/i.ts`;
+    expect(await servers.inlays(project, { path, text })).toEqual([
       { line: 0, column: 17, text: ' = 0', kind: 'value' },
       { line: 1, column: 42, text: ': string', kind: 'type' },
-      { line: 2, column: 12, text: ': Colour.Red', kind: 'type' },
+      {
+        line: 2,
+        column: 12,
+        text: ': Colour.Red',
+        kind: 'type',
+        links: [{ from: 2, to: 8, at: { path, line: 0, column: 5 } }],
+      },
       { line: 3, column: 9, text: ': string[]', kind: 'type' },
-      { line: 3, column: 17, text: 'text: ', kind: 'parameter' },
+      {
+        line: 3,
+        column: 17,
+        text: 'text: ',
+        kind: 'parameter',
+        links: [{ from: 0, to: 4, at: { path, line: 1, column: 13 } }],
+      },
     ]);
     mkdirSync(`${root}/pyi`, { recursive: true });
     const python = { path: `${root}/pyi/i.py`, text: 'def f(n: int):\n    return n\n\nf(1)' };

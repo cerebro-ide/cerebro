@@ -9,6 +9,7 @@ import {
   EditorDocument,
   MARKS_AFTER,
   type AskInlays,
+  type CodeEditorProps,
   type Inlay,
 } from '../src/index.js';
 
@@ -25,13 +26,17 @@ const HINTS: Inlay[] = [
   { line: 1, column: 4, text: 'text: ', kind: 'parameter' },
 ];
 
-function mount(document_: EditorDocument, inlays: () => AskInlays | undefined) {
+function mount(
+  document_: EditorDocument,
+  inlays: () => AskInlays | undefined,
+  more: Partial<CodeEditorProps> = {},
+) {
   const container = document.createElement('div');
   container.style.cssText = 'position: fixed; left: 0; top: 0; width: 600px; height: 400px;';
   document.documentElement.dataset['cerebroTheme'] = 'dark';
   document.body.append(container);
   const handle = render(
-    () => <CodeEditor path="a.ts" document={document_} inlays={inlays} />,
+    () => <CodeEditor path="a.ts" document={document_} inlays={inlays} {...more} />,
     container,
   );
   cleanup = () => {
@@ -77,6 +82,19 @@ describe('inlay hints', () => {
       .toEqual(['const nm = 1;', "pad(+'a');", '']);
   });
 
+  it('are drawn again only where the answer’s another', async () => {
+    const [type, parameter] = HINTS as [Inlay, Inlay];
+    const asked = signal<AskInlays>(() => Promise.resolve([type, parameter]));
+    const { root, lines } = mount(new EditorDocument(TEXT), () => asked.get());
+    await expect.poll(lines).toContain('const n: number = 1;');
+    const drawn = () => [...root.querySelectorAll('.cerebro-inlay')];
+    const [first, second] = drawn();
+    asked.set(() => Promise.resolve([type, { ...parameter, text: 'words: ' }]));
+    await expect.poll(lines).toContain("pad(words: 'a');");
+    expect(drawn()[0]).toBe(first);
+    expect(drawn()[1]).not.toBe(second);
+  });
+
   it('are asked again as what’s asked changes, an answer to the one before dropped', async () => {
     const [type, parameter] = HINTS as [Inlay, Inlay];
     let late!: (found: Inlay[]) => void;
@@ -89,5 +107,72 @@ describe('inlay hints', () => {
     expect(lines()).toEqual(['const n = 1;', "pad(text: 'a');", '']);
     asked.set(undefined);
     await expect.poll(lines).toEqual(['const n = 1;', "pad('a');", '']);
+  });
+
+  it('link what they name with the click’s modifiers held, a click going there', async () => {
+    const at = { path: '/lib.ts', line: 3, column: 4 };
+    const hint: Inlay = {
+      line: 0,
+      column: 7,
+      text: ': Box[]',
+      kind: 'type',
+      links: [{ from: 2, to: 5, at }],
+    };
+    const go = vi.fn();
+    const pressed = vi.fn();
+    const caret = vi.fn();
+    const { root, lines } = mount(new EditorDocument(TEXT), () => () => Promise.resolve([hint]), {
+      onInlayLink: go,
+      onCaret: caret,
+      mouse: () => ({
+        isShortcut: () => false,
+        isLink: (event) => event.ctrlKey,
+        addsCaret: () => false,
+        dragsColumn: () => false,
+      }),
+    });
+    await expect.poll(() => lines()[0]).toBe('const n: Box[] = 1;');
+    const name = root.querySelector('.cerebro-inlay__link') as HTMLElement;
+    const linked = () => name.classList.contains('cerebro-link');
+    expect(name.textContent).toBe('Box');
+    window.addEventListener('mousedown', pressed);
+    try {
+      // Without them it's as the rest of the hint: the caret goes beside it.
+      caret.mockClear();
+      await userEvent.click(name);
+      expect(linked()).toBe(false);
+      expect(go).not.toHaveBeenCalled();
+      expect(caret).toHaveBeenLastCalledWith({ line: 0, column: 7 }, undefined);
+      expect(pressed).toHaveBeenCalledOnce();
+      await userEvent.keyboard('{Control>}');
+      expect(linked()).toBe(true);
+      expect(getComputedStyle(name).textDecorationLine).toBe('underline');
+      // Another button's press is the app's; the click's isn't, for a mouse shortcut at the caret.
+      await userEvent.click(name, { button: 'middle' });
+      expect(pressed).toHaveBeenCalledTimes(2);
+      await userEvent.click(name);
+      expect(go).toHaveBeenCalledExactlyOnceWith(at);
+      expect(pressed).toHaveBeenCalledTimes(2);
+      // Off the name, then on it and let go.
+      await userEvent.hover(root.querySelectorAll('.cm-line')[1] as Element);
+      expect(linked()).toBe(false);
+      await userEvent.hover(name);
+      expect(linked()).toBe(true);
+      await userEvent.keyboard('{/Control}');
+      expect(linked()).toBe(false);
+    } finally {
+      window.removeEventListener('mousedown', pressed);
+    }
+  });
+
+  it('are words alone where nothing goes to what they name', async () => {
+    const [type] = HINTS as [Inlay];
+    const links = [{ from: 2, to: 8, at: { path: '/lib.ts', line: 0, column: 0 } }];
+    const { root, lines } = mount(
+      new EditorDocument(TEXT),
+      () => () => Promise.resolve([{ ...type, links }]),
+    );
+    await expect.poll(() => lines()[0]).toBe('const n: number = 1;');
+    expect(root.querySelector('.cerebro-inlay__link')).toBeNull();
   });
 });
