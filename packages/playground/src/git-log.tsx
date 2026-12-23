@@ -2042,6 +2042,14 @@ export function paneContext(context: unknown): BranchesContext | undefined {
     : pane;
 }
 
+export type OneSelected = Exclude<NonNullable<BranchesSelection>, { kind: 'several' }>;
+
+/** The one selected in the branches pane, HEAD or a branch, for the actions that take one alone. */
+export function oneSelected(context: unknown): OneSelected | undefined {
+  const selection = paneContext(context)?.selection;
+  return selection?.kind === 'several' ? undefined : selection;
+}
+
 /** The Log's selected commit, as its commit menu has it: what its toolbar's Cherry-Pick picks. */
 export function selectedCommit(): LogCommitContext | undefined {
   const at = shown.get();
@@ -2456,11 +2464,10 @@ export function setupLog(services: MenuServices, show: () => void): void {
     id: 'log.branches.navigate',
     label: 'Navigate Log to Selected Branch Head',
     icon: 'locate',
-    enabled: (c) => paneContext(c)?.selection !== undefined,
+    enabled: (c) => oneSelected(c) !== undefined,
     run: (c) => {
       const { log } = shown.peek() as NonNullable<ReturnType<typeof shown.peek>>;
-      const selection = (paneContext(c) as BranchesContext)
-        .selection as NonNullable<BranchesSelection>;
+      const selection = oneSelected(c) as OneSelected;
       if (selection.kind === 'head') void navigate(log, 'HEAD');
       else void navigate(log, selection.ref, branchName(selection.ref));
     },

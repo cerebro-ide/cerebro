@@ -30,7 +30,9 @@ import { favoriteIcon, icon } from './icons.js';
 import {
   commitAt,
   oneCommit,
+  oneSelected,
   paneContext,
+  type OneSelected,
   refsOf,
   selectedCommit,
   type LogCommitContext,
@@ -1078,10 +1080,10 @@ export function setupBranches(
     label: 'New Branch',
     icon: 'add',
     dialog: true,
-    enabled: (c) => paneContext(c)?.selection !== undefined,
+    enabled: (c) => oneSelected(c) !== undefined,
     run: async (c) => {
-      const { selection, refresh } = paneContext(c) as BranchesContext;
-      const at = selection as NonNullable<BranchesContext['selection']>;
+      const { refresh } = paneContext(c) as BranchesContext;
+      const at = oneSelected(c) as OneSelected;
       if (at.kind === 'head') {
         await newBranch(undefined, undefined, at.branch ?? '');
       } else {
@@ -1096,25 +1098,36 @@ export function setupBranches(
       await refresh();
     },
   });
-  // Not the current branch, or a protected remote one, as IntelliJ's; a tag too.
+  const toDelete = (c: unknown) => {
+    const at = paneContext(c)?.selection;
+    if (at?.kind === 'several') return at.branches;
+    return at?.kind === 'branch' ? [at] : [];
+  };
+  // Not the current branch, or a protected remote one, as IntelliJ's; a tag too, and several.
   commands.register<BranchesContext | undefined>({
     id: 'log.branches.delete',
     label: 'Delete Branch',
     icon: 'delete',
     enabled: (c) => {
-      const at = paneContext(c)?.selection;
-      if (at?.kind !== 'branch' || at.current) return false;
-      const name = branchName(at.ref);
-      return !at.ref.startsWith('refs/remotes/') || !isProtected(name.slice(name.indexOf('/') + 1));
+      const selected = toDelete(c);
+      return (
+        selected.length > 0 &&
+        selected.every(({ ref, current }) => {
+          const name = branchName(ref);
+          const remote = ref.startsWith('refs/remotes/');
+          return !current && !(remote && isProtected(name.slice(name.indexOf('/') + 1)));
+        })
+      );
     },
+    // One after the other: each says how it went, with its own Restore.
     run: async (c) => {
-      const { selection, refresh } = paneContext(c) as BranchesContext;
-      const { ref } = selection as { ref: string };
-      const name = branchName(ref);
-      if (isTag(ref)) await deleteTag(name);
-      else if (ref.startsWith('refs/remotes/')) await deleteRemote(name);
-      else await deleteLocal({ name, remote: false });
-      await refresh();
+      for (const { ref } of toDelete(c)) {
+        const name = branchName(ref);
+        if (isTag(ref)) await deleteTag(name);
+        else if (ref.startsWith('refs/remotes/')) await deleteRemote(name);
+        else await deleteLocal({ name, remote: false });
+      }
+      await (paneContext(c) as BranchesContext).refresh();
     },
   });
   // Update Selected, as IntelliJ's (`updateBranches`): the branch checked out by Update Project;
@@ -1126,7 +1139,7 @@ export function setupBranches(
     icon: 'update',
     enabled: (c) => {
       const at = target();
-      const selection = paneContext(c)?.selection;
+      const selection = oneSelected(c);
       return (
         at !== undefined &&
         stateOf(at.worktree).remotes !== false &&
@@ -1135,8 +1148,8 @@ export function setupBranches(
       );
     },
     run: (c) => {
-      const { selection, refresh } = paneContext(c) as BranchesContext;
-      const at = selection as NonNullable<BranchesContext['selection']>;
+      const { refresh } = paneContext(c) as BranchesContext;
+      const at = oneSelected(c) as OneSelected;
       const name = at.kind === 'head' || at.current ? undefined : branchName(at.ref);
       return updateBranch(name, refresh);
     },

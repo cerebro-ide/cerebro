@@ -13,6 +13,7 @@ import {
   GitLogView,
   matchRanges,
   PAGE,
+  oneSelected,
   paneContext,
   rangeOf,
   readBranchesShown,
@@ -2056,8 +2057,16 @@ describe('the branches’ toolbar', () => {
     await userEvent.keyboard('{Control>}');
     await userEvent.click(named('fix'));
     await userEvent.keyboard('{/Control}');
-    // The toolbar's actions are one branch's.
+    // The toolbar's actions are one branch's, but for those that take several.
     expect(button('log.branches.navigate').disabled).toBe(true);
+    expect(oneSelected(undefined)).toBeUndefined();
+    expect(paneContext(undefined)?.selection).toMatchObject({
+      kind: 'several',
+      branches: [
+        { ref: main, current: true },
+        { ref: fix, current: false },
+      ],
+    });
     expect(asked()).toHaveLength(before);
     await userEvent.keyboard('{Enter}');
     await expect.poll(() => asked().at(-1)?.branches).toEqual([main, fix]);
@@ -2093,6 +2102,12 @@ describe('the branches’ toolbar', () => {
     await userEvent.keyboard('{/Control}');
     await expect.poll(() => asked().at(-1)?.branches).toEqual([fix, 'refs/heads/other']);
     expect(asked()).toHaveLength(before + 4);
+    // Not with a directory among them.
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(named('Local'));
+    await userEvent.keyboard('{/Control}');
+    expect(paneContext(undefined)?.selection).toBeUndefined();
+    expect(asked().at(-1)?.branches).toEqual([fix, 'refs/heads/other']);
     await userEvent.click(named('Local'));
     await expect.poll(filterText).toBe('Branch');
     // The Log goes to a branch's head by one alone, not two.

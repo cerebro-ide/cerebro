@@ -2899,8 +2899,10 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   - Several branches selected (added 2026-12-23), with Ctrl or Shift: Enter filters the Log by them all,
     as does selecting them with Update Branch Filter on, so what several agents' branches have shows in
     one graph. The filter's popup checks each, and its text has their names between bars, as the User
-    filter's. The toolbar's actions are off with several selected. **Claude's, open to change.**
-  **Not yet:** updating or deleting several branches at once, as IntelliJ's toolbar does; IntelliJ's Show My
+    filter's. Delete Branch deletes them all, one after the other, each with its notification and
+    Restore (a remote one's question first); the toolbar's other actions are off. **Claude's, open to
+    change.**
+  **Not yet:** updating several branches at once, as IntelliJ's toolbar does; IntelliJ's Show My
   Branches being off until its log is indexed (there's no index here); its Logs' filter toolbar.
 - **The Log follows the repository** (added 2026-11-12): it reads itself again, with its branches,
   when the refs it shows change, whatever changed them: Cerebro's own Git actions (Fetch, Pull,

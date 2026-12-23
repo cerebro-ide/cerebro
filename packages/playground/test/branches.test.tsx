@@ -1594,6 +1594,20 @@ describe('the Log’s branches pane', () => {
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 
+  it('Delete Branch: several at once, each saying how it went, the Log read again once', async () => {
+    const several = (...refs: string[]) =>
+      at({ kind: 'several', branches: refs.map((r) => ({ ref: r, current: false })) });
+    const on = (context: unknown) => commands.isEnabled('log.branches.delete', context);
+    expect(on(several('refs/heads/feature', 'refs/remotes/origin/main'))).toBe(false);
+    const both = several('refs/heads/feature', 'refs/tags/v1');
+    expect(on(both)).toBe(true);
+    await run('log.branches.delete', both);
+    expect(host.params('git.deleteBranch')).toEqual([{ path: '/r', name: 'feature' }]);
+    expect(host.params('git.deleteTag')).toEqual([{ path: '/r', name: 'v1' }]);
+    expect(last()?.title).toBe('Deleted Tag: v1');
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('Delete Branch on a tag: deleted unasked, and restored, as IntelliJ’s', async () => {
     expect(commands.isEnabled('log.branches.delete', ref('refs/tags/v1'))).toBe(true);
     await run('log.branches.delete', ref('refs/tags/release/v1'));

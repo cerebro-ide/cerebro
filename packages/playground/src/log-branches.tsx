@@ -152,11 +152,13 @@ export function branchTree(
 
 /**
  * What the pane's toolbar acts on: HEAD, with the branch checked out if one is; a branch, by its
- * ref in full; or nothing, with a directory or nothing selected. With what the branch tracks.
+ * ref in full; several, with nothing else among them; or nothing, with a directory or nothing
+ * selected. With what the one branch tracks.
  */
 export type BranchesSelection =
   | { kind: 'head'; branch: string | undefined; upstream?: string }
   | { kind: 'branch'; ref: string; current: boolean; upstream?: string }
+  | { kind: 'several'; branches: readonly { ref: string; current: boolean }[] }
   | undefined;
 
 /** The pane's toolbar's context: what's selected, and how to read the Log again after a change. */
@@ -361,10 +363,14 @@ export class Branches {
     );
   }
 
-  /** The node selected, as the toolbar acts on it: one alone, as its actions are a branch's. */
+  /** What's selected, as the toolbar acts on it. */
   selection(): BranchesSelection {
-    const [node, another] = this.model.selectedNodes;
-    if (another) return undefined;
+    const nodes = this.model.selectedNodes;
+    if (nodes.length > 1) {
+      const branches = nodes.filter((selected) => selected.kind === 'branch');
+      return branches.length === nodes.length ? { kind: 'several', branches } : undefined;
+    }
+    const [node] = nodes;
     const tracked = (branch: Branch | undefined) =>
       branch?.upstream === undefined ? {} : { upstream: branch.upstream };
     if (node?.kind === 'head') {
