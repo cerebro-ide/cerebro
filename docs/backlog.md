@@ -282,9 +282,6 @@ Directory after the filter, the branches pane's own action, so one setting group
 read from its source). IntelliJ's popup is a tree; Cerebro's is a searchable list (`openPicker`), so
 folders there need the popup built as a tree, with search over it: proposed first.
 
-### Polish
-
-
 ### Find's e2e test types beside its field on macOS, cause not found
 
 `find.test.ts`, "finds and replaces in the open file, with the find bar", twice on macOS in CI:
