@@ -76,8 +76,11 @@ export function setupEditorAppearance({ commands, menus }: MenuServices): void {
     id: 'editor.hideInlayHints',
     label: 'Hide Inlay Hints of This Kind',
     text: (context) => {
-      const [, title] = INLAY_KINDS.find(([kind]) => kind === pointedKind(context)) ?? [];
-      return `Hide ‘${String(title)}’ Inlay Hints`;
+      const { inlay } = context as InlayPointed;
+      const [, title] = INLAY_KINDS.find(
+        ([kind]) => kind === inlay,
+      ) as (typeof INLAY_KINDS)[number];
+      return `Hide ‘${title}’ Inlay Hints`;
     },
     visible: (context) => pointedKind(context) !== undefined,
     run: (context) => {
