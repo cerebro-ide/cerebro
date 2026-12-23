@@ -4703,7 +4703,8 @@ Claude's, open to change; what WebStorm does is from memory, a claim.
 - **Not yet:** the encoding chosen in diffs, versions, merges and blame, which read a file that isn't
   Unicode as windows-1252; East Asian encodings (more than a byte a character, some of whose bytes
   don't come back the same); a project's or folder's encoding, and `.editorconfig`'s `charset`;
-  searching in such files (see "Find in Files").
+  Find in Files for a text that isn't ASCII itself, in a file that isn't Unicode: ripgrep looks for its
+  UTF-8 bytes.
 
 ## Find Usages in the Find window (2026-12-23)
 
@@ -8042,7 +8043,8 @@ after IntelliJ, open to change.
   with no install script, and VS Code uses it. Case is ignored unless asked, as in IntelliJ. Hidden
   files are searched, but not what .gitignore leaves out, `.git`, or files over the editor's 10 MB.
   It stops at 1000 lines; lines are sorted by path, then line. Offsets are converted from bytes
-  to UTF-16, and lines that aren't UTF-8 are left out.
+  to UTF-16, and a line that isn't UTF-8 is read as the editor reads it (changed 2026-12-23: such
+  lines were left out).
 - **The picker grew** a header, options beside its field, a preview below its list, and the caller's
   keys first, for Find in Files; Go to File and the rest are unchanged.
 - **Find and Replace in a file** (Ctrl/Cmd+F, Ctrl/Cmd+R): IntelliJ's bar over the editor. It
