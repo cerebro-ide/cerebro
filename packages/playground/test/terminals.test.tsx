@@ -210,7 +210,11 @@ describe('a session’s terminal', () => {
       time: 1,
       project: '/r',
     });
-    const views = [sessionTerminal('ln', '/r'), sessionTerminal('lm', '/r')];
+    const views = [
+      shellsFor('/r').view(1),
+      sessionTerminal('ln', '/r'),
+      sessionTerminal('lm', '/r'),
+    ];
     for (const view of views) {
       const { element } = view as NonNullable<typeof view>;
       await shown(element);
@@ -226,10 +230,12 @@ describe('a session’s terminal', () => {
     await expect
       .poll(() => asked)
       .toEqual([
+        ['/r', 'a.ts'],
         ['/r/w', 'a.ts'],
         ['/r', 'a.ts'],
       ]);
     agentSessions.delete('ln');
+    closeTerminals('/r');
     endSession('ln');
     endSession('lm');
   });
