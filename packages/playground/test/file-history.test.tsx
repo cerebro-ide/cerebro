@@ -366,6 +366,8 @@ describe('a file’s history, in a tab of the Git tool window', () => {
     git.byPaths['a.ts'] = history(1);
     git.refs = 'a';
     await readState('/r');
+    // The window has the focus before it's counted: run alone, the first click would give it.
+    await userEvent.click(document.body);
     mount();
     showHistory('a.ts');
     await expect.poll(subjects).toEqual(['Change 0']);
