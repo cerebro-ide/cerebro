@@ -293,11 +293,13 @@ describe('Go to Line', () => {
     await userEvent.keyboard('{Control>}g{/Control}');
     const field = (await dialog()).querySelector('input') as HTMLInputElement;
     expect(field.value).toMatch(/^\d+:\d+$/);
-    await userEvent.clear(field);
-    await userEvent.type(field, 'x');
+    // Typed where the focus is, not into the field by name: Vitest finds an element by its place among
+    // `body`'s children, which changes when the clicked editor's scrollbars fade out and are removed,
+    // and then waits for it forever (measured).
+    await expect.poll(() => document.activeElement).toBe(field);
+    await userEvent.keyboard('{Control>}a{/Control}x');
     expect((await dialog()).textContent).toContain('Not a line or column');
-    await userEvent.clear(field);
-    await userEvent.type(field, '5:3{Enter}');
+    await userEvent.keyboard('{Control>}a{/Control}5:3{Enter}');
     // The status bar follows the caret, and what's selected.
     await expect.poll(() => status()[3]).toBe('5:3');
     await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}');
