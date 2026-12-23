@@ -32,6 +32,7 @@ import { formatCommitDate } from './dates.js';
 import {
   active,
   activeProject,
+  projectOf,
   projects,
   workspace,
   worktreeHolding,
@@ -142,6 +143,17 @@ export function setupFollow(open: (worktree: string) => void): void {
 
 /** Projects whose sessions were asked for. */
 const asked = new Set<string>();
+/** Those whose sessions were read, or couldn't be. */
+const read = new ObservableSet<string>();
+
+/**
+ * Whether the sessions of a worktree's project are known, if it has a host to ask. A session's tab
+ * waits for it: one there from the last run would start as a new one, under an id that's taken.
+ */
+export function sessionsRead(worktree: string): boolean {
+  const project = projectOf(worktree);
+  return project?.host === undefined || read.has(project.path);
+}
 
 /** Takes in a project's sessions, once: those heard of since stay as they are. */
 async function load(project: ProjectState): Promise<void> {
@@ -161,6 +173,7 @@ async function load(project: ProjectState): Promise<void> {
   } catch (error) {
     console.error('Reading the sessions failed', error);
   }
+  read.add(project.path);
 }
 
 /**
@@ -193,7 +206,6 @@ export function setupSessions(
     if (before && before.cwd !== session.cwd) setup.moved(project);
     // Its tab takes its name as it's shown (`tabTitle`).
     agentSessions.set(session.id, { ...session, project });
-    // A session in a tab of its own: the Claude tool window's agent says so on its worktree's tab.
     const calling = session.state !== 'working' && session.state !== before?.state;
     // Not one first heard of as it ends: it was never at work.
     if (calling && before) setup.turned({ ...session, project });
@@ -201,6 +213,11 @@ export function setupSessions(
       if (session.state === 'done') unseen.add(session.id);
       setup.calls(session);
     }
+  });
+  // Read as their project opens: tabs, their worktrees' dots and the sessions at work are of them too.
+  effect(() => {
+    for (const project of projects.get()) void untracked(() => load(project));
+    return undefined;
   });
   // Seen once its tab shows.
   effect(() => {
@@ -240,6 +257,31 @@ export const unseen = new ObservableSet<string>();
 function shown(id: string): boolean {
   const tab = sessionTab(id).id;
   return workspace.active?.editor.groups.some((g) => g.active === tab) === true;
+}
+
+/** The states a worktree's tab tells, the first found: what needs you comes before all else. */
+const TOLD: readonly AgentState[] = ['waiting', 'working', 'done'];
+
+/**
+ * A dot on a worktree's tab for the sessions working in it: one needs input, else one works, else
+ * one is done and not yet seen; nothing otherwise.
+ */
+export function AgentBadge(props: { worktree: string }): () => Node | null {
+  return () => {
+    const states = [...agentSessions.values()]
+      .filter((s) => s.state !== 'done' || unseen.has(s.id))
+      .filter((s) => worktreeHolding(s.cwd) === props.worktree)
+      .map((s) => s.state);
+    const state = TOLD.find((told) => states.includes(told));
+    if (state === undefined) return null;
+    return (
+      <span
+        class={`playground-agent playground-agent--${state}`}
+        role="img"
+        aria-label={agentLabels[state]}
+      />
+    );
+  };
 }
 
 /** Where a session is working: its worktree's name and branch, else its folder's name. */
@@ -427,8 +469,6 @@ export function AgentSessions(props: {
   /** Groups seen: each is expanded when first seen, and stays as the user leaves it. */
   const seen = new Set<string>();
   const sync = effect(() => {
-    // A window always has a project.
-    void load(project.get() as ProjectState);
     shown.get();
     byStatus.get();
     const keys = groups.get().map((g) => g.id);

@@ -70,7 +70,6 @@ describe('the page in a browser', () => {
       'cerebro-status-bar · feat/status-bar',
       'src/styles.css',
       'Indexing…',
-      expect.any(String),
       '1:1',
       'LF',
       'UTF-8',
@@ -181,7 +180,6 @@ describe('the page in a browser', () => {
       'Environment: worktree and branch (sample)',
       'The active file',
       'A background task (sample)',
-      'The worktree’s agent, in the Claude tool window',
       expect.stringMatching(/^Go to Line/),
       'Line Separator: \\n',
       'File Encoding: UTF-8',
@@ -301,11 +299,11 @@ describe('Go to Line', () => {
     await userEvent.clear(field);
     await userEvent.type(field, '5:3{Enter}');
     // The status bar follows the caret, and what's selected.
-    await expect.poll(() => status()[4]).toBe('5:3');
+    await expect.poll(() => status()[3]).toBe('5:3');
     await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}');
-    await expect.poll(() => status()[4]).toMatch(/^6:\d+ \(\d+ chars, 1 line break\)$/);
+    await expect.poll(() => status()[3]).toMatch(/^6:\d+ \(\d+ chars, 1 line break\)$/);
     await userEvent.keyboard('{Shift>}{ArrowUp}{/Shift}');
-    await expect.poll(() => status()[4]).toBe('5:3');
+    await expect.poll(() => status()[3]).toBe('5:3');
   });
 
   it('is off without an editor’s focus, as IntelliJ’s: its key goes to others', async () => {

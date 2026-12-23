@@ -2075,7 +2075,6 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   const latest = new Map<string, AgentStatus>();
   const heard = async (status: AgentStatus) => {
     latest.set(status.key, status);
-    connection.notify('agent.status', status);
     const session = (await sessions).heard(status);
     if (session) connection.notify('sessions.changed', session);
     const opened = agents.get(status.key);

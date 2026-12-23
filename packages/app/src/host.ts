@@ -19,7 +19,6 @@ export const FORWARDED = [
   'index.progress',
   'terminal.data',
   'terminal.exit',
-  'agent.status',
   'sessions.changed',
   'groups.changed',
   'sessions.transcript',

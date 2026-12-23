@@ -143,17 +143,10 @@ import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { terminalLink, type FilePlace } from './links.js';
 import { ChatView, chooseView, showChat, showTerminal, viewOf } from './chat.js';
-import {
-  AgentBadge,
-  agentLabels,
-  agentSession,
-  agentSessions,
-  agentText,
-  setupAgents,
-  type SessionGroup,
-} from './agents.js';
+import { agentLabels, agentSessions, type SessionGroup } from './agents.js';
 import { sessionHistory, showPast, showPrompt } from './session-history.js';
 import {
+  AgentBadge,
   AgentSessions,
   followSession,
   placeOf,
@@ -171,6 +164,7 @@ import {
   byStatus,
   toggleByStatus,
   sessionOf,
+  sessionsRead,
   sessionTab,
   setupFollow,
   setupSessions,
@@ -327,11 +321,9 @@ import {
 import type { Pointed } from './editor-actions.js';
 import { editorKeys, editorMouse } from './keymaps.js';
 import {
-  agentTerminal,
   endSession,
   sessionRunning,
   sendPrompt,
-  runningAgent,
   sessionTerminal,
   setLastShellClosed,
   setTerminalKeys,
@@ -377,7 +369,6 @@ const windows: ToolWindowSpec[] = [
   { id: 'problems', title: 'Problems', anchor: 'bottom', icon: 'problems' },
   { id: 'todo', title: 'TODO', anchor: 'bottom', icon: 'todo' },
   { id: 'git', title: 'Git', anchor: 'bottom', icon: 'git' },
-  { id: 'claude', title: 'Claude', anchor: 'right', icon: 'agent' },
   { id: 'notifications', title: 'Notifications', anchor: 'right', icon: 'bell' },
   { id: 'database', title: 'Database', anchor: 'right', icon: 'database' },
   { id: 'services', title: 'Services', anchor: 'bottom', slot: 'secondary', icon: 'services' },
@@ -403,7 +394,6 @@ effect(() => {
 });
 layout.toolWindows.show('project');
 layout.toolWindows.show('terminal');
-layout.toolWindows.show('claude');
 // Closing the last terminal hides the Terminal tool window, as IntelliJ's.
 setLastShellClosed(() => {
   layout.toolWindows.hide('terminal');
@@ -531,27 +521,13 @@ function openSession(id: string): void {
   workspace.keep(tab, (active() as Environment).id);
 }
 
-/** The worktree whose Claude tool window runs a session, and what sends its agent a prompt. */
-function toolWindowRunning(id: string) {
-  const env = workspace.open.find((e) => agentSession(e.id) === id);
-  const send = env && runningAgent(env.id);
-  return send && { env: env.id, send };
-}
-
 /**
- * Goes to a session of any of the window's projects: its project shows, then its tab; or the Claude
- * tool window, for its agent's own (a tab would run the session twice).
+ * Goes to a session of any of the window's projects: its project shows, then its tab.
  */
 function goToSession(id: string): void {
   const project = agentSessions.get(id)?.project;
   if (project !== undefined && project !== activeProject()?.path) environments.showProject(project);
-  const own = toolWindowRunning(id);
-  if (!own) {
-    openSession(id);
-    return;
-  }
-  workspace.activate(own.env);
-  layout.toolWindows.show('claude');
+  openSession(id);
 }
 
 const services = setupCommands(editor, layout.toolWindows, FILES, tabOf, {
@@ -1568,7 +1544,6 @@ if (currentHost()) {
       listener(method, params);
     });
   setupIndexing(fromHosts);
-  setupAgents(fromHosts);
   setupSessions((listener) => app.host.onNotification(listener), {
     moved: (project) => void environments.readWorktrees(project),
     running: sessionRunning,
@@ -1713,15 +1688,6 @@ status.add({
   tooltip: () => 'Fetching the remote’s commits, to count what a push replaces',
   hidden: () => !fetchingRemote.get(),
   progress: () => 'indeterminate',
-});
-status.add({
-  id: 'agent',
-  side: 'left',
-  order: 3,
-  icon: 'agent',
-  text: () => agentText(active()?.id),
-  tooltip: () => 'The worktree’s agent, in the Claude tool window',
-  command: 'view.tool.claude',
 });
 // The sessions at work in every open project, as IntelliJ's Agent Activity counts; listed over it.
 status.add({
@@ -2229,17 +2195,8 @@ function newSession(group: string | undefined): void {
   openSession(id);
 }
 
-/**
- * Sends a review to a session, or a new one, and shows it there; gives the session's id. The Claude
- * tool window's agent's own goes to it: a tab would run the session twice.
- */
+/** Sends a review to a session, or a new one, and shows it there; gives the session's id. */
 function sendReview(session: string | undefined, text: string): string {
-  const own = session === undefined ? undefined : toolWindowRunning(session);
-  if (own) {
-    own.send(text);
-    layout.toolWindows.show('claude');
-    return session as string;
-  }
   const id = session ?? crypto.randomUUID();
   sendPrompt(id, text);
   openSession(id);
@@ -2435,13 +2392,13 @@ services.commands.register({
   run: toggleFollow,
 });
 
-/** The active worktree's terminal of a kind: its shell (the tab shown), or its agent. */
-function TerminalPane(props: { kind: 'shell' | 'claude' }) {
+/** The active worktree's shell, the tab shown. */
+function TerminalPane() {
   return () => {
     const env = active();
     if (!env) return <p class="playground-project__empty">No environment open</p>;
     const shells = shellsFor(env.id);
-    const view = props.kind === 'claude' ? agentTerminal(env.id) : shells.view(shells.active);
+    const view = shells.view(shells.active);
     if (!view) {
       return <p class="playground-project__empty">Terminals run in the desktop app.</p>;
     }
@@ -2552,7 +2509,7 @@ function Content(props: { id: string }) {
   if (props.id === 'commit') return <CommitWindow services={services} open={openTab} />;
   if (props.id === 'agentChanges') return <AgentChangesView services={services} open={openTab} />;
   if (props.id === 'git') return <GitWindow services={services} open={openTab} />;
-  if (props.id === 'terminal') return <TerminalPane kind="shell" />;
+  if (props.id === 'terminal') return <TerminalPane />;
   if (props.id === 'find') return <FindView open={navigation.openAt} />;
   if (props.id === 'todo') {
     return <TodoView file={() => activeFile()?.id} open={navigation.openAt} />;
@@ -2604,7 +2561,6 @@ function Content(props: { id: string }) {
     );
   }
   if (props.id === 'vcsChanges') return <DiffWithWorkingTree services={services} open={openTab} />;
-  if (props.id === 'claude') return <TerminalPane kind="claude" />;
   if (props.id === 'agentSessions')
     return (
       <AgentSessions
@@ -2947,6 +2903,37 @@ function Empty() {
   );
 }
 
+/** A session's tab: its terminal, or its Chat. */
+function SessionPane({ session, worktree }: { session: string; worktree: string }) {
+  const terminal = sessionTerminal(session, worktree)?.element;
+  if (!terminal) {
+    return <p class="playground-project__empty">Sessions run in the desktop app.</p>;
+  }
+  const toTerminal = () => {
+    showTerminal(session);
+    // Shown by now: what's asked there is answered with the keyboard.
+    sessionTerminal(session, worktree)?.focus();
+  };
+  // Its terminal, kept as the view switches.
+  return () =>
+    viewOf(session) === 'chat' ? (
+      <ChatView
+        id={session}
+        send={(text) => {
+          sendPrompt(session, text);
+        }}
+        pick={(command) => {
+          sendPrompt(session, command);
+          toTerminal();
+        }}
+        answer={toTerminal}
+        open={openLinked}
+      />
+    ) : (
+      terminal
+    );
+}
+
 render(
   () => (
     <ShellLayout
@@ -2964,35 +2951,8 @@ render(
                 const at = workspace.keptIn(tab.id) ?? env.id;
                 const session = sessionOf(tab.id);
                 if (session !== undefined) {
-                  const terminal = sessionTerminal(session, at)?.element;
-                  if (!terminal) {
-                    return (
-                      <p class="playground-project__empty">Sessions run in the desktop app.</p>
-                    );
-                  }
-                  const toTerminal = () => {
-                    showTerminal(session);
-                    // Shown by now: what's asked there is answered with the keyboard.
-                    sessionTerminal(session, at)?.focus();
-                  };
-                  // Its terminal, kept as the view switches.
-                  return () =>
-                    viewOf(session) === 'chat' ? (
-                      <ChatView
-                        id={session}
-                        send={(text) => {
-                          sendPrompt(session, text);
-                        }}
-                        pick={(command) => {
-                          sendPrompt(session, command);
-                          toTerminal();
-                        }}
-                        answer={toTerminal}
-                        open={openLinked}
-                      />
-                    ) : (
-                      terminal
-                    );
+                  const known = computed(() => sessionsRead(at));
+                  return () => known.get() && <SessionPane session={session} worktree={at} />;
                 }
                 const compared = compareRefs(tab.id);
                 if (compared) {

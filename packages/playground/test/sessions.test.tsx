@@ -6,6 +6,7 @@ import { projects, useProjects, workspace, type ProjectState } from '../src/envi
 import { agentSessions, sessionGroups, type Session } from '../src/agents.js';
 import {
   addGroup,
+  AgentBadge,
   AgentSessions,
   byStatus,
   followSession,
@@ -17,6 +18,7 @@ import {
   renameSession,
   sessionOf,
   selectedGroup,
+  sessionsRead,
   sessionTab,
   setSessionGroup,
   setupFollow,
@@ -37,11 +39,16 @@ const session = (id: string, cwd: string, time: number, name = ''): Session => (
   state: 'working',
   time,
 });
+/** The host's answer waits until it's `answered`. */
+let answered: () => void = () => undefined;
+const reading = new Promise<void>((resolve) => {
+  answered = resolve;
+});
 let listed: Session[] = [session('a', '/r', 1000, 'Fix the bug')];
 /** Each session's prompts, as its host reads them from its transcript. */
 const prompted: Record<string, { id: string; text: string; time: number }[]> = {};
 const host = new FakeHost({
-  'sessions.list': () => listed,
+  'sessions.list': () => reading.then(() => listed),
   'groups.list': () => [],
   'groups.add': (params: { name: string }) => ({ id: 'new', name: params.name }),
   'groups.rename': () => null,
@@ -50,11 +57,7 @@ const host = new FakeHost({
   'sessions.prompts': (params: { id: string }) => prompted[params.id] ?? [],
   'sessions.group': () => null,
 });
-const other = new FakeHost({
-  'sessions.list': () => {
-    throw new Error('gone');
-  },
-});
+const other = new FakeHost({ 'sessions.list': () => [], 'groups.list': () => [] });
 useProjects([
   project('/r', host, [
     { id: '/r', branch: 'main' },
@@ -133,6 +136,11 @@ describe('the Agent Sessions window', () => {
     listener?.('/r', 'sessions.transcript', { id: 'h' });
     listener?.('/r', 'sessions.transcript', { id: 'h' });
     expect(written.get('h')).toBe(2);
+    // A tab of its project's waits for them; another's, or one's without a host, doesn't.
+    await expect.poll(() => sessionsRead('/s')).toBe(true);
+    expect(['/r', '/t'].map(sessionsRead)).toEqual([false, true]);
+    answered();
+    await expect.poll(() => sessionsRead('/r')).toBe(true);
     const box = mount();
     await expect
       .poll(() => rows(box))
@@ -175,12 +183,19 @@ describe('the Agent Sessions window', () => {
     await expect
       .poll(() => box.querySelector('.playground-code__note')?.textContent)
       .toBe('No sessions yet');
+    const failing = new FakeHost({
+      'sessions.list': () => {
+        throw new Error('gone');
+      },
+    });
+    projects.set([...projects.get(), project('/u', failing)]);
     await expect
       .poll(() => failed.mock.calls[0]?.[0] as unknown)
       .toBe('Reading the sessions failed');
+    // Its tabs show all the same.
+    expect(sessionsRead('/u')).toBe(true);
     failed.mockRestore();
     // A project without a host has none to read.
-    projects.set([...projects.get(), project('/t', undefined)]);
     workspace.openOrActivate({ id: '/t', name: 't', branch: 'main' });
     await expect.poll(() => rows(box)).toEqual([]);
     workspace.activate('/r');
@@ -346,6 +361,42 @@ describe('Follow Session', () => {
   });
 });
 
+describe('a worktree’s tab', () => {
+  it('has a dot for the sessions working there: one needs input, else one works, else one is done unseen', () => {
+    const saved = [...agentSessions.entries()];
+    agentSessions.clear();
+    const w = '/r/.claude/worktrees/w';
+    const handle = render(() => <AgentBadge worktree={w} />, document.body);
+    const dot = () => document.querySelector('.playground-agent');
+    const states: (string | null | undefined)[] = [];
+    const set = (id: string, cwd: string, state: Session['state']) => {
+      agentSessions.set(id, { ...session(id, cwd, 1), state, project: '/r' });
+      states.push(dot()?.getAttribute('aria-label'));
+    };
+    // The main worktree's isn't its; one done was seen.
+    set('b1', '/r', 'waiting');
+    set('b2', w, 'done');
+    unseen.add('b2');
+    set('b3', `${w}/src`, 'working');
+    set('b4', w, 'waiting');
+    set('b4', w, 'done');
+    set('b3', `${w}/src`, 'done');
+    expect(states).toEqual([
+      undefined,
+      undefined,
+      'Claude is working',
+      'Claude is waiting for you',
+      'Claude is working',
+      'Claude is done',
+    ]);
+    unseen.delete('b2');
+    expect(dot()).toBeNull();
+    handle.dispose();
+    agentSessions.clear();
+    for (const [id, s] of saved) agentSessions.set(id, s);
+  });
+});
+
 describe('a session that calls for attention', () => {
   it('says so when it needs input or finishes while its tab doesn’t show; done, it stays unseen until it shows', async () => {
     calls.length = 0;
@@ -359,7 +410,7 @@ describe('a session that calls for attention', () => {
     listener?.('/r', 'sessions.changed', { ...session('i', '/r', 8150, 'Ind'), state: 'waiting' });
     listener?.('/r', 'sessions.changed', { ...session('i', '/r', 8200, 'Ind'), state: 'done' });
     expect(calls).toEqual(['i waiting', 'i done']);
-    // One without a tab of its own (the Claude tool window's agent): its worktree's tab says so.
+    // One without a tab of its own (run elsewhere): its worktree's tab says so.
     listener?.('/r', 'sessions.changed', session('untabbed', '/r', 8250));
     listener?.('/r', 'sessions.changed', { ...session('untabbed', '/r', 8260), state: 'done' });
     expect(calls).toHaveLength(2);

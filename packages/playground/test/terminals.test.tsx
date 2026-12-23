@@ -1,12 +1,9 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { agentArgs, agentStates } from '../src/agents.js';
 import { useProjects } from '../src/environments.js';
 import {
-  agentTerminal,
   closeTerminals,
   endSession,
-  runningAgent,
   sendPrompt,
   sessionRunning,
   sessionTerminal,
@@ -170,57 +167,32 @@ describe('a prompt sent', () => {
     });
     endSession('p2');
   });
-
-  it('goes to the Claude tool window’s agent while it runs', async () => {
-    window.cerebro = bridge;
-    expect(runningAgent('/r')).toBeUndefined();
-    const view = agentTerminal('/r');
-    // Not shown yet: it hasn't started.
-    expect(runningAgent('/r')).toBeUndefined();
-    await shown(view?.element as HTMLElement);
-    const before = written().length;
-    runningAgent('/r')?.('Do it');
-    await expect.poll(() => written().slice(before)).toEqual(['Do it\r']);
-    notify('/r', 'terminal.exit', { id: ids, exitCode: 0 });
-    expect(runningAgent('/r')).toBeUndefined();
-    closeTerminals('/r');
-  });
 });
 
-describe('the agent’s terminal', () => {
+describe('a session’s terminal', () => {
   it('is only in the desktop app, for a worktree of a project open', () => {
-    expect(agentTerminal('/r')).toBeUndefined();
+    expect(sessionTerminal('d', '/r')).toBeUndefined();
     window.cerebro = bridge;
-    expect(agentTerminal('/elsewhere')).toBeUndefined();
+    expect(sessionTerminal('d', '/elsewhere')).toBeUndefined();
   });
 
-  it('runs claude in the worktree, resuming its session, the same view each time', async () => {
+  it('shows its own host’s output, the same view until it’s ended', async () => {
     window.cerebro = bridge;
-    localStorage.setItem('cerebro.agentSessions', JSON.stringify({ '/r/w': 's1' }));
-    const view = agentTerminal('/r/w');
-    expect(agentTerminal('/r/w')).toBe(view);
-    expect(await shown(view?.element as HTMLElement)).toMatchObject({
-      key: 'claude:/r/w',
-      cwd: '/r/w',
-      command: 'claude',
-      args: ['--resume', 's1'],
-      agent: true,
-    });
+    const view = sessionTerminal('o', '/r/w');
+    expect(sessionTerminal('o', '/r/w')).toBe(view);
+    await shown(view?.element as HTMLElement);
     const id = ids;
     // Output of the same id from another project's host is that project's terminal's.
     notify('/s', 'terminal.data', { id, data: 'not mine' });
     notify('/r', 'terminal.data', { id, data: 'hello' });
     await expect.poll(() => view?.text()).toBe('started\nhello');
-    agentStates.set('/r/w', 'working');
     notify('/s', 'terminal.exit', { id, exitCode: 1 });
-    expect(agentStates.get('/r/w')).toBe('working');
-    // A failed agent starts a new session next time.
+    expect(view?.running).toBe(true);
     notify('/r', 'terminal.exit', { id, exitCode: 1 });
-    expect(agentStates.has('/r/w')).toBe(false);
-    expect(agentArgs('/r/w')).toEqual([]);
-    closeTerminals('/r/w');
-    expect(agentTerminal('/r/w')).not.toBe(view);
-    closeTerminals('/r/w');
+    expect(view?.running).toBe(false);
+    endSession('o');
+    expect(sessionTerminal('o', '/r/w')).not.toBe(view);
+    endSession('o');
   });
 
   it('asks what opens a link in it, from the folder its program works in', async () => {
@@ -238,7 +210,7 @@ describe('the agent’s terminal', () => {
       time: 1,
       project: '/r',
     });
-    const views = [agentTerminal('/r'), sessionTerminal('ln', '/r'), sessionTerminal('lm', '/r')];
+    const views = [sessionTerminal('ln', '/r'), sessionTerminal('lm', '/r')];
     for (const view of views) {
       const { element } = view as NonNullable<typeof view>;
       await shown(element);
@@ -254,12 +226,10 @@ describe('the agent’s terminal', () => {
     await expect
       .poll(() => asked)
       .toEqual([
-        ['/r', 'a.ts'],
         ['/r/w', 'a.ts'],
         ['/r', 'a.ts'],
       ]);
     agentSessions.delete('ln');
-    closeTerminals('/r');
     endSession('ln');
     endSession('lm');
   });
@@ -272,7 +242,7 @@ describe('the agent’s terminal', () => {
       return event.key === 'F12';
     });
     const before = host('/r').params('terminal.write').length;
-    const view = agentTerminal('/r') as NonNullable<ReturnType<typeof agentTerminal>>;
+    const view = sessionTerminal('k', '/r') as NonNullable<ReturnType<typeof sessionTerminal>>;
     await shown(view.element);
     view.focus();
     await userEvent.keyboard('{F12}x');
@@ -294,7 +264,7 @@ describe('the agent’s terminal', () => {
     await userEvent.keyboard('y');
     await expect.poll(() => logged.mock.calls[0]?.[0] as unknown).toBe('terminal.write failed');
     hosts.set('/r', terminalHost());
-    closeTerminals('/r');
+    endSession('k');
   });
 });
 

@@ -95,7 +95,7 @@ Air's "Manage sessions", "Start a session", "Interact with the agent"):
 
 #### What Cerebro has (read from the code, 2026-12-18)
 
-- One `claude` per worktree, in the Claude tool window, kept by the key `claude:<worktree>`; its
+- (That window was removed 2026-12-23.) One `claude` per worktree, in the Claude tool window, kept by the key `claude:<worktree>`; its
   status from Claude Code's hooks shows as a dot on the environment tab and in the status bar
   (`agents.tsx`, decision "Agent status and resuming"). Its session id is kept per worktree in the
   page's storage, for `--resume`.

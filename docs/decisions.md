@@ -4802,7 +4802,7 @@ AI Diff is the inspiration (its docs, not tried).
   after its turn, or for the turn's next step when it's using tools. One that isn't running is started,
   or resumed, with the prompt as its argument: typed at its SessionStart hook, it was lost, and it could
   meet the question whether the folder's trusted. The Claude tool window's agent gets its own session's
-  notes in its terminal: a tab would run that session twice.
+  notes in its terminal: a tab would run that session twice (that window is gone since 2026-12-23).
 - **Send asks first when the session's waiting for you:** one showing a permission's question didn't
   take the prompt (measured, once). It isn't refused: with a Claude Code before 2.1.335, whose hooks
   don't tell that a turn was interrupted, a session can say it's waiting when it isn't asking.
@@ -5184,8 +5184,19 @@ sessions belong to the project, many to it, each knowing where it's working now.
   switched is told by the PostModelSwitch hook at once (from 2.1.251 on; an earlier one isn't given
   it, as it warns of hooks it doesn't know); the effort has no hook of its own, so Chat shows a new
   one from the session's next hook that tells it.
-- **The Claude tool window stays** as it is beside them for now: one agent per worktree. Claude's
-  choice, open to change: what becomes of it once sessions have their tabs is Ido's to say.
+- **The Claude tool window is gone** (2026-12-23), the panel on the right that ran one `claude` per
+  worktree: Ido, "now that we're managing sessions there's absolutely no need for this duplication".
+  It had been kept beside the sessions until Ido said what becomes of it. Its past sessions are in the
+  list, as the host kept them, and open in tabs. Claude's choices, open to change:
+  - No agent starts with the app any more: New Session starts one.
+  - The dot on a worktree's tab is now for all the sessions working in it: one needs input, else one
+    works, else one is done and not yet seen.
+  - The status bar's item for the worktree's own agent went with it; the count of sessions at work
+    stays.
+- **The sessions are read as their project opens** (fixed 2026-12-23), and a session's tab waits for
+  them. They were read when the Agent Sessions window first showed: with it hidden, a tab there from
+  the last run started its agent with `--session-id` and an id already used, not `--resume` (seen in
+  the e2e test of a restart, once it was of a session's tab).
 - **Not yet** (the design's, to come): the usage limits (the status line's alone); the
   state of sessions started outside Cerebro (no hooks of its own reach them; Session History finds
   them, 2026-12-23).
@@ -7972,6 +7983,8 @@ done, and its session resumes after the app restarts.
     runs the hooks as documented.
 - **Shown** as a dot on the environment tabs (pulsing while working) and in the status bar for the
   active worktree; clicking the status bar item opens the Claude tool window. Colours not measured.
+  (Changed 2026-12-23: that window and its item are gone, and the dot is of the worktree's sessions:
+  decision "Agent sessions".)
 - **Resuming:** the session's id from the hooks is kept per worktree (in the page's storage), and
   the agent starts with `--resume <id>`. If the agent exits with an error (its session gone, say),
   the next start is a new session. Measured: after a restart, the conversation shows again.
@@ -8058,8 +8071,8 @@ worktree, and a Claude tool window running `claude`.
 - **Shortcuts:** keys the app binds (and chord prefixes) go to the app; others go to the process,
   except bare Ctrl+key on Windows and Linux, which always goes to the process. Copy is Ctrl+Shift+C,
   or Ctrl+C with a selection (Cmd+C on macOS); paste is the platform's.
-- **The Claude tool window** is on the right, shown by default, and runs `claude` in the active
-  worktree. The e2e tests that click in the editor hide it, since it narrows the editor.
+- **The Claude tool window** was on the right, shown by default, and ran `claude` in the active
+  worktree. Removed 2026-12-23, as the agent sessions' tabs do its work: decision "Agent sessions".
 - **The 16 ANSI colours** are theme tokens (`--cerebro-terminal-ansi-0..15`); their values are not
   measured from WebStorm, a claim to check.
 - **The environment is the user's shell's** (2026-12-22) in an app started from the desktop, whose own

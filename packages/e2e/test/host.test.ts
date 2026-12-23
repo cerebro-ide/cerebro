@@ -45,8 +45,6 @@ beforeAll(async () => {
   // No language servers: these tests are of the index's name matches, what shows without them
   // (language-servers.test.ts has theirs).
   running = await launch({ CEREBRO_REPO: repo, CEREBRO_LANGUAGE_SERVERS: '' });
-  // The Claude tool window takes room from the editor, which these tests click in.
-  await running.page.locator('.cerebro-stripe-button[data-id="claude"]').click();
 });
 
 afterAll(async () => {
