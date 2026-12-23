@@ -2461,8 +2461,11 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     change, as IntelliJ makes its visible graph anew; a hidden commit shown in the Log expands them
     all (IntelliJ expands its own fragment); fragments' candidates tried in the rows' order (IntelliJ
     walks a hash set); IntelliJ's joining fragments upward, used for a click, left out.
-  - **Not yet:** clicking the graph (a branch's line collapsed, a dotted edge expanded, hovering
-    highlighting it), as IntelliJ's.
+  - **A click on an arrow** (added 2026-12-23) goes to the commit at the edge's other end, as
+    WebStorm's documentation has it: down to the parent, up to the child, its page loaded if it
+    isn't. A parent the graph hasn't is led to by none.
+  - **Not yet:** the graph's other clicks (a branch's line collapsed, a dotted edge expanded,
+    hovering highlighting it), as IntelliJ's.
 - **View Options** (added 2026-12-18), IntelliJ's presentation settings
   (`Vcs.Log.PresentationSettings`), from a button after Cherry-Pick (Group By's icon, as IntelliJ's): its Show heading with Long
   Edges (`Vcs.Log.ShowLongEdges`), off to start with, kept, and off while the Log is empty, as

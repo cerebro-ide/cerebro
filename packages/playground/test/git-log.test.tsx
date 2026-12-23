@@ -2879,6 +2879,17 @@ describe('View Options', () => {
     // Cut: an arrow down the row after its top, straight; nothing of it in between.
     expect(arrows(1)).toEqual([expect.stringMatching(/^M25 12 L25 /)]);
     expect(graphOf(20).width).toBe('17');
+    // A click on an arrow goes to the commit at its other end, and the one there back.
+    const selected = () =>
+      document.querySelector('.playground-log__list .cerebro-tree-row--selected')?.textContent;
+    const arrow = () => document.querySelectorAll('.playground-log__leading');
+    expect(arrow()).toHaveLength(1);
+    await userEvent.click(arrow()[0] as Element);
+    await expect.poll(selected).toContain('base');
+    await userEvent.click(
+      await vi.waitUntil(() => rows().at(-2)?.querySelector('.playground-log__leading')),
+    );
+    await expect.poll(selected).toContain('feature');
     await userEvent.click(
       (await menu()).find((entry) => entry.textContent === 'Long Edges') as HTMLElement,
     );

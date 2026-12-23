@@ -265,8 +265,40 @@ function graphElement(element: PrintElement): Node {
   return <path class={`playground-log__line ${color}`} d={d} />;
 }
 
+/**
+ * An element as drawn; an arrow's, a click on it, or near it, goes to the commit it leads to, as
+ * WebStorm's (its documentation, "Log tab"), without selecting the row it's in.
+ */
+function leading(element: PrintElement, drawn: Node, go: (hash: string) => void): Node {
+  const hash = element.kind === 'node' ? undefined : element.leads;
+  if (hash === undefined) return drawn;
+  const { position, direction } = element as Exclude<PrintElement, { kind: 'node' }>;
+  return (
+    <g
+      class="playground-log__leading"
+      on:mousedown={(event) => {
+        event.stopPropagation();
+        event.preventDefault();
+      }}
+      on:click={(event) => {
+        event.stopPropagation();
+        go(hash);
+      }}
+    >
+      {drawn}
+      <rect
+        class="playground-log__leading-area"
+        x={String(x(position) - COLUMN / 2)}
+        y={direction === 'down' ? String(ROW / 2) : '0'}
+        width={String(COLUMN)}
+        height={String(ROW / 2)}
+      />
+    </g>
+  );
+}
+
 /** A row's graph: its lines, then its dot over them; nothing while the graph isn't read. */
-function Graph(props: { row: GraphRow | undefined }) {
+function Graph(props: { row: GraphRow | undefined; go: (hash: string) => void }) {
   const row = props.row;
   return (
     <svg
@@ -275,7 +307,7 @@ function Graph(props: { row: GraphRow | undefined }) {
       height={String(ROW)}
       aria-hidden="true"
     >
-      {row?.elements.map(graphElement) ?? []}
+      {row?.elements.map((element) => leading(element, graphElement(element), props.go)) ?? []}
     </svg>
   );
 }
@@ -989,7 +1021,7 @@ export function CommitRow(props: { commit: LogCommit; log: Log }) {
   // Drawn near the end of what's loaded: the next page loads.
   if (log.indexOf(commit.hash) >= log.commits.peek().length - AHEAD) log.more();
   return [
-    () => <Graph row={log.graphRow(commit.hash)} />,
+    () => <Graph row={log.graphRow(commit.hash)} go={(hash) => void goTo(log, hash)} />,
     () => (
       <Subject
         commit={commit}
