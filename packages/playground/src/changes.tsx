@@ -56,8 +56,8 @@ import { sessionName, sessionShown } from './sessions.js';
 import { branchName, natural } from './git-refs.js';
 import { isFavorite, repositoryOf } from './branch-favorites.js';
 import { directoryTree } from './directory-tree.js';
-import { BEFORE_SESSION } from './diff-viewer.js';
-import { diffPath, diffTab, revisionOf, type Range } from './tab-ids.js';
+import { BEFORE_SESSION, fileAmong } from './diff-viewer.js';
+import { allDiffsOf, allDiffsTab, diffPath, diffTab, revisionOf, type Range } from './tab-ids.js';
 import type { Occurrences } from './find-window.js';
 import { fileIcon, folderIcon } from './file-icons.js';
 import { favoriteIcon, icon } from './icons.js';
@@ -128,14 +128,14 @@ export const fileTab = (worktree: string, path: string): Tab => ({
  * for a comparison of branches or an agent session.
  */
 export function tabPath(tabId: string): string | undefined {
-  if (compareRefs(tabId) || sessionOf(tabId) !== undefined) return undefined;
+  if (compareRefs(tabId) || allDiffsOf(tabId) || sessionOf(tabId) !== undefined) return undefined;
   return diffPath(tabId) ?? revisionOf(tabId)?.path ?? tabId;
 }
 
 /** A tab's icon: a session's, a diff's or a comparison's, else its file's by its type. */
 export function tabIcon(tabId: string): Node {
   if (sessionOf(tabId) !== undefined) return icon('agent');
-  if (compareRefs(tabId) || diffPath(tabId) !== undefined) return icon('diff');
+  if (compareRefs(tabId) || allDiffsOf(tabId) || diffPath(tabId) !== undefined) return icon('diff');
   return fileIcon(tabPath(tabId) as string);
 }
 
@@ -243,7 +243,7 @@ async function chooseMessage(worktree: string, anchor: Element): Promise<void> {
 /** A row's key, unique in the tree: files and folders are under their group or turn. */
 const fileKey = (scope: string, path: string) => `${scope}:${path}`;
 
-const isDirectory = (change: Change) => change.path.endsWith('/');
+export const isDirectory = (change: Change) => change.path.endsWith('/');
 
 /**
  * A list of files as rows: by name, or grouped by directory (`directoryTree`). `opened` is told
@@ -1394,6 +1394,28 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
       setup.open(diffTab(change.path, range), chainOf(current() as Changes, viewOf(c)));
     },
   });
+  // Every file's diff in one tab: the uncommitted changes', or in Agent Changes, the selected row's
+  // turn's or session's.
+  const allOf = (c: unknown): { range?: Range } | undefined => {
+    const view = viewOf(c);
+    const changes = current();
+    if (!view || !changes) return undefined;
+    if (view === 'changes') return changes.empty() ? undefined : {};
+    const item = selectedItem(changes, view);
+    if (item?.kind === 'turn') return { range: { from: item.turn.start, to: item.turn.end } };
+    if (item?.kind === 'all') return { range: sessionRange(item.session) };
+    const file = selectedFiles(changes, view)[0];
+    return file?.range && { range: file.range };
+  };
+  commands.register({
+    id: 'changes.showAllDiffs',
+    label: 'Show All Diffs',
+    icon: 'allDiffs',
+    enabled: (c) => allOf(c) !== undefined,
+    run: (c) => {
+      setup.open(allDiffsTab((allOf(c) as { range?: Range }).range));
+    },
+  });
   /**
    * The file Git → Current File acts on, and its worktree, if it's in the active worktree's
    * repository: the Project view's selected file while it has the focus; the tab's, from its menu;
@@ -1828,8 +1850,9 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
   /** The file and place Jump to Source goes to from the focused diff, if a diff has the focus. */
   const fromDiff = () => {
     const tab = setup.activeTab();
-    const path = tab === undefined ? undefined : diffPath(tab);
     const focused = document.activeElement;
+    // Among every file's diffs, the one it's in.
+    const path = fileAmong(focused) ?? (tab === undefined ? undefined : diffPath(tab));
     const at = path !== undefined && focused ? diffSource(focused) : undefined;
     return at && { path: path as string, ...at };
   };
@@ -1945,6 +1968,7 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
   menus.contribute({ menu: 'changes/view', item: { command: 'changes.showIgnored' }, group: 'b' });
 
   menus.contribute({ menu: 'changes/item', item: { command: 'changes.showDiff' }, group: 'a' });
+  menus.contribute({ menu: 'changes/item', item: { command: 'changes.showAllDiffs' }, group: 'a' });
   // After Annotate, as IntelliJ's Git.FileActions.
   menus.contribute({ menu: 'main/git/file', item: { command: 'git.file.showDiff' }, order: 1 });
   menus.contribute({
@@ -1975,6 +1999,7 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
   }
   menus.contribute({ menu: 'changes/item', item: { command: 'changes.refresh' }, group: 'c' });
   menus.contribute({ menu: 'agent/item', item: { command: 'changes.showDiff' }, group: 'a' });
+  menus.contribute({ menu: 'agent/item', item: { command: 'changes.showAllDiffs' }, group: 'a' });
   menus.contribute({ menu: 'agent/item', item: { command: 'changes.jumpToSource' }, group: 'a' });
   menus.contribute({ menu: 'agent/item', item: { command: 'agent.rollBack' }, group: 'b' });
   menus.contribute({ menu: 'agent/item', item: { command: 'changes.refresh' }, group: 'c' });
@@ -2316,6 +2341,7 @@ function Toolbar(props: { services: MenuServices }): Node {
       {button('changes.refresh')}
       {button('changes.rollback')}
       {button('changes.showDiff')}
+      {button('changes.showAllDiffs')}
       <span class="playground-changes__separator" />
       <button
         type="button"

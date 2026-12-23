@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { userEvent } from 'vitest/browser';
 import { diffSource, type EditorDocument } from '@cerebro-ide/ui-editor';
 import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/bookmarks.js';
-import { diffTab, revisionTab } from '../src/tab-ids.js';
+import { allDiffsTab, diffTab, revisionTab } from '../src/tab-ids.js';
 import { compareTab } from '../src/compare-branches.js';
 import { comparisonOf } from '../src/compare-files.js';
 import { icon } from '../src/icons.js';
@@ -566,6 +566,40 @@ describe('a diff window’s document', () => {
     askedDocument('/r/src/none.ts', null);
     await expect.poll(() => calls.at(-1)).toEqual(['documentText', '/r/src/none.ts', null]);
     answers.delete('fs.read');
+  });
+});
+
+describe('every file’s diff in one tab', () => {
+  it('shows each file the host lists; a file opens from it, at the line its diff is at', async () => {
+    answers.set('git.changes', [{ path: 'src/a.ts', status: 'modified' }]);
+    answers.set('git.diff', { original: 'a\nb\n', text: 'a\nc\n' });
+    const { id: group, active: before } = env().editor.activeGroup;
+    const tab = allDiffsTab({ from: 'a1', to: 'b2' });
+    env().editor.open(tab);
+    const shown = () =>
+      document.querySelector<HTMLElement>(
+        '.cerebro-editor-group--active .cerebro-editor-tab-content--active .playground-all-diffs',
+      );
+    const right = () =>
+      shown()
+        ?.querySelector('.cerebro-editor-diff')
+        ?.shadowRoot?.querySelector<HTMLElement>('.cm-diff-b .cm-content');
+    await expect.poll(() => right()?.textContent).toBe('ac');
+    expect(host('/r').params('git.diff').at(-1)).toMatchObject({ file: 'src/a.ts', from: 'a1' });
+    // It isn't one file's: none in the status bar, and no window of its own to move to.
+    expect(status().join(' ')).not.toContain('diffs@');
+    await userEvent.click(shown()?.querySelector('[data-menu="diff/settings"]') as Element);
+    expect(await menuItems()).not.toContain('Show Diff in Separate Window');
+    await closeAll();
+    await userEvent.click(right()?.querySelectorAll('.cm-line')[1] as Element);
+    await userEvent.keyboard('{F4}');
+    await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/a.ts');
+    env().editor.activate(group, tab.id);
+    await userEvent.click(shown()?.querySelector('[aria-label="Jump to Source"]') as Element);
+    await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/a.ts');
+    env().editor.close(group, tab.id);
+    // As it was found, for the tests after.
+    env().editor.activate(group, before as string);
   });
 });
 
@@ -2196,6 +2230,17 @@ describe('navigation in the editor', () => {
     answers.set('lsp.prepareTypes', null);
     await userEvent.keyboard('{Control>}h{/Control}');
     await expect.poll(hint).toBe('No language server answered.');
+    // With the keyboard in no editor, as after closing what had it: nowhere to say so.
+    await onA();
+    await expect.poll(hint).toBeUndefined();
+    const button = document.createElement('button');
+    document.body.append(button);
+    button.focus();
+    button.remove();
+    const before = host('/r').params('lsp.prepareTypes').length;
+    await userEvent.keyboard('{Control>}h{/Control}');
+    await expect.poll(() => host('/r').params('lsp.prepareTypes').length).toBe(before + 1);
+    expect(hint()).toBeUndefined();
     expect(document.querySelector('.playground-occurrences__title')?.textContent).toBe(
       'Callers of b()',
     );

@@ -105,6 +105,8 @@ export interface DiffEditorProps extends Appearance, DiffNotesProps {
    * Show Diff.
    */
   scrollTo?: DiffScroll;
+  /** The caret starts there without scrolling to it: the diff's one of several down a page. */
+  still?: boolean;
   /**
    * Each side's first line's number in its file, from 0, where the sides are parts of files: the
    * lines are numbered as there, as IntelliJ's `LINE_NUMBER_CONVERTOR`. Default: 0 for both.
@@ -901,7 +903,9 @@ export function DiffEditor(props: DiffEditorProps): Node {
       const at = doc.line(line + 1).from;
       views[side].dispatch({
         selection: EditorSelection.cursor(at),
-        ...(side === 'b' ? { effects: EditorView.scrollIntoView(at, { y: 'center' }) } : {}),
+        ...(side === 'b' && !props.still
+          ? { effects: EditorView.scrollIntoView(at, { y: 'center' }) }
+          : {}),
       });
     }
     mark();

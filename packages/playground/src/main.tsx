@@ -89,6 +89,7 @@ import { setupAnnotateFile } from './annotate-file.js';
 import { setupConflicts } from './conflicts.js';
 import { setupMergeRebase } from './merge-rebase.js';
 import { setupBranches } from './branches.js';
+import { AllDiffs } from './all-diffs.js';
 import { CompareBranches, compareRefs, setupCompare } from './compare-branches.js';
 import { DiffWithWorkingTree, setupDiffWithWorkingTree } from './diff-with-working-tree.js';
 import { setupTag } from './tag.js';
@@ -136,12 +137,13 @@ import { setupSwitcher } from './switcher.js';
 import {
   AgentChangesView,
   commitTarget,
+  fileTab,
   tabIcon,
   tabPath,
   setupChanges,
   showTurn,
 } from './changes.js';
-import { diffPath, diffRange, diffTab, revisionOf, type Range } from './tab-ids.js';
+import { allDiffsOf, diffPath, diffRange, diffTab, revisionOf, type Range } from './tab-ids.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { terminalLink, type FilePlace } from './links.js';
@@ -201,6 +203,7 @@ import {
   setupDiffViewer,
   sideTitles,
   type DiffSides,
+  type DiffViewerProps,
 } from './diff-viewer.js';
 import { ImageTab, isImage, RepositoryImage, setupImages } from './images.js';
 import {
@@ -574,7 +577,11 @@ setupDiffViewer(
   window.cerebro && {
     to: 'window',
     // A tab's diff, not Local History's.
-    moves: (button) => button instanceof Element && !!button.closest('.cerebro-editor-group'),
+    // Nor every file's in one tab.
+    moves: (button) =>
+      button instanceof Element &&
+      !!button.closest('.cerebro-editor-group') &&
+      !button.closest('.playground-all-diffs'),
     move: (button) => {
       const group = (button as Element).closest<HTMLElement>(
         '.cerebro-editor-group',
@@ -2893,7 +2900,9 @@ function Diff(props: {
   env: string;
   range: Range | undefined;
   /** The line of the file as it is the caret starts at, if not the first change. */
-  line: number | undefined;
+  line?: number | undefined;
+  /** One of several down a page (`DiffViewerProps`). */
+  within?: DiffViewerProps['within'];
 }) {
   const settings = settingsFor(props.env);
   const host = hostFor(props.env);
@@ -2952,6 +2961,7 @@ function Diff(props: {
       }
       stickyLines={() => stickyLinesMost(settings)}
       swapped={props.range?.swapped}
+      within={props.within}
       annotations={annotatingDiff(services, {
         worktree: props.env,
         path: props.path,
@@ -3075,6 +3085,26 @@ render(
                       services={services}
                       open={openTab}
                     />
+                  );
+                }
+                const all = allDiffsOf(tab.id);
+                if (all) {
+                  const host = hostFor(at);
+                  return host ? (
+                    <AllDiffs
+                      services={services}
+                      host={host}
+                      worktree={at}
+                      {...all}
+                      open={(path) => {
+                        navigation.open(fileTab(at, path));
+                      }}
+                      diff={(path, within) => (
+                        <Diff path={path} env={at} range={all.range} within={within} />
+                      )}
+                    />
+                  ) : (
+                    <p class="playground-code__note">Diffs show in the desktop app.</p>
                   );
                 }
                 const diff = diffPath(tab.id);

@@ -2,7 +2,7 @@
 // between two, and a repository version's. The tabs are reopened from them between runs.
 
 import type { Tab } from '@cerebro-ide/layout';
-import { comparedName } from './diff-viewer.js';
+import { BEFORE_SESSION, comparedName, revisionName } from './diff-viewer.js';
 
 /**
  * Two commits to compare (a turn's snapshots); or a commit, a branch or a tag (named in full, as
@@ -61,6 +61,28 @@ const REVISION_ID = /^rev@([^:]+):(.*)$/s;
 export function revisionOf(tabId: string): { path: string; hash: string } | undefined {
   const match = REVISION_ID.exec(tabId);
   return match ? { hash: match[1] as string, path: match[2] as string } : undefined;
+}
+
+/**
+ * A tab with every file's diff, one under another (all-diffs.tsx): the uncommitted changes, or what
+ * differs in a range. Its id is a diff's, of no one file.
+ */
+export const allDiffsTab = (range?: Range): Tab => ({
+  id: `diffs@${range ? rangeId(range) : ''}`,
+  title: !range
+    ? 'Uncommitted Changes'
+    : range.from.startsWith(BEFORE_SESSION)
+      ? 'Session’s Changes'
+      : range.to === undefined
+        ? `Changes from ${revisionName(range.from)}`
+        : `Changes in ${revisionName(range.to)}`,
+});
+
+/** What a tab with every file's diff shows, if it's one: a range's, or with none, the uncommitted. */
+export function allDiffsOf(tabId: string): { range?: Range } | undefined {
+  if (!tabId.startsWith('diffs@')) return undefined;
+  const range = diffRange(`${DIFF}${tabId.slice('diffs'.length)}:`);
+  return range ? { range } : {};
 }
 
 /** What a diff tab compares its file with or between, if not with its last commit. */

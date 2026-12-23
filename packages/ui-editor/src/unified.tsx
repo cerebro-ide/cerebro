@@ -434,11 +434,11 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
   }
 
   /** The caret to a change, scrolled to the middle. */
-  const show = (block: Block) => {
+  const show = (block: Block, still = false) => {
     const at = view.state.doc.line(block.start + 1).from;
     view.dispatch({
       selection: EditorSelection.cursor(at),
-      effects: EditorView.scrollIntoView(at, { y: 'center' }),
+      effects: still ? [] : EditorView.scrollIntoView(at, { y: 'center' }),
     });
   };
   const goTo = (block: Block | undefined) => {
@@ -480,7 +480,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     });
   } else {
     const first = scrollTo === 'lastChange' ? blocks.peek().at(-1) : blocks.peek()[0];
-    if (first) show(first);
+    if (first) show(first, props.still);
   }
 
   const watch = effect(() => {

@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Every file's diff in one tab (2026-12-23)](#every-files-diff-in-one-tab-2026-12-23): Show All Diffs in the Commit window, Agent Changes and the Log: a whole change read down one page
 - [Full Screen, Distraction Free and Zen modes (2026-12-23)](#full-screen-distraction-free-and-zen-modes-2026-12-23): the editor alone, its text in the middle; the window filling the screen; both
 - [The editor's tabs, as Settings say (2026-12-23)](#the-editors-tabs-as-settings-say-2026-12-23): a limit, WebStorm's 10; folders told where names are the same; their order; the tab shown after one closes
 - [Annotate in a diff (2026-12-23)](#annotate-in-a-diff-2026-12-23): Annotate with Git Blame from either side's gutter, in tabs and diff windows, an agent's lines naming their session
@@ -4634,6 +4635,28 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Every file's diff in one tab (2026-12-23)
+
+WebStorm parity, Claude's choices, open to change. WebStorm has a combined diff (a claim, from
+memory: its help pages couldn't be read that day), so its details here are Claude's. It's for reading
+an agent's work, or any change, from top to bottom without opening each file.
+
+- **Show All Diffs,** beside Show Diff: in the Commit window (the uncommitted changes), Agent Changes
+  (the selected turn's, or a session's under All changes) and a commit's files in the Log. It needs no
+  file selected. Not where only a diff window can open, such as the Push dialog. A merge's are all it
+  changes against its first parent, or against the one a row is chosen under in Changes to ….
+- **One tab, the files' diffs one under another,** under one toolbar: Next and Previous Difference go
+  on to the next file at once, without the second press a diff window asks for, as it's in view. The
+  viewer and the settings are every diff's. The sides' changes are always lined up, as they scroll
+  with the page.
+- **A file's name stays at the top** while its diff scrolls by; it folds the file, and has Jump to
+  Source. A deleted file starts folded.
+- **A diff is made as it's scrolled near,** so a change of many files opens at once.
+- **It follows the files** where one side is as they are now; a file's diff and the caret in it stay
+  as others come and go. Switching the viewer keeps the file at the top (without that it jumped three
+  files on, measured).
+- **Not yet:** a window of its own; a file marked reviewed from it.
 
 ## Full Screen, Distraction Free and Zen modes (2026-12-23)
 

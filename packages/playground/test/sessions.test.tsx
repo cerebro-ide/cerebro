@@ -31,7 +31,7 @@ import {
   unseen,
   written,
 } from '../src/sessions.js';
-import { diffTab, revisionTab } from '../src/tab-ids.js';
+import { allDiffsTab, diffTab, revisionTab } from '../src/tab-ids.js';
 import type { Tab } from '@cerebro-ide/layout';
 import { FakeHost, project } from './fakes.js';
 
@@ -151,6 +151,7 @@ describe('a tab’s tooltip', () => {
     const files = diffTab('/r/src/a.ts', { from: 'file:/r/src/b.ts' });
     expect(tabTip(files)).toBe(files.title);
     expect(tabTip(compareTab('main', 'x'))).toBe('Compare: x and main');
+    expect(tabTip(allDiffsTab())).toBe('Uncommitted Changes');
     expect(tabTip({ id: '/r/a.ts', title: 'a.ts' })).toBe('/r/a.ts');
   });
 });

@@ -42,7 +42,7 @@ import {
   type Change,
   OPENED_AT_MOST,
 } from './changes.js';
-import { diffTab, revisionTab, type Range } from './tab-ids.js';
+import { allDiffsTab, diffTab, revisionTab, type Range } from './tab-ids.js';
 import { createPatch, patchPaths } from './create-patch.js';
 import { directoryTree } from './directory-tree.js';
 import { saveBeforeGit } from './documents.js';
@@ -1409,6 +1409,8 @@ export interface FileTarget {
 interface FilesTarget extends FileTarget {
   /** Applies to the files what the commit changed in the chosen ones, or undoes it (`reverse`). */
   apply: (reverse: boolean) => Promise<void>;
+  /** Whether it lists a file, chosen or not, and they can be opened. */
+  any: () => boolean;
   /** Its rows, which Expand and Collapse All open and close. */
   tree: TreeModel<ChangeNode>;
   /** The Log's Paths filter's paths, which Show Only Affected Changes keeps to; none, if none. */
@@ -1635,6 +1637,9 @@ export function CommitFiles(props: {
     worktree: props.worktree,
     open: (tab, chain) => open?.(tab, chain),
     chosen: () => (open ? chosenFiles().map((node) => node.change) : []),
+    any: () =>
+      open !== undefined &&
+      (changes.get().length > 0 || byParent.get().some((one) => one.changes.length > 0)),
     compared: () => {
       if (several()) return comparedFiles().map((node) => node.change);
       // Read again as the rows change.
@@ -1825,6 +1830,12 @@ export function CommitFiles(props: {
             command="log.files.showDiff"
             icon={icon('diff')}
             shortcut={shortcutOf(props.services, 'log.files.showDiff')}
+            context={() => ({ files: target })}
+          />
+          <ToolbarButton
+            commands={props.services.commands}
+            command="log.files.showAllDiffs"
+            icon={icon('allDiffs')}
             context={() => ({ files: target })}
           />
           <ToolbarButton
@@ -2590,6 +2601,18 @@ export function setupLog(services: MenuServices, show: () => void): void {
     },
   });
   keymap?.bindDefault('Mod+D', 'log.files.showDiff');
+  // Every file's diff in one tab, whichever is selected; not from a dialog, which it would open
+  // behind.
+  commands.register({
+    id: 'log.files.showAllDiffs',
+    label: 'Show All Diffs',
+    icon: 'allDiffs',
+    enabled: (context) => listOf(context)?.any() === true,
+    run: (context) => {
+      const files = listOf(context) as FilesTarget;
+      files.open(allDiffsTab(files.range()));
+    },
+  });
   // The file in the working tree against the commit's version of it, or the one before: IntelliJ's
   // Compare with Local and Compare Before with Local (Vcs.ShowDiffWithLocal and its .Before). Not
   // for a version the commit hasn't: it deleted the file, or added it. A rename's version before is
@@ -2672,6 +2695,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
   // Vcs.RepositoryChangesBrowserMenu with what Cerebro has of it.
   for (const [command, group] of [
     ['log.files.showDiff', 'a'],
+    ['log.files.showAllDiffs', 'a'],
     ['log.files.compareWithLocal', 'b'],
     ['log.files.compareBeforeWithLocal', 'b'],
     ['log.files.editSource', 'b'],

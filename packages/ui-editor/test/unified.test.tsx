@@ -319,6 +319,26 @@ describe('the unified diff editor', () => {
     expect(root.activeElement).toBe(root.querySelector('.cm-content'));
   });
 
+  it('starts at the first change without scrolling to it, as one of several down a page', async () => {
+    const original = Array.from({ length: 200 }, (_, i) => `line ${String(i)}`);
+    const scrolled = async (still: boolean) => {
+      const root = mount({
+        path: 'a.txt',
+        original: original.join('\n'),
+        text: original.with(150, 'one').join('\n'),
+        still,
+      });
+      expect(diffSource(root.host)).toEqual({ line: 150, column: 0 });
+      // Scrolled as it's measured, with the next frames.
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      const { scrollTop } = root.querySelector('.cm-scroller') as Element;
+      cleanup?.();
+      return scrollTop;
+    };
+    expect(await scrolled(false)).toBeGreaterThan(0);
+    expect(await scrolled(true)).toBe(0);
+  });
+
   it('starts at the right’s line asked for, or the last line past its end', () => {
     const root = mount({
       path: 'a.txt',

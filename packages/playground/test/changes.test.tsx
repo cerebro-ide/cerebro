@@ -23,7 +23,7 @@ import {
   toShelve,
   type Turn,
 } from '../src/changes.js';
-import { diffPath, diffRange, diffTab } from '../src/tab-ids.js';
+import { allDiffsTab, diffPath, diffRange, diffTab } from '../src/tab-ids.js';
 import { DiffWithWorkingTree, setupDiffWithWorkingTree } from '../src/diff-with-working-tree.js';
 import { formatBriefDate, formatCommitDate } from '../src/dates.js';
 import { documentFor, unsavedFiles } from '../src/documents.js';
@@ -557,9 +557,13 @@ describe('the Commit window', () => {
     await userEvent.click(row(`${UNVERSIONED}:notes.txt`));
     commands.execute('changes.showDiff', FROM_VIEW);
     expect(chains.at(-1)).toEqual(['notes.txt']);
+    // Every file's, whichever is selected.
+    commands.execute('changes.showAllDiffs', FROM_VIEW);
+    expect(opened.at(-1)).toEqual(allDiffsTab());
     // Only with the window's keyboard, or from it.
     (document.activeElement as HTMLElement).blur();
     expect(commands.isEnabled('changes.showDiff')).toBe(false);
+    expect(commands.isEnabled('changes.showAllDiffs')).toBe(false);
   });
 
   it('opens the menu of a row, and the View Options', async () => {
@@ -2428,6 +2432,13 @@ describe('the Agent Changes window', () => {
     expect(opened.at(-1)).toEqual(diffTab('a.ts', { from: 'b', to: 'c' }));
     // Not c.ts, the earlier turn's: its diff isn't of b..c.
     expect(chains.at(-1)).toEqual(['a.ts', 'b.ts']);
+    // All of a turn's in one tab, from its row or a file of it.
+    const all = allDiffsTab({ from: 'b', to: 'c' });
+    commands.execute('changes.showAllDiffs', FROM_AGENT);
+    expect(opened.at(-1)).toEqual(all);
+    await userEvent.click(row('turn:t1'));
+    commands.execute('changes.showAllDiffs', FROM_AGENT);
+    expect(opened.at(-1)).toEqual(allDiffsTab({ from: 'a', to: 'b' }));
   });
 
   it('keeps the keyboard, and what’s selected, as the agent adds a turn', async () => {
@@ -2587,6 +2598,7 @@ describe('the Agent Changes window', () => {
     await expect.poll(() => rows().at(-1)).toMatch(/^Of old/);
     // A session's row stands for no files.
     expect(commands.isEnabled('changes.showDiff', FROM_AGENT)).toBe(false);
+    expect(commands.isEnabled('changes.showAllDiffs', FROM_AGENT)).toBe(false);
     area?.close(area.activeGroupId, sessionTab('known').id);
     agentSessions.delete('known');
   });
@@ -2619,6 +2631,13 @@ describe('the Agent Changes window', () => {
     expect(diffRange(opened.at(-1)?.id as string)).toEqual({ from });
     expect(chains.at(-1)).toEqual(['src/b.ts', 'src/c.ts', 'a.ts']);
     expect(commands.isEnabled('changes.rollback', FROM_AGENT)).toBe(false);
+    // Or all of them in one tab, from a file or the row over them.
+    for (const key of ['all:s:src/b.ts', 'all:s']) {
+      await userEvent.click(row(key));
+      commands.execute('changes.showAllDiffs', FROM_AGENT);
+      expect(opened.at(-1)).toEqual(allDiffsTab({ from }));
+      opened.pop();
+    }
 
     const check = (key: string) => row(key).querySelector('input') as HTMLInputElement;
     const state = () =>

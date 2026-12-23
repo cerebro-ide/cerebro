@@ -494,6 +494,56 @@ body,
   min-height: 0;
 }
 
+/* One of several diffs down a page: as high as its text. */
+.playground-diff__within > .cerebro-editor-diff,
+.playground-all-diffs .playground-code {
+  height: auto;
+}
+
+/* Every file's diff, one under another, each under its name, which stays as its diff scrolls by. */
+.playground-all-diffs__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.playground-all-diffs__header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  border-block: 1px solid var(--cerebro-separator);
+  background: var(--cerebro-panel);
+}
+
+.playground-all-diffs__unmade {
+  height: 300px;
+}
+
+.playground-all-diffs__name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.playground-all-diffs__fold {
+  display: flex;
+}
+
+.playground-all-diffs__fold--closed {
+  transform: rotate(-90deg);
+}
+
 /* "Press again to go to the next file", as IntelliJ's: bold, in a tooltip's colours (that its
    information hint has them is a claim), centred 40px from the diff's end the way it goes. */
 .playground-diff__hint {
