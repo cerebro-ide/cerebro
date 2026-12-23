@@ -1104,6 +1104,10 @@ body,
   justify-content: space-between;
 }
 
+.playground-commit__history {
+  margin-left: auto;
+}
+
 .playground-commit__amend {
   display: flex;
   align-items: center;

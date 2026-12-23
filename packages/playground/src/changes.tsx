@@ -63,6 +63,7 @@ import { carets } from './navigation.js';
 import { notifications } from './notifications.js';
 import { openPush } from './push.js';
 import { stateOf } from './repository-state.js';
+import { SearchHistory } from './search-history.js';
 import { globalSettings } from './settings.js';
 
 export interface Change {
@@ -261,6 +262,40 @@ function saveDraft(worktree: string, text: string): void {
   } catch {
     // Not kept: it's still there until the window is reloaded.
   }
+}
+
+/**
+ * The messages committed with in a worktree's repository, for Show Commit Message History, as many as
+ * IntelliJ keeps (its `VcsConfiguration.MAX_STORED_MESSAGES`, a claim, from memory).
+ */
+const messagesOf = (worktree: string) =>
+  new SearchHistory(`cerebro.commit.messages:${repositoryOf(worktree)}`, {
+    limit: 25,
+    loose: false,
+  });
+
+/** Show Commit Message History: the one chosen replaces the message, which undo brings back. */
+async function chooseMessage(worktree: string, anchor: Element): Promise<void> {
+  const items = messagesOf(worktree)
+    .texts()
+    .map((message) => {
+      const [first, ...rest] = message.trim().split('\n');
+      return { label: first as string, detail: rest.join(' ').trim(), message };
+    });
+  const chosen = await openPicker({
+    label: 'Commit Message History',
+    position: { above: anchor },
+    header: () => <span class="playground-popup__title">Commit Message History</span>,
+    empty: 'No commit messages',
+    items: (query) => fuzzyFilter(items, query),
+  }).result;
+  const field = messageField();
+  if (!chosen || !field) return;
+  field.focus();
+  field.select();
+  // As typed, so the field's own undo has it; nothing else does that.
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  document.execCommand('insertText', false, chosen.message);
 }
 
 /** A row's key, unique in the tree: files and folders are under their group or turn. */
@@ -1073,6 +1108,7 @@ async function commit(changes: Changes): Promise<boolean> {
       signOff: globalSettings.get('commit.signOff') === true,
     });
     saveDraft(changes.path, '');
+    messagesOf(changes.path).remember(message);
     batch(() => {
       changes.message.set('');
       changes.amend.set(false);
@@ -2386,6 +2422,17 @@ function CommitPanel(props: { changes: Changes; services: MenuServices }): Node 
         </label>
         <button
           type="button"
+          class="cerebro-toolbar-button playground-commit__history"
+          aria-label="Show Commit Message History"
+          ref={tooltip({ text: () => 'Show Commit Message History', placement: 'above' })}
+          on:click={(event) => {
+            void chooseMessage(changes.path, event.currentTarget as HTMLElement);
+          }}
+        >
+          {icon('history')}
+        </button>
+        <button
+          type="button"
           class="cerebro-toolbar-button"
           aria-label="Show Commit Options"
           ref={tooltip({ text: () => 'Show Commit Options', placement: 'above' })}
@@ -2429,6 +2476,13 @@ function CommitPanel(props: { changes: Changes; services: MenuServices }): Node 
           commitError.set('');
         }}
         on:keydown={(event) => {
+          // IntelliJ's Show Commit Message History, on macOS too (`VcsActions.xml`, a claim, from memory).
+          if (event.key === 'm' && event.ctrlKey && !event.altKey && !event.shiftKey) {
+            event.preventDefault();
+            event.stopPropagation();
+            void chooseMessage(changes.path, event.currentTarget as HTMLElement);
+            return;
+          }
           // IntelliJ's: Ctrl+Enter, and on macOS Cmd+Enter too (CommitActionsPanel).
           if (event.key !== 'Enter' || !(event.ctrlKey || (mac && event.metaKey))) return;
           event.preventDefault();

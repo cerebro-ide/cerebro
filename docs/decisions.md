@@ -1796,6 +1796,10 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
     turns to Commit Anyway. It checks again, and commits unless it finds something not told yet.
   - A language server may still be loading, up to 30 seconds: after half a second it's said that the
     files are being checked, with Skip to commit without waiting.
+- **Commit Message History** (added 2026-12-23), as WebStorm's: a button beside the options', and Ctrl+M
+  in the message, for the messages of the last 25 commits made in Cerebro in the repository, from any
+  of its worktrees. The one chosen replaces the message, which undo brings back. The key and the
+  number are claims, from memory.
 - **Not yet:** partial commits (lines or chunks) and changelists; the commit options' Author, and the
   checks that change files (Reformat Code, Optimize Imports) or run tests.
 
@@ -5945,7 +5949,7 @@ The next of the Git menu's actions left by the decision "Fetch and Pull". From I
     done, as IntelliJ's.
   - **Not yet:** the old message replaced by the new one in IntelliJ's last commit message,
     its Commit Message History and its change lists' comments (`VcsConfiguration.replaceMessage`,
-    `GitRewordService`, read from its source), which Cerebro keeps none of yet. (Corrected
+    `GitRewordService`, read from its source); Cerebro has the history since 2026-12-23. (Corrected
     2026-11-13: this said the Commit window's message; the source replaces these three.)
 - **The Log's Fixup… and Squash Into…** (added 2026-11-17), in the commit menu after Edit Commit
   Message…, as IntelliJ's (`GitCommitFixupBySubjectAction`, `GitCommitSquashBySubjectAction`,

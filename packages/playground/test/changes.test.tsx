@@ -2038,6 +2038,41 @@ describe('Commit', () => {
     git.analyzing = undefined;
   });
 
+  it('offers the messages committed with, the one chosen in the message’s place', async () => {
+    const kept = 'cerebro.commit.messages:/r';
+    localStorage.removeItem(kept);
+    await changesView();
+    await expect.poll(rows).toHaveLength(9);
+    const history = () =>
+      document.querySelector('[aria-label="Show Commit Message History"]') as Element;
+    await userEvent.hover(history());
+    await expect
+      .poll(() => document.querySelector('.cerebro-tooltip')?.textContent)
+      .toBe('Show Commit Message History');
+    for (const typed of ['One', 'Two{Enter}{Enter}And why', 'One']) {
+      await userEvent.type(message(), typed);
+      await userEvent.click(commitButton());
+      await expect.poll(() => message().value).toBe('');
+      await expect.poll(() => commitButton().disabled).toBe(false);
+    }
+    await userEvent.click(history());
+    await expect.poll(popupItems).toEqual(['One', 'Two']);
+    // None chosen: as it was.
+    await userEvent.keyboard('{Escape}');
+    expect(message().value).toBe('');
+    await userEvent.type(message(), 'Half');
+    await userEvent.keyboard('{Control>}m{/Control}');
+    await expect.poll(popupItems).toHaveLength(2);
+    await userEvent.keyboard('Two{Enter}');
+    await expect.poll(() => message().value).toBe('Two\n\nAnd why');
+    expect(document.activeElement).toBe(message());
+    // Typed, as for the draft and undo.
+    expect(localStorage.getItem(`cerebro.commit.message:${wt}`)).toBe('Two\n\nAnd why');
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(message().value).toBe('Half');
+    localStorage.removeItem(kept);
+  });
+
   it('commits once at a time, and says why it couldn’t', async () => {
     await changesView();
     await expect.poll(rows).toHaveLength(9);
