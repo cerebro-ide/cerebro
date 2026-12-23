@@ -6095,7 +6095,9 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   opens. Diffs shown before the setting changed to Always are then listed too. Claude's choice,
   open to change.
 - **Not yet:** the rest of Settings → Tools → Diff & Merge (the merge's import statements and
-  gutter markers: decision "Merge conflicts"); a fold's names on a side that's a commit's; the gear's
+  gutter markers: decision "Merge conflicts"); a fold's names on a side that's a commit's, for which
+  the host would need an outline of any text of its own (looked into 2026-12-23: the language server
+  takes one text for a path, and the index keeps no text's outline); the gear's
   highlighting level and breadcrumbs; Ignore formatting and
   language-specific changes (they need the language's formatter and parser).
 
