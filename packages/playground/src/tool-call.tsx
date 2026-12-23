@@ -1,6 +1,7 @@
 // What a tool was asked, in a session's Chat, to be read as what it is and not as the JSON it came
-// in: a command as text, an edit as the lines it takes out and puts in, a written file as its text;
-// then its other fields, a line each. The names are Claude Code's (its transcripts, 2.1.356).
+// in: a command as text, an edit as the lines it takes out and puts in, a written file as its text,
+// questions with their choices; then its other fields, a line each. The names are Claude Code's (its
+// transcripts, 2.1.356).
 
 import { lineDiff } from '@cerebro-ide/ui-editor';
 import { worktreeHolding } from './environments.js';
@@ -21,6 +22,43 @@ function Edited(props: { was: string; now: string }): Node {
         </div>
       ))}
     </pre>
+  );
+}
+
+/** A question Claude asks with AskUserQuestion, and the choices it gives. */
+interface Question {
+  question: string;
+  options: { label: string; description?: string; preview?: string }[];
+}
+
+/** The questions a tool asks, if that's what it's given. */
+export function questionsIn(input: unknown): Question[] {
+  const { questions } = (input ?? {}) as { questions?: unknown };
+  const asks = (q: Partial<Question> | null) =>
+    typeof q?.question === 'string' && Array.isArray(q.options);
+  return Array.isArray(questions) && questions.every(asks) ? (questions as Question[]) : [];
+}
+
+function Asked(props: { questions: Question[] }): Node {
+  return (
+    <div class="playground-chat__tool-fields">
+      {props.questions.map(({ question, options }) => (
+        <div class="playground-chat__question">
+          {question}
+          <ul>
+            {options.map(({ label, description, preview }) => (
+              <li>
+                <span class="playground-chat__option">{label}</span>
+                {description === undefined ? null : `: ${description}`}
+                {preview === undefined ? null : (
+                  <pre class="playground-chat__tool-input">{preview}</pre>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -48,6 +86,11 @@ export function ToolInput(props: {
   if (typeof was === 'string' && typeof now === 'string') {
     shown.push(<Edited was={was} now={now} />);
     fields['old_string'] = fields['new_string'] = undefined;
+  }
+  const questions = questionsIn(input);
+  if (questions.length > 0) {
+    shown.push(<Asked questions={questions} />);
+    fields['questions'] = undefined;
   }
   const others = Object.entries(fields).filter(([, value]) => value !== undefined);
   if (others.length > 0) {
