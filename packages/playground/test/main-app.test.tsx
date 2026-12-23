@@ -4939,6 +4939,8 @@ describe('the editor’s file', () => {
     answers.set('fs.read', ({ path }: { path: string }) => ({
       text: disk.get(path) ?? `// ${path}\nconst a = 1;\n`,
     }));
+    env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
+    await expect.poll(() => code()?.textContent).toBe('// /r/src/a.tsconst a = 1;');
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('y');
     const before = writes();

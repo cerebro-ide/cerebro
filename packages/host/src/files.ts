@@ -20,6 +20,9 @@ export interface Entry {
   /** The entry's path: the folder's and its name, with `/` between, as git writes paths. */
   path: string;
   kind: 'file' | 'directory';
+  /** A file's size in bytes and when it was last changed, when asked for and it can be read. */
+  size?: number;
+  modified?: number;
 }
 
 /** Never listed: git's own folder. */
@@ -33,18 +36,25 @@ export function toSlashes(path: string, platform: NodeJS.Platform = process.plat
   return platform === 'win32' ? path.replaceAll('\\', '/') : path;
 }
 
-/** A folder's entries: folders first, then files, each by name ignoring case, as IntelliJ sorts. */
-export async function listFolder(folder: string): Promise<Entry[]> {
+/**
+ * A folder's entries: folders first, then files, each by name ignoring case, as IntelliJ sorts; with
+ * `details`, each file's size and time.
+ */
+export async function listFolder(folder: string, details = false): Promise<Entry[]> {
   const entries = await readdir(folder, { withFileTypes: true });
   const base = toSlashes(folder).replace(/\/+$/, '');
   const listed = await Promise.all(
     entries
       .filter((e) => !HIDDEN.has(e.name))
-      .map(async (e): Promise<Entry> => ({
-        name: e.name,
-        path: `${base}/${e.name}`,
-        kind: (await isFolder(e, `${folder}/${e.name}`)) ? 'directory' : 'file',
-      })),
+      .map(async (e): Promise<Entry> => {
+        const path = `${folder}/${e.name}`;
+        const kind = (await isFolder(e, path)) ? 'directory' : 'file';
+        const entry: Entry = { name: e.name, path: `${base}/${e.name}`, kind };
+        if (!details || kind === 'directory') return entry;
+        // A broken link, or a file gone since: listed without them.
+        const about = await stat(path).catch(() => undefined);
+        return about ? { ...entry, size: about.size, modified: about.mtimeMs } : entry;
+      }),
   );
   return listed.sort(
     (a, b) =>

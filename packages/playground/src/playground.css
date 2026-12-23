@@ -71,6 +71,28 @@ body,
   text-overflow: ellipsis;
 }
 
+/* The File Nesting dialog: its rules in the editor's font, a line each. */
+.playground-nesting__note,
+.playground-nesting__rules {
+  grid-column: 1 / -1;
+}
+
+.playground-nesting__note {
+  margin: 0;
+  color: var(--cerebro-text-muted);
+}
+
+.playground-form .playground-nesting__rules {
+  height: 200px;
+  font-family: var(--cerebro-font-mono);
+  resize: vertical;
+}
+
+.playground-nesting__defaults {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
 /* The Commit tool window: its toolbar, then the tree. */
 .playground-changes {
   display: flex;

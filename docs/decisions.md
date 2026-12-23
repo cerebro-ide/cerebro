@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [File nesting, and what the Project view shows (2026-12-23)](#file-nesting-and-what-the-project-view-shows-2026-12-23): what's compiled from a file folded under it, by rules changed in File Nesting…; Sort By, Folders Always on Top, File Details, Ignored Files, Scratches and Consoles, in the view's Options
 - [Go to Test, and Reopen Closed Tab (2026-12-23)](#go-to-test-and-reopen-closed-tab-2026-12-23): from a file to its tests and back, by their names (Ctrl+Shift+T); the editor tab closed last, where it was
 - [Lines changed since the last commit, marked in the gutter (2026-12-23)](#lines-changed-since-the-last-commit-marked-in-the-gutter-2026-12-23): bars and triangles in the gutter and on the error stripe; a click shows the lines as they were, with Rollback Lines and Show Diff
 - [Icons per file type (2026-12-23)](#icons-per-file-type-2026-12-23): IntelliJ's own, by a file's name, then its extension, wherever files are listed; plain folders
@@ -4619,6 +4620,31 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## File nesting, and what the Project view shows (2026-12-23)
+
+For WebStorm parity (Ido, 2026-12-23: "where you make the decisions"). From WebStorm's documentation
+("File nesting rules", "Project tool window"); what it doesn't say is Claude's choice, open to change.
+
+- **File nesting:** files of the same name in a folder, by their suffixes, one shown with an arrow
+  and the others under it: `a.js` and `a.js.map` under `a.ts`. One level, as WebStorm's ("Multilevel
+  nesting is not supported"): a child's own children go under its parent. Rules that lead round in a
+  circle nest nothing, or none of those files would show.
+- **On to start with** (the documentation doesn't say what WebStorm does), with rules for what
+  compilers and minifiers write: the documentation names only `.js` and `.js.map` under `.ts`.
+- **File Nesting…** in the view's Options turns it off and changes the rules, a line each
+  (`.ts: .js, .js.map`), where WebStorm has a table: less to build, and quicker to change several.
+- **A file with others under it opens** on a double click or Enter, as any file; its arrow shows
+  them. An error in one under it underlines its name too, so a folded one isn't missed. Select Opened
+  File finds a nested one.
+- **Sort By:** Name, Type, Modification Time (Newest First, Oldest First). Folders are always by name,
+  as WebStorm's; with Folders Always on Top off they go among the files when those are by name too,
+  and stay above them otherwise, as they have no order in common.
+- **File Details:** each file's time and size after its name. The host reads them only while they
+  show or sort (`fs.list` with `details`), as the folders are read every two seconds.
+- **Ignored Files** hides what git ignores, in the place of WebStorm's Excluded Files: Cerebro has no
+  excluded folders of its own. **Scratches and Consoles** hides that node.
+- **Not yet:** Members, Customize Tree Views, scope views.
 
 ## Go to Test, and Reopen Closed Tab (2026-12-23)
 

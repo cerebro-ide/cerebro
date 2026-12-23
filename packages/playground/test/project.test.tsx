@@ -21,13 +21,14 @@ import {
   selectInTree,
   type FileNode,
 } from '../src/project.js';
+import { nestFiles } from '../src/project-view.js';
 import { FakeHost, project, fileIcons } from './fakes.js';
 
 /** The host's folders, as it lists them. */
 const folders: Record<string, FileNode[]> = {
   '/r': [
-    { path: '/r/src', name: 'src', kind: 'directory' },
     { path: '/r/dist', name: 'dist', kind: 'directory', ignored: true },
+    { path: '/r/src', name: 'src', kind: 'directory' },
     { path: '/r/README.md', name: 'README.md', kind: 'file' },
   ],
   '/r/src': [{ path: '/r/src/main.ts', name: 'main.ts', kind: 'file' }],
@@ -101,7 +102,7 @@ describe('the Project tool window', () => {
     workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
     mount();
     // The worktree's folder at the top, opened: its name in bold, then its path.
-    await expect.poll(rows).toEqual(['r/r', 'src', 'dist', 'README.md', 'Scratches and Consoles']);
+    await expect.poll(rows).toEqual(['r/r', 'dist', 'src', 'README.md', 'Scratches and Consoles']);
     expect(fileIcons()).toEqual(['folder', 'folder', 'folder', 'markdown']);
     expect(host.params('fs.list')).toEqual([{ path: '/r' }]);
     const root = row('/r').querySelector('.playground-project__root') as Element;
@@ -111,7 +112,7 @@ describe('the Project tool window', () => {
     await userEvent.dblClick(row('/r/src'));
     await expect
       .poll(rows)
-      .toEqual(['r/r', 'src', 'main.ts', 'dist', 'README.md', 'Scratches and Consoles']);
+      .toEqual(['r/r', 'dist', 'src', 'main.ts', 'README.md', 'Scratches and Consoles']);
     await userEvent.dblClick(row('/r/src/main.ts'));
     expect(opened).toEqual([{ id: '/r/src/main.ts', title: 'main.ts' }]);
   });
@@ -149,7 +150,7 @@ describe('the Project tool window', () => {
     // As the test before left it: src open.
     await expect
       .poll(rows)
-      .toEqual(['r/r', 'src', 'main.ts', 'dist', 'README.md', 'Scratches and Consoles']);
+      .toEqual(['r/r', 'dist', 'src', 'main.ts', 'README.md', 'Scratches and Consoles']);
     const marked = () =>
       [...document.querySelectorAll('.playground-problem-file')].map((m) => m.textContent);
     expect(marked()).toEqual([]);
@@ -203,7 +204,7 @@ describe('the Project tool window', () => {
     workspace.activate('/r');
     await expect
       .poll(rows)
-      .toEqual(['r/r', 'src', 'main.ts', 'dist', 'README.md', 'Scratches and Consoles']);
+      .toEqual(['r/r', 'dist', 'src', 'main.ts', 'README.md', 'Scratches and Consoles']);
     workspace.activate('/s');
     await expect.poll(rows).toEqual(['s', 'docs', 'src', 'lib', 'a.ts', 'main.ts', 'README.md']);
     // Closed, it hides them all.
@@ -294,10 +295,105 @@ describe('selecting a file in the tree', () => {
   });
 });
 
+const commands = new CommandRegistry();
+const registry = new MenuRegistry();
+setupProjectOptions({ commands, menus: registry });
+
+describe('the Options menu’s Appearance choices', () => {
+  const button = (label: string) =>
+    [...document.querySelectorAll('button')].find((one) => one.textContent === label) as Element;
+
+  it('come after Behavior’s, with Sort By’s in a menu of their own', () => {
+    expect(registry.entries('project/options').slice(5)).toEqual([
+      { heading: 'Appearance' },
+      { command: 'project.ignoredFiles' },
+      { command: 'project.scratches' },
+      { command: 'project.fileDetails' },
+      { command: 'project.fileNesting' },
+      { submenu: 'project/sortBy', label: 'Sort By' },
+    ]);
+    const sorts = registry.entries('project/sortBy') as { command: string }[];
+    expect(
+      sorts.map(({ command }) => [commands.get(command)?.label, commands.isChecked(command)]),
+    ).toEqual([
+      ['Name', true],
+      ['Type', false],
+      ['Modification Time (Newest First)', false],
+      ['Modification Time (Oldest First)', false],
+      ['Folders Always on Top', true],
+    ]);
+  });
+
+  it('nest files, one with others opening as any, its arrow showing them; the rules changed', async () => {
+    const files = folders['/r/src'] as FileNode[];
+    folders['/r/src'] = ['main.js', 'main.ts'].map((name) => ({
+      path: `/r/src/${name}`,
+      name,
+      kind: 'file',
+    }));
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    mount();
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(rows).toContain('src');
+    // Selected from outside: through the one it's under.
+    expect(await selectInTree('/r/src/main.js', SAMPLES)).toBe(true);
+    await expect.poll(rows).toEqual(expect.arrayContaining(['main.ts', 'main.js']));
+    expect(row('/r/src/main.js').getAttribute('aria-level')).toBe('4');
+    expect(await selectInTree('/r/src/none.js', SAMPLES)).toBe(false);
+    // A nested file's errors show on the one it's under too.
+    const at = { line: 0, column: 0 };
+    fileProblems.set('/r/src/main.js', [{ from: at, to: at, message: 'x', severity: 'error' }]);
+    await expect
+      .poll(() => row('/r/src/main.ts').querySelector('.playground-problem-file'))
+      .not.toBeNull();
+    fileProblems.delete('/r/src/main.js');
+    await userEvent.dblClick(row('/r/src/main.ts'));
+    expect(opened).toEqual([{ id: '/r/src/main.ts', title: 'main.ts' }]);
+    await userEvent.click(
+      row('/r/src/main.ts').querySelector('.cerebro-tree-row__arrow') as Element,
+    );
+    await expect.poll(rows).not.toContain('main.js');
+    // Cancelled: as it was. Off: side by side.
+    void commands.execute('project.fileNesting');
+    await expect.poll(() => button('Cancel')).toBeDefined();
+    await userEvent.click(button('Cancel'));
+    expect(rows()).not.toContain('main.js');
+    void commands.execute('project.fileNesting');
+    await expect.poll(() => button('OK')).toBeDefined();
+    await userEvent.click(document.querySelector('input[type="checkbox"]') as Element);
+    await userEvent.click(button('OK'));
+    await expect
+      .poll(() => document.querySelector('[data-key="/r/src/main.js"]')?.getAttribute('aria-level'))
+      .toBe('3');
+    nestFiles.set(true);
+    folders['/r/src'] = files;
+    commands.execute('project.sortBy.name');
+    await expect.poll(rows).not.toContain('main.js');
+  });
+
+  it('show each file’s time and size, asked of the host only then; hide scratches', async () => {
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    mount();
+    await expect.poll(rows).toContain('README.md');
+    expect(host.params('fs.list')).not.toContainEqual({ path: '/r', details: true });
+    const top = folders['/r'] as FileNode[];
+    folders['/r'] = top.map((one) =>
+      one.name === 'README.md' ? { ...one, size: 1200, modified: 0 } : one,
+    );
+    commands.execute('project.fileDetails');
+    await expect.poll(() => row('/r/README.md').textContent).toMatch(/^README\.md.*70.*, 1\.2 KB$/);
+    expect(host.params('fs.list')).toContainEqual({ path: '/r', details: true });
+    commands.execute('project.fileDetails');
+    await expect.poll(rows).toContain('README.md');
+    folders['/r'] = top;
+    commands.execute('project.scratches');
+    await expect.poll(rows).not.toContain('Scratches and Consoles');
+    commands.execute('project.scratches');
+    await expect.poll(rows).toContain('Scratches and Consoles');
+  });
+});
+
 describe('the Options menu’s Behavior choices', () => {
-  const commands = new CommandRegistry();
-  const registry = new MenuRegistry();
-  setupProjectOptions({ commands, menus: registry });
   const ids = [
     'project.previewTab',
     'project.openFilesWithSingleClick',
@@ -306,7 +402,7 @@ describe('the Options menu’s Behavior choices', () => {
   ];
 
   it('are IntelliJ’s, in its order and words, off to start with, kept if storage allows', () => {
-    expect(registry.entries('project/options')).toEqual([
+    expect(registry.entries('project/options').slice(0, 5)).toEqual([
       { heading: 'Behavior' },
       ...ids.map((command) => ({ command })),
     ]);
@@ -349,8 +445,8 @@ describe('the Options menu’s Behavior choices', () => {
     await new Promise((resolve) => setTimeout(resolve, OPEN_DELAY * 2));
     expect(opened).toHaveLength(3);
     // The keys: the file the selection moves to, a moment later.
-    await userEvent.click(row('/r/dist'));
-    await userEvent.keyboard('{ArrowDown}');
+    await userEvent.click(row('scratches-and-consoles'));
+    await userEvent.keyboard('{ArrowUp}');
     expect(opened).toHaveLength(3);
     await expect.poll(() => opened.length).toBe(4);
     expect([opened.at(-1)?.id, focused.at(-1)]).toEqual(['/r/README.md', false]);
@@ -369,8 +465,8 @@ describe('the Options menu’s Behavior choices', () => {
     mount();
     await expect.poll(rows).toContain('README.md');
     commands.execute('project.previewTab');
-    await userEvent.click(row('/r/dist'));
-    await userEvent.keyboard('{ArrowDown}');
+    await userEvent.click(row('scratches-and-consoles'));
+    await userEvent.keyboard('{ArrowUp}');
     await expect.poll(() => previewed).toEqual([{ id: '/r/README.md', title: 'README.md' }]);
     // As WebStorm's: the same with Open Files with Single Click, and a double click opens it.
     commands.execute('project.openFilesWithSingleClick');

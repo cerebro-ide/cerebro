@@ -2558,6 +2558,10 @@ describe('files', () => {
       expect.objectContaining({ name: 'debug.log', ignored: true }),
       { name: 'kept.ts', path: `${repo.replaceAll('\\', '/')}/kept.ts`, kind: 'file' },
     ]);
+    // Their sizes and times, asked for.
+    expect(await real.request('fs.list', { path: repo, details: true })).toContainEqual(
+      expect.objectContaining({ name: 'kept.ts', size: 0, modified: expect.any(Number) as number }),
+    );
     await expect(ui.request('fs.list', {})).rejects.toMatchObject({
       code: ErrorCodes.InvalidParams,
     });

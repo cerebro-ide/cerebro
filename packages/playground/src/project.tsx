@@ -8,19 +8,36 @@
 // in, have their names underlined with the error's wave, as IntelliJ marks problem files.
 // Its Options menu's Behavior choices are IntelliJ's (`ProjectView.ToolWindow.Behavior.Actions`, in
 // its order): Open Files with Single Click, Open Directories with Single Click, then Always Select
-// Opened File, each off to start with (`ProjectViewState`), kept in the browser's storage.
+// Opened File, each off to start with (`ProjectViewState`), kept in the browser's storage; then
+// Appearance's and Sort By's (project-view.ts).
 
 import { onCleanup } from '@cerebro-ide/jsx';
 import type { EditorArea, Tab } from '@cerebro-ide/layout';
-import { effect, signal, untracked, type Signal } from '@cerebro-ide/reactive';
+import { effect, signal, untracked } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { TreeModel, TreeView, type TreeSource } from '@cerebro-ide/ui-tree';
+import { formatCommitDate } from './dates.js';
 import { RELOAD_EVERY } from './documents.js';
 import { target } from './edit.js';
 import { active, currentHost, hostFor, type Host } from './environments.js';
 import { fileIcon, folderIcon } from './file-icons.js';
+import { nestingDialog } from './file-nesting.js';
 import { icon } from './icons.js';
 import { hasErrors, hasErrorsBeneath } from './problems.js';
+import {
+  arrange,
+  Choice,
+  fileDetails,
+  foldersOnTop,
+  formatSize,
+  needsDetails,
+  nestFiles,
+  nestingRules,
+  showIgnored,
+  showScratches,
+  sortBy,
+  SORTS,
+} from './project-view.js';
 
 export interface FileNode {
   path: string;
@@ -32,7 +49,15 @@ export interface FileNode {
   kind: 'file' | 'directory' | 'group';
   /** Git ignores it: its name shows in the ignored colour, as in the Commit tool window. */
   ignored?: boolean;
+  /** A file's size and when it last changed, where the view's choices need them. */
+  size?: number;
+  modified?: number;
+  /** The files shown under this one, by the nesting rules (file-nesting.tsx). */
+  nested?: readonly FileNode[];
 }
+
+/** A file is, but one with others nested under it. */
+const isLeaf = (node: FileNode) => node.kind === 'file' && node.nested === undefined;
 
 /**
  * The sample paths as a tree, under the environment's folder: `src/main.ts` gives the folder `src`
@@ -42,6 +67,7 @@ function sampleSource(root: FileNode, paths: readonly string[]): TreeSource<File
   return {
     children: (node) => {
       if (!node) return [root];
+      if (node.nested) return node.nested;
       const prefix = node === root ? '' : `${node.path}/`;
       const seen = new Map<string, FileNode>();
       for (const path of paths) {
@@ -54,13 +80,10 @@ function sampleSource(root: FileNode, paths: readonly string[]): TreeSource<File
           kind: rest.length > 0 ? 'directory' : 'file',
         });
       }
-      return [...seen.values()].sort(
-        (a, b) =>
-          Number(a.kind === 'file') - Number(b.kind === 'file') || a.name.localeCompare(b.name),
-      );
+      return arrange([...seen.values()]);
     },
     key: (node) => node.path,
-    isLeaf: (node) => node.kind === 'file',
+    isLeaf,
   };
 }
 
@@ -86,17 +109,22 @@ const SCRATCHES_AND_CONSOLES: FileNode = {
  * once the app's folder of them has one, as IntelliJ shows it.
  */
 function hostSource(host: Host, root: FileNode): TreeSource<FileNode> {
-  const list = async (path: string) => (await host.request('fs.list', { path })) as FileNode[];
+  const list = async (path: string) =>
+    (await host.request('fs.list', {
+      path,
+      ...(needsDetails() ? { details: true } : {}),
+    })) as FileNode[];
   return {
     children: async (node) => {
-      if (!node) return [root, SCRATCHES_AND_CONSOLES];
-      if (node !== SCRATCHES_AND_CONSOLES) return list(node.path);
+      if (!node) return showScratches.peek() ? [root, SCRATCHES_AND_CONSOLES] : [root];
+      if (node.nested) return node.nested;
+      if (node !== SCRATCHES_AND_CONSOLES) return arrange(await list(node.path));
       const folder = (await host.request('scratches.folder')) as string | null;
       if (folder === null || (await list(folder)).length === 0) return [];
       return [{ path: folder, name: 'Scratches', kind: 'group' }];
     },
     key: (node) => node.path,
-    isLeaf: (node) => node.kind === 'file',
+    isLeaf,
   };
 }
 
@@ -122,29 +150,15 @@ function modelFor(
   return model;
 }
 
-/** A Behavior choice, kept under `key`: off unless kept on, or if storage can't be read. */
-function option(key: string): Signal<boolean> {
-  const value = signal(
-    (() => {
-      try {
-        return localStorage.getItem(key) === 'true';
-      } catch {
-        return false;
-      }
-    })(),
-  );
-  return value;
-}
-
 /** IntelliJ's Open Files with Single Click (`autoscrollToSource`). */
-export const openFilesOnClick = option('cerebro.project.openFilesWithSingleClick');
+export const openFilesOnClick = new Choice('openFilesWithSingleClick');
 /** IntelliJ's Open Directories with Single Click (a toggle click count of 1). */
-export const openDirectoriesOnClick = option('cerebro.project.openDirectoriesWithSingleClick');
+export const openDirectoriesOnClick = new Choice('openDirectoriesWithSingleClick');
 /** IntelliJ's Always Select Opened File (`autoscrollFromSource`). */
-export const alwaysSelectOpened = option('cerebro.project.alwaysSelectOpened');
+export const alwaysSelectOpened = new Choice('alwaysSelectOpened');
 
 /** WebStorm's Enable Preview Tab: a file selected opens in the preview tab. */
-export const previewTab = option('cerebro.project.previewTab');
+export const previewTab = new Choice('previewTab');
 
 /**
  * How long after the selection moves Open Files with Single Click opens the file, as IntelliJ's
@@ -152,46 +166,75 @@ export const previewTab = option('cerebro.project.previewTab');
  */
 export const OPEN_DELAY = 100;
 
-/** The Options menu's Behavior choices, under their heading. */
-export function setupProjectOptions(services: MenuServices): void {
-  const { commands, menus } = services;
-  menus.contribute({ menu: 'project/options', item: { heading: 'Behavior' } });
-  for (const [id, label, value, key] of [
-    ['project.previewTab', 'Enable Preview Tab', previewTab, 'cerebro.project.previewTab'],
-    [
-      'project.openFilesWithSingleClick',
-      'Open Files with Single Click',
-      openFilesOnClick,
-      'cerebro.project.openFilesWithSingleClick',
-    ],
-    [
-      'project.openDirectoriesWithSingleClick',
-      'Open Directories with Single Click',
-      openDirectoriesOnClick,
-      'cerebro.project.openDirectoriesWithSingleClick',
-    ],
-    [
-      'project.alwaysSelectOpened',
-      'Always Select Opened File',
-      alwaysSelectOpened,
-      'cerebro.project.alwaysSelectOpened',
-    ],
-  ] as const) {
+/** Every tree read again, as after a choice of what they show. */
+function refreshTrees(): void {
+  for (const model of models.values()) void model.refresh();
+}
+
+/** The Options menu: Behavior's choices, then Appearance's, with Sort By's in a menu of their own. */
+export function setupProjectOptions({ commands, menus }: MenuServices): void {
+  const add = (menu: string, name: string, label: string, choice: Choice, changed?: () => void) => {
+    const id = `project.${name}`;
     commands.register({
       id,
       label,
-      checked: () => value.get(),
+      checked: () => choice.get(),
       run: () => {
-        value.set(!value.peek());
-        try {
-          localStorage.setItem(key, String(value.peek()));
-        } catch {
-          // Storage may be blocked; the choice holds until reload.
-        }
+        choice.set(!choice.peek());
+        changed?.();
       },
     });
-    menus.contribute({ menu: 'project/options', item: { command: id } });
+    menus.contribute({ menu, item: { command: id } });
+  };
+  const options = 'project/options';
+  menus.contribute({ menu: options, item: { heading: 'Behavior' } });
+  add(options, 'previewTab', 'Enable Preview Tab', previewTab);
+  add(options, 'openFilesWithSingleClick', 'Open Files with Single Click', openFilesOnClick);
+  add(
+    options,
+    'openDirectoriesWithSingleClick',
+    'Open Directories with Single Click',
+    openDirectoriesOnClick,
+  );
+  add(options, 'alwaysSelectOpened', 'Always Select Opened File', alwaysSelectOpened);
+
+  menus.contribute({ menu: options, item: { heading: 'Appearance' } });
+  add(options, 'ignoredFiles', 'Ignored Files', showIgnored, refreshTrees);
+  add(options, 'scratches', 'Scratches and Consoles', showScratches, refreshTrees);
+  add(options, 'fileDetails', 'File Details', fileDetails, refreshTrees);
+  commands.register({
+    id: 'project.fileNesting',
+    label: 'File Nesting',
+    dialog: true,
+    run: async () => {
+      const chosen = await nestingDialog({
+        on: nestFiles.peek(),
+        rules: nestingRules.value.peek(),
+      });
+      if (!chosen) return;
+      nestFiles.set(chosen.on);
+      nestingRules.set(chosen.rules);
+      refreshTrees();
+    },
+  });
+  menus.contribute({ menu: options, item: { command: 'project.fileNesting' } });
+
+  const sorting = 'project/sortBy';
+  menus.contribute({ menu: options, item: { submenu: sorting, label: 'Sort By' } });
+  for (const [by, label] of SORTS) {
+    const id = `project.sortBy.${by}`;
+    commands.register({
+      id,
+      label,
+      checked: () => sortBy.value.get() === by,
+      run: () => {
+        sortBy.set(by);
+        refreshTrees();
+      },
+    });
+    menus.contribute({ menu: sorting, item: { command: id } });
   }
+  add(sorting, 'foldersOnTop', 'Folders Always on Top', foldersOnTop, refreshTrees);
 }
 
 /**
@@ -231,15 +274,20 @@ export function setupOpenInRightSplit(
  * Selects a file in the active environment's tree, opening the folders down to it, as IntelliJ's
  * Select Opened File. `path` is a tab's: the file's full path in the app, a sample's own.
  */
-export function selectInTree(path: string, samples: readonly string[]): Promise<boolean> {
+export async function selectInTree(path: string, samples: readonly string[]): Promise<boolean> {
   const env = active();
-  if (!env) return Promise.resolve(false);
+  if (!env) return false;
   const app = currentHost() !== undefined;
   const root = app ? `${env.id}/` : '';
-  if (!path.startsWith(root)) return Promise.resolve(false);
+  if (!path.startsWith(root)) return false;
   const parts = path.slice(root.length).split('/');
-  const keys = parts.map((_, i) => root + parts.slice(0, i + 1).join('/'));
-  return modelFor(env, samples).reveal([env.id, ...keys]);
+  const keys = [env.id, ...parts.map((_, i) => root + parts.slice(0, i + 1).join('/'))];
+  const model = modelFor(env, samples);
+  if (await model.reveal(keys)) return true;
+  // Nested under another file of its folder, which is read by now: through that one.
+  const siblings = model.loaded.get(keys.at(-2) as string);
+  const above = siblings?.find((node) => node.nested?.some((one) => one.path === path));
+  return above ? model.reveal([...keys.slice(0, -1), above.path, path]) : false;
 }
 
 /** Reads a worktree's tree again, as after a file's made or deleted in it. */
@@ -402,7 +450,8 @@ export function ProjectTree(props: {
                     node.ignored && 'playground-change--ignored',
                     (node.kind === 'directory'
                       ? hasErrorsBeneath(node.path)
-                      : hasErrors(node.path)) && 'playground-problem-file',
+                      : [node, ...(node.nested ?? [])].some((one) => hasErrors(one.path))) &&
+                      'playground-problem-file',
                   ]
                     .filter(Boolean)
                     .join(' ')
@@ -414,8 +463,17 @@ export function ProjectTree(props: {
               node.path === env.id && hostFor(env.id) && (
                 <span class="playground-project__location">{node.path}</span>
               ),
+              () =>
+                fileDetails.get() &&
+                node.modified !== undefined && (
+                  <span class="playground-project__location">
+                    {`${formatCommitDate(node.modified)}, ${formatSize(node.size as number)}`}
+                  </span>
+                ),
             ]}
             openSelected
+            // A file with others nested under it opens as any; its arrow shows them.
+            openParents={(node) => node.kind === 'file'}
             toggleOnClick={() => openDirectoriesOnClick.get()}
             onOpen={(node) => {
               props.open({ id: node.path, title: node.name });

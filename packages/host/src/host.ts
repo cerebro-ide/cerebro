@@ -389,7 +389,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // A folder's entries; those git ignores say so, for the Project tree to show them dimmed.
   connection.onRequest('fs.list', async (params) => {
     const folder = text(params, 'path');
-    const entries = await listFolder(folder);
+    const details = (params as { details?: unknown }).details === true;
+    const entries = await listFolder(folder, details);
     const ignored = await ignoredAmong(
       folder,
       entries.map((e) => e.name),
