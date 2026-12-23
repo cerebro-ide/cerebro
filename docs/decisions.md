@@ -4817,7 +4817,11 @@ highlights "all usages of a symbol at caret within the file" and removes them, a
   is in the file. With text selected, everywhere that text is.
 - **F3 is the find bar's** while it's open. Past the last usage it goes to the first.
 - **In Edit → Find,** after Find in Files (its place there is a claim).
-- **Not yet:** on `return` or `throw`, the function's exits, which the documentation doesn't mention.
+- **On `return` or `throw`, the function's exits;** on `break` or `continue`, its loop's; on `await`,
+  the function's others. TypeScript's server answers so of itself, at the caret too (measured, and
+  tested so a new version that stopped would show).
+- **Not yet:** the same in Python, whose server says nothing of a keyword: the word is highlighted
+  wherever it is in the file.
 
 ## Colours previewed in the gutter (2026-12-23)
 
@@ -5265,7 +5269,7 @@ recommendations", the library. The rest is Claude's choice, open to change.
 - **A move is asked about before it's made,** and the library expects it made: the file is shown to
   it where it goes meanwhile, and its edits are given for where it is.
 - **Not yet:** links in a Markdown file to a file of another kind that's renamed (its own
-  language's server is asked, not Markdown's); a link's web address opened from the editor.
+  language's server is asked, not Markdown's).
 ## Keys go to the open popup (2026-12-22)
 
 Proposed from the known gaps; Ido (2026-12-22): "yes to both, i go with your recommendations".
@@ -7552,6 +7556,12 @@ colour and underlined.
   name match in the index when no server answers. In `CTRL_CLICKABLE`'s colour, underlined:
   `#548af7` dark, `#006dcc` light. Only while the pointer is over the word, not beside it at its
   line's end. Pressing Ctrl with the pointer still shows it too.
+- **A web address is one too** (added 2026-12-23, for WebStorm parity, Claude's choice, open to
+  change): in a comment, a string or a Markdown link, the whole of it is a link with Ctrl held, and
+  Go to Declaration (its click, Ctrl+B, the menu's) opens it in the system's browser. That WebStorm
+  does so is a claim. The sentence's punctuation after it isn't in it, nor a bracket opened before
+  it; in a template, it ends where something's put in (`https://a.dev/${page}`), and that is a word
+  of its own. `http` and `https` only, as `shell.browse` opens. Not in a diff's sides.
 - **Their marks on the scrollbar** (added 2026-11-01), as IntelliJ's error stripe: one per usage,
   over the scrollbar's band, written apart from read, always shown (not only with the thumb). From
   IntelliJ's source (`EditorMarkupModelImpl`): where the usage is in the whole text, scaled to the

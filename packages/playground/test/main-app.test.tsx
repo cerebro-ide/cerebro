@@ -2111,11 +2111,9 @@ describe('navigation in the editor', () => {
     closeTabs();
   });
 
-  it('goes to a definition, finds usages, and goes where a gutter mark says', async () => {
-    // c.ts's editor asks for its gutter marks as it's made, after the answer's set.
+  it('goes to a definition, an implementation and a type’s declaration, and finds usages', async () => {
     closeTabs();
     answers.set('index.definitions', [b]);
-    answers.set('lsp.markers', [{ line: 1, kind: 'implemented', name: 'a', targets: [b] }]);
     await onA();
     await userEvent.keyboard('{Control>}b{/Control}');
     await expect.poll(active).toBe('/r/src/b.ts');
@@ -2169,6 +2167,14 @@ describe('navigation in the editor', () => {
     await expect.poll(popupItems).toEqual(['// /r/src/b.ts']);
     await closeAll();
     answers.delete('index.usages');
+  });
+
+  it('goes where a gutter mark says, where a click with Ctrl does, and to a method', async () => {
+    // c.ts's editor asks for its gutter marks as it's made, after the answer's set.
+    closeTabs();
+    answers.set('index.definitions', [b]);
+    answers.set('lsp.implementations', [b]);
+    answers.set('lsp.markers', [{ line: 1, kind: 'implemented', name: 'a', targets: [b] }]);
     await onA();
     // Ctrl over a name asks whether it has a definition, to show it as a link.
     const asked = host('/r').params('index.definitions').length;
@@ -2231,8 +2237,11 @@ describe('navigation in the editor', () => {
     await expect
       .poll(() => reveals.get('/r/src/c.ts'))
       .toMatchObject({ line: 2, column: 1, scroll: 'centerDown' });
+  });
+
+  it('shows the hierarchy of the function or the class at the caret, or says why there’s none', async () => {
     // Call Hierarchy: the Hierarchy tool window, with what calls the function at the caret.
-    await closeAll();
+    closeTabs();
     answers.set('lsp.prepareCalls', [
       { name: 'a', kind: 'function', path: '/r/src/c.ts', at: { line: 1, column: 0 }, calls: [] },
     ]);
@@ -2296,8 +2305,10 @@ describe('navigation in the editor', () => {
     await expect
       .poll(() => document.querySelector('.playground-occurrences__title')?.textContent)
       .toBe('Class Square');
-    // Quick Definition: the declaration's lines in a popup; Edit Source opens it.
-    await closeAll();
+  });
+
+  it('shows a definition in a popup, whose Edit Source opens it', async () => {
+    closeTabs();
     answers.set('lsp.definitionSpans', [{ ...b, first: 0, last: 0 }]);
     await onA();
     await userEvent.keyboard('{Control>}{Shift>}I{/Shift}{/Control}');

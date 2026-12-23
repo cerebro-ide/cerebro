@@ -469,6 +469,82 @@ describe('links with Ctrl held', () => {
     expect(link(root)).toBeNull();
   });
 
+  describe('on a web address', () => {
+    const ADDRESSES = [
+      '// See https://a.dev/x-y_(z)#part, or (https://b.dev/1).',
+      'log(`https://c.dev/${extra}`);',
+      '',
+    ].join('\n');
+    const linked = (root: ShadowRoot) =>
+      [...root.querySelectorAll('.cerebro-link')].map((e) => e.textContent).join('');
+
+    it('shows the whole of it as a link, without asking, and opens it by Go to Declaration', async () => {
+      const canGoToDefinition = vi.fn(() => Promise.resolve(true));
+      const onGoToDefinition = vi.fn();
+      const onLink = vi.fn();
+      const root = mount({ text: ADDRESSES, canGoToDefinition, onGoToDefinition, onLink });
+      await userEvent.keyboard('{Control>}');
+      // Without the comma after it; without the bracket around it.
+      await pointAt(root, 'part');
+      expect(linked(root)).toBe('https://a.dev/x-y_(z)#part');
+      await pointAt(root, 'b.dev');
+      expect(linked(root)).toBe('https://b.dev/1');
+      // As far as what's put in it, which is a word of its own.
+      await pointAt(root, 'c.dev');
+      expect(linked(root)).toBe('https://c.dev/');
+      expect(canGoToDefinition).not.toHaveBeenCalled();
+      await pointAt(root, 'extra');
+      await expect.poll(() => linked(root)).toBe('extra');
+      await userEvent.keyboard('{/Control}');
+      await clickAt(root, 'b.dev');
+      await userEvent.keyboard('{Control>}b{/Control}');
+      expect(onLink.mock.calls).toEqual([['https://b.dev/1']]);
+      expect(onGoToDefinition).not.toHaveBeenCalled();
+      await clickAt(root, 'extra');
+      await userEvent.keyboard('{Control>}b{/Control}');
+      expect(onLink).toHaveBeenCalledTimes(1);
+      expect(onGoToDefinition).toHaveBeenCalledWith('extra', { line: 1, column: 23 });
+    });
+
+    it('is a link on each row it’s wrapped over, not beside it there', async () => {
+      const address = `https://a.dev/${'x'.repeat(150)}`;
+      const root = mount({
+        text: `// ${address} end`,
+        softWrap: () => true,
+        canGoToDefinition: () => Promise.resolve(false),
+        onLink: () => undefined,
+      });
+      const content = root.querySelector('.cm-content') as HTMLElement;
+      const box = content.getBoundingClientRect();
+      const last = wordRect(root, 'end');
+      const at = (x: number, y: number) =>
+        userEvent.hover(content, { position: { x: x - box.left, y: y - box.top } });
+      const middle = last.top + last.height / 2;
+      await userEvent.keyboard('{Control>}');
+      // The last row's start, left of where the address starts in the first.
+      await at(box.left + 12, middle);
+      await expect.poll(() => linked(root)).toBe(address);
+      await at(last.right + 60, middle);
+      await expect.poll(() => linked(root)).toBe('');
+      await userEvent.keyboard('{/Control}');
+    });
+
+    it('is only words where nothing opens it', async () => {
+      const onGoToDefinition = vi.fn();
+      const root = mount({
+        text: ADDRESSES,
+        canGoToDefinition: () => Promise.resolve(true),
+        onGoToDefinition,
+      });
+      await clickAt(root, 'part');
+      await userEvent.keyboard('{Control>}');
+      await pointAt(root, 'part');
+      await expect.poll(() => linked(root)).toBe('part');
+      await userEvent.keyboard('b{/Control}');
+      expect(onGoToDefinition).toHaveBeenCalledWith('part', { line: 0, column: 31 });
+    });
+  });
+
   it('shows it with the modifiers the keymap’s Go to Declaration clicks with, and none without a keymap’s', async () => {
     const isLink = (event: MouseEvent | KeyboardEvent) => event.altKey && event.shiftKey;
     const root = mount(

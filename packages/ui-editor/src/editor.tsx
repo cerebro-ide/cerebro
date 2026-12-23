@@ -126,6 +126,7 @@ import { codeVision, type AskVision } from './code-vision.js';
 import { inlayHints, type AskInlays, type InlayLink } from './inlays.js';
 import { methodSeparators } from './method-separators.js';
 import { fileScopes, type AskScopes } from './scopes.js';
+import { openAddress } from './web-links.js';
 import { breadcrumbs, type BreadcrumbsPlace } from './breadcrumbs.js';
 import { stickyHeight, stickyLines } from './sticky-lines.js';
 import { columnMode, toggleColumnMode } from './column-mode.js';
@@ -333,7 +334,8 @@ export interface CodeEditorProps {
    */
   documentation?: AskDocumentation;
   /**
-   * Opens a link pressed in the documentation; without it, its links don't open. A symbol's link
+   * Opens a link pressed in the documentation, and a web address in the text Go to Declaration is
+   * run on; without it, they don't open. A symbol's link
    * can answer with that symbol's documentation, shown in its place.
    */
   onLink?: OpenLink;
@@ -1578,9 +1580,18 @@ export function CodeEditor(props: CodeEditorProps): Node {
             }),
           ]
         : [];
-    const { onMethod } = props;
+    const { onGoToDefinition, onMethod } = props;
     const given = [
-      ...going('goToDefinition', props.onGoToDefinition),
+      ...(onGoToDefinition
+        ? [
+            actionKeys(
+              'goToDefinition',
+              keys.goToDefinition,
+              (v: EditorView) =>
+                openAddress(v, props.onLink) || atCursor(() => onGoToDefinition)(v),
+            ),
+          ]
+        : []),
       ...going('goToImplementation', props.onGoToImplementation),
       ...going('goToTypeDeclaration', props.onGoToTypeDeclaration),
       ...going('findUsages', props.onFindUsages),
@@ -1897,8 +1908,10 @@ export function CodeEditor(props: CodeEditorProps): Node {
     }),
     props.onLeave ? leaves(props.onLeave) : [],
     props.canGoToDefinition && props.mouse
-      ? definitionLinks(props.canGoToDefinition, (event) =>
-          (props.mouse as () => EditorMouse)().isLink(event),
+      ? definitionLinks(
+          props.canGoToDefinition,
+          (event) => (props.mouse as () => EditorMouse)().isLink(event),
+          props.onLink !== undefined,
         )
       : [],
     theme,

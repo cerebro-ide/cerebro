@@ -1355,6 +1355,29 @@ describe('TypeScript 7’s server', () => {
       { from: { line: 2, column: 9 }, to: { line: 2, column: 14 }, write: false },
     ]);
   }, 60_000);
+
+  it('highlights where a function ends, at a `return` or a `throw`; a loop, at its `break`', async () => {
+    const project = `${root}/ts`;
+    const c = {
+      path: `${project}/exits.ts`,
+      text: [
+        'export function a(n: number) {',
+        "  if (n > 1) throw new Error('x');",
+        '  const inner = () => { return 2; };',
+        '  for (const _ of [1]) break;',
+        '  return inner();',
+        '}',
+        '',
+      ].join('\n'),
+    };
+    const servers = pool(undefined, { patience: 60_000 });
+    const lines = async (line: number, column: number) =>
+      (await servers.highlights(project, c, at(line, column)))?.map(({ from }) => from.line).sort();
+    expect(await lines(4, 2)).toEqual([1, 4]);
+    expect(await lines(1, 13)).toEqual([1, 4]);
+    expect(await lines(2, 24)).toEqual([2]);
+    expect(await lines(3, 23)).toEqual([3, 3]);
+  }, 60_000);
 });
 
 describe('highlights a name reached through a module’s exports', () => {

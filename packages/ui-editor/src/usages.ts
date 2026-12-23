@@ -8,7 +8,7 @@
 // - **Usages kept** (Highlight Usages in File): a symbol's, shown as the caret moves on, F3 going
 //   from one to the next.
 // - **A link under the pointer** with Ctrl or Cmd held: the word under it, when it has a
-//   definition, in the link colour and underlined, as Ctrl+click goes there.
+//   definition, in the link colour and underlined, as Ctrl+click goes there; a web address too.
 
 import {
   EditorSelection,
@@ -19,6 +19,7 @@ import {
   type Transaction,
 } from '@codemirror/state';
 import { searchPanelOpen } from '@codemirror/search';
+import { addressAt } from './web-links.js';
 import { errorStripe, lineTooltip, stripeMarks, type StripeMark } from './stripe.js';
 import {
   Decoration,
@@ -28,6 +29,7 @@ import {
   ViewPlugin,
   type Command,
   type DecorationSet,
+  type Rect,
   type ViewUpdate,
 } from '@codemirror/view';
 
@@ -348,9 +350,14 @@ export function followLinks(
 
 /**
  * Shows the word under the pointer as a link while the modifiers held are `linking`'s (Go to
- * Declaration's click's), when `can` says it has a definition.
+ * Declaration's click's), when `can` says it has a definition; the web address there, where one
+ * opens (`addresses`).
  */
-export function definitionLinks(can: AskDefinition, linking: Linking): Extension {
+export function definitionLinks(
+  can: AskDefinition,
+  linking: Linking,
+  addresses = false,
+): Extension {
   const linker = ViewPlugin.define((view) => {
     /** The word asked about last, or shown: a new one is asked about again. */
     let asked: { from: number; to: number } | undefined;
@@ -358,14 +365,20 @@ export function definitionLinks(can: AskDefinition, linking: Linking): Extension
       asked = undefined;
       if (view.state.field(linkField).size) view.dispatch({ effects: setLink.of(undefined) });
     };
-    /** The word under the pointer: over it, not beside it at its line's end. */
+    /** Whether the pointer is over a part of the text, which may be on several rows, wrapped. */
+    const over = (at: Pointer, range: { from: number; to: number }) => {
+      const start = view.coordsAtPos(range.from, 1) as Rect;
+      const end = view.coordsAtPos(range.to, -1) as Rect;
+      return (at.y >= start.bottom || at.x >= start.left) && (at.y < end.top || at.x <= end.right);
+    };
+    /** The address or the word under the pointer: over it, not beside it at its line's end. */
     const wordUnder = (at: Pointer) => {
-      // The nearest place: then whether the pointer is over the word there.
-      const range = view.state.wordAt(view.posAtCoords(at, false));
-      if (!range) return undefined;
-      const start = view.coordsAtPos(range.from, 1) as { left: number };
-      const end = view.coordsAtPos(range.to, -1) as { right: number };
-      return at.x >= start.left && at.x <= end.right ? range : undefined;
+      // The nearest place: then whether the pointer is over what's there.
+      const pos = view.posAtCoords(at, false);
+      const address = addresses ? addressAt(view.state, pos) : undefined;
+      const range = address ?? view.state.wordAt(pos);
+      if (!range || !over(at, range)) return undefined;
+      return { from: range.from, to: range.to, address: address !== undefined };
     };
     const check = (at: Pointer) => {
       const range = wordUnder(at);
@@ -377,6 +390,10 @@ export function definitionLinks(can: AskDefinition, linking: Linking): Extension
       clear();
       const word = { from: range.from, to: range.to };
       asked = word;
+      if (range.address) {
+        view.dispatch({ effects: setLink.of(word) });
+        return;
+      }
       const { doc } = view.state;
       void can(view.state.sliceDoc(word.from, word.to), placeAt(view.state, word.from)).then(
         (yes) => {
