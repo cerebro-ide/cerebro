@@ -9,6 +9,18 @@ type Notify = (project: string, method: string, params: unknown) => void;
 
 /** What each host answers, by method, over the defaults; an Error fails it. */
 export const answers = new Map<string, unknown>();
+/**
+ * Has one file read as `text`, once `after` is done if it's given, the others as they are. An answer
+ * for every file goes into all read before too, on a focus of the window, and stays there for the
+ * tests after.
+ */
+export function fileReads(file: string, text: string, after?: Promise<void>): void {
+  answers.set('fs.read', async ({ path }: { path: string }) => {
+    if (path !== file) return DEFAULTS['fs.read']?.({ path });
+    await after;
+    return { text };
+  });
+}
 let terminals = 0;
 const DEFAULTS: Record<string, (params: Record<string, unknown>) => unknown> = {
   'fs.read': ({ path }) => ({ text: `// ${String(path)}\nconst a = 1;\n` }),

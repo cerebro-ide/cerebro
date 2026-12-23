@@ -23,6 +23,7 @@ import {
   added,
   answers,
   calls,
+  fileReads,
   host,
   installBridge,
   jumped,
@@ -1516,7 +1517,7 @@ describe('the Agent Sessions window', () => {
 
   it('opens a file a session’s Chat or terminal links to, at its line, if it’s in an open project', async () => {
     closeTabs();
-    answers.set('fs.read', { text: 'one\ntwo\nthree\n' });
+    fileReads('/r/src/linked.ts', 'one\ntwo\nthree\n');
     answers.set('sessions.chat', {
       of: 'x',
       revision: 1,
@@ -1896,7 +1897,7 @@ describe('navigation in the editor', () => {
 
   it('focuses the editor as it jumps to an open file, not once the file’s read again', async () => {
     closeTabs();
-    answers.set('fs.read', { text: 'const a = 1;\nconst b = 2;\n' });
+    fileReads('/r/src/jumped.ts', 'const a = 1;\nconst b = 2;\n');
     const to = { ...b, path: '/r/src/jumped.ts', line: 1, column: 6 };
     answers.set('index.definitions', [to]);
     env().editor.open({ id: '/r/src/jumped.ts', title: 'jumped.ts' });
@@ -1907,10 +1908,7 @@ describe('navigation in the editor', () => {
     const stalled = new Promise<void>((resolve) => {
       read = resolve;
     });
-    answers.set('fs.read', async () => {
-      await stalled;
-      return { text: 'const a = 1;\nconst b = 2;\n' };
-    });
+    fileReads('/r/src/jumped.ts', 'const a = 1;\nconst b = 2;\n', stalled);
     await userEvent.keyboard('{Control>}b{/Control}');
     await expect.poll(active).toBe('/r/src/jumped.ts');
     await expect
@@ -2077,7 +2075,7 @@ describe('review notes', () => {
 
   it('are left in the editor, listed in Review, and sent to a new session in its tab', async () => {
     closeTabs();
-    answers.set('fs.read', { text: 'first\nsecond\n' });
+    fileReads('/r/src/reviewed.ts', 'first\nsecond\n');
     env().editor.open({ id: '/r/src/reviewed.ts', title: 'reviewed.ts' });
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}{Home}{/Control}{ArrowDown}');
@@ -3826,7 +3824,7 @@ describe('quick documentation', () => {
     answers.set('lsp.hover', {
       text: 'See [MDN](https://developer.mozilla.org) and [total](file:///r/src/k.ts#1,10-1,15).',
     });
-    answers.set('fs.read', { text: 'function total() {}\n' });
+    fileReads('/r/src/l.ts', 'function total() {}\n');
     env().editor.open({ id: '/r/src/l.ts', title: 'l.ts' });
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}{Home}{/Control}{Control>}q{/Control}');
