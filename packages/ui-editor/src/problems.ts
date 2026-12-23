@@ -37,6 +37,9 @@ export interface Problem {
   to: Place;
   severity: Severity;
   message: string;
+  /** What found it ("ts", "basedpyright") and its name for it, when that's said. */
+  source?: string;
+  code?: string;
   /** Code that does nothing (an unused variable): greyed. */
   unused?: boolean;
   /** Deprecated code: struck out. */

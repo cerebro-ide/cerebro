@@ -338,7 +338,7 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
 
 - **Editing:** see "Not yet" in the decision "Editing and saving".
 - **Errors and warnings:** see "Not yet" in the decisions "Errors and warnings in the editor" (the
-  Problems window's Project Errors tab and Group by Inspection, shell scripts) and "Quick fixes:
+  Problems window's Project Errors tab, shell scripts) and "Quick fixes:
   Alt+Enter" (IntelliJ's own intentions, Fix All).
 - **Merge conflicts:** see "Not yet" in the decision "Merge conflicts".
 - **The diff viewer:** see "Not yet" in the decision "The diff viewer, as IntelliJ's".

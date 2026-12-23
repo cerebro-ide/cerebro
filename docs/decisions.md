@@ -1978,8 +1978,14 @@ them.
   file's tab underlines them (added 2026-11-15), asked of the file's server the same way: IntelliJ's
   preview shows its document's highlighting (a claim). **Claude's, open to change:** the icon's
   drawing.
-- **Not yet:** the Problems window's Project Errors tab, which waits for Ido (below), and its
-  Group by Inspection; shell scripts' problems, which bash-language-server gets from
+- **Group By Inspection** (added 2026-12-23), in View Options between Show and Sort By, off to start
+  with and kept, as IntelliJ's (its words and place are a claim, from memory: its help pages
+  couldn't be read). A problem's inspection is what its language server calls it: `ts(2304)`, or
+  only what found it, or only its name. A group stands where its first problem would, so the worst
+  first; it says how many it has, and shows open until it's folded. **Claude's, open to change:**
+  the group's words, and that a problem whose server names neither stays under the file.
+- **Not yet:** the Problems window's Project Errors tab, which waits for Ido (below); shell
+  scripts' problems, which bash-language-server gets from
   `shellcheck`, not bundled (a claim, from its documentation). Quick fixes have their own entry
   ("Quick fixes: Alt+Enter").
 - **Project Errors, as IntelliJ's LSP support fills it** (looked into 2026-12-03, `LspProjectErrors.kt`

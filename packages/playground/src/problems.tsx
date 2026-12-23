@@ -72,9 +72,13 @@ export function hasErrorsBeneath(folder: string): boolean {
   return false;
 }
 
-/** A row of the tree: the file, or one of its problems. Flat, so a reload compares them. */
+/**
+ * A row of the tree: the file, an inspection's group in it, or one of its problems. Flat, so a
+ * reload compares them.
+ */
 type Row =
   | { kind: 'file'; key: string; path: string }
+  | { kind: 'group'; key: string; path: string; inspection: string }
   | {
       kind: 'problem';
       key: string;
@@ -83,6 +87,8 @@ type Row =
       message: string;
       line: number;
       column: number;
+      /** What it's grouped by: what found it, and its name for it; none if neither is said. */
+      inspection: string;
     };
 
 type ProblemRow = Extract<Row, { kind: 'problem' }>;
@@ -95,6 +101,8 @@ const OPTIONS_KEY = 'cerebro.problems.view';
 interface ViewOptions {
   /** The severities not shown: errors always are, as IntelliJ's filters stop below them. */
   hidden: ('warning' | 'weak')[];
+  /** Group By Inspection (IntelliJ's `groupByToolId`). */
+  byInspection: boolean;
   sortBySeverity: boolean;
   sortByName: boolean;
   /** Open Editor Preview (`ProblemsViewState.showPreview`). */
@@ -112,6 +120,7 @@ export function readViewOptions(): ViewOptions {
     // What's kept may be anything: read as what it might be.
     const stored = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') as {
       hidden?: unknown;
+      byInspection?: unknown;
       sortBySeverity?: unknown;
       sortByName?: unknown;
       showPreview?: unknown;
@@ -121,18 +130,27 @@ export function readViewOptions(): ViewOptions {
       hidden: Array.isArray(stored.hidden)
         ? stored.hidden.filter((s): s is 'warning' | 'weak' => s === 'warning' || s === 'weak')
         : [],
+      byInspection: stored.byInspection === true,
       sortBySeverity: stored.sortBySeverity !== false,
       sortByName: stored.sortByName === true,
       showPreview: stored.showPreview === true,
       share: typeof stored.share === 'number' ? clampShare(stored.share) : 0.5,
     };
   } catch {
-    return { hidden: [], sortBySeverity: true, sortByName: false, showPreview: false, share: 0.5 };
+    return {
+      hidden: [],
+      byInspection: false,
+      sortBySeverity: true,
+      sortByName: false,
+      showPreview: false,
+      share: 0.5,
+    };
   }
 }
 
 const viewOptions = readViewOptions();
 const hidden = new ObservableSet<'warning' | 'weak'>(viewOptions.hidden);
+const byInspection = signal(viewOptions.byInspection);
 const sortBySeverity = signal(viewOptions.sortBySeverity);
 const sortByName = signal(viewOptions.sortByName);
 const showPreview = signal(viewOptions.showPreview);
@@ -144,6 +162,7 @@ function saveViewOptions(): void {
       OPTIONS_KEY,
       JSON.stringify({
         hidden: [...hidden],
+        byInspection: byInspection.peek(),
         sortBySeverity: sortBySeverity.peek(),
         sortByName: sortByName.peek(),
         showPreview: showPreview.peek(),
@@ -183,7 +202,12 @@ function rowsOf(path: string): ProblemRow[] {
   return (fileProblems.get(path) ?? [])
     .filter((p): p is Problem & { severity: ProblemRow['severity'] } => p.severity !== 'hint')
     .filter((p) => p.severity === 'error' || !hidden.has(p.severity))
-    .map((p) => ({ severity: p.severity, message: p.message, ...p.from }))
+    .map((p) => ({
+      severity: p.severity,
+      message: p.message,
+      ...p.from,
+      inspection: inspectionOf(p),
+    }))
     .sort((a, b) => compareProblems(a, b, by))
     .map((p) => {
       const said = `${path}#${p.severity}:${String(p.line)}:${String(p.column)}:${p.message}`;
@@ -194,6 +218,37 @@ function rowsOf(path: string): ProblemRow[] {
       return { kind: 'problem', key, path, ...p };
     });
 }
+
+/** What a problem is grouped by, as its server names it: "ts(2304)", or the part that's said. */
+function inspectionOf({ source = '', code = '' }: Problem): string {
+  return source !== '' && code !== '' ? `${source}(${code})` : source || code;
+}
+
+/**
+ * What's under the file: its problems, or their inspections' groups, each where its first problem
+ * would be (so the worst first, sorted by severity). A problem without one stays under the file.
+ */
+function underFile(path: string): Row[] {
+  const problems = rowsOf(path);
+  if (!byInspection.get()) return problems;
+  const seen = new Set<string>();
+  return problems.flatMap((row): Row[] => {
+    const { inspection } = row;
+    if (inspection === '') return [row];
+    if (seen.has(inspection)) return [];
+    seen.add(inspection);
+    return [{ kind: 'group', key: `${path}##${inspection}`, path, inspection }];
+  });
+}
+
+const inGroup = (path: string, inspection: string) =>
+  rowsOf(path).filter((row) => row.inspection === inspection);
+
+const problemCount = (count: number) => (
+  <span class="playground-change__folder">
+    {count === 1 ? '1 problem' : `${String(count)} problems`}
+  </span>
+);
 
 const fileName = (path: string) => path.split('/').at(-1) as string;
 
@@ -231,7 +286,7 @@ export function setupProblems(services: MenuServices, setup: ProblemsSetup): voi
     item: { command: 'problems.jumpToSource' },
     group: 'a',
   });
-  // View Options, as IntelliJ's for the File tab (ProblemsView.Options): Show, then Sort By.
+  // View Options, as IntelliJ's for the File tab (ProblemsView.Options): Show, Group By, Sort By.
   menus.contribute({ menu: VIEW_MENU, item: { heading: 'Show' }, group: 'a' });
   for (const [severity, label] of [
     ['warning', 'Warning'],
@@ -250,10 +305,12 @@ export function setupProblems(services: MenuServices, setup: ProblemsSetup): voi
     });
     menus.contribute({ menu: VIEW_MENU, item: { command: id }, group: 'a' });
   }
-  menus.contribute({ menu: VIEW_MENU, item: { heading: 'Sort By' }, group: 'b' });
-  for (const [id, label, option] of [
-    ['problems.sortBySeverity', 'Severity', sortBySeverity],
-    ['problems.sortByName', 'Name', sortByName],
+  menus.contribute({ menu: VIEW_MENU, item: { heading: 'Group By' }, group: 'b' });
+  menus.contribute({ menu: VIEW_MENU, item: { heading: 'Sort By' }, group: 'c' });
+  for (const [id, label, option, group] of [
+    ['problems.groupByInspection', 'Inspection', byInspection, 'b'],
+    ['problems.sortBySeverity', 'Severity', sortBySeverity, 'c'],
+    ['problems.sortByName', 'Name', sortByName, 'c'],
   ] as const) {
     commands.register({
       id,
@@ -264,7 +321,7 @@ export function setupProblems(services: MenuServices, setup: ProblemsSetup): voi
         saveViewOptions();
       },
     });
-    menus.contribute({ menu: VIEW_MENU, item: { command: id }, group: 'b' });
+    menus.contribute({ menu: VIEW_MENU, item: { command: id }, group });
   }
 }
 
@@ -396,17 +453,29 @@ function FileProblems(props: {
 }): Node {
   const { path } = props;
   const source: TreeSource<Row> = {
-    children: (node) => (node === undefined ? [{ kind: 'file', key: path, path }] : rowsOf(path)),
+    children: (node) => {
+      if (node === undefined) return [{ kind: 'file', key: path, path }];
+      return node.kind === 'group' ? inGroup(path, node.inspection) : underFile(path);
+    },
     key: (node) => node.key,
     isLeaf: (node) => node.kind === 'problem',
   };
   const model = new TreeModel(source);
   // The file shows open, as IntelliJ's.
   model.expanded.add(path);
+  /** The groups that have shown: a new one shows open, one folded since stays so. */
+  const shown = new Set<string>();
   // New answers, and the View Options, show as they come, the selection kept where it was.
   const watch = effect(() => {
-    rowsOf(path);
-    void untracked(() => model.refresh());
+    const under = underFile(path);
+    untracked(() => {
+      for (const { kind, key } of under) {
+        if (kind !== 'group' || shown.has(key)) continue;
+        shown.add(key);
+        model.expanded.add(key);
+      }
+      void model.refresh();
+    });
     return undefined;
   });
   selected = () => model.selectedNodes.filter((row) => row.kind === 'problem');
@@ -415,7 +484,7 @@ function FileProblems(props: {
     watch.dispose();
     inside.set(false);
   });
-  // Only a problem is opened: the file's row folds.
+  // Only a problem is opened: the file's row, and a group's, fold.
   const go = (row: Row) => {
     const { line, column } = row as ProblemRow;
     props.openAt({ path, line, column });
@@ -435,29 +504,26 @@ function FileProblems(props: {
       <TreeView
         model={model}
         label="Problems"
-        row={(row) =>
-          row.kind === 'file'
-            ? [
-                fileIcon(row.path),
-                fileName(row.path),
-                <span class="playground-change__folder">
-                  {row.path.split('/').slice(0, -1).join('/')}
-                </span>,
-                () => {
-                  const count = rowsOf(row.path).length;
-                  return (
-                    <span class="playground-change__folder">
-                      {count === 1 ? '1 problem' : `${String(count)} problems`}
-                    </span>
-                  );
-                },
-              ]
-            : [
-                <span class="playground-problems__icon">{problemIcon(row.severity)}</span>,
-                <span class="playground-problems__message">{row.message}</span>,
-                <span class="playground-change__folder">:{row.line + 1}</span>,
-              ]
-        }
+        row={(row) => {
+          if (row.kind === 'file') {
+            return [
+              fileIcon(row.path),
+              fileName(row.path),
+              <span class="playground-change__folder">
+                {row.path.split('/').slice(0, -1).join('/')}
+              </span>,
+              () => problemCount(rowsOf(row.path).length),
+            ];
+          }
+          if (row.kind === 'group') {
+            return [row.inspection, () => problemCount(inGroup(row.path, row.inspection).length)];
+          }
+          return [
+            <span class="playground-problems__icon">{problemIcon(row.severity)}</span>,
+            <span class="playground-problems__message">{row.message}</span>,
+            <span class="playground-change__folder">:{row.line + 1}</span>,
+          ];
+        }}
         openSelected
         onOpen={go}
         onContextMenu={(event, row) => {
