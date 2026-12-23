@@ -375,6 +375,13 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   testing rule's measured cause (Chrome's `ERR_NETWORK_CHANGED`) isn't ruled out. Next time: run
   `ip monitor address` with timestamps through the run, and Chrome's `--log-net-log`.
 
+- **The host's shelf and stash test once ran past its 5 s on Linux in CI** (#568, job 158180233733,
+  2026-12-23, `host.test.ts` "shelves, lists, unshelves and deletes shelved changes, and stashes"):
+  one of its steps was stuck for over 3 s. It takes 0.7 to 1.8 s in 14 other CI runs, and the rest of
+  the file took no longer than usual in this one. Not reproduced in about 140 runs here, six at once
+  (1.3 s at most). Since #569, a failing test of that file prints git's last commands and whether each
+  had ended.
+
 - **Double Shift once didn't open Search Everywhere in main-app's Show History test** (CI, #221,
   2026-11-12; not reproduced in six local runs, three at once). Not measured why: double Shift
   wants its second tap within 400 ms of the first (`ModifierTaps`), and the window losing the focus
