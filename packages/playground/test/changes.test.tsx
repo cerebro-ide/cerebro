@@ -21,6 +21,7 @@ import {
   refreshChanges,
   setCommitMessage,
   setupChanges,
+  showTurn,
   toShelve,
   type Turn,
 } from '../src/changes.js';
@@ -646,6 +647,8 @@ describe('Git → Current File → Show Diff', () => {
       open: () => undefined,
       showInLog: () => undefined,
       showHistory: () => undefined,
+      showTurn: () => undefined,
+      openSession: () => undefined,
     });
     await changesView();
     for (const [path, on] of [
@@ -2156,6 +2159,42 @@ describe('the Agent Changes window', () => {
     expect(document.activeElement).toBe(tree);
     expect(tree?.isConnected).toBe(true);
     expect(commands.isEnabled('changes.showDiff')).toBe(true);
+  });
+
+  it('selects a turn asked for, its files open; its session alone while it isn’t kept', async () => {
+    git.turns = TURNS;
+    git.turnFiles = { 'a..b': [{ path: 'c.ts', status: 'modified' }] };
+    mount(AgentChangesView);
+    await expect.poll(rows).toHaveLength(3);
+    const selected = () =>
+      document.querySelector('.cerebro-tree-row[aria-selected="true"]')?.getAttribute('data-key');
+    await showTurn(wt, { start: 'a', session: 's' });
+    await expect.poll(selected).toBe('turn:t1');
+    await expect.poll(rows).toHaveLength(4);
+    await showTurn(wt, { start: 'now', session: 's' });
+    await expect.poll(selected).toBe('session:s');
+    // The window reads its lists again meanwhile: found once they're read.
+    git.turns = [
+      { id: 't3', start: 'c', end: 'd', prompt: 'More', session: 's', time: 0 },
+      ...TURNS,
+    ];
+    git.turnFiles = {};
+    let release: () => void = () => undefined;
+    git.holdChanges = new Promise((resolve) => (release = resolve));
+    const found = showTurn(wt, { start: 'c', session: 's' });
+    await expect.poll(() => git.holdChanges).toBeUndefined();
+    let releaseLater: () => void = () => undefined;
+    git.holdChanges = new Promise((resolve) => (releaseLater = resolve));
+    commands.execute('changes.refresh', FROM_AGENT);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    releaseLater();
+    await found;
+    await expect.poll(selected).toBe('turn:t3');
+    await showTurn(wt, { start: 'now', session: 's' });
+    // Of a session with no turns kept: as it was.
+    await showTurn(wt, { start: 'now', session: 'other' });
+    expect(selected()).toBe('session:s');
   });
 
   it('lists each turn, the latest first, with the files it changed, read once', async () => {

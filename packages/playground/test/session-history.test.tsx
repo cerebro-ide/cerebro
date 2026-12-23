@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { agentSessions } from '../src/agents.js';
 import { viewOf } from '../src/chat.js';
-import { projects, useProjects } from '../src/environments.js';
-import { sessionHistory, showPast } from '../src/session-history.js';
+import { projects, useProjects, type ProjectState } from '../src/environments.js';
+import { sessionHistory, showPast, showPrompt } from '../src/session-history.js';
 import { closeAll, FakeHost, popupItems, project } from './fakes.js';
 
 const past = (id: string, cwd: string, more: object = {}) => ({
@@ -20,6 +20,11 @@ let projectOf: string | null = null;
 const host = new FakeHost({
   'sessions.history': (asked: Asked) => found(asked),
   'sessions.project': () => projectOf,
+  'sessions.prompts': () => [
+    { id: 'p1', text: 'Fix it all', time: 10 },
+    { id: 'p2', text: 'Fix it again', time: 20 },
+    { id: 'p3', text: 'Fix it at last', time: 30 },
+  ],
   'sessions.adopt': ({ id }: { id: string }) =>
     id === 'deleted' ? null : { id, name: `Session ${id}`, cwd: '/r', state: 'done', time: 1 },
 });
@@ -155,6 +160,23 @@ describe('Session History', () => {
       .toContain('No sessions found');
     await userEvent.keyboard('{Escape}');
     await done;
+  });
+});
+
+describe('a session shown at a turn’s prompt', () => {
+  it('is on its Chat at the prompt sent before the turn’s end that the turn’s starts', async () => {
+    const own = projects.get()[0] as ProjectState;
+    const turn = { session: 't', prompt: ' Fix it', time: 25 };
+    await showPrompt(own, turn, go);
+    expect(host.params('sessions.adopt')).toEqual([{ id: 't' }]);
+    expect(shown).toEqual(['t']);
+    expect(viewOf('t')).toBe('chat');
+    // Known now: not taken in again.
+    await showPrompt(own, { ...turn, prompt: 'Not there' }, go);
+    expect(host.params('sessions.adopt')).toHaveLength(1);
+    expect(shown).toEqual(['t', 't']);
+    await showPrompt(own, { ...turn, session: 'deleted' }, go);
+    expect(shown).toEqual(['t', 't']);
   });
 });
 

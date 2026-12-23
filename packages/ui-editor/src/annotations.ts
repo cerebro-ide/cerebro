@@ -21,7 +21,9 @@ import { diffTheme } from './diff-theme.js';
 /** A line's annotation: its columns' texts, in order. */
 export interface LineAnnotation {
   texts: readonly string[];
-  /** In the latest's colour: IntelliJ's for a file's last commit. */
+  /** Drawn before its last text. */
+  icon?: () => Node;
+  /** In the latest's colour: IntelliJ's for a file's last commit, the newest. */
   latest?: boolean;
   /** Its background, a CSS colour. */
   background?: string;
@@ -38,6 +40,8 @@ export interface TextAnnotation {
   click: (line: number) => void;
   /** How a line changed, shown on it while its annotation is hovered; none, nothing. */
   hover?: (line: number) => Promise<LineChange | undefined>;
+  /** What's known better in a while, shown in its place then. */
+  later?: Promise<TextAnnotation | undefined>;
 }
 
 /** Asks for a text's annotations; nothing when there's no answer. */
@@ -51,6 +55,9 @@ export const HOVER_AFTER = 100;
 
 /** The gap after each column, in px: IntelliJ's GAP_BETWEEN_ANNOTATIONS. */
 const GAP = 5;
+
+/** An icon's width with the gap after it, in px. */
+const ICON = 17;
 
 /** A line's annotation as drawn: its texts in columns of the widths given. */
 class LineMarker extends GutterMarker {
@@ -79,7 +86,14 @@ class LineMarker extends GutterMarker {
       const column = document.createElement('span');
       column.className = 'cerebro-annotation__column';
       column.style.width = `${String(width + GAP)}px`;
-      column.textContent = this.annotation.texts[i] ?? '';
+      const { texts, icon } = this.annotation;
+      column.textContent = texts[i] ?? '';
+      if (icon && i === texts.length - 1) {
+        const drawn = document.createElement('span');
+        drawn.className = 'cerebro-annotation__icon';
+        drawn.append(icon());
+        column.prepend(drawn);
+      }
       element.append(column);
     });
     element.title = this.tooltip(this.line);
@@ -226,7 +240,8 @@ function widthsOf(view: EditorView, annotation: TextAnnotation): number[] {
   const widths: number[] = [];
   for (const line of annotation.lines) {
     line?.texts.forEach((text, i) => {
-      widths[i] = Math.max(widths[i] ?? 0, Math.ceil(context.measureText(text).width));
+      const before = line.icon && i === line.texts.length - 1 ? ICON : 0;
+      widths[i] = Math.max(widths[i] ?? 0, before + Math.ceil(context.measureText(text).width));
     });
   }
   return widths;
@@ -239,13 +254,15 @@ export function textAnnotations(ask: AskAnnotation, after = ANNOTATIONS_AFTER): 
     let closed = false;
     const request = () => {
       const { doc } = view.state;
-      void ask(doc.toString()).then((found) => {
+      const show = (found: TextAnnotation | undefined) => {
         // Edited since: a later question answers. Closed since: none is shown.
         if (closed || view.state.doc !== doc || !found) return;
         view.dispatch({
           effects: setAnnotation.of({ annotation: found, widths: widthsOf(view, found) }),
         });
-      });
+        void found.later?.then(show);
+      };
+      void ask(doc.toString()).then(show);
     };
     request();
     return {

@@ -238,6 +238,21 @@ export class TurnRecorder {
     await this.settled();
   }
 
+  /**
+   * A worktree's turns under way, as far as its snapshots are taken: one whose start failed isn't
+   * kept, so it's none.
+   */
+  async underWay(worktree: string): Promise<{ start: string; prompt: string; session?: string }[]> {
+    await this.queues.get(worktree);
+    const open = [...this.starts.values()].filter((turn) => turn.worktree === worktree);
+    const taken = await Promise.allSettled(open.map((turn) => turn.commit));
+    return open.flatMap(({ prompt, session }, i) => {
+      const start = taken[i] as PromiseSettledResult<string>;
+      if (start.status === 'rejected') return [];
+      return [{ start: start.value, prompt, ...(session === undefined ? {} : { session }) }];
+    });
+  }
+
   /** Once the snapshots under way, in every worktree, are taken (or have failed). */
   async settled(): Promise<void> {
     await Promise.all(this.queues.values());

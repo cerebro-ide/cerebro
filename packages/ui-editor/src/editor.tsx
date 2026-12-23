@@ -625,6 +625,13 @@ export const theme = EditorView.theme({
   },
   '.cerebro-annotation--latest': { color: variable('annotations-latest') },
   '.cerebro-annotation__column': { flex: 'none', overflow: 'hidden', whiteSpace: 'pre' },
+  '.cerebro-annotation__icon': {
+    display: 'inline-flex',
+    width: '14px',
+    marginRight: '3px',
+    verticalAlign: 'middle',
+  },
+  '.cerebro-annotation__icon svg': { width: '14px', height: '14px' },
   '.cm-lineNumbers .cm-gutterElement': { padding: '0 42px 0 9px' },
   // With markers, they take the room after the numbers (their place in it is a claim).
   '.cm-lineNumbers:has(+ .cerebro-markers) .cm-gutterElement': { paddingRight: '6px' },

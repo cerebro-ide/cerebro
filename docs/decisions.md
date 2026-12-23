@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Who wrote each line (2026-12-23)](#who-wrote-each-line-2026-12-23): in the annotations, the session whose turn wrote a line, from the turns' snapshots; a click shows the turn
 - [Session History (2026-12-23)](#session-history-2026-12-23): every Claude Code session there has been, found by what was said in it, opened on its Chat at that message
 - [Inlay hints (2026-12-22)](#inlay-hints-2026-12-22): types, parameters’ names and enum values the code leaves out, shown in it, from the language server; Settings → Editor → Inlay Hints
 - [Review notes (2026-12-22)](#review-notes-2026-12-22): notes on lines of an agent's work, in the editor and a Review window, sent to a session as one prompt; how a prompt reaches a session
@@ -4449,6 +4450,32 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Who wrote each line (2026-12-23)
+
+Phase 2's sixth piece, built as designed (`docs/design-line-authors.md`), its recommendations approved
+by Ido ("do it", 2026-12-23).
+
+- **In Annotate with Git Blame,** a line an agent's turn wrote has the session's icon and name in the
+  author's place (30 characters of it), dated by the turn's end; a line changed outside a turn and not
+  committed is "You". Its tooltip has the prompt, the session, when, and the commit once there is one.
+  A click shows the turn in Agent Changes, its files open; Open Session in its menu opens the session's
+  Chat at that prompt. A worktree with no turns is as it was, as IntelliJ's: no "You".
+- **From the turns' snapshots:** `git blame -S` follows them as the file's history, in the order they
+  were taken. A line first seen in the snapshot after a turn is the turn's; one first seen in the
+  snapshot before a turn was changed between turns, or by another turn under way then (the last
+  started); one in no snapshot is the turn's under way, if one is. Measured with 300 turns within
+  seconds, the user's edits between them, on 5,000 lines: every line right, in 0.32 s; 0.05 s with 50.
+- **Git's authors show first,** the turns' as they come; from then on both at once, so an edit doesn't
+  bring git's back between. When the turns can't be read, git's alone, and the error in the console:
+  git before `--contents` could be given with a commit can't (which version is a claim: 2.41 or so;
+  measured with 2.43).
+- **A line in a commit made before its turn began is git's author's:** a pull during a turn brings
+  lines the turn didn't write. By the commit's date, not its author's, which an amended commit keeps.
+- **The newest lines are in the latest's colour,** which was the file's last commit's: without turns
+  it's the same one.
+- **Not yet:** a file git hasn't committed (Annotate isn't offered on one, as IntelliJ's), a revision's
+  annotations (git's authors alone), and the code vision above functions.
 
 ## Session History (2026-12-23)
 

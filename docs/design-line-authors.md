@@ -1,6 +1,6 @@
 # Who wrote each line: a design
 
-**Approved by Ido as recommended (2026-12-23), not built yet.** Claude's design for phase 2's sixth piece
+**Approved by Ido as recommended (2026-12-23), and built** (decision "Who wrote each line"). Claude's design for phase 2's sixth piece
 (`docs/phase-2-proposal.md`).
 
 Annotate with Git Blame says who committed a line. When agents write most of the code, that's you, on every

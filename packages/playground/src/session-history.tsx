@@ -47,12 +47,34 @@ export async function showPast(
   message: string | undefined,
   go: (id: string) => void,
 ): Promise<void> {
-  const { path, host } = await projectAt(project);
-  const session = (await host?.request('sessions.adopt', { id })) as Session | null | undefined;
-  // Its transcript deleted since.
-  if (!session) return;
-  agentSessions.set(id, { ...session, project: path });
+  if (!(await adopt(await projectAt(project), id))) return;
   showChat(id, message);
+  go(id);
+}
+
+/** Makes a session one of a project's; not when its transcript has been deleted. */
+async function adopt({ path, host }: ProjectState, id: string): Promise<boolean> {
+  const session = (await host?.request('sessions.adopt', { id })) as Session | null | undefined;
+  if (!session) return false;
+  agentSessions.set(id, { ...session, project: path });
+  return true;
+}
+
+/**
+ * Shows a session on its Chat at the prompt that started a turn of it, over (or so far) at `time`:
+ * the turn has the start of its text alone. `go` shows its tab.
+ */
+export async function showPrompt(
+  project: ProjectState,
+  turn: { session: string; prompt: string; time: number },
+  go: (id: string) => void,
+): Promise<void> {
+  const { session: id, prompt, time } = turn;
+  if (!agentSessions.has(id) && !(await adopt(project, id))) return;
+  const prompts = (await project.host?.request('sessions.prompts', { id })) as
+    { id: string; text: string; time: number }[] | undefined;
+  const sent = prompts?.findLast((p) => p.time <= time && p.text.trim().startsWith(prompt.trim()));
+  showChat(id, sent?.id);
   go(id);
 }
 

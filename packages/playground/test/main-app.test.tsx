@@ -1090,6 +1090,38 @@ describe('the Agent Changes window', () => {
   });
 });
 
+describe('a line an agent wrote, annotated', () => {
+  it('shows its turn in Agent Changes on a click, and opens its session from its menu', async () => {
+    const turn = { start: 'b', prompt: 'Fix it', session: 'w', started: 0 };
+    answers.set('git.blame', { lines: [null, null], origins: [null, null], commits: [] });
+    answers.set('agent.writers', { writers: [{ turn, time: 1 }], lines: [0, 0] });
+    answers.set('sessions.adopt', { id: 'w', name: 'Fix it', cwd: '/r', state: 'done', time: 0 });
+    answers.set('sessions.prompts', [{ id: 'p', text: 'Fix it', time: 0 }]);
+    answers.set('agent.changes', []);
+    answers.set('git.changes', []);
+    answers.set('agent.turns', [{ id: 't9', ...turn, end: 'c', time: 1 }]);
+    env().editor.open({ id: '/r/src/w.ts', title: 'w.ts' });
+    const gutters = await vi.waitUntil(() => editorRoot()?.querySelector('.cm-gutters'));
+    await userEvent.click(gutters, { button: 'right' });
+    await userEvent.click(menuItem('Annotate with Git Blame'));
+    const line = () => editorRoot()?.querySelector('.cerebro-annotation__icon') as HTMLElement;
+    await expect.poll(line).toBeTruthy();
+    await userEvent.click(line());
+    await expect
+      .poll(() => document.querySelector('[data-key="turn:t9"]')?.getAttribute('aria-selected'))
+      .toBe('true');
+    await userEvent.click(line(), { button: 'right' });
+    await userEvent.click(menuItem('Open Session'));
+    await expect.poll(() => env().editor.activeGroup.active).toBe('session:w');
+    closeTabs();
+    await userEvent.click(stripe('agentChanges'));
+    agentSessions.delete('w');
+    for (const method of ['git.blame', 'agent.writers', 'sessions.adopt', 'sessions.prompts']) {
+      answers.delete(method);
+    }
+  });
+});
+
 describe('the Agent Sessions window', () => {
   it('lists the sessions the project’s host tells of', async () => {
     answers.set('sessions.list', []);

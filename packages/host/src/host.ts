@@ -23,6 +23,7 @@ import { projectAt, SessionHistory } from './session-history.js';
 import { SessionStore } from './sessions.js';
 import { Transcripts, TranscriptWatch, type Asked } from './transcripts.js';
 import { sessionChanges, SESSIONS } from './session-changes.js';
+import { lineWriters } from './line-writers.js';
 import { listTurns, TurnRecorder, worktreeAt } from './turns.js';
 import {
   fileHistory,
@@ -1003,6 +1004,23 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     return recording(worktree, 'Update Project', git, () => continueUpdate(worktree, given, git));
   });
   // Merge conflicts: the files, their versions, resolving them, and carrying on after.
+  /** IntelliJ's Options on an annotation; its defaults when not given. */
+  const blameOptions = (params: unknown): BlameOptions => {
+    const { ignoreWhitespace = true, movements = 'none' } = params as {
+      ignoreWhitespace?: unknown;
+      movements?: unknown;
+    };
+    if (
+      typeof ignoreWhitespace !== 'boolean' ||
+      !MOVEMENTS.includes(movements as BlameOptions['movements'])
+    ) {
+      throw new ResponseError(
+        ErrorCodes.InvalidParams,
+        `ignoreWhitespace must be a boolean, movements among ${MOVEMENTS.join(', ')}`,
+      );
+    }
+    return { ignoreWhitespace, movements: movements as BlameOptions['movements'] };
+  };
   // Who last changed each line of a file, given its text as the editor has it: IntelliJ's Annotate.
   // An annotation's base: the file's last commit on HEAD.
   connection.onRequest('git.lastCommit', (params) =>
@@ -1017,25 +1035,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (contents !== undefined && typeof contents !== 'string') {
       throw new ResponseError(ErrorCodes.InvalidParams, 'contents must be a string');
     }
-    // IntelliJ's Options on an annotation; its defaults when not given.
-    const { ignoreWhitespace = true, movements = 'none' } = params as {
-      ignoreWhitespace?: unknown;
-      movements?: unknown;
-    };
-    if (
-      typeof ignoreWhitespace !== 'boolean' ||
-      !MOVEMENTS.includes(movements as BlameOptions['movements'])
-    ) {
-      throw new ResponseError(
-        ErrorCodes.InvalidParams,
-        `ignoreWhitespace must be a boolean, movements among ${MOVEMENTS.join(', ')}`,
-      );
-    }
     const blamed = typeof contents === 'string' ? { text: contents } : { revision: hashOf(params) };
-    return blame(text(params, 'path'), text(params, 'file'), blamed, git, {
-      ignoreWhitespace,
-      movements: movements as BlameOptions['movements'],
-    });
+    return blame(text(params, 'path'), text(params, 'file'), blamed, git, blameOptions(params));
   });
   connection.onRequest('git.conflicts', (params) => listConflicts(text(params, 'path'), git));
   connection.onRequest('git.state', (params) => repositoryState(text(params, 'path'), git));
@@ -1861,6 +1862,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   );
   connection.onRequest('git.lastMessage', (params) => lastMessage(text(params, 'path'), git));
   connection.onRequest('agent.turns', (params) => listTurns(text(params, 'path'), git));
+  // Which turn wrote each line of a file, given its text: null where there have been none.
+  connection.onRequest('agent.writers', async (params) => {
+    const worktree = text(params, 'path');
+    const { path: file, text: contents } = fileOf({
+      ...(params as object),
+      path: (params as { file?: unknown }).file,
+    });
+    const underWay = await turns.underWay(worktree);
+    return lineWriters(worktree, file, contents, underWay, git, blameOptions(params));
+  });
   // What a session changed in the worktree, from before it to the files as they are.
   connection.onRequest('agent.changes', (params) =>
     sessionChanges(text(params, 'path'), text(params, 'session'), git),

@@ -121,6 +121,7 @@ import {
   diffTab,
   revisionOf,
   setupChanges,
+  showTurn,
   type Range,
 } from './changes.js';
 import { RepositoryVersion } from './repository-version.js';
@@ -136,7 +137,7 @@ import {
   setupAgents,
   type SessionGroup,
 } from './agents.js';
-import { sessionHistory, showPast } from './session-history.js';
+import { sessionHistory, showPast, showPrompt } from './session-history.js';
 import {
   AgentSessions,
   followSession,
@@ -639,6 +640,12 @@ setupBlame(services, {
     showInLog(hash, path);
   },
   showHistory,
+  showTurn: (worktree, turn) => {
+    layout.toolWindows.show('agentChanges');
+    void showTurn(worktree, turn);
+  },
+  openSession: (worktree, turn) =>
+    showPrompt(projectOf(worktree) as ProjectState, turn, goToSession),
 });
 setupSelectionHistory(services, {
   open: (tab) => {

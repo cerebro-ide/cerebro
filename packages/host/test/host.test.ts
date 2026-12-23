@@ -2988,6 +2988,23 @@ describe('terminals', () => {
       original: 'before',
       text: 'after',
     });
+    // Who wrote each line of a file, once git has it in a commit.
+    const commit = ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'one'];
+    execFileSync('git', ['add', '.'], { cwd: dir });
+    execFileSync('git', commit, { cwd: dir });
+    const asked = { path: dir, file: 'a.txt', text: 'after\nsince' };
+    expect(await ui.request('agent.writers', asked)).toMatchObject({
+      writers: [
+        { turn: { prompt: 'Change a', id: turn.id } },
+        { time: expect.any(Number) as number },
+      ],
+      lines: [0, 1],
+    });
+    for (const bad of [{ text: 1 }, { file: '' }, { movements: 'all' }]) {
+      await expect(ui.request('agent.writers', { ...asked, ...bad })).rejects.toMatchObject({
+        code: ErrorCodes.InvalidParams,
+      });
+    }
     await stop();
     rmSync(dir, { recursive: true, force: true });
   });

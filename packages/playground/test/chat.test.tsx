@@ -772,9 +772,11 @@ describe('a prompt shown from the tool window', () => {
     await expect
       .poll(() => Math.round(list().scrollHeight - list().scrollTop - list().clientHeight))
       .toBe(0);
-    showTerminal('a');
+    // New ones' view stays as it was chosen.
+    chooseView('a', 'terminal');
     showChat('a');
     expect(viewOf('a')).toBe('chat');
+    expect(viewOf('new')).toBe('terminal');
   });
 });
 

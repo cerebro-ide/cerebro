@@ -88,9 +88,9 @@ export function showTerminal(id: string): void {
 /** The entry each session's Chat is to show, until it has: a prompt, or a reply found by its words. */
 const aimed = new ObservableMap<string, string>();
 
-/** Shows a session's Chat, at one of its entries if given, once it's read. */
+/** Shows a session's Chat, at one of its entries if given, once it's read: new tabs' view stays too. */
 export function showChat(id: string, entry?: string): void {
-  chooseView(id, 'chat');
+  views.set(id, 'chat');
   if (entry !== undefined) aimed.set(id, entry);
 }
 
