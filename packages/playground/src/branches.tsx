@@ -7,6 +7,7 @@
 // Delete. A merge or rebase stopped at conflicts goes through the Conflicts dialog, as Update
 // Project's does.
 
+import { literal } from '@cerebro-ide/commands';
 import type { EnvironmentSpec, Tab } from '@cerebro-ide/layout';
 import { computed, effect, signal, untracked } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
@@ -1451,7 +1452,7 @@ export function setupBranches(
       .map(({ name, kind }) => ({
         submenu: 'git/branch',
         // An `&` in a name is one, not its mnemonic's.
-        label: label(name.replaceAll('&', '&&')),
+        label: label(literal(name)),
         context: { name, remote: kind === 'remote', tag } satisfies BranchRef,
       }));
   // Before the comparisons, as IntelliJ's (`Git.Log.ContextMenu.CheckoutBrowse`,
@@ -1478,7 +1479,7 @@ export function setupBranches(
     item: (context) => [
       ...checkouts(context).map((branch) => ({
         command: 'git.branch.checkout',
-        label: branch.name.replaceAll('&', '&&'),
+        label: literal(branch.name),
         context: branch,
       })),
       {

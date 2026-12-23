@@ -5,7 +5,7 @@
 // page's own scrollbars draw over it.
 
 import { onCleanup, render } from '@cerebro-ide/jsx';
-import { effect } from '@cerebro-ide/reactive';
+import { effect, type Signal } from '@cerebro-ide/reactive';
 import { codeColours } from './colours.js';
 import { drawMarkdown, gfmParser, type MarkdownStyle } from './markdown.js';
 
@@ -17,6 +17,8 @@ export interface MarkdownPreviewProps {
    * drawn from at its top, as IntelliJ's auto-scroll (MarkdownEditorWithPreview).
    */
   line?: () => number;
+  /** A heading to go to, by its anchor, once the page shows; unset as it goes there. */
+  heading?: Signal<string | undefined>;
   /** Opens a link to somewhere else than the page itself (`#heading`, which it goes to). */
   link?: (address: string) => void;
   /** An image's source for its address, as `MarkdownStyle`'s. */
@@ -121,8 +123,9 @@ export function MarkdownPreview(props: MarkdownPreviewProps): Node {
   const colours = codeColours();
   sheet.replaceSync(`${STYLES}\n${colours.rules}`);
   shadow.adoptedStyleSheets = [sheet];
-  /** Goes to a heading of the page by its anchor, as GitHub's page does. */
-  const goTo = (anchor: string) => {
+  /** Goes to a heading of the page by its anchor, as a link has it, as GitHub's page does. */
+  const goTo = (address: string) => {
+    const anchor = decodeURIComponent(address).toLowerCase();
     const heading = [...body.querySelectorAll('h1, h2, h3, h4, h5, h6')].find(
       (element) => slug(element.textContent) === anchor,
     );
@@ -135,7 +138,7 @@ export function MarkdownPreview(props: MarkdownPreviewProps): Node {
     highlighter: colours.highlighter,
     headings: true,
     link: (address) => {
-      if (address.startsWith('#')) goTo(decodeURIComponent(address.slice(1)).toLowerCase());
+      if (address.startsWith('#')) goTo(address.slice(1));
       else props.link?.(address);
     },
     ...(props.image ? { image: props.image } : {}),
@@ -176,7 +179,23 @@ export function MarkdownPreview(props: MarkdownPreviewProps): Node {
     if (line !== undefined) follow(line);
     return undefined;
   });
+  const going = effect(() => {
+    const { heading } = props;
+    const anchor = heading?.get();
+    if (anchor === undefined) return undefined;
+    // It has its places once it's laid out, which this says at once if it is.
+    const shown = new ResizeObserver(() => {
+      if (container.clientHeight === 0) return;
+      goTo(anchor);
+      heading?.set(undefined);
+    });
+    shown.observe(container);
+    return () => {
+      shown.disconnect();
+    };
+  });
   onCleanup(() => {
+    going.dispose();
     following.dispose();
     handle.dispose();
   });

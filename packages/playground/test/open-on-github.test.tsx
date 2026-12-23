@@ -1,7 +1,7 @@
 import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
 import { CodeEditor, EditorDocument } from '@cerebro-ide/ui-editor';
-import { visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
+import { openMenu, visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { notCommitted } from '../src/changes.js';
@@ -17,7 +17,7 @@ import {
 } from '../src/open-on-github.js';
 import { projectTarget } from '../src/project.js';
 import { readState } from '../src/repository-state.js';
-import { closeAll, FakeHost, popupItems, project } from './fakes.js';
+import { closeAll, FakeHost, menuItem, popupItems, project } from './fakes.js';
 
 // What git hasn't committed, and the Project view's selection, as the test says.
 vi.mock('../src/changes.js', { spy: true });
@@ -127,6 +127,35 @@ describe('Open on GitHub, as IntelliJ’s GitHub plugin', () => {
     await userEvent.keyboard('{Escape}');
     await again;
     expect(browse).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists several in a submenu, as IntelliJ’s, each opened from it', async () => {
+    await withRemotes(['git@github.com:o/r.git', 'https://github.com/fork/a&b.git']);
+    const labels = (menu: string, on: unknown) =>
+      visibleEntries(services, menu, on).flatMap((entry) =>
+        'label' in entry ? [entry.label] : [],
+      );
+    expect(visibleEntries(services, 'log/commit', context)).toEqual([
+      { submenu: 'log/commit/github.openInBrowser', label: 'View in browser' },
+    ]);
+    expect(labels('log/commit/github.openInBrowser', context)).toEqual([
+      'https://github.com/o/r/commit/abc1234567890def',
+      'https://github.com/fork/a&&b/commit/abc1234567890def',
+    ]);
+    openMenu(services, 'log/commit/github.openInBrowser', { x: 10, y: 10 }, { context });
+    await userEvent.click(menuItem('https://github.com/fork/a&b/commit/abc1234567890def'));
+    await expect
+      .poll(() => vi.mocked(browse).mock.calls)
+      .toEqual([['https://github.com/fork/a&b/commit/abc1234567890def']]);
+    // A file's, by the repository alone.
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    activeTab = '/r/src/a.ts';
+    expect(labels('editor/content/openIn', undefined)).toEqual(['View in Browser']);
+    expect(labels('editor/content/openIn/github.openInBrowser', undefined)).toEqual([
+      'https://github.com/o/r',
+      'https://github.com/fork/a&&b',
+    ]);
+    workspace.close('/r');
   });
 
   it('makes a file’s page as GHPathUtil does', () => {

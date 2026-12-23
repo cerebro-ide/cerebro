@@ -96,6 +96,7 @@ import { extendingSelection, selectionSteps, shrinkingSelection } from './extend
 import { textAnnotations, type AskAnnotation } from './annotations.js';
 import { variable } from './variable.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
+import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
 import { codeVision, type AskVision } from './code-vision.js';
 import { inlayHints, type AskInlays } from './inlays.js';
 import { columnMode, toggleColumnMode } from './column-mode.js';
@@ -187,6 +188,11 @@ export interface CodeEditorProps {
     at: { line: number; column: number },
     caret: Pick<Element, 'getBoundingClientRect'>,
   ) => void;
+  /**
+   * Whether anything can be done at the caret: asked at a problem, and a bulb shows on its line,
+   * among the gutter's `marks`, for a click to show them.
+   */
+  hasContextActions?: AskContextActions;
   /** The line at the top of the editor, zero-based: each time it scrolls. */
   onScroll?: (top: number) => void;
   /** The bookmarks, on their lines (zero-based), shown in a gutter before the line numbers. */
@@ -820,6 +826,12 @@ export const theme = EditorView.theme({
   },
   '.cerebro-markers__line': { display: 'flex', gap: '2px' },
   '.cerebro-marker': { display: 'flex', cursor: 'pointer' },
+  // The bulb, in the problems' icons' colours (a claim: IntelliJ's own weren't measured).
+  '.cerebro-bulb': { display: 'flex', cursor: 'pointer', '--bulb': variable('icon-warning') },
+  '.cerebro-bulb--error': { '--bulb': variable('icon-error') },
+  '.cerebro-bulb__glass': { fill: 'var(--bulb)' },
+  '.cerebro-bulb__base': { fill: variable('text-muted') },
+  '.cerebro-bulb__mark': { fill: '#ffffff' },
   // Code vision: in the inlays' colour, one size below the text's (HintUtil.getSize), a link's
   // colour under the pointer (CodeVisionThemeInfoProvider). The room between entries is a claim.
   '.cerebro-vision': {
@@ -1488,6 +1500,13 @@ export function CodeEditor(props: CodeEditorProps): Node {
       ]),
     ];
   };
+  const { hasContextActions, onContextActions } = props;
+  const bulb =
+    props.problems && hasContextActions && onContextActions
+      ? contextActionsBulb(hasContextActions, (v) => {
+          contextActions(v, onContextActions);
+        })
+      : undefined;
   const configure = () => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     props.softWrap?.() ? EditorView.lineWrapping : [],
@@ -1529,7 +1548,9 @@ export function CodeEditor(props: CodeEditorProps): Node {
     lineNumbers(),
     highlightActiveLineGutter(),
     props.noteEvents ? reviewNotes(props.noteEvents) : [],
-    props.marks ? gutterMarkers(props.marks, (mark) => props.onMark?.(mark)) : [],
+    props.marks
+      ? gutterMarkers(props.marks, (mark) => props.onMark?.(mark), bulb ? [bulbMarkers] : [])
+      : [],
     props.codeVision
       ? codeVision(props.codeVision, {
           onUsages: (name, at) => props.onFindUsages?.(name, at),
@@ -1545,6 +1566,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     // After the selection: a later layer beneath goes lower.
     props.usages ? usageHighlights(props.usages) : [],
     props.problems ? problemHighlights(props.problems, props.onShowProblems) : [],
+    bulb ?? [],
     doc && props.completions ? completions(props.completions, props.resolveCompletion) : [],
     // After the problems: below a problem's message, in the same tooltip, as IntelliJ's.
     props.documentation ? documentation(props.documentation, props.onLink) : [],

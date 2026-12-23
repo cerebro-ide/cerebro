@@ -10,15 +10,18 @@ import {
   indentGuides,
   languageFor,
 } from '../src/index.js';
+import { parsed } from '../src/parsed.js';
 
 const CODE = ['function f() {', '  if (x) {', '    a("{");', '  }', '  b();', '}', ''].join('\n');
 
 const stateOf = (doc: string, anchor: number, head = anchor, path = 'a.ts') =>
-  EditorState.create({
-    doc,
-    selection: EditorSelection.range(anchor, head),
-    extensions: [languageFor(path) ?? []],
-  });
+  parsed(
+    EditorState.create({
+      doc,
+      selection: EditorSelection.range(anchor, head),
+      extensions: [languageFor(path) ?? []],
+    }),
+  );
 
 /** Where the caret goes from `at`, as text up to it: to the block's end with `end`. */
 function moved(doc: string, at: number, end: boolean, path?: string) {

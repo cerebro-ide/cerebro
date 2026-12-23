@@ -4,7 +4,7 @@
 // the active project's place, or New Window, as more tabs (Ido's: IntelliJ's windows merged into
 // tabs). The app keeps the windows and the recent projects (packages/app/src/projects.ts).
 
-import type { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
+import { literal, type CommandRegistry, type MenuRegistry } from '@cerebro-ide/commands';
 import { signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import type { OpenIn, Project, RecentProject } from './bridge.js';
@@ -105,7 +105,7 @@ export async function openFolder(): Promise<void> {
 
 /** How a recent project shows in a menu: its name, and its folder for telling two apart. */
 export function recentLabel(recent: RecentProject): string {
-  return `${recent.name} [${recent.path}]`.replaceAll('&', '&&');
+  return literal(`${recent.name} [${recent.path}]`);
 }
 
 /** Closes one of this window's projects, saying if it can't. */

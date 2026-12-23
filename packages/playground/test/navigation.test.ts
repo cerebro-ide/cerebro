@@ -902,6 +902,16 @@ describe('context actions', () => {
     place.remove();
   });
 
+  it('says whether there are any, for the bulb', async () => {
+    const here = { path: '/r/a.py', text: 'walk()\n', line: 0, column: 2 };
+    answers = { 'lsp.contextActions': [fix] };
+    expect(await nav.hasContextActions(here)).toBe(true);
+    answers = { 'lsp.contextActions': [] };
+    expect(await nav.hasContextActions(here)).toBe(false);
+    answers = { 'lsp.contextActions': null };
+    expect(await nav.hasContextActions(here)).toBe(false);
+  });
+
   it('says there are none, as IntelliJ, with no server to ask', async () => {
     const doc = new EditorDocument('x');
     const place = caret();

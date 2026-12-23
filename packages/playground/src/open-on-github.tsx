@@ -3,9 +3,10 @@
 // `GitRemoteUrlUtil`, `GithubUrlUtil`, read from its source), for each of the repository's remotes
 // on github.com: a commit's page, in its menu in the Log, last (`Git.Hosting.Open.In.Browser.Group`);
 // a file's, at its last commit and the lines selected, in the editor's and the Project view's Open
-// In (`RevealGroup`). Shown only with one; with several, which one is asked. And a file's copied,
+// In (`RevealGroup`). Shown only with one; with several, a submenu of them. And a file's copied,
 // from Copy Path/Reference (`GHCopyLinkActionGroup`).
 
+import { literal } from '@cerebro-ide/commands';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { selectedLines } from '@cerebro-ide/ui-editor';
 import { openPicker } from '@cerebro-ide/ui-popup';
@@ -125,6 +126,8 @@ export function setupOpenOnGitHub(
     const lines = editor && selectedLines(editor);
     return { worktree: env.id, path, ...(lines && { lines }) };
   };
+  /** The repository its menu's item names; asked for, of several, from elsewhere (Find Action). */
+  type Chosen = { repository?: string } | undefined;
   const repositories = (at: Reference | undefined) =>
     at ? gitHubRepositories(stateOf(at.worktree).remoteUrls ?? []) : [];
   /** Its page on `repository`: a file's at the last commit that changed it (`getCurrentRevision`). */
@@ -142,6 +145,38 @@ export function setupOpenOnGitHub(
     });
     return undefined;
   };
+  /**
+   * A repository, of several, as IntelliJ's names it (`HostedGitRepositoryReference.getName`): by a
+   * commit's page, or the repository's for a file's.
+   */
+  const nameOf = (at: Reference, repository: string) =>
+    'hash' in at ? `${repository}/commit/${at.hash}` : repository;
+  /**
+   * A command's item in `menu`; with several repositories, a submenu of them, as IntelliJ's
+   * (`HostedGitRepositoryReferenceActionGroup`).
+   */
+  const contribute = (menu: string, command: string, label: string, group: string) => {
+    const each = `${menu}/${command}`;
+    menus.contribute({
+      menu,
+      item: (context) =>
+        repositories(reference(context)).length > 1
+          ? [{ submenu: each, label }]
+          : [{ command, label }],
+      group,
+    });
+    menus.contribute({
+      menu: each,
+      item: (context) => {
+        const at = reference(context) as Reference;
+        return repositories(at).map((repository) => ({
+          command,
+          label: literal(nameOf(at, repository)),
+          context: { ...(context as object | undefined), repository },
+        }));
+      },
+    });
+  };
   /** A command that `handle`s the page, asking which repository's with several. */
   const hosted = (id: string, label: string, asking: string, handle: (page: string) => unknown) => {
     commands.register({
@@ -153,21 +188,18 @@ export function setupOpenOnGitHub(
         const all = repositories(at);
         // Nothing to do (`actionPerformed` without a reference): none without what it's for.
         if (all.length === 0) return;
-        // IntelliJ's lists several in a submenu, each by its name: a commit's page, or the
-        // repository for a file's (`HostedGitRepositoryReference.getName`). Claude's choice, open
-        // to change: a list to choose from, as Cerebro's menus have no items made as they open.
-        const name = (repository: string) =>
-          'hash' in at ? `${repository}/commit/${at.hash}` : repository;
         const repository =
-          all.length === 1
+          (context as Chosen)?.repository ??
+          (all.length === 1
             ? all[0]
             : (
                 await openPicker({
                   label: asking,
                   position: 'top',
-                  items: () => all.map((repository) => ({ label: name(repository), repository })),
+                  items: () =>
+                    all.map((repository) => ({ label: nameOf(at, repository), repository })),
                 }).result
-              )?.repository;
+              )?.repository);
         const address = repository === undefined ? undefined : await page(at, repository);
         if (address !== undefined) await handle(address);
       },
@@ -181,27 +213,19 @@ export function setupOpenOnGitHub(
   );
   // In a commit's menu, its text there (GithubBundle's `open.on.github.action`), in a group of its
   // own, last.
-  menus.contribute({
-    menu: 'log/commit',
-    item: { command: 'github.openInBrowser', label: 'View in browser' },
-    group: 'zz-hosting',
-  });
+  contribute('log/commit', 'github.openInBrowser', 'View in browser', 'zz-hosting');
   // Last in Open In (`RevealGroup`), its text there (`EditorTabPopup`'s, "View in Browser"). The
   // editor's Open In comes before its Local History and Git (`SplitRevealGroup`, before
   // `VersionControlsGroup`).
-  const item = { command: 'github.openInBrowser', label: 'View in Browser' };
-  menus.contribute({ menu: 'project/node/openIn', item, group: 'z-hosting' });
+  for (const menu of ['project/node/openIn', 'editor/content/openIn']) {
+    contribute(menu, 'github.openInBrowser', 'View in Browser', 'z-hosting');
+  }
   menus.contribute({
     menu: 'editor/content',
     item: { submenu: 'editor/content/openIn', label: 'Open In' },
     group: 'g-reveal',
   });
-  menus.contribute({ menu: 'editor/content/openIn', item, group: 'z-hosting' });
   // Last in Copy Path/Reference (`CopyFileReference`, after Path from Content Root), its text there
   // (`CopyReferencePopup`'s).
-  menus.contribute({
-    menu: 'editor/tab/copyPath',
-    item: { command: 'github.copyLink', label: 'GitHub Repository URL' },
-    group: 'b',
-  });
+  contribute('editor/tab/copyPath', 'github.copyLink', 'GitHub Repository URL', 'b');
 }

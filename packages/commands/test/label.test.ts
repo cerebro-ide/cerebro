@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { displayText, parseLabel } from '../src/index.js';
+import { displayText, literal, parseLabel } from '../src/index.js';
 
 describe('parseLabel', () => {
+  it('reads a literal label as its text, with no mnemonic', () => {
+    expect(parseLabel(literal('a&b'))).toEqual({ text: 'a&b', mnemonic: undefined, index: -1 });
+  });
+
   it('finds the mnemonic after &', () => {
     expect(parseLabel('&File')).toEqual({ text: 'File', mnemonic: 'F', index: 0 });
     expect(parseLabel('Open &recent')).toEqual({ text: 'Open recent', mnemonic: 'R', index: 5 });

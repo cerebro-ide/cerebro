@@ -6,7 +6,7 @@
 // and contributors): their shapes, in its colours through the theme's tokens.
 
 import { RangeSet, StateEffect, StateField, type Extension } from '@codemirror/state';
-import { gutter, GutterMarker } from '@codemirror/view';
+import { gutter, GutterMarker, type EditorView } from '@codemirror/view';
 import { asking } from './asking.js';
 
 /** What a gutter marker says: up, to what a member implements or overrides; down, to what does. */
@@ -141,11 +141,12 @@ const marksField = StateField.define<RangeSet<LineMarks>>({
 
 /**
  * The gutter markers asked of `ask` when the editor opens and once an edit has settled, and `open`
- * called with the one clicked.
+ * called with the one clicked. `beside` are others for the same gutter (the bulb).
  */
 export function gutterMarkers(
   ask: AskMarks,
   open: (mark: Mark) => void,
+  beside: readonly ((view: EditorView) => RangeSet<GutterMarker>)[] = [],
   after = MARKS_AFTER,
 ): Extension {
   const asker = asking(ask, after, (view, found) => {
@@ -156,7 +157,7 @@ export function gutterMarkers(
     asker,
     gutter({
       class: 'cerebro-markers',
-      markers: (view) => view.state.field(marksField),
+      markers: (view) => [view.state.field(marksField), ...beside.map((markers) => markers(view))],
       // Its width kept with no element on a line in view (its markers, the caret's line's): as
       // they're scrolled or folded away, the text doesn't move.
       initialSpacer: () => new LineMarks([]),

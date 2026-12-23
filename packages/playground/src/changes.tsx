@@ -18,7 +18,7 @@
 // group says what goes in (Space flips the selected row's), then Amend, the message and Commit
 // below the tree. Ctrl/Cmd+K shows the window with the message focused; Ctrl+Enter commits.
 
-import { formatSequence } from '@cerebro-ide/commands';
+import { formatSequence, literal } from '@cerebro-ide/commands';
 import type { Tab } from '@cerebro-ide/layout';
 import { onCleanup } from '@cerebro-ide/jsx';
 import {
@@ -1643,7 +1643,7 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
       if (files?.length === 0) return [{ command: 'git.file.ignore', label: 'Add to .gitignore' }];
       return (files ?? []).map((ignoreFile) => ({
         command: 'git.file.ignore',
-        label: ignoreFile.replaceAll('&', '&&'),
+        label: literal(ignoreFile),
         context: { ...(c as object | undefined), ignoreFile },
       }));
     },

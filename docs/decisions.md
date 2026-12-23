@@ -1932,9 +1932,18 @@ Problems tool window, then Alt+Enter).
   - Visual Studio: Alt+Enter, Ctrl+. and Alt+Shift+F10.
   - All the others: Alt+Enter. It's IntelliJ IDEA's, and their files don't name the action, so
     they take it from their parents.
-- **Not yet:** IntelliJ's bulb beside the line; its own intentions, which the servers don't give
-  (Adjust code style settings); actions that are commands, and edits to other files; source
-  actions (Fix All; Organize Imports is Optimize Imports, see its entry); a fix's submenu (IntelliJ's arrow, to suppress an
+- **A bulb by the caret's line** (added 2026-12-23), as WebStorm's (its help, "Intention actions": "in
+  the editor next to the current line"; yellow, or red with an exclamation mark for a severe
+  problem; a click lists the actions): once the caret has stayed 200 ms (a claim) at a problem its
+  server has an action for; red at an error. It's asked only at a problem, as the servers' actions
+  are fixes for those (above). It goes as the caret leaves the problem or the text is edited.
+  - **In the gutter markers' column,** which has room for it, so it covers no text and moves none.
+    Claude's choice, open to change, as are its drawing and its colours (the problems' icons').
+- **Not yet:** WebStorm's setting to hide the bulb (Editor → General → Appearance, "Show intention
+  bulb"); its own intentions, which the servers don't give
+  (Adjust code style settings); actions that are commands, and edits to other files (measured
+  2026-12-23 on 24 problems of a TypeScript and a Python file: every action either server gave was
+  an edit to that file, so none was left out); source actions (Fix All; Organize Imports is Optimize Imports, see its entry); a fix's submenu (IntelliJ's arrow, to suppress an
   inspection).
 
 ## Code completion (2026-11-03)
@@ -2479,8 +2488,9 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   GithubBundle's "View in browser"; Find Action's, "Open on GitHub". It shows only where a remote's
   URL is on github.com, read as IntelliJ reads one (an scp-like `git@host:o/r` as `https://host/o/r`,
   `.git` and trailing slashes taken off, the owner and repository its last two parts). With
-  several such repositories, IntelliJ's is a submenu of their addresses; Cerebro's menus have no
-  items made as they open, so a list asks which (Claude's choice, open to change). The URLs come
+  several such repositories, it's a submenu of their addresses, as IntelliJ's (changed 2026-12-23:
+  a list asked which, as menus had no items made as they open), here and for a file's page and link
+  below; from Find Action a list still asks. The URLs come
   with the repository's state, read every 2 seconds (`git remote -v` in place of `git remote`: the
   same one process, `insteadOf` applied, measured with git 2.43 to list a remote without a URL by
   its name alone). It gives each remote's first fetch URL and its push URLs; IntelliJ's takes every
@@ -2713,10 +2723,13 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   Navigate", at the selected row, each commit as IntelliJ names it (`8f3a2c1d "subject" by author
   on date at time`, the subject cut to 40 characters with "..."). Off with none to go to. The popup
   is a menu, as Select In's, where IntelliJ's is an action list that also filters as one types:
-  Claude's choice, open to change. **Not yet:** under a filter, a parent it hides is looked for
-  through every page and not gone to, where IntelliJ goes to the row its graph joins (the Log's
-  commits keep git's parents, unrewritten). The author lacks IntelliJ's asterisk for a commit
-  someone else committed (`getAuthorPresentation`), as the Log reads no committers.
+  Claude's choice, open to change. Under a filter, a parent it hides gives way to the row the
+  graph joins, as IntelliJ's.
+- **An author's name ends in an asterisk where someone else committed** (added 2026-12-23), as
+  IntelliJ's (`getAuthorPresentation`): `Ada*`, in the Author column. The Log reads each commit's
+  committer, and it's someone else where the name or the email differs (a claim: that IntelliJ
+  compares both). The name's tooltip says who committed, after the email (Claude's words, open to
+  change).
 - **Read again, the Log keeps its list when its graph is the same** (above): the same commits and
   the same refs, so a tag or branch made at any commit shows. It compared the first page's commits
   alone, their refs too since 2026-11-11 (measured before: a tag made from the Log didn't show after
@@ -3377,18 +3390,20 @@ choose between the "code" the "view" or a side by side display of both". From In
 - **Images** (added 2026-11-13): the file's own, by a path relative to it, read through the host
   once per tab and shown as `data:` URLs (the page's policy allows no other), SVG too, which an
   image can't run scripts from; a `data:` image as it is. Until an image comes, and where it can't
-  be read, its words show. **Not yet:** images on the web (the page's policy allows none), and
-  paths from the repository's root (`/logo.png`).
+  be read, its words show. A path that starts with `/` is from the root of the worktree the file is
+  in (added 2026-12-23), as GitHub reads one. **Not yet:** images on the web (the page's policy
+  allows none).
 - **Links** (added 2026-11-13): a press on one opens the file it names, by a path relative to the
-  Markdown file (its anchor dropped), in a tab; `#heading` goes to that heading of the page, by
+  Markdown file or, starting with `/`, to its worktree's root, in a tab; `#heading` goes to that heading of the page, by
   GitHub's anchor (lower case, punctuation dropped, spaces as hyphens). Claude's choice, open to
   change: every link shows the pointer. A web one (`http:`, `https:`) opens its page in the
   system's browser (added 2026-11-16), as Quick Documentation's (decision "Quick Documentation").
   A link's definition (`[x]: https://x.y`) draws nothing, as on GitHub. A link that names it
   (`[text][x]`, `[x]`) goes to its address, in any case, and a reference nothing defines is the text
   it is, as CommonMark has both (fixed 2026-12-22: each was drawn as a link that went nowhere, "Ctrl+[
-  and Ctrl+]" too). **Not yet:** another
-  file's anchor, and paths from the repository's root.
+  and Ctrl+]" too). Another Markdown file's anchor (`guide.md#setup`) opens that file with its
+  preview at the heading (added 2026-12-23). **Not yet:** the heading in the text, where that file
+  shows only its editor: it just opens.
 - **Not yet:** IntelliJ's setting to turn the auto-scroll off; HTML drawn;
   IntelliJ's Find Action names ("View as Editor"…); its Split Layout menu.
 

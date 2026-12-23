@@ -14,7 +14,7 @@
 // (VcsLogGraphTable). Claims: the lane's width, the dot's size, and the dates as "Today 10:15" or
 // the system's short date and time.
 
-import { chordFromEvent, formatSequence, type Platform } from '@cerebro-ide/commands';
+import { chordFromEvent, formatSequence, literal, type Platform } from '@cerebro-ide/commands';
 import { onCleanup, type Child } from '@cerebro-ide/jsx';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import {
@@ -93,6 +93,8 @@ export interface LogCommit {
   parents: string[];
   author: string;
   email: string;
+  /** Who committed it, where that isn't its author. */
+  committer?: string;
   time: number;
   subject: string;
   body: string;
@@ -884,7 +886,7 @@ export function sizeColumns(element: HTMLElement, commits: () => readonly LogCom
     metrics.font = getComputedStyle(element).font;
     const measure = (text: string) => metrics.measureText(text).width;
     for (const [name, texts] of [
-      ['author', shown.map((commit) => commit.author)],
+      ['author', shown.map(authorText)],
       ['date', shown.map((commit) => formatCommitDate(commit.time))],
     ] as const) {
       element.style.setProperty(
@@ -910,6 +912,10 @@ export function sizeColumns(element: HTMLElement, commits: () => readonly LogCom
   };
 }
 
+/** A commit's author, marked where someone else committed it (`getAuthorPresentation`). */
+const authorText = (commit: LogCommit) =>
+  commit.committer === undefined ? commit.author : `${commit.author}*`;
+
 /** A commit's row: its graph and subject, the refs at it, its author and date. */
 export function CommitRow(props: { commit: LogCommit; log: Log }) {
   const { commit, log } = props;
@@ -918,8 +924,15 @@ export function CommitRow(props: { commit: LogCommit; log: Log }) {
   return [
     () => <Graph row={log.graphRow(commit.hash)} />,
     <Subject commit={commit} log={log} />,
-    <span class="playground-log__author" title={commit.email}>
-      {commit.author}
+    <span
+      class="playground-log__author"
+      title={
+        commit.committer === undefined
+          ? commit.email
+          : `${commit.email}, committed by ${commit.committer}`
+      }
+    >
+      {authorText(commit)}
     </span>,
     <span class="playground-log__date">{formatCommitDate(commit.time)}</span>,
   ];
@@ -2527,7 +2540,7 @@ async function goToAdjacent(
   }
   const texts = rows.map((hash) => {
     const loaded = log.commit(hash);
-    return (loaded ? adjacentText(loaded) : hash.slice(0, 8)).replaceAll('&', '&&');
+    return literal(loaded ? adjacentText(loaded) : hash.slice(0, 8));
   });
   const contributions: Disposable[] = [
     menus.contribute({

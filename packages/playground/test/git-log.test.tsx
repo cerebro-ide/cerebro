@@ -468,6 +468,22 @@ describe('the Log', () => {
     expect(rest().hidden).toBe(true);
   });
 
+  it('marks the author of a commit someone else committed, as IntelliJ’s', async () => {
+    git.log = history(2);
+    git.log[1] = { ...(git.log[1] as LogCommit), committer: 'GitHub' };
+    mount();
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 1']);
+    expect(
+      [...document.querySelectorAll<HTMLElement>('.playground-log__author')].map((author) => [
+        author.textContent,
+        author.title,
+      ]),
+    ).toEqual([
+      ['Ada', 'ada@example.com'],
+      ['Ada*', 'ada@example.com, committed by GitHub'],
+    ]);
+  });
+
   it('lists the commits, each with its graph, subject, refs, author and date', async () => {
     git.log = history(3, [
       'HEAD -> refs/heads/main',
