@@ -8,6 +8,12 @@ import { highlightCode, type Highlighter } from '@lezer/highlight';
 import { GFM, parser } from '@lezer/markdown';
 import { codeLanguage } from './languages.js';
 
+/** What a piece of code names: its words on the pointer, and what a press on it does. */
+export interface Named {
+  title: string;
+  open: () => void;
+}
+
 /** How a Markdown text is drawn. */
 export interface MarkdownStyle {
   /** The classes of code's highlighted parts: the editor's colours. */
@@ -19,6 +25,8 @@ export interface MarkdownStyle {
    * without it.
    */
   link?: (address: string) => void;
+  /** What a piece of code in the text names, if it's something to open: it's then drawn as a link. */
+  named?: (code: string) => Promise<Named | undefined>;
   /**
    * An image's source (a `data:` URL: the page's policy allows no other) for its address; without
    * one, or until it comes, its words show.
@@ -117,6 +125,18 @@ function link(address: string | undefined, open: MarkdownStyle['link']): HTMLEle
     });
   }
   return element;
+}
+
+/** Makes a piece of code a link, once it's known to name something. */
+async function linkCode(
+  element: HTMLElement,
+  named: NonNullable<MarkdownStyle['named']>,
+): Promise<void> {
+  const found = await named(element.textContent);
+  if (!found) return;
+  element.classList.add('cerebro-doc__link', 'cerebro-doc__link--opens');
+  element.title = found.title;
+  element.addEventListener('click', found.open);
 }
 
 /** A label as references and definitions are matched by it: in any case, its spaces as one. */
@@ -300,5 +320,10 @@ export function drawMarkdown(
     previous = child;
   }
   text(at, node.to, previous, null);
-  if (element) parent.appendChild(element);
+  if (!element) return;
+  parent.appendChild(element);
+  // In a link, a press on it is the link's.
+  if (name === 'InlineCode' && style.named && !element.closest('.cerebro-doc__link')) {
+    void linkCode(element, style.named);
+  }
 }

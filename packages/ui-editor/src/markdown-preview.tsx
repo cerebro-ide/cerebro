@@ -198,6 +198,8 @@ export interface MarkdownTextProps {
   text: string;
   /** Opens a link's address. */
   link?: (address: string) => void;
+  /** What a piece of code in it names, as `MarkdownStyle`'s. */
+  named?: MarkdownStyle['named'];
 }
 
 /**
@@ -219,6 +221,7 @@ export function MarkdownText(props: MarkdownTextProps): Node {
     highlighter: pieces.highlighter,
     headings: true,
     ...(props.link ? { link: props.link } : {}),
+    ...(props.named ? { named: props.named } : {}),
   };
   const body = document.createElement('div');
   body.className = 'cerebro-markdown';

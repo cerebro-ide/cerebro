@@ -319,4 +319,32 @@ describe('a piece of Markdown', () => {
     handle.dispose();
     container.remove();
   });
+
+  it('has the code that names something as links, but for code in a link', async () => {
+    const opened: string[] = [];
+    const container = document.body.appendChild(document.createElement('div'));
+    const handle = render(
+      () => (
+        <MarkdownText
+          text="`a.ts`, `const` and [`b.ts`](https://x.y)"
+          link={(to) => opened.push(to)}
+          named={(code) =>
+            Promise.resolve(
+              code.endsWith('.ts')
+                ? { title: `/r/${code}`, open: () => opened.push(code) }
+                : undefined,
+            )
+          }
+        />
+      ),
+      container,
+    );
+    const root = container.querySelector('.cerebro-markdown-text')?.shadowRoot as ShadowRoot;
+    const codes = [...root.querySelectorAll('code')];
+    await expect.poll(() => codes.map((code) => code.title)).toEqual(['/r/a.ts', '', '']);
+    for (const code of codes) code.click();
+    expect(opened).toEqual(['a.ts', 'https://x.y']);
+    handle.dispose();
+    container.remove();
+  });
 });

@@ -11,7 +11,7 @@ import { MarkdownText } from '@cerebro-ide/ui-editor';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { agentSessions } from './agents.js';
 import { icon } from './icons.js';
-import { linkedFile, type FilePlace } from './links.js';
+import { linkedFile, namedFile, type FilePlace } from './links.js';
 import { browse } from './markdown.js';
 import { hostOf, takesPrompt, written } from './sessions.js';
 import { ToolInput } from './tool-call.js';
@@ -144,7 +144,7 @@ export function ChatView(props: {
   id: string;
   send: (text: string) => void;
   pick: (command: string) => void;
-  /** Opens a file a reply links to. */
+  /** Opens a file a reply links to, or names. */
   open: (at: FilePlace) => void;
 }): Node {
   /** What it says in place of entries, while it has none. */
@@ -220,6 +220,18 @@ export function ChatView(props: {
     const at = session && linkedFile(session.cwd, address);
     if (at) props.open(at);
   };
+  const named = async (code: string) => {
+    const session = agentSessions.get(props.id);
+    const at = session && (await namedFile(session.cwd, code));
+    return (
+      at && {
+        title: at.path,
+        open: () => {
+          props.open(at);
+        },
+      }
+    );
+  };
   const entry = (item: ChatEntry) => {
     if (item.kind === 'prompt') {
       return (
@@ -228,7 +240,7 @@ export function ChatView(props: {
         </div>
       );
     }
-    if (item.kind === 'reply') return <MarkdownText text={item.text} link={link} />;
+    if (item.kind === 'reply') return <MarkdownText text={item.text} link={link} named={named} />;
     return (
       <details
         class={
