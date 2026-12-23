@@ -2197,7 +2197,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
       run: (context) => {
         const files = filesOf(context) as FileTarget;
         const paths = having(context, before).map((change) => change.path);
-        const { from, to } = files.range() as Required<Range>;
+        const { from, to } = files.range() as Required<Pick<Range, 'from' | 'to'>>;
         const tab = diffTab(paths[0] as string, { from: before ? from : to });
         // Through them all, with several.
         if (paths.length > 1) files.open(tab, paths);
@@ -2206,9 +2206,13 @@ export function setupLog(services: MenuServices, show: () => void): void {
     });
   }
   // The files themselves, as IntelliJ's Edit Source (Vcs.EditSource), on F4 as the Commit window's
-  // Jump to Source: each in turn, the last shown, a hundred at most; not one the commit deleted.
-  const there = (context: unknown) =>
-    (filesOf(context)?.chosen() ?? []).filter((change) => change.status !== 'deleted');
+  // Jump to Source: each in turn, the last shown, a hundred at most; not one the commit deleted (or,
+  // the sides swapped, one only the other side has).
+  const there = (context: unknown) => {
+    const files = filesOf(context);
+    const gone = files?.range().swapped ? 'added' : 'deleted';
+    return (files?.chosen() ?? []).filter((change) => change.status !== gone);
+  };
   commands.register({
     id: 'log.files.editSource',
     label: 'Edit Source',

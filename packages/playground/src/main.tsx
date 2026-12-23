@@ -2801,6 +2801,7 @@ function Diff(props: {
       titles={sideTitles(props.range, currentBranch(props.env))}
       {...(props.line === undefined ? {} : { scrollTo: { line: props.line } })}
       {...(document ? { document } : { now: () => documentRead(file)?.text.get().toString() })}
+      swapped={props.range?.swapped}
       worktree={props.env}
       fontSize={() => settings.get('editor.fontSize') as number}
       tabSize={() => settings.get('editor.tabSize') as number}

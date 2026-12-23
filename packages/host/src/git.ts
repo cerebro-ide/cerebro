@@ -428,6 +428,16 @@ export async function listChangesBetween(
 }
 
 /**
+ * A change seen with its sides swapped: what was added is deleted. A renamed file keeps its two
+ * paths as they were, `path` the one it's found by.
+ */
+export const reversed = (change: Change): Change => {
+  const { status } = change;
+  if (status === 'added') return { ...change, status: 'deleted' };
+  return status === 'deleted' ? { ...change, status: 'added' } : change;
+};
+
+/**
  * A merge's changes as IntelliJ lists them (`VcsStatusMerger`): only the files it changes against
  * every one of its `parents`, a rename by its new path. Each is as against the first parent,
  * unless they differ: a delete against any is a delete; a rename from different paths, or changes

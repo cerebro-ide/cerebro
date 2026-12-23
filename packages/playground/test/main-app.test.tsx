@@ -188,7 +188,7 @@ describe('Show Diff with Working Tree', () => {
     await showDiff('feature');
     await expect
       .poll(words)
-      .toBe('Difference between current working tree on main and files in feature:');
+      .toBe('Difference between current working tree on main and files in feature: Swap Branches');
     // Under its folder, as IntelliJ's changes trees group them.
     await expect
       .poll(() =>
@@ -199,7 +199,7 @@ describe('Show Diff with Working Tree', () => {
     await showDiff('main');
     await expect
       .poll(words)
-      .toBe('Difference between current working tree on main and files in main:');
+      .toBe('Difference between current working tree on main and files in main: Swap Branches');
     expect(document.querySelectorAll('.cerebro-stripe-button[data-id="vcsChanges"]')).toHaveLength(
       1,
     );
@@ -318,6 +318,29 @@ describe('a diff tab', () => {
     doc.saved();
     answers.delete('fs.read');
     env().editor.close(env().editor.activeGroup.id, diffTab('src/edited.ts').id);
+    // Swapped: the document on the left, followed there; neither side edited, nor noted.
+    answers.set('fs.read', { text: 'd\n' });
+    answers.set('git.diff', { original: 'saved\n', text: 'theirs\n' });
+    const swapped = diffTab('src/swapped.ts', { from: 'refs/heads/b', swapped: true });
+    env().editor.open(swapped);
+    await expect.poll(() => sides().map((side) => side.textContent)).toEqual(['d', 'theirs']);
+    const left = documentRead('/r/src/swapped.ts') as EditorDocument;
+    left.replace('typed\n');
+    await expect.poll(() => sides().map((side) => side.textContent)).toEqual(['typed', 'theirs']);
+    for (const side of [0, 1]) {
+      await userEvent.click(sides()[side] as Element);
+      await userEvent.keyboard('x{Control>}{Alt>}c{/Alt}{/Control}');
+    }
+    expect(sides().map((side) => side.textContent)).toEqual(['typed', 'theirs']);
+    expect(notesOf('/r')).toEqual([]);
+    left.saved();
+    env().editor.close(env().editor.activeGroup.id, swapped.id);
+    // Unread, what git has.
+    answers.set('fs.read', new Error('ENOENT'));
+    const unread = diffTab('src/unread.ts', { from: 'refs/heads/b', swapped: true });
+    env().editor.open(unread);
+    await expect.poll(() => sides().map((side) => side.textContent)).toEqual(['saved', 'theirs']);
+    env().editor.close(env().editor.activeGroup.id, unread.id);
     // Deleted: its document can't be read; what git has, not edited.
     answers.set('fs.read', new Error('ENOENT'));
     answers.set('git.diff', { original: 'gone\n', text: '' });

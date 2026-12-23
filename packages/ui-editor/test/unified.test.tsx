@@ -254,6 +254,33 @@ describe('the unified diff editor', () => {
     expect(diffSource(root.host)).toEqual({ line: 40, column: 0 });
   });
 
+  it('jumps to the left’s line where that’s the file as it is, from a line it hasn’t too', async () => {
+    // The right's two blank lines, not a difference, are only its own.
+    const root = mount({
+      path: 'a.txt',
+      original: 'a\nold\nb\nc',
+      text: 'a\nnew\nb\n\n\nc',
+      ignore: () => 'whitespacesAndEmptyLines',
+      fileSide: 'a',
+    });
+    const at = () => diffSource(root.host);
+    // On "old", the left's own.
+    expect(at()).toEqual({ line: 1, column: 0 });
+    (root.querySelector('.cm-content') as HTMLElement).focus();
+    // On "new", which the left hasn't: after "old".
+    await userEvent.keyboard('{ArrowDown}');
+    expect(at()).toEqual({ line: 2, column: 0 });
+    await userEvent.keyboard('{ArrowDown}');
+    expect(at()).toEqual({ line: 2, column: 0 });
+    // Past the left's end: its last.
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+    expect(at()).toEqual({ line: 3, column: 0 });
+    cleanup?.();
+    // Before the left's first line.
+    const first = mount({ path: 'a.txt', original: 'a', text: 'new\na', fileSide: 'a' });
+    expect(diffSource(first.host)).toEqual({ line: 0, column: 0 });
+  });
+
   it('jumps to the right’s line from an added or unchanged line, and to its change’s from a removed one', async () => {
     const root = mount({ path: 'a.txt', original: 'a\nold\nb', text: 'a\nnew\nb' });
     // The caret on "old", the first change's removed line: where the change is on the right.

@@ -6217,8 +6217,18 @@ the `Git.Branch` actions, `GitNewBranchDialog`, `GitBrancher`'s operations and t
     Modified File), then the documents are saved (changed 2026-11-13: an unsaved edit wasn't
     asked about, and was overwritten); git's words in IntelliJ's
     "Cannot Copy Changes" error dialog. Its icon, an arrow down onto a line, is IntelliJ's
-    `AllIcons.Actions.Download` (a claim: not IntelliJ's drawing). **Not yet:** IntelliJ's Swap
-    Branches; several files at once (the list selects one); the window's toolbar's other actions.
+    `AllIcons.Actions.Download` (a claim: not IntelliJ's drawing). **Swap Branches** (added
+    2026-12-23, at Ido's word), the link after the window's words, as IntelliJ's
+    (`CompareBranchesDiffPanel.swapSides`): the words turned round ("Difference between files in
+    feature and current working tree on main:"), what was added listed as deleted, and each file's
+    diff with the working tree on the left; kept for the next comparisons, as IntelliJ's
+    `DvcsCompareSettings`. Get from Branch still makes the file as the branch has it. A diff's
+    `Range` says so (`swapped`), its tab's id with the ref on the right (`diff@..feature:a.ts`), and
+    the host swaps what it gives (`git.changes`, `git.diff`). Jump to Source goes to the left
+    side's line there. A renamed file keeps its name here in the list, so that its diff and Jump to
+    Source find it. **Not yet:** editing the file, or leaving review notes on it, in a swapped diff:
+    the diff's editors edit and merge into their right side alone; several files at once (the list
+    selects one); the window's toolbar's other actions.
   - **Update** (added 2026-11-12), after Merge, as IntelliJ's (`GitUpdateSelectedBranchAction`,
     read from its source): for a local branch, the current one too, as the Log's branches pane's
     Update Selected (the same code): the one checked out by Update Project, another fetched from

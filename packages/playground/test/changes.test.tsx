@@ -316,6 +316,10 @@ describe('a diff tab', () => {
     const tab = diffTab('src/a.ts', { from: 'abc', to: 'def' });
     expect(tab.id).toBe('diff@abc..def:src/a.ts');
     expect([diffPath(tab.id), diffRange(tab.id)]).toEqual(['src/a.ts', { from: 'abc', to: 'def' }]);
+    const ref = { from: 'refs/tags/v1', swapped: true as const };
+    expect(diffTab('a.ts', ref).id).toBe('diff@..refs/tags/v1:a.ts');
+    expect(diffRange('diff@..refs/tags/v1:a.ts')).toEqual(ref);
+    expect(diffPath('diff@..refs/tags/v1:a.ts')).toBe('a.ts');
     expect([diffPath('src/a.ts'), diffRange('diff:a.ts')]).toEqual([undefined, undefined]);
     expect(fileTab('/r', 'src/a.ts')).toEqual({ id: '/r/src/a.ts', title: 'a.ts' });
   });

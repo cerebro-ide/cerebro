@@ -711,6 +711,28 @@ describe('changes', () => {
     });
   });
 
+  it('swaps the sides when asked: what was added is deleted, a renamed file found by the same path', async () => {
+    const git = vi.fn((_cwd: string, args: readonly string[]) =>
+      Promise.resolve(
+        args[0] === 'diff'
+          ? 'A\0a.ts\0D\0b.ts\0M\0c.ts\0R100\0old.ts\0new.ts\0'
+          : `at ${String(args[1])}`,
+      ),
+    );
+    const { ui } = connect(git);
+    const range = { path: '/w', from: 'c1', to: 'c2', swapped: true };
+    expect(await ui.request('git.changes', range)).toEqual([
+      { path: 'a.ts', status: 'deleted' },
+      { path: 'b.ts', status: 'added' },
+      { path: 'c.ts', status: 'modified' },
+      { path: 'new.ts', status: 'renamed', from: 'old.ts' },
+    ]);
+    expect(await ui.request('git.diff', { ...range, file: 'new.ts' })).toEqual({
+      original: 'at c2:new.ts',
+      text: 'at c1:old.ts',
+    });
+  });
+
   it('gives a file’s sides in a branch or tag and as it is, saying when it isn’t in it', async () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-host-ref-')));
     const run = (...args: string[]) =>

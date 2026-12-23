@@ -96,11 +96,13 @@ const reviewed = new KeptLists<Reviewed>('cerebro.reviewed');
 
 /**
  * Two commits to compare (a turn's snapshots); or a commit, a branch or a tag (named in full, as
- * `refs/tags/v1`) with the file as it is: Compare with Branch or Tag, or a session's changes.
+ * `refs/tags/v1`) with the file as it is: Compare with Branch or Tag, or a session's changes. The
+ * file as it is, is on the right, or on the left if `swapped` (Swap Branches).
  */
 export interface Range {
   from: string;
   to?: string;
+  swapped?: true;
 }
 
 type Group = 'conflicts' | 'changes' | 'unversioned' | 'ignored';
@@ -121,7 +123,7 @@ type Item =
 /**
  * A diff tab's id: the file's path in the worktree, marked as a diff, against its last commit
  * (`diff:path`), between two commits (`diff@from..to:path`), or against a branch or tag as it is
- * (`diff@refs/heads/b..:path`). A ref's name has neither `..` nor `:` (git check-ref-format).
+ * (`diff@refs/heads/b..:path`), or as it is against one (`diff@..refs/heads/b:path`). A ref's name has neither `..` nor `:` (git check-ref-format).
  */
 const DIFF = 'diff';
 
@@ -131,12 +133,14 @@ export const fileTab = (worktree: string, path: string): Tab => ({
   title: path.split('/').at(-1) as string,
 });
 
+const rangeId = ({ from, to, swapped }: Range) => (swapped ? `..${from}` : `${from}..${to ?? ''}`);
+
 export const diffTab = (path: string, range?: Range): Tab => ({
-  id: range ? `${DIFF}@${range.from}..${range.to ?? ''}:${path}` : `${DIFF}:${path}`,
+  id: range ? `${DIFF}@${rangeId(range)}:${path}` : `${DIFF}:${path}`,
   title: path.split('/').at(-1) as string,
 });
 
-const DIFF_ID = /^diff(?:@([^:]+?)\.\.([^:]*))?:(.*)$/s;
+const DIFF_ID = /^diff(?:@([^:]*?)\.\.([^:]*))?:(.*)$/s;
 
 /** The file a diff tab shows, if it's one. */
 export function diffPath(tabId: string): string | undefined {
@@ -173,7 +177,9 @@ export function tabPath(tabId: string): string | undefined {
 export function diffRange(tabId: string): Range | undefined {
   const match = DIFF_ID.exec(tabId);
   if (match?.[1] === undefined) return undefined;
-  return match[2] ? { from: match[1], to: match[2] } : { from: match[1] };
+  const [left, right] = [match[1], match[2] as string];
+  if (left === '') return { from: right, swapped: true };
+  return right ? { from: left, to: right } : { from: left };
 }
 
 /** How often the list is read again while it shows. */

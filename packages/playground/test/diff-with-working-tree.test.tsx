@@ -98,7 +98,7 @@ describe('Show Diff with Working Tree’s window', () => {
     show('feature');
     expect(reveal).toHaveBeenCalled();
     expect(text('.playground-compare__explanation')).toBe(
-      'Difference between current working tree on main and files in feature:',
+      'Difference between current working tree on main and files in feature: Swap Branches',
     );
     await expect
       .poll(() => [...document.querySelectorAll('.cerebro-tree-row')].map((r) => r.textContent))
@@ -172,6 +172,77 @@ describe('Show Diff with Working Tree’s window', () => {
       { path: '/r', ref: 'feature', checkout: ['c.ts'], remove: [] },
       { path: '/r', ref: 'feature', checkout: ['old.ts'], remove: ['d.ts'] },
     ]);
+  });
+
+  it('swaps its sides from its link, as IntelliJ’s, and keeps them so', async () => {
+    const swap = () =>
+      userEvent.click(document.querySelector('.playground-link') as HTMLButtonElement);
+    const words = () => text('.playground-compare__explanation');
+    mount();
+    show('feature');
+    // As the host gives them swapped.
+    const straight = differing.feature;
+    differing.feature = [
+      { path: 'b.ts', status: 'deleted' },
+      { path: 'c.ts', status: 'added' },
+    ];
+    await swap();
+    expect(words()).toBe(
+      'Difference between files in feature and current working tree on main: Swap Branches',
+    );
+    expect(localStorage.getItem('cerebro.compare.swapped')).toBe('true');
+    expect(host.params('git.changes').at(-1)).toEqual({
+      path: '/r',
+      from: 'feature',
+      swapped: true,
+    });
+    // Each file's diff swapped too.
+    await userEvent.dblClick(await fileRow('c.ts'));
+    expect(opened.at(-1)?.[0]).toEqual(diffTab('c.ts', { from: 'feature', swapped: true }));
+    // Get still makes a file as the branch has it; Edit Source opens those here.
+    const source = () => services.commands.get('log.files.editSource')?.enabled?.(undefined);
+    expect(source()).toBe(false);
+    await userEvent.click(getButton());
+    await expect
+      .poll(asked)
+      .toEqual([{ path: '/r', ref: 'feature', checkout: ['c.ts'], remove: [] }]);
+    await userEvent.click(await fileRow('b.ts'));
+    expect(source()).toBe(true);
+    await userEvent.click(getButton());
+    await expect
+      .poll(() => asked().at(-1))
+      .toEqual({ path: '/r', ref: 'feature', checkout: [], remove: ['b.ts'] });
+    // Back again, where it can't be kept too.
+    const kept = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    await swap();
+    kept.mockRestore();
+    expect(words()).toContain('Difference between current working tree on main and files in');
+    expect(host.params('git.changes').at(-1)).toEqual({ path: '/r', from: 'feature' });
+    differing.feature = straight;
+    localStorage.removeItem('cerebro.compare.swapped');
+  });
+
+  it('reads whether they were swapped as it starts, and not where nothing’s kept', () => {
+    mount();
+    show('same');
+    /** What the window says, set up as a new session does. */
+    const words = () => {
+      setupDiffWithWorkingTree(
+        { commands: new CommandRegistry(), menus: new MenuRegistry() },
+        reveal,
+      );
+      return text('.playground-compare__explanation');
+    };
+    localStorage.setItem('cerebro.compare.swapped', 'true');
+    expect(words()).toContain('files in same and current working tree on main');
+    localStorage.removeItem('cerebro.compare.swapped');
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    expect(words()).toContain('current working tree on main and files in same');
+    read.mockRestore();
   });
 
   it('has no menu on a folder’s row, only on a file’s', async () => {

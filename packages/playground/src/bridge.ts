@@ -28,7 +28,7 @@ export interface DiffSpec {
   project: string;
   env: string;
   path: string;
-  range?: { from: string; to?: string };
+  range?: { from: string; to?: string; swapped?: true };
   /**
    * The worktree's branch, for a diff against another branch or a tag: its local side's title.
    * Undefined when HEAD is detached.

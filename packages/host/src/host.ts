@@ -149,6 +149,7 @@ import {
   trackedFiles,
   listChangesBetween,
   listMergedChanges,
+  reversed,
   listIgnored,
   lastMessage,
   listBranches,
@@ -740,12 +741,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   });
   /**
    * A request's commits to compare (a turn's snapshots), if it names them; or a commit, a branch
-   * or a tag alone, to compare with the files as they are (Compare with Branch or Tag).
+   * or a tag alone, to compare with the files as they are (Compare with Branch or Tag). With
+   * `swapped`, the sides change places: `from` is the right one (Swap Branches).
    */
-  const range = (params: unknown): { from: string; to: string | undefined } | undefined => {
-    const p = params as { from?: unknown; to?: unknown };
+  const range = (
+    params: unknown,
+  ): { from: string; to: string | undefined; swapped: boolean } | undefined => {
+    const p = params as { from?: unknown; to?: unknown; swapped?: unknown };
     if (typeof p.from !== 'string') return undefined;
-    return { from: p.from, to: typeof p.to === 'string' ? p.to : undefined };
+    const to = typeof p.to === 'string' ? p.to : undefined;
+    return { from: p.from, to, swapped: p.swapped === true };
   };
   // A worktree's changes since its last commit, or from one commit to another.
   // The Git tool window's Log: a page of commits, `max` after the first `skip`; of the branches
@@ -1498,7 +1503,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     return trackedFiles(text(params, 'path'), files, git);
   });
   // With `merged`, a merge's other parents: its changes against all of them, as IntelliJ's.
-  connection.onRequest('git.changes', (params) => {
+  connection.onRequest('git.changes', async (params) => {
     const worktree = text(params, 'path');
     const between = range(params);
     const merged = (params as { merged?: unknown }).merged;
@@ -1515,9 +1520,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       }
       return listMergedChanges(worktree, [between.from, ...merged], between.to, git);
     }
-    return between
-      ? listChangesBetween(worktree, between.from, between.to, git)
-      : listChanges(worktree, git);
+    if (!between) return listChanges(worktree, git);
+    const changes = await listChangesBetween(worktree, between.from, between.to, git);
+    return between.swapped ? changes.map(reversed) : changes;
   });
   // A file's two sides for its diff: as last committed (where it was, if renamed), and as it is;
   // or at one commit and another. Binary, if either side is, in base64: JSON carries no bytes.
@@ -1558,7 +1563,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
         change?.status === 'deleted' ? undefined : refusing(readFileBytes(join(worktree, file))),
       ]);
     }
-    const [original, current] = sides;
+    const [original, current] = between?.swapped ? sides.reverse() : sides;
     if (sides.some((side) => side !== undefined && isBinary(side))) {
       const base64 = (side: Uint8Array | undefined) =>
         side === undefined ? null : Buffer.from(side).toString('base64');
