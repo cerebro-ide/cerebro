@@ -608,6 +608,19 @@ describe('changes', () => {
     });
   });
 
+  it('finds the commits not cherry-picked, of branches', async () => {
+    const { ui } = connect(
+      vi.fn<Git>((_cwd, args) =>
+        Promise.resolve(bare(args)[0] === 'rev-parse' ? 'refs/heads/main\n' : 'abc\n'),
+      ),
+    );
+    const asked = (branches: unknown) => ui.request('git.notPicked', { path: '/w', branches });
+    expect(await asked(['refs/heads/one'])).toEqual(['abc']);
+    for (const wrong of ['refs/heads/one', [''], [1]]) {
+      await expect(asked(wrong)).rejects.toMatchObject({ code: ErrorCodes.InvalidParams });
+    }
+  });
+
   it('finds the branches’ exclusive authors, for Show My Branches', async () => {
     const { ui } = connect(
       vi.fn<Git>((_cwd, args) => {
@@ -1250,14 +1263,7 @@ describe('ignored files and rolling back', () => {
     expect(await ui.request('git.updateBranch', { path: '/w', branch: 'side' })).toEqual({});
     expect(git).toHaveBeenCalledWith(
       '/w',
-      [
-        ...HELPERLESS,
-        'fetch',
-        '--quiet',
-        '--end-of-options',
-        'origin',
-        'refs/heads/main:refs/heads/side',
-      ],
+      [...HELPERLESS, 'fetch', '--end-of-options', 'origin', 'refs/heads/main:refs/heads/side'],
       ASKING,
     );
     delete answers['for-each-ref'];
@@ -2721,30 +2727,26 @@ describe('terminals', () => {
     expect(args.slice(0, 2)).toEqual(['--settings', hookSettings('hook-client', '2.1.356')]);
     expect(args.slice(2)).toEqual(['--resume', 's']);
     expect(options.env['CEREBRO_AGENT_KEY']).toBe('claude:/w');
-    const statuses = vi.fn();
-    ui.onNotification('agent.status', statuses);
+    const told = vi.fn();
+    ui.onNotification('sessions.changed', told);
     // A title before it asks anything answers nothing.
     output('\x1b]0;✳ Claude Code\x07\x1b]0;◐ Claude Code\x07');
     await sendHook(options.env['CEREBRO_HOOK_SOCKET'] as string, {
       key: 'claude:/w',
       event: 'PermissionRequest',
-      input: { session_id: 's', tool_name: 'Bash', tool_input: { command: 'npm test' } },
+      input: { session_id: 's', cwd: '/w', tool_name: 'Bash', tool_input: { command: 'npm test' } },
     });
-    const asked = {
-      key: 'claude:/w',
-      state: 'waiting',
-      sessionId: 's',
-      event: 'PermissionRequest',
-      last: { tool: 'Bash', text: 'npm test' },
-    };
+    const asked = { id: 's', state: 'waiting', last: { tool: 'Bash', text: 'npm test' } };
     await vi.waitFor(() => {
-      expect(statuses.mock.calls).toEqual([[asked]]);
+      expect(told.mock.calls).toEqual([[expect.objectContaining(asked)]]);
     });
     // Its title tells the answer.
     output('\x1b]0;✳ Claude Code\x07');
     output('\x1b]0;◐ Claude Code\x07');
     await vi.waitFor(() => {
-      expect(statuses).toHaveBeenLastCalledWith({ ...asked, state: 'working', event: 'Answered' });
+      expect(told).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ...asked, state: 'working' }),
+      );
     });
     // An agent without arguments of its own.
     await ui.request('terminal.open', { key: 'claude:/v', cwd: '/v', agent: true });
@@ -2763,8 +2765,7 @@ describe('terminals', () => {
       const { id, state, cwd } = session as { id: string; state: string; cwd: string };
       told.push({ id, state, cwd });
     });
-    for (const method of ['agent.status', 'terminal.exit'])
-      ui.onNotification(method, () => told.push(method));
+    ui.onNotification('terminal.exit', () => told.push('terminal.exit'));
     const open = async (key: string) => {
       await ui.request('terminal.open', { key, cwd: '/w', agent: true });
       const { env } = (spawn.mock.lastCall as unknown as [string, string[], { env: object }])[2];
@@ -2782,13 +2783,7 @@ describe('terminals', () => {
     asking.ended({ exitCode: 1 });
     const now = (state: string) => ({ id: 'asking', state, cwd: '/w' });
     await vi.waitFor(() => {
-      expect(told).toEqual([
-        'agent.status',
-        now('waiting'),
-        'agent.status',
-        'terminal.exit',
-        now('done'),
-      ]);
+      expect(told).toEqual([now('waiting'), 'terminal.exit', now('done')]);
     });
     // One that said it's done, or nothing at all, has nothing more to say.
     const done = await open('done');
@@ -3038,8 +3033,6 @@ describe('terminals', () => {
     const socket = (spawn.mock.calls[0] as unknown as [string, string[], { env: Env }])[2].env[
       'CEREBRO_HOOK_SOCKET'
     ] as string;
-    const statuses = vi.fn();
-    ui.onNotification('agent.status', statuses);
     const failed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     // The hook returns once the snapshot before the turn is taken.
     await sendHook(socket, {
@@ -3051,7 +3044,6 @@ describe('terminals', () => {
     await sendHook(socket, { key: 'other', event: 'UserPromptSubmit', input: {} });
     await sendHook(socket, { key: 'claude:b', event: 'UserPromptSubmit', input: {} });
     await vi.waitFor(() => {
-      expect(statuses).toHaveBeenCalledTimes(3);
       expect(failed).toHaveBeenCalled();
     });
     failed.mockRestore();

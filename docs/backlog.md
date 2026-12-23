@@ -95,7 +95,7 @@ Air's "Manage sessions", "Start a session", "Interact with the agent"):
 
 #### What Cerebro has (read from the code, 2026-12-18)
 
-- One `claude` per worktree, in the Claude tool window, kept by the key `claude:<worktree>`; its
+- (That window was removed 2026-12-23.) One `claude` per worktree, in the Claude tool window, kept by the key `claude:<worktree>`; its
   status from Claude Code's hooks shows as a dot on the environment tab and in the status bar
   (`agents.tsx`, decision "Agent status and resuming"). Its session id is kept per worktree in the
   page's storage, for `--resume`.
@@ -305,13 +305,6 @@ The test now prints the editor's text, each find field's value and the count whe
 failed once in a full local run on a busy machine (2026-12-22); its message wasn't kept. Not seen
 again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints what was written
 (`fs.write`'s requests), so the next one's log says more: keep it.
-
-### A file history test needs the ones before it
-
-`file-history.test.tsx`, "reads itself again from Refresh…", passes with its file (3 runs of 3) and
-fails alone (`-t`): the history is read once more than the test counts, as the refs change (seen
-2026-12-23). Cause not looked for yet: the test's own set-up, or a read too many as the first history
-opens.
 
 ## Known gaps
 

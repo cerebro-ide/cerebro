@@ -1,12 +1,12 @@
 // Terminals in the active worktree, run by its project's host: the Terminal tool window's shells, as
-// tabs, the Claude tool window's agent, and the agent sessions' tabs. Each worktree keeps its own, running while another is shown;
-// a view made again for the same worktree (switching back, or after a reload) shows the same
+// tabs, and the agent sessions' tabs. Each worktree keeps its own, running while another is shown; a
+// view made again for the same worktree (switching back, or after a reload) shows the same
 // process.
 
 import { makeObservable } from '@cerebro-ide/reactive';
 import { TerminalView, type TerminalBackend, type TerminalOptions } from '@cerebro-ide/ui-terminal';
 import type { SelectInTarget } from './select-in.js';
-import { agentArgs, agentEnded, agentSessions } from './agents.js';
+import { agentSessions } from './agents.js';
 
 type Listener<T extends unknown[]> = (...args: T) => void;
 
@@ -96,7 +96,7 @@ export function setTerminalLinks(open: typeof openLink): void {
   openLink = open;
 }
 
-/** What runs in a terminal, and what its ending does: a shell's, or the agent's. */
+/** What runs in a terminal, and what its ending does: a shell's, or a session's agent's. */
 type Program = Pick<TerminalOptions, 'command' | 'args' | 'agent' | 'onExit' | 'link'>;
 
 /**
@@ -124,19 +124,6 @@ function terminal(
     views.set(key, view);
   }
   return view;
-}
-
-/** The worktree's agent, in the Claude tool window. */
-export function agentTerminal(worktree: string): TerminalView | undefined {
-  // The agent runs with the host's hooks, and resumes its last session.
-  return terminal(worktree, `claude:${worktree}`, {
-    command: 'claude',
-    args: () => agentArgs(worktree),
-    agent: true,
-    onExit: (exitCode) => {
-      agentEnded(worktree, exitCode);
-    },
-  });
 }
 
 /**
@@ -190,16 +177,6 @@ export function sendPrompt(id: string, text: string): void {
   }
   first.set(id, text);
   view?.restart();
-}
-
-/** The Claude tool window's agent in a worktree, while it runs: what a prompt's sent to it with. */
-export function runningAgent(worktree: string): ((text: string) => void) | undefined {
-  const view = views.get(`claude:${worktree}`);
-  return view?.running
-    ? (text) => {
-        view.submit(text);
-      }
-    : undefined;
 }
 
 /** Ends a session's agent, as its menu's End Session. */
@@ -413,6 +390,4 @@ export function terminalTarget(
 export function closeTerminals(worktree: string): void {
   shellsFor(worktree).closeAll();
   shells.delete(worktree);
-  views.get(`claude:${worktree}`)?.close();
-  views.delete(`claude:${worktree}`);
 }

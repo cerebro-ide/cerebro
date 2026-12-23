@@ -8,11 +8,11 @@ import { compareTab } from '../src/compare-branches.js';
 import { comparisonOf } from '../src/compare-files.js';
 import { icon } from '../src/icons.js';
 import { agentSessions } from '../src/agents.js';
+import { sessionTab } from '../src/sessions.js';
 import { documentFor, documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
 import { readState } from '../src/repository-state.js';
 import { addReviewNote, notesOf, removeNotes, type ReviewNote } from '../src/review-notes.js';
-import { runningAgent } from '../src/terminals.js';
 import { carets, changePlaces, history, recentTabs, reveals } from '../src/navigation.js';
 import { notifications } from '../src/notifications.js';
 import { RECENT_LANGUAGES } from '../src/scratches.js';
@@ -23,6 +23,7 @@ import {
   added,
   answers,
   calls,
+  fileReads,
   host,
   installBridge,
   jumped,
@@ -685,9 +686,8 @@ describe('the terminals', () => {
       .map((p) => (p as { data: string }).data)
       .join('');
 
-  it('run the worktree’s agent and its shells, a tab each', async () => {
-    await expect.poll(() => host('/r').params('terminal.open').length).toBe(2);
-    expect(q('.cerebro-tool-window[data-id="claude"] .cerebro-terminal')).not.toBeNull();
+  it('run the worktree’s shells, a tab each', async () => {
+    await expect.poll(() => host('/r').params('terminal.open').length).toBe(1);
     expect(tabs()).toHaveLength(1);
     await userEvent.click(q('.cerebro-tool-tabs__add[aria-label="New Tab"]'));
     await expect.poll(tabs).toHaveLength(2);
@@ -1517,7 +1517,7 @@ describe('the Agent Sessions window', () => {
 
   it('opens a file a session’s Chat or terminal links to, at its line, if it’s in an open project', async () => {
     closeTabs();
-    answers.set('fs.read', { text: 'one\ntwo\nthree\n' });
+    fileReads('/r/src/linked.ts', 'one\ntwo\nthree\n');
     answers.set('sessions.chat', {
       of: 'x',
       revision: 1,
@@ -1897,7 +1897,7 @@ describe('navigation in the editor', () => {
 
   it('focuses the editor as it jumps to an open file, not once the file’s read again', async () => {
     closeTabs();
-    answers.set('fs.read', { text: 'const a = 1;\nconst b = 2;\n' });
+    fileReads('/r/src/jumped.ts', 'const a = 1;\nconst b = 2;\n');
     const to = { ...b, path: '/r/src/jumped.ts', line: 1, column: 6 };
     answers.set('index.definitions', [to]);
     env().editor.open({ id: '/r/src/jumped.ts', title: 'jumped.ts' });
@@ -1908,10 +1908,7 @@ describe('navigation in the editor', () => {
     const stalled = new Promise<void>((resolve) => {
       read = resolve;
     });
-    answers.set('fs.read', async () => {
-      await stalled;
-      return { text: 'const a = 1;\nconst b = 2;\n' };
-    });
+    fileReads('/r/src/jumped.ts', 'const a = 1;\nconst b = 2;\n', stalled);
     await userEvent.keyboard('{Control>}b{/Control}');
     await expect.poll(active).toBe('/r/src/jumped.ts');
     await expect
@@ -2078,7 +2075,7 @@ describe('review notes', () => {
 
   it('are left in the editor, listed in Review, and sent to a new session in its tab', async () => {
     closeTabs();
-    answers.set('fs.read', { text: 'first\nsecond\n' });
+    fileReads('/r/src/reviewed.ts', 'first\nsecond\n');
     env().editor.open({ id: '/r/src/reviewed.ts', title: 'reviewed.ts' });
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}{Home}{/Control}{ArrowDown}');
@@ -2124,8 +2121,7 @@ describe('review notes', () => {
     await vi.waitUntil(() => cards().length === 1);
     await press('Send Again');
     expect(notesOf('/r')[0]?.sent).toBeUndefined();
-    // To the Claude tool window's own session: into its terminal, not a second one of it.
-    notify('/r', 'agent.status', { key: 'claude:/r', state: 'done', sessionId: 'tool' });
+    // To a session that runs: into its terminal, not a second one of it.
     notify('/r', 'sessions.changed', {
       id: 'tool',
       name: 'Tool',
@@ -2136,15 +2132,18 @@ describe('review notes', () => {
     await userEvent.click(q('button[aria-label="Session"]'));
     await popupItems();
     await userEvent.keyboard('Tool{Enter}');
-    if (!runningAgent('/r')) await userEvent.click(stripe('claude'));
-    await vi.waitUntil(() => runningAgent('/r'));
+    const before = host('/r').params('terminal.open').length;
+    env().editor.open(sessionTab('tool'));
+    await expect.poll(() => host('/r').params('terminal.open').length).toBe(before + 1);
+    env().editor.open({ id: '/r/src/reviewed.ts', title: 'reviewed.ts' });
     const starts = host('/r').params('terminal.open').length;
     await userEvent.click(q('.playground-review__to .cerebro-dialog__button--primary'));
     await expect
       .poll(() => JSON.stringify(host('/r').params('terminal.write').at(-1)))
       .toContain('second');
     expect(host('/r').params('terminal.open')).toHaveLength(starts);
-    expect(env().editor.activeGroup.active).toBe('/r/src/reviewed.ts');
+    expect(env().editor.activeGroup.active).toBe('session:tool');
+    env().editor.open({ id: '/r/src/reviewed.ts', title: 'reviewed.ts' });
     // It follows its line as the text's edited.
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}{Home}{/Control}{Enter}');
@@ -3825,7 +3824,7 @@ describe('quick documentation', () => {
     answers.set('lsp.hover', {
       text: 'See [MDN](https://developer.mozilla.org) and [total](file:///r/src/k.ts#1,10-1,15).',
     });
-    answers.set('fs.read', { text: 'function total() {}\n' });
+    fileReads('/r/src/l.ts', 'function total() {}\n');
     env().editor.open({ id: '/r/src/l.ts', title: 'l.ts' });
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}{Home}{/Control}{Control>}q{/Control}');
@@ -4780,9 +4779,8 @@ describe('the Switcher', () => {
       '|Commit||0',
       '|Project||1',
       '|Bookmarks||2',
-      '|Claude||3',
       // A plugin's: its capital is free, so Notifications takes the next free of 0-9 and A-Z.
-      '|Notifications||4',
+      '|Notifications||3',
       '|Problems||6',
       '|Structure||7',
       '|Services||8',
@@ -4965,17 +4963,10 @@ describe('the window’s projects', () => {
     await userEvent.keyboard('Elsewhere{Enter}');
     await expect.poll(() => calls).toContainEqual(['session', '/o', 'o1']);
     othersAtWork([]);
-    // The Claude tool window's own, asked for in another window: there, not in a tab.
-    expect(runningAgent('/r')).toBeDefined();
-    if (document.querySelector('.cerebro-tool-window[data-id="claude"]')) {
-      await userEvent.click(stripe('claude'));
-    }
+    // This window's, asked for in another.
     sessionAsked('tool', '/r');
     await expect.poll(() => env().id).toBe('/r');
-    await expect
-      .poll(() => document.querySelector('.cerebro-tool-window[data-id="claude"]'))
-      .not.toBeNull();
-    expect(env().editor.activeGroup.active).not.toBe('session:tool');
+    expect(env().editor.activeGroup.active).toBe('session:tool');
     // One there was before, found in another window's Session History: on its Chat, in its project.
     answers.set('sessions.adopt', {
       id: 'old',
@@ -5001,7 +4992,6 @@ describe('the window’s projects', () => {
     answers.delete('sessions.adopt');
     answers.delete('sessions.history');
     agentSessions.delete('old');
-    await userEvent.click(stripe('claude'));
     // None at work: said, from Search Everywhere.
     for (const s of agentSessions.values()) agentSessions.set(s.id, { ...s, state: 'done' });
     await doubleShift();

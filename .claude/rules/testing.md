@@ -61,8 +61,6 @@ paths:
 - **A test that needs another window size starts the app at it** (`CEREBRO_WINDOW_SIZE: '1024x768'`
   in `launch()`'s environment), never resizes after launch: Linux's window manager can undo a resize
   made before it places the window (measured under WSLg).
-- The Claude tool window is open by default and takes room from the editor: tests that click in the
-  editor hide it first.
 - A terminal's text is its `.cerebro-terminal__row` elements; a narrow terminal wraps lines, so join
   rows with `''` to find a line.
 - On failure, print what was seen (the terminal's rows, `running.messages` for the console): CI's

@@ -59,7 +59,7 @@ describe('fetching and pulling, with real git', () => {
     commit(repo, 'own');
     run(repo, 'checkout', '-q', 'main');
     upstream('third');
-    await expect(updateBranch(repo, 'side', git, git)).rejects.toThrow();
+    await expect(updateBranch(repo, 'side', git, git)).rejects.toThrow('(non-fast-forward)');
     expect(run(repo, 'log', '-1', '--format=%s', 'side').trim()).toBe('own');
   });
 

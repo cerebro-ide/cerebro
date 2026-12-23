@@ -87,11 +87,8 @@ export async function updateBranch(
     await run(elsewhere.path, ['merge', '--ff-only', 'FETCH_HEAD']);
     return { worktree: elsewhere.path };
   }
-  await remote(
-    worktree,
-    ['fetch', '--quiet', '--end-of-options', name, `${merge}:refs/heads/${branch}`],
-    env,
-  );
+  // Not `--quiet`, which leaves out why a branch was refused.
+  await remote(worktree, ['fetch', '--end-of-options', name, `${merge}:refs/heads/${branch}`], env);
   return {};
 }
 

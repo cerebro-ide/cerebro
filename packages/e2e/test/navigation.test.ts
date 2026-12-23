@@ -68,8 +68,6 @@ beforeAll(async () => {
     cwd: repo,
   });
   running = await launch({ CEREBRO_REPO: repo });
-  // The Claude tool window takes room from the editor, which these tests click in.
-  await page().locator('.cerebro-stripe-button[data-id="claude"]').click();
   await page().locator('.cerebro-statusbar').getByText('Indexed').waitFor({ timeout: 30_000 });
 });
 

@@ -432,6 +432,9 @@ export class Log {
   /** The authors, once read: what the User filter's names stand for, and its popup lists. */
   readonly authors = signal<Authors | undefined>(undefined);
   private reading: Promise<Authors> | undefined;
+  /** The filter's branches' commits the current branch hasn't; none while there's nothing to compare. */
+  private readonly notPicked = signal<ReadonlySet<string> | undefined>(undefined);
+  private askedPicks = false;
   /** Counts the changes of what's shown: what was asked for before the last one is dropped. */
   private filtering = 0;
   /** The whole graph, laid out; undefined until it's read. Rows drawn follow it. */
@@ -523,6 +526,33 @@ export class Log {
       });
     }
     return this.mine.get().has(exactly({ name: commit.author, email: commit.email }));
+  }
+
+  /**
+   * Whether the current branch has a commit already, or one with its changes, while the Branch
+   * filter has other branches: no until that's read, for this. Read reactively.
+   */
+  isPicked(commit: LogCommit): boolean {
+    if (!this.askedPicks) this.askPicks();
+    const missing = this.notPicked.get();
+    return missing !== undefined && !missing.has(commit.hash);
+  }
+
+  private askPicks(): void {
+    this.askedPicks = true;
+    const branches = this.branches.peek();
+    // Not a range's, or HEAD's own.
+    if (!branches?.every((branch) => branch.startsWith('refs/'))) return;
+    const { filtering } = this;
+    this.host.request('git.notPicked', { path: this.worktree, branches }).then(
+      (hashes) => {
+        if (this.filtering !== filtering) return;
+        this.notPicked.set(hashes === null ? undefined : new Set(hashes as string[]));
+      },
+      (error: unknown) => {
+        console.error('Finding the commits not cherry-picked failed', error);
+      },
+    );
   }
 
   /** Reads the authors anew when next they're needed: the Log is read again. */
@@ -700,6 +730,8 @@ export class Log {
    */
   async reload(replace = false): Promise<void> {
     const filtering = this.filtering;
+    // The current branch may have more, which isn't in this graph.
+    if (this.askedPicks) this.askPicks();
     try {
       const whole = await this.askGraph();
       // Asked for before a filter changed: the new filter's is on its way.
@@ -814,6 +846,8 @@ export class Log {
 
   private async refilter(): Promise<void> {
     this.filtering++;
+    this.askedPicks = false;
+    this.notPicked.set(undefined);
     // A new graph, as IntelliJ's visible graph made anew for new filters: expanded (a claim).
     this.folding.set(UNFOLDED);
     // A page on its way, of the filter before, is dropped as these replace the list.
@@ -1207,6 +1241,7 @@ export function CommitRow(props: { commit: LogCommit; log: Log }) {
           logView('myCommits') && log.isMine(commit) && 'playground-log__is-mine',
           logView('mergeCommits') && commit.parents.length > 1 && 'playground-log__is-merge',
           logView('currentBranch') && log.isCurrent(commit) && 'playground-log__is-current',
+          logView('notPicked') && log.isPicked(commit) && 'playground-log__is-picked',
         ]
           .filter(Boolean)
           .join(' ')
@@ -2394,6 +2429,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
         ['myCommits', 'My Commits'],
         ['mergeCommits', 'Merge Commits'],
         ['currentBranch', 'Current Branch'],
+        ['notPicked', 'Not Cherry-Picked Commits'],
       ],
     ],
   ] as const) {

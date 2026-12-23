@@ -30,8 +30,8 @@ if (args[0] === '--version') {
 }
 const at = args.indexOf('--settings');
 const hooks = JSON.parse(args[at + 1]).hooks;
-// The session's id: the one it was started under, else always the same.
-const id = args.includes('--session-id') ? args[args.indexOf('--session-id') + 1] : 'fake-session';
+// The session's id: the one it was started under, or resumes.
+const id = args[args.findIndex((arg) => arg === '--session-id' || arg === '--resume') + 1];
 // Each hook's end, or its error, shown in its terminal: the test prints that when it fails.
 const run = (event, more) => {
   const started = Date.now();
@@ -100,6 +100,21 @@ function installClaude(folder: string): void {
   execFileSync(compiler, ['/nologo', '/out:claude.exe', 'claude.cs'], { cwd: folder });
 }
 
+/** Starts a session, from the Agent Sessions tool window, shown if it isn't. */
+async function newSession({ page }: Running): Promise<void> {
+  const button = page.locator('button[aria-label="New Session"]');
+  if ((await button.count()) === 0) {
+    await page.locator('.cerebro-stripe-button[data-id="agentSessions"]').click();
+  }
+  await button.click();
+}
+
+/** The states of the sessions listed in the Agent Sessions tool window, in words. */
+const states = ({ page }: Running) =>
+  page
+    .locator('.playground-sessions .playground-agent')
+    .evaluateAll((dots) => dots.map((dot) => dot.getAttribute('aria-label')));
+
 describe('the agent', () => {
   let running: Running;
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'cerebro-e2e-agent-')));
@@ -130,7 +145,10 @@ describe('the agent', () => {
   /** The refs as the first run's "done" showed, just before the restart, and when that was. */
   let refsAtDone = '';
 
-  /** What the terminals show, their lines joined: the Claude tool window's is narrow. */
+  /** The first session's id. */
+  let first = '';
+
+  /** What the terminals show, their lines joined: a narrow one wraps them. */
   const shown = () =>
     running.page.evaluate(() =>
       [...document.querySelectorAll('.cerebro-terminal__row')]
@@ -138,18 +156,16 @@ describe('the agent', () => {
         .join(''),
     );
 
-  it('shows its status from its hooks, and resumes its session after a restart', async () => {
-    const page = running.page;
-    const status = page.locator('.cerebro-statusbar');
+  it('has a session’s status from its hooks, and resumes it after a restart', async () => {
+    await newSession(running);
     // Each hook runs the host's entry as Node: slow, in CI more than a poll's second.
-    await expect.poll(() => status.innerText(), { timeout: 15_000 }).toContain('Claude is done');
-    await expect.poll(shown).toContain('pretend claude:');
+    await expect.poll(() => states(running), { timeout: 15_000 }).toEqual(['Claude is done']);
+    await expect.poll(shown).toMatch(/pretend claude: --session-id [0-9a-f-]{36}/);
+    first = /--session-id ([0-9a-f-]{36})/.exec(await shown())?.[1] as string;
     expect(await shown()).not.toContain('--resume');
     refsAtDone = `${String(Date.now())}: ${turnRefs() || 'none'}`;
     await running.restart();
-    await expect
-      .poll(shown, { timeout: 15_000 })
-      .toContain('pretend claude: --resume fake-session');
+    await expect.poll(shown, { timeout: 15_000 }).toContain(`pretend claude: --resume ${first}`);
   });
 
   it('lists its turn in the Agent Changes tool window, with the file it wrote, and shows its diff', async () => {
@@ -203,7 +219,7 @@ describe('the agent', () => {
 
   it('shows all its session changed as one, from before it, marked as reviewed until it changes', async () => {
     const page = running.page;
-    const file = page.locator('.cerebro-tree-row[data-key="all:fake-session:agent.txt"]');
+    const file = page.locator(`.cerebro-tree-row[data-key="all:${first}:agent.txt"]`);
     const reviewed = file.getByRole('checkbox', { name: 'Reviewed' });
     await reviewed.check();
     await file.click();
@@ -249,13 +265,17 @@ describe('the agent', () => {
     const page = running.page;
     const active = page.locator('.cerebro-editor-group--active');
     const view = (name: string) => active.locator(`button[aria-label="${name}"]`);
-    const model = active.locator('.playground-chat__model');
+    const model = active
+      .locator('.cerebro-editor-tab-content--active')
+      .locator('.playground-chat__model');
     await view('Chat').click();
     await expect.poll(() => model.textContent(), { timeout: 15_000 }).toBe('pretend-1');
     await model.click();
     // Its terminal shows, with the keyboard: Claude Code's list is there.
     const focused = () =>
-      active.locator('.cerebro-terminal').evaluate((at) => at.contains(document.activeElement));
+      active
+        .locator('.cerebro-editor-tab-content--active .cerebro-terminal')
+        .evaluate((at) => at.contains(document.activeElement));
     await expect.poll(focused).toBe(true);
     await expect.poll(shown, { timeout: 15_000 }).toContain('hook PostModelSwitch ran');
     await view('Chat').click();
@@ -267,7 +287,7 @@ describe('the agent', () => {
     const page = running.page;
     const active = page.locator('.cerebro-editor-group--active');
     const widget = page.locator('.cerebro-statusbar__item[data-id="sessions"]');
-    await active.locator('.cerebro-terminal').click();
+    await active.locator('.cerebro-editor-tab-content--active .cerebro-terminal').click();
     await page.keyboard.type('ask\n');
     await expect.poll(() => widget.textContent(), { timeout: 15_000 }).toContain('1 needs input');
     await active.locator('.cerebro-editor-tab--active .cerebro-editor-tab__close').click();
@@ -278,7 +298,7 @@ describe('the agent', () => {
     await expect
       .poll(() => active.locator('.cerebro-editor-tab--active').textContent())
       .toContain('Write a file');
-    await active.locator('.cerebro-terminal').click();
+    await active.locator('.cerebro-editor-tab-content--active .cerebro-terminal').click();
     await page.keyboard.type('yes\n');
     await expect.poll(() => widget.textContent(), { timeout: 5000 }).toContain('1 working');
   });
@@ -305,7 +325,7 @@ describe('the agent', () => {
         ]),
       );
     const active = page.locator('.cerebro-editor-group--active');
-    await active.locator('.cerebro-terminal').click();
+    await active.locator('.cerebro-editor-tab-content--active .cerebro-terminal').click();
     await page.keyboard.type('ask\n');
     await expect
       .poll(told, { timeout: 15_000 })
@@ -317,7 +337,7 @@ describe('the agent', () => {
     await expect
       .poll(() => active.locator('.cerebro-editor-tab--active').textContent())
       .toContain('Write a file');
-    await active.locator('.cerebro-terminal').click();
+    await active.locator('.cerebro-editor-tab-content--active .cerebro-terminal').click();
     await page.keyboard.type('yes\n');
   });
 
@@ -401,9 +421,8 @@ it.skipIf(process.platform === 'win32')(
     // Empty is unset: only a terminal sets it.
     const running = await launch({ CEREBRO_REPO: repo, SHELL: shell, TERM: '' });
     try {
-      await expect
-        .poll(() => running.page.locator('.cerebro-statusbar').innerText(), { timeout: 15_000 })
-        .toContain('Claude is done');
+      await newSession(running);
+      await expect.poll(() => states(running), { timeout: 15_000 }).toEqual(['Claude is done']);
     } finally {
       await running.close();
       rmSync(root, { recursive: true, force: true });

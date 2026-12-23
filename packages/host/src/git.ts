@@ -990,6 +990,27 @@ async function whoAmI(worktree: string, run: Git): Promise<Author | undefined> {
 }
 
 /**
+ * The commits of these branches (refs in full) that the one checked out has neither, nor another
+ * with the same changes (git's `--cherry-pick`): cherry-picked, or rebased. Null where the branch
+ * checked out is among them: there's nothing to compare.
+ */
+export async function notPicked(
+  worktree: string,
+  branches: readonly string[],
+  run: Git = git,
+): Promise<string[] | null> {
+  const head = (await run(worktree, ['rev-parse', '--symbolic-full-name', 'HEAD'])).trim();
+  if (branches.includes(head)) return null;
+  const found = new Set<string>();
+  for (const branch of branches) {
+    const args = ['rev-list', '--cherry-pick', '--right-only', '--end-of-options'];
+    const hashes = await run(worktree, [...args, `HEAD...${branch}`, '--']);
+    for (const hash of hashes.split('\n').filter(Boolean)) found.add(hash);
+  }
+  return [...found];
+}
+
+/**
  * Show My Branches' (IntelliJ's `BranchesDashboardUtil.checkIsMyBranchesSynchronously`): each
  * local and remote branch's exclusive commits' authors, each once, and who "me" is. A branch's
  * exclusive commits are IntelliJ's (`exclusiveCommits`, `exclusiveNodes`), in the Log's graph (all
