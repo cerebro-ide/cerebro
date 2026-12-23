@@ -788,7 +788,7 @@ export function setupBranches(
       given(b) && !fetching.get() && branches.get().upstreams.has(b.name),
     run: (b) => {
       const { host, worktree } = target() as NonNullable<ReturnType<typeof target>>;
-      return updateBranch(isCurrent(b) ? undefined : b.name, () => after(host, worktree));
+      return updateBranches([isCurrent(b) ? undefined : b.name], () => after(host, worktree));
     },
   });
   commands.register<BranchRef>({
@@ -1098,7 +1098,8 @@ export function setupBranches(
       await refresh();
     },
   });
-  const toDelete = (c: unknown) => {
+  /** The branches selected in the pane, one or several: none for HEAD. */
+  const branchesOf = (c: unknown) => {
     const at = paneContext(c)?.selection;
     if (at?.kind === 'several') return at.branches;
     return at?.kind === 'branch' ? [at] : [];
@@ -1109,7 +1110,7 @@ export function setupBranches(
     label: 'Delete Branch',
     icon: 'delete',
     enabled: (c) => {
-      const selected = toDelete(c);
+      const selected = branchesOf(c);
       return (
         selected.length > 0 &&
         selected.every(({ ref, current }) => {
@@ -1121,7 +1122,7 @@ export function setupBranches(
     },
     // One after the other: each says how it went, with its own Restore.
     run: async (c) => {
-      for (const { ref } of toDelete(c)) {
+      for (const { ref } of branchesOf(c)) {
         const name = branchName(ref);
         if (isTag(ref)) await deleteTag(name);
         else if (ref.startsWith('refs/remotes/')) await deleteRemote(name);
@@ -1132,61 +1133,89 @@ export function setupBranches(
   });
   // Update Selected, as IntelliJ's (`updateBranches`): the branch checked out by Update Project;
   // another from the branch it tracks, a fast-forward, there if it's checked out in another
-  // worktree. Off without a remote, while a fetch runs, and for a branch that tracks none.
+  // worktree. Several too, one after the other. Off without a remote, while a fetch runs, and with a
+  // branch that tracks none among them.
+  const toUpdate = (c: unknown) => {
+    const at = paneContext(c)?.selection;
+    return at?.kind === 'head' ? [{ ...at, ref: '', current: true }] : branchesOf(c);
+  };
   commands.register<BranchesContext | undefined>({
     id: 'log.branches.update',
     label: 'Update Selected',
     icon: 'update',
     enabled: (c) => {
       const at = target();
-      const selection = oneSelected(c);
+      const selected = toUpdate(c);
       return (
         at !== undefined &&
         stateOf(at.worktree).remotes !== false &&
         !fetching.get() &&
-        selection?.upstream !== undefined
+        selected.length > 0 &&
+        selected.every(({ upstream }) => upstream !== undefined)
       );
     },
     run: (c) => {
       const { refresh } = paneContext(c) as BranchesContext;
-      const at = oneSelected(c) as OneSelected;
-      const name = at.kind === 'head' || at.current ? undefined : branchName(at.ref);
-      return updateBranch(name, refresh);
+      return updateBranches(
+        toUpdate(c).map(({ ref, current }) => (current ? undefined : branchName(ref))),
+        refresh,
+      );
     },
   });
   /**
-   * Updates a branch, as IntelliJ's `updateBranches`: the one checked out (`undefined`) by Update
-   * Project; another from the branch it tracks.
+   * Updates branches, as IntelliJ's `updateBranches`: the one checked out (`undefined`) by Update
+   * Project, after the others, each from the branch it tracks. One that fails leaves the others to
+   * go on; what became of them is told together.
    */
-  async function updateBranch(name: string | undefined, refresh: () => Promise<void>) {
-    if (name === undefined) {
-      commands.execute('vcs.update');
-      return;
+  async function updateBranches(
+    names: readonly (string | undefined)[],
+    refresh: () => Promise<void>,
+  ) {
+    const others = names.filter((name) => name !== undefined);
+    if (others.length > 0) {
+      const { host, worktree } = target() as NonNullable<ReturnType<typeof target>>;
+      let fetched = 0;
+      let elsewhere = 0;
+      const failed: string[] = [];
+      fetching.set(true);
+      try {
+        for (const branch of others) {
+          try {
+            const updated = (await host.request('git.updateBranch', {
+              path: worktree,
+              branch,
+            })) as { worktree?: string };
+            if (updated.worktree === undefined) fetched++;
+            else elsewhere++;
+          } catch (error) {
+            const { message } = error as Error;
+            failed.push(names.length === 1 ? message : `${branch}: ${message}`);
+          }
+        }
+      } finally {
+        fetching.set(false);
+      }
+      const count = (n: number, one: string, many: string) =>
+        `${String(n)} ${n === 1 ? one : many}`;
+      if (fetched > 0) {
+        notifications.notify({ title: `Fetched ${count(fetched, 'target', 'targets')}` });
+      }
+      if (elsewhere > 0) {
+        notifications.notify({
+          title: `Updated ${count(elsewhere, 'branch', 'branches')} checked out in other worktrees`,
+        });
+      }
+      if (failed.length > 0) {
+        notifications.notify({
+          title: 'Update failed',
+          content: failed.join('\n'),
+          type: 'error',
+          display: 'sticky',
+        });
+      }
+      await refresh();
     }
-    const { host, worktree } = target() as NonNullable<ReturnType<typeof target>>;
-    fetching.set(true);
-    try {
-      const updated = (await host.request('git.updateBranch', {
-        path: worktree,
-        branch: name,
-      })) as { worktree?: string };
-      notifications.notify({
-        title:
-          updated.worktree === undefined
-            ? 'Fetched 1 target'
-            : 'Updated 1 branch checked out in other worktrees',
-      });
-    } catch (error) {
-      notifications.notify({
-        title: 'Update failed',
-        content: (error as Error).message,
-        type: 'error',
-        display: 'sticky',
-      });
-    } finally {
-      fetching.set(false);
-    }
-    await refresh();
+    if (others.length < names.length) commands.execute('vcs.update');
   }
   // SafeDelete's, while the pane has the keyboard, as IntelliJ's: Alt+Delete, Cmd+Delete on macOS.
   services.keymap?.bindDefault(

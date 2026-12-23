@@ -2049,7 +2049,8 @@ describe('the branches’ toolbar', () => {
     git.log = history(3);
     const main = 'refs/heads/main';
     const fix = 'refs/heads/fix';
-    git.branches = [branch(main, true), branch(fix), branch('refs/heads/other')];
+    const upstream = 'refs/remotes/origin/fix';
+    git.branches = [branch(main, true), { ...branch(fix), upstream }, branch('refs/heads/other')];
     // The two's, HEAD's among them.
     git.byBranch[main] = [...history(2, ['HEAD -> refs/heads/main'], 'h'), ...history(1, [], 'f')];
     git.revisions = { [main]: 'c1', [fix]: 'c2' };
@@ -2070,7 +2071,7 @@ describe('the branches’ toolbar', () => {
       kind: 'several',
       branches: [
         { ref: main, current: true },
-        { ref: fix, current: false },
+        { ref: fix, current: false, upstream },
       ],
     });
     expect(asked()).toHaveLength(before);

@@ -69,6 +69,8 @@ const git = {
   tagPushHeld: undefined as Promise<void> | undefined,
   /** What updating a branch gives, or the error it fails with. */
   updated: {} as { worktree?: string } | Error,
+  /** What updating each of these gives, in place of `updated`. */
+  updates: {} as Record<string, { worktree?: string } | Error>,
   /** Held until it resolves: the branches' reading. */
   branchesHeld: undefined as Promise<void> | undefined,
 };
@@ -169,9 +171,10 @@ const host = new FakeHost({
   'git.rebase': fail('result'),
   'git.continue': () => 'done',
   'git.state': () => ({ conflicts: false, ...(git.remotes ? {} : { remotes: false }) }),
-  'git.updateBranch': () => {
-    if (git.updated instanceof Error) throw git.updated;
-    return git.updated;
+  'git.updateBranch': ({ branch }: { branch: string }) => {
+    const updated = git.updates[branch] ?? git.updated;
+    if (updated instanceof Error) throw updated;
+    return updated;
   },
   'git.conflicts': () => ({
     operation: 'merge',
@@ -1559,6 +1562,47 @@ describe('the Log’s branches pane', () => {
     // Without a host, nowhere to update.
     workspace.openOrActivate({ id: '/s', name: 's', branch: 'main' });
     expect(on(tracking('side'))).toBe(false);
+  });
+
+  it('Update Selected takes several: one that fails leaves the others, and the one checked out goes last', async () => {
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    const several = (...names: string[]) =>
+      at({
+        kind: 'several',
+        branches: names.map((name) => ({
+          ref: `refs/heads/${name}`,
+          current: name === 'main',
+          ...(name === 'local' ? {} : { upstream: 'refs/remotes/origin/main' }),
+        })),
+      });
+    const on = (context: unknown) => commands.isEnabled('log.branches.update', context);
+    expect(on(several('a', 'b'))).toBe(true);
+    expect(on(several('a', 'local'))).toBe(false);
+    const notify = vi.spyOn(notifications, 'notify');
+    const asked: number[] = [];
+    const execute = vi.spyOn(commands, 'execute').mockImplementation((id) => {
+      if (id === 'vcs.update') asked.push(host.params('git.updateBranch').length);
+      return true;
+    });
+    git.updated = {};
+    git.updates = {
+      b: new Error('not a fast-forward'),
+      d: { worktree: '/r-d' },
+      e: { worktree: '/r-e' },
+    };
+    await run('log.branches.update', several('main', 'a', 'b', 'c', 'd', 'e'));
+    git.updates = {};
+    execute.mockRestore();
+    expect(
+      host.params('git.updateBranch').map((params) => (params as { branch: string }).branch),
+    ).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(asked).toEqual([5]);
+    expect(notify.mock.calls.map(([n]) => [n.title, n.content])).toEqual([
+      ['Fetched 2 targets', undefined],
+      ['Updated 2 branches checked out in other worktrees', undefined],
+      ['Update failed', 'b: not a fast-forward'],
+    ]);
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('Delete Branch: SafeDelete’s keys, as IntelliJ’s', () => {

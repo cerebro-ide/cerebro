@@ -2906,10 +2906,14 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     as does selecting them with Update Branch Filter on, so what several agents' branches have shows in
     one graph. The filter's popup checks each, and its text has their names between bars, as the User
     filter's. Delete Branch deletes them all, one after the other, each with its notification and
-    Restore (a remote one's question first); the toolbar's other actions are off. A branch deleted leaves the filter,
+    Restore (a remote one's question first); the toolbar's other actions are off, but Update Selected (below). A branch deleted leaves the filter,
     where git's "bad revision" showed. **Claude's, open to
     change.**
-  **Not yet:** updating several branches at once, as IntelliJ's toolbar does; IntelliJ's Show My
+  - Update Selected updates several too (added 2026-12-23), one after the other, the one checked out
+    last, by Update Project. One that can't be fast-forwarded leaves the others to go on, and is
+    named in one "Update failed" for all. Off with a branch that tracks none among them. **Claude's,
+    open to change.**
+  **Not yet:** IntelliJ's Show My
   Branches being off until its log is indexed (there's no index here); its Logs' filter toolbar.
 - **The Log follows the repository** (added 2026-11-12): it reads itself again, with its branches,
   when the refs it shows change, whatever changed them: Cerebro's own Git actions (Fetch, Pull,
