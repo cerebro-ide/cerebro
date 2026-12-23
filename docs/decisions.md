@@ -4716,7 +4716,8 @@ sessions belong to the project, many to it, each knowing where it's working now.
     on its tab ("2 background tasks running" in words), none shown when none. The host keeps them
     from the hooks (measured on 2.1.354): one starts at a PostToolUse whose `tool_response` has its
     `backgroundTaskId`; it ends at a UserPromptSubmit whose prompt is a `<task-notification>` with
-    its `<task-id>`, or at TaskStop's PostToolUse (`tool_response.task_id`), which tells no
+    its `<task-id>` and a `<status>` (without one it's a monitor's event, and the monitor goes on:
+    2026-12-23, measured on 2.1.356), or at TaskStop's PostToolUse (`tool_response.task_id`), which tells no
     notification; all end with the session (SessionEnd), and none are read back from the file, as
     they end with the agent (a claim). An end is told at the session's next step, not as it ends
     (measured: a task ended during a 12 s foreground command was told after it). As a turn ends, the
