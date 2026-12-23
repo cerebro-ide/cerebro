@@ -4,7 +4,20 @@ import { join } from 'node:path';
 import type { Session, WebContents } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { BLOCKED_MS } from '@cerebro-ide/host/slow';
+import { dumpStuck, keepDumps, STUCK_MS } from '../src/dumps.js';
 import { allowCallStacks, logPage, watchPage, writeLog } from '../src/log.js';
+
+const electron = vi.hoisted(() => ({
+  app: {
+    setPath: vi.fn(),
+    getAppMetrics: () => [
+      { type: 'Tab', pid: 12, cpu: { percentCPUUsage: 0.5 } },
+      { type: 'GPU', pid: 13, cpu: { percentCPUUsage: 99 } },
+    ],
+  },
+  crashReporter: { start: vi.fn() },
+}));
+vi.mock('electron', () => electron);
 
 type Listener = (...args: unknown[]) => void;
 
@@ -78,43 +91,43 @@ describe('logPage', () => {
   });
 });
 
-describe('watchPage', () => {
-  /** A page that answers when told to, and was running `stack` meanwhile. */
-  function page(stack: string | undefined) {
-    const answers: ((value: unknown) => void)[] = [];
-    const failures: ((error: unknown) => void)[] = [];
-    let ready: (() => void) | undefined;
-    let destroyed: (() => void) | undefined;
-    const contents = {
-      once: (event: string, listener: () => void) => {
-        if (event === 'dom-ready') ready = listener;
-        else destroyed = listener;
-      },
-      executeJavaScript: vi.fn(
-        () =>
-          new Promise((resolve, reject) => {
-            answers.push(resolve);
-            failures.push(reject);
-          }),
-      ),
-      isDestroyed: vi.fn(() => false),
-      mainFrame: { collectJavaScriptCallStack: () => Promise.resolve(stack) },
-    };
-    return {
-      contents,
-      watch: (log: (text: string) => void, now: () => number) => {
-        watchPage(contents as unknown as WebContents, log, now, 1000);
-      },
-      ready: () => ready?.(),
-      destroy: () => {
-        contents.isDestroyed.mockReturnValue(true);
-        destroyed?.();
-      },
-      answer: () => answers.at(-1)?.(0),
-      fail: () => failures.at(-1)?.(new Error('reloaded')),
-    };
-  }
+/** A page that answers when told to, and was running `stack` meanwhile. */
+function page(stack: string | undefined) {
+  const answers: ((value: unknown) => void)[] = [];
+  const failures: ((error: unknown) => void)[] = [];
+  let ready: (() => void) | undefined;
+  let destroyed: (() => void) | undefined;
+  const contents = {
+    once: (event: string, listener: () => void) => {
+      if (event === 'dom-ready') ready = listener;
+      else destroyed = listener;
+    },
+    executeJavaScript: vi.fn(
+      () =>
+        new Promise((resolve, reject) => {
+          answers.push(resolve);
+          failures.push(reject);
+        }),
+    ),
+    isDestroyed: vi.fn(() => false),
+    mainFrame: { collectJavaScriptCallStack: () => Promise.resolve(stack) },
+  };
+  return {
+    contents,
+    watch: (log: (text: string) => void, now: () => number, stuck?: typeof dumpStuck) => {
+      watchPage(contents as unknown as WebContents, log, stuck, now, 1000);
+    },
+    ready: () => ready?.(),
+    destroy: () => {
+      contents.isDestroyed.mockReturnValue(true);
+      destroyed?.();
+    },
+    answer: () => answers.at(-1)?.(0),
+    fail: () => failures.at(-1)?.(new Error('reloaded')),
+  };
+}
 
+describe('watchPage', () => {
   it('asks a loaded page every second, and logs one held up, what it ran, and when it answered', async () => {
     vi.useFakeTimers();
     const log = vi.fn();
@@ -181,6 +194,47 @@ describe('watchPage', () => {
     one.answer();
     error.mockRestore();
     vi.useRealTimers();
+  });
+});
+
+describe('a stuck page', () => {
+  it('is ended with a dump when dumps are kept, and not one that answered', async () => {
+    vi.useFakeTimers();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubEnv('CEREBRO_DUMPS', '/dumps');
+    const made = () => {
+      const one = page(undefined);
+      const ended = vi.fn();
+      const contents = {
+        ...one.contents,
+        id: 4,
+        on: vi.fn(),
+        getOSProcessId: () => 12,
+        forcefullyCrashRenderer: ended,
+      };
+      logPage(contents as unknown as WebContents, logFile());
+      one.ready();
+      return { one, ended };
+    };
+    const slow = made();
+    const stuck = made();
+    await vi.advanceTimersByTimeAsync(BLOCKED_MS);
+    slow.one.answer();
+    await vi.advanceTimersByTimeAsync(STUCK_MS);
+    expect(slow.ended).not.toHaveBeenCalled();
+    expect(stuck.ended).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(
+      'Blocked: page 4 stuck, ended with a dump: process 12; Tab 12 0.5%, GPU 13 99.0%',
+    );
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+    error.mockRestore();
+  });
+
+  it('has its dump kept in the folder given, and sent nowhere', () => {
+    keepDumps('/dumps');
+    expect(electron.app.setPath).toHaveBeenCalledWith('crashDumps', '/dumps');
+    expect(electron.crashReporter.start).toHaveBeenCalledWith({ uploadToServer: false });
   });
 });
 

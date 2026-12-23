@@ -24,6 +24,7 @@ import { installHosts, type Hosts } from './host.js';
 import { handle } from './ipc.js';
 import { allowCallStacks, logPage, PAGE_LOG, writeLog } from './log.js';
 import { moveEarlierData } from './data.js';
+import { keepDumps } from './dumps.js';
 import { installMenu } from './menu.js';
 import { installPasswords, PasswordStore } from './passwords.js';
 import { installScrollbars } from './scrollbars.js';
@@ -301,6 +302,8 @@ export function start(userData = process.env['CEREBRO_USER_DATA']): void {
   // own, moved from the earlier name's.
   if (userData) app.setPath('userData', userData);
   else moveEarlierData();
+  const dumps = process.env['CEREBRO_DUMPS'];
+  if (dumps) keepDumps(dumps);
   // Before the app is ready: Chromium fixes the scale when it starts.
   forcedScale = installDisplayScale();
   installMenu();

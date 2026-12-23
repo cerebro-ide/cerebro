@@ -276,7 +276,14 @@ async function start(
   const app = await _electron.launch({
     ...(PACKAGED ? { executablePath: PACKAGED, args: [] } : { args: [APP] }),
     // With TERM, as from a terminal, so its environment is this one, not what the user's shell sets.
-    env: { ...process.env, TERM: 'xterm', CEREBRO_USER_DATA: data, ...env },
+    env: {
+      ...process.env,
+      TERM: 'xterm',
+      CEREBRO_USER_DATA: data,
+      // A page stuck in Chromium's own code is ended with a dump, kept with the traces.
+      CEREBRO_DUMPS: join(TRACES, 'dumps'),
+      ...env,
+    },
   });
   processes.set(app, app.process());
   await app.context().tracing.start({ screenshots: true, snapshots: true });
