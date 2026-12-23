@@ -273,7 +273,7 @@ describe('a repository version’s tab', () => {
       commits: [{ hash, author: 'Ada Lovelace', email: '', time: 0, committed: 0, message: 'M' }],
     });
     await userEvent.click(root()?.querySelector('.cm-gutters') as HTMLElement, { button: 'right' });
-    expect(await menuItems()).toEqual(['Annotate with Git Blame', 'Appearance']);
+    expect(await menuItems()).toEqual(['Annotate with Git Blame', 'Soft-Wrap', 'Appearance']);
     await userEvent.click(menuItem('Annotate with Git Blame'));
     const annotations = () =>
       [...(root()?.querySelectorAll('.cerebro-annotation') ?? [])]
@@ -4549,6 +4549,7 @@ describe('Annotate with Git Blame', () => {
       'Annotate with Git Blame',
       'Toggle Bookmark',
       'Add Mnemonic Bookmark…',
+      'Soft-Wrap',
       'Appearance',
     ]);
     await userEvent.click(menuItem('Annotate with Git Blame'));

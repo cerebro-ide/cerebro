@@ -85,6 +85,7 @@ import { setupOptimizeImports } from './optimize-imports.js';
 import { activity, lastWords, notifySystem, setupAtWork, showAtWork } from './at-work.js';
 import { annotationFor, setupBlame, type AnnotationActions } from './blame.js';
 import { annotatingDiff, setupAnnotateDiff } from './annotate-diff.js';
+import { looksOf, setupActiveEditor } from './active-editor.js';
 import { setupAnnotateFile } from './annotate-file.js';
 import { setupConflicts } from './conflicts.js';
 import { setupMergeRebase } from './merge-rebase.js';
@@ -674,6 +675,7 @@ setupEditorGitMenu(services.menus, () => {
   const env = active();
   return env !== undefined && hostFor(env.id) !== undefined && gitRepository.get();
 });
+setupActiveEditor(services, () => editor()?.activeGroup.active);
 setupAnnotateFile(services, {
   activeTab: () => editor()?.activeGroup.active,
   open: (tab) => {
@@ -2777,6 +2779,7 @@ function Code(props: { path: string; env: string }) {
   /** The editor's top line, which a Markdown file's preview follows. */
   const topLine = signal(0);
   const inside = pathIn(props.env, props.path);
+  const looks = looksOf(props.path, props.env);
   const marked = inside === undefined ? undefined : committedOf(props.env, inside, settings);
   onCleanup(() => marked?.dispose());
   void documentFor(props.path, () => sampleText(props.path)).then((result) => {
@@ -2909,7 +2912,7 @@ function Code(props: { path: string; env: string }) {
                     navigation.hasDefinition(name, asked(state, at)),
                   marks: (text: string) => navigation.markers(props.path, text),
                   codeVision: (text: string) => navigation.codeVision(props.path, text),
-                  elsewhere: () => changesIn(active()?.id ?? ''),
+                  elsewhere: () => changesIn(props.env),
                   inlays: () => {
                     const kinds = inlaysShown(settings);
                     return kinds.length === 0
@@ -2930,7 +2933,7 @@ function Code(props: { path: string; env: string }) {
                 }
               : {})}
             fontSize={() => settings.get('editor.fontSize') as number}
-            softWrap={() => settings.get('editor.softWrap') as boolean}
+            {...looks}
             breadcrumbs={() => breadcrumbsPlace(settings)}
             methodSeparators={() => settings.get('editor.methodSeparators') as boolean}
             colourPreviews={() => settings.get('editor.colorPreview') as boolean}
@@ -3213,6 +3216,7 @@ render(
                       }}
                       fontSize={() => settings.get('editor.fontSize') as number}
                       tabSize={askedTabSize(`${at}/${version.path}`, settings)}
+                      looks={looksOf(tab.id, at)}
                     />
                   );
                 }

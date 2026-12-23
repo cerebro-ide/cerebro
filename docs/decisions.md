@@ -82,6 +82,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Every file's diff in one tab (2026-12-23)](#every-files-diff-in-one-tab-2026-12-23): Show All Diffs in the Commit window, Agent Changes and the Log: a whole change read down one page
 - [Full Screen, Distraction Free and Zen modes (2026-12-23)](#full-screen-distraction-free-and-zen-modes-2026-12-23): the editor alone, its text in the middle; the window filling the screen; both
 - [The editor's tabs, as Settings say (2026-12-23)](#the-editors-tabs-as-settings-say-2026-12-23): a limit, WebStorm's 10; folders told where names are the same; their order; the tab shown after one closes
+- [View → Active Editor (2026-12-23)](#view--active-editor-2026-12-23): Soft-Wrap, whitespace, line numbers and indent guides for one editor until its tab closes, and settings for all
 - [Annotate in a diff (2026-12-23)](#annotate-in-a-diff-2026-12-23): Annotate with Git Blame from either side's gutter, in tabs and diff windows, an agent's lines naming their session
 - [Where a file was left (2026-12-23)](#where-a-file-was-left-2026-12-23): its caret, its top line and what's folded, kept between editors and between runs
 - [Tabs and splits: the rest of WebStorm's (2026-12-23)](#tabs-and-splits-the-rest-of-webstorms-2026-12-23): Close Tabs to the Left and Right, Split and Move, the opposite group, Unsplit, going between splits; Hide All Tool Windows, by a double click on a tab too
@@ -4747,6 +4748,24 @@ the limit's. The other defaults and what's below are Claude's, open to change.
 - **Not yet:** where the tabs are (or none), several rows, tabs squeezed, the close button's side, a
   mark on modified files (they're saved by themselves), closing the unchanged first at the limit.
 
+## View → Active Editor (2026-12-23)
+
+WebStorm parity, Claude's choices, open to change. How an editor looks, for one and for all.
+
+- **For one, View → Active Editor:** Soft-Wrap, Show Whitespaces, Show Line Numbers and Show Indent
+  Guides, for the active tab's editor (a file's, or a repository version's) until the tab is closed;
+  in its gutter's menu too, Soft-Wrap in the menu itself and the rest in Appearance. A log or a
+  minified file wraps without every other file doing so. The names are IntelliJ's; the places in the
+  menus, from memory, a claim. A file in two splits looks the same in both, where WebStorm's splits
+  are each their own.
+- **For all, Settings → Editor → General:** beside Soft-wrap lines, Show line numbers (on), Show
+  whitespaces (off) and Show indent guides (on: new in Cerebro's editors, WebStorm's default, a claim).
+- **The same pieces as the diffs' Appearance** (decision "The diff viewer, as IntelliJ's"). An
+  editor's guides are its file's indent apart, as the status bar says it, and run on beside the code
+  vision over a line; a diff's stay a tab size apart, broken at the room it leaves.
+- **Not yet:** the scheme's colour for the guide the caret is in; whitespace by place (leading,
+  inner, trailing); the rest of WebStorm's submenu.
+
 ## Annotate in a diff (2026-12-23)
 
 WebStorm parity, Claude's choices, open to change. As IntelliJ's `AnnotateDiffViewerAction`: who last
@@ -5751,7 +5770,8 @@ each definitions are missing too", and the list of what to work on (2026-12-03).
   choice, open to change: WebStorm's JavaScript provider isn't in IntelliJ's open source.
   Constructors, properties and variables aren't shown. Worded as Java's (`usages.telescope`: "no
   usages", "1 usage", "2 usages"). Measured: TypeScript's server doesn't count an import as a usage;
-  basedpyright counts each call.
+  basedpyright counts each call. Not over a function with no name, a callback's (changed 2026-12-23):
+  nothing can use one, and a test file had "no usages" over each of its tests.
 - **Author**, as IntelliJ's `VcsCodeVisionProvider` (`getCodeAuthorInfo`): from the file's blame,
   as the editor has it (`git.blame` with its text), whoever has the most of the definition's lines
   that aren't blank, the first by name of two with as many; "+n" for the other authors, "*" when a

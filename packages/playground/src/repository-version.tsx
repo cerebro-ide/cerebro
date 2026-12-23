@@ -1,5 +1,6 @@
 import { signal } from '@cerebro-ide/reactive';
 import { CodeEditor, type AskAnnotation } from '@cerebro-ide/ui-editor';
+import type { EditorLooks } from './active-editor.js';
 import type { Host } from './environments.js';
 import { todosFound } from './todo-words.js';
 
@@ -18,6 +19,8 @@ export function RepositoryVersion(props: {
   hash: string;
   fontSize: () => number;
   tabSize: () => number;
+  /** Soft-wrapped, and what else of it shows (active-editor.ts). */
+  looks: EditorLooks;
   /** The line it opens at, zero-based. */
   line?: number | undefined;
   /** What asks for its annotations while it's annotated. */
@@ -68,6 +71,7 @@ export function RepositoryVersion(props: {
             text={state.text}
             fontSize={props.fontSize}
             tabSize={props.tabSize}
+            {...props.looks}
             todos={todosFound}
             reveal={() => at}
             annotate={props.annotate}

@@ -146,6 +146,21 @@ registry.register({
   type: 'boolean',
   default: false,
 });
+// WebStorm's (Editor → General → Appearance), with its defaults (a claim, from memory).
+for (const [id, title, description, on] of [
+  ['lineNumbers', 'Show line numbers', undefined, true],
+  ['whitespace', 'Show whitespaces', 'Spaces as dots, and tabs as arrows.', false],
+  ['indentGuides', 'Show indent guides', 'A line at each level of indentation.', true],
+] as const) {
+  registry.register({
+    id: `editor.${id}`,
+    title,
+    ...(description === undefined ? {} : { description }),
+    page: 'editor/general',
+    type: 'boolean',
+    default: on,
+  });
+}
 // IntelliJ's (Editor → General → Appearance), off by default as there (a claim, from memory).
 registry.register({
   id: 'editor.methodSeparators',

@@ -265,8 +265,8 @@ hierarchies, Problems and the Find window.
 In the Log, Copy Revision Number takes them all, and the actions for one commit are off with
 several; Cherry-Pick, Revert and Drop take them all, and Squash Commits makes them one. Since
 2026-12-22, so do the rest of a commit's files' actions, the shelf's Show Diff, Problems' Jump to
-Source and Agent Sessions' menu, which was every tree with an action left. Bookmarks' tree has no
-menu and no Delete yet, for one or several. Left, the one below, for Ido's word.
+Source and Agent Sessions' menu, which was every tree with an action left. Left, the one below,
+for Ido's word.
 
 Agent Changes' Show Diff with files of several turns selected goes through the first one's turn's
 alone (2026-11-29): the diff window's chain is a list of paths, all shown against one range.

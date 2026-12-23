@@ -118,6 +118,7 @@ import { extendingSelection, selectionSteps, shrinkingSelection } from './extend
 import { textAnnotations, type AskAnnotation } from './annotations.js';
 import { documentationStyles } from './documentation-theme.js';
 import { variable } from './variable.js';
+import { editorAppearance, numbersShown, type Appearance } from './appearance.js';
 import { colourMarkers, colourPreviews } from './colour-previews.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
@@ -145,7 +146,7 @@ import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
 import { fullWidth } from './width.js';
 
-export interface CodeEditorProps {
+export interface CodeEditorProps extends Appearance {
   /** The file's path: its language comes from the extension. */
   path: string;
   /** The text to show, read-only, when there's no document. */
@@ -154,8 +155,6 @@ export interface CodeEditorProps {
   document?: EditorDocument;
   /** Read reactively. Default: 13. */
   fontSize?: () => number;
-  /** Read reactively. Default: off. */
-  softWrap?: () => boolean;
   /** Read reactively. Default: 4. */
   tabSize?: () => number;
   /** What finds a TODO in a comment (`todoPattern`), read reactively. Default: TODO and FIXME. */
@@ -1522,6 +1521,8 @@ export function CodeEditor(props: CodeEditorProps): Node {
   container.className = 'cerebro-editor-code';
   const shadow = container.attachShadow({ mode: 'open' });
   const settings = new Compartment();
+  const numbers = lineNumbers();
+  const numbering = new Compartment();
   const keyed = new Compartment();
   /** At the word at the cursor, if there is one and a handler: runs it. */
   const atCursor =
@@ -1747,7 +1748,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
   const configure = () => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
-    props.softWrap?.() ? EditorView.lineWrapping : [],
+    editorAppearance(props),
     EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
     sticky(props.stickyLines?.() ?? 0),
     crumbs(props.breadcrumbs?.()),
@@ -1787,7 +1788,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     // Before the line numbers, as IntelliJ's new UI.
     annotating.of([]),
     props.bookmarks ? bookmarks((lines) => props.onBookmarksMoved?.(lines)) : [],
-    lineNumbers(),
+    numbering.of(numbersShown(props, numbers)),
     highlightActiveLineGutter(),
     props.noteEvents ? reviewNotes(props.noteEvents) : [],
     props.marks
@@ -2003,7 +2004,13 @@ export function CodeEditor(props: CodeEditorProps): Node {
   });
   // The settings apply as they change, without rebuilding the editor.
   const watch = effect(() => {
-    view.dispatch({ effects: [settings.reconfigure(configure()), keyed.reconfigure(actions())] });
+    view.dispatch({
+      effects: [
+        settings.reconfigure(configure()),
+        numbering.reconfigure(numbersShown(props, numbers)),
+        keyed.reconfigure(actions()),
+      ],
+    });
     reindent();
     return undefined;
   });
