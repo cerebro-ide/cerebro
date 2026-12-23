@@ -64,7 +64,7 @@ import {
   UnreadableFile,
   writeTextFile,
 } from './files.js';
-import { BadQuery, searchText } from './search.js';
+import { BadQuery, searchText, todoFiles } from './search.js';
 import { LanguageServers } from './lsp.js';
 import { formatWithPrettier } from './prettier.js';
 import {
@@ -700,6 +700,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       throw error;
     }
   });
+  // The TODO tool window's: apart from Find in Files' search, which a new one stops.
+  connection.onRequest('search.todos', (params) => todoFiles(text(params, 'path'), options.rg));
   connection.onRequest('fs.write', async (params) => {
     const content = (params as { text?: unknown }).text;
     if (typeof content !== 'string') {

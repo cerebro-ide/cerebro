@@ -110,6 +110,7 @@ import {
 import type { FileSymbol } from './structure.js';
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
+import { TodoTabs, TodoView } from './todo.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
 import { setupSelectionHistory } from './selection-history.js';
 import { setupAffectedFiles } from './affected-files.js';
@@ -360,6 +361,7 @@ const windows: ToolWindowSpec[] = [
   { id: 'bookmarks', title: 'Bookmarks', anchor: 'left', slot: 'secondary', icon: 'bookmark' },
   { id: 'terminal', title: 'Terminal', anchor: 'bottom', icon: 'terminal' },
   { id: 'problems', title: 'Problems', anchor: 'bottom', icon: 'problems' },
+  { id: 'todo', title: 'TODO', anchor: 'bottom', icon: 'todo' },
   { id: 'git', title: 'Git', anchor: 'bottom', icon: 'git' },
   { id: 'claude', title: 'Claude', anchor: 'right', icon: 'agent' },
   { id: 'notifications', title: 'Notifications', anchor: 'right', icon: 'bell' },
@@ -2498,6 +2500,9 @@ function Content(props: { id: string }) {
   if (props.id === 'git') return <GitWindow services={services} open={openTab} />;
   if (props.id === 'terminal') return <TerminalPane kind="shell" />;
   if (props.id === 'find') return <FindView open={navigation.openAt} />;
+  if (props.id === 'todo') {
+    return <TodoView file={() => activeFile()?.id} open={navigation.openAt} />;
+  }
   if (props.id === 'hierarchy') {
     return <HierarchyView services={services} open={navigation.openAt} />;
   }
@@ -3074,6 +3079,8 @@ render(
           <CommitTabs />
         ) : id === 'git' ? (
           <GitTabs />
+        ) : id === 'todo' ? (
+          <TodoTabs />
         ) : id === 'find' ? (
           <FindTabs
             contextMenu={(event, tab) => {
@@ -3092,7 +3099,7 @@ render(
               />,
               menuButton('Options', 'project/options', 'more'),
             ]
-          : id === 'find'
+          : id === 'find' || id === 'todo'
             ? [
                 // Before Preview Source, as IntelliJ's usage view toolbar.
                 menuButton('Group By', FIND_GROUP_BY, 'groupBy'),

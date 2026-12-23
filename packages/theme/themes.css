@@ -64,6 +64,8 @@
   /* The braces at the caret, and one without its pair: not measured from IntelliJ. */
   --cerebro-editor-brace: #43454a;
   --cerebro-editor-brace-unmatched: #5e3838;
+  /* TODO comments: from memory of IntelliJ's themes, a claim. */
+  --cerebro-editor-todo: #8bb33d;
   /* Their marks on the scrollbar: the same attributes' ERROR_STRIPE_COLOR (IslandSchemeDark.xml). */
   --cerebro-editor-usage-stripe: #5b786a;
   --cerebro-editor-usage-stripe-write: #ba6387;
@@ -300,6 +302,8 @@
   /* The braces at the caret, and one without its pair: not measured from IntelliJ. */
   --cerebro-editor-brace: #d3d5db;
   --cerebro-editor-brace-unmatched: #ffcccc;
+  /* TODO comments: from memory of IntelliJ's themes, a claim. */
+  --cerebro-editor-todo: #008dde;
   /* Their marks on the scrollbar: the same attributes' ERROR_STRIPE_COLOR (expUI_lightScheme.xml). */
   --cerebro-editor-usage-stripe: #d0a1ff;
   --cerebro-editor-usage-stripe-write: #f0a8d2;

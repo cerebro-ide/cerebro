@@ -147,6 +147,7 @@ export {
   LIMIT,
   rgArguments,
   searchText,
+  todoFiles,
   toMatch,
   type TextMatch,
   type TextResults,

@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [TODO comments and their tool window (2026-12-23)](#todo-comments-and-their-tool-window-2026-12-23): coloured in the editor; listed for the project, the current file, or the changed files
 - [Who wrote each line (2026-12-23)](#who-wrote-each-line-2026-12-23): in the annotations, the session whose turn wrote a line, from the turns' snapshots; a click shows the turn
 - [Session History (2026-12-23)](#session-history-2026-12-23): every Claude Code session there has been, found by what was said in it, opened on its Chat at that message
 - [Breadcrumbs (2026-12-23)](#breadcrumbs-2026-12-23): the classes and functions the caret is in, in a bar by the text, as WebStorm's
@@ -4520,6 +4521,30 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## TODO comments and their tool window (2026-12-23)
+
+Toward WebStorm (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
+decisions"); its behaviour is from WebStorm's documentation ("TODO comments", "TODO tool window").
+The choices below are Claude's, open to change.
+
+- **What a TODO is:** `TODO` or `FIXME` as a word, in either case, in a comment, to the end of the line;
+  and the comment's next lines while they're indented further. Comments are told by the editor's own
+  parsers. In a file of a language they don't know, it's what follows a usual comment mark on its
+  line: a few too many rather than none.
+- **Coloured in the editor,** diffs and merges too; the colours are from memory of IntelliJ's themes, a
+  claim.
+- **The TODO tool window,** at the bottom: Project, Current File and Changes, WebStorm's tabs. Changes,
+  its Current Changelist, has the files changed since the last commit: what an agent left to do shows
+  there. All of a changed file's TODOs, not only those on changed lines (what WebStorm's does isn't in
+  its documentation).
+- **The Find window's tree:** its Group By and Preview Source, one setting for both, and Next and
+  Previous Occurrence step through it. The tree follows what's found, its selection and closed
+  folders kept.
+- **ripgrep finds the files, the UI the comments,** as the parsers are there. Read every 5 seconds while
+  the window shows and as the focus comes back, a file parsed again only when its text is another.
+- **Not yet:** the Scope Based tab (Cerebro has no scopes); patterns of one's own and filters by them
+  (Settings → Editor → TODO); a TODO's next lines in the window; Navigate with Single Click.
 
 ## Who wrote each line (2026-12-23)
 

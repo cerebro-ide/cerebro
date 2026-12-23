@@ -112,6 +112,7 @@ import { columnMode, toggleColumnMode } from './column-mode.js';
 import { goToProblem, problemHighlights, type AskProblems } from './problems.js';
 import { definitionLinks, usageHighlights, type AskDefinition, type AskUsages } from './usages.js';
 import { languageFor } from './languages.js';
+import { todoMarks } from './todos.js';
 import { fullWidth } from './width.js';
 
 export interface CodeEditorProps {
@@ -1015,6 +1016,8 @@ export const theme = EditorView.theme({
   // The symbol at the caret, where it's read and where it's written, as IntelliJ's.
   '.cerebro-usage': { backgroundColor: variable('editor-usage') },
   '.cerebro-usage--write': { backgroundColor: variable('editor-usage-write') },
+  // A TODO in a comment, over the syntax's colour.
+  '.cerebro-todo, .cerebro-todo *': { color: variable('editor-todo') },
   '.cerebro-brace': { backgroundColor: variable('editor-brace') },
   '.cerebro-brace--unmatched': { backgroundColor: variable('editor-brace-unmatched') },
   // The symbol whose breadcrumb the pointer is on: in the usages' colour, a claim.
@@ -1784,6 +1787,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       : [],
     theme,
     syntaxHighlighting(highlight),
+    todoMarks(language !== undefined),
     ...(language ? [language] : []),
     settings.of(configure()),
     // The last, so that what else is behind the text shows over it, a breadcrumb's symbol too.

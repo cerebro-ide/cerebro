@@ -4515,6 +4515,8 @@ describe('the Switcher', () => {
       // Call Hierarchy's window, there since it ran.
       '|Hierarchy||H',
       '|Notes||N',
+      // Terminal took T.
+      '|TODO||O',
       '|Review||R',
       // Agent Changes took A.
       '|Agent Sessions||S',
