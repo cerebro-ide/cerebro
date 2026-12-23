@@ -112,7 +112,7 @@ import type { FileSymbol } from './structure.js';
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
 import { todosFound } from './todo-words.js';
-import { TodoTabs, TodoView } from './todo.js';
+import { setupTodos, TODO_FILTER, TodoTabs, TodoView } from './todo.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
 import { setupSelectionHistory } from './selection-history.js';
 import { setupAffectedFiles } from './affected-files.js';
@@ -796,6 +796,7 @@ await addPlugins(plugins, [notesPlugin, prettierPlugin]);
 // Find in Files and Replace in Files, through the host: Edit → Find, as IntelliJ's. What's found
 // can go to the Find tool window, which appears the first time, as IntelliJ's.
 setupFindWindow(services);
+setupTodos(services);
 const inFindWindow = (occurrences: Occurrences, newTab: boolean) => {
   if (!layout.toolWindows.windows.has('find')) {
     layout.toolWindows.register({ id: 'find', title: 'Find', anchor: 'bottom', icon: 'search' });
@@ -3121,6 +3122,7 @@ render(
           : id === 'find' || id === 'todo'
             ? [
                 // Before Preview Source, as IntelliJ's usage view toolbar.
+                id === 'todo' && menuButton('Filter TODO Items', TODO_FILTER, 'filter'),
                 menuButton('Group By', FIND_GROUP_BY, 'groupBy'),
                 <ToolbarButton
                   commands={services.commands}

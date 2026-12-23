@@ -1,12 +1,14 @@
 import { render } from '@cerebro-ide/jsx';
+import { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
 import { signal } from '@cerebro-ide/reactive';
+import { visibleEntries } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { documentFor } from '../src/documents.js';
 import { useProjects, workspace } from '../src/environments.js';
 import { preview } from '../src/find-window.js';
 import { globalSettings } from '../src/settings.js';
-import { TODO_SETTLE, TodoTabs, TodoView } from '../src/todo.js';
+import { setupTodos, TODO_FILTER, TODO_SETTLE, TodoTabs, TodoView } from '../src/todo.js';
 import { FakeHost, project } from './fakes.js';
 
 const A = '// TODO one\nf(); // fixme two\n';
@@ -113,6 +115,45 @@ describe('the TODO tool window', () => {
       await expect.poll(() => host.params('search.todos').at(-1)).toMatchObject({ words: [] });
     } finally {
       globalSettings.layers.global.reset('editor.todoWords');
+    }
+  });
+
+  it('shows those of one word alone, as Filter TODO Items has it', async () => {
+    const services = { commands: new CommandRegistry(), menus: new MenuRegistry() };
+    setupTodos(services);
+    services.commands.register({ id: 'file.settings', label: 'Settings', run: () => undefined });
+    const { commands } = services;
+    const entries = () =>
+      visibleEntries(services, TODO_FILTER).map((entry) =>
+        'command' in entry
+          ? `${entry.label}${commands.isChecked(entry.command, entry.context) ? ' ✓' : ''}`
+          : '-',
+      );
+    expect(entries()).toEqual(['Show All ✓', 'TODO', 'FIXME', '-', 'Edit Words']);
+    // Not one to run without a word, from Find Action.
+    expect(commands.isEnabled('todo.filter')).toBe(false);
+    files = [{ path: '/r/a.ts', text: `${A}// fixme: a TODO three\n` }];
+    const { rows, title, note } = mount();
+    await expect.poll(title).toBe('Found 3 TODO items in 1 file');
+    commands.execute('todo.filter', { word: 'FIXME' });
+    expect(entries()).toEqual(['Show All', 'TODO', 'FIXME ✓', '-', 'Edit Words']);
+    await expect.poll(title).toBe('Found 2 FIXME items in 1 file');
+    expect(rows()).toEqual(['a.ts2 FIXME items', '2f(); // fixme two', '3// fixme: a TODO three']);
+    // One more, and none.
+    files = [{ path: '/r/a.ts', text: `${A}// FIXME four\n// FIXME five\n` }];
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(title).toBe('Found 3 FIXME items in 1 file');
+    files = [{ path: '/r/a.ts', text: '// TODO one\n' }];
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(note).toBe('No FIXME items found');
+    // No longer one of the words: all of them again.
+    globalSettings.layers.global.set('editor.todoWords', 'TODO');
+    try {
+      await expect.poll(title).toBe('Found 1 TODO item in 1 file');
+      expect(entries()).toEqual(['Show All ✓', 'TODO', '-', 'Edit Words']);
+    } finally {
+      globalSettings.layers.global.reset('editor.todoWords');
+      commands.execute('todo.filter', {});
     }
   });
 

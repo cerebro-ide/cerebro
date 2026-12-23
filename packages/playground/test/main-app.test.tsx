@@ -3033,6 +3033,9 @@ describe('the Project view’s menu', () => {
     await userEvent.click(stripe('todo'));
     const todo = () => document.querySelector('.cerebro-tool-window[data-id="todo"]');
     await expect.poll(() => host('/r').params('search.todos').length).toBeGreaterThan(0);
+    await userEvent.click(todo()?.querySelector('[aria-label="Filter TODO Items"]') as Element);
+    expect(await menuItems()).toEqual(['Show All', 'TODO', 'FIXME', 'Edit Words…']);
+    await userEvent.keyboard('{Escape}');
     // The current file's: of the one shown.
     const tab = [...(todo()?.querySelectorAll('[role="tab"]') ?? [])].find(
       (b) => b.textContent === 'Current File',
