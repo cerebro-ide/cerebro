@@ -14,7 +14,7 @@ import {
   occurrencesTree,
   preview,
   readGrouping,
-  readPreview,
+  readOption,
   setupFindWindow,
   showOccurrences,
 } from '../src/find-window.js';
@@ -233,6 +233,41 @@ describe('the Find window', () => {
   });
 });
 
+it('opens the line selected, the focus left in the tree, by Navigate with Single Click', async () => {
+  const services = { commands: new CommandRegistry(), menus: new MenuRegistry() };
+  setupFindWindow(services);
+  showOccurrences({ worktree: '/r', tab: 't', title: 't', matches: MATCHES, limited: false });
+  const focused: (boolean | undefined)[] = [];
+  const handle = render(
+    () => (
+      <FindView
+        open={(at, focus) => {
+          opened.push(at);
+          focused.push(focus);
+        }}
+      />
+    ),
+    document.body,
+  );
+  dispose = () => {
+    handle.dispose();
+  };
+  await expect.poll(() => row('line:/r/src/a.ts:3')).not.toBeNull();
+  // Off at first; turned on, from the next line.
+  await userEvent.click(row('line:/r/src/a.ts:3'));
+  services.commands.execute('find.autoscrollToSource');
+  expect(services.commands.isChecked('find.autoscrollToSource')).toBe(true);
+  expect(opened).toEqual([]);
+  await userEvent.keyboard('{ArrowDown}');
+  await expect.poll(() => opened).toEqual([{ path: '/r/src/a.ts', line: 9, column: 0 }]);
+  expect(focused).toEqual([false]);
+  // A file has no line.
+  await userEvent.click(row('file:/r/README.md'));
+  expect(opened).toHaveLength(1);
+  services.commands.execute('find.autoscrollToSource');
+  localStorage.removeItem('cerebro.find.toSource');
+});
+
 it('says what’s said of a line after it: an error’s message', async () => {
   showOccurrences({
     worktree: '/r',
@@ -447,7 +482,7 @@ describe('the Find window’s tabs', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('denied');
     });
-    expect(readPreview()).toBe(true);
+    expect([readOption('any', true), readOption('any', false)]).toEqual([true, false]);
     vi.restoreAllMocks();
   });
 });

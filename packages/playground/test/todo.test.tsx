@@ -83,7 +83,7 @@ describe('the TODO tool window', () => {
       '2// TODO b',
     ]);
     await userEvent.dblClick(box.querySelector('[data-key="line:/r/a.ts:1"]') as Element);
-    expect(open).toHaveBeenCalledWith({ path: '/r/a.ts', line: 1, column: 8 });
+    expect(open).toHaveBeenCalledWith({ path: '/r/a.ts', line: 1, column: 8 }, true);
     // One more, the one selected still so; a folder closed stays closed.
     const src = () => box.querySelector('[data-key="folder:src"]') as HTMLElement;
     await userEvent.click(src());

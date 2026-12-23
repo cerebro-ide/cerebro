@@ -17,7 +17,7 @@ import type { Change } from './changes.js';
 import { documentFor } from './documents.js';
 import { active, gitRepository, hostFor, type Host } from './environments.js';
 import type { TextMatch } from './find.js';
-import { groupedBy, Results } from './find-window.js';
+import { groupedBy, Results, type OpenLine } from './find-window.js';
 import { todosFound, todoWords } from './todo-words.js';
 
 type TodoTab = 'project' | 'file' | 'changes';
@@ -134,7 +134,7 @@ function reader(host: Host, worktree: string, tab: 'project' | 'changes') {
 export function TodoView(props: {
   /** The active editor's file. Read reactively. */
   file: () => string | undefined;
-  open: (at: { path: string; line: number; column: number }) => void;
+  open: OpenLine;
 }) {
   return (
     <div class="playground-occurrences">

@@ -77,31 +77,36 @@ export function showOccurrences(occurrences: Occurrences, newTab = false): void 
   setSearches(occurrences.worktree, { list, selected: search.id });
 }
 
-/** Whether the selected line's file shows beside the tree: IntelliJ's Preview Source, on at first. */
-const PREVIEW_KEY = 'cerebro.find.preview';
-const previewing = signal(readPreview());
-
-/** Preview Source as kept; on where it can't be read. */
-export function readPreview(): boolean {
+/** An option of the window's as kept in the browser's storage; `other` where it can't be read. */
+export function readOption(key: string, other: boolean): boolean {
   try {
-    return localStorage.getItem(PREVIEW_KEY) !== 'false';
+    const kept = localStorage.getItem(key);
+    return kept === null ? other : kept === 'true';
   } catch {
-    return true;
+    return other;
   }
 }
 
-/** Preview Source: whether it shows, and turning it on or off, kept in the browser's storage. */
-export const preview = {
-  on: (): boolean => previewing.get(),
-  toggle(): void {
-    previewing.set(!previewing.peek());
-    try {
-      localStorage.setItem(PREVIEW_KEY, String(previewing.peek()));
-    } catch {
-      // Not kept: it still applies until the page is reloaded.
-    }
-  },
-};
+/** An option of the window's, kept in the browser's storage: whether it's on, read reactively. */
+function option(key: string, atFirst: boolean) {
+  const on = signal(readOption(key, atFirst));
+  return {
+    on: (): boolean => on.get(),
+    toggle(): void {
+      on.set(!on.peek());
+      try {
+        localStorage.setItem(key, String(on.peek()));
+      } catch {
+        // Not kept: it still applies until the page is reloaded.
+      }
+    },
+  };
+}
+
+/** Whether the selected line's file shows beside the tree: IntelliJ's Preview Source, on at first. */
+export const preview = option('cerebro.find.preview', true);
+/** Whether selecting a line opens its file, the focus left in the tree; off at first. */
+export const toSource = option('cerebro.find.toSource', false);
 
 /**
  * How the lines are grouped, as IntelliJ's Group By in its usage view (`UsageViewSettings`, read
@@ -204,6 +209,14 @@ export function setupFindWindow({ commands, menus }: Pick<MenuServices, 'command
     checked: () => preview.on(),
     run: () => {
       preview.toggle();
+    },
+  });
+  commands.register({
+    id: 'find.autoscrollToSource',
+    label: 'Navigate with Single Click',
+    checked: () => toSource.on(),
+    run: () => {
+      toSource.toggle();
     },
   });
   const tab = (c: unknown) => c as FindTabContext | undefined;
@@ -403,10 +416,14 @@ function Line(props: { match: TextMatch }) {
   ];
 }
 
+/** Opens a file at a line; `focus` false, the focus left where it is. */
+export type OpenLine = (
+  at: { path: string; line: number; column: number },
+  focus?: boolean,
+) => void;
+
 /** The active worktree's last search, as a tree; `open` opens a line's file there. */
-export function FindView(props: {
-  open: (at: { path: string; line: number; column: number }) => void;
-}) {
+export function FindView(props: { open: OpenLine }) {
   return (
     <div class="playground-occurrences">
       {() => {
@@ -457,7 +474,7 @@ export function Results(props: {
   title: (found: string) => Child;
   noun: Noun;
   by: Grouping;
-  open: (at: { path: string; line: number; column: number }) => void;
+  open: OpenLine;
 }) {
   const { noun } = props;
   let roots = occurrencesTree(props.worktree, props.matches(), props.by);
@@ -495,10 +512,26 @@ export function Results(props: {
   onCleanup(() => {
     following.dispose();
   });
-  const openLine = (item: Item) => {
+  const openLine = (item: Item, focus = true) => {
     const { match } = item as Extract<Item, { kind: 'line' }>;
-    props.open({ path: match.path, line: match.line, column: match.ranges[0]?.[0] ?? 0 });
+    props.open({ path: match.path, line: match.line, column: match.ranges[0]?.[0] ?? 0 }, focus);
   };
+  // Navigate with Single Click: the line selected opened, the focus left in the tree; turned on, it
+  // waits for the next one, as the Hierarchy window's.
+  let selected = untracked(() => model.selected);
+  const navigating = effect(() => {
+    const key = model.selected;
+    if (key === selected) return undefined;
+    selected = key;
+    untracked(() => {
+      const item = model.rows.find((row) => row.key === key)?.node;
+      if (toSource.on() && item?.kind === 'line') openLine(item, false);
+    });
+    return undefined;
+  });
+  onCleanup(() => {
+    navigating.dispose();
+  });
   // Its lines, for Next and Previous Occurrence.
   onCleanup(
     provideOccurrences(
@@ -535,7 +568,9 @@ export function Results(props: {
             )
           }
           openSelected
-          onOpen={openLine}
+          onOpen={(item) => {
+            openLine(item);
+          }}
         />
       </div>
       {() => {

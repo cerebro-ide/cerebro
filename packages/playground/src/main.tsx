@@ -3133,6 +3133,11 @@ render(
                   command="find.preview"
                   icon={icon('previewDetails')}
                 />,
+                <ToolbarButton
+                  commands={services.commands}
+                  command="find.autoscrollToSource"
+                  icon={icon('autoscroll')}
+                />,
               ]
             : id === 'agentSessions'
               ? [
