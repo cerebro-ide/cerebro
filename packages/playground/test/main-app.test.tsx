@@ -3446,6 +3446,12 @@ describe('the Project view’s menu', () => {
     expect(renamed()).toEqual([]);
     // A folder with a file open, with the key: the file's tab follows it.
     env().editor.open({ id: '/r/pre/in.ts', title: 'in.ts' });
+    // So do what's kept of it: its bookmarks, its notes, and where its caret was.
+    toggleBookmark('/r', { path: '/r/pre/in.ts', line: 1 });
+    addReviewNote('/r', '/r/pre/in.ts', { line: 1, last: 1, quote: 'const a = 1;' }, 'Why?');
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{End}{/Control}');
+    await expect.poll(() => carets.get('/r/pre/in.ts')).toEqual({ line: 2, column: 0 });
     await userEvent.click(await vi.waitUntil(() => row('/r/pre')));
     await userEvent.keyboard('{Shift>}{F6}{/Shift}');
     await vi.waitUntil(() => document.querySelector('.cerebro-dialog'));
@@ -3467,6 +3473,12 @@ describe('the Project view’s menu', () => {
     await expect
       .poll(() => document.querySelector('.playground-project [aria-selected="true"]')?.textContent)
       .toBe('post');
+    expect(bookmarkAt('/r', { path: '/r/post/in.ts', line: 1 })).toBeDefined();
+    toggleBookmark('/r', { path: '/r/post/in.ts', line: 1 });
+    const notes = notesOf('/r').filter(({ text }) => text === 'Why?');
+    expect(notes.map(({ path }) => path)).toEqual(['/r/post/in.ts']);
+    removeNotes('/r', new Set(notes.map(({ id }) => id)));
+    await expect.poll(() => carets.get('/r/post/in.ts')).toEqual({ line: 2, column: 0 });
     env().editor.close(env().editor.activeGroupId, '/r/post/in.ts');
     // A file: what refers to it changed first, as its server says, and saved; one that can't be
     // read, said so. Each file's text is `// <path>` then `const a = 1;`.

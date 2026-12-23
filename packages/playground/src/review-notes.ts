@@ -9,7 +9,7 @@ import {
   type NotePlace,
 } from '@cerebro-ide/ui-editor';
 import { computed, untracked } from '@cerebro-ide/reactive';
-import { KeptLists } from './kept-lists.js';
+import { KeptLists, type Moved } from './kept-lists.js';
 
 export interface ReviewNote extends NotePlace {
   id: string;
@@ -31,6 +31,11 @@ const lists = new KeptLists<ReviewNote>('cerebro.reviewNotes');
 /** A worktree's notes, in the order added. */
 export function notesOf(worktree: string): readonly ReviewNote[] {
   return lists.of(worktree);
+}
+
+/** Files moved: their notes go with them. */
+export function moveNotedFiles(worktree: string, moved: Moved): void {
+  lists.move(worktree, moved);
 }
 
 export function addReviewNote(worktree: string, path: string, at: NotePlace, text: string): void {

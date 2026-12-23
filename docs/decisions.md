@@ -4063,8 +4063,7 @@ IntelliJ's line bookmarks, which WebStorm has. Claude's choices, open to change.
   edits are made and saved as the editor's Rename makes them; a file that can't be read is said
   so. The field selects a file's name without its extension (added 2026-11-23), as IntelliJ's
   `selectNameWithoutExtension`, as Copy's does (one function, `nameEnd`). Not yet: IntelliJ's
-  preview and its "Search in comments and strings" and "Rename tests" options, and moving the
-  file's bookmarks with it.
+  preview and its "Search in comments and strings" and "Rename tests" options.
   So are Copy and Paste (added 2026-11-14), around Copy Path as in IntelliJ's CutCopyPasteGroup,
   and on their keys while the view has the focus: they're the Edit commands, which act on the
   view's files then (edit.ts's `provideClipboard`, as IntelliJ's CopyProvider and PasteProvider).
@@ -4104,8 +4103,13 @@ IntelliJ's line bookmarks, which WebStorm has. Claude's choices, open to change.
   Not asked first, as Toggle Bookmark isn't. IntelliJ's window has a menu and Delete too, from
   memory; its items and whether it asks weren't read. Claude's choices, open to change: not on the
   list's own row.
-- **Not yet:** more lists (and Add Bookmark to Another List), a folder bookmark's contents under
-  it in the window (IntelliJ's `FolderNode` lists them), dragging the gutter's icon, and the
+- **They follow a file renamed or moved** in the Project view (added 2026-12-23), and a folder's
+  files, with a bookmarked folder's own. So do its review notes, and where it was left (caret, scroll,
+  folds). Before, all three were lost. Not for a move made outside Cerebro.
+- **A bookmarked folder opens** (added 2026-12-23) to its files and folders, as IntelliJ's
+  `FolderNode`, read as it's opened; a file in it opens as a file does. Their rows have no menu, and it
+  starts closed: Claude's choices, open to change.
+- **Not yet:** more lists (and Add Bookmark to Another List), dragging the gutter's icon, and the
   window's toolbar.
 
 ## Call Hierarchy (2026-11-14)

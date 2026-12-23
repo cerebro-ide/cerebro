@@ -44,6 +44,19 @@ describe('where files were left', () => {
     expect(after.placeOf('new.ts', doc)).toBeDefined();
   });
 
+  it('goes with a file moved', () => {
+    const doc = new EditorDocument('');
+    const places = new FilePlaces(KEY);
+    places.moved('from.ts', doc, { top: 3 });
+    places.moved('other.ts', doc, { top: 4 });
+    places.renamed((path) => (path === 'from.ts' ? 'to.ts' : undefined));
+    leave();
+    const after = new FilePlaces(KEY);
+    expect(after.placeOf('from.ts', doc)).toBeUndefined();
+    expect(after.placeOf('to.ts', doc)?.top).toBe(3);
+    expect(after.placeOf('other.ts', doc)?.top).toBe(4);
+  });
+
   it('starts with none when what was kept can’t be read', () => {
     localStorage.setItem(KEY, '{');
     expect(new FilePlaces(KEY).placeOf('a.ts', new EditorDocument(''))).toBeUndefined();

@@ -104,7 +104,7 @@ import { setupEditorGitMenu } from './editor-git-menu.js';
 import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
-import { setupRenameFile } from './rename-file.js';
+import { onMoved, setupRenameFile } from './rename-file.js';
 import { committedOf, committedText } from './committed.js';
 import { setupCompareFiles } from './compare-files.js';
 import { setupGoToTest } from './go-to-test.js';
@@ -265,6 +265,7 @@ import {
   goToMnemonic,
   mnemonicChoice,
   MNEMONICS,
+  moveBookmarkedFiles,
   moveBookmarks,
   nextBookmark,
   removeMnemonic,
@@ -277,7 +278,7 @@ import {
   type BookmarkPlace,
   type LineBookmark,
 } from './bookmarks.js';
-import { fileNotes } from './review-notes.js';
+import { fileNotes, moveNotedFiles } from './review-notes.js';
 import { followNotes, ReviewView, setupReview } from './review.js';
 import { DocumentationWindow } from './documentation-window.js';
 import { HierarchyView, setupCallHierarchy, showHierarchy } from './hierarchy.js';
@@ -1617,6 +1618,11 @@ window.cerebro?.project.onShow((path) => {
 /** Where what a window keeps between runs is kept: each its own, by its first project. */
 const keptAs = (name: string) => (initial[0] ? `${name}:${initial[0].path}` : name);
 const filePlaces = new FilePlaces(keptAs('cerebro.places'));
+onMoved((worktree, moved) => {
+  moveBookmarkedFiles(worktree, moved);
+  moveNotedFiles(worktree, moved);
+  filePlaces.renamed(moved);
+});
 // The layout as it was left, else the defaults: one environment open.
 const persisted = {
   key: keptAs('cerebro.layout'),

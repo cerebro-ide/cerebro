@@ -25,12 +25,13 @@ import {
 import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import { documentFor, documentRead } from './documents.js';
-import { active } from './environments.js';
+import { active, hostFor } from './environments.js';
 import { Preview } from './find.js';
 import { fileIcon, folderIcon } from './file-icons.js';
 import { icon } from './icons.js';
-import { KeptLists } from './kept-lists.js';
+import { KeptLists, type Moved } from './kept-lists.js';
 import { provideOccurrences } from './occurrences.js';
+import type { FileNode } from './project.js';
 
 /**
  * A bookmark's place: a file's line, zero-based; or, with no line, the file itself, or a folder, as
@@ -73,6 +74,11 @@ export function bookmarksOf(worktree: string): readonly Bookmark[] {
 
 function keep(worktree: string, list: readonly Bookmark[]): void {
   lists.keep(worktree, list);
+}
+
+/** Files moved: their bookmarks, and a folder's own, go with them. */
+export function moveBookmarkedFiles(worktree: string, moved: Moved): void {
+  lists.move(worktree, moved);
 }
 
 /** A file's bookmarks, as its editor shows them: their lines, zero-based, and mnemonics. */
@@ -572,13 +578,15 @@ function bookmarkIcon(bookmark: Bookmark) {
 
 /**
  * The window's nodes: the list; a file, bookmarked or holding its lines' bookmarks (IntelliJ's
- * `FileNode`, made for the lines when the file has none of its own); a folder; a line.
+ * `FileNode`, made for the lines when the file has none of its own); a folder; a line; what's in a
+ * folder, which has no bookmark there.
  */
 type Node =
   | { kind: 'list'; key: string; name: string }
   | { kind: 'file'; key: string; path: string; bookmark: Bookmark | undefined }
   | { kind: 'folder'; key: string; bookmark: Bookmark }
-  | { kind: 'line'; key: string; bookmark: LineBookmark };
+  | { kind: 'line'; key: string; bookmark: LineBookmark }
+  | { kind: 'entry'; key: string; entry: FileNode; bookmark: undefined };
 
 /** What Delete takes away in the window's tree, while it's there. */
 interface Deleting {
@@ -670,11 +678,24 @@ function Tree(props: { env: { id: string; name: string }; go: GoTo; services: Me
     listed().filter(
       (bookmark): bookmark is LineBookmark => bookmark.path === path && onLine(bookmark),
     );
+  // A bookmarked folder's files and folders, read as it's opened, as IntelliJ's `FolderNode` lists
+  // them. Keyed by the folder's row too: they can have bookmarks, and rows, of their own.
+  const entriesOf = async (key: string, path: string): Promise<Node[]> => {
+    const entries = (await hostFor(env.id)?.request('fs.list', { path })) as FileNode[] | undefined;
+    return (entries ?? []).map((entry) => ({
+      kind: 'entry',
+      key: `${key}>${entry.name}`,
+      entry,
+      bookmark: undefined,
+    }));
+  };
   const top: Node = { kind: 'list', key: 'list', name: env.name };
   const model = new TreeModel<Node>({
     children: (node) => {
       if (node === undefined) return [top];
       if (node.kind === 'list') return topsOf();
+      if (node.kind === 'folder') return entriesOf(node.key, node.bookmark.path);
+      if (node.kind === 'entry') return entriesOf(node.key, node.entry.path);
       return linesOf(node.key).map((bookmark) => ({
         kind: 'line' as const,
         key: `${bookmark.path}:${String(bookmark.line)}`,
@@ -682,21 +703,21 @@ function Tree(props: { env: { id: string; name: string }; go: GoTo; services: Me
       }));
     },
     key: (node) => node.key,
-    // A folder's contents aren't listed yet (IntelliJ's `FolderNode` lists them).
     isLeaf: (node) =>
       node.kind === 'line' ||
-      node.kind === 'folder' ||
+      (node.kind === 'entry' && node.entry.kind === 'file') ||
       (node.kind === 'file' && linesOf(node.key).length === 0),
   });
-  // Open, as IntelliJ's, a file as its first bookmark's added too; one closed stays so. Read again as
+  // Open, as IntelliJ's, a file as its first bookmark's added too; one closed stays so; a folder
+  // isn't until it's opened. Read again as
   // the bookmarks change.
   model.expand(top);
   const seen = new Set<string>();
   const watch = effect(() => {
     const tops = topsOf();
     untracked(() => {
-      for (const { key } of tops) {
-        if (!seen.has(key)) model.expanded.add(key);
+      for (const { key, kind } of tops) {
+        if (kind !== 'folder' && !seen.has(key)) model.expanded.add(key);
         seen.add(key);
       }
       void model.refresh();
@@ -769,7 +790,7 @@ function Tree(props: { env: { id: string; name: string }; go: GoTo; services: Me
       <TreeView
         model={model}
         onContextMenu={(event, node) => {
-          if (node.kind === 'list') return;
+          if (node.kind === 'list' || node.kind === 'entry') return;
           const context: BookmarkRowContext = {
             tree: deleting,
             bookmark: model.selection.size === 1 ? node.bookmark : undefined,
@@ -797,6 +818,13 @@ function Tree(props: { env: { id: string; name: string }; go: GoTo; services: Me
               </span>,
             ];
           }
+          if (node.kind === 'entry') {
+            const { kind, path, name } = node.entry;
+            return [
+              kind === 'file' ? fileIcon(path) : folderIcon(),
+              <span class="playground-occurrences__name">{name}</span>,
+            ];
+          }
           // As IntelliJ's `addTextTo`: the name, then the folder; with a description, it first, then
           // the rest muted, the folder in brackets.
           const bookmark = node.bookmark;
@@ -820,6 +848,11 @@ function Tree(props: { env: { id: string; name: string }; go: GoTo; services: Me
           ];
         }}
         onOpen={(node) => {
+          if (node.kind === 'entry') {
+            const { path, kind } = node.entry;
+            props.go(kind === 'file' ? { path } : { path, folder: true });
+            return;
+          }
           // A file without a bookmark of its own: opened, as a file bookmark is.
           if (node.kind !== 'list') props.go(node.bookmark ?? { path: node.key });
         }}
