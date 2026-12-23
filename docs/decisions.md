@@ -6003,7 +6003,10 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   opens. Diffs shown before the setting changed to Always are then listed too. Claude's choice,
   open to change.
 - **Not yet:** the rest of Settings → Tools → Diff & Merge (the merge's import statements and
-  gutter markers: decision "Merge conflicts"); a fold's description (IntelliJ's breadcrumbs of where it is); the gear's
+  gutter markers: decision "Merge conflicts"); a fold's description (IntelliJ's breadcrumbs of where it is), which
+  needs the names around a line in each version's text (looked into 2026-12-23: the language server takes one text for
+  a path, so asking it of an old version would replace the open file's; the index keeps no text's
+  outline, so the host would need one of its own); the gear's
   highlighting level and breadcrumbs; Ignore formatting and
   language-specific changes (they need the language's formatter and parser).
 
