@@ -388,6 +388,43 @@ describe('mouse', () => {
     expect(popups()).toHaveLength(1);
   });
 
+  it('has submenus that act on their own context: one menu, for each of several things', () => {
+    const { services, menus, commands, ran } = setup();
+    commands.register({
+      id: 'only.a',
+      label: 'Only a',
+      visible: (c) => c === 'a',
+      enabled: (c) => c === 'a',
+      run: (c) => ran.push(['only.a', c]),
+    });
+    menus.contribute({ menu: 'each', item: { command: 'only.a' } });
+    menus.contribute({ menu: 'each', item: { command: 'plain' } });
+    menus.contribute({
+      menu: 'things',
+      item: (context) =>
+        (context as string[]).map((name) => ({ submenu: 'each', label: name, context: name })),
+    });
+    open(services, 'things', { x: 10, y: 10 }, { context: ['a', 'b'] });
+    expect(labels()).toEqual(['a', 'b']);
+    // By hover from one to the other, though both open the same menu.
+    const top = popups()[0] as HTMLElement;
+    const hover = (i: number) =>
+      items(top)[i]?.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, movementX: 1, movementY: 1 }),
+      );
+    hover(0);
+    expect(labels()).toEqual(['Only a', 'Plain']);
+    hover(1);
+    expect(labels()).toEqual(['Plain']);
+    items()[0]?.click();
+    expect(ran).toEqual([['plain', 'b']]);
+    // And by the keys.
+    open(services, 'things', { x: 10, y: 10 }, { context: ['a', 'b'], focusFirst: true });
+    key('ArrowRight');
+    key('Enter');
+    expect(ran.at(-1)).toEqual(['only.a', 'a']);
+  });
+
   it('keeps an open submenu open when its item is clicked again', () => {
     const { services } = setup();
     open(services, 'test', { x: 10, y: 10 });

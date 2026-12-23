@@ -26,7 +26,14 @@ import { active, hostFor, projectOf, type Host } from './environments.js';
 import { isFavorite, repositoryOf, setFavorite } from './branch-favorites.js';
 import { branchField } from './git-options.js';
 import { favoriteIcon, icon } from './icons.js';
-import { commitAt, oneCommit, paneContext, refsOf, type LogCommitContext } from './git-log.js';
+import {
+  commitAt,
+  oneCommit,
+  paneContext,
+  refsOf,
+  selectedCommit,
+  type LogCommitContext,
+} from './git-log.js';
 import {
   branchName,
   isTag,
@@ -633,8 +640,7 @@ export function setupBranches(
   // The Log's commit menu's Checkout Revision, as IntelliJ's (`GitCheckoutActionGroup`,
   // `GitCheckoutRevisionAction`, GitBundle's words): the commit checked out, detached. IntelliJ's is
   // a Checkout submenu with the commit's local branches first, when it has some besides the one
-  // checked out; Cerebro's menus can't make items from the commit yet (backlog), so it's this item
-  // alone.
+  // checked out; here it's this item alone (backlog).
   commands.register<LogCommitContext>({
     id: 'log.checkoutRevision',
     label: 'Checkout Revision',
@@ -811,6 +817,15 @@ export function setupBranches(
       },
     });
   }
+  /** Rebases the branch checked out onto `onto`, a branch or a commit, `named` as it's said. */
+  const rebaseCurrent = (onto: string, named: string) => {
+    const done = `Rebased ${current()} on ${named}`;
+    return operate('Rebase failed', async (host, worktree) => {
+      const result = await host.request('git.rebaseOnto', { path: worktree, onto });
+      if (result === 'conflicts') await continueRebase(host, worktree, 'stopped', done);
+      else notifications.notify({ title: 'Rebase successful', content: done });
+    });
+  };
   commands.register<BranchRef>({
     id: 'git.branch.rebase',
     label: 'Rebase Current onto Selected',
@@ -818,14 +833,7 @@ export function setupBranches(
     visible: (b) => !isCurrent(b) && !b.tag,
     // IntelliJ's: not with HEAD detached.
     enabled: (b: BranchRef | undefined) => given(b) && branches.get().current !== undefined,
-    run: (b) => {
-      const done = `Rebased ${current()} on ${b.name}`;
-      return operate('Rebase failed', async (host, worktree) => {
-        const result = await host.request('git.rebaseOnto', { path: worktree, onto: b.name });
-        if (result === 'conflicts') await continueRebase(host, worktree, 'stopped', done);
-        else notifications.notify({ title: 'Rebase successful', content: done });
-      });
-    },
+    run: (b) => rebaseCurrent(b.name, b.name),
   });
   commands.register<BranchRef>({
     id: 'git.branch.merge',
@@ -1433,6 +1441,72 @@ export function setupBranches(
     item: { command: 'log.checkoutRevision' },
     group: 'b',
     order: -1,
+  });
+  // The commit's branches' and tags' actions, before New Branch…, as IntelliJ's
+  // (`GitLogBranchOperationsActionGroup`): a submenu for each but the branch checked out, the
+  // branches in one past two, the tags in one past one. With no branch on it, the branch checked
+  // out rebased onto the commit.
+  const [BRANCHES, TAGS] = ['log/commit/branches', 'log/commit/tags'];
+  const refsAt = (context: unknown) => {
+    const at = context as LogCommitContext;
+    return oneCommit(at) ? refsOf(at.commit.refs) : [];
+  };
+  const submenus = (context: unknown, tag: boolean, label: (name: string) => string) =>
+    refsAt(context)
+      .filter(({ kind }) => (tag ? kind === 'tag' : kind === 'local' || kind === 'remote'))
+      .map(({ name, kind }) => ({
+        submenu: 'git/branch',
+        // An `&` in a name is one, not its mnemonic's.
+        label: label(name.replaceAll('&', '&&')),
+        context: { name, remote: kind === 'remote', tag } satisfies BranchRef,
+      }));
+  for (const [menu, label, tag, most, order] of [
+    [BRANCHES, 'Branches', false, 2, 8.1],
+    [TAGS, 'Tags', true, 1, 8.2],
+  ] as const) {
+    menus.contribute({
+      menu: 'log/commit',
+      item: (context) => {
+        const each = submenus(context, tag, (name) => `${tag ? 'Tag' : 'Branch'} ${quoted(name)}`);
+        return each.length > most ? [{ submenu: menu, label }] : each;
+      },
+      group: 'g',
+      order,
+    });
+    menus.contribute({ menu, item: (context) => submenus(context, tag, (name) => name) });
+  }
+  commands.register<LogCommitContext>({
+    id: 'log.rebaseOnto',
+    label: 'Rebase Current onto Commit',
+    text: (at) => `Rebase ${quoted(current())} onto ${quoted(at.commit.hash.slice(0, 8))}`,
+    visible: (at) =>
+      oneCommit(at) && refsAt(at).every(({ kind, name }) => kind === 'tag' || name === 'HEAD'),
+    enabled: (at?: LogCommitContext) => oneCommit(at) && branches.get().current !== undefined,
+    run: async (at) => {
+      await rebaseCurrent(at.commit.hash, at.commit.hash.slice(0, 8));
+      await at.refresh();
+    },
+  });
+  menus.contribute({
+    menu: 'log/commit',
+    item: { command: 'log.rebaseOnto' },
+    group: 'g',
+    order: 8.1,
+  });
+  // They go by the branches: read while a commit's selected in the Log, and as the refs change.
+  const inLog = computed(() => {
+    const at = selectedCommit() && target();
+    return at && `${at.worktree} ${String(stateOf(at.worktree).refs)}`;
+  });
+  effect(() => {
+    if (inLog.get() === undefined) return undefined;
+    untracked(() => {
+      const at = target() as NonNullable<ReturnType<typeof target>>;
+      readBranches(at.host, at.worktree).catch((error: unknown) => {
+        console.error('Reading the branches failed', error);
+      });
+    });
+    return undefined;
   });
   // Before New Tag…, as IntelliJ's (Git.Log.ContextMenu).
   menus.contribute({

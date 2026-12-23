@@ -65,7 +65,7 @@ export interface MenuHandle {
 /** An item that can be shown: a registered command, or a submenu with visible items. */
 type Item =
   | { command: string; label: string; dialog: boolean; icon?: string }
-  | { submenu: string; label: string };
+  | { submenu: string; label: string; context?: unknown };
 
 type Entry = Item | { separator: true } | { heading: string };
 
@@ -76,12 +76,18 @@ function isItem(entry: Entry | undefined): entry is Item {
 
 class Level {
   readonly menu: string;
+  /** What its commands act on. */
+  readonly context: unknown;
+  /** The item of the menu before that it opened from. */
+  readonly from: number;
   highlight = -1;
   element: HTMLElement | undefined = undefined;
   dispose: (() => void) | undefined = undefined;
 
-  constructor(menu: string) {
+  constructor(menu: string, context: unknown, from: number) {
     this.menu = menu;
+    this.context = context;
+    this.from = from;
     makeObservable(this);
   }
 }
@@ -111,32 +117,37 @@ export function openContextMenu(
   return openMenu(services, menu, { x: event.clientX, y: event.clientY }, { context });
 }
 
+/** What a submenu's items act on: its own context, or its menu's. */
+export const submenuContext = (entry: { submenu: string }, context: unknown): unknown =>
+  'context' in entry ? entry.context : context;
+
 /**
  * A menu's visible entries, their labels and headings for `context`: hidden items removed (a
  * command not visible for it, an empty submenu), and no leading, trailing or doubled separators.
  */
 export function visibleEntries(services: MenuServices, menu: string, context?: unknown): Entry[] {
-  const items: Entry[] = services.menus.entries(menu).flatMap((entry: MenuEntry): Entry[] => {
-    if ('separator' in entry) return [entry];
-    if ('heading' in entry) {
-      const { heading } = entry;
-      return [{ heading: typeof heading === 'string' ? heading : heading(context) }];
-    }
-    if ('submenu' in entry) {
-      return visibleEntries(services, entry.submenu, context).some((e) => !('separator' in e))
-        ? [entry]
-        : [];
-    }
-    const command = services.commands.get(entry.command);
-    if (!command || command.visible?.(context) === false) return [];
-    const item: Item = {
-      command: command.id,
-      label: entry.label ?? command.text?.(context) ?? command.label,
-      dialog: command.dialog ?? false,
-    };
-    if (command.icon !== undefined) item.icon = command.icon;
-    return [item];
-  });
+  const items: Entry[] = services.menus
+    .entries(menu, context)
+    .flatMap((entry: MenuEntry): Entry[] => {
+      if ('separator' in entry) return [entry];
+      if ('heading' in entry) {
+        const { heading } = entry;
+        return [{ heading: typeof heading === 'string' ? heading : heading(context) }];
+      }
+      if ('submenu' in entry) {
+        const inside = visibleEntries(services, entry.submenu, submenuContext(entry, context));
+        return inside.some((e) => !('separator' in e)) ? [entry] : [];
+      }
+      const command = services.commands.get(entry.command);
+      if (!command || command.visible?.(context) === false) return [];
+      const item: Item = {
+        command: command.id,
+        label: entry.label ?? command.text?.(context) ?? command.label,
+        dialog: command.dialog ?? false,
+      };
+      if (command.icon !== undefined) item.icon = command.icon;
+      return [item];
+    });
   return items.filter(
     (entry, i) =>
       !('separator' in entry) ||
@@ -165,7 +176,7 @@ class MenuSession implements MenuHandle {
     window.addEventListener('pointerdown', this.onPointerDown, true);
     window.addEventListener('blur', this.onBlur);
     window.addEventListener('resize', this.onBlur);
-    const level = this.push(menu, position);
+    const level = this.push(menu, position, options.context, -1);
     const entries = visibleEntries(services, menu, options.context);
     const submenu = entries.findIndex((e) => 'submenu' in e && e.submenu === options.submenu);
     if (submenu >= 0) this.activate(0, submenu, true);
@@ -199,7 +210,7 @@ class MenuSession implements MenuHandle {
   private readonly onKey = (event: KeyboardEvent) => {
     const depth = this.levels.length - 1;
     const level = this.levels[depth] as Level;
-    const entries = visibleEntries(this.services, level.menu, this.options.context);
+    const entries = visibleEntries(this.services, level.menu, level.context);
     const handled = this.key(event, depth, level, entries);
     if (handled) {
       event.preventDefault();
@@ -259,25 +270,27 @@ class MenuSession implements MenuHandle {
   private activate(depth: number, index: number, fromKeyboard: boolean): void {
     const level = this.levels[depth] as Level;
     // Callers only pass items, never separators.
-    const entry = visibleEntries(this.services, level.menu, this.options.context)[index] as Item;
+    const entry = visibleEntries(this.services, level.menu, level.context)[index] as Item;
     level.highlight = index;
     if ('submenu' in entry) {
       const open = this.levels[depth + 1];
-      if (open?.menu === entry.submenu && !fromKeyboard) return;
+      if (open?.from === index && !fromKeyboard) return;
       this.truncate(depth + 1);
       const item = level.element?.querySelector(`[data-index="${String(index)}"]`) as Element;
-      const sub = this.push(entry.submenu, { anchor: item, placement: 'right' });
-      if (fromKeyboard)
-        sub.highlight = step(visibleEntries(this.services, sub.menu, this.options.context), -1, 1);
+      const context = submenuContext(entry, level.context);
+      const sub = this.push(entry.submenu, { anchor: item, placement: 'right' }, context, index);
+      if (fromKeyboard) {
+        sub.highlight = step(visibleEntries(this.services, sub.menu, context), -1, 1);
+      }
       return;
     }
-    if (!this.services.commands.isEnabled(entry.command, this.options.context)) return;
+    if (!this.services.commands.isEnabled(entry.command, level.context)) return;
     this.close('chosen');
-    this.services.commands.execute(entry.command, this.options.context);
+    this.services.commands.execute(entry.command, level.context);
   }
 
-  private push(menu: string, position: MenuPosition): Level {
-    const level = new Level(menu);
+  private push(menu: string, position: MenuPosition, on: unknown, from: number): Level {
+    const level = new Level(menu, on, from);
     const depth = this.levels.length;
     this.levels.push(level);
     const element = document.createElement('div');
@@ -302,7 +315,7 @@ class MenuSession implements MenuHandle {
 
   private renderMenu(depth: number, level: Level): Child {
     const services = this.services;
-    const context = this.options.context;
+    const { context } = level;
     const platform = services.keymap?.platform ?? 'other';
     return () =>
       visibleEntries(services, level.menu, context).map((entry, index) => {

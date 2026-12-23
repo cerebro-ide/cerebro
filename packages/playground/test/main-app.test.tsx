@@ -779,9 +779,13 @@ describe('the Git window', () => {
       .not.toBeNull();
     // A commit's file opens its diff in a window of its own, which goes through its files.
     const window = '.cerebro-tool-window[data-id="git"]';
+    const branchesRead = () => host('/r').params('git.recentCheckouts').length;
+    const read = branchesRead();
     await userEvent.click(
       document.querySelector(`${window} .playground-log__commits .cerebro-tree-row`) as Element,
     );
+    // The branches read, for its menu's branch actions: with one selected.
+    await expect.poll(branchesRead).toBe(read + 1);
     // Under its folder, as IntelliJ's changes trees group them.
     const file = await vi.waitUntil(() =>
       [...document.querySelectorAll(`${window} .playground-log__files .cerebro-tree-row`)].find(

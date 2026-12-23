@@ -2460,8 +2460,8 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   "Checkout Revision '…'" with the short hash, read from its source): the commit checked out,
   detached, as Checkout Tag or Revision does with what's typed, the files saved first, then the Log
   read again. IntelliJ makes it a Checkout submenu, the commit's local branches first, when it has
-  some besides the one checked out; Cerebro's menus can't make items from the commit yet (backlog,
-  "The Log's Checkout submenu"), so it's this item alone (open to change).
+  some besides the one checked out; here it's this item alone (backlog, "The Log's Checkout
+  submenu"), as Cerebro's menus couldn't make items from the commit until 2026-12-23.
 - **Open on GitHub** (added 2026-11-16), last in a commit's menu, in a group of its own, as
   IntelliJ's GitHub plugin, which WebStorm bundles (`GHOpenInBrowserActionGroup` in
   `Git.Hosting.Open.In.Browser.Group`, `HostedGitRepositoryReferenceActionGroup`, `GitRemoteUrlUtil`
@@ -2674,6 +2674,17 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   Tag…"), then, after Git's, Go to Child Commit and Go to Parent Commit (below). The commit is
   selected first, as a tree row is. No keys: IntelliJ's keymaps give these none (searched), New
   Branch… and the last two aside.
+- **A commit's branches' and tags' actions** (added 2026-12-23, at Ido's word), in the commit menu
+  before New Branch…, as IntelliJ's (`GitLogBranchOperationsActionGroup`): a submenu for each branch
+  and tag at the commit but the branch checked out, "Branch 'feature'" and "Tag 'v1'", with the
+  branches popup's actions for it. Past two branches they're in one Branches submenu, and past one
+  tag in one Tags submenu, each by its name there. With no branch at the commit, "Rebase 'main' onto
+  'abc12345'" instead. None with several commits selected. The names in the Branches and Tags
+  submenus and Rebase's text are Claude's, open to change (IntelliJ's weren't read). For this,
+  menus' items can be made from what the menu acts on, and a submenu can act on something of its own
+  (`MenuRegistry`'s contributions, `commands`; `ui-menu`). The branches are read while a commit's
+  selected in the Log, and again as its refs change, for what the actions go by (the branch checked
+  out, what each tracks, the remotes).
 - **New Branch… from a commit** (added 2026-11-11), in the commit menu before New Tag…, as
   IntelliJ's `GitCreateNewBranchFromCommitAction`: the Create New Branch dialog, titled "Create
   Branch from" and the commit's first 8 characters, its name the one branch at the commit if there's
@@ -3297,8 +3308,7 @@ Cerebro has. They act on the active editor's file, as Git → Current File's do.
   and opens the ignore file, as IntelliJ's `writeIgnoreFileEntries`. Claude's choices, open to
   change:
   - Only the worktree's own .gitignore is offered. IntelliJ lists every .gitignore in the file's
-    folder or above it, each named by its path, which needs menu items made from the context
-    (docs/backlog.md, as the Log's Checkout submenu does).
+    folder or above it, each named by its path (docs/backlog.md, with the Log's Checkout submenu).
   - Where there's no .gitignore, the item is still named ".gitignore", not "Add to .gitignore" as
     IntelliJ's create action is.
   - A failure says so in a dialog ("Couldn’t Add to .gitignore"); IntelliJ shows none.

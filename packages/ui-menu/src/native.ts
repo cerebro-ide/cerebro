@@ -8,7 +8,7 @@
 
 import { displayText, parseLabel } from '@cerebro-ide/commands';
 import { effect, type Disposable } from '@cerebro-ide/reactive';
-import { visibleEntries, type MenuServices } from './menu.js';
+import { submenuContext, visibleEntries, type MenuServices } from './menu.js';
 
 /** A native menu item: a command, a submenu or a separator. */
 export interface NativeMenuItem {
@@ -95,7 +95,7 @@ export function nativeMenu(
     if ('submenu' in entry) {
       return {
         label: parseLabel(entry.label).text,
-        submenu: nativeMenu(services, entry.submenu, context),
+        submenu: nativeMenu(services, entry.submenu, submenuContext(entry, context)),
       };
     }
     const item: NativeMenuItem = {
