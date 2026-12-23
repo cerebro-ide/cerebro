@@ -843,8 +843,7 @@ popup; the second of the dialogs and popups added to milestone 1.
   enabled actions with their shortcuts) use it; Go to File no longer uses `window.prompt`. Actions
   run from there without a context, so tab commands don't show; a proper action context comes with
   the real Search Everywhere.
-- **Not yet:** the list isn't virtualised (all matches render); that comes with the lists of
-  milestone 2.
+- **A long list is drawn 200 rows at a time** (changed 2026-12-23: decision "Find file").
 
 ## Settings (2026-10-25)
 
@@ -1009,8 +1008,12 @@ Milestone 2's find file. Choices of Claude's, open to change:
   How: a plain in-order check rules out non-matches before the scoring search; word starts are
   found by character code for ASCII; the search's memo and word-start buffers are shared and reused
   rather than allocated per path. Results are unchanged (the matching tests pass as before).
-- **A popup draws at most 200 rows** and counts the rest ("N more; type more to narrow them
-  down"): drawing tens of thousands of matches for one letter would be slow and of no use.
+- **A popup draws 200 rows at first**, and the next 200 as it's scrolled or stepped to the last drawn
+  (changed 2026-12-23): drawing tens of thousands of matches for one letter at once would be slow.
+  It used to stop there and count the rest ("N more; type more to narrow them down"), so a big
+  file's symbols past 200 couldn't be looked through in File Structure. Up from the first row goes to
+  the last drawn. What's highlighted as a popup opens is scrolled to: File Structure's symbol at
+  the caret was out of sight past the first rows.
 - **Text search** (the plan's ripgrep) isn't done: shipping ripgrep means a binary for each OS
   (a new dependency), while `git grep` needs none but searches only what git knows about. Ido's to
   decide.
@@ -7474,9 +7477,8 @@ After Rename, IntelliJ's File Structure (Ido: "do them all"). Claude's choices, 
   - NetBeans: Ctrl+F12 and Ctrl+Shift+F12. Sublime Text: Ctrl+R; on macOS, Cmd+R.
   - Visual Studio (both): Alt+\.
   - macOS System Shortcuts: Cmd+Shift+7 and Cmd+F12.
-- **Not yet:**
-  - IntelliJ's options (inherited members, fields shown or not) and its sorting by name.
-  - A big file's symbols past the popup's 200 rows are counted, not listed.
+- **Inherited members and changed symbols' colours** came later: decision "The Structure tool
+  window". Fields shown or not, and sorting by name, are that window's alone.
 
 ## Rename (2026-11-04)
 

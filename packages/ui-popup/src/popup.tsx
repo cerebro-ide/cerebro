@@ -92,8 +92,6 @@ export interface PickerOptions<T extends PickerItem> {
    * `items` then reads. (`items` itself mustn't start one: it runs as a computed value.)
    */
   onQueryChange?: (query: string) => void;
-  /** The most rows drawn; more matches are counted below them. Default: 200. */
-  limit?: number;
   /** Presses inside this element don't close the popup; it handles them (the button it opened from). */
   owner?: Element;
   /** Above the search field: a title, and what was found, as Find in Files'. */
@@ -137,8 +135,11 @@ export interface PickerHandle<T> {
   setQuery(text: string): void;
 }
 
-/** The most rows drawn by default: thousands of matches would be slow to draw, and of no use. */
-const LIMIT = 200;
+/**
+ * The rows drawn at first, and with each time the list comes to its last one: thousands of matches
+ * would be slow to draw at once.
+ */
+const DRAWN = 200;
 
 /** Rows a Page Up or Page Down moves. */
 const PAGE = 10;
@@ -172,6 +173,8 @@ class PickerState {
   query = '';
   /** The highlighted item's index; -1 for none. */
   index = 0;
+  /** How many rows are drawn, of as many items: more as the list is gone down. */
+  drawn = DRAWN;
 
   constructor() {
     makeObservable(this);
@@ -247,6 +250,7 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
   private rows = new Map<string, Row<T>>();
   // Set as the popup is drawn, in the constructor.
   private field!: HTMLInputElement;
+  private list!: HTMLElement;
   /** A submenu open beside a row: presses outside are its to handle. */
   private submenuOpen = false;
 
@@ -273,7 +277,9 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
     this.dispose = () => {
       handle.dispose();
     };
+    this.list = this.element.querySelector('.cerebro-popup__list') as HTMLElement;
     this.place();
+    this.highlight(this.state.index);
     window.addEventListener('pointerdown', this.onPointerDown, true);
     window.addEventListener('blur', this.onBlur);
     window.addEventListener('resize', this.onBlur);
@@ -306,7 +312,8 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
   /** The query is `text` now: the first item is highlighted again, and the owner told. */
   private query(text: string): void {
     this.state.query = text;
-    this.state.index = this.initial();
+    this.state.drawn = DRAWN;
+    this.highlight(this.initial());
     this.options.onQueryChange?.(text);
   }
 
@@ -370,12 +377,21 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
     }
   };
 
-  /** Highlights the item at `index`, scrolling it into view. */
+  /** Highlights the item at `index`, scrolling it into view; the first with what's over it. */
   private highlight(index: number): void {
+    if (index >= this.state.drawn) this.state.drawn = index + DRAWN;
     this.state.index = index;
+    if (index === 0) this.list.scrollTop = 0;
     this.element
       .querySelector(`[data-index="${String(index)}"]`)
       ?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** Draws the next rows, once the list is scrolled to within its height of the last drawn. */
+  private drawMore(): void {
+    const { scrollTop, scrollHeight, clientHeight } = this.list;
+    if (this.state.drawn >= this.items.get().length) return;
+    if (scrollHeight - scrollTop - clientHeight < clientHeight) this.state.drawn += DRAWN;
   }
 
   /** A key for the search field: its history's, else the popup's. */
@@ -407,7 +423,9 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
       event.preventDefault();
       return;
     }
-    const count = Math.min(this.items.get().length, this.options.limit ?? LIMIT);
+    const { length } = this.items.get();
+    // Up from the first goes to the last drawn: to the last of all, thousands may have to be.
+    const last = Math.min(length, this.state.drawn) - 1;
     const { index } = this.state;
     const { field } = this;
     if (
@@ -421,17 +439,17 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
     }
     /** Highlights another item; there's none to move to in an empty list. */
     const go = (to: number) => {
-      if (count) this.highlight(to);
+      if (length) this.highlight(to);
     };
     const keys: Record<string, () => void> = {
       ArrowDown: () => {
-        go((index + 1) % count);
+        go((index + 1) % length);
       },
       ArrowUp: () => {
-        go((index - 1 + count) % count);
+        go(index === 0 ? last : index - 1);
       },
       PageDown: () => {
-        go(Math.min(index + PAGE, count - 1));
+        go(Math.min(index + PAGE, length - 1));
       },
       PageUp: () => {
         go(Math.max(index - PAGE, 0));
@@ -625,7 +643,14 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
         input
       ),
       options.toolbar ? <div class="cerebro-popup__toolbar">{options.toolbar()}</div> : null,
-      <div class="cerebro-popup__list" id="cerebro-popup-list" role="listbox">
+      <div
+        class="cerebro-popup__list"
+        id="cerebro-popup-list"
+        role="listbox"
+        on:scroll={() => {
+          this.drawMore();
+        }}
+      >
         {() => {
           const items = this.items.get();
           // An item gone from the end (Recent Locations' Delete): the last is highlighted, as
@@ -634,10 +659,8 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
           if (items.length === 0) {
             return <div class="cerebro-popup__empty">{options.empty ?? 'Nothing found'}</div>;
           }
-          const limit = options.limit ?? LIMIT;
-          const more = items.length - limit;
           const kept = new Map<string, Row<T>>();
-          const rows = items.slice(0, limit).map((item, index) => {
+          const rows = items.slice(0, state.drawn).map((item, index) => {
             const key = rowKey(item);
             // Items that read the same as an earlier one get rows of their own.
             let unique = key;
@@ -664,14 +687,7 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
           });
           for (const [key, row] of this.rows) if (!kept.has(key)) row.dispose();
           this.rows = kept;
-          return [
-            ...rows,
-            more > 0 ? (
-              <div class="cerebro-popup__more">
-                {String(more)} more; type more to narrow them down
-              </div>
-            ) : null,
-          ];
+          return rows;
         }}
       </div>,
       options.preview ? (
