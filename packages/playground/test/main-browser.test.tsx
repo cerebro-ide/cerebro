@@ -817,6 +817,14 @@ describe('the page with nothing open', () => {
       .toContain('No recent files');
     await closeAll();
     await doubleShift();
+    // Again: with the non-project items, of which a browser has none.
+    await userEvent.keyboard('index');
+    const files = await popupItems();
+    await doubleShift();
+    expect(
+      document.querySelector<HTMLInputElement>('.playground-search__others input')?.checked,
+    ).toBe(true);
+    expect(await popupItems()).toEqual(files);
     await closeAll();
     // The main menu's commands, with no tab to act on.
     await userEvent.click(q('[aria-label="Main Menu"]'));

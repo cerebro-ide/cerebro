@@ -920,6 +920,22 @@ body,
   background: var(--cerebro-selected);
 }
 
+.playground-search__others {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-left: auto;
+}
+
+/* The click is its label's. */
+.playground-search__others input {
+  pointer-events: none;
+}
+
+.playground-search__others[hidden] {
+  display: none;
+}
+
 .playground-popup__title {
   font-weight: 600;
 }

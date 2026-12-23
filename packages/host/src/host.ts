@@ -49,7 +49,7 @@ import {
 } from './shelf.js';
 import { IndexService } from './index-service.js';
 import { bytesIfThere, differingFiles, foldersIn } from './folder-changes.js';
-import { filesByRipgrep, folderFiles } from './folder-files.js';
+import { filesByRipgrep, folderFiles, otherFiles } from './folder-files.js';
 import {
   createEntry,
   createScratch,
@@ -583,6 +583,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     );
   }
   connection.onRequest('git.files', (params) => folderFiles(text(params, 'path'), git, options.rg));
+  connection.onRequest('files.others', (params) =>
+    otherFiles(text(params, 'path'), git, options.rg),
+  );
   /** A file's text or bytes; binary (for text) and oversized files are refused with the reason. */
   const refusing = async <T>(reading: Promise<T>): Promise<T> => {
     try {

@@ -2082,7 +2082,9 @@ describe('the branches’ toolbar', () => {
           .map((option) => option.textContent),
       )
       .toEqual(['main', 'fix']);
-    await userEvent.keyboard('{Escape}');
+    // One chosen there is the filter alone.
+    await userEvent.keyboard('main{Enter}');
+    await expect.poll(() => asked().at(-1)?.branches).toEqual([main]);
     // As they're selected, once for each click; a directory alone is All.
     services.commands.execute('log.branches.onSelection.filter');
     await userEvent.click(named('other'));
@@ -2090,7 +2092,7 @@ describe('the branches’ toolbar', () => {
     await userEvent.click(named('fix'));
     await userEvent.keyboard('{/Control}');
     await expect.poll(() => asked().at(-1)?.branches).toEqual([fix, 'refs/heads/other']);
-    expect(asked()).toHaveLength(before + 3);
+    expect(asked()).toHaveLength(before + 4);
     await userEvent.click(named('Local'));
     await expect.poll(filterText).toBe('Branch');
     // The Log goes to a branch's head by one alone, not two.

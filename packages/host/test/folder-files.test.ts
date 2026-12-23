@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { filesByRipgrep, folderFiles, notARepository } from '../src/index.js';
+import { filesByRipgrep, folderFiles, notARepository, otherFiles } from '../src/index.js';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-folder-files-')));
 /** A folder without git: an ignore file, a hidden folder, a nested file. */
@@ -41,6 +41,15 @@ describe('folder files', () => {
     expect(await folderFiles(repo)).toEqual(['tracked.ts']);
     const broken = () => Promise.reject(new Error('fatal: bad object'));
     await expect(folderFiles(repo, broken)).rejects.toThrow('bad object');
+  });
+
+  it('lists the others, what’s ignored, in a repository or without one', async () => {
+    expect(await otherFiles(plain)).toEqual(['out/built.js']);
+    writeFileSync(join(repo, '.git', 'info', 'exclude'), 'node_modules\n');
+    mkdirSync(join(repo, 'node_modules', 'dep'), { recursive: true });
+    writeFileSync(join(repo, 'node_modules', 'dep', 'index.js'), '');
+    // Not git's own.
+    expect(await otherFiles(repo)).toEqual(['node_modules/dep/index.js']);
   });
 
   it('knows git’s failure outside a repository', () => {

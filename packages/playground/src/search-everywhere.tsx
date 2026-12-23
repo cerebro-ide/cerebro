@@ -5,6 +5,7 @@
 // Tab and Shift+Tab move between the tabs. The highlighted result's file shows below, at its place.
 // Go to File, Go to Class, Go to Symbol and Find Action open it on their own tab, as IntelliJ's do.
 
+import { ModifierTaps } from '@cerebro-ide/commands';
 import { signal } from '@cerebro-ide/reactive';
 import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup';
 import { active, hostFor } from './environments.js';
@@ -36,6 +37,8 @@ export type Result = PickerItem & { run: () => void; at?: Place };
 export interface SearchSources {
   /** The project's files, for the query to filter. */
   files: () => readonly Result[];
+  /** What's in the project's folder and isn't its file (ignored, as dependencies are): asked for. */
+  others: () => Promise<readonly Result[]>;
   /** The files opened lately, most recent first: what Files and All show before anything's typed. */
   recent: () => readonly Result[];
   /**
@@ -65,13 +68,35 @@ function grouped(results: readonly Result[], group: string | undefined): Result[
   });
 }
 
-/** Opens Search Everywhere on a tab. */
+/**
+ * Opens Search Everywhere on a tab. Double Shift while it's open includes the non-project items, or
+ * leaves them out, as IntelliJ's.
+ */
 export async function searchEverywhere(
   sources: SearchSources,
   start: SearchTab,
   typed = '',
 ): Promise<void> {
   const tab = signal(start);
+  /** Whether the non-project items are included: off each time, as IntelliJ's (a claim). */
+  const including = signal(false);
+  const others = signal<readonly Result[]>([]);
+  /** Files alone: the index has the project's definitions. */
+  const hasOthers = () => tab.get() === 'all' || tab.get() === 'files';
+  const toggle = () => {
+    including.set(!including.peek());
+    // Read each time, as they're many and seldom looked for.
+    if (including.peek()) {
+      sources.others().then(
+        (found) => {
+          others.set(found);
+        },
+        (error: unknown) => {
+          console.error('Listing the non-project files failed', error);
+        },
+      );
+    }
+  };
   const query = signal(typed);
   const classes = signal<Result[]>([]);
   const symbols = signal<Result[]>([]);
@@ -161,7 +186,13 @@ export async function searchEverywhere(
     return [...shown, more];
   };
   const files = (q: string) =>
-    q.trim() === '' ? sources.recent() : fuzzyFilter(sources.files(), q);
+    q.trim() === ''
+      ? sources.recent()
+      : [
+          ...fuzzyFilter(sources.files(), q),
+          // After the project's, however well they match.
+          ...(including.get() ? fuzzyFilter(others.get(), q) : []),
+        ];
   const items = (q: string): Result[] => {
     switch (tab.get()) {
       case 'classes':
@@ -195,6 +226,12 @@ export async function searchEverywhere(
   };
   // The picker reports a query as it changes: a text it starts with is asked for here.
   if (typed !== '') search();
+  // Its own, as a popup's keys don't get to the app's.
+  const taps = new ModifierTaps();
+  const onKeyUp = (event: KeyboardEvent) => {
+    if (taps.keyup(event) === 'Shift Shift' && hasOthers()) toggle();
+  };
+  window.addEventListener('keyup', onKeyUp);
   const chosen = await openPicker<Result>({
     label: 'Search Everywhere',
     query: typed,
@@ -202,8 +239,8 @@ export async function searchEverywhere(
     position: 'top',
     width: 800,
     empty: 'Nothing found',
-    header: () =>
-      TABS.map(({ id, label }) => (
+    header: () => [
+      ...TABS.map(({ id, label }) => (
         <button
           type="button"
           role="tab"
@@ -220,6 +257,22 @@ export async function searchEverywhere(
           {label}
         </button>
       )),
+      <label
+        class="playground-checkbox playground-search__others"
+        hidden={() => !hasOthers()}
+        on:mousedown={(event) => {
+          event.preventDefault();
+        }}
+        on:click={(event) => {
+          // Not the checkbox's own click, which would take the focus.
+          event.preventDefault();
+          toggle();
+        }}
+      >
+        <input type="checkbox" tabIndex={-1} checked={() => including.get()} />
+        Include non-project items
+      </label>,
+    ],
     items,
     preview: (item) => (item?.at ? <Preview at={item.at} /> : null),
     onQueryChange: (q) => {
@@ -228,6 +281,7 @@ export async function searchEverywhere(
       search();
     },
     onKey: (event) => {
+      taps.keydown(event);
       if (event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey) return false;
       const at = TABS.findIndex((t) => t.id === tab.peek());
       const next = TABS[
@@ -237,6 +291,7 @@ export async function searchEverywhere(
       return true;
     },
   }).result;
+  window.removeEventListener('keyup', onKeyUp);
   clearTimeout(timer);
   chosen?.run();
 }

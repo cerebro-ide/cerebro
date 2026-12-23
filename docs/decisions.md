@@ -7435,9 +7435,13 @@ below, other than following IntelliJ, are Claude's and open to change.
   (`GotoActionModel`, read in its source). Read as one typed, they were the popup's own field's,
   so the code editor's commands (Duplicate Line or Selection, Duplicate Entire Lines) weren't
   listed.
-- **Not yet:**
-  - "Include non-project items", the filter and "Open In Right Split" from IntelliJ's popup.
-  - Double Shift while the popup is open, which IntelliJ uses to include non-project items.
+- **Include non-project items** (added 2026-12-23), in All and Files, by its checkbox or double Shift
+  again, as IntelliJ's: the worktree's ignored files too, after the project's. Reading a dependency an
+  agent's code calls starts there. Files alone, as the index has the project's definitions only, and
+  off each time it opens. Asked of ripgrep as it's turned on: this repository's 38,000 took 0.12 s to
+  list, and at most 0.11 s to match against one letter (measured). Claude's choices, open to change.
+- **Not yet:** the filter and "Open In Right Split" from IntelliJ's popup; the classes and symbols of
+  non-project files.
 
 ## Search (2026-10-26)
 
