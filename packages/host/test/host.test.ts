@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { Connection, ErrorCodes } from '@cerebro-ide/protocol';
 import { repoFile } from '../src/host.js';
-import { describe, expect, it, vi, type Mock } from 'vitest';
+import { describe, expect, it, onTestFailed, vi, type Mock } from 'vitest';
 import {
   defaultHookCommand,
   defaultRebaseEditorCommand,
@@ -75,6 +75,15 @@ function connect(
   });
   host = new Connection((line) => {
     ui.receive(line);
+  });
+  // Where a test that fails had got to: one timed out in CI, stuck at a step not known (backlog).
+  onTestFailed(() => {
+    const { calls, settledResults } = git.mock;
+    const last = calls.slice(-5).map(([, args], index) => {
+      const settled = settledResults[Math.max(0, calls.length - 5) + index];
+      return `git ${args.join(' ')}: ${settled?.type ?? 'not called'}`;
+    });
+    console.log(['The last of git’s commands:', ...last].join('\n  '));
   });
   const stop = serveOn(host, {
     repo: '/default',

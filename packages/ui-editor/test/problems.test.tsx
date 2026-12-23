@@ -349,8 +349,8 @@ describe('problems', () => {
     await userEvent.keyboard('{Control>}{Home}{/Control}// ');
     // Moved with the edit, until the answer for the text as it is.
     expect(marked(root)).toEqual([['n', 'cerebro-problem--error']]);
-    await expect.poll(() => asked.length, { timeout: PROBLEMS_AFTER * 5 }).toBe(2);
-    expect(asked[1]?.startsWith('// const n')).toBe(true);
+    // Asked between two keys too, when they come further apart than that.
+    await expect.poll(() => asked.at(-1), { timeout: PROBLEMS_AFTER * 5 }).toMatch(/^\/\/ const n/);
     expect(marked(root)).toEqual([['n', 'cerebro-problem--error']]);
     release();
     await expect.poll(() => marked(root)).toEqual([]);
