@@ -505,6 +505,48 @@ describe('the Chat view', () => {
     ]);
   });
 
+  it('colours the code of an edit and a written file once it’s unfolded', async () => {
+    const tool = (id: string, name: string, input: unknown) => ({
+      kind: 'tool' as const,
+      id,
+      name,
+      input,
+    });
+    chat = [
+      tool('1', 'Edit', {
+        file_path: '/r/a.ts',
+        old_string: 'const a = 1;\nlet b;\nreturn;',
+        new_string: 'const a = 1;\nvar c;\nvar d;\nreturn;',
+      }),
+      tool('2', 'Write', { file_path: '/r/b.ts', content: 'const b = 1;\n\nlet c;\n' }),
+      tool('3', 'Write', { file_path: '/r/notes', content: 'const b' }),
+      tool('4', 'Bash', { command: 'const b' }),
+      tool('5', 'Stop', undefined),
+      tool('6', 'NotebookEdit', { file_path: '/r/c.ts', cell: 1 }),
+    ];
+    session('co', '/r');
+    const box = mount('co');
+    await expect.poll(() => box.querySelectorAll('details').length).toBe(6);
+    const calls = [...box.querySelectorAll('details')];
+    const text = calls.map((call) => call.textContent);
+    const coloured = (call: Element | undefined) =>
+      [...(call as Element).querySelectorAll('pre span')].map((span) => span.textContent);
+    expect(calls.flatMap(coloured)).toEqual([]);
+    for (const call of calls) call.open = true;
+    await expect.poll(() => coloured(calls[0])).toContain('const');
+    // Each line as it was, its words now coloured, each side's by its own text.
+    expect(coloured(calls[0]).filter((word) => /^[a-z]{3,}$/.test(word))).toEqual([
+      'const',
+      'let',
+      'var',
+      'var',
+      'return',
+    ]);
+    await expect.poll(() => coloured(calls[1])).toContain('let');
+    expect(calls.map((call) => call.textContent)).toEqual(text);
+    expect(calls.slice(2).flatMap(coloured)).toEqual([]);
+  });
+
   it('doesn’t go on asking for earlier entries when that fails', async () => {
     const failed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     chat = ['a', 'b'].map((id) => ({ kind: 'prompt', id, text: id, time: 1 }));

@@ -15,7 +15,7 @@ import { icon } from './icons.js';
 import { linkedFile, namedFile, type FilePlace } from './links.js';
 import { browse } from './markdown.js';
 import { hostOf, takesPrompt, written } from './sessions.js';
-import { linkOutput, questionsIn, ToolInput } from './tool-call.js';
+import { colourCode, linkOutput, questionsIn, ToolInput } from './tool-call.js';
 
 /** An entry of a session's conversation, as the host gives it. */
 export type ChatEntry =
@@ -266,6 +266,7 @@ export function ChatView(props: {
           details.addEventListener(
             'toggle',
             () => {
+              colourCode(details, item.input);
               const output = details.querySelector<HTMLElement>('.playground-chat__tool-result');
               if (output) void linkOutput(output, named);
             },

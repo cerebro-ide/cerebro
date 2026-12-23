@@ -3,7 +3,7 @@
 // questions with their choices; then its other fields, a line each. The names are Claude Code's (its
 // transcripts, 2.1.356).
 
-import { lineDiff, type Named } from '@cerebro-ide/ui-editor';
+import { codeLines, lineDiff, type Named } from '@cerebro-ide/ui-editor';
 import { linksIn } from '@cerebro-ide/ui-terminal';
 import { worktreeHolding } from './environments.js';
 import type { FilePlace } from './links.js';
@@ -24,6 +24,32 @@ function Edited(props: { was: string; now: string }): Node {
       ))}
     </pre>
   );
+}
+
+/**
+ * Colours the code in an unfolded call as its file's language has it: an edit's lines, each side
+ * read as a text of its own, or the text of a written file.
+ */
+export function colourCode(call: HTMLElement, input: unknown): void {
+  const {
+    file_path: path,
+    content,
+    old_string: was,
+    new_string: now,
+  } = (input ?? {}) as Readonly<Record<string, unknown>>;
+  if (typeof path !== 'string') return;
+  if (typeof was === 'string' && typeof now === 'string') {
+    const [before, after] = [codeLines(path, was), codeLines(path, now)];
+    const lines = call.querySelectorAll('.playground-chat__line');
+    lineDiff(was, now).forEach(({ kind }, index) => {
+      const old = kind === 'inserted' ? undefined : before.shift();
+      const code = kind === 'deleted' ? old : after.shift();
+      lines[index]?.replaceChildren(`${MARKS[kind]} `, code as Node);
+    });
+  } else if (typeof content === 'string') {
+    const text = codeLines(path, content).flatMap((line) => ['\n', line]);
+    call.querySelector('.playground-chat__tool-input')?.replaceChildren(...text.slice(1));
+  }
 }
 
 /** A question Claude asks with AskUserQuestion, and the choices it gives. */

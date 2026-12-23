@@ -4834,8 +4834,11 @@ sessions belong to the project, many to it, each knowing where it's working now.
   output"; the files and web addresses in it are links once it's unfolded (a failing test's line, a
   search's results), looked up as those in a reply. The file a call was given opens in the editor, at
   the line it was read from. Claude's
-  choice, open to change; that the web app shows edits as diffs is a claim. **Not yet:** the diff has
-  no line numbers (the call doesn't say where in the file it is), and code isn't highlighted.
+  choice, open to change; that the web app shows edits as diffs is a claim. An edit's code and a written
+  file's are in the editor's colours, by the file's name (added 2026-12-23), coloured once the call
+  is unfolded; each side of an edit is read as a text of its own, so one that starts inside a
+  comment or a string is coloured as code. **Not yet:** the diff has no line numbers (the call
+  doesn't say where in the file it is).
 - **A prompt sent from Chat** (the design: "Chat isn't read-only: it has a prompt field as Claude's
   web app has it"): a field below the conversation, a rounded box with its send button at its end,
   growing with its lines; Enter sends, Shift+Enter breaks the line, as the web app's. It goes into
