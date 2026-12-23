@@ -386,8 +386,7 @@ describe('Local History', () => {
     });
 
     it('is offered in the file’s own editor alone', () => {
-      const shown = (c?: unknown) =>
-        commands.get('history.showForSelection')?.visible?.(c);
+      const shown = (c?: unknown) => commands.get('history.showForSelection')?.visible?.(c);
       expect(shown()).toBe(true);
       // Not from the tab's menu, nor with another file's tab active: the editor isn't its.
       expect(shown({ group: 'g', tab: FILE, tabMenu: true })).toBe(false);
