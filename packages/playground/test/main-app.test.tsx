@@ -222,6 +222,19 @@ describe('Search Everywhere', () => {
     const opened = '/r/node_modules/dep/quux.js';
     await expect.poll(() => env().editor.activeGroup.activeTab?.id).toBe(opened);
     env().editor.close(env().editor.activeGroupId, opened);
+    // With Shift+Enter, in the split at the right.
+    env().editor.open({ id: '/r/left.ts', title: 'left.ts' });
+    const left = env().editor.activeGroupId;
+    await doubleShift();
+    await userEvent.keyboard('quux');
+    await doubleShift();
+    await expect.poll(popupItems).toContain('quux.js');
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    await expect.poll(() => env().editor.activeGroup.activeTab?.id).toBe(opened);
+    expect(env().editor.activeGroupId).not.toBe(left);
+    expect(env().editor.group(left).active).toBe('/r/left.ts');
+    env().editor.close(env().editor.activeGroupId, opened);
+    env().editor.close(left, '/r/left.ts');
   });
 });
 

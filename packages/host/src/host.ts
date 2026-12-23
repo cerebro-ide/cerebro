@@ -2030,8 +2030,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   /** A session renamed in Claude Code (`/rename`, which runs no hook) has that name here too. */
   const renamedInside = async (id: string) => {
     const store = await sessions;
-    const transcript = store.get(id)?.transcript;
-    const title = transcript === undefined ? undefined : await titleIn(transcript);
+    // Asked of one whose transcript is known.
+    const { transcript } = store.get(id) as { transcript: string };
+    const title = await titleIn(transcript);
     const session = title === undefined ? undefined : store.titled(id, title);
     if (session) connection.notify('sessions.changed', session);
   };
