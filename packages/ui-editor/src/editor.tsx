@@ -119,7 +119,15 @@ import { breadcrumbs, type BreadcrumbsPlace } from './breadcrumbs.js';
 import { stickyHeight, stickyLines } from './sticky-lines.js';
 import { columnMode, toggleColumnMode } from './column-mode.js';
 import { goToProblem, problemHighlights, type AskProblems } from './problems.js';
-import { definitionLinks, usageHighlights, type AskDefinition, type AskUsages } from './usages.js';
+import {
+  definitionLinks,
+  forgetUsages,
+  goingToUsage,
+  highlightingUsages,
+  usageHighlights,
+  type AskDefinition,
+  type AskUsages,
+} from './usages.js';
 import { kept } from './kept.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
@@ -391,6 +399,8 @@ export interface EditorKeys {
   methodDown?: readonly string[];
   methodUp?: readonly string[];
   findUsages?: readonly string[];
+  /** Highlight Usages in File: the symbol's at the caret, kept as it moves on. */
+  highlightUsages?: readonly string[];
   find?: readonly string[];
   replace?: readonly string[];
   /** Basic code completion: what can go at the caret. */
@@ -500,6 +510,7 @@ export const DEFAULT_KEYS: Required<EditorKeys> = {
   methodDown: ['Alt-ArrowDown'],
   methodUp: ['Alt-ArrowUp'],
   findUsages: ['Alt-F7'],
+  highlightUsages: ['Mod-Shift-F7'],
   find: ['Mod-f'],
   replace: ['Mod-r'],
   complete: ['Ctrl-Space'],
@@ -1609,6 +1620,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       ...going('goToImplementation', props.onGoToImplementation),
       ...going('goToTypeDeclaration', props.onGoToTypeDeclaration),
       ...going('findUsages', props.onFindUsages),
+      actionKeys('highlightUsages', keys.highlightUsages, highlightingUsages(props.usages)),
       // CodeMirror's, as IntelliJ's `EditorMatchBrace`; in a read-only editor too.
       actionKeys('matchBrace', keys.matchBrace, cursorMatchingBracket),
       actionKeys('codeBlockStart', keys.codeBlockStart, movingToCodeBlock(false, false)),
@@ -1711,6 +1723,8 @@ export function CodeEditor(props: CodeEditorProps): Node {
   const actions = () => {
     const keys = { ...DEFAULT_KEYS, ...props.keys?.() };
     return [
+      // Before the find bar's, which has them while it's open.
+      keymap.of([{ key: 'F3', run: goingToUsage(true), shift: goingToUsage(false) }]),
       findAndReplace(doc !== undefined, keys),
       doc && props.completions ? completionKeys(keys.complete) : [],
       props.documentation
@@ -1817,7 +1831,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     fullWidth,
     selection,
     // After the selection: a later layer beneath goes lower.
-    props.usages ? usageHighlights(props.usages) : [],
+    usageHighlights(props.usages),
     props.problems ? problemHighlights(props.problems, props.onShowProblems) : [],
     bulb ?? [],
     doc && props.completions
@@ -1871,6 +1885,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       // IntelliJ's for other actions, and went to the editor first (measured in the app: Ctrl+Shift+K,
       // Push, also deleted the line; Alt+Shift+Down copied it, where IntelliJ moves it).
       { key: 'Escape', run: simplifySelection },
+      { key: 'Escape', run: forgetUsages },
       // Chromium's own Ctrl+Shift+Backspace and Ctrl+Shift+Delete delete to the line's start and
       // end (measured in the editor); IntelliJ's editor has neither, and gives the keys to Last
       // Edit Location and Unwrap/Remove. Kept from the text, and left to the app's keymap.

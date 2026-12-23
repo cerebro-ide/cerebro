@@ -173,6 +173,87 @@ describe('usages at the caret', () => {
     await expect.poll(() => drawn(root).length).toBeGreaterThan(0);
   });
 
+  describe('kept by Highlight Usages in File', () => {
+    const LONG = 'const extra = 1;\nlog(extra);\nother(extra);\nextraordinary, log\n';
+    const usages = (at: Place) =>
+      Promise.resolve(at.line === 1 && at.column >= 4 && at.column <= 9 ? EXTRA : []);
+    const toggle = () => userEvent.keyboard('{Control>}{Shift>}{F7}{/Shift}{/Control}');
+
+    it('stay as the caret moves on, beside others’, until it’s run on one again, or Escape', async () => {
+      const root = mount({ document: new EditorDocument(LONG), usages });
+      await clickAt(root, 'extra', 1);
+      await toggle();
+      await expect.poll(() => drawn(root).length).toBe(2);
+      await clickAt(root, 'other');
+      await settle();
+      expect(drawn(root).map(({ write }) => write)).toEqual([true, false]);
+      // One the server says nothing of: the word, whole, wherever it is.
+      await clickAt(root, 'log');
+      await toggle();
+      await expect.poll(() => drawn(root).length).toBe(4);
+      // They move with the text.
+      await userEvent.keyboard('{Control>}{Home}{/Control}x');
+      expect(drawn(root)[0]?.left).toBeCloseTo(wordRect(root, 'extra', 0).left, 0);
+      await clickAt(root, 'log', 1);
+      await toggle();
+      await expect.poll(() => drawn(root).length).toBe(2);
+      await userEvent.keyboard('{Escape}');
+      expect(drawn(root)).toEqual([]);
+    });
+
+    it('are gone to by F3 and Shift+F3, round the ends; the find bar’s keys while it’s open', async () => {
+      const lines: number[] = [];
+      const root = mount({ text: LONG, usages, onCaret: ({ line }) => lines.push(line) });
+      await clickAt(root, 'extra', 1);
+      await toggle();
+      await expect.poll(() => drawn(root).length).toBe(2);
+      const go = async (keys: string) => {
+        await userEvent.keyboard(keys);
+        return lines.at(-1);
+      };
+      expect(await go('{F3}')).toBe(0);
+      expect(await go('{F3}')).toBe(1);
+      expect(await go('{Shift>}{F3}{/Shift}')).toBe(0);
+      expect(await go('{Shift>}{F3}{/Shift}')).toBe(1);
+      await userEvent.keyboard('{Control>}f{/Control}');
+      await userEvent.keyboard('other');
+      expect(await go('{F3}')).toBe(2);
+    });
+
+    it('are of the text selected, within words too; and with no server, of the word', async () => {
+      const root = mount({ text: LONG });
+      await userEvent.dblClick(root.querySelector('.cm-line') as Element, {
+        position: { x: 60, y: 8 },
+      });
+      await toggle();
+      expect(drawn(root)).toHaveLength(4);
+      await toggle();
+      expect(drawn(root)).toEqual([]);
+      await clickAt(root, 'extra', 1);
+      await toggle();
+      await expect.poll(() => drawn(root).length).toBe(3);
+      await userEvent.keyboard('{Escape}{Control>}{End}{/Control}');
+      // On no word: none.
+      await toggle();
+      expect(drawn(root)).toEqual([]);
+    });
+
+    it('aren’t kept by an answer for the text before an edit', async () => {
+      let answer: (found: Usage[]) => void = () => undefined;
+      const root = mount({
+        document: new EditorDocument(LONG),
+        usages: () => new Promise<Usage[]>((resolve) => (answer = resolve)),
+      });
+      await clickAt(root, 'extra', 1);
+      await toggle();
+      const late = answer;
+      await userEvent.keyboard('x');
+      late(EXTRA);
+      await wait(20);
+      expect(drawn(root)).toEqual([]);
+    });
+  });
+
   it('marks them on the scrollbar’s band: where they’re shown, or scaled in a long text', async () => {
     const root = mount({
       document: new EditorDocument(TEXT),
@@ -283,8 +364,8 @@ describe('usages at the caret', () => {
     const root = mount({ document: new EditorDocument(TEXT) });
     await clickAt(root, 'extra', 1);
     await settle();
-    expect(root.querySelector('.cerebro-usageLayer')).toBeNull();
-    expect(root.querySelector('.cerebro-stripe')).toBeNull();
+    expect(drawn(root)).toEqual([]);
+    expect(root.querySelector('.cerebro-usageMark')).toBeNull();
   });
 });
 

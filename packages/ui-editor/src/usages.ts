@@ -5,6 +5,8 @@
 //   text: written apart from read. The symbol's, not the word's: another variable of the same name,
 //   in another function, isn't one (the language server tells them apart). Each is marked on the
 //   error stripe too (`stripe.ts`), as IntelliJ's.
+// - **Usages kept** (Highlight Usages in File): a symbol's, shown as the caret moves on, F3 going
+//   from one to the next.
 // - **A link under the pointer** with Ctrl or Cmd held: the word under it, when it has a
 //   definition, in the link colour and underlined, as Ctrl+click goes there.
 
@@ -14,7 +16,9 @@ import {
   StateField,
   type EditorState,
   type Extension,
+  type Transaction,
 } from '@codemirror/state';
+import { searchPanelOpen } from '@codemirror/search';
 import { errorStripe, lineTooltip, stripeMarks, type StripeMark } from './stripe.js';
 import {
   Decoration,
@@ -22,6 +26,7 @@ import {
   layer,
   RectangleMarker,
   ViewPlugin,
+  type Command,
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
@@ -61,27 +66,60 @@ export function placeAt(state: EditorState, pos: number): Place {
   return { line: line.number - 1, column: pos - line.from };
 }
 
-const setUsages = StateEffect.define<readonly { from: number; to: number; write: boolean }[]>();
+/** A usage where it is in the text. */
+interface Shown {
+  from: number;
+  to: number;
+  write: boolean;
+}
 
-/** The usages shown, moved along with edits. */
-const usagesField = StateField.define<readonly { from: number; to: number; write: boolean }[]>({
+const setUsages = StateEffect.define<readonly Shown[]>();
+
+const moved = (usages: readonly Shown[], tr: Transaction): readonly Shown[] =>
+  usages.map((u) => ({
+    from: tr.changes.mapPos(u.from, 1),
+    to: tr.changes.mapPos(u.to, -1),
+    write: u.write,
+  }));
+
+/** The usages of the symbol at the caret, moved along with edits. */
+const atCaret = StateField.define<readonly Shown[]>({
   create: () => [],
   update(usages, tr) {
     for (const effect of tr.effects) if (effect.is(setUsages)) return effect.value;
-    if (!tr.docChanged) return usages;
-    return usages.map((u) => ({
-      from: tr.changes.mapPos(u.from, 1),
-      to: tr.changes.mapPos(u.to, -1),
-      write: u.write,
-    }));
+    return tr.docChanged ? moved(usages, tr) : usages;
   },
 });
 
+const setPinned = StateEffect.define<readonly (readonly Shown[])[]>();
+
+/** Highlight Usages in File's: each symbol's usages, kept until it's run on one again, or Escape. */
+const pinned = StateField.define<readonly (readonly Shown[])[]>({
+  create: () => [],
+  update(symbols, tr) {
+    for (const effect of tr.effects) if (effect.is(setPinned)) return effect.value;
+    return tr.docChanged ? symbols.map((usages) => moved(usages, tr)) : symbols;
+  },
+});
+
+const together = (state: EditorState): readonly Shown[] => {
+  const kept = state.field(pinned).flat();
+  const starts = new Set(kept.map(({ from }) => from));
+  return [...kept, ...state.field(atCaret).filter(({ from }) => !starts.has(from))];
+};
+
+/** The usages shown: those kept, and the caret's that aren't among them. */
+const usagesField = StateField.define<readonly Shown[]>({
+  create: together,
+  update: (usages, { startState, state }) =>
+    startState.field(pinned) === state.field(pinned) &&
+    startState.field(atCaret) === state.field(atCaret)
+      ? usages
+      : together(state),
+});
+
 /** The usages' marks on the error stripe, made once for each set of usages shown. */
-const usageMarks = new WeakMap<
-  readonly { from: number; to: number; write: boolean }[],
-  StripeMark[]
->();
+const usageMarks = new WeakMap<readonly Shown[], StripeMark[]>();
 const stripe = stripeMarks.of((state) => {
   const usages = state.field(usagesField);
   let marks = usageMarks.get(usages);
@@ -97,43 +135,120 @@ const stripe = stripeMarks.of((state) => {
   return marks;
 });
 
+const inText = (state: EditorState, found: readonly Usage[]): readonly Shown[] =>
+  found.map((u) => ({
+    from: positionOf(state, u.from),
+    to: positionOf(state, u.to),
+    write: u.write,
+  }));
+
+/** Everywhere a text is, as it's written; `whole`: not within a longer word. */
+function textsIn(state: EditorState, text: string, whole: boolean): readonly Shown[] {
+  const all = state.doc.toString();
+  const found: Shown[] = [];
+  for (let from = all.indexOf(text); from >= 0; from = all.indexOf(text, from + text.length)) {
+    const to = from + text.length;
+    const word = whole ? state.wordAt(from) : undefined;
+    if (!word || (word.from === from && word.to === to)) found.push({ from, to, write: false });
+  }
+  return found;
+}
+
 /**
- * The usages of the symbol at the caret, asked of `ask` once the caret stays, and drawn as a layer
+ * Highlight Usages in File, as IntelliJ's: the usages of the symbol at the caret kept as it moves
+ * on, beside others' kept before; on one of them, they're let go. Of the text selected, everywhere
+ * it is; of a word `ask` says nothing of (a language with no server), everywhere the word is.
+ */
+export const highlightingUsages =
+  (ask: AskUsages | undefined): Command =>
+  (view) => {
+    const { state } = view;
+    const { head, from, to, empty } = state.selection.main;
+    const symbols = state.field(pinned);
+    const there = symbols.filter((usages) => usages.some((u) => u.from <= head && head <= u.to));
+    if (there.length > 0) {
+      view.dispatch({ effects: setPinned.of(symbols.filter((one) => !there.includes(one))) });
+      return true;
+    }
+    const keep = (usages: readonly Shown[]) => {
+      view.dispatch({ effects: setPinned.of([...view.state.field(pinned), usages]) });
+    };
+    if (!empty) {
+      keep(textsIn(state, state.sliceDoc(from, to), false));
+      return true;
+    }
+    const word = state.wordAt(head);
+    if (!word) return false;
+    void (ask?.(placeAt(state, head)) ?? Promise.resolve(undefined)).then((found) => {
+      // Edited since: the places are another text's.
+      if (view.state.doc !== state.doc) return;
+      keep(
+        found?.length
+          ? inText(state, found)
+          : textsIn(state, state.sliceDoc(word.from, word.to), true),
+      );
+    });
+    return true;
+  };
+
+/** F3 and Shift+F3 while usages are kept: the caret to the next or the previous, round the ends. */
+export const goingToUsage =
+  (forward: boolean): Command =>
+  (view) => {
+    const starts = [...new Set(view.state.field(pinned).flatMap((all) => all.map((u) => u.from)))];
+    // The find bar's while it's open.
+    if (starts.length === 0 || searchPanelOpen(view.state)) return false;
+    starts.sort((a, b) => a - b);
+    const { head } = view.state.selection.main;
+    const to = forward
+      ? (starts.find((start) => start > head) ?? starts[0])
+      : (starts.findLast((start) => start < head) ?? starts.at(-1));
+    view.dispatch({ selection: { anchor: to as number }, scrollIntoView: true });
+    return true;
+  };
+
+/** Escape: lets go of the usages kept. */
+export const forgetUsages: Command = (view) => {
+  if (view.state.field(pinned).length === 0) return false;
+  view.dispatch({ effects: setPinned.of([]) });
+  return true;
+};
+
+/**
+ * The usages of the symbol at the caret, asked of `ask` once the caret stays, and those kept, drawn as a layer
  * beneath the selection's, so a selection over one shows.
  */
-export function usageHighlights(ask: AskUsages, after = USAGES_AFTER): Extension {
-  const asker = ViewPlugin.define((view) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const schedule = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        const { state } = view;
-        const head = state.selection.main.head;
-        void ask(placeAt(state, head)).then((found) => {
-          // Moved or edited since: a later question answers.
-          if (view.state.doc !== state.doc || view.state.selection.main.head !== head) return;
-          const usages = (found ?? []).map((u) => ({
-            from: positionOf(state, u.from),
-            to: positionOf(state, u.to),
-            write: u.write,
-          }));
-          view.dispatch({ effects: setUsages.of(usages) });
-        });
-      }, after);
-    };
-    schedule();
-    return {
-      update(update: ViewUpdate) {
-        if (update.docChanged || update.selectionSet) schedule();
-      },
-      destroy() {
+export function usageHighlights(ask: AskUsages | undefined, after = USAGES_AFTER): Extension {
+  const asker = (ask: AskUsages) =>
+    ViewPlugin.define((view) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const schedule = () => {
         clearTimeout(timer);
-      },
-    };
-  });
+        timer = setTimeout(() => {
+          const { state } = view;
+          const head = state.selection.main.head;
+          void ask(placeAt(state, head)).then((found) => {
+            // Moved or edited since: a later question answers.
+            if (view.state.doc !== state.doc || view.state.selection.main.head !== head) return;
+            view.dispatch({ effects: setUsages.of(inText(state, found ?? [])) });
+          });
+        }, after);
+      };
+      schedule();
+      return {
+        update(update: ViewUpdate) {
+          if (update.docChanged || update.selectionSet) schedule();
+        },
+        destroy() {
+          clearTimeout(timer);
+        },
+      };
+    });
   return [
+    atCaret,
+    pinned,
     usagesField,
-    asker,
+    ask ? asker(ask) : [],
     stripe,
     errorStripe,
     layer({

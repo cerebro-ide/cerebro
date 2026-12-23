@@ -28,6 +28,7 @@ const LABELS: Readonly<Record<Exclude<EditorAction, 'rename'>, string>> = {
   methodDown: 'N&ext Method',
   methodUp: 'Prev&ious Method',
   findUsages: 'Find &Usages',
+  highlightUsages: '&Highlight Usages in File',
   complete: '&Basic',
   quickDocumentation: 'Quick &Documentation',
   quickDefinition: 'Quic&k Definition',
@@ -218,6 +219,7 @@ function contributeMenus(menus: MenuRegistry): void {
   add('main/edit/find', 'selectAllOccurrences', 'a');
   add('main/edit/find', 'selectNextOccurrence', 'a');
   add('main/edit/find', 'unselectOccurrence', 'a');
+  add('main/edit/find', 'highlightUsages', 'd');
   // After the Find group, before `EditSelectGroup` and in its section.
   menus.contribute({
     menu: 'main/edit',

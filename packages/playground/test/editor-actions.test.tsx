@@ -135,6 +135,8 @@ describe('the editor’s actions as commands', () => {
       'Select All Occurrences',
       'Add Selection for Next Occurrence',
       'Unselect Occurrence',
+      '---',
+      '&Highlight Usages in File',
     ]);
     expect(shown('main/edit')).toEqual([
       'Column Selection &Mode',
