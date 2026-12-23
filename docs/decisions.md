@@ -1932,9 +1932,18 @@ Problems tool window, then Alt+Enter).
   - Visual Studio: Alt+Enter, Ctrl+. and Alt+Shift+F10.
   - All the others: Alt+Enter. It's IntelliJ IDEA's, and their files don't name the action, so
     they take it from their parents.
-- **Not yet:** IntelliJ's bulb beside the line; its own intentions, which the servers don't give
-  (Adjust code style settings); actions that are commands, and edits to other files; source
-  actions (Fix All; Organize Imports is Optimize Imports, see its entry); a fix's submenu (IntelliJ's arrow, to suppress an
+- **A bulb by the caret's line** (added 2026-12-23), as WebStorm's (its help, "Intention actions": "in
+  the editor next to the current line"; yellow, or red with an exclamation mark for a severe
+  problem; a click lists the actions): once the caret has stayed 200 ms (a claim) at a problem its
+  server has an action for; red at an error. It's asked only at a problem, as the servers' actions
+  are fixes for those (above). It goes as the caret leaves the problem or the text is edited.
+  - **In the gutter markers' column,** which has room for it, so it covers no text and moves none.
+    Claude's choice, open to change, as are its drawing and its colours (the problems' icons').
+- **Not yet:** WebStorm's setting to hide the bulb (Editor → General → Appearance, "Show intention
+  bulb"); its own intentions, which the servers don't give
+  (Adjust code style settings); actions that are commands, and edits to other files (measured
+  2026-12-23 on 24 problems of a TypeScript and a Python file: every action either server gave was
+  an edit to that file, so none was left out); source actions (Fix All; Organize Imports is Optimize Imports, see its entry); a fix's submenu (IntelliJ's arrow, to suppress an
   inspection).
 
 ## Code completion (2026-11-03)

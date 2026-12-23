@@ -3313,6 +3313,21 @@ describe('context actions', () => {
       expect.objectContaining({ worktree: '/r', path: '/r/src/f.ts' }),
     );
   });
+
+  it('show a bulb by the caret’s line at a problem, which lists them', async () => {
+    const start = { line: 0, column: 0 };
+    answers.set('lsp.problems', [
+      { from: start, to: { line: 0, column: 3 }, severity: 'error', message: 'No.' },
+    ]);
+    answers.set('lsp.contextActions', [
+      { title: 'Declare y', edits: [{ from: start, to: start, text: 'let y;\n' }] },
+    ]);
+    env().editor.open({ id: '/r/src/bulb.ts', title: 'bulb.ts' });
+    const bulb = await vi.waitUntil(() => editorRoot()?.querySelector('.cerebro-bulb'));
+    await userEvent.click(bulb);
+    expect(await popupItems()).toEqual(['Declare y']);
+    await userEvent.keyboard('{Escape}');
+  });
 });
 
 describe('completion', () => {

@@ -110,6 +110,7 @@ export {
   type Problem,
   type Severity,
 } from './problems.js';
+export { BULB_AFTER, type AskContextActions } from './bulb.js';
 export { MARKS_AFTER, type AskMarks, type Mark, type MarkerKind } from './markers.js';
 export type { AskInlays, Inlay, InlayKind } from './inlays.js';
 export { usagesText, type AskVision, type Vision } from './code-vision.js';

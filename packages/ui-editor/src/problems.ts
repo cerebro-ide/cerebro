@@ -95,6 +95,12 @@ const problemsField = StateField.define<readonly Placed[]>({
   },
 });
 
+/** The problems at the caret, their ends included, the worst first. */
+export function problemsAt(state: EditorState): readonly Placed[] {
+  const { head } = state.selection.main;
+  return state.field(problemsField).filter((p) => p.from <= head && head <= p.to);
+}
+
 /** A problem's classes in the text, by how bad it is and its tags; none for a bare hint. */
 function classesOf(problem: Placed): string {
   const classes = problem.severity === 'hint' ? [] : [`cerebro-problem--${problem.severity}`];

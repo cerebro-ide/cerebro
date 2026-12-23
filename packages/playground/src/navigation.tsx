@@ -677,6 +677,11 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       }
     },
 
+    /** Whether anything can be done at the caret: the bulb's question. */
+    async hasContextActions(asked: Asked): Promise<boolean> {
+      return ((await ask<ContextAction[]>('lsp.contextActions', asked)) ?? []).length > 0;
+    },
+
     /**
      * What can be done at the caret, from the file's language server, listed below it, as
      * IntelliJ's Show Context Actions (Alt+Enter). The one chosen is made in the document, as an

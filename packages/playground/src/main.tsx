@@ -2664,6 +2664,8 @@ function Code(props: { path: string; env: string }) {
                     at: { line: number; column: number },
                     caret: Pick<Element, 'getBoundingClientRect'>,
                   ) => void navigation.contextActions(asked(state, at), caret, state),
+                  hasContextActions: (at: { line: number; column: number }) =>
+                    navigation.hasContextActions(asked(state, at)),
                   usages: (at: { line: number; column: number }) =>
                     navigation.usages(asked(state, at)),
                   documentation: (at: { line: number; column: number }) =>
