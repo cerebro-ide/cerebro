@@ -95,20 +95,39 @@ function resultText(content: unknown): string {
     .join('\n');
 }
 
-/** What a page has of a conversation: which transcript's, and up to which of its changes. */
+/**
+ * What a page has of a conversation: which transcript's, up to which of its changes, and from which
+ * entry on, by its index.
+ */
 export interface Had {
   of: string;
   revision: number;
+  first: number;
 }
 
-/** A session's conversation: its entries from one on, those before it as the page has them. */
+/** What a page asks of a conversation: its last entries, or on from what it has. */
+export interface Asked {
+  had?: Had;
+  /** More of those before what it has. */
+  earlier?: boolean;
+  /** Those from this prompt on. */
+  prompt?: string;
+}
+
+/** A session's conversation, from its entry `first` on: those that aren't as the page has them. */
 export interface Chat extends Had {
-  /** The index of the first entry given. */
+  /** The index of the first entry given: those from `first` to it are as the page has them. */
   from: number;
   entries: ChatEntry[];
   /** The tokens in its context after its last answer; none before the first. */
   context?: number;
 }
+
+/**
+ * How many of a conversation's entries a page is given to start with, and more at a time: all of
+ * them took a page 3.3 s to show at 3,400 entries, and 24 s at 38,000 (measured).
+ */
+const SHARE = 200;
 
 /** How much of a transcript is read at a time: the host answers others between. */
 const PIECE = 1024 * 1024;
@@ -125,8 +144,8 @@ const PIECE = 1024 * 1024;
  * string, or text and image blocks) and `is_error`.
  */
 export class Transcript {
-  /** Told to the page, so what it has of another isn't taken for this one's. */
-  readonly #id = randomUUID();
+  /** Told to the page, so what it has of another, or before a restart, isn't taken for this one's. */
+  #id = randomUUID();
   #entries: ChatEntry[] = [];
   /** The change each entry was last made or altered in. */
   #changed: number[] = [];
@@ -143,15 +162,22 @@ export class Transcript {
 
   constructor(private readonly file: string) {}
 
-  /** The conversation, as far as it's written: what changed since a page read it, or all. */
-  async chat(had?: Had): Promise<Chat> {
+  /** The conversation's end, as far as it's written, as a page asks. */
+  async chat(asked: Asked = {}): Promise<Chat> {
     await this.#read();
-    const since = had?.of === this.#id ? had.revision : 0;
-    const first = this.#changed.findIndex((revision) => revision > since);
-    const from = first < 0 ? this.#entries.length : first;
+    const length = this.#entries.length;
+    const had = asked.had?.of === this.#id ? asked.had : undefined;
+    const has = had?.first ?? length;
+    const share = had && !asked.earlier ? has : Math.max(0, has - SHARE);
+    const prompt = this.#entries.findIndex((e) => e.kind === 'prompt' && e.id === asked.prompt);
+    const first = prompt < 0 ? share : Math.min(share, prompt);
+    // More than it has: all of it from there; else from the first that changed since.
+    const altered = this.#changed.findIndex((r, i) => i >= first && r > (had?.revision ?? 0));
+    const from = first < has ? first : altered < 0 ? length : altered;
     return {
       of: this.#id,
       revision: this.#revision,
+      first,
       from,
       entries: this.#entries.slice(from),
       ...(this.#context === undefined ? {} : { context: this.#context }),
@@ -204,6 +230,7 @@ export class Transcript {
 
   /** Another file, or one written anew: read from its start. */
   #restart(inode: bigint): void {
+    this.#id = randomUUID();
     this.#inode = inode;
     this.#at = 0;
     this.#rest = [];

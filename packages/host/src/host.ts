@@ -20,7 +20,7 @@ import {
 import { claudeVersion, findClaude } from './claude.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { SessionStore } from './sessions.js';
-import { Transcripts, TranscriptWatch, type Had } from './transcripts.js';
+import { Transcripts, TranscriptWatch, type Asked } from './transcripts.js';
 import { sessionChanges, SESSIONS } from './session-changes.js';
 import { listTurns, TurnRecorder, worktreeAt } from './turns.js';
 import {
@@ -1940,7 +1940,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const transcript = (await sessions).get(id)?.transcript;
     if (transcript === undefined) return null;
     watched.watch(id, transcript);
-    return transcripts.of(transcript).chat((params as { had?: Had }).had);
+    return transcripts.of(transcript).chat(params as Asked);
   });
   // The user's groups: each change told as the whole list, in order.
   const groupsChanged = async () => {

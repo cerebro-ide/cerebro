@@ -24,10 +24,23 @@ let context: number | undefined;
 const has: unknown[] = [];
 /** The first entry given: those before it are the view's. */
 let from = 0;
+/** The first entry the view is given to start with; `earlier` takes two more. */
+let first = 0;
 const host = new FakeHost({
-  'sessions.chat': ({ had }: { had?: unknown }) => {
-    has.push(had);
-    return { of: 'x', revision: has.length, from, entries: chat.slice(from), context };
+  'sessions.chat': (params: { had?: { first: number }; earlier?: true; prompt?: string }) => {
+    has.push(params.had);
+    const had = params.had?.first ?? first;
+    const at = chat.findIndex((e) => e.id === params.prompt);
+    const start = params.earlier ? Math.max(0, had - 2) : at < 0 ? had : Math.min(had, at);
+    const given = Math.max(from, start);
+    return {
+      of: 'x',
+      revision: has.length,
+      first: start,
+      from: given,
+      entries: chat.slice(given),
+      context,
+    };
   },
 });
 const broken = new FakeHost({
@@ -51,6 +64,8 @@ let dispose: (() => void) | undefined;
 afterEach(() => {
   dispose?.();
   dispose = undefined;
+  first = 0;
+  from = 0;
 });
 
 const mount = (id: string) => {
@@ -230,8 +245,65 @@ describe('the Chat view', () => {
     written.set('d', 2);
     await expect.poll(() => has.length).toBe(3);
     expect(shown()).toEqual(['a', 'c', 'd']);
-    from = 0;
-    expect(has).toEqual([undefined, { of: 'x', revision: 1 }, { of: 'x', revision: 2 }]);
+    expect(has).toEqual([
+      undefined,
+      { of: 'x', revision: 1, first: 0 },
+      { of: 'x', revision: 2, first: 0 },
+    ]);
+  });
+
+  it('starts with its last entries, and has those before as it’s scrolled up', async () => {
+    chat = Array.from({ length: 40 }, (_, i) => ({
+      kind: 'prompt',
+      id: `p${String(i)}`,
+      text: `${String(i)}\nx`,
+      time: i,
+    }));
+    first = 28;
+    session('e', '/r');
+    const box = mount('e');
+    const list = () => box.querySelector('.playground-chat__list') as HTMLElement;
+    const shown = () =>
+      [...box.querySelectorAll('.playground-chat__prompt')].map((p) => p.getAttribute('data-id'));
+    const ids = (from: number) => chat.slice(from).map((e) => e.id);
+    await expect.poll(shown).toEqual(ids(28));
+    await expect
+      .poll(() => list().scrollTop + list().clientHeight)
+      .toBeGreaterThan(list().scrollHeight - 4);
+    const had = shown();
+    // Scrolled up: more above, and what shows stays where it is.
+    const kept = box.querySelector(`[data-id="${String(had[1])}"]`) as HTMLElement;
+    list().scrollTop = 40;
+    const top = kept.getBoundingClientRect().top;
+    await expect.poll(() => shown().length).toBeGreaterThan(had.length);
+    await expect.poll(() => list().scrollTop).toBeGreaterThan(list().clientHeight);
+    expect(kept.getBoundingClientRect().top).toBeCloseTo(top, 0);
+    expect(shown()).toEqual(ids(40 - shown().length));
+    // A prompt before them, opened from the tool window; one that's in no entry is asked for once.
+    showPrompt('e', 'p3');
+    await expect.poll(() => shown()[0]).toBe('p1');
+    const prompt = box.querySelector('[data-id="p3"]') as HTMLElement;
+    expect(prompt.getBoundingClientRect().top - list().getBoundingClientRect().top).toBeCloseTo(
+      16,
+      0,
+    );
+    const asked = has.length;
+    showPrompt('e', 'none');
+    await expect.poll(() => has.length).toBe(asked + 1);
+  });
+
+  it('has more than its last entries at once when they don’t fill it', async () => {
+    chat = Array.from({ length: 9 }, (_, i) => ({
+      kind: 'prompt',
+      id: `p${String(i)}`,
+      text: 'x',
+      time: i,
+    }));
+    first = 8;
+    session('q', '/r');
+    const box = mount('q');
+    const prompts = () => box.querySelectorAll('.playground-chat__prompt').length;
+    await expect.poll(prompts).toBeGreaterThan(1);
   });
 
   it('stays at its end as it grows, unless scrolled up', async () => {
@@ -265,10 +337,12 @@ describe('the Chat view', () => {
   it('says why it couldn’t read, and shows none without a host', async () => {
     const failed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     session('s1', '/s');
-    mount('s1');
+    const unread = mount('s1').querySelector('.playground-chat__entries');
+    expect(unread?.textContent).toBe('Loading…');
     await vi.waitFor(() => {
       expect(failed).toHaveBeenCalledWith('Reading the conversation failed', expect.anything());
     });
+    expect(unread?.textContent).toBe('No conversation yet');
     failed.mockRestore();
     dispose?.();
     session('t1', '/t');
