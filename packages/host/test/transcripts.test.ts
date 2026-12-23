@@ -128,26 +128,45 @@ describe('a session’s conversation', () => {
     const first = await read.chat();
     expect([first.from, texts(first)]).toEqual([0, ['One', 'Bash: …', 'Meanwhile']]);
     // Nothing written since: nothing given.
-    const same = await read.chat(first);
+    const same = await read.chat({ had: first });
     expect([same.from, same.entries]).toEqual([3, []]);
     // A line half written waits for its end, a character of it cut in two; a tool's result changes its call.
     const line = Buffer.from(`${user('p2', 'Deux é')}\n`);
     const cut = line.indexOf('é') + 1;
     appendFileSync(file, `${result('r1', 't1', 'ok')}\n`);
     appendFileSync(file, line.subarray(0, cut));
-    const second = await read.chat(same);
+    const second = await read.chat({ had: same });
     expect([second.from, texts(second)]).toEqual([1, ['Bash: ok', 'Meanwhile']]);
     appendFileSync(file, line.subarray(cut));
-    const third = await read.chat(second);
+    const third = await read.chat({ had: second });
     expect([third.from, texts(third)]).toEqual([3, ['Deux é']]);
     // A page with an earlier reading, or another transcript's, or none.
-    expect((await read.chat(first)).from).toBe(1);
-    expect((await read.chat({ ...third, of: 'another' })).from).toBe(0);
+    expect((await read.chat({ had: first })).from).toBe(1);
+    expect((await read.chat({ had: { ...third, of: 'another' } })).from).toBe(0);
     expect(texts(await read.chat())).toEqual(['One', 'Bash: ok', 'Meanwhile', 'Deux é']);
     // Written anew: read from its start.
     writeFileSync(file, `${user('p3', 'New')}\n`);
-    const anew = await read.chat(third);
+    const anew = await read.chat({ had: third });
     expect([anew.from, texts(anew)]).toEqual([0, ['New']]);
+  });
+
+  it('is given from its end, and earlier entries as asked', async () => {
+    const lines = Array.from({ length: 450 }, (_, i) => user(`p${String(i)}`, String(i)));
+    const { file, read } = transcript(...lines);
+    const given = (chat: Chat) => [chat.first, chat.from, chat.entries.length];
+    const end = await read.chat();
+    expect(given(end)).toEqual([250, 250, 200]);
+    // As it's written: from where the page has it.
+    appendFileSync(file, `${user('p450', '450')}\n`);
+    const grown = await read.chat({ had: end });
+    expect(given(grown)).toEqual([250, 450, 1]);
+    // More, up to the first; or from a prompt on, if it's before what the page has.
+    const more = await read.chat({ had: grown, earlier: true });
+    expect(given(more)).toEqual([50, 50, 401]);
+    expect(given(await read.chat({ had: more, earlier: true }))).toEqual([0, 0, 451]);
+    expect(given(await read.chat({ had: more, prompt: 'p20' }))).toEqual([20, 20, 431]);
+    expect(given(await read.chat({ had: more, prompt: 'p100' }))).toEqual([50, 451, 0]);
+    expect(given(await read.chat({ had: more, prompt: 'none' }))).toEqual([50, 451, 0]);
   });
 
   it('is read however long its lines are, in pieces', async () => {

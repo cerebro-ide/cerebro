@@ -1333,6 +1333,7 @@ describe('the Agent Sessions window', () => {
     answers.set('sessions.chat', {
       of: 'x',
       revision: 1,
+      first: 0,
       from: 0,
       entries: [{ kind: 'reply', id: 'r', text: 'Hello' }],
     });
@@ -1376,6 +1377,7 @@ describe('the Agent Sessions window', () => {
     answers.set('sessions.chat', {
       of: 'x',
       revision: 1,
+      first: 0,
       from: 0,
       entries: [{ kind: 'prompt', id: 'u1', text: 'Hi', time: 1 }],
     });
@@ -1435,6 +1437,7 @@ describe('the Agent Sessions window', () => {
     answers.set('sessions.chat', {
       of: 'x',
       revision: 1,
+      first: 0,
       from: 0,
       entries: [{ kind: 'reply', id: 'r', text: '[out](/out/x.ts) [in](src/linked.ts:3)' }],
     });

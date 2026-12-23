@@ -4779,6 +4779,21 @@ sessions belong to the project, many to it, each knowing where it's working now.
   entries that changed (changed 2026-12-22): drawn whole, it folded a tool call you had opened and
   dropped the text you had selected, and took 200 ms for each new entry in a conversation of 1,500,
   now 9 ms (measured in the tests' Chromium).
+  - **Long conversations** (2026-12-22, measured on two of this project's own): the host reads a
+    transcript on from where it had read to, in pieces, and gives the view the last 200 entries, then
+    only what changed. 200 more go in above as it's scrolled up, or as many as it takes to reach a
+    prompt opened from the tool window. The transcript was read whole at each change:
+
+    | | 70 MB, 3,400 entries | 727 MB, 38,000 entries |
+    |---|---|---|
+    | the host's reading at each change, before | 1 s, all its other work held up for 0.7 s | failed: longer than a string can be, so Chat and the prompts were empty |
+    | now | 1 ms | 1 ms |
+    | Chat opened, with all its entries | 3.3 s | 24 s, frozen for 9.5 s |
+    | now | 0.6 s | 4.1 s, the first time |
+
+    That Claude Code only adds to a transcript was seen on 2.1.356, not read in its documentation; one
+    that's another file, or shorter, is read again from its start. What's read is kept while the
+    project's open (100 MB of memory for the longest). 200 is Claude's choice, open to change.
   A reply's links open (added 2026-12-22): a web page in the browser, as in a Markdown preview, and
   a file in its worktree's editor, from the session's folder or the root, at its line when it names
   one (`a.ts:12`, `a.ts#L12`). A file in no open project doesn't open. In the replies kept on the

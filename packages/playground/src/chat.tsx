@@ -21,15 +21,19 @@ export type ChatEntry =
   | { kind: 'reply'; id: string; text: string }
   | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; error?: boolean };
 
-/** What the view has of a conversation: which transcript's, and up to which of its changes. */
+/**
+ * What the view has of a conversation: which transcript's, up to which of its changes, and from which
+ * entry on, by its index.
+ */
 interface Had {
   of: string;
   revision: number;
+  first: number;
 }
 
 /**
- * A session's conversation: its entries from one on, those before it as the view has them, and the
- * tokens in its context after its last answer.
+ * A session's conversation, from its entry `first` on: those given, from `from` on, and those before
+ * them as the view has them; and the tokens in its context after its last answer.
  */
 export interface Chat extends Had {
   from: number;
@@ -142,43 +146,66 @@ export function ChatView(props: {
   /** Opens a file a reply links to. */
   open: (at: FilePlace) => void;
 }): Node {
-  /** Whether it has no entries: none until it's read. */
-  const none = signal(true);
+  /** What it says in place of entries, while it has none. */
+  const note = signal<string | undefined>('Loading…');
   const context = signal<number | undefined>(undefined);
   let list!: HTMLElement;
   let drawnIn!: HTMLElement;
   /** Whether the view shows its end: it stays there as the conversation grows. */
   let atEnd = true;
   let had: Had | undefined;
+  /** Reads what changed; or also entries before those it has: more of them, or from a prompt on. */
+  const ask = async (more: { earlier?: true; prompt?: string } = {}) => {
+    try {
+      const chat = (await hostOf(props.id)?.request('sessions.chat', {
+        id: props.id,
+        ...(had ? { had } : {}),
+        ...more,
+      })) as Chat | null | undefined;
+      draw(chat ?? { of: '', revision: 0, first: 0, from: 0, entries: [] });
+      context.set(chat?.context);
+    } catch (error) {
+      console.error('Reading the conversation failed', error);
+    }
+    note.set(drawn.length === 0 ? 'No conversation yet' : undefined);
+    if (atEnd) list.scrollTop = list.scrollHeight;
+    aim();
+    void askEarlier();
+  };
+  let asking = false;
+  /** Reads the entries before those shown as the view nears the first of them, or isn't full. */
+  const askEarlier = async () => {
+    if (asking || !had?.first || list.scrollTop >= list.clientHeight) return;
+    asking = true;
+    const before = had.first;
+    await ask({ earlier: true });
+    asking = false;
+    if (had.first < before) void askEarlier();
+  };
   const read = effect(() => {
     // Read again as the session changes (its transcript may have moved), and as its transcript is
     // written: a reply is written after the hook that says the turn ended.
     agentSessions.get(props.id);
     written.get(props.id);
-    void untracked(async () => {
-      try {
-        const host = hostOf(props.id);
-        const chat = (await host?.request('sessions.chat', {
-          id: props.id,
-          ...(had ? { had } : {}),
-        })) as Chat | null | undefined;
-        had = chat ? { of: chat.of, revision: chat.revision } : undefined;
-        draw(chat?.from ?? 0, chat?.entries ?? []);
-        context.set(chat?.context);
-      } catch (error) {
-        console.error('Reading the conversation failed', error);
-      }
-      if (atEnd) list.scrollTop = list.scrollHeight;
-      aim();
+    untracked(() => {
+      void ask();
     });
     return undefined;
   });
-  /** Shows the prompt it's to show, if it has it: at the top, no longer following the end. */
+  /** The prompt last asked for, as it was before those shown: once, as it may be in no entry. */
+  let sought: string | undefined;
+  /** Shows the prompt it's to show, once it has it: at the top, no longer following the end. */
   const aim = () => {
     // None aimed: "undefined" matches none.
     const prompt = aimed.get(props.id);
     const element = list.querySelector(`[data-id="${CSS.escape(String(prompt))}"]`);
-    if (!element) return;
+    if (!element) {
+      if (prompt !== undefined && prompt !== sought && had?.first) {
+        sought = prompt;
+        void ask({ prompt });
+      }
+      return;
+    }
     aimed.delete(props.id);
     element.scrollIntoView({ block: 'start' });
     atEnd = false;
@@ -223,12 +250,26 @@ export function ChatView(props: {
   /** Each entry drawn, and what of. */
   const drawn: { of: string; element: Element }[] = [];
   /**
-   * Draws the conversation from an entry on, its last ones, keeping the entries that are as they were: read again with each thing
+   * Draws the conversation as it's given, keeping the entries that are as they were: read again with each thing
    * Claude does, one drawn again would fold a tool call opened, and drop the text selected.
    */
-  const draw = (from: number, items: readonly ChatEntry[]) => {
-    items.forEach((item, index) => {
-      const i = from + index;
+  const draw = (chat: Chat) => {
+    const before = had?.of === chat.of ? had.first : chat.first;
+    const first = Math.min(before, chat.first);
+    had = { of: chat.of, revision: chat.revision, first };
+    // Those before the ones it has go in above them, and what shows stays where it is.
+    const earlier = chat.entries.slice(0, before - first).map((item) => ({
+      of: JSON.stringify(item),
+      element: entry(item) as Element,
+    }));
+    if (earlier.length > 0) {
+      const height = list.scrollHeight;
+      drawn[0]?.element.before(...earlier.map((e) => e.element));
+      list.scrollTop += list.scrollHeight - height;
+      drawn.unshift(...earlier);
+    }
+    chat.entries.slice(earlier.length).forEach((item, index) => {
+      const i = chat.from + earlier.length + index - first;
       const of = JSON.stringify(item);
       const before = drawn[i];
       if (before?.of === of) return;
@@ -240,8 +281,8 @@ export function ChatView(props: {
       } else drawnIn.append(element);
       drawn[i] = { of, element };
     });
-    for (const { element } of drawn.splice(from + items.length)) element.remove();
-    none.set(drawn.length === 0);
+    for (const { element } of drawn.splice(chat.from + chat.entries.length - first))
+      element.remove();
   };
   const draft = signal('');
   const send = async () => {
@@ -278,6 +319,7 @@ export function ChatView(props: {
         }}
         on:scroll={() => {
           atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 4;
+          void askEarlier();
         }}
       >
         <div
@@ -286,7 +328,10 @@ export function ChatView(props: {
             drawnIn = element;
           }}
         >
-          {() => (none.get() ? <p class="playground-code__note">No conversation yet</p> : null)}
+          {() => {
+            const text = note.get();
+            return text === undefined ? null : <p class="playground-code__note">{text}</p>;
+          }}
         </div>
       </div>
       <div class="playground-chat__composer">
