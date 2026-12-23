@@ -1,7 +1,8 @@
 // The TODO tool window, as WebStorm's (its documentation, "TODO tool window"): the TODO comments
 // (`todosIn`) of the project, of the file open, or of the files changed since the last commit, its
 // Current Changelist: what an agent left to do is there. The lines are the Find window's tree, with
-// its Group By and Preview Source, and Next and Previous Occurrence step through them.
+// its Group By and Preview Source, and Next and Previous Occurrence step through them. Filter TODO
+// Items shows those of one word alone.
 //
 // The host finds the files with the words in them, and the comments are found here, by the editor's
 // parsers. Read again while the window shows, as others write the files; a file's parsed again only
@@ -9,13 +10,14 @@
 
 import { onCleanup } from '@cerebro-ide/jsx';
 import { computed, effect, signal, untracked } from '@cerebro-ide/reactive';
-import { todosIn } from '@cerebro-ide/ui-editor';
+import { todoPattern, todosIn } from '@cerebro-ide/ui-editor';
 import { ToolTabs } from '@cerebro-ide/ui-layout';
+import type { MenuServices } from '@cerebro-ide/ui-menu';
 import type { Change } from './changes.js';
 import { documentFor } from './documents.js';
 import { active, gitRepository, hostFor, type Host } from './environments.js';
 import type { TextMatch } from './find.js';
-import { groupedBy, Results } from './find-window.js';
+import { groupedBy, Results, type OpenLine } from './find-window.js';
 import { todosFound, todoWords } from './todo-words.js';
 
 type TodoTab = 'project' | 'file' | 'changes';
@@ -49,6 +51,42 @@ export function TodoTabs() {
   );
 }
 
+/** The word chosen in Filter TODO Items; none, every word's are shown. */
+const filter = signal<string | undefined>(undefined);
+/** The word filtered by, while it's still one of the words. */
+const onlyWord = () => todoWords.get().find((word) => word === filter.get());
+
+/** Filter TODO Items' menu, from the button in the window's header. */
+export const TODO_FILTER = 'todo/filter';
+
+/** Filter TODO Items: every word's, or one's, WebStorm's filters by its patterns; and the words. */
+export function setupTodos({ commands, menus }: Pick<MenuServices, 'commands' | 'menus'>): void {
+  const word = (c: unknown) => (c as { word?: string } | undefined)?.word;
+  commands.register({
+    id: 'todo.filter',
+    label: 'Show All',
+    // The menu's alone, which says which word.
+    enabled: (c) => c !== undefined,
+    checked: (c) => onlyWord() === word(c),
+    run: (c) => {
+      filter.set(word(c));
+    },
+  });
+  menus.contribute({
+    menu: TODO_FILTER,
+    item: () => [
+      { command: 'todo.filter', context: {} },
+      ...todoWords.get().map((w) => ({ command: 'todo.filter', label: w, context: { word: w } })),
+    ],
+    group: 'a',
+  });
+  menus.contribute({
+    menu: TODO_FILTER,
+    item: { command: 'file.settings', label: 'Edit Words', context: { page: 'editor/todo' } },
+    group: 'b',
+  });
+}
+
 /** How often the files are read again while the window shows, in ms. */
 export const TODO_REFRESH = 5000;
 /** How long the current file's text stays as it is before it's read again, in ms. */
@@ -59,13 +97,15 @@ interface Found {
   limited: boolean;
 }
 
+/** A file's TODOs, each a row: one of several lines reads on in it, what ends its comment left out. */
 const matchesOf = (path: string, text: string): TextMatch[] =>
-  todosIn(path, text, todosFound()).map((todo) => ({
-    path,
-    line: todo.line,
-    text: todo.text,
-    ranges: [todo.range],
-  }));
+  todosIn(path, text, todosFound()).map((todo) => {
+    const [from, to] = todo.range;
+    if (todo.rest.length === 0)
+      return { path, line: todo.line, text: todo.text, ranges: [[from, to]] };
+    const whole = [todo.text.slice(0, to), ...todo.rest].join(' ');
+    return { path, line: todo.line, text: whole, ranges: [[from, whole.length]] };
+  });
 
 /** The project's TODOs, or its changed files', each reading keeping what's parsed for the next. */
 function reader(host: Host, worktree: string, tab: 'project' | 'changes') {
@@ -96,7 +136,7 @@ function reader(host: Host, worktree: string, tab: 'project' | 'changes') {
 export function TodoView(props: {
   /** The active editor's file. Read reactively. */
   file: () => string | undefined;
-  open: (at: { path: string; line: number; column: number }) => void;
+  open: OpenLine;
 }) {
   return (
     <div class="playground-occurrences">
@@ -131,23 +171,33 @@ export function TodoView(props: {
           if (tab === 'file') followFile(file as string, show);
           else follow(reader(host, env.id, tab), show);
         });
+        const matches = computed(() => {
+          const all = found.get()?.matches;
+          const word = onlyWord();
+          if (!all || word === undefined) return all;
+          const starts = todoPattern([word]);
+          return all.filter(({ text, ranges }) =>
+            ranges.some(([from]) => starts.exec(text.slice(from))?.index === 0),
+          );
+        });
         // The tree's made once, and follows what's found.
-        const count = computed(() => Math.min(found.get()?.matches.length ?? -1, 1));
+        const count = computed(() => Math.min(matches.get()?.length ?? -1, 1));
         return () => {
+          const kind = onlyWord() ?? 'TODO';
           if (count.get() < 0)
             return <p class="playground-project__empty">Looking for TODO items…</p>;
           if (count.get() === 0) {
-            return <p class="playground-project__empty">No TODO items found</p>;
+            return <p class="playground-project__empty">{`No ${kind} items found`}</p>;
           }
           return untracked(() => (
             <Results
               window="todo"
               worktree={env.id}
               label="TODO"
-              matches={() => (found.get() as Found).matches}
+              matches={() => matches.get() as readonly TextMatch[]}
               limited={() => (found.get() as Found).limited}
               title={(items) => `Found ${items}`}
-              noun={['TODO item', 'TODO items']}
+              noun={[`${kind} item`, `${kind} items`]}
               by={by}
               open={props.open}
             />

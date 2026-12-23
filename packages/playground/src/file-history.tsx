@@ -303,7 +303,7 @@ function FileHistoryView(props: {
   });
   const settings = settingsFor(worktree);
   const preview = (
-    <div class="playground-history__diff" hidden={() => !logView('historyDiff')}>
+    <div class="playground-file-history__diff" hidden={() => !logView('historyDiff')}>
       {() => {
         // Hidden, it isn't read.
         if (!logView('historyDiff')) return null;
@@ -339,7 +339,7 @@ function FileHistoryView(props: {
   // The list 70% wide to start with, as IntelliJ's (`vcs.history.diff.splitter.proportion`).
   preview.style.flexBasis = '30%';
   return (
-    <div class="playground-history">
+    <div class="playground-file-history">
       <div class="playground-log__commits">
         <div class="playground-log__toolbar" role="toolbar" aria-label={historyTitle(history)}>
           <ToolbarRow
@@ -364,7 +364,7 @@ function FileHistoryView(props: {
             ]}
           />
           {/* At the right, as IntelliJ's (`Vcs.FileHistory.Toolbar.RightCorner`). */}
-          <span class="playground-history__corner">
+          <span class="playground-file-history__corner">
             <ToolbarButton
               commands={services.commands}
               command="log.history.showInLog"

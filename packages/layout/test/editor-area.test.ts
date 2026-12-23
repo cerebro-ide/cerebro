@@ -98,6 +98,67 @@ describe('EditorArea: tabs', () => {
   });
 });
 
+describe('EditorArea: the preview tab', () => {
+  it('has the file previewed last, in the place of the one before', () => {
+    const closed: string[] = [];
+    const area = new EditorArea((t) => closed.push(t.id));
+    area.open(tab('a'));
+    area.preview(tab('b'));
+    area.open(tab('c'));
+    expect(area.activeGroup.preview).toBe('b');
+    area.preview(tab('d'));
+    expect([ids(area.activeGroup), area.activeGroup.active, closed]).toEqual([
+      ['a', 'd', 'c'],
+      'd',
+      ['b'],
+    ]);
+    // One open already is shown, the preview left as it is.
+    area.preview(tab('a'));
+    expect([ids(area.activeGroup), area.activeGroup.active]).toEqual([['a', 'd', 'c'], 'a']);
+    expect(area.activeGroup.preview).toBe('d');
+    // A file renamed is still the one previewed.
+    area.replaceTab('d', tab('e'));
+    expect(area.activeGroup.preview).toBe('e');
+    area.close(area.activeGroupId, 'e');
+    expect(area.activeGroup.preview).toBeUndefined();
+  });
+
+  it('isn’t one any more once it’s opened, or kept', () => {
+    const area = new EditorArea();
+    for (const keep of [
+      () => {
+        area.open(tab('a'));
+      },
+      () => {
+        area.endPreview('a');
+      },
+    ]) {
+      area.preview(tab('a'));
+      expect(area.activeGroup.preview).toBe('a');
+      // Another's isn't it.
+      area.endPreview('b');
+      expect(area.activeGroup.preview).toBe('a');
+      keep();
+      expect(area.activeGroup.preview).toBeUndefined();
+      area.close(area.activeGroupId, 'a');
+    }
+  });
+
+  it('is told of as closed only once it’s in no group, and is saved', () => {
+    const closed: string[] = [];
+    const area = new EditorArea((t) => closed.push(t.id));
+    area.preview(tab('a'));
+    const left = area.activeGroupId;
+    area.split(left, 'right', 'a');
+    area.activate(left, 'a');
+    area.preview(tab('b'));
+    expect([shape(area.root), closed]).toEqual(['h([b] [a])', []]);
+    const restored = new EditorArea();
+    restored.restore(area.state());
+    expect(restored.groups.map((group) => group.preview)).toEqual(['b', undefined]);
+  });
+});
+
 describe('EditorArea: splits', () => {
   it('splits right and down, with a copy of a tab', () => {
     const area = new EditorArea();
@@ -142,6 +203,29 @@ describe('EditorArea: splits', () => {
     area.open(tab('a'));
     area.moveToSplit('a', area.activeGroupId, area.activeGroupId, 'left');
     expect(shape(area.root)).toBe('[a]');
+  });
+
+  it('activates the group at the right, whatever it’s split in, or splits one off', () => {
+    const area = new EditorArea();
+    const first = area.activeGroupId;
+    // Empty: what's opened next goes there.
+    area.activateRight();
+    expect(shape(area.root)).toBe('[]');
+    area.open(tab('a'));
+    area.activateRight();
+    area.open(tab('b'));
+    expect(shape(area.root)).toBe('h([a] [b])');
+    const second = area.activeGroupId;
+    // The one there, from the left; from a group below too, to the first of several.
+    const below = area.split(first, 'down', 'a').id;
+    area.split(second, 'down', 'b');
+    area.activate(below, 'a');
+    area.activateRight();
+    expect(area.activeGroupId).toBe(second);
+    // From the last, a new one.
+    area.activateRight();
+    area.open(tab('c'));
+    expect(shape(area.root)).toBe('h(v([a] [a]) v(h([b] [c]) [b]))');
   });
 
   it('adds a sibling for a split in the same direction, sharing its space', () => {

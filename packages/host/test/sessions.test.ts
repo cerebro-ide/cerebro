@@ -240,6 +240,25 @@ describe('the sessions', () => {
     expect((await SessionStore.open(file)).list()).toEqual([{ ...kept, name: 'Mine' }]);
   });
 
+  it('take the name given in Claude Code once, a name given here since staying', async () => {
+    const store = await SessionStore.open(undefined);
+    expect(store.titled('s1', 'Not kept')).toBeUndefined();
+    const { sessionId: id } = hook({}) as { sessionId: string };
+    store.heard(hook({}));
+    expect(store.titled(id, 'Inside')).toMatchObject({ name: 'Inside' });
+    expect(store.titled(id, 'Inside')).toBeUndefined();
+    store.rename(id, 'Mine');
+    // Through its hooks too.
+    store.heard(hook({}));
+    expect(store.titled(id, 'Inside')).toBeUndefined();
+    expect(store.get(id)).toMatchObject({ name: 'Mine' });
+    expect(store.titled(id, 'Inside again')).toMatchObject({ name: 'Inside again' });
+    // One adopted has had the name it was given.
+    store.adopt({ id: 'old', name: 'Old', title: 'Old', cwd: '/r', time: 1, transcript: '/t' });
+    store.rename('old', 'New');
+    expect(store.titled('old', 'Old')).toBeUndefined();
+  });
+
   it('say why they couldn’t be kept', async () => {
     // A folder where the file goes.
     const file = join(dir, 'x', 'folder');

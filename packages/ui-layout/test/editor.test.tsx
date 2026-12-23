@@ -327,6 +327,20 @@ describe('activating and closing', () => {
   });
 });
 
+describe('the preview tab', () => {
+  it('has its name in italics, till a double click on it keeps it', () => {
+    const { area, tabEl } = mount(['a']);
+    area.preview(tab('p'));
+    const style = (id: string) =>
+      getComputedStyle(tabEl(id).querySelector('.cerebro-editor-tab__title') as Element).fontStyle;
+    expect([style('a'), style('p')]).toEqual(['normal', 'italic']);
+    tabEl('p').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(style('p')).toBe('normal');
+    area.preview(tab('q'));
+    expect(shape(area.root)).toBe('[a,p,q]');
+  });
+});
+
 describe('group views', () => {
   it('keeps a group’s content through splits and moves elsewhere', () => {
     const { area, container, content } = mount(['a', 'b']);

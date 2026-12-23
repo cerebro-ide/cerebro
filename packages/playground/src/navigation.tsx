@@ -50,6 +50,7 @@ import {
 } from './documents.js';
 import type { Call, Hierarchy } from './hierarchy.js';
 import { active, currentHost, hostFor, workspace } from './environments.js';
+import { fileIcon } from './file-icons.js';
 import { icon, symbolIcon } from './icons.js';
 import { openStructure, type FileSymbol } from './structure.js';
 
@@ -259,6 +260,8 @@ onEdited((path) => {
   const recent = env && recents.get(env);
   const tab = { id: path, title: path.slice(path.lastIndexOf('/') + 1) };
   recent?.edit(tab);
+  // A file edited is no longer only previewed, as WebStorm's.
+  for (const { editor } of workspace.open) editor.endPreview(path);
   // Where the caret is once the editor has said, after the change.
   const places = env && changes.get(env);
   queueMicrotask(() => {
@@ -342,7 +345,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
     detail: `${relative(at.path)}:${String(at.line + 1)}`,
     ...(at.kind === undefined ? {} : { shortcut: at.kind }),
     ...(group === null ? {} : { group }),
-    icon: () => (at.kind === undefined ? icon('file') : symbolIcon(at.kind)),
+    icon: () => (at.kind === undefined ? fileIcon(at.path) : symbolIcon(at.kind)),
     at,
   });
   const request = async (method: string, params: Record<string, string>) => {

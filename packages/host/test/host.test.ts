@@ -2848,12 +2848,31 @@ describe('terminals', () => {
       entries: [],
     });
     expect(await ui.request('sessions.chat', { id: 'none' })).toBeNull();
-    // Its transcript watched once asked for: a reply written after its Stop hook is told of.
+    // Its transcript watched: a reply written after its Stop hook is told of, and a `/rename`, which
+    // runs no hook, renames it here.
     const written = vi.fn();
     ui.onNotification('sessions.transcript', written);
-    appendFileSync(transcript, '{}\n');
+    const title = (name: string) => {
+      const entry = { type: 'custom-title', customTitle: name, sessionId: 's' };
+      appendFileSync(transcript, `${JSON.stringify(entry)}\n`);
+    };
+    title('Sub-agent');
+    await vi.waitFor(() => {
+      expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Sub-agent' }));
+    });
+    // Renamed here since: that stays as Claude Code writes its own again, until it's another.
+    await ui.request('sessions.rename', { id: 's', name: 'Mine' });
+    written.mockClear();
+    title('Sub-agent');
     await vi.waitFor(() => {
       expect(written).toHaveBeenCalledWith({ id: 's' });
+    });
+    const names = async () =>
+      ((await ui.request('sessions.list', {})) as { name: string }[]).map((one) => one.name);
+    expect(await names()).toEqual(['Mine']);
+    title('Another');
+    await vi.waitFor(async () => {
+      expect(await names()).toEqual(['Another']);
     });
     // Its model switched: told, and nothing for one not kept.
     changed.mockClear();

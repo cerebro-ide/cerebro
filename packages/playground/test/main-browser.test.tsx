@@ -541,6 +541,7 @@ describe('the Project tool window', () => {
     await expect.poll(tooltipText).toBe('Options');
     await userEvent.click(options);
     expect(await menuItems()).toEqual([
+      'Enable Preview Tab',
       'Open Files with Single Click',
       'Open Directories with Single Click',
       'Always Select Opened File',
@@ -588,6 +589,35 @@ describe('the Project tool window', () => {
       ) as HTMLElement,
     );
     await expect.poll(active).toBe('package.json');
+  });
+
+  it('previews a file clicked in a tab of its own, with Enable Preview Tab', async () => {
+    const options = q('.cerebro-tool-window[data-id="project"] [aria-label="Options"]');
+    const toggle = async () => {
+      await userEvent.click(options);
+      await menuItems();
+      await userEvent.click(menuItem('Enable Preview Tab'));
+    };
+    const group = () => env().editor.activeGroup;
+    for (const tab of group().tabs) {
+      if (/README|tsconfig/.test(tab.id)) env().editor.close(group().id, tab.id);
+    }
+    const before = group().tabs.length;
+    await toggle();
+    await userEvent.click(
+      [...document.querySelectorAll('.playground-files .cerebro-tree-row')].find(
+        (row) => row.textContent === 'README.md',
+      ) as HTMLElement,
+    );
+    await expect.poll(() => group().preview).toBe('README.md');
+    expect([group().active, group().tabs.length]).toEqual(['README.md', before + 1]);
+    // Edited, it stays.
+    const doc = await vi.waitUntil(() => documentRead('README.md'));
+    doc.edit([{ from: 0, to: 0, insert: 'x' }]);
+    await expect.poll(() => group().preview).toBeUndefined();
+    doc.edit([{ from: 0, to: 1, insert: '' }]);
+    await toggle();
+    env().editor.open({ id: 'package.json', title: 'package.json' });
   });
 });
 

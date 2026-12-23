@@ -645,6 +645,11 @@
   text-underline-offset: 3px;
 }
 
+/* A preview tab's name, as WebStorm's: in italics. */
+.cerebro-editor-tab--preview .cerebro-editor-tab__title {
+  font-style: italic;
+}
+
 .cerebro-editor-tab--dragged {
   opacity: 0.35;
 }

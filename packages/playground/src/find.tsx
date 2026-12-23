@@ -35,6 +35,8 @@ export interface TextMatch {
   ranges: [number, number][];
   /** What each match would be replaced with, when replacing. */
   replacements?: string[];
+  /** What's said of it, after the line: an error's message. */
+  note?: string;
 }
 
 type Found = { matches: TextMatch[]; limited: boolean } | { error: string };

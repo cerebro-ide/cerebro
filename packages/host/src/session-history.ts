@@ -26,6 +26,8 @@ export interface PastSession {
   /** When its transcript was last written, in milliseconds since the epoch. */
   time: number;
   transcript: string;
+  /** The name the user gave it in Claude Code (`/rename`), if any. */
+  title?: string;
   /** The first message that has what was searched for: its entry's id, and the line it's in. */
   said?: { id: string; text: string };
 }
@@ -74,6 +76,26 @@ function lastText(entries: Record<string, unknown>[], key: string): string | und
   return value?.[key] as string | undefined;
 }
 
+/**
+ * The name a session was last given in Claude Code (`/rename`), from its transcript's end, where
+ * it's written as it's given and again as the session goes on; undefined for none there.
+ */
+export async function titleIn(file: string): Promise<string | undefined> {
+  try {
+    const handle = await open(file);
+    try {
+      const { size } = await handle.stat();
+      const end = await piece(handle, Math.max(0, size - END), END);
+      return lastText(end.split('\n').map(fieldsOf), 'customTitle');
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    // Not there yet, or not readable.
+    return undefined;
+  }
+}
+
 /** What a transcript's start and end say of its session; undefined for one nothing was said in. */
 async function read(file: string, size: number, time: number): Promise<PastSession | undefined> {
   const handle = await open(file);
@@ -82,7 +104,8 @@ async function read(file: string, size: number, time: number): Promise<PastSessi
     const end = size > END ? (await piece(handle, size - END, END)).split('\n') : [];
     const entries = [...start, ...end].map(fieldsOf);
     const prompt = start.flatMap(saidIn).find((said) => said.prompt)?.text;
-    const name = lastText(entries, 'customTitle') ?? lastText(entries, 'aiTitle') ?? prompt;
+    const title = lastText(entries, 'customTitle');
+    const name = title ?? lastText(entries, 'aiTitle') ?? prompt;
     const cwd = lastText(entries, 'cwd');
     const branch = lastText(entries, 'gitBranch');
     if (name === undefined || cwd === undefined) return undefined;
@@ -93,6 +116,7 @@ async function read(file: string, size: number, time: number): Promise<PastSessi
       ...(branch === undefined ? {} : { branch }),
       time,
       transcript: file,
+      ...(title === undefined ? {} : { title }),
     };
   } finally {
     await handle.close();

@@ -11,6 +11,7 @@ import { match, type Match } from '@cerebro-ide/ui-popup';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import { isFavorite, repositoryOf } from './branch-favorites.js';
 import type { Host } from './environments.js';
+import { folderIcon } from './file-icons.js';
 import { favoriteIcon, icon } from './icons.js';
 import { exactly, ME, resolveUsers, type Author } from './log-users.js';
 
@@ -447,7 +448,7 @@ function row(node: BranchNode, query: () => string) {
     return [icon('git'), <span class="playground-branches__name">HEAD (Current Branch)</span>];
   }
   if (node.kind === 'group') {
-    return [icon('folder'), <span class="playground-branches__name">{node.name}</span>];
+    return [folderIcon(), <span class="playground-branches__name">{node.name}</span>];
   }
   return [
     // A favorite's star, as IntelliJ's.

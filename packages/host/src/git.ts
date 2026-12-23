@@ -338,7 +338,7 @@ export async function commit(
   worktree: string,
   changes: readonly Change[],
   message: string,
-  amend: boolean,
+  options: { amend?: boolean; signOff?: boolean },
   run: Git = git,
 ): Promise<void> {
   // Paths as they are, not patterns: a file named `*.ts` is just that file.
@@ -367,7 +367,8 @@ export async function commit(
         'commit',
         merging ? '--include' : '--only',
         '--file=-',
-        ...(amend ? ['--amend'] : []),
+        ...(options.amend ? ['--amend'] : []),
+        ...(options.signOff ? ['--signoff'] : []),
         '--',
         ...paths,
       ],

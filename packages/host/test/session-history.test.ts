@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { toSlashes } from '../src/files.js';
 import { git } from '../src/git.js';
-import { claudeTranscripts, projectAt, SessionHistory } from '../src/session-history.js';
+import { claudeTranscripts, projectAt, SessionHistory, titleIn } from '../src/session-history.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'cerebro-history-'));
 afterAll(() => {
@@ -187,4 +187,10 @@ describe('the project a session’s folder is in', () => {
     expect(await projectAt(join(root, 'apart'), git)).toBe(toSlashes(join(root, 'apart')));
     rmSync(root, { recursive: true, force: true });
   });
+});
+
+it('tells the name given in Claude Code from a transcript’s end, and none from one without', async () => {
+  expect(await titleIn(join(folder, 'q', 'named.jsonl'))).toBe('Promo “code” rounding');
+  expect(await titleIn(plain)).toBeUndefined();
+  expect(await titleIn(join(folder, 'p', 'gone.jsonl'))).toBeUndefined();
 });

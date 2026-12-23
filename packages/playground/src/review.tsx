@@ -10,7 +10,7 @@ import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import { agentLabels, agentSessions, type Session } from './agents.js';
 import { documentFor, documentRead } from './documents.js';
 import { active, activeProject, worktreeHolding } from './environments.js';
-import { icon } from './icons.js';
+import { fileIcon } from './file-icons.js';
 import {
   byFile,
   changedSince,
@@ -280,7 +280,7 @@ function Notes(props: {
           if (node.kind === 'file') {
             const { name, folder } = pathOf(node.key);
             return [
-              icon('file'),
+              fileIcon(name),
               <span class="playground-occurrences__name">{name}</span>,
               <span class="playground-occurrences__count">{folder}</span>,
             ];

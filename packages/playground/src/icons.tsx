@@ -40,6 +40,8 @@ const PATHS: Record<string, string> = {
   send: 'M8 13V3.5M4 7.5l4-4 4 4',
   chat: 'M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z',
   todo: 'M2.5 4l1 1 2-2M2.5 11l1 1 2-2M8 4.5h6M8 11.5h6',
+  // A funnel: IntelliJ's Filter (a claim: not IntelliJ's drawing).
+  filter: 'M2.5 3h11L9.5 8v5l-3-1.5V8z',
   problems: 'M8 2.5l6 10.5H2zM8 6.5v3M8 11.2v.3',
   // A light bulb: a context action, as IntelliJ's.
   bulb: 'M8 2a4 4 0 0 0-2.5 7.1v1.9h5V9.1A4 4 0 0 0 8 2zM6 13.5h4',
@@ -104,8 +106,6 @@ const PATHS: Record<string, string> = {
   stash: 'M3 3.5h10v3H3zM3 6.5h10v3H3zM3 9.5h10v3H3z',
   // IntelliJ's UnshelveSilent: out of the shelf, up (drawn after it, a claim).
   unshelveSilent: 'M2.5 9.5h11v4h-11zM8 8V2.5M5.5 5L8 2.5 10.5 5',
-  // A picture: an image file's tab.
-  image: 'M2.5 3.5h11v9h-11zM2.5 10.5l3-3 2.5 2.5 2-2 3.5 3.5M10.5 6a.75.75 0 1 0 0 .01',
   // The image viewer's toolbar, as IntelliJ's: the chessboard, the grid, zoom, 1:1 and fit.
   chessboard: 'M2.5 2.5h11v11h-11zM8 2.5v11M2.5 8h11M4 4h2.5v2.5H4zM9.5 9.5H12V12H9.5z',
   grid: 'M2.5 2.5h11v11h-11zM6.17 2.5v11M9.83 2.5v11M2.5 6.17h11M2.5 9.83h11',

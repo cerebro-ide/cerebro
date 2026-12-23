@@ -282,13 +282,6 @@ Directory after the filter, the branches pane's own action, so one setting group
 read from its source). IntelliJ's popup is a tree; Cerebro's is a searchable list (`openPicker`), so
 folders there need the popup built as a tree, with search over it: proposed first.
 
-### Polish
-
-- **Icons per file type** in the Project tree (and wherever files are listed: tabs, Go to File,
-  Recent Files), as IntelliJ's. From Ido (2026-10-27), with a screenshot of the tree: "missing
-  icons per file type - but don't work on the icons now just add it to the list of things to
-  polish".
-
 ### Find's e2e test types beside its field on macOS, cause not found
 
 `find.test.ts`, "finds and replaces in the open file, with the find bar", twice on macOS in CI:

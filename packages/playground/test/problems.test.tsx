@@ -18,7 +18,7 @@ import {
 import { documentFor } from '../src/documents.js';
 import { useProjects, workspace } from '../src/environments.js';
 import type { EditorDocument } from '@cerebro-ide/ui-editor';
-import { closeAll, FakeHost, menuItem, menuItems, project } from './fakes.js';
+import { closeAll, FakeHost, menuItem, menuItems, project, fileIcons } from './fakes.js';
 
 const commands = new CommandRegistry();
 const menus = new MenuRegistry();
@@ -137,6 +137,7 @@ describe('the Problems tool window', () => {
     const twice = PROBLEMS.slice(2, 3);
     await askProblems('/w/a.ts', () => Promise.resolve([...twice, ...twice]));
     await expect.poll(() => rows(box).length).toBe(3);
+    expect(fileIcons()).toEqual(['typeScript']);
   });
 
   it('lists the file’s problems under it, the worst first, then in order, with their lines', async () => {

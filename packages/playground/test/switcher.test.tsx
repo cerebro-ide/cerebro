@@ -5,6 +5,8 @@ import { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
 import { EditorArea, ToolWindows, type Tab } from '@cerebro-ide/layout';
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
+import { fileIcon } from '../src/file-icons.js';
+import { icon } from '../src/icons.js';
 import { setupSwitcher } from '../src/switcher.js';
 
 const commands = new CommandRegistry();
@@ -25,7 +27,9 @@ afterEach(async () => {
 
 const labels = (side: string) =>
   [...document.querySelectorAll(`[data-side="${side}"] .cerebro-popup-item`)].map((row) =>
-    [...row.querySelectorAll('span')].map((part) => part.textContent).join('|'),
+    [...row.querySelectorAll('span:not(.playground-file-icon)')]
+      .map((part) => part.textContent)
+      .join('|'),
   );
 const selected = () =>
   document.querySelector(
@@ -102,6 +106,16 @@ describe('the Switcher’s command', () => {
     await expect.poll(() => opened.at(-1)?.id).toBe('/r/a.ts');
   });
 
+  it('shows a tool window chosen with Shift+Enter in Recent Files where it is, splitting nothing', async () => {
+    area = new EditorArea();
+    area.open({ id: '/r/a.ts', title: 'a.ts' });
+    tools.hide('plain');
+    commands.execute('view.recentFiles');
+    await userEvent.keyboard('{ArrowLeft}{Shift>}{Enter}{/Shift}');
+    await expect.poll(() => tools.isVisible('plain')).toBe(true);
+    expect(area.groups).toHaveLength(1);
+  });
+
   it('gives no mnemonic once 0-9 and A-Z are taken', () => {
     const many = new ToolWindows();
     for (let i = 0; i < 40; i++)
@@ -123,8 +137,18 @@ describe('the Switcher’s command', () => {
     area = new EditorArea();
     area.open({ id: '/r/src/a.ts', title: 'a.ts' });
     area.open({ id: 'compare:main..feature/x', title: 'Compare: feature/x and main' });
+    area.open({ id: 'session:s', title: 'New session' });
     commands.execute('view.switcher');
-    expect(labels('right')).toEqual(['|a.ts||', '|Compare: feature/x and main||']);
+    expect(labels('right')).toEqual([
+      '|a.ts||',
+      '|Compare: feature/x and main||',
+      '|New session||',
+    ]);
+    // Each with its tab's icon: its file's, by its type, or what it shows instead.
+    const icons = [...document.querySelectorAll('[data-side="right"] .cerebro-popup-item__icon')];
+    expect(icons.map((one) => one.innerHTML)).toEqual(
+      [fileIcon('a.ts'), icon('diff'), icon('agent')].map((one) => (one as Element).outerHTML),
+    );
     const status = () => document.querySelector('.cerebro-switcher__status')?.textContent;
     expect(status()).toBe('/r/src');
     await userEvent.keyboard('{ArrowDown}');

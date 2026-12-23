@@ -14,11 +14,11 @@ import {
   occurrencesTree,
   preview,
   readGrouping,
-  readPreview,
+  readOption,
   setupFindWindow,
   showOccurrences,
 } from '../src/find-window.js';
-import { FakeHost, project } from './fakes.js';
+import { FakeHost, project, fileIcons } from './fakes.js';
 import type { TextMatch } from '../src/find.js';
 import { setupOccurrences } from '../src/occurrences.js';
 
@@ -233,6 +233,61 @@ describe('the Find window', () => {
   });
 });
 
+it('opens the line selected, the focus left in the tree, by Navigate with Single Click', async () => {
+  const services = { commands: new CommandRegistry(), menus: new MenuRegistry() };
+  setupFindWindow(services);
+  showOccurrences({ worktree: '/r', tab: 't', title: 't', matches: MATCHES, limited: false });
+  const focused: (boolean | undefined)[] = [];
+  const handle = render(
+    () => (
+      <FindView
+        open={(at, focus) => {
+          opened.push(at);
+          focused.push(focus);
+        }}
+      />
+    ),
+    document.body,
+  );
+  dispose = () => {
+    handle.dispose();
+  };
+  await expect.poll(() => row('line:/r/src/a.ts:3')).not.toBeNull();
+  expect(fileIcons()).toEqual([
+    'markdown',
+    'folder',
+    'typeScript',
+    'typeScript',
+    'folder',
+    'typeScript',
+  ]);
+  // Off at first; turned on, from the next line.
+  await userEvent.click(row('line:/r/src/a.ts:3'));
+  services.commands.execute('find.autoscrollToSource');
+  expect(services.commands.isChecked('find.autoscrollToSource')).toBe(true);
+  expect(opened).toEqual([]);
+  await userEvent.keyboard('{ArrowDown}');
+  await expect.poll(() => opened).toEqual([{ path: '/r/src/a.ts', line: 9, column: 0 }]);
+  expect(focused).toEqual([false]);
+  // A file has no line.
+  await userEvent.click(row('file:/r/README.md'));
+  expect(opened).toHaveLength(1);
+  services.commands.execute('find.autoscrollToSource');
+  localStorage.removeItem('cerebro.find.toSource');
+});
+
+it('says what’s said of a line after it: an error’s message', async () => {
+  showOccurrences({
+    worktree: '/r',
+    tab: '1 error',
+    title: '1 error',
+    matches: [{ ...match('/r/a.ts', 0, 'let a = b;', [[8, 9]]), note: 'Cannot find name b' }],
+    limited: false,
+  });
+  mount();
+  await expect.poll(rows).toEqual(['a.ts1 match', '1let a = b;Cannot find name b']);
+});
+
 describe('the Find window’s tabs', () => {
   const services = { commands: new CommandRegistry(), menus: new MenuRegistry() };
   const menus: { menu: string; tab: unknown }[] = [];
@@ -429,13 +484,15 @@ describe('the Find window’s tabs', () => {
       .toContain('text of /r/src/a.ts');
     services.commands.execute('find.preview');
     expect(localStorage.getItem('cerebro.find.preview')).toBe('false');
+    // Read back as it was kept, whatever it is at first.
+    expect(readOption('cerebro.find.preview', true)).toBe(false);
     await expect.poll(() => document.querySelector('.playground-occurrences__preview')).toBeNull();
     localStorage.removeItem('cerebro.find.preview');
     // Where the storage can't be read: on, as IntelliJ's at first.
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('denied');
     });
-    expect(readPreview()).toBe(true);
+    expect([readOption('any', true), readOption('any', false)]).toEqual([true, false]);
     vi.restoreAllMocks();
   });
 });

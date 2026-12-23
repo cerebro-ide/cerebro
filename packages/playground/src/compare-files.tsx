@@ -20,6 +20,7 @@ import { documentRead, saveBeforeGit } from './documents.js';
 import { target } from './edit.js';
 import { tabSizeFor } from './editor-config.js';
 import { active, hostFor, type Host } from './environments.js';
+import { fileIcon } from './file-icons.js';
 import { notifications } from './notifications.js';
 import { projectTargets, type FileNode } from './project.js';
 import { settingsFor } from './settings.js';
@@ -134,6 +135,7 @@ export function setupCompareFiles(services: MenuServices, setup: CompareSetup): 
             return {
               path,
               label: path.slice(slash + 1),
+              icon: () => fileIcon(path),
               ...(slash < 0 ? {} : { detail: path.slice(0, slash) }),
             };
           });

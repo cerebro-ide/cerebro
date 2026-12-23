@@ -34,8 +34,9 @@ import {
   type SwitcherHandle,
   type SwitcherItem,
 } from '@cerebro-ide/ui-popup';
-import { diffPath, tabPath } from './changes.js';
+import { diffPath, tabIcon, tabPath } from './changes.js';
 import { active } from './environments.js';
+import { fileIcon } from './file-icons.js';
 import { icon } from './icons.js';
 import { recentTabs } from './navigation.js';
 import { tabTitle } from './sessions.js';
@@ -132,7 +133,7 @@ function tabEntries(area: EditorArea | undefined, count: number): Entry[] {
       kind: 'tab',
       tab,
       label: title,
-      icon: () => icon('file'),
+      icon: () => tabIcon(tab.id),
       ...(twin && relative !== '' ? { detail: relative } : {}),
       status: full,
     };
@@ -154,7 +155,7 @@ function recentEntries(tabs: readonly Tab[]): Entry[] {
         kind: 'tab',
         tab,
         label: tab.title,
-        icon: () => icon('file'),
+        icon: () => fileIcon(file),
         ...(slash < 0 ? {} : { detail: path.slice(0, slash) }),
         status: file.slice(0, Math.max(0, file.lastIndexOf('/'))),
       };
@@ -286,6 +287,8 @@ export function setupSwitcher(services: MenuServices, setup: SwitcherSetup): voi
       switcher.replace(files(), first(files()), left());
     };
     const key = keymap?.shortcutsFor('view.recentFiles')[0];
+    // Shift+Enter: IntelliJ's Open in Right Split.
+    let right = false;
     const switcher: SwitcherHandle<Entry> = openSwitcher<Entry>({
       title: 'Recent Files',
       // Without mnemonics, as IntelliJ's when speed search is on.
@@ -331,6 +334,7 @@ export function setupSwitcher(services: MenuServices, setup: SwitcherSetup): voi
         ),
       ],
       onKey: (event) => {
+        right = event.key === 'Enter' && event.shiftKey;
         const chord = chordFromEvent(event);
         if (chord === undefined || !keymap?.commandsFor(chord).includes('view.recentFiles')) {
           return false;
@@ -339,7 +343,11 @@ export function setupSwitcher(services: MenuServices, setup: SwitcherSetup): voi
         return true;
       },
     });
-    void switcher.result.then(go);
+    void switcher.result.then((entry) => {
+      // A file listed is the active environment's: its editor is there.
+      if (right && entry?.kind === 'tab') (setup.editor() as EditorArea).activateRight();
+      go(entry);
+    });
   };
   services.commands.register({
     id: 'view.recentFiles',

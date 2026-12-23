@@ -116,11 +116,12 @@ function todos(
   return found;
 }
 
-/** A TODO in a file, by its line (from 0): the line's text, and where the TODO is in it. */
+/** A TODO in a file, by its line (from 0): the line's text, where the TODO is in it, and its next lines' words. */
 export interface FileTodo {
   line: number;
   text: string;
   range: [from: number, to: number];
+  rest: string[];
 }
 
 /** A file's TODOs, in their order: what `pattern` (`todoPattern`) finds, by default TODO and FIXME. */
@@ -129,10 +130,17 @@ export function todosIn(path: string, text: string, pattern = TODO): FileTodo[] 
   const language = languageFor(path);
   const state = EditorState.create({ doc: text, ...(language && { extensions: [language] }) });
   const whole = language ? parsed(state) : state;
-  return todos(whole, language !== undefined, pattern, 0, whole.doc.length).map(({ from, to }) => {
-    const line = whole.doc.lineAt(from);
-    return { line: line.number - 1, text: line.text, range: [from - line.from, to - line.from] };
-  });
+  return todos(whole, language !== undefined, pattern, 0, whole.doc.length).map(
+    ({ from, to, rest }) => {
+      const line = whole.doc.lineAt(from);
+      return {
+        line: line.number - 1,
+        text: line.text,
+        range: [from - line.from, to - line.from],
+        rest: rest.map((part) => whole.sliceDoc(part.from, part.to)),
+      };
+    },
+  );
 }
 
 const mark = Decoration.mark({ class: 'cerebro-todo' });

@@ -37,6 +37,7 @@ registry.registerPage({ id: 'plugins', title: 'Plugins', order: 4 });
 registry.registerPage({ id: 'system', title: 'System Settings', order: 5 });
 registry.registerPage({ id: 'notifications', title: 'Notifications', order: 5.5 });
 registry.registerPage({ id: 'vcs', title: 'Version Control', order: 6 });
+registry.registerPage({ id: 'vcs/commit', title: 'Commit', parent: 'vcs' });
 registry.registerPage({ id: 'vcs/git', title: 'Git', parent: 'vcs' });
 // Where plugins for languages put their pages (Prettier's), as IntelliJ's.
 registry.registerPage({ id: 'languages', title: 'Languages & Frameworks', order: 7 });
@@ -328,6 +329,28 @@ registry.register({
   default: true,
   scopes: ['global'],
 });
+// WebStorm's (Version Control → Commit), which its commit options turn on and off too. The checks on
+// to start with is Claude's choice, open to change.
+for (const [id, title, description, on] of [
+  ['signOff', 'Sign-off commit', 'Ends the message with who signed it off.', false],
+  [
+    'analyzeCode',
+    'Analyze code',
+    'Before a commit, says which files in it have errors, by their language servers.',
+    true,
+  ],
+  ['checkTodo', 'Check TODO', 'Before a commit, says which TODO comments it adds.', true],
+] as const) {
+  registry.register({
+    id: `commit.${id}`,
+    title,
+    description,
+    page: 'vcs/commit',
+    type: 'boolean',
+    default: on,
+    scopes: ['global'],
+  });
+}
 // IntelliJ's (Version Control → Git), off by default: git's own credential helpers answer instead
 // of Cerebro's login dialog.
 registry.register({

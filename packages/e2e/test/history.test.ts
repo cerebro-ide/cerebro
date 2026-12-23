@@ -26,11 +26,11 @@ const button = (text: string) => page().locator('.cerebro-dialog__button', { has
 const labels = () =>
   page().locator('.playground-history__revision .playground-history__label').allTextContents();
 
-/** Runs a Local History command from the editor's context menu. */
+/** Runs a Local History command, by its whole name, from the editor's context menu. */
 async function fromEditor(command: string): Promise<void> {
   await page().locator('.cm-content:visible').first().click({ button: 'right' });
   await page().locator('.cerebro-menu-item', { hasText: 'Local History' }).hover();
-  await page().locator('.cerebro-menu-item', { hasText: command }).click();
+  await page().locator('.cerebro-menu-item').getByText(command, { exact: true }).click();
 }
 
 beforeAll(async () => {
@@ -81,7 +81,7 @@ it('lists a file’s versions with what changed them, and reverts to one', async
 });
 
 it('puts a label, listed first in bold', async () => {
-  await fromEditor('Put Label');
+  await fromEditor('Put Label…');
   await page().keyboard.type('Before the refactoring');
   await button('OK').click();
   await fromEditor('Show History');

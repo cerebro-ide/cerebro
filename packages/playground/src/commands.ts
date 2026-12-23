@@ -31,6 +31,7 @@ import { searchEverywhere, type Result, type SearchTab } from './search-everywhe
 import { isTextField, setupEdit, target } from './edit.js';
 import { setupEditorActions } from './editor-actions.js';
 import { projectTarget } from './project.js';
+import { fileIcon } from './file-icons.js';
 import { icon } from './icons.js';
 import { keymapPage, userKeymaps } from './keymap-page.js';
 import { pluginsPage } from './plugins-page.js';
@@ -151,7 +152,7 @@ export function setupCommands(
         label: path.slice(slash + 1),
         ...(slash < 0 ? {} : { detail: path.slice(0, slash) }),
         group: 'Files',
-        icon: () => icon('file'),
+        icon: () => fileIcon(path),
         ...(absolute ? { at: { path: absolute(path), line: 0, column: 0 } } : {}),
         run: () => {
           open(path);
@@ -485,6 +486,7 @@ export function setupCommands(
         recent: recentItems,
         actions: actionItems,
         open: navigation.openAt,
+        toRight: () => ed()?.activateRight(),
       },
       tab,
       text,

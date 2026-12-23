@@ -1,6 +1,9 @@
 import { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { render } from '@cerebro-ide/jsx';
+import { CodeEditor, EditorDocument } from '@cerebro-ide/ui-editor';
+import { documentFor, saveFiles } from '../src/documents.js';
 import { useProjects, workspace } from '../src/environments.js';
 import { setupHistory } from '../src/history.js';
 import { projectTarget } from '../src/project.js';
@@ -8,6 +11,8 @@ import { answer, closeAll, dialog, dialogText, FakeHost, press, project } from '
 
 vi.mock('../src/project.js', { spy: true });
 
+/** A file of several lines, as it is; its middle two are the ones asked about. */
+const NOW = 'top\nnew\nA2\nB\nend\n';
 /** The file's versions, the latest first, and their texts. */
 const REVISIONS = [
   { commit: 'c2', time: Date.UTC(2026, 9, 2, 10), label: 'Replace in Files', put: false },
@@ -49,12 +54,18 @@ const host = new FakeHost({
           { path: 'src/a.ts', status: 'modified' },
         ],
   'history.revertFolder': () => null,
+  'editorconfig.of': () => null,
+  'fs.write': () => {
+    if (failing === 'fs.write') throw new Error('disk full');
+    return null;
+  },
   'history.label': () => {
     if (failing === 'history.label') throw new Error('full');
     return null;
   },
   'fs.read': ({ path }: { path: string }) => {
     if (path.endsWith('gone.ts')) throw new Error('ENOENT');
+    if (path.endsWith('lines.ts')) return { text: NOW };
     return { text: 'three\n' };
   },
 });
@@ -108,6 +119,7 @@ describe('Local History', () => {
     }
     expect(menus.entries('localHistory').map((e) => 'command' in e && e.command)).toEqual([
       'history.show',
+      'history.showForSelection',
       'history.putLabel',
     ]);
   });
@@ -311,5 +323,167 @@ describe('Local History', () => {
     useProjects([project('/r', undefined)]);
     window.dispatchEvent(new Event('focus'));
     expect(host.params('history.record')).toHaveLength(2);
+  });
+
+  describe('for a selection', () => {
+    const FILE = '/r/src/lines.ts';
+    const at = (commit: string, label: string, name?: string) => ({
+      commit,
+      time: Date.UTC(2026, 9, 1),
+      label,
+      put: false,
+      ...(name === undefined ? {} : { name }),
+    });
+    const labels = () =>
+      [...document.querySelectorAll('.playground-history__label')].map((v) => v.textContent);
+    const note = () => document.querySelector('.playground-history__none')?.textContent;
+    const error = async (title: string) => {
+      await expect
+        .poll(() => document.querySelector('.cerebro-dialog__title')?.textContent)
+        .toContain(title);
+      return dialogText();
+    };
+    let doc: EditorDocument;
+    let dispose = () => {};
+
+    beforeEach(async () => {
+      activeTab = FILE;
+      revisions = [
+        at('s4', 'Line above'),
+        at('s3', 'Turn 2'),
+        at('s2', 'Elsewhere'),
+        at('s1', 'Turn 1', 'src/old.ts'),
+        at('s0', 'Created', 'src/old.ts'),
+        at('s-', 'Before it', 'src/old.ts'),
+      ];
+      Object.assign(TEXTS, {
+        s4: NOW,
+        s3: 'top\nA2\nB\nend\n',
+        s2: 'top\nA\nB\nend, now\n',
+        s1: 'top\nA\nB\nend\n',
+        s0: 'top\nend\n',
+        's-': 'top\n',
+      });
+      doc = (await documentFor(FILE)) as EditorDocument;
+      const container = document.createElement('div');
+      document.body.append(container);
+      const handle = render(() => <CodeEditor path={FILE} document={doc} />, container);
+      dispose = () => {
+        handle.dispose();
+        container.remove();
+      };
+      const root = (container.querySelector('.cerebro-editor-code') as HTMLElement)
+        .shadowRoot as ShadowRoot;
+      await userEvent.click(root.querySelectorAll('.cm-line')[2] as HTMLElement);
+      await userEvent.keyboard('{Home}{Shift>}{ArrowDown}{/Shift}');
+    });
+    afterEach(async () => {
+      dispose();
+      // As on disk again, for the test after.
+      doc.changedOnDisk(NOW);
+      failing = undefined;
+      await saveFiles([FILE]);
+    });
+
+    it('is offered in the file’s own editor alone', () => {
+      const shown = (c?: unknown) => commands.get('history.showForSelection')?.visible?.(c);
+      expect(shown()).toBe(true);
+      // Not from the tab's menu, nor with another file's tab active: the editor isn't its.
+      expect(shown({ group: 'g', tab: FILE, tabMenu: true })).toBe(false);
+      activeTab = '/r/src/a.ts';
+      expect(shown()).toBe(false);
+      activeTab = undefined;
+      expect(shown()).toBe(false);
+    });
+
+    it('lists the versions that changed the lines, followed back, through a rename too', async () => {
+      commands.execute('history.showForSelection');
+      await dialog();
+      // Not the line put above them, nor the change below them.
+      await expect.poll(labels).toEqual(['Turn 2', 'Turn 1']);
+      expect(selected()).toBe('s3');
+      await expect
+        .poll(() => document.querySelector('.playground-history__diff')?.textContent)
+        .toBe('Contents are identical');
+      const revert = [...document.querySelectorAll<HTMLButtonElement>('.cerebro-dialog button')];
+      expect(revert.find((button) => button.textContent === 'Revert')?.disabled).toBe(true);
+      await userEvent.click(revision('s1'));
+      await expect.poll(diff).toEqual(['AB', 'A2B']);
+      expect(note()).toBeUndefined();
+      // Not read further back than where the lines weren't.
+      expect(host.params('history.text').map((p) => (p as { commit: string }).commit)).toEqual([
+        's4',
+        's3',
+        's2',
+        's1',
+        's0',
+      ]);
+      expect(host.params('history.text')).toContainEqual({
+        path: '/r',
+        file: 'src/old.ts',
+        commit: 's1',
+      });
+    });
+
+    it('puts back those lines alone, saved as a Revert', async () => {
+      commands.execute('history.showForSelection');
+      await dialog();
+      await expect.poll(labels).toHaveLength(2);
+      await userEvent.click(revision('s1'));
+      await press('Revert');
+      await expect
+        .poll(() => host.params('fs.write'))
+        .toEqual([
+          expect.objectContaining({
+            path: FILE,
+            text: 'top\nnew\nA\nB\nend\n',
+            label: 'Revert',
+          }),
+        ]);
+    });
+
+    it('doesn’t revert in a file changed meanwhile, and says why, or why it couldn’t save', async () => {
+      commands.execute('history.showForSelection');
+      await dialog();
+      await expect.poll(labels).toHaveLength(2);
+      await userEvent.click(revision('s1'));
+      doc.changedOnDisk(`more\n${NOW}`);
+      await press('Revert');
+      expect(await error('Couldn’t Revert')).toBe(
+        'The file has changed since its history was opened.',
+      );
+      expect(host.params('fs.write')).toEqual([]);
+      await press('Close');
+      failing = 'fs.write';
+      commands.execute('history.showForSelection');
+      await dialog();
+      await expect.poll(labels).toHaveLength(2);
+      await userEvent.click(revision('s1'));
+      await press('Revert');
+      expect(await error('Couldn’t Revert')).toContain('disk full');
+    });
+
+    it('says when there’s none, and when the versions, or one of them, can’t be read', async () => {
+      revisions = [];
+      commands.execute('history.showForSelection');
+      await dialog();
+      await expect.poll(note).toBe('No local history yet');
+      expect(diff()).toEqual([]);
+      await press('Close');
+      revisions = [at('s3', 'Turn 2'), at('broken', 'Turn 1')];
+      commands.execute('history.showForSelection');
+      await dialog();
+      await expect.poll(note).toBe('Couldn’t read a version: gone');
+      await press('Close');
+      // One where the file wasn't, before.
+      revisions = [at('s3', 'Turn 2'), at('c0', 'Deleted')];
+      commands.execute('history.showForSelection');
+      await dialog();
+      await expect.poll(labels).toEqual(['Turn 2']);
+      await press('Close');
+      failing = 'history.file';
+      commands.execute('history.showForSelection');
+      expect(await error('Couldn’t Read the History')).toBe('not a repository');
+    });
   });
 });

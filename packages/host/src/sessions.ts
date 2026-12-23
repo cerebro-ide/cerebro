@@ -17,8 +17,10 @@ const NAME_LIMIT = 100;
 export interface Session {
   /** Claude Code's session id. */
   id: string;
-  /** Its first prompt, cut short, until renamed; empty until it has one. */
+  /** Its first prompt, cut short, until renamed, here or in Claude Code; empty until it has one. */
   name: string;
+  /** The name last given to it in Claude Code (`/rename`). */
+  title?: string;
   /** The folder it's working in now. */
   cwd: string;
   state: AgentState;
@@ -153,9 +155,11 @@ export class SessionStore {
     const model = status.model ?? before?.model;
     const effort = status.effort ?? before?.effort;
     const window = status.window ?? before?.window;
+    const title = before?.title;
     const session: Session = {
       id,
       name: before?.name || prompt,
+      ...(title === undefined ? {} : { title }),
       cwd,
       state,
       time: now,
@@ -179,7 +183,7 @@ export class SessionStore {
   }
 
   /** A session there was joins the project's, done; one already kept stays as it is. */
-  adopt({ id, name, cwd, time, transcript }: PastSession): Session {
+  adopt({ id, name, cwd, time, transcript, title }: PastSession): Session {
     const session = this.#sessions.get(id) ?? {
       id,
       name,
@@ -187,6 +191,7 @@ export class SessionStore {
       state: 'done' as const,
       time,
       transcript,
+      ...(title === undefined ? {} : { title }),
     };
     this.#sessions.set(id, session);
     this.#save();
@@ -201,6 +206,17 @@ export class SessionStore {
   /** Names a session, as its menu's Rename; undefined for one not kept. */
   rename(id: string, name: string): Session | undefined {
     return this.#change(id, { name });
+  }
+
+  /**
+   * The name a session has in Claude Code, given there with `/rename`: its name here too, once.
+   * Claude Code writes it again as the session goes on, so one had already says nothing new, and a
+   * name given here since stays. Undefined where nothing changed.
+   */
+  titled(id: string, title: string): Session | undefined {
+    return this.#sessions.get(id)?.title === title
+      ? undefined
+      : this.#change(id, { title, name: nameOf(title) });
   }
 
   #change(id: string, to: Partial<Session>): Session | undefined {

@@ -69,6 +69,7 @@ import {
   projectTarget,
   ProjectTree,
   selectInTree,
+  setupOpenInRightSplit,
   setupProjectOptions,
   type FileNode,
 } from './project.js';
@@ -112,7 +113,7 @@ import type { FileSymbol } from './structure.js';
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
 import { todosFound } from './todo-words.js';
-import { TodoTabs, TodoView } from './todo.js';
+import { setupTodos, TODO_FILTER, TodoTabs, TodoView } from './todo.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
 import { setupSelectionHistory } from './selection-history.js';
 import { setupAffectedFiles } from './affected-files.js';
@@ -131,6 +132,7 @@ import {
   AgentChangesView,
   commitTarget,
   diffPath,
+  tabIcon,
   tabPath,
   diffRange,
   diffTab,
@@ -596,6 +598,9 @@ setupChanges(services, {
   },
   openAt: navigation.openAt,
   showHistory,
+  showOccurrences: (found) => {
+    inFindWindow(found, true);
+  },
 });
 setupShelf(services, {
   open: openTab,
@@ -647,6 +652,7 @@ setupNewFile(services, {
   },
 });
 setupScratches(services, { open: navigation.open });
+setupOpenInRightSplit(services, editor, navigation.open);
 setupEditorGitMenu(services.menus, () => {
   const env = active();
   return env !== undefined && hostFor(env.id) !== undefined && gitRepository.get();
@@ -796,6 +802,7 @@ await addPlugins(plugins, [notesPlugin, prettierPlugin]);
 // Find in Files and Replace in Files, through the host: Edit → Find, as IntelliJ's. What's found
 // can go to the Find tool window, which appears the first time, as IntelliJ's.
 setupFindWindow(services);
+setupTodos(services);
 const inFindWindow = (occurrences: Occurrences, newTab: boolean) => {
   if (!layout.toolWindows.windows.has('find')) {
     layout.toolWindows.register({ id: 'find', title: 'Find', anchor: 'bottom', icon: 'search' });
@@ -2143,6 +2150,7 @@ function Files() {
           if (focus) navigation.open(tab);
           else editor()?.open(tab);
         }}
+        preview={(tab) => editor()?.preview(tab)}
         menu={(event) => {
           openContextMenu(services, 'project/node', event);
         }}
@@ -2914,6 +2922,25 @@ function SessionPane({ session, worktree }: { session: string; worktree: string 
     // Shown by now: what's asked there is answered with the keyboard.
     sessionTerminal(session, worktree)?.focus();
   };
+  // Opened from a list or as a new one, it takes the keyboard, as a file's editor does: once a time.
+  const { id: tab } = sessionTab(session);
+  const focus = effect(() => {
+    if (focusing.get(tab) === undefined) return undefined;
+    // After the current task: a new tab isn't in the document yet.
+    queueMicrotask(() => {
+      focusing.delete(tab);
+      if (viewOf(session) !== 'chat') sessionTerminal(session, worktree)?.focus();
+      else {
+        document
+          .querySelector<HTMLElement>('.cerebro-editor-tab-content--active .playground-chat__field')
+          ?.focus();
+      }
+    });
+    return undefined;
+  });
+  onCleanup(() => {
+    focus.dispose();
+  });
   // Its terminal, kept as the view switches.
   return () =>
     viewOf(session) === 'chat' ? (
@@ -3012,13 +3039,7 @@ render(
                 sessionOf(tab.id) !== undefined ? (
                   <SessionIcon id={sessionOf(tab.id) as string} />
                 ) : (
-                  icon(
-                    diffPath(tab.id) !== undefined || compareRefs(tab.id)
-                      ? 'diff'
-                      : isImage(tab.id)
-                        ? 'image'
-                        : 'file',
-                  )
+                  tabIcon(tab.id)
                 )
               }
               hasErrors={(tab) => hasErrors(tab.id)}
@@ -3121,11 +3142,17 @@ render(
           : id === 'find' || id === 'todo'
             ? [
                 // Before Preview Source, as IntelliJ's usage view toolbar.
+                id === 'todo' && menuButton('Filter TODO Items', TODO_FILTER, 'filter'),
                 menuButton('Group By', FIND_GROUP_BY, 'groupBy'),
                 <ToolbarButton
                   commands={services.commands}
                   command="find.preview"
                   icon={icon('previewDetails')}
+                />,
+                <ToolbarButton
+                  commands={services.commands}
+                  command="find.autoscrollToSource"
+                  icon={icon('autoscroll')}
                 />,
               ]
             : id === 'agentSessions'

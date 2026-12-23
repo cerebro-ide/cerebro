@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Icons per file type (2026-12-23)](#icons-per-file-type-2026-12-23): IntelliJ's own, by a file's name, then its extension, wherever files are listed; plain folders
 - [Method separators (2026-12-23)](#method-separators-2026-12-23): a line over each function and method, off to start with
 - [Comparing files (2026-12-23)](#comparing-files-2026-12-23): two selected in the Project view, one with another or with the editor's, and the editor with the clipboard; two folders
 - [TODO comments and their tool window (2026-12-23)](#todo-comments-and-their-tool-window-2026-12-23): coloured in the editor; listed for the project, the current file, or the changed files
@@ -1506,8 +1507,15 @@ IntelliJ's; choices of Claude's where IntelliJ doesn't decide, open to change.
   - **Open Directories with Single Click**: a plain click opens or closes a folder, as Swing's tree
     with a toggle click count of 1 (`BasicTreeUI.isToggleEvent`: every plain click whose count
     divides by it, so a double click's two clicks toggle twice). It's `TreeView`'s `toggleOnClick`.
-- **Not yet:** The Options menu's Enable Preview Tab (Cerebro's editor has no preview tab), and its
-  Appearance and Sort By choices.
+- **The Options menu's Enable Preview Tab** (added 2026-12-23, toward WebStorm), from its documentation
+  ("Open files in the preview tab"): a file selected in the Project view opens in the preview tab, its
+  name in italics, and the next one selected takes its place, so looking through what an agent wrote
+  leaves no trail of tabs. A file open already is shown in its own tab. Editing the file, a double
+  click on its tab, or opening it (a double click or Enter in the tree) makes it a tab as the others
+  are, as does Keep Open When Switching. Open Files with Single Click makes no difference then.
+  - Claude's choices, where the documentation says nothing: off to start with; one preview tab for
+    each split; still one after a restart; and other windows' files open as they did.
+- **Not yet:** The Options menu's Appearance and Sort By choices.
 
 ## Copy Path/Reference on a tab (2026-11-03)
 
@@ -1604,7 +1612,17 @@ Replace in Files, Rollback, an agent's edits) can be compared with and taken bac
   without, measured). Revert to such a version puts the file back under its name then, and the file
   under its name now as it was then (gone, unless another file had that name), as a folder's
   Revert does. Claude's choice, open to change.
-- **Not yet:** a selection's history (IntelliJ's Show History for Selection); Revert for a whole
+- **Show History for Selection** (added 2026-12-23), in the editor's Local History menu, as IntelliJ's:
+  the versions in which the selected lines changed, followed back through the file's as git's Show
+  History for Selection follows them (one function's changes over an agent's turns, say), each
+  compared with the lines as they are. Revert puts back those lines alone, saved as one Revert; not
+  if the file has changed since the list was opened, as the lines may be elsewhere. Only the file's
+  own editor offers it. Claude's choice, open to change: the versions that left the lines alone
+  aren't listed.
+- **Its size, fixed** (2026-12-23): the Git window's file history had the same class names, and its
+  styles, later, made this dialog as small as its text (110 px high, not 520, measured). That one has
+  its own names now.
+- **Not yet:** Revert for a whole
   record; files git ignores, and folders that
   aren't git repositories; a limit on how long records are kept (IntelliJ: 5 working days, a
   claim); one record for a Replace in Files across many files (each file's save is one).
@@ -1742,8 +1760,7 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   takes them out when they're all in. A turn's files and ignored files have none. Which files are in
   is kept per worktree while the app runs, not between runs (Claude's choice, open to change).
 - **Below the tree:** Amend, the message (a plain text field, "Commit Message" as its placeholder),
-  then Commit. The order is a claim about IntelliJ's, from memory. The commit
-  options (author, sign-off), the message's history and commit checks are later.
+  then Commit. The order is a claim about IntelliJ's, from memory.
 - **The message typed is kept between runs** (added 2026-12-04), for each worktree, as IntelliJ
   keeps it in its changelist's description (`AbstractCommitMessagePolicy`, read from its source):
   here in the browser's storage. Only what's typed is kept: a merge's or an amended commit's
@@ -1782,7 +1799,27 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   the host's `git.tracked` (`git ls-files`); an untracked file is already listed, and an ignored one
   isn't asked about again until it's saved. **Commit saves the files it commits first,** so what's
   committed is what the editor shows (a claim that IntelliJ does the same).
-- **Not yet:** partial commits (lines or chunks) and changelists.
+- **Commit options** (added 2026-12-23, toward WebStorm: decision "TODO comments and their tool window"
+  has Ido's request), in a menu from a gear, right of Amend, and in Settings →
+  Version Control → Commit, for every project. The choices are Claude's, open to change; WebStorm's
+  documentation ("Commit and push changes") names the options, and says nothing of what's shown.
+  - **Sign-off Commit:** git's `--signoff`, off to start with.
+  - **Analyze Code:** the errors in the files committed, by their language servers; not warnings, as
+    those don't mark a file elsewhere. A file with no server has none.
+  - **Check TODO:** the TODO comments the last commit hasn't, told by their words, so one moved isn't
+    new: what an agent left to do.
+  - **Both checks are on to start with:** an agent's work is what's committed here, and its errors and
+    what it put off are what one would want to know first. What they find is told above the buttons
+    ("2 errors", "1 new TODO item"), each with Review, which lists them in the Find window, an error with its message, and Commit
+    turns to Commit Anyway. It checks again, and commits unless it finds something not told yet.
+  - A language server may still be loading, up to 30 seconds: after half a second it's said that the
+    files are being checked, with Skip to commit without waiting.
+- **Commit Message History** (added 2026-12-23), as WebStorm's: a button beside the options', and Ctrl+M
+  in the message, for the messages of the last 25 commits made in Cerebro in the repository, from any
+  of its worktrees. The one chosen replaces the message, which undo brings back. The key and the
+  number are claims, from memory.
+- **Not yet:** partial commits (lines or chunks) and changelists; the commit options' Author, and the
+  checks that change files (Reformat Code, Optimize Imports) or run tests.
 
 ## Changing keys on the Keymap page (2026-11-01)
 
@@ -2510,8 +2547,7 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     `--cherry-pick`, so a branch merged by a squash of several commits isn't seen as applied. Read
     again with the Log.
   - **Not yet:** Show Root Names (Cerebro's Log has one repository); GitHub's checks' column.
-- **Not yet:** a commit's files' menu's other items (Show Diff in a New Tab or Window); a commit's
-  right-click menu's other items; IntelliJ's Log is a tab beside Console in the Git window, here it's all the window
+- **Not yet:** a commit's right-click menu's other items; IntelliJ's Log is a tab beside Console in the Git window, here it's all the window
   holds. (Corrected 2026-11-16: the branches pane's toolbar has all of IntelliJ's actions, its
   `Git.Log.Branches.Toolbar.Actions` being an empty group for plugins, and its search.)
 - **Checkout Revision** (added 2026-11-14), in a commit's menu before Compare with Local, as
@@ -4557,6 +4593,31 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Icons per file type (2026-12-23)
+
+From Ido: "one done with this round, i want us to look into doing all the file types icons". Shown
+IntelliJ's icons and Material's side by side in both themes, they approved IntelliJ's.
+
+- **IntelliJ's own icons,** its new UI's, from https://intellij-icons.jetbrains.design, as published:
+  the gutter markers are already IntelliJ's, and nearly each has a light and a dark version. They
+  keep their files' colours, so these aren't theme tokens.
+- **Only those whose file states Apache 2.0** (the site says to check each). The licence's text is in
+  `packages/playground/public/licenses/`, so it ships with the app. Without the line, and so left
+  out: Go, Rust, C, C++, Sass, Stylus, PostCSS, Vue, Astro, Dart, Scala, CMake, Makefile, Vite. No
+  Docker file icon was found in its index. These show as text, IntelliJ's plain file.
+- **One lookup** (`file-icons.tsx`): the file's name (`package.json`), then how the name looks
+  (`*.test.ts`, `eslint.config.*`), then its extension; text for any other. Which names and
+  extensions have which icon is Claude's, open to change.
+- **Wherever files are listed:** the Project tree, the tabs, Go to File and Search Everywhere, the
+  Switcher and Recent Files, the Commit window, the Log's files, shelves, conflicts, Review,
+  Problems, Bookmarks, the Find and TODO windows, and the choosers of files and paths. A diff's or a
+  comparison's tab keeps the diff's icon, and an agent session's the agent's, in the Switcher too.
+- **Folders:** IntelliJ's plain folder, the same for each.
+- **Rejected:** `material-icon-theme` (MIT, 1,261 icons): it covers nearly everything, but in another
+  style than the rest, mostly with one version for both themes. Filling the gaps from it would mix
+  the two.
+- **Not yet:** the types left out above; IntelliJ's icons for a test or source folder.
+
 ## Method separators (2026-12-23)
 
 Toward WebStorm (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
@@ -4618,8 +4679,16 @@ The choices below are Claude's, open to change.
   `TODO, FIXME` to begin with, for every project, as WebStorm's. `HACK` or `XXX`, say, or what an agent
   marks its shortcuts with. Words, where WebStorm has a table of regular expressions: the host looks
   for them with ripgrep and the editor with JavaScript's, which don't read every expression alike.
-- **Not yet:** the Scope Based tab (Cerebro has no scopes); filters by the words, and each one's icon and
-  colour; a TODO's next lines in the window; Navigate with Single Click.
+- **A TODO's next lines** (added 2026-12-23) follow its first in its row, so what an agent left to do
+  reads whole in the window. WebStorm puts them under it (a claim); a row here is one line.
+- **Navigate with Single Click** (added 2026-12-23), in this window's header and the Find window's, one
+  setting for both: the line selected opens in the editor, the focus left in the tree. Off to start
+  with, as the Hierarchy window's.
+- **Filter TODO Items** (added 2026-12-23), in the window's header: all, or those of one word, which the
+  title then counts ("Found 2 HACK items"), and Edit Words…, to the settings' page. WebStorm's filters are
+  named sets of its patterns; one word at a time does for a few words. Not kept once the app is
+  closed, so that no item stays hidden by a filter chosen another day.
+- **Not yet:** the Scope Based tab (Cerebro has no scopes); each word's own icon and colour.
 
 ## Who wrote each line (2026-12-23)
 
@@ -4951,10 +5020,19 @@ The sessions design Ido approved (backlog, "Several Claude sessions, as tabs", p
 sessions belong to the project, many to it, each knowing where it's working now.
 
 - **The host keeps them,** from the hooks of the agents it starts: each session's id, its name
-  (its first prompt's first line, cut at 100 characters, until renamed), the folder it's working
+  (its first prompt's first line, cut at 100 characters, until renamed, here or with `/rename` in
+  Claude Code: added 2026-12-23), the folder it's working
   in (the hooks' `cwd`, measured: a session that enters a worktree with Claude Code's EnterWorktree
   gives the worktree from then on), its state (working, waiting, done, as the agent's) and when it
   was last heard from. `sessions.list`, and `sessions.changed` as one changes.
+- **A session's tab takes the keyboard as it's opened** (added 2026-12-23), its terminal or its
+  Chat's field, as a file's editor does. New Session left it on its button, where Enter made another.
+- **`/rename` in the session** (added 2026-12-23; Ido: "a rename inside a session had no effect of the
+  tab name and panel data"): Claude Code writes the name to the session's transcript (a
+  `custom-title` entry, measured on 2.1.357), which the host watches from the first hook that tells
+  of it. It writes the same name again as the session goes on, so only a name other than the last
+  one it had counts: a name given in Cerebro since stays. **Not yet:** the other way, Cerebro's Rename
+  telling Claude Code.
 - **Kept in a file of the project's** in the app's data folder (`sessions/<hash of its path>.json`,
   named as the index cache's files), as the app keeps its projects and windows: the design's
   "session database". One host serves a project, so one writer to each file; written whole, through
@@ -5927,7 +6005,7 @@ The next of the Git menu's actions left by the decision "Fetch and Pull". From I
     done, as IntelliJ's.
   - **Not yet:** the old message replaced by the new one in IntelliJ's last commit message,
     its Commit Message History and its change lists' comments (`VcsConfiguration.replaceMessage`,
-    `GitRewordService`, read from its source), which Cerebro keeps none of yet. (Corrected
+    `GitRewordService`, read from its source); Cerebro has the history since 2026-12-23. (Corrected
     2026-11-13: this said the Commit window's message; the source replaces these three.)
 - **The Log's Fixup… and Squash Into…** (added 2026-11-17), in the commit menu after Edit Commit
   Message…, as IntelliJ's (`GitCommitFixupBySubjectAction`, `GitCommitSquashBySubjectAction`,
@@ -7464,8 +7542,13 @@ below, other than following IntelliJ, are Claude's and open to change.
   agent's code calls starts there. Files alone, as the index has the project's definitions only, and
   off each time it opens. Asked of ripgrep as it's turned on: this repository's 38,000 took 0.12 s to
   list, and at most 0.11 s to match against one letter (measured). Claude's choices, open to change.
-- **Not yet:** the filter and "Open In Right Split" from IntelliJ's popup; the classes and symbols of
-  non-project files.
+- **Open in Right Split** (added 2026-12-23), on Shift+Enter: what's chosen, a file or a definition
+  or a line of text, opens in the split at the right of the active one; a line under the list says
+  so (its words are Claude's). Also for the file selected in the Project view, by the same key or its
+  menu, as IntelliJ's help has it ("Split screen"): the split already at the right is used, "the next
+  right split" from there, and one is made where there's none. An agent's change and what it calls
+  can so be read side by side. In Recent Files too, by the same key.
+- **Not yet:** the filter from IntelliJ's popup; the classes and symbols of non-project files.
 
 ## Search (2026-10-26)
 
@@ -8137,7 +8220,7 @@ same spirit, not measured. Choices of Claude's, open to change:
   "Scrollbars over the content".
 - **Stripe buttons' tooltips show at once** (Ido), with no pause; other controls keep the pause.
   Tooltips take a `delay` option for this.
-- **Not done:** the project colour's glow at the toolbar's left, file icons in tabs, and widths
+- **Not done:** the project colour's glow at the toolbar's left, and widths
   that are the user's layout (the Project tool window's, 370px in the screenshot).
 
 ## CI: quick, and few minutes (2026-10-26)

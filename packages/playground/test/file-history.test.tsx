@@ -147,11 +147,11 @@ const tabs = () =>
 const page = () =>
   [...document.querySelectorAll<HTMLElement>('.playground-git__tab')].find((tab) => !tab.hidden);
 const historyRows = () => [
-  ...(page()?.querySelectorAll<HTMLElement>('.playground-history .cerebro-tree-row') ?? []),
+  ...(page()?.querySelectorAll<HTMLElement>('.playground-file-history .cerebro-tree-row') ?? []),
 ];
 const subjects = () =>
   historyRows().map((row) => row.querySelector('.playground-log__message')?.textContent);
-const preview = () => page()?.querySelector('.playground-history__diff') as HTMLElement;
+const preview = () => page()?.querySelector('.playground-file-history__diff') as HTMLElement;
 /** The diff's sides' texts, left then right. */
 const diff = () =>
   [...preview().querySelectorAll('*')]
@@ -264,7 +264,7 @@ describe('a file’s history, in a tab of the Git tool window', () => {
     showHistory('a.ts', undefined, 'h2');
     const selected = () =>
       page()
-        ?.querySelector('.playground-history .cerebro-tree-row--selected')
+        ?.querySelector('.playground-file-history .cerebro-tree-row--selected')
         ?.getAttribute('data-key');
     await expect.poll(selected).toBe('h2');
     // Again in the tab open; one it hasn't, nothing.
@@ -346,7 +346,7 @@ describe('a file’s history, in a tab of the Git tool window', () => {
     expect(diff()).toEqual([`before ${EMPTY_TREE}`, 'after h1']);
     host.answers['git.changes'] = changes;
     const splitter = page()?.querySelector(
-      '.playground-history > .cerebro-splitter',
+      '.playground-file-history > .cerebro-splitter',
     ) as HTMLElement;
     const box = splitter.getBoundingClientRect();
     const drag = (by: number) => {
@@ -436,7 +436,7 @@ describe('a file history’s View Options', () => {
     // Without the diff, neither it nor its splitter shows, and none is read.
     await choose('Diff Preview');
     await expect.poll(() => preview().offsetWidth).toBe(0);
-    expect(page()?.querySelector('.playground-history > .cerebro-splitter')).toBeNull();
+    expect(page()?.querySelector('.playground-file-history > .cerebro-splitter')).toBeNull();
     const asked = host.params('git.diff').length;
     await userEvent.click(historyRows()[1] as HTMLElement);
     await expect.poll(() => details()[0]).toBe('Change 1');

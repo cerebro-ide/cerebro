@@ -295,13 +295,13 @@ it('shows a file’s history up to a commit in a tab of its own, the selected re
   await expect
     .poll(() => tabs.allTextContents(), HOST)
     .toEqual(['Log', `History: file.txt (${side})`]);
-  const history = window.locator('.playground-history');
+  const history = window.locator('.playground-file-history');
   const rows = history.locator('.cerebro-tree-row');
   await expect
     .poll(() => rows.locator('.playground-log__message').allTextContents(), HOST)
     .toEqual(['On the side', 'First']);
   await rows.first().click();
-  const added = history.locator('.playground-history__diff .cm-diff-b .cm-diff-line');
+  const added = history.locator('.playground-file-history__diff .cm-diff-b .cm-diff-line');
   await expect.poll(() => added.allTextContents(), HOST).toEqual(['On the side']);
   // Closed, the Log shows again, as the later tests expect.
   await window.locator('.cerebro-tool-tab__close').click();

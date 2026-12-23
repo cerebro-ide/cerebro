@@ -45,6 +45,7 @@ import {
   doubleShift,
   popupItems,
   press,
+  fileIcons,
 } from './fakes.js';
 
 // The page, as the desktop app shows it: a window with a project, its host answering through the
@@ -221,6 +222,19 @@ describe('Search Everywhere', () => {
     const opened = '/r/node_modules/dep/quux.js';
     await expect.poll(() => env().editor.activeGroup.activeTab?.id).toBe(opened);
     env().editor.close(env().editor.activeGroupId, opened);
+    // With Shift+Enter, in the split at the right.
+    env().editor.open({ id: '/r/left.ts', title: 'left.ts' });
+    const left = env().editor.activeGroupId;
+    await doubleShift();
+    await userEvent.keyboard('quux');
+    await doubleShift();
+    await expect.poll(popupItems).toContain('quux.js');
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    await expect.poll(() => env().editor.activeGroup.activeTab?.id).toBe(opened);
+    expect(env().editor.activeGroupId).not.toBe(left);
+    expect(env().editor.group(left).active).toBe('/r/left.ts');
+    env().editor.close(env().editor.activeGroupId, opened);
+    env().editor.close(left, '/r/left.ts');
   });
 });
 
@@ -999,6 +1013,40 @@ describe('the Push dialog', () => {
   });
 });
 
+describe('a commit’s checks', () => {
+  it('list what they found in the Find window, by Review', async () => {
+    answers.set('git.changes', [{ path: 'src/todo.ts', status: 'modified' }]);
+    fileReads('/r/src/todo.ts', '// TODO left\n');
+    await userEvent.keyboard('{Control>}k{/Control}');
+    // Read once more, as the list was shown before.
+    await userEvent.click(
+      await vi.waitUntil(() =>
+        document.querySelector('.playground-changes [aria-label="Refresh"]'),
+      ),
+    );
+    await expect
+      .poll(() => document.querySelector('.playground-changes')?.textContent)
+      .toContain('todo.ts');
+    await userEvent.type(
+      document.querySelector('.playground-commit__message') as Element,
+      'M{Control>}{Enter}{/Control}',
+    );
+    const review = await vi.waitUntil(() =>
+      document.querySelector<HTMLElement>('.playground-commit__found button'),
+    );
+    review.click();
+    await expect
+      .poll(() => document.querySelector('.cerebro-tool-window[data-id="find"]')?.textContent)
+      .toContain('1 new TODO item to commit');
+    expect(host('/r').params('git.commit')).toEqual([]);
+    await userEvent.clear(document.querySelector('.playground-commit__message') as Element);
+    await userEvent.click(stripe('find'));
+    await userEvent.click(stripe('commit'));
+    answers.delete('git.changes');
+    answers.delete('fs.read');
+  });
+});
+
 describe('Git → Current File → Show History', () => {
   it('shows the Git window, its Log the editor file’s commits on HEAD', async () => {
     answers.set('git.log', [
@@ -1023,11 +1071,11 @@ describe('Git → Current File → Show History', () => {
       [...document.querySelectorAll(`${git} .cerebro-tool-tab`)].map((tab) => tab.textContent);
     await expect.poll(tabs).toEqual(['Log', 'History: a.ts']);
     const row = await vi.waitUntil(() =>
-      document.querySelector(`${git} .playground-history .cerebro-tree-row`),
+      document.querySelector(`${git} .playground-file-history .cerebro-tree-row`),
     );
     await userEvent.click(row);
     const button = document.querySelector(
-      `${git} .playground-history [aria-label="Show in Git Log"]`,
+      `${git} .playground-file-history [aria-label="Show in Git Log"]`,
     ) as HTMLButtonElement;
     await expect.poll(() => button.disabled).toBe(false);
     await userEvent.click(button);
@@ -1242,6 +1290,9 @@ describe('the Agent Sessions window', () => {
     });
     const tab = () => q('.cerebro-editor-group--active .cerebro-editor-tab--active');
     expect(tab().textContent).toContain('New session');
+    // Its terminal has the keyboard, not the button: Enter there made another.
+    const focused = () => document.activeElement?.closest('.cerebro-editor-tab-content--active');
+    await expect.poll(() => focused()?.querySelector('.cerebro-terminal')).toBeTruthy();
     expect(tab().querySelector('.cerebro-editor-tab__icon svg')?.outerHTML).toBe(
       (icon('agent') as Element).outerHTML,
     );
@@ -1504,6 +1555,16 @@ describe('the Agent Sessions window', () => {
     await expect
       .poll(() => q('.cerebro-editor-tab--active .cerebro-editor-tab__title').textContent)
       .toBe('Fresh');
+    // Shown again from a list, its Chat's field has the keyboard.
+    const panel = document.querySelector('.cerebro-tool-window[data-id="agentSessions"]');
+    if (!panel) await userEvent.click(stripe('agentSessions'));
+    await userEvent.click(row('k'));
+    expect(document.activeElement?.classList.contains('playground-chat__field')).toBe(false);
+    await userEvent.dblClick(row('k'));
+    await expect
+      .poll(() => document.activeElement?.classList.contains('playground-chat__field'))
+      .toBe(true);
+    if (!panel) await userEvent.click(stripe('agentSessions'));
     expect((q('.playground-chat__field') as HTMLTextAreaElement).value).toBe('Half typed');
     await userEvent.click(button('Terminal'));
     // Another tab has no such buttons.
@@ -1768,6 +1829,29 @@ describe('Local History', () => {
     await userEvent.keyboard('Show History');
     await expect.poll(popupItems).toContain('Show History');
     await userEvent.keyboard('{Escape}');
+  });
+
+  it('has room for its diff, whatever the Git window’s file history looks like', async () => {
+    answers.set('history.file', [{ commit: 'c0', time: 0, label: 'Turn 1', put: false }]);
+    answers.set('history.text', { text: 'then\n' });
+    env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
+    await userEvent.click(await vi.waitUntil(code), { button: 'right' });
+    await menuItems();
+    await userEvent.hover(menuItem('Local History'));
+    await expect.poll(() => document.querySelectorAll('.cerebro-menu').length).toBe(2);
+    await userEvent.click(menuItem('Show History'));
+    const diff = await vi.waitUntil(() =>
+      document.querySelector('.playground-history__diff .cerebro-editor-diff'),
+    );
+    const size = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+    expect(size('.playground-history')?.height).toBe(520);
+    // All the dialog's width past the versions: 280, their border and a gap.
+    const width = size('.playground-history')?.width as number;
+    expect(diff.getBoundingClientRect().width).toBeCloseTo(width - 289, 0);
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    answers.delete('history.file');
+    answers.delete('history.text');
   });
 });
 
@@ -2360,8 +2444,15 @@ describe('a file’s .editorconfig', () => {
   it('says how it’s written: its line separator, without one, and its lines’ ends as it’s saved', async () => {
     const file = '/r/src/written.ts';
     const plain = '/r/src/plain.ts';
+    const saved = () =>
+      (host('/r').params('fs.write') as { path: string; text: string }[])
+        .filter((write) => write.path === file)
+        .at(-1)?.text;
+    // As saved, once it is: open files are read again every 2 seconds of the fake clock, which each
+    // check of `vi.waitUntil` moves on, so it can come at any line.
     answers.set('fs.read', ({ path }: { path: string }) => ({
-      text: path === file || path === plain ? 'one' : `// ${path}\nconst a = 1;\n`,
+      text:
+        path === file ? (saved() ?? 'one') : path === plain ? 'one' : `// ${path}\nconst a = 1;\n`,
     }));
     const separator = () => q('.cerebro-statusbar__item[data-id="separator"]').textContent;
     // Its line separator not said: the settings'.
@@ -2375,10 +2466,6 @@ describe('a file’s .editorconfig', () => {
     });
     env().editor.open({ id: file, title: 'written.ts' });
     await expect.poll(separator).toBe('CRLF');
-    const saved = () =>
-      (host('/r').params('fs.write') as { path: string; text: string }[])
-        .filter((write) => write.path === file)
-        .at(-1)?.text;
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}{End}{/Control}  {Enter}two  ');
     // Not the line being typed in.
@@ -2890,6 +2977,34 @@ describe('the Project view’s menu', () => {
     env().editor.close(env().editor.activeGroupId, 'untitled-9');
   });
 
+  it('opens the file selected in the Project view in the right split with Shift+Enter', async () => {
+    answers.set('fs.list', [{ path: '/r/a.ts', name: 'a.ts', kind: 'file' }]);
+    if (!document.querySelector('.playground-project')) await userEvent.click(stripe('project'));
+    window.dispatchEvent(new Event('focus'));
+    await vi.waitUntil(() => row('/r/a.ts'));
+    const { editor } = env();
+    editor.open({ id: '/r/b.ts', title: 'b.ts' });
+    const left = editor.activeGroup;
+    const before = editor.groups.length;
+    await userEvent.click(row('/r/a.ts'));
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    await expect.poll(() => editor.groups.length).toBe(before + 1);
+    const right = editor.activeGroup;
+    expect([right.active, left.active]).toEqual(['/r/a.ts', '/r/b.ts']);
+    // The split there, from the left; from its menu too, but not for a folder.
+    editor.activate(left.id, '/r/b.ts');
+    await userEvent.click(row('/r/a.ts'), { button: 'right' });
+    await userEvent.click(menuItem('Open in Right Split'));
+    await expect.poll(() => editor.activeGroupId).toBe(right.id);
+    expect(editor.groups).toHaveLength(before + 1);
+    await userEvent.click(row('/r'), { button: 'right' });
+    expect(await menuItems()).not.toContain('Open in Right Split');
+    await userEvent.keyboard('{Escape}');
+    editor.close(right.id, '/r/a.ts');
+    editor.close(left.id, '/r/b.ts');
+    answers.delete('fs.list');
+  });
+
   it('compares the two files selected, or one with another chosen, or with the editor’s', async () => {
     const files = ['a.ts', 'b.ts'].map((name) => ({ path: `/r/${name}`, name, kind: 'file' }));
     answers.set('fs.list', ({ path }: { path: string }) =>
@@ -2943,6 +3058,7 @@ describe('the Project view’s menu', () => {
       await userEvent.click(row('/r/a.ts'), { button: 'right' });
       await userEvent.click(menuItem('Compare With…'));
       await vi.waitUntil(() => document.querySelectorAll('.cerebro-popup-item').length === 2);
+      expect(fileIcons('.cerebro-popup')).toEqual(['typeScript', 'typeScript']);
       if (key === '{Escape}') {
         await userEvent.keyboard(key);
         await expect.poll(() => document.querySelector('.cerebro-popup')).toBeNull();
@@ -3033,6 +3149,9 @@ describe('the Project view’s menu', () => {
     await userEvent.click(stripe('todo'));
     const todo = () => document.querySelector('.cerebro-tool-window[data-id="todo"]');
     await expect.poll(() => host('/r').params('search.todos').length).toBeGreaterThan(0);
+    await userEvent.click(todo()?.querySelector('[aria-label="Filter TODO Items"]') as Element);
+    expect(await menuItems()).toEqual(['Show All', 'TODO', 'FIXME', 'Edit Words…']);
+    await userEvent.keyboard('{Escape}');
     // The current file's: of the one shown.
     const tab = [...(todo()?.querySelectorAll('[role="tab"]') ?? [])].find(
       (b) => b.textContent === 'Current File',
@@ -4511,6 +4630,23 @@ describe('the editor’s file', () => {
     await expect.poll(() => document.querySelector('.cerebro-popup')).toBeNull();
   });
 
+  it('opens a file in the split at the right with Shift+Enter in Recent Files', async () => {
+    const { editor } = env();
+    editor.open({ id: '/r/src/beside.ts', title: 'beside.ts' });
+    editor.open({ id: '/r/src/c.ts', title: 'c.ts' });
+    const left = editor.activeGroupId;
+    const count = editor.groups.length;
+    await userEvent.keyboard('{Control>}e{/Control}');
+    await popupItems();
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    await expect.poll(() => editor.groups.length).toBe(count + 1);
+    expect(editor.activeGroupId).not.toBe(left);
+    expect(editor.activeGroup.active).toBe('/r/src/beside.ts');
+    expect(editor.group(left).active).toBe('/r/src/c.ts');
+    editor.close(editor.activeGroupId, '/r/src/beside.ts');
+    editor.close(left, '/r/src/beside.ts');
+  });
+
   it('closes a file with Delete in Recent Files, and takes it off the list shown', async () => {
     env().editor.open({ id: '/r/src/closed-by-delete.ts', title: 'closed-by-delete.ts' });
     env().editor.open({ id: '/r/src/c.ts', title: 'c.ts' });
@@ -4712,8 +4848,7 @@ describe('the editor’s file', () => {
     await expect
       .poll(() => q('.playground-image__info').textContent)
       .toMatch(/^300x150 PNG \(32-bit color\) /);
-    const tab = q('.cerebro-editor-tab--active .cerebro-editor-tab__icon path');
-    expect(tab.getAttribute('d')).toMatch(/^M2\.5 3\.5h11v9h-11zM2\.5 10\.5/);
+    expect(fileIcons('.cerebro-editor-tab--active')).toEqual(['image']);
     env().editor.close(env().editor.activeGroupId, '/r/logo.png');
   });
 
@@ -4755,7 +4890,9 @@ describe('the Switcher', () => {
   const active = () => env().editor.activeGroup.active;
   const labels = (side: string) =>
     [...document.querySelectorAll(`[data-side="${side}"] .cerebro-popup-item`)].map((row) =>
-      [...row.querySelectorAll('span')].map((part) => part.textContent).join('|'),
+      [...row.querySelectorAll('span:not(.playground-file-icon)')]
+        .map((part) => part.textContent)
+        .join('|'),
     );
   const selected = () =>
     document.querySelector(

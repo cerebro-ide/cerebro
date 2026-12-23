@@ -48,6 +48,8 @@ export interface SearchSources {
   actions: () => readonly Result[];
   /** Opens a file at a place. */
   open: (at: Place) => void;
+  /** Has what's opened next open in the split at the right: IntelliJ's Open In Right Split. */
+  toRight: () => void;
 }
 
 /** A definition as the host's index gives it. */
@@ -81,6 +83,8 @@ export async function searchEverywhere(
   /** Whether the non-project items are included: off each time, as IntelliJ's (a claim). */
   const including = signal(false);
   const others = signal<readonly Result[]>([]);
+  /** Whether what's chosen opens in the split at the right: chosen with Shift+Enter. */
+  let right = false as boolean;
   /** Files alone: the index has the project's definitions. */
   const hasOthers = () => tab.get() === 'all' || tab.get() === 'files';
   const toggle = () => {
@@ -180,6 +184,7 @@ export async function searchEverywhere(
       group,
       more: () => {
         const was = mores.peek();
+        right = false;
         mores.set({ ...was, [group]: (was[group] ?? 0) + 1 });
       },
     } as Result;
@@ -239,6 +244,7 @@ export async function searchEverywhere(
     position: 'top',
     width: 800,
     empty: 'Nothing found',
+    ad: 'Press Shift+Enter to open in the right split',
     header: () => [
       ...TABS.map(({ id, label }) => (
         <button
@@ -282,6 +288,7 @@ export async function searchEverywhere(
     },
     onKey: (event) => {
       taps.keydown(event);
+      right = event.key === 'Enter' && event.shiftKey;
       if (event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey) return false;
       const at = TABS.findIndex((t) => t.id === tab.peek());
       const next = TABS[
@@ -293,5 +300,6 @@ export async function searchEverywhere(
   }).result;
   window.removeEventListener('keyup', onKeyUp);
   clearTimeout(timer);
+  if (right && chosen?.at) sources.toRight();
   chosen?.run();
 }

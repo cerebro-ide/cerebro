@@ -13,6 +13,7 @@ import { signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import { fuzzyFilter, type PickerItem } from '@cerebro-ide/ui-popup';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
+import { fileIcon, folderIcon } from './file-icons.js';
 import { openFilterPicker, recentChoices, rememberChoice, selectValues } from './log-filters.js';
 import type { FileNode } from './project.js';
 
@@ -134,6 +135,7 @@ async function selectInTree(source: PathSource): Promise<void> {
             (event.currentTarget as HTMLInputElement).checked = state() !== 'clear';
           }}
         />
+        {node.kind === 'file' ? fileIcon(node.name) : folderIcon()}
         <span>{node.name}</span>
       </span>
     );

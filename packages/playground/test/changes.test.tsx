@@ -1,7 +1,7 @@
 import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
-import { CodeEditor, DiffEditor, type EditorDocument } from '@cerebro-ide/ui-editor';
+import { CodeEditor, DiffEditor, type EditorDocument, type Problem } from '@cerebro-ide/ui-editor';
 import { openMenu, visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -10,6 +10,7 @@ import { setupCommitEditing } from '../src/commit-editing.js';
 import {
   AgentChangesView,
   type Change,
+  CHECKS_SHOWN_AFTER,
   commitTarget,
   ChangesView,
   diffPath,
@@ -36,11 +37,13 @@ import {
   type ProjectState,
 } from '../src/environments.js';
 import { agentSessions, type Session } from '../src/agents.js';
+import type { Occurrences } from '../src/find-window.js';
 import { sessionTab } from '../src/sessions.js';
 import { carets } from '../src/navigation.js';
 import { projectTarget, projectTargets, type FileNode } from '../src/project.js';
 import { readState } from '../src/repository-state.js';
 import { notifications } from '../src/notifications.js';
+import { globalSettings } from '../src/settings.js';
 import {
   closeAll,
   dialog,
@@ -53,6 +56,7 @@ import {
   project,
   savedBefore,
   unsavedEdit,
+  fileIcons,
 } from './fakes.js';
 import { repositoryOf, setFavorite } from '../src/branch-favorites.js';
 
@@ -80,6 +84,11 @@ const git = {
   hold: undefined as Promise<void> | undefined,
   /** The files on disk, by path. */
   disk: {} as Record<string, string>,
+  /** Files' texts at the last commit, by their path in the worktree. */
+  committed: {} as Record<string, string>,
+  /** Files' problems, by path; and their answers held until it resolves. */
+  problems: {} as Record<string, Problem[]>,
+  analyzing: undefined as Promise<void> | undefined,
   /** The next read of the changes held until it resolves. */
   holdChanges: undefined as Promise<void> | undefined,
 };
@@ -142,6 +151,11 @@ const host = new FakeHost({
   },
   'git.state': () => git.state,
   'git.ignored': () => git.ignored,
+  'lsp.problems': async ({ path }: { path: string }) => {
+    await git.analyzing;
+    return git.problems[path] ?? null;
+  },
+  'git.diff': ({ file }: { file: string }) => ({ original: git.committed[file] ?? '', text: '' }),
   'git.commit': async () => {
     fails('git.commit');
     await git.hold;
@@ -175,7 +189,10 @@ const host = new FakeHost({
     fails('git.createPatch');
     return file === undefined ? { text: 'the patch' } : null;
   },
-  'fs.read': ({ path }: { path: string }) => ({ text: git.disk[path] ?? '' }),
+  'fs.read': ({ path }: { path: string }) => {
+    if (path.endsWith('.png')) throw new Error('binary');
+    return { text: git.disk[path] ?? '' };
+  },
   'fs.write': ({ path, text }: { path: string; text: string }) => {
     git.disk[path] = text;
     return null;
@@ -220,6 +237,8 @@ const lines: (number | undefined)[] = [];
 let shown = 0;
 /** How often the Changes tool window was shown. */
 let revealed = 0;
+/** What a commit's checks found, reviewed. */
+const reviewed: Occurrences[] = [];
 let activeTab: string | undefined;
 let dispose: (() => void) | undefined;
 
@@ -242,6 +261,7 @@ beforeAll(() => {
     },
     openAt: (at) => void placed.push(at),
     showHistory: (paths) => void histories.push(paths),
+    showOccurrences: (found) => void reviewed.push(found),
   });
   setupDiffWithWorkingTree(services, () => {
     revealed++;
@@ -390,6 +410,7 @@ describe('the Commit window', () => {
       { path: 'lib/sub/y.ts', status: 'modified' },
     ]);
     await expect.poll(rows).toEqual(['Changes2 files', 'lib2 files', 'sub1 file', 'y.ts', 'x.ts']);
+    expect(fileIcons()).toEqual(['folder', 'folder', 'typeScript', 'typeScript']);
   });
 
   it('lists the files in conflict first, as Merge Conflicts, with Resolve, and not to commit', async () => {
@@ -1790,6 +1811,14 @@ describe('Commit', () => {
       (b) => b.textContent === 'Commit',
     ) as HTMLButtonElement;
 
+  const button = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('.playground-commit button')].find(
+      (b) => b.textContent === label,
+    ) as HTMLButtonElement;
+  /** What the checks found, or that they run. */
+  const found = () =>
+    [...document.querySelectorAll('.playground-commit__found')].map((line) => line.textContent);
+
   it('says what’s missing first', async () => {
     await changesView([CHANGES[4] as Change]);
     await expect.poll(rows).toHaveLength(3);
@@ -1821,6 +1850,7 @@ describe('Commit', () => {
           files: ['src/main/app.ts', 'src/main/new.ts', 'docs/guide.md'],
           message: 'Change things',
           amend: false,
+          signOff: false,
         },
       ]);
     await expect.poll(() => message().value).toBe('');
@@ -1865,6 +1895,184 @@ describe('Commit', () => {
     await changesView();
     await expect.poll(rows).toHaveLength(9);
     expect(message().value).toBe('');
+  });
+
+  it('says what its checks find first, and commits when asked again', async () => {
+    const at = (line: number, from: number, to: number) => ({
+      from: { line, column: from },
+      to: { line, column: to },
+    });
+    const app = `${wt}/src/main/app.ts`;
+    git.disk[app] = '// TODO kept\nlet a = b;\n// TODO new\n// TODO kept\n';
+    git.committed['src/main/app.ts'] = '\n// TODO kept\n';
+    git.disk[`${wt}/src/main/new.ts`] = '// fixme all new\n';
+    git.problems[app] = [
+      { ...at(1, 4, 5), severity: 'warning', message: 'unused' },
+      { ...at(1, 8, 9), severity: 'error', message: 'no b' },
+      { from: { line: 1, column: 4 }, to: { line: 2, column: 1 }, severity: 'error', message: 'x' },
+      // For a text since shorter.
+      { ...at(9, 0, 1), severity: 'error', message: 'gone' },
+    ];
+    await changesView();
+    await expect.poll(rows).toHaveLength(9);
+    await userEvent.type(message(), 'm');
+    await userEvent.click(commitButton());
+    await expect.poll(found).toEqual(['3 errors Review', '3 new TODO items Review']);
+    expect(commitButton()).toBeUndefined();
+    expect(host.params('git.commit')).toEqual([]);
+    // Not asked about the file deleted.
+    expect(host.params('lsp.problems')).not.toContainEqual(
+      expect.objectContaining({ path: `${wt}/README.md` }),
+    );
+    for (const review of document.querySelectorAll<HTMLElement>('.playground-commit__found button'))
+      review.click();
+    expect(reviewed).toMatchObject([
+      {
+        worktree: wt,
+        tab: '3 errors to commit',
+        matches: [
+          {
+            path: app,
+            line: 1,
+            text: 'let a = b;',
+            note: 'no b; x',
+            ranges: [
+              [8, 9],
+              [4, 10],
+            ],
+          },
+          { path: app, line: 9, text: '', ranges: [[0, 1]] },
+        ],
+      },
+      {
+        tab: '3 new TODO items to commit',
+        matches: [
+          { path: app, line: 2, text: '// TODO new', ranges: [[3, 11]] },
+          { path: app, line: 3, text: '// TODO kept', ranges: [[3, 12]] },
+          { path: `${wt}/src/main/new.ts`, line: 0 },
+        ],
+      },
+    ]);
+    // Something else found by now: told too.
+    git.problems[app] = [];
+    git.disk[app] = '// TODO kept\n// TODO new\n';
+    git.disk[`${wt}/src/main/new.ts`] = '';
+    await userEvent.click(button('Commit Anyway'));
+    await expect.poll(found).toEqual(['1 new TODO item Review']);
+    expect(host.params('git.commit')).toEqual([]);
+    await userEvent.click(button('Commit Anyway'));
+    await expect.poll(() => host.params('git.commit')).toHaveLength(1);
+    await expect.poll(found).toEqual([]);
+    expect(commitButton()).toBeDefined();
+  });
+
+  it('turns its checks and the sign-off on and off in the commit options', async () => {
+    git.disk[`${wt}/src/main/new.ts`] = '// TODO new\n';
+    await changesView();
+    await expect.poll(rows).toHaveLength(9);
+    await userEvent.type(message(), 'm');
+    await userEvent.click(commitButton());
+    await expect.poll(found).toEqual(['1 new TODO item Review']);
+    const options = () => document.querySelector('[aria-label="Show Commit Options"]') as Element;
+    try {
+      await userEvent.click(options());
+      expect(await menuItems()).toEqual(['Sign-off Commit', 'Analyze Code', 'Check TODO']);
+      const flip = async (item: string) => {
+        await userEvent.click(menuItem(item));
+        // What was found is of other checks.
+        expect(found()).toEqual([]);
+      };
+      await flip('Analyze Code');
+      await userEvent.hover(options());
+      await expect
+        .poll(() => document.querySelector('.cerebro-tooltip')?.textContent)
+        .toBe('Show Commit Options');
+      host.asked.length = 0;
+      await userEvent.click(commitButton());
+      await expect.poll(found).toEqual(['1 new TODO item Review']);
+      expect(host.params('lsp.problems')).toEqual([]);
+      for (const item of ['Check TODO', 'Analyze Code', 'Sign-off Commit']) {
+        await userEvent.click(options());
+        await flip(item);
+      }
+      await userEvent.click(commitButton());
+      await expect.poll(() => host.params('git.commit')).toMatchObject([{ signOff: true }]);
+      expect(host.params('lsp.problems')).not.toEqual([]);
+      // Neither: nothing is read for them.
+      await userEvent.click(options());
+      await flip('Analyze Code');
+      host.asked.length = 0;
+      await userEvent.type(message(), 'n');
+      await userEvent.click(commitButton());
+      await expect.poll(() => host.params('git.commit')).toHaveLength(1);
+      expect(host.params('fs.read')).toEqual([]);
+    } finally {
+      for (const id of ['checkTodo', 'analyzeCode', 'signOff']) {
+        globalSettings.layers.global.reset(`commit.${id}`);
+      }
+    }
+  });
+
+  it('has nothing to check in a file that isn’t text', async () => {
+    await changesView([{ path: 'logo.png', status: 'modified' }]);
+    await expect.poll(rows).toHaveLength(2);
+    await userEvent.type(message(), 'm');
+    await userEvent.click(commitButton());
+    await expect.poll(() => host.params('git.commit')).toHaveLength(1);
+    expect(host.params('lsp.problems')).toEqual([]);
+  });
+
+  it('goes on without its checks once they’re skipped, as they take long', async () => {
+    let finish!: () => void;
+    git.analyzing = new Promise((resolve) => (finish = resolve));
+    await changesView();
+    await expect.poll(rows).toHaveLength(9);
+    await userEvent.type(message(), 'm');
+    await userEvent.click(commitButton());
+    await expect
+      .poll(found, { timeout: CHECKS_SHOWN_AFTER + 1000 })
+      .toEqual(['Checking the files… Skip']);
+    expect(host.params('git.commit')).toEqual([]);
+    await userEvent.click(button('Skip'));
+    await expect.poll(() => host.params('git.commit')).toHaveLength(1);
+    await expect.poll(found).toEqual([]);
+    finish();
+    git.analyzing = undefined;
+  });
+
+  it('offers the messages committed with, the one chosen in the message’s place', async () => {
+    const kept = 'cerebro.commit.messages:/r';
+    localStorage.removeItem(kept);
+    await changesView();
+    await expect.poll(rows).toHaveLength(9);
+    const history = () =>
+      document.querySelector('[aria-label="Show Commit Message History"]') as Element;
+    await userEvent.hover(history());
+    await expect
+      .poll(() => document.querySelector('.cerebro-tooltip')?.textContent)
+      .toBe('Show Commit Message History');
+    for (const typed of ['One', 'Two{Enter}{Enter}And why', 'One']) {
+      await userEvent.type(message(), typed);
+      await userEvent.click(commitButton());
+      await expect.poll(() => message().value).toBe('');
+      await expect.poll(() => commitButton().disabled).toBe(false);
+    }
+    await userEvent.click(history());
+    await expect.poll(popupItems).toEqual(['One', 'Two']);
+    // None chosen: as it was.
+    await userEvent.keyboard('{Escape}');
+    expect(message().value).toBe('');
+    await userEvent.type(message(), 'Half');
+    await userEvent.keyboard('{Control>}m{/Control}');
+    await expect.poll(popupItems).toHaveLength(2);
+    await userEvent.keyboard('Two{Enter}');
+    await expect.poll(() => message().value).toBe('Two\n\nAnd why');
+    expect(document.activeElement).toBe(message());
+    // Typed, as for the draft and undo.
+    expect(localStorage.getItem(`cerebro.commit.message:${wt}`)).toBe('Two\n\nAnd why');
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(message().value).toBe('Half');
+    localStorage.removeItem(kept);
   });
 
   it('commits once at a time, and says why it couldn’t', async () => {

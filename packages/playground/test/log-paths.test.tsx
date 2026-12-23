@@ -13,6 +13,7 @@ import {
   type PathSource,
 } from '../src/log-paths.js';
 import type { FileNode } from '../src/project.js';
+import { fileIcons } from './fakes.js';
 
 afterEach(() => {
   localStorage.clear();
@@ -114,6 +115,7 @@ describe('the Paths filter’s tree', () => {
     pickPaths(button(), paths);
     await userEvent.keyboard('{ArrowDown}{Enter}');
     await vi.waitUntil(() => box('f0'));
+    expect(fileIcons('.playground-paths')).toContain('text');
     await userEvent.click(
       document.querySelectorAll('.playground-paths .cerebro-tree-row')[1] as HTMLElement,
     );

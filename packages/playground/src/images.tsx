@@ -19,20 +19,20 @@ import { icon } from './icons.js';
 import { focusing } from './navigation.js';
 
 /** The image files, by extension, and their media types. */
-const TYPES: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  bmp: 'image/bmp',
-  webp: 'image/webp',
-  ico: 'image/x-icon',
-  avif: 'image/avif',
-};
+const TYPES = new Map([
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['gif', 'image/gif'],
+  ['bmp', 'image/bmp'],
+  ['webp', 'image/webp'],
+  ['ico', 'image/x-icon'],
+  ['avif', 'image/avif'],
+]);
 
 /** An image file's media type; undefined for a file that isn't one. */
 export const imageType = (path: string): string | undefined =>
-  TYPES[path.slice(path.lastIndexOf('.') + 1).toLowerCase()];
+  TYPES.get(/\.([^.]+)$/.exec(path)?.[1]?.toLowerCase() ?? '');
 
 /** Whether a file opens in the image viewer. */
 export const isImage = (path: string): boolean => imageType(path) !== undefined;
