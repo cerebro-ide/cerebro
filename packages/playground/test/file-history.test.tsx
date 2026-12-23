@@ -5,6 +5,7 @@ import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { setupApplyChanges } from '../src/apply-changes.js';
+import { annotationFor } from '../src/blame.js';
 import type { Change } from '../src/changes.js';
 import { useProjects, workspace } from '../src/environments.js';
 import { GitTabs, GitWindow, HISTORY_MENU, setupFileHistory } from '../src/file-history.js';
@@ -407,6 +408,7 @@ describe('a file history’s rows’ menu, as IntelliJ’s', () => {
       'Copy Revision Number',
       'Create Patch…',
       'Get from Revision',
+      'Annotate',
       'Open Repository Version',
       'Compare with Local',
       'Show Diff',
@@ -432,6 +434,12 @@ describe('a file history’s rows’ menu, as IntelliJ’s', () => {
     expect(opened.at(-1)?.id).toContain('a.ts');
     await choose('Open Repository Version');
     expect(opened.at(-1)?.id).toContain('h0');
+    // The same tab, its lines annotated as they were there.
+    const { id } = opened.at(-1) as Tab;
+    expect(annotationFor(id)).toBeUndefined();
+    await choose('Annotate');
+    expect(opened.at(-1)?.id).toBe(id);
+    expect(annotationFor(id)).toBeDefined();
     host.answers['fs.exists'] = (params: { path: string }) => params.path === '/r';
     host.answers['git.createPatch'] = () => null;
     await choose('Create Patch…');

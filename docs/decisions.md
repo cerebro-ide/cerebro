@@ -5314,8 +5314,10 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
   history's own selected, over the commit's details; each opens its diff over the dialog. A dialog,
   its title and its place in the menu are Claude's, open to change (IntelliJ's is a window, and its
   words weren't read).
+- **Annotate** (added 2026-12-23), in its rows' menu after Get from Revision, as IntelliJ's: the
+  file as the commit left it, annotated, in Annotate Revision's tab; off where the commit deleted it.
 - **Not yet:** the rest of its toolbar (View Options: the Log's apply to it
-  meanwhile; the layout) and of its rows' menu (Annotate, Show Diff in New Window); the details under the list (IntelliJ's, hidden to start with); the history
+  meanwhile; the layout) and of its rows' menu (Show Diff in New Window); the details under the list (IntelliJ's, hidden to start with); the history
   of several files; the tabs' menu; its
   icon (IntelliJ's `Vcs.History`).
 

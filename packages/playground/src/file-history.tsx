@@ -11,6 +11,7 @@ import { Splitter, ToolTabs } from '@cerebro-ide/ui-layout';
 import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { ToolbarButton, ToolbarRow } from '@cerebro-ide/ui-toolbar';
 import { TreeView } from '@cerebro-ide/ui-tree';
+import { annotatedAt } from './blame.js';
 import { diffTab, type Change } from './changes.js';
 import { createPatch, patchPaths } from './create-patch.js';
 import { FileDiff, sideTitles, type DiffSides } from './diff-viewer.js';
@@ -393,12 +394,24 @@ export function setupFileHistory(services: MenuServices, show: () => void): void
       showInLog(commit.hash, files.selected()?.path ?? '');
     },
   });
+  // The file as the commit left it, annotated, in a tab of its own: Annotate Revision's.
+  commands.register<{ files: FileTarget } | undefined>({
+    id: 'log.history.annotate',
+    label: 'Annotate',
+    enabled: (c) => (c?.files.selected()?.status ?? 'deleted') !== 'deleted',
+    run: (c) => {
+      const { files } = c as { files: FileTarget };
+      const { path } = files.selected() as Change;
+      files.open(annotatedAt(files.worktree, { path, hash: files.range().to as string }));
+    },
+  });
   // IntelliJ's `Vcs.FileHistory.ContextMenu`, with git's (`Git.FileHistory.ContextMenu`, before
   // `VcsHistoryActionsGroup`), in their order: what Cerebro has of them.
   for (const [command, group] of [
     ['log.copyRevision', 'a'],
     ['log.files.createPatch', 'a'],
     ['log.files.get', 'b'],
+    ['log.history.annotate', 'b'],
     ['log.files.openRepositoryVersion', 'b'],
     ['log.files.compareWithLocal', 'b'],
     ['log.files.showDiff', 'b'],

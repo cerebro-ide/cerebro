@@ -388,6 +388,13 @@ interface Annotated {
 /** The files annotated, by their tabs' ids. */
 const annotated = new ObservableMap<string, Annotated>();
 
+/** The tab of a file at a commit, annotated once it's opened. */
+export function annotatedAt(worktree: string, at: { hash: string; path: string }): Tab {
+  const tab = revisionTab(at.path, at.hash);
+  annotated.set(tab.id, { worktree, ...at });
+  return tab;
+}
+
 /**
  * Each annotation's base, as IntelliJ's `GitFileAnnotation` keeps it: the file's last commit on HEAD
  * when it was last blamed (null: none). When it moves, the annotation closes.
@@ -755,8 +762,7 @@ export function setupBlame(services: MenuServices, setup: BlameSetup): void {
   // the line asked on, carried into it (`Diff.translateLine`). The commit's, or the one before it
   // that changed the file: none where it was added.
   const annotateAt = async (c: AnnotationContext, at: { hash: string; path: string }) => {
-    const tab = revisionTab(at.path, at.hash);
-    annotated.set(tab.id, { worktree: c.worktree, path: at.path, hash: at.hash });
+    const tab = annotatedAt(c.worktree, at);
     let line = c.line;
     try {
       const file = (await hostFor(c.worktree)?.request('git.fileAt', {
