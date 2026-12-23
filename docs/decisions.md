@@ -5009,10 +5009,17 @@ The sessions design Ido approved (backlog, "Several Claude sessions, as tabs", p
 sessions belong to the project, many to it, each knowing where it's working now.
 
 - **The host keeps them,** from the hooks of the agents it starts: each session's id, its name
-  (its first prompt's first line, cut at 100 characters, until renamed), the folder it's working
+  (its first prompt's first line, cut at 100 characters, until renamed, here or with `/rename` in
+  Claude Code: added 2026-12-23), the folder it's working
   in (the hooks' `cwd`, measured: a session that enters a worktree with Claude Code's EnterWorktree
   gives the worktree from then on), its state (working, waiting, done, as the agent's) and when it
   was last heard from. `sessions.list`, and `sessions.changed` as one changes.
+- **`/rename` in the session** (added 2026-12-23; Ido: "a rename inside a session had no effect of the
+  tab name and panel data"): Claude Code writes the name to the session's transcript (a
+  `custom-title` entry, measured on 2.1.357), which the host watches from the first hook that tells
+  of it. It writes the same name again as the session goes on, so only a name other than the last
+  one it had counts: a name given in Cerebro since stays. **Not yet:** the other way, Cerebro's Rename
+  telling Claude Code.
 - **Kept in a file of the project's** in the app's data folder (`sessions/<hash of its path>.json`,
   named as the index cache's files), as the app keeps its projects and windows: the design's
   "session database". One host serves a project, so one writer to each file; written whole, through

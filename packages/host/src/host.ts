@@ -19,7 +19,7 @@ import {
 } from './agents.js';
 import { claudeVersion, findClaude } from './claude.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
-import { projectAt, SessionHistory } from './session-history.js';
+import { projectAt, SessionHistory, titleIn } from './session-history.js';
 import { SessionStore } from './sessions.js';
 import { Transcripts, TranscriptWatch, type Asked } from './transcripts.js';
 import { sessionChanges, SESSIONS } from './session-changes.js';
@@ -2022,10 +2022,19 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     return transcript === undefined ? [] : transcripts.of(transcript).prompts();
   });
   // A session's conversation, for its Chat view, from its transcript: none until it has one. Its
-  // transcript watched from then on, each change told.
+  // transcript is watched, from here or from its first hook that has it, each change told.
   const watched = new TranscriptWatch((id) => {
     connection.notify('sessions.transcript', { id });
+    void renamedInside(id);
   });
+  /** A session renamed in Claude Code (`/rename`, which runs no hook) has that name here too. */
+  const renamedInside = async (id: string) => {
+    const store = await sessions;
+    const transcript = store.get(id)?.transcript;
+    const title = transcript === undefined ? undefined : await titleIn(transcript);
+    const session = title === undefined ? undefined : store.titled(id, title);
+    if (session) connection.notify('sessions.changed', session);
+  };
   connection.onRequest('sessions.chat', async (params) => {
     const id = text(params, 'id');
     const transcript = (await sessions).get(id)?.transcript;
@@ -2078,6 +2087,10 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     latest.set(status.key, status);
     const session = (await sessions).heard(status);
     if (session) connection.notify('sessions.changed', session);
+    if (session?.transcript !== undefined) {
+      watched.watch(session.id, session.transcript);
+      void renamedInside(session.id);
+    }
     const opened = agents.get(status.key);
     // The worktree it's working in now: a session may have entered one of its own.
     const place = await workingIn(status.cwd, opened);
