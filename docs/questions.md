@@ -31,7 +31,7 @@ recommends. One that's answered goes from here to where it belongs.
 10. **How long an agent's turns are kept:** for good, for now. 200 turns of 3 files each took 10 MB in a copy of
     this repository, 2.7 MB with the repository itself once git packed them, and list in 7 ms (measured
     2026-12-22). **Recommended: leave them,** as a turn is what undoes an agent's work.
-11. **The model and the effort from Chat** (#550): clicked, they open Claude Code's own lists in the
+11. **The model and the effort from Chat** (#553): clicked, they open Claude Code's own lists in the
     session's terminal, not a list in Chat as the design has it. Typed instead, either would change the
     default of every new session, and only Claude Code's lists know your account's models.
     **Recommended: keep it so.**
@@ -49,7 +49,7 @@ Each ends with its own questions, with a recommendation for each. "As recommende
 
 1. **Claude on Windows:** to try the fix whole, Claude Code has to be installed and signed in on
    Windows.
-2. **Started from the Dock on a Mac:** the app takes its environment from your shell (#548), so `claude`
+2. **Started from the Dock on a Mac:** the app takes its environment from your shell (#553), so `claude`
    is found; not tried on a Mac.
-3. **The system's notifications** (#546): none has been seen on screen yet, on any system. On a Mac
+3. **The system's notifications** (#570): none has been seen on screen yet, on any system. On a Mac
    they may need a signed app (Electron's docs), which there isn't: to try there first.
