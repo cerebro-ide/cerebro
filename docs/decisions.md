@@ -2502,8 +2502,14 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     branch's colour is a claim.
   - Compact References View (added 2026-12-23), on to start with: the refs that don't fit show as one
     mark, as they did. Off, each has its name in the row and the message is cut short for them.
-  - **Not yet:** Not Cherry-Picked Commits; Show Root Names (Cerebro's Log
-    has one repository); GitHub's checks' column.
+  - Not Cherry-Picked Commits (added 2026-12-23), off to start with: with other branches in the Branch
+    filter, their commits that the current branch has already, or that have the same changes as one
+    it has, are greyed, so what's left of an agent's branch to take stands out. WebStorm's
+    documentation says it both ways round ("Log tab" greys those not picked; "Apply changes from one
+    branch to another", those applied): the second, as it's what the option is for. By git's
+    `--cherry-pick`, so a branch merged by a squash of several commits isn't seen as applied. Read
+    again with the Log.
+  - **Not yet:** Show Root Names (Cerebro's Log has one repository); GitHub's checks' column.
 - **Not yet:** a commit's files' menu's other items (Show Diff in a New Tab or Window); a commit's
   right-click menu's other items; IntelliJ's Log is a tab beside Console in the Git window, here it's all the window
   holds. (Corrected 2026-11-16: the branches pane's toolbar has all of IntelliJ's actions, its

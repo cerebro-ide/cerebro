@@ -22,6 +22,8 @@ const DEFAULTS = {
   myCommits: true,
   mergeCommits: true,
   currentBranch: true,
+  /** The filter's branches' commits that the current branch has already, or their changes, greyed. */
+  notPicked: false,
   /** In a file's history: the commit's details under the list, its diff beside it. */
   historyDetails: false,
   historyDiff: true,

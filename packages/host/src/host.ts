@@ -167,6 +167,7 @@ import {
   push,
   tracking,
   exclusiveAuthors,
+  notPicked,
   followed,
   listAuthors,
   log,
@@ -812,6 +813,14 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('git.exclusiveAuthors', (params) =>
     exclusiveAuthors(text(params, 'path'), git),
   );
+  // Not Cherry-Picked Commits': those of the Log's branches the one checked out hasn't.
+  connection.onRequest('git.notPicked', (params) => {
+    const { branches } = params as { branches?: unknown };
+    if (!Array.isArray(branches) || !branches.every((b) => typeof b === 'string' && b !== '')) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'branches must be a list of refs');
+    }
+    return notPicked(text(params, 'path'), branches as string[], git);
+  });
   // The Log's branches pane: the local and remote branches.
   connection.onRequest('git.branches', (params) => listBranches(text(params, 'worktree'), git));
   connection.onRequest('git.recentCheckouts', (params) =>

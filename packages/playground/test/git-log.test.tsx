@@ -88,6 +88,8 @@ const git = {
   changes: {} as Record<string, Change[]>,
   /** The log of a branch the Log is filtered by. */
   byBranch: {} as Record<string, LogCommit[]>,
+  /** The branches' commits the current one hasn't; null where it's among them. */
+  notPicked: null as string[] | null | Error | Promise<string[]>,
   /** The log a text filter matches, by its text. */
   byText: {} as Record<string, LogCommit[]>,
   /** The log the User filter's authors have, by the authors between commas. */
@@ -154,6 +156,10 @@ const host = new FakeHost({
   'git.changes': ({ from, to }: { from: string; to: string }) => {
     if (git.failing !== undefined) throw new Error(git.failing);
     return git.changes[`${from}..${to}`] ?? [];
+  },
+  'git.notPicked': () => {
+    if (git.notPicked instanceof Error) throw git.notPicked;
+    return git.notPicked;
   },
   'git.authors': () => {
     if (git.authors instanceof Error) throw git.authors;
@@ -2120,6 +2126,60 @@ describe('the branches’ toolbar', () => {
     await userEvent.keyboard('{/Control}');
     expect(host.params('git.resolveRevision')).toHaveLength(resolved);
     services.commands.execute('log.branches.onSelection.navigate');
+  });
+
+  it('greys the branches’ commits the current one has already, with Not Cherry-Picked Commits', async () => {
+    git.log = history(1);
+    const fix = 'refs/heads/fix';
+    git.branches = [branch('refs/heads/main', true), branch(fix)];
+    git.byBranch[fix] = history(3, [], 'f');
+    git.notPicked = ['f0', 'f1'];
+    mount();
+    await expect.poll(branchNames).toContain('fix');
+    const greyed = () =>
+      rows()
+        .filter((row) => row.querySelector('.playground-log__is-picked'))
+        .map((row) => row.getAttribute('data-key'));
+    const asked = () => host.params('git.notPicked');
+    services.commands.execute('log.view.notPicked', { source: 'log' });
+    // Every branch's: nothing to compare.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(asked()).toEqual([]);
+    await userEvent.dblClick(named('fix'));
+    await expect.poll(greyed).toEqual(['f2']);
+    expect(asked()).toEqual([{ path: '/r', branches: [fix] }]);
+    const message = () =>
+      getComputedStyle(rows()[2]?.querySelector('.playground-log__message') as Element).color;
+    expect(message()).not.toBe(
+      getComputedStyle(rows()[1]?.querySelector('.playground-log__message') as Element).color,
+    );
+    // Another picked, which this graph doesn't show: read again with the Log.
+    git.notPicked = ['f0'];
+    services.commands.execute('log.refresh');
+    await expect.poll(greyed).toEqual(['f1', 'f2']);
+    // The current branch among them: none.
+    git.notPicked = null;
+    services.commands.execute('log.refresh');
+    await expect.poll(greyed).toEqual([]);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    git.notPicked = new Error('no HEAD');
+    services.commands.execute('log.refresh');
+    await expect.poll(() => error.mock.calls.length).toBeGreaterThan(0);
+    error.mockRestore();
+    // An answer for a filter that's changed since is dropped.
+    let answer: (hashes: string[]) => void = () => undefined;
+    git.notPicked = new Promise((resolve) => {
+      answer = resolve;
+    });
+    services.commands.execute('log.refresh');
+    git.byBranch['refs/heads/main'] = history(2, [], 'm');
+    git.notPicked = null;
+    await userEvent.dblClick(named('main'));
+    await expect.poll(() => rows()[0]?.getAttribute('data-key')).toBe('m0');
+    answer([]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(greyed()).toEqual([]);
+    services.commands.execute('log.view.notPicked', { source: 'log' });
   });
 
   it('leaves a branch out of its filter once it’s deleted, and shows all with none left', async () => {

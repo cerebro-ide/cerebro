@@ -31,6 +31,7 @@ import {
   recentCheckouts,
   hashesIn,
   exclusiveAuthors,
+  notPicked,
   listAuthors,
   followed,
   log,
@@ -737,6 +738,34 @@ describe('with real git', () => {
       'refs/heads/mine': [me],
       'refs/remotes/origin/mine': [me],
     });
+  });
+
+  it('finds the branches’ commits the current one hasn’t, nor their changes', async () => {
+    const tree = join(root, 'picks');
+    execFileSync('git', ['init', '-q', '-b', 'main', tree]);
+    const as = (...args: string[]) =>
+      run(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args);
+    const change = (file: string) => {
+      writeFileSync(join(tree, file), `${file}\n`);
+      run(tree, 'add', '.');
+      as('commit', '-qm', file);
+      return run(tree, 'rev-parse', 'HEAD').trim();
+    };
+    change('start');
+    run(tree, 'checkout', '-q', '-b', 'one');
+    const picked = change('picked');
+    const left = change('left');
+    run(tree, 'checkout', '-q', '-b', 'two', 'main');
+    const other = change('other');
+    run(tree, 'checkout', '-q', 'main');
+    change('own');
+    as('cherry-pick', picked);
+    const refs = ['refs/heads/one', 'refs/heads/two'];
+    expect((await notPicked(tree, refs))?.sort()).toEqual([left, other].sort());
+    expect(await notPicked(tree, [...refs, 'refs/heads/main'])).toBeNull();
+    // No branch checked out: its commit's compared with.
+    run(tree, 'checkout', '-q', '--detach', 'one');
+    expect(await notPicked(tree, refs)).toEqual([other]);
   });
 
   it('filters the log by paths, files or folders, as named, through a merge', async () => {

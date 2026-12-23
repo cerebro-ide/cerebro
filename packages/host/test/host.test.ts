@@ -608,6 +608,19 @@ describe('changes', () => {
     });
   });
 
+  it('finds the commits not cherry-picked, of branches', async () => {
+    const { ui } = connect(
+      vi.fn<Git>((_cwd, args) =>
+        Promise.resolve(bare(args)[0] === 'rev-parse' ? 'refs/heads/main\n' : 'abc\n'),
+      ),
+    );
+    const asked = (branches: unknown) => ui.request('git.notPicked', { path: '/w', branches });
+    expect(await asked(['refs/heads/one'])).toEqual(['abc']);
+    for (const wrong of ['refs/heads/one', [''], [1]]) {
+      await expect(asked(wrong)).rejects.toMatchObject({ code: ErrorCodes.InvalidParams });
+    }
+  });
+
   it('finds the branches’ exclusive authors, for Show My Branches', async () => {
     const { ui } = connect(
       vi.fn<Git>((_cwd, args) => {

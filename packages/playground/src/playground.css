@@ -1901,7 +1901,8 @@ body,
   font-weight: 600;
 }
 
-.cerebro-tree-row:has(.playground-log__is-merge) .playground-log__message {
+.cerebro-tree-row:has(.playground-log__is-merge, .playground-log__is-picked)
+  .playground-log__message {
   color: var(--cerebro-text-muted);
 }
 
