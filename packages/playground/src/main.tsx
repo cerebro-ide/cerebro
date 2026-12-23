@@ -279,6 +279,7 @@ import {
 } from './bookmarks.js';
 import { fileNotes } from './review-notes.js';
 import { followNotes, ReviewView, setupReview } from './review.js';
+import { DocumentationWindow } from './documentation-window.js';
 import { HierarchyView, setupCallHierarchy, showHierarchy } from './hierarchy.js';
 import { setupOccurrences } from './occurrences.js';
 import {
@@ -1107,6 +1108,24 @@ for (const [id, label, key, asking] of [
   services.keymap.bindDefault(key, id);
   services.menus.contribute({ menu: 'main/navigate', item: { command: id }, group: 'b' });
 }
+/**
+ * A link in documentation: a web one's page, in the browser; a symbol's (JSDoc's `{@link}`), its
+ * documentation in place, as IntelliJ's.
+ */
+const openLink = (address: string) =>
+  browse(address) ? undefined : navigation.linkedDocumentation(address);
+/** The Documentation tool window, which appears the first time, on the right, as Hierarchy. */
+const showDocumentation = () => {
+  if (!layout.toolWindows.windows.has('documentation')) {
+    layout.toolWindows.register({
+      id: 'documentation',
+      title: 'Documentation',
+      anchor: 'right',
+      icon: 'documentation',
+    });
+  }
+  layout.toolWindows.show('documentation');
+};
 // What the bookmarks' commands act on, as IntelliJ's `contextBookmark`: the gutter's line, from its
 // menu (`LOGICAL_LINE_AT_CURSOR`), none in an editor that doesn't say (a repository version's); the
 // Bookmarks window's row's, from its menu, none with several rows selected; a tab's file, from its menu, none for a tab of no file of its own (a diff's); the file or folder
@@ -2611,6 +2630,20 @@ function Content(props: { id: string }) {
   if (props.id === 'hierarchy') {
     return <HierarchyView services={services} open={navigation.openAt} />;
   }
+  if (props.id === 'documentation') {
+    return (
+      <DocumentationWindow
+        file={() => activeFile()?.id}
+        caret={() => {
+          const file = activeFile();
+          return file && carets.get(file.id);
+        }}
+        document={documentFor}
+        documentation={(asked) => navigation.documentation(asked)}
+        link={openLink}
+      />
+    );
+  }
   if (props.id === 'structure') {
     const view = (
       <StructureView
@@ -2835,10 +2868,8 @@ function Code(props: { path: string; env: string }) {
                     navigation.usages(asked(state, at)),
                   documentation: (at: { line: number; column: number }) =>
                     navigation.documentation(asked(state, at)),
-                  // A web link's page, in the browser; a symbol's (JSDoc's `{@link}`), its
-                  // documentation in place, as IntelliJ's.
-                  onLink: (address: string) =>
-                    browse(address) ? undefined : navigation.linkedDocumentation(address),
+                  onLink: openLink,
+                  onPinDocumentation: showDocumentation,
                   quickDefinition: (at: { line: number; column: number }) =>
                     navigation.quickDefinition(asked(state, at)),
                   parameterInfo: (at: { line: number; column: number }) =>

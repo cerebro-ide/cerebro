@@ -30,7 +30,7 @@ import {
   type Text,
 } from '@codemirror/state';
 import { keymap, type EditorView } from '@codemirror/view';
-import { documentationView, type OpenLink } from './documentation.js';
+import { documentationView, highlighterOf, type OpenLink } from './documentation.js';
 import { joinedToLast } from './history.js';
 import type { Place } from './usages.js';
 import { actionKeys } from './actions.js';
@@ -194,7 +194,7 @@ async function describe(
     item.documentation ??
     (item.resolve === undefined ? undefined : (await resolve?.(item))?.documentation);
   if (!text) return null;
-  const dom = documentationView(text, state, link);
+  const dom = documentationView(text, highlighterOf(state), link);
   // The keyboard stays in the editor: without it, the list closes.
   dom.addEventListener('mousedown', (event) => {
     event.preventDefault();

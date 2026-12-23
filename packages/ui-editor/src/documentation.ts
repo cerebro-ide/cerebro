@@ -16,6 +16,7 @@ import {
   type Tooltip,
 } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
+import type { Highlighter } from '@lezer/highlight';
 import { parser } from '@lezer/markdown';
 import { drawMarkdown, type MarkdownStyle } from './markdown.js';
 import type { Place } from './usages.js';
@@ -50,7 +51,7 @@ interface Page {
  */
 export function documentationView(
   markdown: string,
-  state: EditorState,
+  highlighter: Highlighter,
   link?: OpenLink,
 ): HTMLElement {
   const dom = document.createElement('div');
@@ -113,13 +114,18 @@ export function documentationView(
     });
   };
   const style: MarkdownStyle = {
-    highlighter: { style: (tags) => highlightingFor(state, tags) },
+    highlighter,
     headings: false,
     ...(link ? { link: follow(link) } : {}),
   };
   draw(markdown);
   return dom;
 }
+
+/** An editor's own colours, for documentation shown in it. */
+export const highlighterOf = (state: EditorState): Highlighter => ({
+  style: (tags) => highlightingFor(state, tags),
+});
 
 /** The place of a position in the editor, zero-based. */
 export function placeOf(state: EditorState, pos: number): Place {
@@ -138,9 +144,17 @@ const shown = StateField.define<Tooltip | null>({
   provide: (field) => showTooltip.from(field),
 });
 
-/** Shows the documentation of the symbol at the caret, once it's had, if the caret's still there. */
-function quickDocumentation(ask: AskDocumentation, link?: OpenLink): Command {
+/**
+ * Shows the documentation of the symbol at the caret, once it's had, if the caret's still there;
+ * with it showing, `pin` shows it in a place of its own, as IntelliJ's keys pressed again.
+ */
+function quickDocumentation(ask: AskDocumentation, link?: OpenLink, pin?: () => void): Command {
   return (view) => {
+    if (pin && view.state.field(shown)) {
+      view.dispatch({ effects: show.of(null) });
+      pin();
+      return true;
+    }
     const { state } = view;
     const head = state.selection.main.head;
     const word = state.wordAt(head);
@@ -155,7 +169,7 @@ function quickDocumentation(ask: AskDocumentation, link?: OpenLink): Command {
           show.of({
             pos: word?.from ?? head,
             create: (v) => {
-              const dom = documentationView(found.text, v.state, link);
+              const dom = documentationView(found.text, highlighterOf(v.state), link);
               dom.classList.add('cerebro-quickDoc');
               return { dom };
             },
@@ -180,7 +194,7 @@ export function documentation(ask: AskDocumentation, link?: OpenLink): Extension
         return {
           pos: word.from,
           end: word.to,
-          create: (v) => ({ dom: documentationView(found.text, v.state, link) }),
+          create: (v) => ({ dom: documentationView(found.text, highlighterOf(v.state), link) }),
         };
       },
       { hideOnChange: true },
@@ -194,8 +208,9 @@ export function documentationKeys(
   ask: AskDocumentation,
   keys: readonly string[],
   link?: OpenLink,
+  pin?: () => void,
 ): Extension {
-  const quick = actionKeys('quickDocumentation', keys, quickDocumentation(ask, link));
+  const quick = actionKeys('quickDocumentation', keys, quickDocumentation(ask, link, pin));
   return [
     quick.action,
     keymap.of([

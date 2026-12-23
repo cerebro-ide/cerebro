@@ -1,10 +1,12 @@
 import '@cerebro-ide/theme/themes.css';
 import '../src/styles.css';
 import { render } from '@cerebro-ide/jsx';
+import { signal } from '@cerebro-ide/reactive';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import {
   CodeEditor,
+  DocumentationPage,
   EditorDocument,
   type AskDocumentation,
   type CodeEditorProps,
@@ -367,6 +369,29 @@ describe('documentation', () => {
     expect(step('Forward').disabled).toBe(true);
   });
 
+  it('goes to a place of its own on its keys again, when it’s given one', async () => {
+    const onPinDocumentation = vi.fn();
+    const ask = vi.fn<AskDocumentation>(() => Promise.resolve({ text: 'Counts.' }));
+    const root = mount({
+      document: new EditorDocument(TEXT),
+      documentation: ask,
+      onPinDocumentation,
+    });
+    const quick = () => root.querySelector('.cerebro-quickDoc');
+    await userEvent.click(root.querySelector('.cm-content') as HTMLElement);
+    await userEvent.keyboard('{Control>}{Home}q{/Control}');
+    await vi.waitUntil(quick, { timeout: 2000 });
+    expect(onPinDocumentation).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Control>}q{/Control}');
+    expect(onPinDocumentation).toHaveBeenCalledOnce();
+    expect(quick()).toBeNull();
+    expect(ask).toHaveBeenCalledOnce();
+    // The popup gone, its keys show it again.
+    await userEvent.keyboard('{Control>}q{/Control}');
+    await vi.waitUntil(quick, { timeout: 2000 });
+    expect(onPinDocumentation).toHaveBeenCalledOnce();
+  });
+
   it('shows in place of the pointer’s, and the pointer’s not beside it', async () => {
     const root = mount({
       document: new EditorDocument(TEXT),
@@ -410,5 +435,39 @@ describe('documentation', () => {
     answer({ text: 'There.' });
     await vi.waitUntil(quick, { timeout: 2000 });
     expect(ask).toHaveBeenLastCalledWith({ line: 3, column: 0 });
+  });
+});
+
+describe('documentation in a place of its own', () => {
+  it('is drawn as the tooltips’, filling its place, and starts anew with another text', async () => {
+    const text = signal('```ts\nconst a = 1;\n```\nThe first, see [b](file:///b.ts#1,1).');
+    const container = document.createElement('div');
+    container.style.cssText = 'position: fixed; left: 0; top: 0; width: 900px; height: 300px;';
+    document.body.append(container);
+    const link = vi.fn(() => Promise.resolve({ text: 'Second.' }));
+    const handle = render(
+      () => <DocumentationPage text={() => text.get()} link={link} />,
+      container,
+    );
+    cleanup = () => {
+      handle.dispose();
+      container.remove();
+    };
+    const host = container.firstElementChild as HTMLElement;
+    host.style.height = '300px';
+    const root = host.shadowRoot as ShadowRoot;
+    const doc = () => root.querySelector('.cerebro-doc') as HTMLElement;
+    expect(doc().getBoundingClientRect()).toMatchObject({ width: 900, height: 300 });
+    expect(getComputedStyle(doc()).paddingLeft).toBe('12px');
+    // In the editor's colours.
+    const keyword = [...root.querySelectorAll('span')].find((s) => s.textContent === 'const');
+    expect(getComputedStyle(keyword as HTMLElement).color).not.toBe(getComputedStyle(doc()).color);
+    (root.querySelector('.cerebro-doc__link') as HTMLElement).click();
+    expect(link).toHaveBeenCalledWith('file:///b.ts#1,1');
+    await expect.poll(() => doc().textContent).toBe('Second.');
+    expect(root.querySelector('[aria-label="Back"]')).not.toBeNull();
+    text.set('Another.');
+    await expect.poll(() => doc().textContent).toBe('Another.');
+    expect(root.querySelector('[aria-label="Back"]')).toBeNull();
   });
 });

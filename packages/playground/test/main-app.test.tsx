@@ -4113,6 +4113,36 @@ describe('quick documentation', () => {
     );
     answers.delete('fs.read');
   });
+
+  it('opens the Documentation tool window on Ctrl+Q again, which follows the caret', async () => {
+    const { id: group, active: before } = env().editor.activeGroup;
+    answers.set('lsp.hover', { text: 'The first.' });
+    fileReads('/r/src/m.ts', 'first second\n');
+    env().editor.open({ id: '/r/src/m.ts', title: 'm.ts' });
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{Home}{/Control}');
+    const quick = () => editorRoot()?.querySelector('.cerebro-quickDoc');
+    const said = () => document.querySelector('.cerebro-documentation')?.shadowRoot?.textContent;
+    // Shown again, the same window.
+    for (let time = 0; time < 2; time++) {
+      await userEvent.keyboard('{Control>}q{/Control}');
+      await vi.waitUntil(quick);
+      await userEvent.keyboard('{Control>}q{/Control}');
+      await expect.poll(said).toBe('The first.');
+      expect(quick()).toBeNull();
+    }
+    answers.set('lsp.hover', { text: 'The second.' });
+    await userEvent.keyboard('{End}');
+    await expect.poll(said, { timeout: 3000 }).toBe('The second.');
+    expect(host('/r').params('lsp.hover').at(-1)).toMatchObject({
+      path: '/r/src/m.ts',
+      line: 0,
+      column: 12,
+    });
+    await userEvent.click(stripe('documentation'));
+    answers.delete('fs.read');
+    if (before !== undefined) env().editor.activate(group, before);
+  });
 });
 
 describe('parameter info', () => {
@@ -5110,8 +5140,11 @@ describe('the Switcher', () => {
       '|Commit||0',
       '|Project||1',
       '|Bookmarks||2',
-      // A plugin's: its capital is free, so Notifications takes the next free of 0-9 and A-Z.
-      '|Notifications||3',
+      // Database took D, so Documentation (Ctrl+Q twice's window, there since it ran) takes the next
+      // free of 0-9 and A-Z.
+      '|Documentation||3',
+      // A plugin's capital is taken too.
+      '|Notifications||4',
       '|Problems||6',
       '|Structure||7',
       '|Services||8',

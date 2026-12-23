@@ -116,6 +116,7 @@ import { movingToPage, scrollingBy, scrollingToCenter } from './scroll.js';
 import { expandingWord, expandingWordBackward, expansion } from './expand-word.js';
 import { extendingSelection, selectionSteps, shrinkingSelection } from './extend-selection.js';
 import { textAnnotations, type AskAnnotation } from './annotations.js';
+import { documentationStyles } from './documentation-theme.js';
 import { variable } from './variable.js';
 import { colourMarkers, colourPreviews } from './colour-previews.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
@@ -330,6 +331,11 @@ export interface CodeEditorProps {
    * can answer with that symbol's documentation, shown in its place.
    */
   onLink?: OpenLink;
+  /**
+   * Shows the documentation in a place of its own, on its keys pressed again while the caret's
+   * shows. None: the keys show it again.
+   */
+  onPinDocumentation?: () => void;
   /**
    * The definition of the symbol at a place, shown in a popup on its keys (Ctrl+Shift+I), as
    * IntelliJ's Quick Definition. None: no Quick Definition.
@@ -1229,51 +1235,7 @@ export const theme = EditorView.theme({
   '.cm-tooltip-section:not(:first-child)': {
     borderTop: `1px solid ${variable('tooltip-border')}`,
   },
-  // Documentation, as IntelliJ's: its definition as code, a line, then what its comments say.
-  '.cerebro-doc': {
-    maxWidth: '600px',
-    maxHeight: '400px',
-    overflow: 'auto',
-    padding: '8px 12px',
-    fontFamily: variable('font'),
-    fontSize: variable('font-size'),
-    lineHeight: '1.5',
-    scrollbarWidth: 'thin',
-    scrollbarColor: `${variable('scrollbar')} transparent`,
-  },
-  // Back and Forward, once a link in it was followed: at its top right, there as it's scrolled,
-  // over the room the first part leaves for them.
-  '.cerebro-doc__history': {
-    position: 'sticky',
-    top: '0',
-    display: 'flex',
-    justifyContent: 'flex-end',
-    height: '0',
-  },
-  '.cerebro-doc__history .cerebro-step': {
-    height: '20px',
-    backgroundColor: variable('tooltip'),
-  },
-  '.cerebro-doc__history + div': { paddingRight: '56px' },
-  '.cerebro-doc__definition': {
-    paddingBottom: '6px',
-    marginBottom: '6px',
-    borderBottom: `1px solid ${variable('tooltip-border')}`,
-  },
-  '.cerebro-doc pre, .cerebro-doc code': { fontFamily: variable('font-mono') },
-  '.cerebro-doc pre': { margin: '0', whiteSpace: 'pre-wrap' },
-  '.cerebro-doc p, .cerebro-doc ul, .cerebro-doc ol, .cerebro-doc blockquote': {
-    margin: '0 0 6px',
-  },
-  '.cerebro-doc__content > :last-child': { marginBottom: '0' },
-  '.cerebro-doc ul, .cerebro-doc ol': { paddingLeft: '20px' },
-  '.cerebro-doc hr': {
-    border: 'none',
-    borderTop: `1px solid ${variable('tooltip-border')}`,
-    margin: '6px 0',
-  },
-  '.cerebro-doc__heading': { fontWeight: '600' },
-  '.cerebro-doc__link': { color: variable('editor-link') },
+  ...documentationStyles,
   // The name being renamed, boxed (a claim: IntelliJ's box, in the accent colour, not measured).
   '.cerebro-rename': { outline: `1px solid ${variable('accent')}`, borderRadius: '2px' },
   '.cerebro-rename--empty': { display: 'inline-block', width: '2px', height: '1em' },
@@ -1309,19 +1271,6 @@ export const theme = EditorView.theme({
     color: variable('text'),
     font: 'inherit',
   },
-  // A popup's Back and Forward.
-  '.cerebro-step': {
-    display: 'flex',
-    padding: '2px',
-    border: 'none',
-    borderRadius: '4px',
-    background: 'none',
-    color: variable('text-muted'),
-  },
-  '.cerebro-step svg': { fill: 'none', stroke: 'currentColor', strokeWidth: '1.2' },
-  '.cerebro-step--filled svg': { fill: 'currentColor', stroke: 'none' },
-  '.cerebro-step:enabled:hover': { background: variable('hover') },
-  '.cerebro-step:disabled': { opacity: '0.4' },
   '.cerebro-quickDef__count': { color: variable('text-muted'), fontVariantNumeric: 'tabular-nums' },
   '.cerebro-quickDef__code': { minHeight: '0', overflow: 'auto', padding: '4px 0' },
   // A hint at the caret: why there's nothing to rename, the lines Reformat Code changed.
@@ -1738,7 +1687,12 @@ export function CodeEditor(props: CodeEditorProps): Node {
       findAndReplace(doc !== undefined, keys),
       doc && props.completions ? completionKeys(keys.complete) : [],
       props.documentation
-        ? documentationKeys(props.documentation, keys.quickDocumentation, props.onLink)
+        ? documentationKeys(
+            props.documentation,
+            keys.quickDocumentation,
+            props.onLink,
+            props.onPinDocumentation,
+          )
         : [],
       props.quickDefinition
         ? quickDefinitionKeys(props.quickDefinition, keys.quickDefinition, [
