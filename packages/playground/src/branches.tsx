@@ -151,6 +151,13 @@ async function readBranches(host: Host, worktree: string): Promise<void> {
   });
 }
 
+/** Reads them for what's shown meanwhile, which takes them once they're in; what fails is logged. */
+function readAgain(host: Host, worktree: string): void {
+  readBranches(host, worktree).catch((error: unknown) => {
+    console.error('Reading the branches failed', error);
+  });
+}
+
 /** The worktree another environment has `branch` checked out in, if one has. */
 function elsewhere(branch: BranchRef): EnvironmentSpec | undefined {
   const env = active();
@@ -454,9 +461,7 @@ export function setupBranches(
     operate(`Could not create new branch`, async (host, worktree) => {
       // Read as it shows, not before: the name is checked against them once they're in, and
       // what's typed meanwhile goes into the dialog.
-      readBranches(host, worktree).catch((error: unknown) => {
-        console.error('Reading the branches failed', error);
-      });
+      readAgain(host, worktree);
       const named = await branchDialog(title, 'Create', value, false);
       if (!named) return;
       // As IntelliJ's checkout of a new branch from elsewhere (`GitCheckoutOperation`); one at HEAD
@@ -1288,9 +1293,7 @@ export function setupBranches(
     const at = target();
     const read = () => {
       if (!at) return;
-      readBranches(at.host, at.worktree).catch((error: unknown) => {
-        console.error('Reading the branches failed', error);
-      });
+      readAgain(at.host, at.worktree);
     };
     read();
     const repository = repositoryOf(at?.worktree ?? '');
@@ -1502,9 +1505,7 @@ export function setupBranches(
     if (inLog.get() === undefined) return undefined;
     untracked(() => {
       const at = target() as NonNullable<ReturnType<typeof target>>;
-      readBranches(at.host, at.worktree).catch((error: unknown) => {
-        console.error('Reading the branches failed', error);
-      });
+      readAgain(at.host, at.worktree);
     });
     return undefined;
   });
