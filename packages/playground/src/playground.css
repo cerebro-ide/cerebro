@@ -1834,7 +1834,8 @@ body,
  * them, as Swing's JTable shares out a width (its doLayout).
  */
 .playground-log__author,
-.playground-log__date {
+.playground-log__date,
+.playground-log__hash {
   overflow: hidden;
   color: var(--cerebro-text-muted);
   text-overflow: ellipsis;
@@ -1847,6 +1848,25 @@ body,
 
 .playground-log__date {
   flex: 0 1 var(--playground-log-date);
+}
+
+.playground-log__hash {
+  flex: 0 1 var(--playground-log-hash);
+}
+
+/* View Options' highlights: my commits in bold, merges greyed, the current branch's commits on its
+   background, under the selection's. */
+.cerebro-tree-row:has(.playground-log__is-mine)
+  :is(.playground-log__message, .playground-log__author) {
+  font-weight: 600;
+}
+
+.cerebro-tree-row:has(.playground-log__is-merge) .playground-log__message {
+  color: var(--cerebro-text-muted);
+}
+
+.cerebro-tree-row:not(.cerebro-tree-row--selected):has(.playground-log__is-current) {
+  background: var(--cerebro-log-current-branch);
 }
 
 /* A branch's colour, by its number. */

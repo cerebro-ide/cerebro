@@ -77,7 +77,7 @@ import {
 } from './log-filters.js';
 import { pathsText, pathsTooltip, pickPaths, shortenText } from './log-paths.js';
 import type { FileNode } from './project.js';
-import { resolveUsers, type Author } from './log-users.js';
+import { exactly, ME, resolveUsers, type Author } from './log-users.js';
 import {
   colorToken,
   GraphLayout,
@@ -85,6 +85,7 @@ import {
   type GraphRow,
   type PrintElement,
 } from './log-graph.js';
+import { logView, setLogView } from './log-view.js';
 import { SearchHistory } from './search-history.js';
 
 /** A commit, as the host's `git.log` gives it. */
@@ -96,6 +97,8 @@ export interface LogCommit {
   /** Who committed it, where that isn't its author. */
   committer?: string;
   time: number;
+  /** When it was committed, where that's another time. */
+  committed?: number;
   subject: string;
   body: string;
   refs: string[];
@@ -351,6 +354,33 @@ export class Log {
   private filtering = 0;
   /** The whole graph, laid out; undefined until it's read. Rows drawn follow it. */
   private readonly layout = signal<GraphLayout | undefined>(undefined);
+  /**
+   * The commits of the branch checked out, of those in the graph: HEAD's, and those it leads to.
+   * None while the graph has them alone, or not HEAD's own.
+   */
+  private readonly current = computed(() => {
+    // Laid out from `whole`, which isn't read reactively.
+    this.layout.get();
+    const found = new Set<string>();
+    const head = this.whole.find((commit) =>
+      commit.refs.some((ref) => ref === 'HEAD' || ref.startsWith('HEAD -> ')),
+    );
+    const branch = this.branch.peek();
+    if (!head || branch === 'HEAD' || head.refs.includes(`HEAD -> ${String(branch)}`)) return found;
+    const left = [head.hash];
+    for (let hash = left.pop(); hash !== undefined; hash = left.pop()) {
+      if (found.has(hash)) continue;
+      found.add(hash);
+      left.push(...(this.parents.get(hash) ?? []));
+    }
+    return found;
+  });
+  /** The authors "me" is; none while they're all me, whose commits then don't stand out. */
+  private readonly mine = computed(() => {
+    const known = this.authors.get();
+    const mine = known ? resolveUsers([ME], known.authors, known.me) : [];
+    return new Set(mine.length === known?.authors.length ? [] : mine);
+  });
   /** What it was laid out from, to lay it out again. */
   private whole: readonly GraphCommit[] = [];
   /** Each commit's parents in the graph: in a filtered log, the nearest of its ancestors shown. */
@@ -387,6 +417,21 @@ export class Log {
       return authors;
     });
     return this.reading;
+  }
+
+  /** Whether a commit is the branch checked out's. Read reactively. */
+  isCurrent(commit: LogCommit): boolean {
+    return this.current.get().has(commit.hash);
+  }
+
+  /** Whether I wrote a commit: no while the authors, read for it, aren't. Read reactively. */
+  isMine(commit: LogCommit): boolean {
+    if (!this.reading) {
+      this.readAuthors().catch((error: unknown) => {
+        console.error('Reading the authors failed', error);
+      });
+    }
+    return this.mine.get().has(exactly({ name: commit.author, email: commit.email }));
   }
 
   /** Reads the authors anew when next they're needed: the Log is read again. */
@@ -805,21 +850,31 @@ export function markKinds(refs: readonly Ref[]): Ref['kind'][] {
  * and the rest as one mark (with the first's name, cut short, when none fits), as IntelliJ's.
  * They're fitted again as the subject's width changes.
  */
-function Subject(props: { commit: LogCommit; log: Log }): Node {
+function Subject(props: {
+  commit: LogCommit;
+  log: Log;
+  tagNames: boolean;
+  refsLeft: boolean;
+}): Node {
   const refs = refsOf(props.commit.refs);
   const message = (<Message message={props.commit.subject} log={props.log} />) as HTMLElement;
+  // Without tag names, a tag's mark alone, which tells its name when it's pointed at.
+  const unnamed = (ref: Ref) => ref.kind === 'tag' && !props.tagNames;
   const labels = refs.map(
     (ref) =>
       (
-        <span class={`playground-log__ref playground-log__ref--${ref.kind}`}>{ref.name}</span>
+        <span
+          class={`playground-log__ref playground-log__ref--${ref.kind}`}
+          title={unnamed(ref) ? ref.name : undefined}
+        >
+          {unnamed(ref) ? null : ref.name}
+        </span>
       ) as HTMLElement,
   );
   const rest = (<span class="playground-log__rest" hidden />) as HTMLElement;
   const subject = (
     <span class="playground-log__subject">
-      {message}
-      {labels}
-      {rest}
+      {props.refsLeft ? [labels, rest, message] : [message, labels, rest]}
     </span>
   ) as HTMLElement;
   if (refs.length === 0) return subject;
@@ -883,11 +938,14 @@ export function columnWidth(texts: readonly string[], measure: (text: string) =>
 export function sizeColumns(element: HTMLElement, commits: () => readonly LogCommit[]): Disposable {
   const metrics = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
   const size = (shown: readonly LogCommit[]) => {
-    metrics.font = getComputedStyle(element).font;
+    const { fontSize, fontFamily } = getComputedStyle(element);
+    // In bold, as my commits' authors are.
+    metrics.font = `600 ${fontSize} ${fontFamily}`;
     const measure = (text: string) => metrics.measureText(text).width;
     for (const [name, texts] of [
+      ['hash', shown.map(shortHash)],
       ['author', shown.map(authorText)],
-      ['date', shown.map((commit) => formatCommitDate(commit.time))],
+      ['date', shown.map((commit) => formatCommitDate(timeOf(commit)))],
     ] as const) {
       element.style.setProperty(
         `--playground-log-${name}`,
@@ -916,25 +974,61 @@ export function sizeColumns(element: HTMLElement, commits: () => readonly LogCom
 const authorText = (commit: LogCommit) =>
   commit.committer === undefined ? commit.author : `${commit.author}*`;
 
-/** A commit's row: its graph and subject, the refs at it, its author and date. */
+const shortHash = (commit: LogCommit) => commit.hash.slice(0, 8);
+
+/** When a commit was made, as View Options have it: authored, or committed. Read reactively. */
+const timeOf = (commit: LogCommit) =>
+  logView('commitTime') ? (commit.committed ?? commit.time) : commit.time;
+
+/**
+ * A commit's row: its graph and subject, the refs at it, and the columns View Options have; and
+ * highlighted as they say.
+ */
 export function CommitRow(props: { commit: LogCommit; log: Log }) {
   const { commit, log } = props;
   // Drawn near the end of what's loaded: the next page loads.
   if (log.indexOf(commit.hash) >= log.commits.peek().length - AHEAD) log.more();
   return [
     () => <Graph row={log.graphRow(commit.hash)} />,
-    <Subject commit={commit} log={log} />,
+    () => (
+      <Subject
+        commit={commit}
+        log={log}
+        tagNames={logView('tagNames')}
+        refsLeft={logView('refsLeft')}
+      />
+    ),
+    () =>
+      logView('author') && (
+        <span
+          class="playground-log__author"
+          title={
+            commit.committer === undefined
+              ? commit.email
+              : `${commit.email}, committed by ${commit.committer}`
+          }
+        >
+          {authorText(commit)}
+        </span>
+      ),
+    () =>
+      logView('date') && (
+        <span class="playground-log__date">{formatCommitDate(timeOf(commit))}</span>
+      ),
+    () => logView('hash') && <span class="playground-log__hash">{shortHash(commit)}</span>,
+    // What the row's looks follow (its CSS).
     <span
-      class="playground-log__author"
-      title={
-        commit.committer === undefined
-          ? commit.email
-          : `${commit.email}, committed by ${commit.committer}`
+      hidden
+      class={() =>
+        [
+          logView('myCommits') && log.isMine(commit) && 'playground-log__is-mine',
+          logView('mergeCommits') && commit.parents.length > 1 && 'playground-log__is-merge',
+          logView('currentBranch') && log.isCurrent(commit) && 'playground-log__is-current',
+        ]
+          .filter(Boolean)
+          .join(' ')
       }
-    >
-      {authorText(commit)}
-    </span>,
-    <span class="playground-log__date">{formatCommitDate(commit.time)}</span>,
+    />,
   ];
 }
 
@@ -2026,7 +2120,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
     menus.contribute({ menu: GRAPH_MENU, item: { command: id }, group: 'c' });
   }
   // View Options, as IntelliJ's: its Show heading, with Long Edges (`Vcs.Log.ShowLongEdges`, off
-  // while the Log is empty); IntelliJ's other items aren't here yet.
+  // while the Log is empty).
   commands.register({
     id: 'log.view.longEdges',
     label: 'Long Edges',
@@ -2039,6 +2133,55 @@ export function setupLog(services: MenuServices, show: () => void): void {
   });
   menus.contribute({ menu: VIEW_MENU, item: { heading: 'Show' }, group: 'a' });
   menus.contribute({ menu: VIEW_MENU, item: { command: 'log.view.longEdges' }, group: 'a' });
+  // The rest, by WebStorm's words (its documentation, "Log tab").
+  for (const [menu, group, options] of [
+    [
+      VIEW_MENU,
+      'a',
+      [
+        ['tagNames', 'Tag Names'],
+        ['commitTime', 'Commit Timestamp'],
+        ['refsLeft', 'References on the Left'],
+      ],
+    ],
+    [
+      `${VIEW_MENU}/columns`,
+      'b',
+      [
+        ['author', 'Author'],
+        ['date', 'Date'],
+        ['hash', 'Hash'],
+      ],
+    ],
+    [
+      `${VIEW_MENU}/highlight`,
+      'c',
+      [
+        ['myCommits', 'My Commits'],
+        ['mergeCommits', 'Merge Commits'],
+        ['currentBranch', 'Current Branch'],
+      ],
+    ],
+  ] as const) {
+    for (const [option, label] of options) {
+      commands.register({
+        id: `log.view.${option}`,
+        label,
+        enabled: here,
+        checked: () => logView(option),
+        run: () => {
+          setLogView(option, !logView(option));
+        },
+      });
+      menus.contribute({ menu, item: { command: `log.view.${option}` }, group });
+    }
+  }
+  for (const [submenu, label, group] of [
+    [`${VIEW_MENU}/columns`, 'Columns', 'b'],
+    [`${VIEW_MENU}/highlight`, 'Highlight', 'c'],
+  ] as const) {
+    menus.contribute({ menu: VIEW_MENU, item: { submenu, label }, group });
+  }
   commands.register({
     id: 'log.focusTextFilter',
     label: 'Focus Text Filter',

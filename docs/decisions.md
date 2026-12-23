@@ -1381,7 +1381,7 @@ IntelliJ's; choices of Claude's where IntelliJ doesn't decide, open to change.
   - **The places behind,** Back's, the latest first; a place within 4 lines of one listed, or with
     no caret (a diff's), is left out (`isSame`); up to 25 (`recentLocationsLimit`). A file that
     can't be read is left out, as IntelliJ leaves out a place no longer valid.
-  - **Each row:** the file's name in bold (Cerebro has no breadcrumbs, and IntelliJ shows the name
+  - **Each row:** the file's name in bold (without the place’s breadcrumbs: IntelliJ shows the name
     alone without them), then its lines as code, highlighted as the editor highlights them, with
     their numbers: 2 before and after the place's, more on the other side near either end of the
     file, blank ones at either end left out ("Empty lines" when all are).
@@ -2466,8 +2466,18 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
 - **View Options** (added 2026-12-18), IntelliJ's presentation settings
   (`Vcs.Log.PresentationSettings`), from a button after Cherry-Pick (Group By's icon, as IntelliJ's): its Show heading with Long
   Edges (`Vcs.Log.ShowLongEdges`), off to start with, kept, and off while the Log is empty, as
-  IntelliJ's. **Not yet:** its other items (Compact References View, Show Tag Names, Prefer Commit
-  Date, Align Labels, columns, highlighters).
+  IntelliJ's. The rest (added 2026-12-23), by WebStorm's documentation of them:
+  - Tag Names (off, a tag's mark alone, its name in the tooltip), Commit Timestamp (when it was
+    committed, instead of authored), References on the Left; Columns: Author, Date, Hash.
+  - Highlight: my commits in bold (the subject and the author; not while every author is me),
+    merges greyed, the current branch's commits on a background (not while the Branch filter has it
+    alone).
+  - **Claude's choices, open to change:** they apply to every list of commits alike (the Log, a
+    file's history, a comparison) and are kept in one place; the documentation doesn't say how they
+    are to start with: tag names shown, as Cerebro's were, and the three highlights on. The current
+    branch's colour is a claim.
+  - **Not yet:** Compact References View; Not Cherry-Picked Commits; Show Root Names (Cerebro's Log
+    has one repository); GitHub's checks' column.
 - **Not yet:** a commit's files' menu's other items (Show Diff in a New Tab or Window); a commit's
   right-click menu's other items; IntelliJ's Log is a tab beside Console in the Git window, here it's all the window
   holds. (Corrected 2026-11-16: the branches pane's toolbar has all of IntelliJ's actions, its
@@ -5301,8 +5311,8 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
   history's own selected, over the commit's details; each opens its diff over the dialog. A dialog,
   its title and its place in the menu are Claude's, open to change (IntelliJ's is a window, and its
   words weren't read).
-- **Not yet:** the rest of its toolbar (Show All Affected Files, View Options with Prefer Commit
-  Date, the columns and the layout) and of its rows' menu (Annotate, Show Diff in New Window); the details under the list (IntelliJ's, hidden to start with); the history
+- **Not yet:** the rest of its toolbar (View Options: the Log's apply to it
+  meanwhile; the layout) and of its rows' menu (Annotate, Show Diff in New Window); the details under the list (IntelliJ's, hidden to start with); the history
   of several files; the tabs' menu; its
   icon (IntelliJ's `Vcs.History`).
 

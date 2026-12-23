@@ -28,6 +28,7 @@ import {
   viewCommits,
   Log,
   type LogCommit,
+  type Authors,
   type LogCommitContext,
   commitAt,
   readFilesSettings,
@@ -93,10 +94,8 @@ const git = {
   /** The log the Paths filter's paths have, by the paths between commas, in order. */
   /** With the parents a filtered log's graph joins them to, where they aren't their own. */
   byPaths: {} as Record<string, (LogCommit & { joins?: string[] })[]>,
-  authors: {
-    authors: [] as { name: string; email: string }[],
-    me: undefined as undefined | { name: string; email: string },
-  },
+  /** The authors and "me", or why they can't be read. */
+  authors: { authors: [], me: undefined } as Authors | Error,
   branches: [] as Branch[],
   branchesFailing: undefined as string | undefined,
   tags: [] as string[] | Error,
@@ -155,7 +154,10 @@ const host = new FakeHost({
     if (git.failing !== undefined) throw new Error(git.failing);
     return git.changes[`${from}..${to}`] ?? [];
   },
-  'git.authors': () => git.authors,
+  'git.authors': () => {
+    if (git.authors instanceof Error) throw git.authors;
+    return git.authors;
+  },
   'git.exclusiveAuthors': () => {
     if (git.exclusive instanceof Error) throw git.exclusive;
     return git.exclusive;
@@ -2830,6 +2832,7 @@ describe('View Options', () => {
 
   afterEach(() => {
     localStorage.removeItem('cerebro.log.longEdges');
+    git.authors = { authors: [], me: undefined };
   });
 
   it('draws long edges whole with Long Edges, kept, as IntelliJ’s', async () => {
@@ -2867,6 +2870,11 @@ describe('View Options', () => {
     ).toEqual([
       ['Show', null],
       ['Long Edges', 'false'],
+      ['Tag Names', 'true'],
+      ['Commit Timestamp', 'false'],
+      ['References on the Left', 'false'],
+      ['Columns', null],
+      ['Highlight', null],
     ]);
     // Cut: an arrow down the row after its top, straight; nothing of it in between.
     expect(arrows(1)).toEqual([expect.stringMatching(/^M25 12 L25 /)]);
@@ -2900,6 +2908,131 @@ describe('View Options', () => {
     release();
     await expect.poll(() => rows()[0] !== before).toBe(true);
     expect(graphOf(20).width).toBe('17');
+  });
+
+  /** Turns an option on or off, as its menu item does. */
+  const toggle = (option: string) => {
+    void commands.execute(`log.view.${option}`, { source: 'log' });
+  };
+  const inRow = (row: number, name: string) =>
+    (rows()[row] as HTMLElement).querySelector<HTMLElement>(`.playground-log__${name}`);
+
+  it('has what a commit’s row shows: tags’ names, the committed time, the refs’ side, the columns', async () => {
+    const [one] = history(1) as [LogCommit];
+    const tagged = { ...one, refs: ['refs/heads/x', 'tag: refs/tags/v1'] };
+    git.log = [{ ...tagged, time: Date.UTC(2020, 0, 5), committed: Date.UTC(2021, 5, 7) }];
+    mount();
+    await expect.poll(subjects).toHaveLength(1);
+    const tag = () => inRow(0, 'ref--tag') as HTMLElement;
+    expect([tag().textContent, tag().title]).toEqual(['v1', '']);
+    toggle('tagNames');
+    expect([tag().textContent, tag().title]).toEqual(['', 'v1']);
+    expect(tag().offsetWidth).toBe(8);
+
+    const date = () => inRow(0, 'date')?.textContent;
+    expect(date()).toMatch(/20,/);
+    toggle('commitTime');
+    expect(date()).toMatch(/21,/);
+
+    const left = (name: string) => inRow(0, name)?.getBoundingClientRect().left as number;
+    expect(left('message')).toBeLessThan(left('ref--local'));
+    toggle('refsLeft');
+    expect(left('message')).toBeGreaterThan(left('ref--tag'));
+
+    expect(inRow(0, 'hash')).toBeNull();
+    toggle('hash');
+    expect(inRow(0, 'hash')?.textContent).toBe(one.hash.slice(0, 8));
+    expect(inRow(0, 'hash')?.scrollWidth).toBe(inRow(0, 'hash')?.clientWidth);
+    toggle('author');
+    toggle('date');
+    expect([inRow(0, 'author'), inRow(0, 'date')]).toEqual([null, null]);
+    // Kept.
+    expect(JSON.parse(localStorage.getItem('cerebro.log.view') as string)).toMatchObject({
+      tagNames: false,
+      commitTime: true,
+      refsLeft: true,
+      author: false,
+      hash: true,
+    });
+    // As they were, and the author's time for one committed at the same.
+    for (const option of ['tagNames', 'commitTime', 'refsLeft', 'hash', 'author', 'date']) {
+      toggle(option);
+    }
+    git.log = [{ ...one, hash: 'other', time: Date.UTC(2020, 0, 5) }];
+    window.dispatchEvent(new Event('focus'));
+    toggle('commitTime');
+    await expect.poll(date).toMatch(/20,/);
+    toggle('commitTime');
+  });
+
+  it('highlights my commits, merges, and the current branch’s', async () => {
+    const [one] = history(1) as [LogCommit];
+    const commit = (hash: string, parents: string[], more: Partial<LogCommit> = {}) => ({
+      ...one,
+      hash,
+      parents,
+      subject: hash,
+      refs: [],
+      ...more,
+    });
+    const mine = { author: 'Bob', email: 'bob@x' };
+    git.authors = {
+      authors: [
+        { name: one.author, email: one.email },
+        { name: 'Bob', email: 'bob@x' },
+      ],
+      me: { name: 'Bob', email: 'bob@x' },
+    };
+    git.log = [
+      commit('away', ['base'], { refs: ['refs/heads/away'] }),
+      commit('merge', ['mine', 'base'], { refs: ['HEAD -> refs/heads/main'] }),
+      commit('mine', ['base'], mine),
+      commit('base', []),
+    ];
+    git.branches = [branch('refs/heads/main', true)];
+    mount();
+    await expect.poll(subjects).toHaveLength(4);
+    const look = (row: number) => {
+      const message = getComputedStyle(inRow(row, 'message') as HTMLElement);
+      return {
+        bold: message.fontWeight === '600',
+        colour: message.color,
+        background: getComputedStyle(rows()[row] as HTMLElement).backgroundColor,
+      };
+    };
+    await expect.poll(() => look(2).bold).toBe(true);
+    expect([0, 1, 3].map((row) => look(row).bold)).toEqual([false, false, false]);
+    expect(look(1).colour).not.toBe(look(0).colour);
+    expect(look(2).colour).toBe(look(0).colour);
+    const none = 'rgba(0, 0, 0, 0)';
+    expect(look(0).background).toBe(none);
+    expect(new Set([1, 2, 3].map((row) => look(row).background)).size).toBe(1);
+    expect(look(1).background).not.toBe(none);
+    // Each turned off.
+    const options = ['myCommits', 'mergeCommits', 'currentBranch'];
+    for (const option of options) toggle(option);
+    expect(new Set([0, 1, 2, 3].map((row) => JSON.stringify(look(row)))).size).toBe(1);
+    for (const option of options) toggle(option);
+    // A branch's alone: nothing stands out, as they're all its.
+    git.byBranch['refs/heads/main'] = git.log.slice(1);
+    await userEvent.dblClick(
+      [
+        ...document.querySelectorAll<HTMLElement>('.playground-log__branches .cerebro-tree-row'),
+      ].find((row) => row.textContent.trim() === 'main') as HTMLElement,
+    );
+    await expect.poll(subjects).toEqual(['merge', 'mine', 'base']);
+    expect([0, 1, 2].map((row) => look(row).background)).toEqual([none, none, none]);
+    expect(look(1).bold).toBe(true);
+  });
+
+  it('says so when the authors, for my commits, can’t be read', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    git.authors = new Error('no');
+    git.log = history(1);
+    mount();
+    await expect.poll(() => logged.mock.calls.length).toBeGreaterThan(0);
+    expect(logged.mock.calls[0]?.[0]).toBe('Reading the authors failed');
+    logged.mockRestore();
   });
 
   it('is off while the Log has no commits', async () => {
@@ -3820,9 +3953,9 @@ describe('the User, Date and Paths filters', () => {
     await expect.poll(subjects).toHaveLength(3);
     await userEvent.dblClick(
       await vi.waitUntil(() =>
-        [...document.querySelectorAll<HTMLElement>('.playground-branches .cerebro-tree-row')].find(
-          (row) => row.textContent.trim() === 'main',
-        ),
+        [
+          ...document.querySelectorAll<HTMLElement>('.playground-log__branches .cerebro-tree-row'),
+        ].find((row) => row.textContent.trim() === 'main'),
       ),
     );
     await expect.poll(() => text('Branch')).toBe('Branch: main');
@@ -3849,9 +3982,9 @@ describe('the User, Date and Paths filters', () => {
     // On: Delete clears it.
     await userEvent.dblClick(
       await vi.waitUntil(() =>
-        [...document.querySelectorAll<HTMLElement>('.playground-branches .cerebro-tree-row')].find(
-          (row) => row.textContent.trim() === 'main',
-        ),
+        [
+          ...document.querySelectorAll<HTMLElement>('.playground-log__branches .cerebro-tree-row'),
+        ].find((row) => row.textContent.trim() === 'main'),
       ),
     );
     await expect.poll(() => text('Branch')).toBe('Branch: main');
@@ -3893,9 +4026,9 @@ describe('the User, Date and Paths filters', () => {
       expect(await tip(label)).toBeUndefined();
     await userEvent.dblClick(
       await vi.waitUntil(() =>
-        [...document.querySelectorAll<HTMLElement>('.playground-branches .cerebro-tree-row')].find(
-          (row) => row.textContent.trim() === 'main',
-        ),
+        [
+          ...document.querySelectorAll<HTMLElement>('.playground-log__branches .cerebro-tree-row'),
+        ].find((row) => row.textContent.trim() === 'main'),
       ),
     );
     await expect.poll(() => text('Branch')).toBe('Branch: main');

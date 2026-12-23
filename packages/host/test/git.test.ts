@@ -67,10 +67,11 @@ describe('parseLog', () => {
           'GitHub',
           'noreply@x',
           '10',
+          '12',
           'HEAD -> refs/heads/main, tag: refs/tags/v1',
           'x, y',
           'Why.\n\nMore\x1fstill.\n',
-        ) + record('a', '', 'Bo', 'b@x', 'Bo', 'b@x', '5', '', 'first', ''),
+        ) + record('a', '', 'Bo', 'b@x', 'Bo', 'b@x', '5', '5', '', 'first', ''),
       ),
     ).toEqual([
       {
@@ -80,6 +81,8 @@ describe('parseLog', () => {
         email: 'a@x',
         committer: 'GitHub',
         time: 10_000,
+        // Where it's another time.
+        committed: 12_000,
         subject: 'x, y',
         body: 'Why.\n\nMore\x1fstill.',
         refs: ['HEAD -> refs/heads/main', 'tag: refs/tags/v1'],
