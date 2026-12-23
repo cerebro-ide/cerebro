@@ -4797,8 +4797,13 @@ sessions belong to the project, many to it, each knowing where it's working now.
   A reply's links open (added 2026-12-22): a web page in the browser, as in a Markdown preview, and
   a file in its worktree's editor, from the session's folder or the root, at its line when it names
   one (`a.ts:12`, `a.ts#L12`). A file in no open project doesn't open. In the replies kept on the
-  machine it was built on, most links were to the web, pull requests among them. **Not yet:** a file
-  named in code and not as a link (`src/a.ts:12`), which Claude also writes.
+  machine it was built on, most links were to the web, pull requests among them.
+  A file named in a reply's code (`src/a.ts:12`, `chat.tsx`) is a link too (added 2026-12-23), its
+  path on the pointer: the file at that path, or else the one file of the worktree with that end.
+  Of 1,214 such names in the replies on that machine, 237 had a folder, and 183 of those were there
+  from the root; of the 977 bare names, 431 were a single file's. A name several files have isn't a
+  link, nor is a file git ignores: the names are looked up in what Go to File lists. Claude's
+  choices, open to change.
   A tool call unfolded shows what it was asked as what it is (changed 2026-12-22), not as the JSON it
   came in, where a command's or a file's line breaks are `\n`: a command and a written file as text,
   an edit as the lines it takes out and puts in, coloured as a diff's, and the other fields a line

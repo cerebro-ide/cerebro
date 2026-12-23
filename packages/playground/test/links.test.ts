@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { useProjects } from '../src/environments.js';
-import { linkedFile, terminalLink } from '../src/links.js';
+import { linkedFile, namedFile, terminalLink } from '../src/links.js';
 import { FakeHost, project } from './fakes.js';
 
 const there = new FakeHost({ 'fs.exists': ({ path }: { path: string }) => path === '/r/a.ts' });
@@ -8,8 +8,24 @@ const gone = new FakeHost({
   'fs.exists': () => {
     throw new Error('gone');
   },
+  'git.files': () => {
+    throw new Error('gone');
+  },
 });
-useProjects([project('/r', there), project('/s', gone), project('/t', undefined)]);
+/** How many times the files were read. */
+let reads = 0;
+const named = new FakeHost({
+  'git.files': () => {
+    reads++;
+    return ['a.ts', 'src/a.ts', 'src/one.ts', 'test/deep/two.ts'];
+  },
+});
+useProjects([
+  project('/r', there),
+  project('/n', named),
+  project('/s', gone),
+  project('/t', undefined),
+]);
 afterAll(() => {
   delete window.cerebro;
 });
@@ -31,6 +47,40 @@ describe('the file a link names', () => {
     }
     for (const address of ['mailto:a@b.c', '#part', '100%.ts', '/100%.ts']) {
       expect(linkedFile('/r/w', address)).toBeUndefined();
+    }
+  });
+});
+
+describe('the file a text names', () => {
+  it('is at its path, or the one file with that end', async () => {
+    const found = await Promise.all(
+      ['a.ts', 'src/a.ts:3', 'one.ts:12:5', 'deep/two.ts', '/n/src/one.ts'].map((text) =>
+        namedFile('/n', text),
+      ),
+    );
+    expect(found).toEqual([
+      { path: '/n/a.ts', line: 0, column: 0 },
+      { path: '/n/src/a.ts', line: 2, column: 0 },
+      { path: '/n/src/one.ts', line: 11, column: 4 },
+      { path: '/n/test/deep/two.ts', line: 0, column: 0 },
+      { path: '/n/src/one.ts', line: 0, column: 0 },
+    ]);
+    // Asked together, the files are read once; and again when asked later.
+    expect(reads).toBe(1);
+    // From a folder inside: `a.ts` there is two files' name, and in neither place.
+    expect(await namedFile('/n/test', 'a.ts')).toBeUndefined();
+    expect(reads).toBe(2);
+    // No such file; not a name; in no project; its host gone, or none.
+    for (const [folder, text] of [
+      ['/n', 'wo.ts'],
+      ['/n', 'npm run a.ts'],
+      ['/n', 'const'],
+      ['/n', '100%.ts'],
+      ['/n', '/q/one.ts'],
+      ['/s', 'a.ts'],
+      ['/t', 'a.ts'],
+    ] as const) {
+      expect(await namedFile(folder, text)).toBeUndefined();
     }
   });
 });

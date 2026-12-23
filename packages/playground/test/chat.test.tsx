@@ -29,6 +29,7 @@ let first = 0;
 /** Whether reading earlier entries fails. */
 let failing = false;
 const host = new FakeHost({
+  'git.files': () => ['src/b.ts'],
   'sessions.chat': (params: { had?: { first: number }; earlier?: true; prompt?: string }) => {
     has.push(params.had);
     if (params.earlier && failing) throw new Error('gone');
@@ -188,6 +189,23 @@ describe('the Chat view', () => {
     delete window.cerebro;
     expect(browsed).toEqual(['https://x.y/pull/1']);
     expect(opened).toEqual([{ path: '/r/src/a.ts', line: 11, column: 0 }]);
+  });
+
+  it('opens a file a reply names in code, at its line', async () => {
+    opened = [];
+    chat = [{ kind: 'reply', id: 'r', text: 'In `b.ts:12`, `const b` is gone; not in `c.ts`.' }];
+    session('n', '/r');
+    const box = mount('n');
+    const links = () =>
+      [
+        ...(box
+          .querySelector('.cerebro-markdown-text')
+          ?.shadowRoot?.querySelectorAll<HTMLElement>('.cerebro-doc__link') ?? []),
+      ].map((link) => [link.textContent, link.title]);
+    await expect.poll(links).toEqual([['b.ts:12', '/r/src/b.ts']]);
+    const root = box.querySelector('.cerebro-markdown-text')?.shadowRoot;
+    await userEvent.click(root?.querySelector('.cerebro-doc__link') as HTMLElement);
+    expect(opened).toEqual([{ path: '/r/src/b.ts', line: 11, column: 0 }]);
   });
 
   it('keeps what’s there as it grows: a tool call unfolded, text selected', async () => {
