@@ -94,6 +94,8 @@ describe('the sessions', () => {
     // Kept by a version that didn't say since when: not said until its state changes.
     expect(read.heard(hook({ state: 'done' }))).not.toHaveProperty('since');
     expect(read.heard(hook({}))).toHaveProperty('since');
+    // What it heard is saved first, not over what's written next.
+    await read.saved();
     writeFileSync(file, JSON.stringify([good]));
     expect((await SessionStore.open(file)).list()).toEqual([]);
     writeFileSync(file, 'null');
