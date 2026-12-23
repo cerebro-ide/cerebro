@@ -3,6 +3,8 @@ import { render } from '@cerebro-ide/jsx';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { signal } from '@cerebro-ide/reactive';
+import type { DiffSide } from '@cerebro-ide/ui-editor';
 import { annotatingDiff, setupAnnotateDiff, sidesOf } from '../src/annotate-diff.js';
 import { annotationFor, setupBlame } from '../src/blame.js';
 import { BEFORE_SESSION, FileDiff } from '../src/diff-viewer.js';
@@ -73,19 +75,24 @@ describe('Annotate with Git Blame in a diff', () => {
     cleanup?.();
   });
 
-  function mount(sides: { original: string; text: string }) {
+  /** The diff of the file `shown`, and of another in its place as it's set. */
+  function mount(
+    sides: { original: string; text: string },
+    shown = signal('a.ts'),
+    kept?: Set<DiffSide>,
+  ) {
     const container = document.createElement('div');
     container.style.cssText = 'position: fixed; left: 0; top: 0; width: 900px; height: 300px;';
     document.body.append(container);
     const handle = render(
-      () => (
+      () => () => (
         <FileDiff
           services={services}
-          path="a.ts"
+          path={shown.get()}
           read={() => Promise.resolve(sides)}
           titles={['HEAD', 'Your version']}
           worktree="/r"
-          annotations={annotatingDiff(services, { worktree: '/r', path: 'a.ts' })}
+          annotations={annotatingDiff(services, { worktree: '/r', path: shown.get() }, kept)}
           fontSize={() => 13}
           tabSize={() => 2}
         />
@@ -127,6 +134,31 @@ describe('Annotate with Git Blame in a diff', () => {
     expect(annotationFor('b:/r/diff:a.ts')).toBeDefined();
     cleanup?.();
     expect(annotationFor('b:/r/diff:a.ts')).toBeUndefined();
+  });
+
+  it('is kept on the sides it’s on for the diff shown next in its place, where it’s asked', async () => {
+    const shown = signal('a.ts');
+    const sides = { original: 'one', text: 'two' };
+    const root = mount(sides, shown, new Set());
+    await userEvent.click((await press(root, 'b')) as HTMLElement);
+    const on = (side: string) => annotationFor(`${side}:/r/diff:${shown.peek()}`) !== undefined;
+    shown.set('b.ts');
+    await expect.poll(() => on('b')).toBe(true);
+    expect(on('a')).toBe(false);
+    expect(annotationFor('b:/r/diff:a.ts')).toBeUndefined();
+    // One with nothing there to annotate says nothing of the next.
+    sides.text = '';
+    shown.set('gone.ts');
+    await expect.poll(() => root()?.querySelector('.cm-diff-b')?.textContent).not.toContain('two');
+    expect(on('b')).toBe(false);
+    sides.text = 'two';
+    shown.set('c.ts');
+    await expect.poll(() => on('b')).toBe(true);
+    // Closed there: so is the next's.
+    await userEvent.click((await press(root, 'b')) as HTMLElement);
+    shown.set('d.ts');
+    await expect.poll(() => root()?.querySelector('.cm-diff-b')?.textContent).toContain('two');
+    expect(on('b')).toBe(false);
   });
 
   it('isn’t for a file git hasn’t committed, nor a side it isn’t on', async () => {

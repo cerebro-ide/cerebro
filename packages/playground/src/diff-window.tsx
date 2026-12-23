@@ -28,6 +28,7 @@ import {
   hasEditorAction,
   runEditorAction,
   type DiffScroll,
+  type DiffSide,
 } from '@cerebro-ide/ui-editor';
 import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 import '@cerebro-ide/ui-popup/styles.css';
@@ -290,6 +291,9 @@ function documentOf(path: string): { document: DiffDocument; read: () => Promise
   };
 }
 
+/** The sides annotated, kept from a file to the next. */
+const annotatedSides = new Set<DiffSide>();
+
 const settings = settingsFor(spec.env);
 // The file may have changed while the window was in the background: read again with the focus
 // back, as the Log does.
@@ -338,11 +342,11 @@ render(
             }
             stickyLines={() => stickyLinesMost(settings)}
             swapped={spec.range?.swapped}
-            annotations={annotatingDiff(services, {
-              worktree: spec.env,
-              path,
-              range: spec.range,
-            })}
+            annotations={annotatingDiff(
+              services,
+              { worktree: spec.env, path, range: spec.range },
+              annotatedSides,
+            )}
             worktree={spec.env}
             version={() => version.get()}
             {...(scrollTo ? { scrollTo } : {})}

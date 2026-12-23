@@ -4761,7 +4761,8 @@ wrote each line of a diff, without leaving it.
   in the project's window, which is brought to the front.
 - **Not offered** on a side git has no history of: another file, an empty side, a file git hasn't
   committed, or the files as they were before a session.
-- **Not yet:** annotations kept as a diff window goes to its next file.
+- **Kept from file to file** in a diff window: a side annotated stays so in the next file, until it's
+  closed. One with nothing to annotate, as an added file's left side, is passed over.
 
 ## Where a file was left (2026-12-23)
 
