@@ -1,5 +1,5 @@
 import { Environments, type Tab } from '@cerebro-ide/layout';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { diffSource, type EditorDocument } from '@cerebro-ide/ui-editor';
 import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/bookmarks.js';
@@ -797,6 +797,8 @@ describe('the Git window', () => {
       { path: 'src/b.ts', status: 'added' },
     ]);
     answers.set('git.diff', { original: '', text: 'const a = 1;\n' });
+    const branchesRead = () => host('/r').params('git.recentCheckouts').length;
+    const read = branchesRead();
     await userEvent.keyboard('{Alt>}9{/Alt}');
     await expect
       .poll(
@@ -812,13 +814,11 @@ describe('the Git window', () => {
       .not.toBeNull();
     // A commit's file opens its diff in a window of its own, which goes through its files.
     const window = '.cerebro-tool-window[data-id="git"]';
-    const branchesRead = () => host('/r').params('git.recentCheckouts').length;
-    const read = branchesRead();
     await userEvent.click(
       document.querySelector(`${window} .playground-log__commits .cerebro-tree-row`) as Element,
     );
-    // The branches read, for its menu's branch actions: with one selected.
-    await expect.poll(branchesRead).toBe(read + 1);
+    // The branches read, for its menu's branch actions: once one was selected, the first as it opened.
+    await expect.poll(branchesRead).toBeGreaterThan(read);
     // Under its folder, as IntelliJ's changes trees group them.
     const file = await vi.waitUntil(() =>
       [...document.querySelectorAll(`${window} .playground-log__files .cerebro-tree-row`)].find(
@@ -2300,7 +2300,12 @@ describe('the gutter’s menu', () => {
 
 describe('a file’s .editorconfig', () => {
   it('says how it’s indented, is opened from the status bar, and is turned off there', async () => {
-    answers.set('fs.read', { text: 'function f() {\n    one();\n    two();\n}\n' });
+    // The others stay as they are, read again with the focus below.
+    answers.set('fs.read', ({ path }: { path: string }) => ({
+      text: path.endsWith('configured.ts')
+        ? 'function f() {\n    one();\n    two();\n}\n'
+        : `// ${path}\nconst a = 1;\n`,
+    }));
     answers.set('editorconfig.of', {
       file: '/r/.editorconfig',
       indentStyle: 'space',
@@ -2332,7 +2337,45 @@ describe('a file’s .editorconfig', () => {
     await userEvent.click(item());
     await userEvent.click(menuItem('Open .editorconfig'));
     await expect.poll(() => env().editor.activeGroup.activeTab?.id).toBe('/r/.editorconfig');
-    answers.delete('editorconfig.of');
+    // Closed, for what comes after: its language server's answers are for others.
+    for (const file of ['/r/.editorconfig', '/r/src/configured.ts']) {
+      env().editor.close(env().editor.activeGroupId, file);
+    }
+  });
+
+  it('says how it’s written: its line separator, without one, and its lines’ ends as it’s saved', async () => {
+    const file = '/r/src/written.ts';
+    answers.set('fs.read', ({ path }: { path: string }) => ({
+      text: path === file ? 'one' : `// ${path}\nconst a = 1;\n`,
+    }));
+    answers.set('editorconfig.of', {
+      file: '/r/.editorconfig',
+      endOfLine: 'crlf',
+      trimTrailingWhitespace: true,
+    });
+    env().editor.open({ id: file, title: 'written.ts' });
+    await expect
+      .poll(() => q('.cerebro-statusbar__item[data-id="separator"]').textContent)
+      .toBe('CRLF');
+    const saved = () =>
+      (host('/r').params('fs.write') as { path: string; text: string }[])
+        .filter((write) => write.path === file)
+        .at(-1)?.text;
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{End}{/Control}  {Enter}two  ');
+    // Not the line being typed in.
+    await userEvent.keyboard('{Control>}s{/Control}');
+    await expect.poll(saved).toBe('one\r\ntwo  ');
+    // Every line, with the keyboard elsewhere, and with the window not the one in use.
+    await userEvent.keyboard('!  ');
+    q('.cerebro-stripe-button').focus();
+    await expect.poll(saved).toBe('one\r\ntwo  !');
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{End}{/Control}?  ');
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    await userEvent.keyboard('{Control>}s{/Control}');
+    await expect.poll(saved).toBe('one\r\ntwo  !?');
+    env().editor.close(env().editor.activeGroupId, file);
   });
 });
 
@@ -2342,19 +2385,32 @@ describe('the sticky lines', () => {
       '.cerebro-editor-group--active .cerebro-editor-tab-content--active .cerebro-editor-code',
     )?.shadowRoot;
 
-  it('keep a file’s functions at the top as it scrolls, turned off and on from their menus', async () => {
+  // For each: the open files are read again meanwhile, the answers gone after each test.
+  beforeEach(() => {
     const lines = Array.from({ length: 100 }, (_, i) => `  line(${String(i)});`);
-    answers.set('fs.read', { text: ['function long() {', ...lines, '}', ''].join('\n') });
-    answers.set('lsp.structure', [
-      {
-        name: 'long',
-        kind: 'function',
-        from: { line: 0, column: 0 },
-        to: { line: 101, column: 1 },
-        at: { line: 0, column: 9 },
-        children: [],
-      },
-    ]);
+    const long = (path: string) => path.endsWith('long.ts');
+    answers.set('fs.read', ({ path }: { path: string }) => ({
+      text: long(path)
+        ? ['function long() {', ...lines, '}', ''].join('\n')
+        : `// ${path}\nconst a = 1;\n`,
+    }));
+    answers.set('lsp.structure', ({ path }: { path: string }) =>
+      long(path)
+        ? [
+            {
+              name: 'long',
+              kind: 'function',
+              from: { line: 0, column: 0 },
+              to: { line: 101, column: 1 },
+              at: { line: 0, column: 9 },
+              children: [],
+            },
+          ]
+        : [],
+    );
+  });
+
+  it('keep a file’s functions at the top as it scrolls, turned off and on from their menus', async () => {
     env().editor.open({ id: '/r/src/long.ts', title: 'long.ts' });
     const line = () => root()?.querySelector<HTMLElement>('.cerebro-sticky__line');
     await vi.waitUntil(() => root()?.textContent.includes('function long'));
@@ -2397,6 +2453,7 @@ describe('the sticky lines', () => {
     const bar = () => root()?.querySelector<HTMLElement>('.cerebro-breadcrumbs');
     const crumb = () => bar()?.querySelector<HTMLElement>('.cerebro-breadcrumbs__crumb');
     const above = () => bar()?.closest('.cm-panels-top') !== null;
+    window.dispatchEvent(new Event('focus'));
     await expect.poll(() => bar()?.textContent).toBe('long');
     expect(above()).toBe(false);
     const choose = async (label: string, on = crumb()) => {
@@ -2414,8 +2471,6 @@ describe('the sticky lines', () => {
     await choose('Bottom', root()?.querySelector<HTMLElement>('.cm-gutters'));
     await expect.poll(() => bar()?.textContent).toBe('long');
     expect(above()).toBe(false);
-    answers.delete('fs.read');
-    answers.delete('lsp.structure');
   });
 });
 

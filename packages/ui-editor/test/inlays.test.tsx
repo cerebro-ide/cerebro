@@ -136,14 +136,6 @@ describe('inlay hints', () => {
     const linked = () => name.classList.contains('cerebro-link');
     expect(name.textContent).toBe('Box');
     window.addEventListener('mousedown', pressed);
-    /** What came, for the failure seen once and not explained (docs/backlog.md). */
-    const came: string[] = [];
-    const note = (event: Event) => {
-      const { clientX, clientY, ctrlKey } = event as MouseEvent;
-      came.push(`${event.type} ${String(clientX)},${String(clientY)} ctrl ${String(ctrlKey)}`);
-    };
-    const noted = ['mousemove', 'mouseleave', 'keydown', 'keyup', 'blur'];
-    for (const type of noted) window.addEventListener(type, note, true);
     try {
       // Without them it's as the rest of the hint: the caret goes beside it.
       caret.mockClear();
@@ -155,8 +147,9 @@ describe('inlay hints', () => {
       await userEvent.keyboard('{Control>}');
       expect(linked()).toBe(true);
       expect(getComputedStyle(name).textDecorationLine).toBe('underline');
-      // Another button's press is the app's; the click's isn't, for a mouse shortcut at the caret.
-      await userEvent.click(name, { button: 'middle' });
+      // Another button's press is the app's; the click's isn't, for a mouse shortcut at the caret. Not
+      // the middle one: on Linux it pastes what's selected, another test's running at the same time.
+      await userEvent.click(name, { button: 'right' });
       expect(pressed).toHaveBeenCalledTimes(2);
       await userEvent.click(name);
       expect(go).toHaveBeenCalledExactlyOnceWith(at);
@@ -165,12 +158,11 @@ describe('inlay hints', () => {
       await userEvent.hover(root.querySelectorAll('.cm-line')[1] as Element);
       expect(linked()).toBe(false);
       await userEvent.hover(name);
-      expect(linked(), came.slice(-10).join('; ')).toBe(true);
+      expect(linked()).toBe(true);
       await userEvent.keyboard('{/Control}');
       expect(linked()).toBe(false);
     } finally {
       window.removeEventListener('mousedown', pressed);
-      for (const type of noted) window.removeEventListener(type, note, true);
     }
   });
 
