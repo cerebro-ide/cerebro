@@ -30,7 +30,12 @@ import {
   standardKeymap,
   undo,
 } from '@codemirror/commands';
-import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import {
+  bracketMatching,
+  HighlightStyle,
+  indentUnit,
+  syntaxHighlighting,
+} from '@codemirror/language';
 import {
   Compartment,
   EditorState,
@@ -40,6 +45,7 @@ import {
 } from '@codemirror/state';
 import {
   BlockType,
+  Decoration,
   drawSelection,
   highlightActiveLine,
   EditorView,
@@ -1009,6 +1015,8 @@ export const theme = EditorView.theme({
   // The symbol at the caret, where it's read and where it's written, as IntelliJ's.
   '.cerebro-usage': { backgroundColor: variable('editor-usage') },
   '.cerebro-usage--write': { backgroundColor: variable('editor-usage-write') },
+  '.cerebro-brace': { backgroundColor: variable('editor-brace') },
+  '.cerebro-brace--unmatched': { backgroundColor: variable('editor-brace-unmatched') },
   // The symbol whose breadcrumb the pointer is on: in the usages' colour, a claim.
   '.cerebro-pointed': { backgroundColor: variable('editor-usage') },
   // Their marks over the scrollbar's band: in the thumb's 10px, 2px from the edge (where in the band
@@ -1321,7 +1329,18 @@ export const gutterObstacle = ViewPlugin.define((view) => {
   return { update: mark };
 });
 
+/** The braces at the caret, each with its pair, as IntelliJ's: one with none is marked as such. */
+const matchedBraces: Extension = bracketMatching({
+  renderMatch: ({ start, end, matched }) =>
+    [start, end ?? []]
+      .flat()
+      .map(({ from, to }) => (matched ? brace : lonelyBrace).range(from, to)),
+});
+const brace = Decoration.mark({ class: 'cerebro-brace' });
+const lonelyBrace = Decoration.mark({ class: 'cerebro-brace--unmatched' });
+
 export const selection: Extension = [
+  matchedBraces,
   drawSelection(),
   layer({
     above: false,

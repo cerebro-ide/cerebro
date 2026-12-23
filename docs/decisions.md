@@ -3570,6 +3570,10 @@ saving").
   Ctrl+] (Cmd+] on macOS), none in NetBeans'; VS Code's Jump to Matching Bracket,
   Ctrl+Shift+\\ (Cmd+Shift+\\), from its sheets. **Claim:** IntelliJ's also goes from inside a
   pair to its brace (not checked against its source); CodeMirror's needs the caret at a bracket.
+- **The braces at the caret are marked** (added 2026-12-23), with the one each pairs with, and one
+  without a pair otherwise, as IntelliJ's Highlight matched brace: CodeMirror's `bracketMatching`, in
+  the editor, diffs and merges alike, HTML's tags too. **Claims:** the colours, and that the brace
+  before the caret goes first. Not yet: IntelliJ's Highlight current scope.
 - **Extend Selection and Shrink Selection** (added 2026-11-13), IntelliJ's `EditorSelectWord` and
   `EditorUnSelectWord`, which CodeMirror's Ctrl+I came near (its `selectParentSyntax`): the word
   at the caret, then each larger piece of code around the selection, as the language's syntax tree
