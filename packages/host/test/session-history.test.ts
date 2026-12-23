@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { toSlashes } from '../src/files.js';
 import { git } from '../src/git.js';
-import { claudeTranscripts, projectAt, SessionHistory, titleIn } from '../src/session-history.js';
+import { claudeTranscripts, projectAt, SessionHistory, titlesIn } from '../src/session-history.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'cerebro-history-'));
 afterAll(() => {
@@ -189,8 +189,11 @@ describe('the project a session’s folder is in', () => {
   });
 });
 
-it('tells the name given in Claude Code from a transcript’s end, and none from one without', async () => {
-  expect(await titleIn(join(folder, 'q', 'named.jsonl'))).toBe('Promo “code” rounding');
-  expect(await titleIn(plain)).toBeUndefined();
-  expect(await titleIn(join(folder, 'p', 'gone.jsonl'))).toBeUndefined();
+it('tells the names given and made in Claude Code from a transcript’s end, none from one without', async () => {
+  expect(await titlesIn(join(folder, 'q', 'named.jsonl'))).toEqual({
+    title: 'Promo “code” rounding',
+  });
+  expect(await titlesIn(promo)).toEqual({ summary: 'Total off by one' });
+  expect(await titlesIn(plain)).toEqual({});
+  expect(await titlesIn(join(folder, 'p', 'gone.jsonl'))).toEqual({});
 });

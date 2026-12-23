@@ -416,6 +416,25 @@ describe('typing', () => {
     expect(host.written()).toBe('a\rb\r\x1b[200~c\x1b[201~\r');
   });
 
+  it('tells of what the program writes, and the cursor’s line without what’s dim', async () => {
+    const lines: string[] = [];
+    const { host, view } = await started({
+      onOutput: () => {
+        lines.push(view.cursorLine());
+      },
+    });
+    expect(view.cursorLine()).toBe('');
+    host.output(1, 'above\r\n❯ \x1b[2mTry it\x1b[0m\r\x1b[2C');
+    await settle();
+    host.output(1, 'typed ');
+    await settle();
+    expect(lines).toEqual(['❯', '❯ typed']);
+    // Below what's scrolled away.
+    host.output(1, `${'\r\n'.repeat(100)}last`);
+    await settle();
+    expect(view.cursorLine()).toBe('last');
+  });
+
   it('leaves Ctrl+V to the text field’s paste', async () => {
     const { view } = await started();
     const app = vi.fn();

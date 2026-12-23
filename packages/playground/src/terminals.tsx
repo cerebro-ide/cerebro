@@ -97,7 +97,7 @@ export function setTerminalLinks(open: typeof openLink): void {
 }
 
 /** What runs in a terminal, and what its ending does: a shell's, or a session's agent's. */
-type Program = Pick<TerminalOptions, 'command' | 'args' | 'agent' | 'onExit' | 'link'>;
+type Program = Pick<TerminalOptions, 'command' | 'args' | 'agent' | 'onExit' | 'onOutput' | 'link'>;
 
 /**
  * The worktree's terminal under this key, made the first time it's asked for, started in `cwd`
@@ -139,12 +139,18 @@ export function sessionTerminal(id: string, worktree: string): TerminalView | un
       args: () => {
         const prompt = first.get(id);
         first.delete(id);
+        const name = agentSessions.get(id)?.given;
+        if (name !== undefined) told.set(id, name);
         return [
           ...(agentSessions.has(id) ? ['--resume', id] : ['--session-id', id]),
+          ...(name === undefined ? [] : ['--name', name]),
           ...(prompt === undefined ? [] : [prompt]),
         ];
       },
       agent: true,
+      onOutput: () => {
+        tellName(id);
+      },
       // It moves: into a worktree it makes, say.
       link: (address) => openLink(agentSessions.get(id)?.cwd ?? worktree, address),
     },
@@ -177,6 +183,32 @@ export function sendPrompt(id: string, text: string): void {
   }
   first.set(id, text);
   view?.restart();
+}
+
+/** The name each session's agent was last told, until it has it. */
+const told = new Map<string, string>();
+
+/** Claude Code's prompt with nothing typed in it, its hint dim (measured on 2.1.357). */
+const EMPTY_PROMPT = '❯';
+
+/**
+ * Tells a session's agent, running in its tab, the name given to the session here, with `/rename`,
+ * once. Asked again as the session changes and as its terminal does, since it waits for an empty
+ * prompt: after a half-typed one it would be sent as part of it, and Enter in a question's place, or
+ * a list's, would choose an answer. One that isn't running is told as it starts (`--name`).
+ */
+export function tellName(id: string): void {
+  const session = agentSessions.get(id);
+  const name = session?.given;
+  if (name === undefined) {
+    told.delete(id);
+    return;
+  }
+  const view = views.get(`session:${id}`);
+  if (!view?.running || session?.state === 'waiting' || told.get(id) === name) return;
+  if (view.cursorLine() !== EMPTY_PROMPT) return;
+  told.set(id, name);
+  view.submit(`/rename ${name}`);
 }
 
 /** Ends a session's agent, as its menu's End Session. */

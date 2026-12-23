@@ -332,6 +332,7 @@ import {
   setTerminalLinks,
   shellsFor,
   terminalTarget,
+  tellName,
 } from './terminals.js';
 import '@cerebro-ide/ui-terminal/styles.css';
 import './playground.css';
@@ -1572,7 +1573,12 @@ if (currentHost()) {
           },
         ],
       }),
+  }); // A name given here, told to the session's agent.
+  effect(() => {
+    for (const id of agentSessions.keys()) tellName(id);
+    return undefined;
   });
+
   setupAtWork(app.sessions, goToSession, (project, id, message) => {
     void showPast(project, id, message, goToSession);
   });

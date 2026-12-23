@@ -76,23 +76,37 @@ function lastText(entries: Record<string, unknown>[], key: string): string | und
   return value?.[key] as string | undefined;
 }
 
+/** A session's names in Claude Code. */
+export interface Titles {
+  /** The one last given to it there (`/rename`). */
+  title?: string;
+  /** The one Claude Code made. */
+  summary?: string;
+}
+
 /**
- * The name a session was last given in Claude Code (`/rename`), from its transcript's end, where
- * it's written as it's given and again as the session goes on; undefined for none there.
+ * The names a session has in Claude Code, from its transcript's end, where each is written as it's
+ * given or made and again as the session goes on; none for those not there.
  */
-export async function titleIn(file: string): Promise<string | undefined> {
+export async function titlesIn(file: string): Promise<Titles> {
   try {
     const handle = await open(file);
     try {
       const { size } = await handle.stat();
       const end = await piece(handle, Math.max(0, size - END), END);
-      return lastText(end.split('\n').map(fieldsOf), 'customTitle');
+      const entries = end.split('\n').map(fieldsOf);
+      const title = lastText(entries, 'customTitle');
+      const summary = lastText(entries, 'aiTitle');
+      return {
+        ...(title === undefined ? {} : { title }),
+        ...(summary === undefined ? {} : { summary }),
+      };
     } finally {
       await handle.close();
     }
   } catch {
     // Not there yet, or not readable.
-    return undefined;
+    return {};
   }
 }
 

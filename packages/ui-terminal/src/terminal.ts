@@ -46,6 +46,8 @@ export interface TerminalOptions {
   args?: string[] | (() => string[]);
   /** An agent (Claude Code), which the host runs with its hooks. */
   agent?: boolean;
+  /** The program wrote something, now on the screen. */
+  onOutput?: () => void;
   /** The process ended. */
   onExit?: (exitCode: number) => void;
   /** Default: 13. */
@@ -212,6 +214,7 @@ export class TerminalView {
     });
     this.terminal.onWriteParsed(() => {
       this.schedule();
+      options.onOutput?.();
     });
     this.terminal.onData((data) => {
       this.send(data);
@@ -243,6 +246,16 @@ export class TerminalView {
     const lines: string[] = [];
     for (let y = 0; y < buffer.length; y++) lines.push(this.line(y).translateToString(true));
     return lines.join('\n').trimEnd();
+  }
+
+  /** The text of the line the cursor is on, but for what's dim: a field's hint, say. */
+  cursorLine(): string {
+    const buffer = this.terminal.buffer.active;
+    const line = this.line(buffer.baseY + buffer.cursorY);
+    return runsOf(line, this.terminal.cols, this.cell)
+      .map((run) => (run.dim ? ' '.repeat(run.width) : run.text))
+      .join('')
+      .trimEnd();
   }
 
   /** The selected text, if any. */

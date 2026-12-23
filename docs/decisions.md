@@ -5020,9 +5020,7 @@ The sessions design Ido approved (backlog, "Several Claude sessions, as tabs", p
 sessions belong to the project, many to it, each knowing where it's working now.
 
 - **The host keeps them,** from the hooks of the agents it starts: each session's id, its name
-  (its first prompt's first line, cut at 100 characters, until renamed, here or with `/rename` in
-  Claude Code: added 2026-12-23), the folder it's working
-  in (the hooks' `cwd`, measured: a session that enters a worktree with Claude Code's EnterWorktree
+  (below), the folder it's working in (the hooks' `cwd`, measured: a session that enters a worktree with Claude Code's EnterWorktree
   gives the worktree from then on), its state (working, waiting, done, as the agent's) and when it
   was last heard from. `sessions.list`, and `sessions.changed` as one changes.
 - **A session's tab takes the keyboard as it's opened** (added 2026-12-23), its terminal or its
@@ -5031,8 +5029,25 @@ sessions belong to the project, many to it, each knowing where it's working now.
   tab name and panel data"): Claude Code writes the name to the session's transcript (a
   `custom-title` entry, measured on 2.1.357), which the host watches from the first hook that tells
   of it. It writes the same name again as the session goes on, so only a name other than the last
-  one it had counts: a name given in Cerebro since stays. **Not yet:** the other way, Cerebro's Rename
-  telling Claude Code.
+  one it had counts: a name given in Cerebro since stays.
+- **A session's name is Claude Code's, and Rename tells it** (2026-12-23; Ido: "It should give the name
+  from claude and changing it in the GUI should send a rename command"). A name the user gave, here or
+  there, comes first; else the one Claude Code made (its transcript's `ai-title` entry); else the
+  first prompt's first line, cut at 100 characters, as before, until Claude Code makes one. Sessions
+  already kept take theirs as the project opens; one renamed here before this, and not in Claude
+  Code, takes Claude Code's once, as nothing kept says it was renamed.
+  - Rename changes the name here at once, and sends `/rename <name>` to the session's terminal. It's
+    kept as not told until the transcript has it, through a restart too. A session that isn't running
+    is told as it's next opened (`claude --resume <id> --name <name>`, which writes it at once,
+    measured on 2.1.357), so `claude --resume` in another terminal shows the earlier name until then.
+  - **Only into an empty prompt:** sent over a half-typed one, it was glued to it and went to Claude as
+    a prompt; and Enter while Claude Code asks for a permission, or shows a list, would choose an
+    answer (both measured or seen on 2.1.357). So it waits until the terminal's cursor is on a line of
+    `❯` alone, its dim hint aside, and never sends while the session waits for the user; at work is
+    fine, where Claude Code takes it at once. Claude's choice, open to change; rejected: stashing the
+    half-typed prompt first (Ctrl+S), which brings back an earlier stash when there's nothing typed.
+    That Windows' prompt has the same `❯` isn't measured: were it another, the name would be told as
+    the session is next opened.
 - **Kept in a file of the project's** in the app's data folder (`sessions/<hash of its path>.json`,
   named as the index cache's files), as the app keeps its projects and windows: the design's
   "session database". One host serves a project, so one writer to each file; written whole, through

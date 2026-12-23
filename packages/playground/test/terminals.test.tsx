@@ -12,6 +12,7 @@ import {
   setTerminalKeys,
   setTerminalLinks,
   shellsFor,
+  tellName,
   terminalTarget,
 } from '../src/terminals.js';
 import { FakeHost, project } from './fakes.js';
@@ -117,12 +118,92 @@ describe('a session’s terminal', () => {
   });
 });
 
-describe('a prompt sent', () => {
-  const written = () =>
-    host('/r')
-      .params('terminal.write')
-      .map((params) => (params as { data: string }).data);
+/** What was written to the terminals of `/r`. */
+const written = () =>
+  host('/r')
+    .params('terminal.write')
+    .map((params) => (params as { data: string }).data);
 
+describe('a name given to a session', () => {
+  const session = {
+    id: 'g1',
+    name: 'Mine',
+    given: 'Mine',
+    cwd: '/r',
+    state: 'done' as const,
+    time: 0,
+    project: '/r',
+  };
+
+  it('is told to its agent once its prompt is empty, once each', async () => {
+    window.cerebro = bridge;
+    const { given, ...unnamed } = session;
+    agentSessions.set('g1', unnamed);
+    // Not running: nothing to tell it.
+    tellName('g1');
+    const view = sessionTerminal('g1', '/r') as NonNullable<ReturnType<typeof sessionTerminal>>;
+    expect(await shown(view.element)).toMatchObject({ args: ['--resume', 'g1'] });
+    const id = ids;
+    let at = 0;
+    const output = async (data: string) => {
+      notify('/r', 'terminal.data', { id, data, at });
+      at += data.length;
+      const line = view.cursorLine();
+      await expect.poll(() => view.cursorLine()).not.toBe(line);
+    };
+    await expect.poll(() => view.text()).toBe('started');
+    const before = written().length;
+    const sent = () => written().slice(before);
+    const name = (to: object) => {
+      agentSessions.set('g1', { ...session, ...to });
+      tellName('g1');
+    };
+    name({});
+    // Asking, or something typed.
+    await output('\x1b[2J\x1b[H ❯ 1. Yes');
+    await output('\x1b[2J\x1b[H❯ half');
+    expect(sent()).toEqual([]);
+    name({ state: 'waiting' });
+    await output('\x1b[2J\x1b[H❯ \x1b[2mTry\x1b[0m');
+    expect(sent()).toEqual([]);
+    name({ state: 'working' });
+    expect(sent()).toEqual(['/rename Mine\r']);
+    name({});
+    expect(sent()).toHaveLength(1);
+    name({ given: 'Other' });
+    expect(sent().slice(1)).toEqual(['/rename Other\r']);
+    // It has it; given the same again later, told again, as its terminal writes.
+    agentSessions.set('g1', unnamed);
+    tellName('g1');
+    agentSessions.set('g1', { ...session, given: 'Other' });
+    await output('\x1b[2J\x1b[Hbusy');
+    expect(sent()).toHaveLength(2);
+    await output('\x1b[2J\x1b[H❯ ');
+    expect(sent().slice(2)).toEqual(['/rename Other\r']);
+    expect(given).toBe('Mine');
+    endSession('g1');
+    agentSessions.delete('g1');
+  });
+
+  it('is told to one that isn’t running as it starts', async () => {
+    window.cerebro = bridge;
+    agentSessions.set('g1', session);
+    sendPrompt('g1', 'Go on');
+    const before = written().length;
+    const view = sessionTerminal('g1', '/r') as NonNullable<ReturnType<typeof sessionTerminal>>;
+    expect(await shown(view.element)).toMatchObject({
+      args: ['--resume', 'g1', '--name', 'Mine', 'Go on'],
+    });
+    await expect.poll(() => view.text()).toBe('started');
+    notify('/r', 'terminal.data', { id: ids, data: '❯ ', at: 0 });
+    await expect.poll(() => view.cursorLine()).toBe('❯');
+    expect(written().slice(before)).toEqual([]);
+    endSession('g1');
+    agentSessions.delete('g1');
+  });
+});
+
+describe('a prompt sent', () => {
   it('starts a session that isn’t running, once, and is typed into one that is', async () => {
     window.cerebro = bridge;
     const before = written().length;
