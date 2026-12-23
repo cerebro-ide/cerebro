@@ -104,6 +104,40 @@ describe('a session’s conversation', () => {
       { type: 'tool_result', tool_use_id: id, content, ...(error ? { is_error: true } : {}) },
     ]);
 
+  it('says the first line an edit or a write changed, when its result’s patch does', async () => {
+    const hunk = (newStart: unknown, lines: unknown) => ({ oldStart: 1, newStart, lines });
+    const edited = { oldString: 'b' };
+    const results: [unknown, number | undefined][] = [
+      [{ ...edited, structuredPatch: [hunk(5, [' a', ' a', '-b', '+c', ' d'])] }, 7],
+      [{ ...edited, structuredPatch: [hunk(5, ['+a', ' a'])] }, 6],
+      // An edit's with more than the edit in it; a write's.
+      [{ ...edited, structuredPatch: [hunk(5, ['-b']), hunk(20, ['-b'])] }, undefined],
+      [{ structuredPatch: [hunk(5, ['+b']), hunk(20, ['-b'])] }, 5],
+      // A new file's, and other shapes.
+      [{ structuredPatch: [] }, undefined],
+      [{ structuredPatch: [hunk('5', ['+b'])] }, undefined],
+      [{ structuredPatch: [hunk(5, '+b')] }, undefined],
+      ['Error: no such file', undefined],
+      [undefined, undefined],
+    ];
+    const text = results
+      .flatMap(([toolUseResult], i) => [
+        assistant(`a${String(i)}`, [{ type: 'tool_use', id: `t${String(i)}`, name: 'Edit' }]),
+        user(
+          `r${String(i)}`,
+          [{ type: 'tool_result', tool_use_id: `t${String(i)}`, content: '' }],
+          {
+            toolUseResult,
+          },
+        ),
+      ])
+      .join('\n');
+    const { entries } = await transcript(text).read.chat();
+    expect(entries.map((entry) => 'line' in entry && entry.line)).toEqual(
+      results.map(([, line]) => line ?? false),
+    );
+  });
+
   it('is its prompts, replies and tool calls with their results, in order; not thinking', async () => {
     const time = Date.parse('2026-12-22T03:00:00.000Z');
     const text = [

@@ -3146,6 +3146,16 @@ body,
   padding: 0 12px;
 }
 
+/* Its number in the file, which isn't copied with it. */
+.playground-chat__line[data-line]::before {
+  content: attr(data-line);
+  display: inline-block;
+  min-width: 3ch;
+  margin-right: 12px;
+  color: var(--cerebro-text-muted);
+  text-align: right;
+}
+
 .playground-chat__line--deleted {
   background: var(--cerebro-diff-deleted);
 }

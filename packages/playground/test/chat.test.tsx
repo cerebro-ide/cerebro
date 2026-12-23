@@ -505,6 +505,38 @@ describe('the Chat view', () => {
     ]);
   });
 
+  it('numbers an edit’s lines as the file’s when it’s known where it went, and opens it there', async () => {
+    opened = [];
+    const edit = (id: string, was: string, now: string, line?: number) => ({
+      kind: 'tool' as const,
+      id,
+      name: 'Edit',
+      input: { file_path: '/r/a.ts', old_string: was, new_string: now },
+      ...(line === undefined ? {} : { line }),
+    });
+    chat = [
+      edit('1', 'a\nb\nc\nd', 'a\nx\ny\nd', 41),
+      edit('2', 'a', 'a\nb', 8),
+      edit('3', 'a\nb', 'a'),
+    ];
+    session('nu', '/r');
+    const box = mount('nu');
+    await expect.poll(() => box.querySelectorAll('details').length).toBe(3);
+    const numbered = [...box.querySelectorAll('details')].map((call) =>
+      [...call.querySelectorAll<HTMLElement>('.playground-chat__line')].map(
+        (line) => `${String(line.dataset['line'])}|${line.textContent}`,
+      ),
+    );
+    expect(numbered).toEqual([
+      ['40|  a', '41|- b', '42|- c', '41|+ x', '42|+ y', '43|  d'],
+      ['7|  a', '8|+ b'],
+      ['undefined|  a', 'undefined|- b'],
+    ]);
+    await userEvent.click(box.querySelector('summary') as Element);
+    await userEvent.click(box.querySelector('.playground-chat__file') as Element);
+    expect(opened).toEqual([{ path: '/r/a.ts', line: 40, column: 0 }]);
+  });
+
   it('colours the code of an edit and a written file once it’s unfolded', async () => {
     const tool = (id: string, name: string, input: unknown) => ({
       kind: 'tool' as const,

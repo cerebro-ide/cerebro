@@ -10,7 +10,8 @@
 // and another session's message (`isMeta`); a compaction is a `system` entry of subtype
 // `compact_boundary`, and the summary it leaves a `user` entry marked `isCompactSummary`; a turn
 // stopped is a `user` entry, `[Request interrupted by user]`; and an answer that failed (a limit
-// reached) is an `assistant` entry marked `isApiErrorMessage`.
+// reached) is an `assistant` entry marked `isApiErrorMessage`. An edit's result has beside its message
+// (`toolUseResult`) the change to the file, as a patch's hunks (`structuredPatch`).
 
 import { randomUUID } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
@@ -38,6 +39,7 @@ interface Entry {
   /** A `system` entry's words. */
   content?: unknown;
   message?: { content?: unknown; usage?: unknown } | null;
+  toolUseResult?: unknown;
   attachment?: { type?: unknown; commandMode?: unknown; isMeta?: unknown; prompt?: unknown } | null;
 }
 
@@ -118,7 +120,16 @@ export type ChatEntry =
   | ({ kind: 'prompt' } & Prompt)
   | { kind: 'reply'; id: string; text: string; error?: boolean }
   | { kind: 'note'; id: string; text: string }
-  | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; error?: boolean };
+  | {
+      kind: 'tool';
+      id: string;
+      name: string;
+      input: unknown;
+      result?: string;
+      error?: boolean;
+      /** The first line it changed in the file it edited or wrote, from 1, as the file was then. */
+      line?: number;
+    };
 
 /**
  * A tool result's text: a string, or its text blocks joined, an image as `[image]`; without the
@@ -132,6 +143,25 @@ function resultText(content: unknown): string {
     .filter((part) => part !== '')
     .join('\n');
   return stripVTControlCharacters(text);
+}
+
+/**
+ * The first line an edit or a write changed, from its result. None for an edit with several hunks:
+ * they can hold what else changed the file, a hunk before the edit's (3 of the 3 such edits in the
+ * transcripts on the machine this was written on; the 22 with one hunk were all at its place).
+ */
+function changedLine(result: unknown): number | undefined {
+  const { structuredPatch: hunks, oldString } = (result ?? {}) as Record<string, unknown>;
+  if (!Array.isArray(hunks) || (hunks.length > 1 && typeof oldString === 'string'))
+    return undefined;
+  const { newStart, lines } = (hunks[0] ?? {}) as { newStart?: unknown; lines?: unknown };
+  if (typeof newStart !== 'number' || !Array.isArray(lines)) return undefined;
+  // By the text and not the marks: a line put in before one like it can be marked as after it.
+  const side = (other: string) =>
+    lines.map(String).flatMap((line) => (line.startsWith(other) ? [] : [line.slice(1)]));
+  const [was, now] = [side('+'), side('-')];
+  const at = was.findIndex((line, index) => line !== now[index]);
+  return newStart + (at < 0 ? was.length : at);
 }
 
 /**
@@ -311,7 +341,9 @@ export class Transcript {
     (content as Part[]).forEach((part, index) => {
       if (entry.type === 'assistant') {
         this.#addPart(part, `${id}:${String(index)}`, entry.isApiErrorMessage === true);
-      } else if (entry.type === 'user' && part.type === 'tool_result') this.#addResult(part);
+      } else if (entry.type === 'user' && part.type === 'tool_result') {
+        this.#addResult(part, changedLine(entry.toolUseResult));
+      }
     });
   }
 
@@ -330,13 +362,14 @@ export class Transcript {
   }
 
   /** A tool's result, given to its call. */
-  #addResult(part: Part): void {
+  #addResult(part: Part, line: number | undefined): void {
     const index = this.#tools.get(part.tool_use_id as string);
     if (index === undefined) return;
     this.#entries[index] = {
       ...(this.#entries[index] as Extract<ChatEntry, { kind: 'tool' }>),
       result: resultText(part.content),
       ...(part.is_error === true ? { error: true } : {}),
+      ...(line === undefined ? {} : { line }),
     };
     this.#changed[index] = this.#revision;
   }

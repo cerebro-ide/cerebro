@@ -13,15 +13,31 @@ const MAIN: Readonly<Record<string, string>> = { Bash: 'command', Write: 'conten
 
 const MARKS = { kept: ' ', deleted: '-', inserted: '+' } as const;
 
-/** An edit's lines, each marked and coloured as a diff's. */
-function Edited(props: { was: string; now: string }): Node {
+/**
+ * An edit's lines, each marked and coloured as a diff's; with their numbers in the file when the
+ * first line it changed there is known: a line taken out by the one it had.
+ */
+function Edited(props: { was: string; now: string; line: number | undefined }): Node {
+  const [was, now] = [props.was.split('\n'), props.now.split('\n')];
+  // The lines both start with come before the first changed.
+  const same = was.findIndex((text, index) => text !== now[index]);
+  const start = (props.line ?? NaN) - (same < 0 ? was.length : same);
+  let [before, after] = [start, start];
   return (
     <pre class="playground-chat__tool-input">
-      {lineDiff(props.was, props.now).map(({ kind, text }) => (
-        <div class={`playground-chat__line playground-chat__line--${kind}`}>
-          {`${MARKS[kind]} ${text}`}
-        </div>
-      ))}
+      {lineDiff(props.was, props.now).map(({ kind, text }) => {
+        const number = kind === 'deleted' ? before : after;
+        if (kind !== 'inserted') before++;
+        if (kind !== 'deleted') after++;
+        return (
+          <div
+            class={`playground-chat__line playground-chat__line--${kind}`}
+            data-line={Number.isNaN(number) ? undefined : String(number)}
+          >
+            {`${MARKS[kind]} ${text}`}
+          </div>
+        );
+      })}
     </pre>
   );
 }
@@ -117,10 +133,11 @@ export async function linkOutput(
   if (pieces.length > 0) output.replaceChildren(...pieces, text.slice(at));
 }
 
-/** A tool's input; `open` opens the file it names. */
+/** A tool's input; `line` is the first it changed in its file, and `open` opens the file it names. */
 export function ToolInput(props: {
   name: string;
   input: unknown;
+  line: number | undefined;
   open: (at: FilePlace) => void;
 }): Node[] {
   const { name, input } = props;
@@ -139,7 +156,7 @@ export function ToolInput(props: {
   }
   const { old_string: was, new_string: now } = fields;
   if (typeof was === 'string' && typeof now === 'string') {
-    shown.push(<Edited was={was} now={now} />);
+    shown.push(<Edited was={was} now={now} line={props.line} />);
     fields['old_string'] = fields['new_string'] = undefined;
   }
   const questions = questionsIn(input);
@@ -159,9 +176,10 @@ export function ToolInput(props: {
                 type="button"
                 class="playground-chat__file"
                 on:click={() => {
-                  // Read from a line on: there.
-                  const line = typeof fields['offset'] === 'number' ? fields['offset'] - 1 : 0;
-                  props.open({ path: value, line: Math.max(0, line), column: 0 });
+                  // Where it was read from, or first changed.
+                  const { offset } = fields;
+                  const line = typeof offset === 'number' ? offset : (props.line ?? 1);
+                  props.open({ path: value, line: Math.max(0, line - 1), column: 0 });
                 }}
               >
                 {value}

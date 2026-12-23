@@ -4837,8 +4837,12 @@ sessions belong to the project, many to it, each knowing where it's working now.
   choice, open to change; that the web app shows edits as diffs is a claim. An edit's code and a written
   file's are in the editor's colours, by the file's name (added 2026-12-23), coloured once the call
   is unfolded; each side of an edit is read as a text of its own, so one that starts inside a
-  comment or a string is coloured as code. **Not yet:** the diff has no line numbers (the call
-  doesn't say where in the file it is).
+  comment or a string is coloured as code.
+  An edit's lines have their numbers in the file as it was then, and its file opens at the first
+  line changed, as a written file's does (added 2026-12-23): the call's result has the patch it made.
+  An edit whose patch has several hunks has neither, as they can hold what else changed the file: of
+  the 25 edits that could be checked in the transcripts on the machine this was written on, the 22
+  with one hunk were all at its place, and the 3 with two weren't.
 - **A prompt sent from Chat** (the design: "Chat isn't read-only: it has a prompt field as Claude's
   web app has it"): a field below the conversation, a rounded box with its send button at its end,
   growing with its lines; Enter sends, Shift+Enter breaks the line, as the web app's. It goes into

@@ -22,7 +22,15 @@ export type ChatEntry =
   | { kind: 'prompt'; id: string; text: string; time: number }
   | { kind: 'reply'; id: string; text: string; error?: boolean }
   | { kind: 'note'; id: string; text: string }
-  | { kind: 'tool'; id: string; name: string; input: unknown; result?: string; error?: boolean };
+  | {
+      kind: 'tool';
+      id: string;
+      name: string;
+      input: unknown;
+      result?: string;
+      error?: boolean;
+      line?: number;
+    };
 
 /**
  * What the view has of a conversation: which transcript's, up to which of its changes, and from which
@@ -283,7 +291,7 @@ export function ChatView(props: {
           <span class="playground-chat__tool-name">{item.name}</span>
           <span class="playground-chat__tool-asked">{asked(item.input)}</span>
         </summary>
-        {ToolInput({ name: item.name, input: item.input, open: props.open })}
+        {ToolInput({ name: item.name, input: item.input, line: item.line, open: props.open })}
         {item.result === undefined ? null : item.result.trim() === '' ? (
           <div class="playground-chat__tool-fields">No output</div>
         ) : (
