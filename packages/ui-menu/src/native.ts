@@ -8,7 +8,7 @@
 
 import { displayText, parseLabel } from '@cerebro-ide/commands';
 import { effect, type Disposable } from '@cerebro-ide/reactive';
-import { submenuContext, visibleEntries, type MenuServices } from './menu.js';
+import { itemContext, visibleEntries, type MenuServices } from './menu.js';
 
 /** A native menu item: a command, a submenu or a separator. */
 export interface NativeMenuItem {
@@ -81,7 +81,11 @@ export function toAccelerator(sequence: string): string | undefined {
   return [...parts.map((m) => MODIFIERS[m] as string), name].join('+');
 }
 
-/** A menu's visible entries as a native menu tree, with commands' states for `context`. */
+/**
+ * A menu's visible entries as a native menu tree, with commands' states for `context`. A click
+ * reports the command alone, so one with its own context would run with the menu's: none is in the
+ * menu bar.
+ */
 export function nativeMenu(
   services: MenuServices,
   menu: string,
@@ -95,15 +99,16 @@ export function nativeMenu(
     if ('submenu' in entry) {
       return {
         label: parseLabel(entry.label).text,
-        submenu: nativeMenu(services, entry.submenu, submenuContext(entry, context)),
+        submenu: nativeMenu(services, entry.submenu, itemContext(entry, context)),
       };
     }
+    const on = itemContext(entry, context);
     const item: NativeMenuItem = {
       label: displayText(entry.label, entry.dialog),
       command: entry.command,
-      enabled: commands.isEnabled(entry.command, context),
+      enabled: commands.isEnabled(entry.command, on),
     };
-    const checked = commands.isChecked(entry.command, context);
+    const checked = commands.isChecked(entry.command, on);
     if (checked !== undefined) item.checked = checked;
     const shortcut = keymap?.shortcutsFor(entry.command)[0];
     const accelerator = shortcut === undefined ? undefined : toAccelerator(shortcut);

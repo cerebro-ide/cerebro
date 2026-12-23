@@ -10,7 +10,7 @@ import { effect } from '@cerebro-ide/reactive';
 
 /** IntelliJ's groups, in its order: a command, or a submenu (the Rebase menu, as its own). */
 const GROUPS: readonly (readonly (string | { submenu: string; label: string })[])[] = [
-  // `Git.FileActions`' first: Commit File…, Add, then Add to .gitignore.
+  // `Git.FileActions`' first: Commit File…, Add, then Add to .gitignore (its items: changes.tsx).
   ['git.file.commit', 'git.file.add', { submenu: 'editor/git/ignore', label: 'Add to .gitignore' }],
   [
     'vcs.annotate',
@@ -59,9 +59,6 @@ export function setupEditorGitMenu(menus: MenuRegistry, inGit: () => boolean): v
       for (const item of shown) item.dispose();
     };
   });
-  for (const command of ['git.file.ignore', 'git.file.exclude']) {
-    menus.contribute({ menu: 'editor/git/ignore', item: { command } });
-  }
   GROUPS.forEach((items, group) => {
     for (const item of items) {
       menus.contribute({

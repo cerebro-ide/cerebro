@@ -643,9 +643,7 @@ export function setupBranches(
     },
   });
   // The Log's commit menu's Checkout Revision, as IntelliJ's (`GitCheckoutActionGroup`,
-  // `GitCheckoutRevisionAction`, GitBundle's words): the commit checked out, detached. IntelliJ's is
-  // a Checkout submenu with the commit's local branches first, when it has some besides the one
-  // checked out; here it's this item alone (backlog).
+  // `GitCheckoutRevisionAction`, GitBundle's words): the commit checked out, detached.
   commands.register<LogCommitContext>({
     id: 'log.checkoutRevision',
     label: 'Checkout Revision',
@@ -1438,13 +1436,6 @@ export function setupBranches(
   // IntelliJ's Git menu, its third group: Branches…, New Branch….
   menus.contribute({ menu: 'main/git', item: { command: 'git.branches' }, group: 'an', order: 1 });
   menus.contribute({ menu: 'main/git', item: { command: 'git.newBranch' }, group: 'an', order: 2 });
-  // Before the comparisons, as IntelliJ's (`Git.Log.ContextMenu.CheckoutBrowse`).
-  menus.contribute({
-    menu: 'log/commit',
-    item: { command: 'log.checkoutRevision' },
-    group: 'b',
-    order: -1,
-  });
   // The commit's branches' and tags' actions, before New Branch…, as IntelliJ's
   // (`GitLogBranchOperationsActionGroup`): a submenu for each but the branch checked out, the
   // branches in one past two, the tags in one past one. With no branch on it, the branch checked
@@ -1463,6 +1454,39 @@ export function setupBranches(
         label: label(name.replaceAll('&', '&&')),
         context: { name, remote: kind === 'remote', tag } satisfies BranchRef,
       }));
+  // Before the comparisons, as IntelliJ's (`Git.Log.ContextMenu.CheckoutBrowse`,
+  // `GitCheckoutActionGroup`): Checkout Revision, or a Checkout submenu with the commit's local
+  // branches before it, where it has some that can be: not the one checked out, nor, as git won't,
+  // one checked out in another worktree (whose own submenu opens that).
+  const CHECKOUT = 'log/commit/checkout';
+  const checkouts = (context: unknown) =>
+    refsAt(context)
+      .filter(({ kind }) => kind === 'local')
+      .map(({ name }): BranchRef => ({ name, remote: false }))
+      .filter((branch) => elsewhere(branch) === undefined);
+  menus.contribute({
+    menu: 'log/commit',
+    item: (context) =>
+      checkouts(context).length > 0
+        ? [{ submenu: CHECKOUT, label: 'Checkout' }]
+        : [{ command: 'log.checkoutRevision' }],
+    group: 'b',
+    order: -1,
+  });
+  menus.contribute({
+    menu: CHECKOUT,
+    item: (context) => [
+      ...checkouts(context).map((branch) => ({
+        command: 'git.branch.checkout',
+        label: branch.name.replaceAll('&', '&&'),
+        context: branch,
+      })),
+      {
+        command: 'log.checkoutRevision',
+        label: `Revision ${quoted((context as LogCommitContext).commit.hash.slice(0, 8))}`,
+      },
+    ],
+  });
   for (const [menu, label, tag, most, order] of [
     [BRANCHES, 'Branches', false, 2, 8.1],
     [TAGS, 'Tags', true, 1, 8.2],

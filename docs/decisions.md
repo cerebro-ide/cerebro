@@ -2458,17 +2458,19 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   IntelliJ's. **Not yet:** its other items (Compact References View, Show Tag Names, Prefer Commit
   Date, Align Labels, columns, highlighters).
 - **Not yet:** a commit's files' menu's other items (Show Diff in a New Tab or Window); a commit's
-  right-click menu's other items (the Checkout submenu with the commit's branches, and the rest of
-  IntelliJ's); IntelliJ's Log is a tab beside Console in the Git window, here it's all the window
+  right-click menu's other items; IntelliJ's Log is a tab beside Console in the Git window, here it's all the window
   holds. (Corrected 2026-11-16: the branches pane's toolbar has all of IntelliJ's actions, its
   `Git.Log.Branches.Toolbar.Actions` being an empty group for plugins, and its search.)
 - **Checkout Revision** (added 2026-11-14), in a commit's menu before Compare with Local, as
   IntelliJ's (`GitCheckoutActionGroup`, `Git.Log.ContextMenu.CheckoutBrowse`, GitBundle's
   "Checkout Revision '…'" with the short hash, read from its source): the commit checked out,
   detached, as Checkout Tag or Revision does with what's typed, the files saved first, then the Log
-  read again. IntelliJ makes it a Checkout submenu, the commit's local branches first, when it has
-  some besides the one checked out; here it's this item alone (backlog, "The Log's Checkout
-  submenu"), as Cerebro's menus couldn't make items from the commit until 2026-12-23.
+  read again. Where the commit has local branches besides the one checked out, it's a Checkout
+  submenu (added 2026-12-23, approved by Ido), as IntelliJ's: the branches by their names, then
+  "Revision '…'". A branch checked out in another worktree isn't listed, as git won't check it out
+  here (Claude's choice, open to change): its own submenu has Open Worktree. The branches are in
+  git's order; IntelliJ sorts them as the Log's labels. For this, a menu's command item can act on a
+  context of its own, as submenus could.
 - **Open on GitHub** (added 2026-11-16), last in a commit's menu, in a group of its own, as
   IntelliJ's GitHub plugin, which WebStorm bundles (`GHOpenInBrowserActionGroup` in
   `Git.Hosting.Open.In.Browser.Group`, `HostedGitRepositoryReferenceActionGroup`, `GitRemoteUrlUtil`
@@ -3306,20 +3308,25 @@ Cerebro has. They act on the active editor's file, as Git → Current File's do.
   files.
 - **Add to .gitignore** (added 2026-11-16), after Add, as IntelliJ's `Git.Ignore.File`
   (`GitIgnoreFileActionGroup`, read from its source): a submenu, there while Add would add
-  something, but not for the worktree's root folder (`getCommonIgnoreFileRoot`). It has two items:
-  - ".gitignore", the worktree's, created once asked if there's none ("Create .gitignore file in
-    …?", IntelliJ's `CreateNewIgnoreFileAction`);
+  something, but not for the worktree's root folder (`getCommonIgnoreFileRoot`). Its items:
+  - each .gitignore in the file's folder or above it, up to the worktree's root, named by its path
+    (since 2026-12-23, approved by Ido; `IgnoreFileActionGroup.findSuitableIgnoreFiles`). Before,
+    only the worktree's was offered;
+  - where there's none, "Add to .gitignore": the worktree's, created once asked ("Create .gitignore
+    file in …?", IntelliJ's `CreateNewIgnoreFileAction`);
   - ".git/info/exclude", the repository's, which a linked worktree shares with its main one
     (`AddToGitExcludeAction`).
 
-  Each adds the file's path from the worktree's root, with a leading `/` (a folder's ends in `/`:
+  Each adds the file's path from the ignore file's folder (the exclude file's, from the worktree's
+  root), with a leading `/` (a folder's ends in `/`:
   `buildIgnoreEntryContent`, `ignoreUnderDirectory`), on a line of its own at the end, saves it,
   and opens the ignore file, as IntelliJ's `writeIgnoreFileEntries`. Claude's choices, open to
   change:
-  - Only the worktree's own .gitignore is offered. IntelliJ lists every .gitignore in the file's
-    folder or above it, each named by its path (docs/backlog.md, with the Log's Checkout submenu).
-  - Where there's no .gitignore, the item is still named ".gitignore", not "Add to .gitignore" as
-    IntelliJ's create action is.
+  - The nearest .gitignore comes first; IntelliJ's are in no order (a hash set).
+  - As in IntelliJ, the worktree's isn't offered to be created where a folder's own .gitignore is
+    listed.
+  - They're looked for as the menu opens, one check for each folder above the file; until that
+    answers, only .git/info/exclude is listed.
   - A failure says so in a dialog ("Couldn’t Add to .gitignore"); IntelliJ shows none.
 - **Not here, as in IntelliJ** (read from its source): two of `Git.ContextMenu`'s items never show
   in this submenu.

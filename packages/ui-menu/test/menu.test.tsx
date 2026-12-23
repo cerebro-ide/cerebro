@@ -425,6 +425,45 @@ describe('mouse', () => {
     expect(ran.at(-1)).toEqual(['only.a', 'a']);
   });
 
+  it('has commands that act on their own context: shown, on, checked and run by it', () => {
+    const { services, menus, commands, ran } = setup();
+    commands.register({
+      id: 'pick',
+      label: 'Pick',
+      text: (c) => `Pick ${String(c)}`,
+      visible: (c) => c !== 'hidden',
+      enabled: (c) => c !== 'off',
+      checked: (c) => c === 'b',
+      run: (c) => ran.push(['pick', c]),
+    });
+    menus.contribute({
+      menu: 'picks',
+      item: (context) => [
+        ...['a', 'b', 'off', 'hidden'].map((name) => ({ command: 'pick', context: name })),
+        { command: 'pick', label: String(context) },
+      ],
+    });
+    const show = () => open(services, 'picks', { x: 10, y: 10 }, { context: 'menu' });
+    show();
+    expect(labels()).toEqual(['Pick a', 'Pick b', 'Pick off', 'menu']);
+    expect(items().map((item) => item.getAttribute('aria-checked'))).toEqual([
+      'false',
+      'true',
+      'false',
+      'false',
+    ]);
+    expect(items()[2]?.getAttribute('aria-disabled')).toBe('true');
+    items()[2]?.click();
+    expect(ran).toEqual([]);
+    items()[1]?.click();
+    show();
+    items()[3]?.click();
+    expect(ran).toEqual([
+      ['pick', 'b'],
+      ['pick', 'menu'],
+    ]);
+  });
+
   it('keeps an open submenu open when its item is clicked again', () => {
     const { services } = setup();
     open(services, 'test', { x: 10, y: 10 });
