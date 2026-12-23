@@ -12,15 +12,22 @@ function trimmed(link: string): string {
   return /[)\]]$/.test(bare) && !/[([]/.test(bare) ? trimmed(bare.slice(0, -1)) : bare;
 }
 
-/** What may be a link at an index of a text, and where it starts and ends in it. */
-export function linkAt(
-  text: string,
-  index: number,
-): { text: string; start: number; end: number } | undefined {
-  for (const found of text.matchAll(LINK)) {
+/** What may be a link in a text, and where it starts and ends in it. */
+export interface TextLink {
+  text: string;
+  start: number;
+  end: number;
+}
+
+/** What may be links in a text, in order. */
+export function linksIn(text: string): TextLink[] {
+  return [...text.matchAll(LINK)].map((found) => {
     const link = trimmed(found[0]);
-    const end = found.index + link.length;
-    if (index >= found.index && index < end) return { text: link, start: found.index, end };
-  }
-  return undefined;
+    return { text: link, start: found.index, end: found.index + link.length };
+  });
+}
+
+/** What may be a link at an index of a text. */
+export function linkAt(text: string, index: number): TextLink | undefined {
+  return linksIn(text).find(({ start, end }) => index >= start && index < end);
 }

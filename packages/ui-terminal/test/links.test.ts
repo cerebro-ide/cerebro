@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linkAt } from '../src/links.js';
+import { linkAt, linksIn } from '../src/links.js';
 
 /** What's found with the pointer on the `^`, which isn't in the text. */
 const at = (marked: string) => linkAt(marked.replace('^', ''), marked.indexOf('^'))?.text;
@@ -21,6 +21,15 @@ describe('a link in a terminal’s text', () => {
     expect(at('at file:///r/^a.mjs:3:1')).toBe('file:///r/a.mjs:3:1');
     expect(at('C:\\r\\^a.ts:3')).toBe('C:\\r\\a.ts:3');
     expect(at('Edit(^README.md)')).toBe('README.md');
+  });
+
+  it('is one of several, each at its place', () => {
+    const text = 'a.ts:1 and https://x.y.';
+    expect(linksIn(text).map((link) => text.slice(link.start, link.end))).toEqual([
+      'a.ts:1',
+      'https://x.y',
+    ]);
+    expect(linksIn('none here')).toEqual([]);
   });
 
   it('is nothing else', () => {

@@ -4822,7 +4822,9 @@ sessions belong to the project, many to it, each knowing where it's working now.
   with their choices as a list, the first being what the folded line says, and the other fields a line
   each above it. Its result is without the terminal's colours, which showed as `[32m` among the words
   (583 of 33,826 results on the machine it was built on; 2026-12-23), and one of nothing says "No
-  output". The file it names opens in the editor, at the line it was read from. Claude's
+  output"; the files and web addresses in it are links once it's unfolded (a failing test's line, a
+  search's results), looked up as those in a reply. The file a call was given opens in the editor, at
+  the line it was read from. Claude's
   choice, open to change; that the web app shows edits as diffs is a claim. **Not yet:** the diff has
   no line numbers (the call doesn't say where in the file it is), and code isn't highlighted.
 - **A prompt sent from Chat** (the design: "Chat isn't read-only: it has a prompt field as Claude's

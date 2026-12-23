@@ -196,6 +196,39 @@ describe('the Chat view', () => {
     expect(opened).toEqual([{ path: '/r/src/a.ts', line: 11, column: 0 }]);
   });
 
+  it('opens what a tool’s output names, once it’s unfolded', async () => {
+    const browsed: string[] = [];
+    window.cerebro = {
+      shell: { browse: (address: string) => browsed.push(address) },
+    } as unknown as NonNullable<Window['cerebro']>;
+    opened = [];
+    const result = '❯ b.ts:3:2\n❯ none.ts:1\nsee https://x.y/1. b.ts:3:2';
+    chat = [
+      { kind: 'tool', id: '1', name: 'Bash', input: undefined, result },
+      { kind: 'tool', id: '2', name: 'Bash', input: undefined, result: 'none.ts' },
+      { kind: 'tool', id: '3', name: 'Bash', input: undefined },
+    ];
+    session('u', '/r');
+    const box = mount('u');
+    await expect.poll(() => box.querySelectorAll('details').length).toBe(3);
+    const links = () => [...box.querySelectorAll<HTMLElement>('.playground-chat__file')];
+    expect(links()).toEqual([]);
+    for (const summary of box.querySelectorAll('summary')) await userEvent.click(summary);
+    await expect
+      .poll(() => links().map((link) => [link.textContent, link.title]))
+      .toEqual([
+        ['b.ts:3:2', '/r/src/b.ts'],
+        ['https://x.y/1', 'https://x.y/1'],
+        ['b.ts:3:2', '/r/src/b.ts'],
+      ]);
+    const outputs = [...box.querySelectorAll('.playground-chat__tool-result')];
+    expect(outputs.map((output) => output.textContent)).toEqual([result, 'none.ts']);
+    for (const link of links().slice(0, 2)) await userEvent.click(link);
+    delete window.cerebro;
+    expect(opened).toEqual([{ path: '/r/src/b.ts', line: 2, column: 1 }]);
+    expect(browsed).toEqual(['https://x.y/1']);
+  });
+
   it('says that a tool gave no output, rather than showing an empty box', async () => {
     chat = [{ kind: 'tool', id: 'o', name: 'Bash', input: undefined, result: '\n' }];
     session('o', '/r');

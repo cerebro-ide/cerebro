@@ -137,6 +137,7 @@ export {
   type MarkdownPreviewProps,
   type MarkdownTextProps,
 } from './markdown-preview.js';
+export type { Named } from './markdown.js';
 export type { BookmarkMark } from './bookmarks.js';
 export type { LineNote, NoteEvents, NotePlace } from './notes.js';
 export { followLines } from './diff-notes.js';

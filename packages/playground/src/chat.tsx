@@ -15,7 +15,7 @@ import { icon } from './icons.js';
 import { linkedFile, namedFile, type FilePlace } from './links.js';
 import { browse } from './markdown.js';
 import { hostOf, takesPrompt, written } from './sessions.js';
-import { questionsIn, ToolInput } from './tool-call.js';
+import { linkOutput, questionsIn, ToolInput } from './tool-call.js';
 
 /** An entry of a session's conversation, as the host gives it. */
 export type ChatEntry =
@@ -227,6 +227,14 @@ export function ChatView(props: {
     if (at) props.open(at);
   };
   const named = async (code: string) => {
+    if (/^https?:/i.test(code)) {
+      return {
+        title: code,
+        open: () => {
+          browse(code);
+        },
+      };
+    }
     const session = agentSessions.get(props.id);
     const at = session && (await namedFile(session.cwd, code));
     return (
@@ -253,6 +261,17 @@ export function ChatView(props: {
     }
     return (
       <details
+        ref={(details) => {
+          // Once it's unfolded: most never are.
+          details.addEventListener(
+            'toggle',
+            () => {
+              const output = details.querySelector<HTMLElement>('.playground-chat__tool-result');
+              if (output) void linkOutput(output, named);
+            },
+            { once: true },
+          );
+        }}
         class={
           item.error
             ? 'playground-chat__tool playground-chat__tool--error'

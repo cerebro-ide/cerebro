@@ -1,2 +1,2 @@
 export { TerminalView, type TerminalBackend, type TerminalOptions } from './terminal.js';
-export { linkAt } from './links.js';
+export { linkAt, linksIn } from './links.js';

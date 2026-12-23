@@ -3,7 +3,8 @@
 // questions with their choices; then its other fields, a line each. The names are Claude Code's (its
 // transcripts, 2.1.356).
 
-import { lineDiff } from '@cerebro-ide/ui-editor';
+import { lineDiff, type Named } from '@cerebro-ide/ui-editor';
+import { linksIn } from '@cerebro-ide/ui-terminal';
 import { worktreeHolding } from './environments.js';
 import type { FilePlace } from './links.js';
 
@@ -60,6 +61,34 @@ function Asked(props: { questions: Question[] }): Node {
       ))}
     </div>
   );
+}
+
+/** Makes links of what a tool's output names: web addresses, and files that are there. */
+export async function linkOutput(
+  output: HTMLElement,
+  named: (text: string) => Promise<Named | undefined>,
+): Promise<void> {
+  const text = output.textContent;
+  const links = linksIn(text);
+  // A file's named over and over by a search, or by a test's failure: looked up once.
+  const asked = new Map(
+    [...new Set(links.map((link) => link.text))].map((name) => [name, named(name)]),
+  );
+  const pieces: (string | Node)[] = [];
+  let at = 0;
+  for (const link of links) {
+    const found = await asked.get(link.text);
+    if (!found) continue;
+    pieces.push(
+      text.slice(at, link.start),
+      <button type="button" class="playground-chat__file" title={found.title} on:click={found.open}>
+        {link.text}
+      </button>,
+    );
+    at = link.end;
+  }
+  // As it was, with what's selected in it.
+  if (pieces.length > 0) output.replaceChildren(...pieces, text.slice(at));
 }
 
 /** A tool's input; `open` opens the file it names. */
