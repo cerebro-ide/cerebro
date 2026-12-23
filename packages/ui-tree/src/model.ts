@@ -294,14 +294,15 @@ export class TreeModel<T> {
 
   /**
    * Selects a node given the keys from its root down to it, expanding (and loading) the folders on
-   * the way: IntelliJ's Select Opened File. Resolves with whether it was found.
+   * the way: IntelliJ's Select Opened File. A key on the way with no node is passed over: a folder
+   * shown as one with the one in it. Resolves with whether the last was found.
    */
   async reveal(keys: readonly string[]): Promise<boolean> {
     await this.load(undefined);
     let parent = ROOT;
     for (const [index, key] of keys.entries()) {
       const node = this.loaded.get(parent)?.find((n) => this.source.key(n) === key);
-      if (node === undefined) return false;
+      if (node === undefined) continue;
       if (index === keys.length - 1) {
         this.select(key);
         return true;

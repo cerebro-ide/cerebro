@@ -108,6 +108,7 @@ export {
   empty,
   exists,
   listFolder,
+  shownName,
   createEntry,
   createScratch,
   MAPPED_WAIT,

@@ -20,6 +20,7 @@ import {
   exists,
   filesUnder,
   listFolder,
+  shownName,
   MAPPED_WAIT,
   MAX_FILE_SIZE,
   readFileBytes,
@@ -77,11 +78,41 @@ describe('listFolder', () => {
       utimesSync(join(dir, 'a.txt'), 1000, 1000);
       symlinkSync(join(dir, 'gone'), join(dir, 'b-link'));
       const base = toSlashes(dir);
-      expect(await listFolder(dir, true)).toEqual([
+      expect(await listFolder(dir, { details: true })).toEqual([
         { name: 'folder', path: `${base}/folder`, kind: 'directory' },
         { name: 'a.txt', path: `${base}/a.txt`, kind: 'file', size: 4, modified: 1_000_000 },
         { name: 'b-link', path: `${base}/b-link`, kind: 'file' },
       ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('gives a folder with only another in it as that one, when asked', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cerebro-compact-'));
+    try {
+      for (const path of [
+        'src/main/java/.git',
+        'src/main/java/x',
+        'src/main/java/y',
+        'empty',
+        'z/f',
+      ])
+        mkdirSync(join(dir, path), { recursive: true });
+      writeFileSync(join(dir, 'z', 'a.ts'), '');
+      // Links aren't followed: one could lead back here.
+      mkdirSync(join(dir, 'linked'));
+      symlinkSync(dir, join(dir, 'linked', 'back'), 'dir');
+      const base = toSlashes(dir);
+      const listed = await listFolder(dir, { compact: true });
+      expect(listed).toEqual([
+        { name: 'empty', path: `${base}/empty`, kind: 'directory' },
+        { name: 'linked', path: `${base}/linked`, kind: 'directory' },
+        { name: 'java', path: `${base}/src/main/java`, kind: 'directory', above: 'src/main' },
+        { name: 'z', path: `${base}/z`, kind: 'directory' },
+      ]);
+      expect(listed.map(shownName)).toEqual(['empty', 'linked', 'src/main/java', 'z']);
+      expect((await listFolder(dir)).map((e) => e.name)).toEqual(['empty', 'linked', 'src', 'z']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

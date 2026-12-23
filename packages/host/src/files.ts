@@ -20,6 +20,8 @@ export interface Entry {
   /** The entry's path: the folder's and its name, with `/` between, as git writes paths. */
   path: string;
   kind: 'file' | 'directory';
+  /** The folders between the one listed and this one, when asked to leave them out (`src/main`). */
+  above?: string;
   /** A file's size in bytes and when it was last changed, when asked for and it can be read. */
   size?: number;
   modified?: number;
@@ -38,9 +40,13 @@ export function toSlashes(path: string, platform: NodeJS.Platform = process.plat
 
 /**
  * A folder's entries: folders first, then files, each by name ignoring case, as IntelliJ sorts; with
- * `details`, each file's size and time.
+ * `details`, each file's size and time; `compact`, a folder with nothing but another folder in it
+ * given as the innermost one, `above` it the names of those left out.
  */
-export async function listFolder(folder: string, details = false): Promise<Entry[]> {
+export async function listFolder(
+  folder: string,
+  { details = false, compact = false }: { details?: boolean; compact?: boolean } = {},
+): Promise<Entry[]> {
   const entries = await readdir(folder, { withFileTypes: true });
   const base = toSlashes(folder).replace(/\/+$/, '');
   const listed = await Promise.all(
@@ -50,7 +56,18 @@ export async function listFolder(folder: string, details = false): Promise<Entry
         const path = `${folder}/${e.name}`;
         const kind = (await isFolder(e, path)) ? 'directory' : 'file';
         const entry: Entry = { name: e.name, path: `${base}/${e.name}`, kind };
-        if (!details || kind === 'directory') return entry;
+        if (kind === 'directory') {
+          const inner = compact ? await onlyFolders(path) : [];
+          const name = inner.at(-1);
+          if (name === undefined) return entry;
+          return {
+            name,
+            path: [entry.path, ...inner].join('/'),
+            kind,
+            above: [entry.name, ...inner.slice(0, -1)].join('/'),
+          };
+        }
+        if (!details) return entry;
         // A broken link, or a file gone since: listed without them.
         const about = await stat(path).catch(() => undefined);
         return about ? { ...entry, size: about.size, modified: about.mtimeMs } : entry;
@@ -59,8 +76,21 @@ export async function listFolder(folder: string, details = false): Promise<Entry
   return listed.sort(
     (a, b) =>
       Number(a.kind === 'file') - Number(b.kind === 'file') ||
-      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+      shownName(a).localeCompare(shownName(b), undefined, { sensitivity: 'base' }),
   );
+}
+
+/** An entry's path from the folder listed: its name, after the folders above it left out. */
+export const shownName = ({ above, name }: Entry): string =>
+  above === undefined ? name : `${above}/${name}`;
+
+/** The folders in `path` that are each all there is in the one before; links aren't followed. */
+async function onlyFolders(path: string): Promise<string[]> {
+  // One that can't be read says why when it's opened.
+  const entries = await readdir(path, { withFileTypes: true }).catch(() => []);
+  const [only, ...others] = entries.filter((e) => !HIDDEN.has(e.name));
+  if (!only?.isDirectory() || others.length > 0) return [];
+  return [only.name, ...(await onlyFolders(`${path}/${only.name}`))];
 }
 
 /** Whether an entry is a folder, or a link to one; a broken link is a file. */

@@ -109,6 +109,8 @@ describe('TreeModel', () => {
     // Its roots still loading as it's asked: once they've loaded.
     const loading = new TreeModel(source(FILES, { async: true, slow: true }));
     expect(await loading.reveal(['docs'])).toBe(true);
+    // One on the way that has no row of its own is passed over.
+    expect(await loading.reveal(['src', 'src/none', 'src/ui', 'src/ui/menu.tsx'])).toBe(true);
     // What isn't there: nothing selected anew.
     expect(await model.reveal(['src', 'src/gone.ts'])).toBe(false);
     expect(await model.reveal([])).toBe(false);

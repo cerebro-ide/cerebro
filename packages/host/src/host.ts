@@ -57,6 +57,7 @@ import {
   createScratch,
   exists,
   listFolder,
+  shownName,
   fileStamp,
   readFileBytes,
   isBinary,
@@ -389,14 +390,13 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // A folder's entries; those git ignores say so, for the Project tree to show them dimmed.
   connection.onRequest('fs.list', async (params) => {
     const folder = text(params, 'path');
-    const details = (params as { details?: unknown }).details === true;
-    const entries = await listFolder(folder, details);
-    const ignored = await ignoredAmong(
-      folder,
-      entries.map((e) => e.name),
-      git,
-    );
-    return entries.map((e) => (ignored.has(e.name) ? { ...e, ignored: true } : e));
+    const { details, compact } = params as { details?: unknown; compact?: unknown };
+    const entries = await listFolder(folder, {
+      details: details === true,
+      compact: compact === true,
+    });
+    const ignored = await ignoredAmong(folder, entries.map(shownName), git);
+    return entries.map((e) => (ignored.has(shownName(e)) ? { ...e, ignored: true } : e));
   });
   const index = new IndexService(
     git,

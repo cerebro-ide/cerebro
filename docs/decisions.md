@@ -4803,6 +4803,10 @@ For WebStorm parity (Ido, 2026-12-23: "where you make the decisions"). From WebS
   show or sort (`fs.list` with `details`), as the folders are read every two seconds.
 - **Ignored Files** hides what git ignores, in the place of WebStorm's Excluded Files: Cerebro has no
   excluded folders of its own. **Scratches and Consoles** hides that node.
+- **Compact Middle Directories** (its name in WebStorm is a claim, from memory), on: a folder with
+  nothing but another folder in it is one row with it (`src/main/java`), named and acted on as the
+  innermost. The host finds them (`fs.list` with `compact`), so a folder's still one request; links
+  aren't followed.
 - **Not yet:** Members, Customize Tree Views, scope views.
 
 ## Go to Test, and Reopen Closed Tab (2026-12-23)
