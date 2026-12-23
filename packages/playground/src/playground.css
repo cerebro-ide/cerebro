@@ -3057,6 +3057,41 @@ body,
   text-overflow: ellipsis;
 }
 
+.playground-chat__tool-fields {
+  margin: 6px 0 0 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The file a tool was given: a press opens it. */
+.playground-chat__file {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cerebro-link);
+  font: inherit;
+  text-align: start;
+  user-select: text;
+}
+
+.playground-chat__file:hover {
+  text-decoration: underline;
+}
+
+/* An edit's lines, in the diff viewer's colours, across the box's padding. */
+.playground-chat__line {
+  margin: 0 -12px;
+  padding: 0 12px;
+}
+
+.playground-chat__line--deleted {
+  background: var(--cerebro-diff-deleted);
+}
+
+.playground-chat__line--inserted {
+  background: var(--cerebro-diff-inserted);
+}
+
 .playground-chat__tool-input,
 .playground-chat__tool-result {
   max-height: 240px;

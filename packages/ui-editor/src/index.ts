@@ -87,6 +87,8 @@ export {
   lineChange,
   translateLine,
   type LineChange,
+  lineDiff,
+  type DiffLine,
   previousBlock,
   type Block,
   type LineRange,
