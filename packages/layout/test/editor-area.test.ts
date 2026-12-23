@@ -98,6 +98,47 @@ describe('EditorArea: tabs', () => {
   });
 });
 
+describe('EditorArea: reopening closed tabs', () => {
+  it('opens the last closed first, where each was, once each', () => {
+    const area = new EditorArea();
+    area.reopen();
+    expect(shape(area.root)).toBe('[]');
+    for (const id of ['a', 'b', 'c']) area.open(tab(id));
+    const close = (id: string, gone?: boolean) => {
+      area.close(area.activeGroupId, id, gone);
+    };
+    close('a');
+    close('c');
+    area.reopen();
+    expect(shape(area.root)).toBe('[b,c]');
+    expect(area.activeGroup.active).toBe('c');
+    // Closed, opened, and closed again: once. Opened otherwise since: not again.
+    close('c');
+    area.open(tab('c'));
+    expect(area.reopenable.map((c) => c.tab.id)).toEqual(['a']);
+    area.reopen();
+    expect(shape(area.root)).toBe('[a,b,c]');
+    area.reopen();
+    expect(shape(area.root)).toBe('[a,b,c]');
+  });
+
+  it('skips one gone, follows one renamed, and leaves out one still in another group', () => {
+    const area = new EditorArea();
+    for (const id of ['a', 'b', 'c']) area.open(tab(id));
+    const group = area.activeGroupId;
+    area.split(group, 'right', 'c');
+    area.close(group, 'c');
+    expect(area.reopenable).toEqual([]);
+    area.close(group, 'a');
+    area.close(group, 'b', true);
+    expect(area.reopenable.map((c) => c.tab.id)).toEqual(['a']);
+    area.open(tab('d'));
+    area.close(area.activeGroupId, 'd');
+    area.replaceTab('a', tab('z'));
+    expect(area.reopenable.map((c) => c.tab.id)).toEqual(['d', 'z']);
+  });
+});
+
 describe('EditorArea: the preview tab', () => {
   it('has the file previewed last, in the place of the one before', () => {
     const closed: string[] = [];

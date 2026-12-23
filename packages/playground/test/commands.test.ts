@@ -194,6 +194,18 @@ describe('the tab commands', () => {
     expect(workspace.keptIn('c.ts')).toBeUndefined();
   });
 
+  it('reopen the tab closed last, with one to reopen', () => {
+    commands().execute('editor.reopenClosed');
+    for (const { tab } of editor()?.reopenable ?? []) editor()?.open(tab);
+    expect(commands().isEnabled('editor.reopenClosed')).toBe(false);
+    const open = tabs();
+    commands().execute('editor.close', context());
+    expect(tabs()).not.toEqual(open);
+    commands().execute('editor.reopenClosed');
+    expect(tabs()).toEqual(open);
+    commands().execute('editor.closeAll', context());
+  });
+
   it('split a tab in each direction', () => {
     expect(entries('editor/tab/split')).toEqual([
       'editor.split.right',

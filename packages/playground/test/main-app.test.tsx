@@ -4064,6 +4064,19 @@ describe('New Scratch File', () => {
   });
 });
 
+describe('Go to Test', () => {
+  it('opens the editor’s file’s test on Ctrl+Shift+T', async () => {
+    answers.set('git.files', ['src/tested.ts', 'test/tested.test.ts']);
+    env().editor.open({ id: '/r/src/tested.ts', title: 'tested.ts' });
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{Shift>}t{/Shift}{/Control}');
+    await expect.poll(() => env().editor.activeGroup.active).toBe('/r/test/tested.test.ts');
+    expect(env().editor.activeGroup.activeTab?.title).toBe('tested.test.ts');
+    answers.delete('git.files');
+    closeTabs();
+  });
+});
+
 describe('File Structure', () => {
   const caret = () => carets.get('/r/src/s.ts');
 

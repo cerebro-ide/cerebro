@@ -103,6 +103,7 @@ import { setupDelete } from './delete-file.js';
 import { setupRenameFile } from './rename-file.js';
 import { committedOf, committedText } from './committed.js';
 import { setupCompareFiles } from './compare-files.js';
+import { setupGoToTest } from './go-to-test.js';
 import { setupFileClipboard } from './file-clipboard.js';
 import {
   OPTIONS_MENU as STRUCTURE_OPTIONS,
@@ -1000,6 +1001,12 @@ services.menus.contribute({
   item: { command: 'navigate.fileStructure' },
   group: 'b',
 });
+setupGoToTest(services, {
+  activeFile: () => activeFile()?.id,
+  open: (path) => {
+    navigation.open({ id: path, title: path.slice(path.lastIndexOf('/') + 1) });
+  },
+});
 // Type Hierarchy and Call Hierarchy, as IntelliJ's, in its order: the Hierarchy tool window, which
 // appears the first time, on the right (a claim: where IntelliJ's opens), shows the class or
 // interface at the caret, or what calls the function or method there.
@@ -1181,7 +1188,7 @@ for (const [menu, group] of [
   }
 }
 // IntelliJ's `popup@ExpandableBookmarkContextMenu`, Bookmarks in an editor tab's menu, after its
-// Reopen Closed Tab (which Cerebro hasn't), for the tab's file: Rename Bookmark… and Toggle Bookmark.
+// Reopen Closed Tab, for the tab's file: Rename Bookmark… and Toggle Bookmark.
 services.menus.contribute({
   menu: 'editor/tab',
   item: { submenu: 'bookmarks/expandable', label: 'Bookmarks' },
@@ -1451,7 +1458,7 @@ setupSaving(
     // In every environment's editor, every group.
     for (const env of workspace.open) {
       for (const group of env.editor.groups) {
-        if (group.tabs.some((tab) => tab.id === path)) env.editor.close(group.id, path);
+        if (group.tabs.some((tab) => tab.id === path)) env.editor.close(group.id, path, true);
       }
     }
   },
@@ -2274,7 +2281,7 @@ services.commands.register<SessionContext | undefined>({
       endSession(id);
       const tab = sessionTab(id).id;
       for (const env of workspace.open) {
-        for (const group of env.editor.groups) env.editor.close(group.id, tab);
+        for (const group of env.editor.groups) env.editor.close(group.id, tab, true);
       }
     }
   },

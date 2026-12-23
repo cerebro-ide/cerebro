@@ -64,9 +64,14 @@ export type EditorNodeState =
   | { kind: 'group'; tabs: Tab[]; active: string | undefined; preview?: string }
   | { kind: 'split'; orientation: Orientation; children: EditorNodeState[]; sizes: number[] };
 
+/** How many closed tabs can be reopened (a claim: IntelliJ's own isn't documented). */
+export const MAX_CLOSED = 50;
+
 export class EditorArea {
   root: EditorNode;
   activeGroupId: string;
+  /** The tabs closed, and where each was in its group: the last closed first. */
+  closed: readonly { tab: Tab; index: number }[] = [];
   #nextId = 1;
   /** Told when a tab closes and is left in no group (`Environments`' kept tabs follow it). */
   readonly #closed: ((tab: Tab) => void) | undefined;
@@ -142,8 +147,11 @@ export class EditorArea {
     this.activeGroupId = groupId;
   }
 
-  /** Closes a tab; the next tab (or the previous one) becomes active. An emptied group is removed. */
-  close(groupId: string, tabId: string): void {
+  /**
+   * Closes a tab; the next tab (or the previous one) becomes active. An emptied group is removed.
+   * `gone`: what it showed is no more (its file deleted), so it can't be reopened.
+   */
+  close(groupId: string, tabId: string, gone = false): void {
     const group = this.group(groupId);
     const tab = group.tabs.find((t) => t.id === tabId);
     if (!tab) return;
@@ -153,7 +161,25 @@ export class EditorArea {
     if (group.active === tabId) group.active = (tabs[index] ?? tabs[index - 1])?.id;
     if (group.preview === tabId) group.preview = undefined;
     if (tabs.length === 0) this.removeGroup(group);
-    if (!this.has(tabId)) this.#closed?.(tab);
+    if (this.has(tabId)) return;
+    const others = this.closed.filter((c) => c.tab.id !== tabId);
+    this.closed = gone ? others : [{ tab, index }, ...others].slice(0, MAX_CLOSED);
+    this.#closed?.(tab);
+  }
+
+  /** The closed tabs that aren't open again, the last closed first. */
+  get reopenable(): { tab: Tab; index: number }[] {
+    return this.closed.filter(({ tab }) => !this.has(tab.id));
+  }
+
+  /** Opens the tab closed last in the active group, where it was in its own; nothing with none. */
+  reopen(): void {
+    const [last, ...rest] = this.reopenable;
+    if (!last) return;
+    this.closed = rest;
+    const group = this.activeGroupId;
+    this.open(last.tab, group);
+    this.move(last.tab.id, group, group, last.index);
   }
 
   /** Whether a group has the tab `id`. */
@@ -177,6 +203,7 @@ export class EditorArea {
    * renamed, its tabs following it.
    */
   replaceTab(id: string, tab: Tab): void {
+    this.closed = this.closed.map((c) => (c.tab.id === id ? { ...c, tab } : c));
     for (const group of this.groups) {
       if (!group.tabs.some((t) => t.id === id)) continue;
       group.tabs = group.tabs.map((t) => (t.id === id ? tab : t));

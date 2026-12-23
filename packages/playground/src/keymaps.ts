@@ -116,6 +116,7 @@ export const INTELLIJ: KeymapPreset = {
     'symbol.goTo': ['Ctrl+Alt+Shift+N'],
     'class.goTo': ['Ctrl+N'],
     'file.goTo': ['Ctrl+Shift+N'],
+    'navigate.test': ['Ctrl+Shift+T'],
     'search.everywhere': ['Shift Shift'],
     'action.find': ['Ctrl+Shift+A'],
     'find.inFiles': ['Ctrl+Shift+F'],
@@ -138,6 +139,8 @@ export const INTELLIJ: KeymapPreset = {
     'file.saveAll': ['Ctrl+S'],
     'file.settings': ['Ctrl+Alt+S'],
     'editor.close': ['Ctrl+F4'],
+    // No key in IntelliJ's; VS Code's and Sublime Text's have one, from memory (a claim).
+    'editor.reopenClosed': [],
     'editor.copyPath': ['Ctrl+Shift+C'],
     'edit.undo': ['Ctrl+Z'],
     'edit.redo': ['Ctrl+Shift+Z'],
@@ -310,6 +313,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'diff.previousFile': ['Ctrl+Shift+Left'],
     'symbol.goTo': ['Meta+Alt+O'],
     'class.goTo': ['Meta+O'],
+    'navigate.test': ['Meta+Shift+T'],
     'file.goTo': ['Meta+Shift+O'],
     'search.everywhere': ['Shift Shift'],
     'action.find': ['Meta+Shift+A'],
@@ -333,6 +337,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'file.saveAll': ['Meta+S'],
     'file.settings': ['Meta+,'],
     'editor.close': ['Meta+W'],
+    'editor.reopenClosed': [],
     'editor.copyPath': ['Meta+Shift+C'],
     'edit.undo': ['Meta+Z'],
     'edit.redo': ['Meta+Shift+Z'],
@@ -527,6 +532,8 @@ const VSCODE_WINDOWS: KeymapPreset = {
   name: 'VS Code',
   parent: INTELLIJ,
   bindings: {
+    'editor.reopenClosed': ['Ctrl+Shift+T'],
+    'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': [],
     // Copy Line Down, VS Code's nearest.
@@ -632,6 +639,8 @@ export const VSCODE_MAC: KeymapPreset = {
   name: 'VS Code (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    'editor.reopenClosed': ['Meta+Shift+T'],
+    'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': [],
     // Copy Line Down, VS Code's nearest.
@@ -753,6 +762,7 @@ export const ECLIPSE: KeymapPreset = {
     'diff.previousFile': ['Ctrl+Alt+Shift+Right'],
     'vcs.update': [],
     'class.goTo': ['Ctrl+Shift+T'],
+    'navigate.test': [],
     'file.goTo': ['Ctrl+Shift+R'],
     'find.inFiles': ['Ctrl+H'],
     'replace.inFiles': [],
@@ -829,6 +839,7 @@ export const ECLIPSE_MAC: KeymapPreset = {
     'diff.previousFile': [],
     'vcs.update': [],
     'class.goTo': ['Meta+Shift+T'],
+    'navigate.test': [],
     'file.goTo': ['Meta+Shift+R'],
     'action.find': ['Meta+3'],
     'find.inFiles': ['Ctrl+H'],
@@ -1128,6 +1139,8 @@ export const SUBLIME: KeymapPreset = {
   name: 'Sublime Text',
   parent: INTELLIJ,
   bindings: {
+    'editor.reopenClosed': ['Ctrl+Shift+T'],
+    'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': [],
     // Its file's carets: Ctrl+D, Alt+F3, Ctrl+click adds one, Ctrl+middle drag a rectangle.
@@ -1207,6 +1220,8 @@ export const SUBLIME_MAC: KeymapPreset = {
   name: 'Sublime Text (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    'editor.reopenClosed': ['Meta+Shift+T'],
+    'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': [],
     // Its file's carets: Cmd+D, Cmd+click adds one, Cmd+Alt or Cmd+middle drag a rectangle.
@@ -1295,6 +1310,7 @@ export const VISUAL_STUDIO: KeymapPreset = {
     'symbol.goTo': ['Ctrl+Alt+Shift+T'],
     'class.goTo': [],
     'file.goTo': ['Ctrl+Shift+T'],
+    'navigate.test': [],
     'replace.inFiles': ['Ctrl+Shift+H'],
     'navigate.back': ['Ctrl+-', 'Button4Click'],
     'navigate.forward': ['Ctrl+Shift+_', 'Ctrl+Shift+-', 'Button5Click'],
@@ -1375,6 +1391,7 @@ export const VISUAL_STUDIO_MAC: KeymapPreset = {
     'symbol.goTo': ['Meta+Alt+Shift+T'],
     'class.goTo': [],
     'file.goTo': ['Meta+Shift+T'],
+    'navigate.test': [],
     'replace.inFiles': ['Meta+Shift+H'],
     'navigate.back': ['Meta+-', 'Button4Click'],
     'navigate.forward': ['Meta+Shift+_', 'Meta+Shift+-', 'Button5Click'],

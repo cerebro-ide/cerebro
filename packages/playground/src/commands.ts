@@ -263,6 +263,15 @@ export function setupCommands(
       closeTabs(c, (t) => !isKept(t));
     },
   });
+  // IntelliJ's Reopen Closed Tab: the last closed in the active environment's editor area.
+  commands.register({
+    id: 'editor.reopenClosed',
+    label: 'Reopen Closed Tab',
+    enabled: () => (ed()?.reopenable ?? []).length > 0,
+    run: () => {
+      ed()?.reopen();
+    },
+  });
   // Keep Open When Switching (decision "Tabs kept open when switching"): the tab in every
   // environment's editor area, first, so switching worktrees never closes it. Where IntelliJ's tab
   // menu has Pin Tab, after its close group.
@@ -561,6 +570,11 @@ export function setupCommands(
     group: 'a-close',
   });
   menus.contribute({ menu: 'editor/tab', item: { command: 'editor.keepOpen' }, group: 'a-pin' });
+  menus.contribute({
+    menu: 'editor/tab',
+    item: { command: 'editor.reopenClosed' },
+    group: 'f-reopen',
+  });
   menus.contribute({
     menu: 'editor/tab',
     item: { submenu: 'editor/tab/split', label: '&Split' },

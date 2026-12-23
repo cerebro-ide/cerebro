@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Go to Test, and Reopen Closed Tab (2026-12-23)](#go-to-test-and-reopen-closed-tab-2026-12-23): from a file to its tests and back, by their names (Ctrl+Shift+T); the editor tab closed last, where it was
 - [Lines changed since the last commit, marked in the gutter (2026-12-23)](#lines-changed-since-the-last-commit-marked-in-the-gutter-2026-12-23): bars and triangles in the gutter and on the error stripe; a click shows the lines as they were, with Rollback Lines and Show Diff
 - [Icons per file type (2026-12-23)](#icons-per-file-type-2026-12-23): IntelliJ's own, by a file's name, then its extension, wherever files are listed; plain folders
 - [Method separators (2026-12-23)](#method-separators-2026-12-23): a line over each function and method, off to start with
@@ -4618,6 +4619,24 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Go to Test, and Reopen Closed Tab (2026-12-23)
+
+WebStorm parity, where Claude decides: two of its actions Cerebro lacked. Neither's details were
+found in its documentation: the words and keys are from memory, a claim, and the rest is Claude's
+choice, open to change.
+
+- **Navigate → Test** (Ctrl+Shift+T; in the editor's Go To menu too): from a file to its tests, and
+  named Test Subject on a test, back. By their names: `a.test.ts`, `a.spec.ts`, `a-test.js`,
+  `a_test.go`, `test_a.py`, and files in Jest's `__tests__`. A test's language is its subject's;
+  JavaScript, TypeScript, Vue and Svelte count as one. One found is opened; several are listed, the
+  nearest folder first; with none, a notification says so.
+- **Reopen Closed Tab,** in an editor tab's menu: the last closed of the last 50, in the active
+  group, where it was in its own. Each worktree's editor has its own. Not a file deleted, nor a
+  session ended; a file renamed since opens under its new name. IntelliJ gives it no key; VS Code's
+  keymaps and Sublime Text's have theirs, Ctrl+Shift+T, so Go to Test has none there, nor in
+  Eclipse's and Visual Studio's, which use it for Go to Class and Go to File.
+- **Not yet:** creating a test where there's none (an agent does); closed tabs kept between runs.
 
 ## Lines changed since the last commit, marked in the gutter (2026-12-23)
 
