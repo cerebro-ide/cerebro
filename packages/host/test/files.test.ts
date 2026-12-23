@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -113,6 +114,11 @@ describe('listFolder', () => {
       ]);
       expect(listed.map(shownName)).toEqual(['empty', 'linked', 'src/main/java', 'z']);
       expect((await listFolder(dir)).map((e) => e.name)).toEqual(['empty', 'linked', 'src', 'z']);
+      // One that can't be read is given as it is (Windows has no such mode: it's read there).
+      chmodSync(join(dir, 'src'), 0o000);
+      const unread = (await listFolder(dir, { compact: true })).map(shownName);
+      chmodSync(join(dir, 'src'), 0o755);
+      expect(unread).toContain(process.platform === 'win32' ? 'src/main/java' : 'src');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -545,6 +545,7 @@ describe('the Project tool window', () => {
       'Open Files with Single Click',
       'Open Directories with Single Click',
       'Always Select Opened File',
+      'Compact Middle Directories',
       'Ignored Files',
       'Scratches and Consoles',
       'File Details',
