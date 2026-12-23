@@ -396,6 +396,33 @@ registry.register({
   ],
   scopes: ['global'],
 });
+// IntelliJ's Gutter settings (Version Control → Confirmation), its words; their defaults are a claim.
+registry.register({
+  id: 'vcs.gutterMarkers',
+  title: 'Highlight modified lines in the gutter',
+  description:
+    'Lines added, modified or gone since the last commit. A click shows them as they were.',
+  page: 'vcs',
+  type: 'boolean',
+  default: true,
+  scopes: ['global'],
+});
+registry.register({
+  id: 'vcs.stripeMarkers',
+  title: 'Highlight modified lines in error stripe on the scrollbar',
+  page: 'vcs',
+  type: 'boolean',
+  default: true,
+  scopes: ['global'],
+});
+registry.register({
+  id: 'vcs.whitespaceMarkers',
+  title: 'Highlight lines with whitespace-only modifications with a different color',
+  page: 'vcs',
+  type: 'boolean',
+  default: false,
+  scopes: ['global'],
+});
 // IntelliJ's Show options before: Update (Version Control → Confirmation); its Update Project
 // dialog's Don't show again turns it off.
 registry.register({

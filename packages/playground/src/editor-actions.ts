@@ -39,6 +39,9 @@ const LABELS: Readonly<Record<Exclude<EditorAction, 'rename'>, string>> = {
   unfoldAll: '&Expand All',
   nextProblem: '&Next Highlighted Error',
   previousProblem: '&Previous Highlighted Error',
+  nextChange: 'Next Change',
+  previousChange: 'Previous Change',
+  rollBackLines: 'Rollback Lines',
   contextActions: 'Show Context Actions',
   lineComment: 'Comment with &Line Comment',
   blockComment: 'Comment with &Block Comment',
@@ -201,6 +204,8 @@ function contributeMenus(menus: MenuRegistry): void {
   add('main/navigate', 'previousProblem', 'a2');
   add('main/navigate', 'methodDown', 'a3');
   add('main/navigate', 'methodUp', 'a3');
+  add('main/navigate', 'nextChange', 'a4');
+  add('main/navigate', 'previousChange', 'a4');
   add('main/navigate', 'goToDefinition', 'b2', '&Declaration or Usages');
   add('main/navigate', 'goToImplementation', 'b2', 'I&mplementation(s)');
   add('main/navigate', 'goToTypeDeclaration', 'b2', '&Type Declaration');

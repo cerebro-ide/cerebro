@@ -81,6 +81,13 @@ import {
 import { quickDefinitionKeys, type AskQuickDefinition } from './quick-definition.js';
 import { scrollbarPreview } from './scrollbar-preview.js';
 import { bookmarks, showBookmarks, type BookmarkMark } from './bookmarks.js';
+import {
+  changeMarkers,
+  goingToChange,
+  rollBackLines,
+  showCommitted,
+  type Committed,
+} from './changed-lines.js';
 import { addNote, reviewNotes, showNotes, type LineNote, type NoteEvents } from './notes.js';
 import { parameterInfo, parameterKeys, type AskSignatures } from './parameters.js';
 import { renameKeys, renaming, type AskRenaming, type Rename } from './rename.js';
@@ -213,6 +220,14 @@ export interface CodeEditorProps {
   bookmarks?: () => readonly BookmarkMark[];
   /** Where the bookmarks are once an edit has moved them, as IntelliJ's follow their lines. */
   onBookmarksMoved?: (lines: number[]) => void;
+  /**
+   * The file as last committed: the lines changed since are marked in the gutter, as IntelliJ's, a
+   * click on one showing them as they were. Undefined while it isn't known, or they aren't marked.
+   * None: never.
+   */
+  committed?: () => Committed | undefined;
+  /** Shows the file's diff at a line, zero-based: Show Diff, over a change. */
+  onShowDiff?: (line: number) => void;
   /** The review notes, on their lines; what's done with them goes to `noteEvents`. */
   notes?: () => readonly LineNote[];
   noteEvents?: NoteEvents;
@@ -398,6 +413,10 @@ export interface EditorKeys {
   /** Next and Previous Highlighted Error: the next problem, or the previous. */
   nextProblem?: readonly string[];
   previousProblem?: readonly string[];
+  /** Next and Previous Change: the lines changed since the last commit; Rollback Lines puts them back. */
+  nextChange?: readonly string[];
+  previousChange?: readonly string[];
+  rollBackLines?: readonly string[];
   /** Comment with Line Comment and with Block Comment: the lines, or the selection, (un)commented. */
   lineComment?: readonly string[];
   blockComment?: readonly string[];
@@ -494,6 +513,9 @@ export const DEFAULT_KEYS: Required<EditorKeys> = {
   contextActions: ['Alt-Enter'],
   nextProblem: ['F2'],
   previousProblem: ['Shift-F2'],
+  nextChange: ['Mod-Alt-Shift-ArrowDown'],
+  previousChange: ['Mod-Alt-Shift-ArrowUp'],
+  rollBackLines: ['Mod-Alt-z'],
   lineComment: ['Mod-/'],
   blockComment: ['Mod-Shift-/'],
   moveLineUp: ['Alt-Shift-ArrowUp'],
@@ -1047,6 +1069,37 @@ export const theme = EditorView.theme({
     // The stripe lets the pointer through to the scrollbar; its marks take clicks.
     pointerEvents: 'auto',
   },
+  // The lines changed since the last commit: a bar at the gutter's edge, over the room after the
+  // chevrons, so the text stays where it was; a triangle where lines are gone.
+  '.cerebro-changes': { width: '5px', marginLeft: '-5px' },
+  '.cerebro-change': { position: 'relative', cursor: 'pointer' },
+  '.cerebro-change--inserted': { backgroundColor: variable('editor-change-inserted') },
+  '.cerebro-change--modified': { backgroundColor: variable('editor-change-modified') },
+  '.cerebro-change--whitespace': { backgroundColor: variable('editor-change-whitespace') },
+  '.cerebro-change--deleted::before': {
+    content: '""',
+    position: 'absolute',
+    top: '-4px',
+    left: '0',
+    borderStyle: 'solid',
+    borderWidth: '4px 0 4px 6px',
+    borderColor: `transparent transparent transparent ${variable('editor-change-deleted')}`,
+  },
+  '.cerebro-change--below::before': { top: 'auto', bottom: '-4px' },
+  // On the stripe, at the band's left, beside the others' marks.
+  '.cerebro-changeMark': { right: 'auto', width: '3px' },
+  '.cerebro-changeMark.cerebro-change--deleted': {
+    backgroundColor: variable('editor-change-deleted'),
+  },
+  '.cerebro-changeMark::before': { display: 'none' },
+  '.cerebro-changed': { fontFamily: variable('font'), fontSize: variable('font-size') },
+  '.cerebro-changed__toolbar': { display: 'flex', gap: '2px', padding: '2px 4px' },
+  '.cerebro-changed__code': {
+    maxWidth: '900px',
+    maxHeight: '300px',
+    overflow: 'auto',
+    borderTop: `1px solid ${variable('tooltip-border')}`,
+  },
   '.cerebro-usageMark': { backgroundColor: variable('editor-usage-stripe') },
   // A mark is 2px high: easier to hit with 2px more on each side.
   '.cerebro-stripeMark::before': {
@@ -1079,7 +1132,7 @@ export const theme = EditorView.theme({
   '.cerebro-problemMark--weak': { backgroundColor: variable('editor-weak-stripe') },
   // A problem's message under the pointer: as the app's tooltips (`@cerebro-ide/ui-tooltip`). The
   // Quick Documentation, Parameter Info and hints at the caret look the same.
-  '.cm-tooltip.cm-tooltip-hover, .cm-tooltip.cerebro-quickDoc, .cm-tooltip.cm-completionInfo, .cm-tooltip.cerebro-quickDef, .cm-tooltip.cerebro-parameterInfo, .cm-tooltip.cerebro-hint':
+  '.cm-tooltip.cm-tooltip-hover, .cm-tooltip.cerebro-quickDoc, .cm-tooltip.cm-completionInfo, .cm-tooltip.cerebro-quickDef, .cm-tooltip.cerebro-changed, .cm-tooltip.cerebro-parameterInfo, .cm-tooltip.cerebro-hint':
     {
       backgroundColor: variable('tooltip'),
       color: variable('text'),
@@ -1223,6 +1276,8 @@ export const theme = EditorView.theme({
     background: 'none',
     color: variable('text-muted'),
   },
+  '.cerebro-step svg': { fill: 'none', stroke: 'currentColor', strokeWidth: '1.2' },
+  '.cerebro-step--filled svg': { fill: 'currentColor', stroke: 'none' },
   '.cerebro-step:enabled:hover': { background: variable('hover') },
   '.cerebro-step:disabled': { opacity: '0.4' },
   '.cerebro-quickDef__count': { color: variable('text-muted'), fontVariantNumeric: 'tabular-nums' },
@@ -1590,6 +1645,13 @@ export function CodeEditor(props: CodeEditorProps): Node {
             actionKeys('previousProblem', keys.previousProblem, (v) => goToProblem(v, false)),
           ]
         : []),
+      ...(props.committed
+        ? [
+            actionKeys('nextChange', keys.nextChange, goingToChange(true, changing)),
+            actionKeys('previousChange', keys.previousChange, goingToChange(false, changing)),
+            ...(doc ? [actionKeys('rollBackLines', keys.rollBackLines, rollBackLines)] : []),
+          ]
+        : []),
       ...(doc
         ? [
             actionKeys('lineComment', keys.lineComment, commentByLine),
@@ -1611,6 +1673,12 @@ export function CodeEditor(props: CodeEditorProps): Node {
         : []),
     ];
     return [given.map((each) => each.action), keymap.of(given.flatMap((each) => each.bindings))];
+  };
+  const changing = {
+    path: props.path,
+    look: [theme, syntaxHighlighting(highlight)],
+    editable: props.document !== undefined,
+    onShowDiff: props.onShowDiff,
   };
   const actions = () => {
     const keys = { ...DEFAULT_KEYS, ...props.keys?.() };
@@ -1710,6 +1778,8 @@ export function CodeEditor(props: CodeEditorProps): Node {
     hinting.of([]),
     props.scopes ? fileScopes(props.scopes) : [],
     folding(props.folds, [theme, syntaxHighlighting(highlight)]),
+    // The last of the gutter's, beside the text, as IntelliJ's.
+    props.committed ? changeMarkers(changing) : [],
     scrollbarPreview([theme, syntaxHighlighting(highlight)]),
     gutterObstacle,
     fullWidth,
@@ -1916,6 +1986,11 @@ export function CodeEditor(props: CodeEditorProps): Node {
     if (marks) showBookmarks(view, marks);
     return undefined;
   });
+  const { committed } = props;
+  const marking = effect(() => {
+    if (committed) showCommitted(view, committed());
+    return undefined;
+  });
   const noting = effect(() => {
     const notes = props.notes?.();
     if (notes) showNotes(view, notes);
@@ -1965,6 +2040,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     focusing.dispose();
     bookmarking.dispose();
     noting.dispose();
+    marking.dispose();
     following.dispose();
     view.destroy();
   });

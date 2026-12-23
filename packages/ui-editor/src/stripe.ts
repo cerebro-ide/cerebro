@@ -18,8 +18,11 @@ export interface StripeMark {
   className: string;
   /** Drawn over marks of a lower rank: an error over a warning over a usage. Default: 0. */
   rank?: number;
-  /** What it says with the pointer near it on the bar: a problem's message, a usage's line. */
-  tooltip: string;
+  /**
+   * What it says with the pointer near it on the bar: a problem's message, a usage's line. Lines
+   * changed say nothing.
+   */
+  tooltip?: string;
   /**
    * What the scrollbar's preview says at the end of its line: a problem's message. A usage has
    * none, as IntelliJ's (its tooltip has no description).
@@ -76,7 +79,7 @@ interface Drawn {
     className: string;
     from: number;
     rank: number;
-    tooltip: string;
+    tooltip: string | undefined;
   }[];
 }
 
@@ -168,7 +171,11 @@ export const errorStripe = ViewPlugin.define((view: EditorView) => {
     }
     const y = clientY - view.scrollDOM.getBoundingClientRect().top;
     const reach = 2 * MARK_HEIGHT;
-    const near = drawn.marks.filter((m) => y >= m.top - reach && y <= m.top + m.height + reach);
+    const near = drawn.marks.flatMap(({ tooltip, ...m }) =>
+      tooltip !== undefined && y >= m.top - reach && y <= m.top + m.height + reach
+        ? [{ ...m, tooltip }]
+        : [],
+    );
     const texts = [
       ...new Set(
         near

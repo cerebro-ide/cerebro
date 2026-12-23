@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Lines changed since the last commit, marked in the gutter (2026-12-23)](#lines-changed-since-the-last-commit-marked-in-the-gutter-2026-12-23): bars and triangles in the gutter and on the error stripe; a click shows the lines as they were, with Rollback Lines and Show Diff
 - [Icons per file type (2026-12-23)](#icons-per-file-type-2026-12-23): IntelliJ's own, by a file's name, then its extension, wherever files are listed; plain folders
 - [Method separators (2026-12-23)](#method-separators-2026-12-23): a line over each function and method, off to start with
 - [Comparing files (2026-12-23)](#comparing-files-2026-12-23): two selected in the Project view, one with another or with the editor's, and the editor with the clipboard; two folders
@@ -4602,6 +4603,37 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Lines changed since the last commit, marked in the gutter (2026-12-23)
+
+WebStorm parity, where Claude decides: the editor had no change markers, the main way to see an
+agent's edits while reading a file. As WebStorm's documentation has them; Claude's choices, open to
+change.
+
+- **A bar beside lines added or modified, a triangle where lines are gone,** each kind in its own
+  colour, beside the text and on the error stripe. The colours are Claude's, not measured.
+- **Against HEAD, not the index:** Cerebro shows no staging area, and its diffs compare with the last
+  commit too. The file's text there comes from the host (`git.committed`), under its old name if it's
+  been renamed. Read as the file opens and again as the repository's refs change. A file the last
+  commit hasn't (new, a scratch file) or one that isn't text has no marks. Line breaks aren't
+  compared: git may write CRLF where the commit has LF.
+- **Compared in the editor,** with the diff's own comparison, 150 ms after the last edit (a claim);
+  the marks move with their lines until then. Typing in a file of 25,000 lines with 100 changes gave
+  no task over 50 ms (measured).
+- **A click on a mark** shows the lines as they were, what went from them marked, under a toolbar:
+  Previous Change, Next Change, Rollback Lines, Show Diff, Copy. WebStorm's documentation shows the
+  popup and names Rollback and Show Diff; the rest is from memory, a claim. Show Diff opens the
+  file's diff at the line, in a window or a tab as other diffs. Escape, an edit or moving the caret
+  closes it.
+- **Next Change, Previous Change** (Ctrl+Alt+Shift+Down and Up, in the Navigate menu) go from the
+  caret and show the same popup. **Rollback Lines** (Ctrl+Alt+Z) puts back the changes the
+  selection touches, as one edit, which Undo names. The keys are IntelliJ's from memory, a claim;
+  VS Code's keymap on Linux and Visual Studio's have other uses for the first two, so none there.
+- **Settings → Version Control** has WebStorm's three, in its words: Highlight modified lines in the
+  gutter (on), in error stripe on the scrollbar (on), and lines with whitespace-only modifications
+  in a different color (off). The defaults are a claim.
+- **Not yet:** rolling back part of a change; the popup's highlighting of words turned on and off;
+  marks in a diff's editor.
+
 ## Icons per file type (2026-12-23)
 
 From Ido: "one done with this round, i want us to look into doing all the file types icons". Shown
@@ -5535,7 +5567,7 @@ Keymap page didn't list them.
     clicked. The editor takes the press: Chromium's own let go of a selection pressed in
     (measured).
 - **Not yet:** the editor's context menu's items Cerebro lacks (Copy/Paste Special, Column
-  Selection Mode, Generate, Run, Search the Web, Compare with Clipboard). A diff window has few
+  Selection Mode, Generate, Run, Search the Web). A diff window has few
   commands of its own (Jump to Source), so not these; its editors' keys work as before.
 
 ## Git → Current File → Show History (2026-11-12)

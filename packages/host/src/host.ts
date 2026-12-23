@@ -148,6 +148,7 @@ import {
   gitBytes as runGitBytes,
   type GitBytes,
   bytesAt,
+  committedText,
   listChanges,
   trackedFiles,
   listChangesBetween,
@@ -1051,6 +1052,10 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     }
     return { ignoreWhitespace, movements: movements as BlameOptions['movements'] };
   };
+  // A file as last committed, which its editor marks the changed lines against.
+  connection.onRequest('git.committed', (params) =>
+    committedText(text(params, 'path'), text(params, 'file'), git, gitBytes),
+  );
   // Who last changed each line of a file, given its text as the editor has it: IntelliJ's Annotate.
   // An annotation's base: the file's last commit on HEAD.
   connection.onRequest('git.lastCommit', (params) =>

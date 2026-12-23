@@ -2,6 +2,7 @@ export {
   addWorktree,
   commit,
   bytesAt,
+  committedText,
   EMPTY_TREE,
   git,
   gitBytes,

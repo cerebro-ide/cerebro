@@ -1402,6 +1402,13 @@ describe('ignored files and rolling back', () => {
     }
   });
 
+  it('gives a file’s text as last committed', async () => {
+    const { ui } = connect(
+      vi.fn<Git>((_cwd, args) => Promise.resolve(args.includes('status') ? '' : 'was\n')),
+    );
+    expect(await ui.request('git.committed', { path: '/w', file: 'a.txt' })).toBe('was\n');
+  });
+
   it('says a file’s last commit on HEAD: an annotation’s base', async () => {
     const git = vi.fn<Git>(() => Promise.resolve('abcd\n'));
     const { ui } = connect(git);

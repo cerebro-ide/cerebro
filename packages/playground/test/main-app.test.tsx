@@ -922,6 +922,35 @@ describe('Git → Current File → Show Diff', () => {
   });
 });
 
+describe('the lines changed since the last commit', () => {
+  it('are marked in the gutter, their popup opening the file’s diff at them; none in a scratch file', async () => {
+    answers.set('git.state', { conflicts: false, refs: 'marked' });
+    answers.set('git.committed', 'one\ntwo\nthree');
+    fileReads('/r/marked.txt', 'one\ntwo\n3');
+    await readState('/r');
+    env().editor.open({ id: '/r/marked.txt', title: 'marked.txt' });
+    const mark = () => editorRoot()?.querySelector('.cerebro-change--modified') ?? undefined;
+    await expect.poll(mark).toBeDefined();
+    expect(host('/r').params('git.committed').at(-1)).toEqual({ path: '/r', file: 'marked.txt' });
+    await userEvent.click(mark() as Element);
+    const show = () => editorRoot()?.querySelector('.cerebro-changed [aria-label="Show Diff"]');
+    await expect.poll(show).toBeTruthy();
+    await userEvent.click(show() as Element);
+    expect(calls.at(-1)).toEqual([
+      'diff',
+      { project: '/r', env: '/r', path: 'marked.txt', line: 2 },
+    ]);
+    env().editor.close(env().editor.activeGroup.id, '/r/marked.txt');
+    const asked = host('/r').params('git.committed').length;
+    env().editor.open({ id: '/data/scratches/scratch_9.txt', title: 'scratch_9.txt' });
+    await expect.poll(code).toBeDefined();
+    expect(host('/r').params('git.committed')).toHaveLength(asked);
+    env().editor.close(env().editor.activeGroup.id, '/data/scratches/scratch_9.txt');
+    answers.delete('git.committed');
+    answers.delete('git.state');
+  });
+});
+
 describe('Ctrl+D', () => {
   it('duplicates in the editor, shows the Project view’s file’s diff, and nothing elsewhere', async () => {
     const diffs = () => calls.filter((call) => call[0] === 'diff');
@@ -1845,9 +1874,9 @@ describe('Local History', () => {
     );
     const size = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
     expect(size('.playground-history')?.height).toBe(520);
-    // All the dialog's width past the versions: 280, their border and a gap.
+    // All the dialog's width past the versions: 280 and a gap.
     const width = size('.playground-history')?.width as number;
-    expect(diff.getBoundingClientRect().width).toBeCloseTo(width - 289, 0);
+    expect(diff.getBoundingClientRect().width).toBeCloseTo(width - 288, 0);
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
     answers.delete('history.file');

@@ -101,6 +101,7 @@ import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
 import { setupRenameFile } from './rename-file.js';
+import { committedOf } from './committed.js';
 import { setupCompareFiles } from './compare-files.js';
 import { setupFileClipboard } from './file-clipboard.js';
 import {
@@ -2644,6 +2645,12 @@ function Code(props: { path: string; env: string }) {
   const loaded = signal<EditorDocument | { error: string } | undefined>(undefined);
   /** The editor's top line, which a Markdown file's preview follows. */
   const topLine = signal(0);
+  // A scratch file isn't the worktree's.
+  const inside = props.path.startsWith(`${props.env}/`)
+    ? props.path.slice(props.env.length + 1)
+    : undefined;
+  const marked = inside === undefined ? undefined : committedOf(props.env, inside, settings);
+  onCleanup(() => marked?.dispose());
   void documentFor(props.path, () => sampleText(props.path)).then((result) => {
     loaded.set(result);
     if (!('error' in result) && navigation.available()) {
@@ -2705,6 +2712,14 @@ function Code(props: { path: string; env: string }) {
             onBookmarksMoved={(lines) => {
               moveBookmarks(props.env, props.path, lines);
             }}
+            {...(marked
+              ? {
+                  committed: marked.committed,
+                  onShowDiff: (line: number) => {
+                    openTab(diffTab(inside as string), undefined, line);
+                  },
+                }
+              : {})}
             {...fileNotes(props.env, props.path)}
             {...(navigation.available()
               ? {

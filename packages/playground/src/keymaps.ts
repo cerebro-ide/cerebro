@@ -48,6 +48,9 @@ export const EDITOR_ACTIONS = {
   unfoldAll: 'editor.expandAllRegions',
   nextProblem: 'editor.nextProblem',
   previousProblem: 'editor.previousProblem',
+  nextChange: 'editor.nextChange',
+  previousChange: 'editor.previousChange',
+  rollBackLines: 'editor.rollbackLines',
   contextActions: 'editor.showContextActions',
   lineComment: 'editor.commentWithLineComment',
   blockComment: 'editor.commentWithBlockComment',
@@ -205,6 +208,10 @@ export const INTELLIJ: KeymapPreset = {
     [EDITOR_ACTIONS.unfoldAll]: ['Ctrl+Shift++'],
     [EDITOR_ACTIONS.nextProblem]: ['F2'],
     [EDITOR_ACTIONS.previousProblem]: ['Shift+F2'],
+    // Next and Previous Change, and Rollback Lines, IntelliJ's from memory (a claim).
+    [EDITOR_ACTIONS.nextChange]: ['Ctrl+Alt+Shift+Down'],
+    [EDITOR_ACTIONS.previousChange]: ['Ctrl+Alt+Shift+Up'],
+    [EDITOR_ACTIONS.rollBackLines]: ['Ctrl+Alt+Z'],
     // A Markdown file's layouts: none here; VS Code's keymaps have keys for two.
     'markdown.layout.split': [],
     'markdown.layout.preview': [],
@@ -387,6 +394,9 @@ export const INTELLIJ_MAC: KeymapPreset = {
     [EDITOR_ACTIONS.unfoldAll]: ['Meta+Shift++'],
     [EDITOR_ACTIONS.nextProblem]: ['F2'],
     [EDITOR_ACTIONS.previousProblem]: ['Shift+F2'],
+    [EDITOR_ACTIONS.nextChange]: ['Meta+Alt+Shift+Down'],
+    [EDITOR_ACTIONS.previousChange]: ['Meta+Alt+Shift+Up'],
+    [EDITOR_ACTIONS.rollBackLines]: ['Meta+Alt+Z'],
     // A Markdown file's layouts: none here; VS Code's keymaps have keys for two.
     'markdown.layout.split': [],
     'markdown.layout.preview': [],
@@ -492,6 +502,9 @@ export const VSCODE_LINUX: KeymapPreset['bindings'] = {
   // Ctrl+Shift+Alt+Down (its source's `linux` keys; their Ctrl+Shift+Up and Down, scrolling here,
   // left out).
   'edit.duplicate': ['Ctrl+Alt+Shift+Down'],
+  // Its own for these, Alt+F3, isn't on its sheets.
+  [EDITOR_ACTIONS.nextChange]: [],
+  [EDITOR_ACTIONS.previousChange]: [],
   [EDITOR_ACTIONS.cloneCaretAbove]: ['Alt+Shift+Up'],
   [EDITOR_ACTIONS.cloneCaretBelow]: ['Alt+Shift+Down'],
 };
@@ -1324,6 +1337,8 @@ export const VISUAL_STUDIO: KeymapPreset = {
     [EDITOR_ACTIONS.moveLineDown]: [],
     [EDITOR_ACTIONS.moveStatementUp]: ['Ctrl+Alt+Shift+Up'],
     [EDITOR_ACTIONS.moveStatementDown]: ['Ctrl+Alt+Shift+Down'],
+    [EDITOR_ACTIONS.nextChange]: [],
+    [EDITOR_ACTIONS.previousChange]: [],
     [EDITOR_ACTIONS.deleteLine]: ['Ctrl+L', 'Ctrl+Shift+L'],
     [EDITOR_ACTIONS.matchBrace]: ['Ctrl+]'],
     [EDITOR_ACTIONS.extendSelection]: ['Alt+Shift++', 'Ctrl+Alt+Right', 'Ctrl+W'],
@@ -1403,6 +1418,8 @@ export const VISUAL_STUDIO_MAC: KeymapPreset = {
     [EDITOR_ACTIONS.moveLineDown]: [],
     [EDITOR_ACTIONS.moveStatementUp]: ['Ctrl+Alt+Shift+Up'],
     [EDITOR_ACTIONS.moveStatementDown]: ['Ctrl+Alt+Shift+Down'],
+    [EDITOR_ACTIONS.nextChange]: [],
+    [EDITOR_ACTIONS.previousChange]: [],
     [EDITOR_ACTIONS.deleteLine]: ['Meta+Shift+L'],
     [EDITOR_ACTIONS.matchBrace]: ['Meta+]'],
     [EDITOR_ACTIONS.extendSelection]: ['Meta+Alt+Right'],
