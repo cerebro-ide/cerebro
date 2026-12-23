@@ -87,7 +87,8 @@ export async function namedFile(folder: string, text: string): Promise<FilePlace
 
 /**
  * What opens a link in a terminal whose program runs in a folder: a web page in the browser, and a
- * file, when it's there and in an open project, with `openFile`.
+ * file, when it's there and in an open project, with `openFile`. One that isn't there may be named
+ * from elsewhere, as Vitest names a test from its package: the one file whose path ends so.
  */
 export async function terminalLink(
   folder: string,
@@ -99,15 +100,19 @@ export async function terminalLink(
       browse(address);
     };
   }
-  const at = linkedFile(folder, address);
-  if (!at || worktreeHolding(at.path) === undefined) return undefined;
+  const named = linkedFile(folder, address);
+  if (!named || worktreeHolding(named.path) === undefined) return undefined;
+  let at: FilePlace | undefined;
   try {
-    if (!(await hostFor(at.path)?.request('fs.exists', { path: at.path }))) return undefined;
+    const there = await hostFor(named.path)?.request('fs.exists', { path: named.path });
+    at = there ? named : await namedFile(folder, address);
   } catch {
     // Its host is gone: there's nothing to open it with.
-    return undefined;
   }
-  return () => {
-    openFile(at);
-  };
+  return (
+    at &&
+    (() => {
+      openFile(at);
+    })
+  );
 }

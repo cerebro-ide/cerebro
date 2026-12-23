@@ -3,7 +3,10 @@ import { useProjects } from '../src/environments.js';
 import { linkedFile, namedFile, terminalLink } from '../src/links.js';
 import { FakeHost, project } from './fakes.js';
 
-const there = new FakeHost({ 'fs.exists': ({ path }: { path: string }) => path === '/r/a.ts' });
+const there = new FakeHost({
+  'fs.exists': ({ path }: { path: string }) => path === '/r/a.ts',
+  'git.files': () => ['a.ts', 'packages/one/test/x.test.ts', 'one/y.ts', 'two/y.ts'],
+});
 const gone = new FakeHost({
   'fs.exists': () => {
     throw new Error('gone');
@@ -96,8 +99,13 @@ describe('a link in a terminal', () => {
     expect(open).not.toHaveBeenCalled();
     (await terminalLink('/r', 'a.ts:2', open))?.();
     expect(open.mock.calls).toEqual([[{ path: '/r/a.ts', line: 1, column: 0 }]]);
-    // Not there; in no project; no file's; its host gone, or none.
-    for (const address of ['b.ts', '/q/a.ts', 'mailto:a@b.c', '/s/a.ts', '/t/a.ts']) {
+    // From its package, as Vitest prints it.
+    (await terminalLink('/r', 'test/x.test.ts:12:5', open))?.();
+    expect(open.mock.lastCall).toEqual([
+      { path: '/r/packages/one/test/x.test.ts', line: 11, column: 4 },
+    ]);
+    // Not there; two files'; in no project; no file's; its host gone, or none.
+    for (const address of ['b.ts', 'y.ts', '/q/a.ts', 'mailto:a@b.c', '/s/a.ts', '/t/a.ts']) {
       expect(await terminalLink('/r', address, open)).toBeUndefined();
     }
   });

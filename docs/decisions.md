@@ -7722,8 +7722,10 @@ worktree, and a Claude tool window running `claude`.
     project.
   - One wrapped by the terminal is one link. A program that takes the mouse isn't told of the click,
     and a link goes when the program writes over it.
-  - **Not yet:** paths from a folder the shell went to with `cd`, or a package's (Vitest prints them so);
-    a folder, which WebStorm shows in the Project view; its "Open link" in a tooltip; links a program
+  - A path that isn't there is the one file of the worktree whose path ends so, as in Chat (added
+    2026-12-23): Vitest prints a test's from its package, and a shell may have gone elsewhere with
+    `cd`. Several files' isn't a link.
+  - **Not yet:** a folder, which WebStorm shows in the Project view; its "Open link" in a tooltip; links a program
     marks itself (OSC 8); one a program breaks into lines of its own, as Claude Code may (a claim).
 - **Not done:** small gaps between block characters at line height 1.2, and our cursor's outline
   showing over Claude's own input while unfocused.
