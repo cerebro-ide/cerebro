@@ -150,9 +150,11 @@ describe('the tab commands', () => {
   });
 
   it('keep a tab open when switching, after the close group, as IntelliJ’s Pin Tab', () => {
-    expect(entries('editor/tab').slice(0, 6)).toEqual([
+    expect(entries('editor/tab').slice(0, 8)).toEqual([
       'editor.close',
       'editor.closeOthers',
+      'editor.closeLeft',
+      'editor.closeRight',
       'editor.closeAll',
       'editor.closeAllButKept',
       '—',
@@ -212,6 +214,9 @@ describe('the tab commands', () => {
       'editor.split.down',
       'editor.split.left',
       'editor.split.up',
+      '—',
+      'editor.splitAndMove.right',
+      'editor.splitAndMove.down',
     ]);
     editor()?.open(tabOf('a.ts'));
     expect(commands().isEnabled('editor.split.right')).toBe(false);
@@ -219,6 +224,54 @@ describe('the tab commands', () => {
     expect((editor() as EditorArea).groups).toHaveLength(2);
     for (const group of (editor() as EditorArea).groups)
       for (const tab of group.tabs) editor()?.close(group.id, tab.id);
+  });
+
+  it('close the tabs to one’s left or right, but those kept open', () => {
+    for (const path of ['a.ts', 'b.ts', 'c.ts', 'd.ts']) editor()?.open(tabOf(path));
+    const { group } = context();
+    const c = { group, tab: 'c.ts' };
+    commands().execute('editor.closeRight', c);
+    expect(tabs()).toEqual(['a.ts', 'b.ts', 'c.ts']);
+    expect(commands().isEnabled('editor.closeRight', c)).toBe(false);
+    expect(commands().isEnabled('editor.closeLeft')).toBe(false);
+    commands().execute('editor.keepOpen', { group, tab: 'a.ts' });
+    commands().execute('editor.closeLeft', c);
+    expect(tabs()).toEqual(['a.ts', 'c.ts']);
+    commands().execute('editor.closeAll', context());
+  });
+
+  it('split a tab off, move and open it in the other group, and unsplit', () => {
+    const area = editor() as EditorArea;
+    const groups = () => area.groups.map((group) => group.tabs.map((t) => t.id));
+    const shown = (id: string) => commands().get(id)?.visible?.(undefined);
+    area.open(tabOf('a.ts'));
+    expect(commands().isEnabled('editor.splitAndMove.right', context())).toBe(false);
+    expect(['editor.moveToOpposite', 'editor.unsplit'].map(shown)).toEqual([false, false]);
+    expect(commands().isEnabled('editor.nextSplitter')).toBe(false);
+    area.open(tabOf('b.ts'));
+    commands().execute('editor.splitAndMove.right', context());
+    expect(groups()).toEqual([['a.ts'], ['b.ts']]);
+    expect(shown('editor.unsplit')).toBe(true);
+    commands().execute('editor.openInOpposite', context());
+    expect(groups()).toEqual([['a.ts', 'b.ts'], ['b.ts']]);
+    commands().execute('editor.nextSplitter');
+    expect(area.activeGroup).toBe(area.groups[1]);
+    commands().execute('editor.previousSplitter');
+    expect(area.activeGroup).toBe(area.groups[0]);
+    expect(opened).toEqual(['b.ts', 'b.ts']);
+    commands().execute('editor.moveToOpposite', { group: area.activeGroupId, tab: 'a.ts' });
+    expect(groups()).toEqual([['b.ts'], ['b.ts', 'a.ts']]);
+    commands().execute('editor.unsplit', context());
+    expect(groups()).toEqual([['b.ts', 'a.ts']]);
+    commands().execute('editor.split.right', context());
+    // One with no tabs has none to open.
+    area.split(area.activeGroupId, 'down');
+    commands().execute('editor.previousSplitter');
+    commands().execute('editor.nextSplitter');
+    expect(opened).toHaveLength(3);
+    commands().execute('editor.unsplitAll', { group: area.groups[0]?.id, tab: 'a.ts' });
+    expect(groups()).toEqual([['b.ts', 'a.ts']]);
+    commands().execute('editor.closeAll', context());
   });
 
   it('copy a tab’s path, its name, or its path from the root, when it has them', async () => {
@@ -294,7 +347,12 @@ describe('the main menu', () => {
       'editor.joinLines',
       'edit.duplicate',
     ]);
-    expect(entries('main/view/tools')).toEqual(['view.tool.project', 'view.tool.notes']);
+    expect(entries('main/view/tools')).toEqual([
+      'view.tool.project',
+      'view.tool.notes',
+      '—',
+      'view.hideToolWindows',
+    ]);
     expect(commands().get('view.tool.project')?.icon).toBe('folder');
     expect(commands().isEnabled('file.exit')).toBe(false);
     commands().get('file.exit')?.run(undefined);
@@ -331,6 +389,29 @@ describe('the main menu', () => {
     expect([menuVisible.get(), commands().isChecked('view.mainMenu')]).toEqual([true, true]);
     commands().execute('view.mainMenu');
     expect(menuVisible.get()).toBe(false);
+  });
+
+  it('hides every tool window, the editor taking the keyboard from one, and shows them again', () => {
+    const { id } = tools.windows.get('notes') as { id: string };
+    const run = () => commands().execute('view.hideToolWindows');
+    const label = () => commands().get('view.hideToolWindows')?.text?.(undefined);
+    expect(commands().isEnabled('view.hideToolWindows')).toBe(false);
+    tools.show(id);
+    expect(label()).toBe('Hide All Tool Windows');
+    run();
+    expect([tools.anyOpen, label(), opened]).toEqual([false, 'Restore Tool Windows', []]);
+    run();
+    expect(tools.isVisible(id)).toBe(true);
+    const window = document.createElement('section');
+    window.className = 'cerebro-tool-window';
+    window.tabIndex = 0;
+    document.body.append(window);
+    window.focus();
+    editor()?.open(tabOf('a.ts'));
+    run();
+    expect(opened).toEqual(['a.ts']);
+    window.remove();
+    commands().execute('editor.closeAll', context());
   });
 
   it('activates a tool window, as IntelliJ’s: shown and focused, or hidden if it has the focus', async () => {

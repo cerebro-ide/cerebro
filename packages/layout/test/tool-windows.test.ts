@@ -52,6 +52,22 @@ describe('ToolWindows', () => {
     expect(tools.isVisible('project')).toBe(true);
   });
 
+  it('hides them all, and shows those again', () => {
+    const tools = setup();
+    for (const id of [...tools.windows.keys()]) tools.hide(id);
+    expect([tools.anyOpen, tools.canToggleAll]).toEqual([false, false]);
+    tools.toggleAll();
+    expect(tools.anyOpen).toBe(false);
+    tools.show('project');
+    tools.show('terminal');
+    tools.toggleAll();
+    expect([tools.anyOpen, tools.canToggleAll]).toEqual([false, true]);
+    tools.unregister('terminal');
+    tools.toggleAll();
+    expect(tools.isVisible('project')).toBe(true);
+    expect(tools.areas.bottom.open).toBe(false);
+  });
+
   it('treats unknown windows as hidden, and rejects showing them', () => {
     const tools = setup();
     expect(tools.isVisible('nope')).toBe(false);

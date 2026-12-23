@@ -1,6 +1,13 @@
 import { effect } from '@cerebro-ide/reactive';
 import { describe, expect, it } from 'vitest';
-import { EditorArea, EditorGroup, EditorSplit, MIN_PANE, type EditorNode } from '../src/index.js';
+import {
+  EditorArea,
+  EditorGroup,
+  EditorSplit,
+  MIN_PANE,
+  type EditorNode,
+  type Tab,
+} from '../src/index.js';
 
 const tab = (id: string) => ({ id, title: id });
 const ids = (group: EditorGroup) => group.tabs.map((t) => t.id);
@@ -339,6 +346,55 @@ describe('EditorArea: splits', () => {
     expect(() => {
       area.resize(id, [1]);
     }).toThrow('has 2 children, got 1 sizes');
+  });
+});
+
+describe('EditorArea: unsplitting', () => {
+  const tab = (id: string): Tab => ({ id, title: id });
+  /** a and b, split right to c, that one split down to b and an empty one. */
+  function areaOf() {
+    const closed: string[] = [];
+    const area = new EditorArea((t) => closed.push(t.id));
+    const left = area.activeGroup;
+    area.open(tab('a'));
+    area.open(tab('b'));
+    const right = area.split(left.id, 'right');
+    area.open(tab('c'));
+    const below = area.split(right.id, 'down', 'c');
+    area.open(tab('b'));
+    const empty = area.split(below.id, 'down');
+    return { area, closed, left, right, below, empty };
+  }
+
+  it('makes a group and those split from it one, its active tab still active', () => {
+    const { area, closed, left, right } = areaOf();
+    area.unsplit(right.id);
+    expect(area.groups.map(ids)).toEqual([
+      ['a', 'b'],
+      ['c', 'b'],
+    ]);
+    expect([right.active, area.activeGroupId]).toEqual(['c', right.id]);
+    area.unsplit(left.id);
+    expect(area.root).toBe(left);
+    expect([ids(left), left.active, closed]).toEqual([['a', 'b', 'c'], 'b', []]);
+    // Alone: nothing to do.
+    area.unsplit(left.id);
+    expect(area.root).toBe(left);
+  });
+
+  it('makes them all one, an empty one taking what the others have', () => {
+    const { area, empty } = areaOf();
+    area.unsplit(empty.id, true);
+    expect(area.root).toBe(empty);
+    expect([...ids(empty)].sort()).toEqual(['a', 'b', 'c']);
+    expect(empty.active).toBeDefined();
+  });
+
+  it('knows each group’s neighbours, round the ends', () => {
+    const { area, left, right, empty } = areaOf();
+    expect(area.neighbour(left.id)).toBe(right);
+    expect(area.neighbour(left.id, -1)).toBe(empty);
+    expect(area.neighbour(empty.id)).toBe(left);
   });
 });
 

@@ -276,6 +276,31 @@ export class EditorArea {
     this.move(tabId, fromId, created.id);
   }
 
+  /** The group after `id` in reading order, or before it (`by` -1), round the ends; itself alone. */
+  neighbour(id: string, by: 1 | -1 = 1): EditorGroup {
+    const groups = this.groups;
+    const at = groups.indexOf(this.group(id));
+    return groups[(at + by + groups.length) % groups.length] as EditorGroup;
+  }
+
+  /**
+   * Makes a group and the one it's split from one, or, with `all`, every group: the others' tabs
+   * after its own, those it has once, its active tab still active.
+   */
+  unsplit(groupId: string, all = false): void {
+    const group = this.group(groupId);
+    const { active } = group;
+    const within = all ? this.root : this.parentOf(group);
+    for (const other of within ? groupsOf(within) : []) {
+      if (other === group) continue;
+      for (const tab of other.tabs) this.move(tab.id, other.id, groupId);
+      // One with no tabs had none to leave it empty.
+      if (this.groups.includes(other)) this.removeGroup(other);
+    }
+    group.active = active ?? group.active;
+    this.activeGroupId = groupId;
+  }
+
   /** Moves a tab within a group or to another group, at `index` (default: the end). */
   move(tabId: string, fromId: string, toId: string, index?: number): void {
     const from = this.group(fromId);

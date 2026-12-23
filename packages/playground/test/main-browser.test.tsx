@@ -697,6 +697,8 @@ describe('the main menu', () => {
       '—',
       'Find in Files…',
       'Replace in Files…',
+      '—',
+      'Highlight Usages in File',
     ]);
   });
 });

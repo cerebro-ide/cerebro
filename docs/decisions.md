@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Tabs and splits: the rest of WebStorm's (2026-12-23)](#tabs-and-splits-the-rest-of-webstorms-2026-12-23): Close Tabs to the Left and Right, Split and Move, the opposite group, Unsplit, going between splits; Hide All Tool Windows, by a double click on a tab too
 - [Highlight Usages in File (2026-12-23)](#highlight-usages-in-file-2026-12-23): a symbol's usages kept as the caret moves on (Ctrl+Shift+F7), F3 going between them; a word's or the selected text's too
 - [Colours previewed in the gutter (2026-12-23)](#colours-previewed-in-the-gutter-2026-12-23): a style sheet's colours, a swatch each, clicked to pick another, written as the one it replaces was
 - [More languages coloured in the editor (2026-12-23)](#more-languages-coloured-in-the-editor-2026-12-23): SCSS, Sass and Less by CodeMirror's packages; Vue and Svelte as HTML; SQL, XML, TOML, Dockerfile, Go, Rust, Java and others by its legacy modes; files known by their names
@@ -4624,6 +4625,27 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Tabs and splits: the rest of WebStorm's (2026-12-23)
+
+For WebStorm parity (Ido, 2026-12-23: "where you make the decisions"). The actions and their names are
+its documentation's ("Editor basics"); how each behaves where that says nothing is Claude's choice,
+open to change.
+
+- **Close Tabs to the Left, and to the Right:** those kept open when switching stay, as with Close
+  Others.
+- **Split and Move Right, and Down:** the tab in the new split alone; Split leaves it in both. Off for
+  a group's only tab, which would stay where it is.
+- **Move To Opposite Group, Open In Opposite Group:** with more than two groups, the next in reading
+  order, round the end. **Unsplit** makes a group one with those it's split from, **Unsplit All**
+  every group: their tabs come after its own, and its active one stays active. All four show in a
+  tab's menu only while the editor is split.
+- **Goto Next and Previous Splitter:** Alt+Tab and Alt+Shift+Tab on macOS, as WebStorm's; elsewhere
+  those are the system's, so they have no key.
+- **Hide All Tool Windows** (Ctrl+Shift+F12, "Maximize editor pane"; in View → Tool Windows), and
+  again to bring back those it hid. A double click on a tab does it, as WebStorm's; on a preview's it
+  makes the tab stay, as before.
+- **Not yet:** the active split maximized with it; Stretch Editor; a tab limit; sorting tabs; Detach.
 
 ## Highlight Usages in File (2026-12-23)
 

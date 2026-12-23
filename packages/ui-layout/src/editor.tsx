@@ -46,6 +46,8 @@ export interface EditorAreaViewProps {
   title?: (tab: Tab) => string;
   /** After a tab's title, dimmed: what tells it from others of its name. Read reactively. */
   detail?: (tab: Tab) => string | undefined;
+  /** A tab that isn't a preview was double-clicked. */
+  onTabDoubleClick?: (tab: Tab) => void;
   /** A tab was right-clicked (or the context-menu key pressed on it): open its context menu. */
   onTabContextMenu?: (event: MouseEvent, group: EditorGroup, tab: Tab) => void;
   /**
@@ -368,7 +370,9 @@ function TabView(props: { ctx: Context; group: EditorGroup; tab: Tab }): Node {
         if (!ctx.suppressClick) area.activate(group.id, tab.id);
       }}
       on:dblclick={() => {
-        area.endPreview(tab.id);
+        // A preview's makes it stay, and nothing more.
+        if (group.preview === tab.id) area.endPreview(tab.id);
+        else ctx.props.onTabDoubleClick?.(tab);
       }}
       on:auxclick={(event) => {
         if (event.button === 1) area.close(group.id, tab.id);

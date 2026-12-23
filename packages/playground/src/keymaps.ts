@@ -159,6 +159,10 @@ export const INTELLIJ: KeymapPreset = {
     'view.tool.git': ['Alt+9'],
     'view.tool.commit': ['Alt+0'],
     'view.tool.terminal': ['Alt+F12'],
+    'view.hideToolWindows': ['Ctrl+Shift+F12'],
+    // Alt+Tab is the system's but on macOS.
+    'editor.nextSplitter': [],
+    'editor.previousSplitter': [],
     // Before Show Diff, which acts on one file: this is with two selected.
     'files.compare': ['Ctrl+D'],
     'files.compareFolders': ['Ctrl+D'],
@@ -356,6 +360,9 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'view.tool.git': ['Meta+9'],
     'view.tool.commit': ['Meta+0'],
     'view.tool.terminal': ['Alt+F12'],
+    'view.hideToolWindows': ['Meta+Shift+F12'],
+    'editor.nextSplitter': ['Alt+Tab'],
+    'editor.previousSplitter': ['Alt+Shift+Tab'],
     'files.compare': ['Meta+D'],
     'files.compareFolders': ['Meta+D'],
     'changes.showDiff': ['Meta+D'],
@@ -1089,6 +1096,7 @@ export const NETBEANS: KeymapPreset = {
     [EDITOR_ACTIONS.nextProblem]: ['F2', 'Ctrl+.'],
     [EDITOR_ACTIONS.previousProblem]: ['Shift+F2', 'Ctrl+,'],
     'navigate.fileStructure': ['Ctrl+F12', 'Ctrl+Shift+F12'],
+    'view.hideToolWindows': [],
     [EDITOR_ACTIONS.lineComment]: ['Ctrl+/', 'Ctrl+Shift+C'],
     [EDITOR_ACTIONS.deleteLine]: ['Ctrl+E'],
     [EDITOR_ACTIONS.matchBrace]: [],

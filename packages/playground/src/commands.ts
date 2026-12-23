@@ -243,6 +243,25 @@ export function setupCommands(
       closeTabs(c, isOther(c));
     },
   });
+  // WebStorm's Close Tabs to the Left and to the Right.
+  for (const [id, label, beyond] of [
+    ['editor.closeLeft', 'Close Tabs to the Left', (at: number, own: number) => at < own],
+    ['editor.closeRight', 'Close Tabs to the Right', (at: number, own: number) => at > own],
+  ] as const) {
+    const closes = (c: TabContext) => {
+      const { tabs } = group(c);
+      const own = tabs.findIndex((t) => t.id === c.tab);
+      return (t: Tab) => beyond(tabs.indexOf(t), own) && !isKept(t);
+    };
+    commands.register<TabContext>({
+      id,
+      label,
+      enabled: (c?: TabContext) => c !== undefined && group(c).tabs.some(closes(c)),
+      run: (c) => {
+        closeTabs(c, closes(c));
+      },
+    });
+  }
   commands.register<TabContext>({
     id: 'editor.closeAll',
     label: 'Close &All Tabs',
@@ -300,6 +319,83 @@ export function setupCommands(
       },
     });
     menus.contribute({ menu: 'editor/tab/split', item: { command: `editor.split.${direction}` } });
+  }
+  // Split and Move: the tab in the new split alone. A group's only tab would stay where it is.
+  for (const [direction, label] of [
+    ['right', 'Split and Move Right'],
+    ['down', 'Split and Move Down'],
+  ] as const) {
+    const id = `editor.splitAndMove.${direction}`;
+    commands.register<TabContext>({
+      id,
+      label,
+      enabled: (c?: TabContext) => c !== undefined && group(c).tabs.length > 1,
+      run: (c) => {
+        ed()?.moveToSplit(c.tab, c.group, c.group, direction);
+      },
+    });
+    menus.contribute({ menu: 'editor/tab/split', item: { command: id }, group: 'b' });
+  }
+  // The other groups', in a tab's menu only with some.
+  const isSplit = () => (ed()?.groups.length ?? 0) > 1;
+  const splits: [string, string, (area: EditorArea, c: TabContext) => void][] = [
+    [
+      'editor.moveToOpposite',
+      'Move To Opposite Group',
+      (area, c) => {
+        area.move(c.tab, c.group, area.neighbour(c.group).id);
+      },
+    ],
+    [
+      'editor.openInOpposite',
+      'Open In Opposite Group',
+      (area, c) => {
+        area.open(group(c).tabs.find((t) => t.id === c.tab) as Tab, area.neighbour(c.group).id);
+      },
+    ],
+    [
+      'editor.unsplit',
+      'Unsplit',
+      (area, c) => {
+        area.unsplit(c.group);
+      },
+    ],
+    [
+      'editor.unsplitAll',
+      'Unsplit All',
+      (area, c) => {
+        area.unsplit(c.group, true);
+      },
+    ],
+  ];
+  for (const [id, label, act] of splits) {
+    commands.register<TabContext>({
+      id,
+      label,
+      enabled: (c?: TabContext) => c !== undefined && isSplit(),
+      visible: isSplit,
+      run: (c) => {
+        act(ed() as EditorArea, c);
+      },
+    });
+    menus.contribute({ menu: 'editor/tab', item: { command: id }, group: 'b-split', order: 1 });
+  }
+  for (const [id, label, by] of [
+    ['editor.nextSplitter', 'Goto Next Splitter', 1],
+    ['editor.previousSplitter', 'Goto Previous Splitter', -1],
+  ] as const) {
+    commands.register({
+      id,
+      label,
+      enabled: isSplit,
+      run: () => {
+        const area = ed() as EditorArea;
+        const next = area.neighbour(area.activeGroupId, by);
+        area.activeGroupId = next.id;
+        // Its editor takes the keyboard.
+        if (next.activeTab) navigation.open(next.activeTab);
+      },
+    });
   }
   // Copy Path/Reference, as IntelliJ's (CopyReferencePopupGroup): the file's absolute path, as the
   // system writes it (`presentableUrl`), its name, or its path from the worktree's root, with `/`
@@ -465,6 +561,26 @@ export function setupCommands(
     const key = TOOL_SHORTCUTS[tool.id];
     if (key) keymap.bindDefault(key, `view.tool.${tool.id}`);
   }
+  // WebStorm's (Ctrl+Shift+F12, "Maximize editor pane"), and a double click on a tab.
+  commands.register({
+    id: 'view.hideToolWindows',
+    label: 'Hide All Tool Windows',
+    text: () => (tools.anyOpen ? 'Hide All Tool Windows' : 'Restore Tool Windows'),
+    enabled: () => tools.canToggleAll,
+    run: () => {
+      // The editor takes the keyboard back from one hidden with it.
+      const tab = target()?.closest('.cerebro-tool-window')
+        ? ed()?.activeGroup.activeTab
+        : undefined;
+      tools.toggleAll();
+      if (tab) navigation.open(tab);
+    },
+  });
+  menus.contribute({
+    menu: 'main/view/tools',
+    item: { command: 'view.hideToolWindows' },
+    group: 'z',
+  });
   // Search Everywhere, and the commands that open it on one of its tabs, as IntelliJ's.
   /** The active environment's Recent Files, as results. */
   const recentItems = () => {
@@ -563,7 +679,9 @@ export function setupCommands(
     item: { command: 'editor.closeOthers' },
     group: 'a-close',
   });
-  menus.contribute({ menu: 'editor/tab', item: { command: 'editor.closeAll' }, group: 'a-close' });
+  for (const id of ['editor.closeLeft', 'editor.closeRight', 'editor.closeAll']) {
+    menus.contribute({ menu: 'editor/tab', item: { command: id }, group: 'a-close' });
+  }
   menus.contribute({
     menu: 'editor/tab',
     item: { command: 'editor.closeAllButKept' },

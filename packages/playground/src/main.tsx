@@ -3108,6 +3108,8 @@ render(
                     : null
               }
               empty={() => <Empty />}
+              // As WebStorm's: the editor alone, and the tool windows back.
+              onTabDoubleClick={() => void services.commands.execute('view.hideToolWindows')}
               onTabContextMenu={(event, group, tab) =>
                 openContextMenu(services, 'editor/tab', event, {
                   group: group.id,

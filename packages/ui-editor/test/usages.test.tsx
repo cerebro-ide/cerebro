@@ -245,6 +245,8 @@ describe('usages at the caret', () => {
         usages: () => new Promise<Usage[]>((resolve) => (answer = resolve)),
       });
       await clickAt(root, 'extra', 1);
+      // The caret's own question asked first, so the last is the key's.
+      await settle();
       await toggle();
       const late = answer;
       await userEvent.keyboard('x');
