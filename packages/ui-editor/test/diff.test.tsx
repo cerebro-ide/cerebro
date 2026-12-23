@@ -85,6 +85,11 @@ describe('the diff editor', () => {
     expect(getComputedStyle(added).backgroundColor).toBe('rgb(41, 68, 54)');
     // Its lines' numbers too; on the left, a line where the added one would be.
     expect(right.querySelectorAll('.cm-gutterElement.cm-diff-gutter-inserted')).toHaveLength(1);
+    // Its number in a colour that's read on it, not the other lines'.
+    const colour = (selector: string) =>
+      getComputedStyle(right.querySelector(selector) as Element).color;
+    const numbers = '.cm-lineNumbers .cm-gutterElement';
+    expect(colour(`${numbers}.cm-diff-gutter-inserted`)).not.toBe(colour('.cm-gutters'));
     expect(left.querySelector('.cm-diff-before-inserted')?.textContent).toBe('');
     // Scrollbars avoid both sides' gutters.
     expect(root.querySelectorAll('.cm-gutters[data-scrollbar-obstacle]')).toHaveLength(2);

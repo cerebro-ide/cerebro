@@ -5918,7 +5918,9 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   A modified change's lines take its colour mixed 40% into the text's background, and its changed
   text the full colour, as IntelliJ's "ignored" colour (`MIDDLE_COLOR_FACTOR` 0.6); an inserted or
   deleted one is in the full colour. Each change's line numbers too, as IntelliJ paints the whole
-  gutter. Where a change has no lines on a side, a line in its colour where they would be.
+  gutter; the numbers there in the caret line's colour (changed 2026-12-23, Claude's choice, open to
+  change): the other lines' had a contrast of 1.04 to 1 on a modified line in the dark theme, 1.44 in
+  the light one, where this has 3.09 and 2.93 (computed from the tokens). Where a change has no lines on a side, a line in its colour where they would be.
 - **Synchronize Scrolling,** on to start with, as IntelliJ's: scrolling one side scrolls the other
   so the line a third of the way down is carried across the changes (`transferLine`) to the same
   height, in the same phase within its line (`SyncScrollSupport.syncVerticalScroll`); horizontally,
