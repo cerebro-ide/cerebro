@@ -130,6 +130,8 @@ export interface CodeEditorProps {
   softWrap?: () => boolean;
   /** Read reactively. Default: 4. */
   tabSize?: () => number;
+  /** What finds a TODO in a comment (`todoPattern`), read reactively. Default: TODO and FIXME. */
+  todos?: (() => RegExp) | undefined;
   /** How lines are indented, as the settings say. Read reactively. Default: 4 spaces. */
   indent?: () => Indent;
   /**
@@ -1650,8 +1652,10 @@ export function CodeEditor(props: CodeEditorProps): Node {
   const crumbs = kept((place: BreadcrumbsPlace | undefined) => (place ? breadcrumbs(place) : []));
   // The same layer, not drawn anew as another setting changes.
   const separators = methodSeparators();
+  const todos = kept((pattern: RegExp | undefined) => todoMarks(language !== undefined, pattern));
   const configure = () => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
+    todos(props.todos?.()),
     props.softWrap?.() ? EditorView.lineWrapping : [],
     EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
     sticky(props.stickyLines?.() ?? 0),
@@ -1805,7 +1809,6 @@ export function CodeEditor(props: CodeEditorProps): Node {
       : [],
     theme,
     syntaxHighlighting(highlight),
-    todoMarks(language !== undefined),
     ...(language ? [language] : []),
     settings.of(configure()),
     // The last, so that what else is behind the text shows over it, a breadcrumb's symbol too.

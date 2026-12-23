@@ -2391,10 +2391,18 @@ describe('files', () => {
       ui.request('search.text', { path: import.meta.dirname, query: '(', regex: true }),
     ).rejects.toMatchObject({ code: ErrorCodes.InvalidParams });
     // The files with a TODO's words: this one, for the next line's.
-    const todos = (await ui.request('search.todos', { path: import.meta.dirname })) as {
+    const todos = (await ui.request('search.todos', {
+      path: import.meta.dirname,
+      words: ['TODO'],
+    })) as {
       files: { path: string }[];
     };
     expect(todos.files.map((f) => f.path.split('/').at(-1))).toContain('host.test.ts');
+    for (const words of [undefined, ['']]) {
+      await expect(
+        ui.request('search.todos', { path: import.meta.dirname, words }),
+      ).rejects.toMatchObject({ code: ErrorCodes.InvalidParams });
+    }
     // Only the files the masks keep.
     const masked = (await ui.request('search.text', {
       path: import.meta.dirname,

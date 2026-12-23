@@ -25,6 +25,7 @@ import type { Occurrences } from './find-window.js';
 import { active, hostFor } from './environments.js';
 import { icon } from './icons.js';
 import { SearchHistory } from './search-history.js';
+import { todosFound } from './todo-words.js';
 
 /** A line found, as the host gives it. */
 export interface TextMatch {
@@ -239,6 +240,7 @@ export function Preview(props: { at: Place }) {
               end: props.at.end ?? props.at.column,
             })}
             revealFocus={false}
+            todos={todosFound}
           />
         );
       }}

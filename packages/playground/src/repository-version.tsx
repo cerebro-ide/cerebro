@@ -1,6 +1,7 @@
 import { signal } from '@cerebro-ide/reactive';
 import { CodeEditor, type AskAnnotation } from '@cerebro-ide/ui-editor';
 import type { Host } from './environments.js';
+import { todosFound } from './todo-words.js';
 
 /** What the host gives for a file at a commit: its text, that it's binary, or null if not there. */
 type FileAt = { text: string } | { binary: true } | null;
@@ -67,6 +68,7 @@ export function RepositoryVersion(props: {
             text={state.text}
             fontSize={props.fontSize}
             tabSize={props.tabSize}
+            todos={todosFound}
             reveal={() => at}
             annotate={props.annotate}
           />

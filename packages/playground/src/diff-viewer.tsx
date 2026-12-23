@@ -28,6 +28,7 @@ import { icon } from './icons.js';
 import { imageType } from './images.js';
 import { notesInDiff, settleNotes } from './review-notes.js';
 import { globalSettings } from './settings.js';
+import { todosFound } from './todo-words.js';
 
 /** The settings, kept between sessions. */
 const OPTIONS_KEY = 'cerebro.diff';
@@ -484,6 +485,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
             text: props.text,
             fontSize: props.fontSize,
             tabSize: props.tabSize,
+            todos: todosFound,
             collapse: () => collapse.get() && contextLines() !== undefined,
             context: () => contextLines() ?? 0,
             ignore: () => ignore.get(),

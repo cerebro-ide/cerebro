@@ -79,6 +79,8 @@ export interface DiffEditorProps extends Appearance, DiffNotesProps {
   fontSize?: () => number;
   /** Read reactively. Default: 4. */
   tabSize?: () => number;
+  /** What finds a TODO in a comment (`todoPattern`), read reactively. Default: TODO and FIXME. */
+  todos?: (() => RegExp) | undefined;
   /** Scrolling one side scrolls the other, read reactively. Default: true. */
   syncScroll?: () => boolean;
   /** Each change lined up across the sides, read reactively. Default: false, as IntelliJ's. */
@@ -389,8 +391,10 @@ export function DiffEditor(props: DiffEditorProps): Node {
   const numbers = { a: numbered(firstA), b: numbered(firstB) };
   const fileSide = props.fileSide ?? 'b';
   const around = aroundText(props, (n) => [String(n + (fileSide === 'a' ? firstA : firstB))]);
+  const todos = kept((pattern: RegExp | undefined) => todoMarks(language !== undefined, pattern));
   const configure = (side: Side): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
+    todos(props.todos?.()),
     EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
     appearance(props, numbers[side]),
     side === fileSide ? around() : [],
@@ -437,7 +441,6 @@ export function DiffEditor(props: DiffEditorProps): Node {
         theme,
         diffTheme,
         syntaxHighlighting(highlight),
-        todoMarks(language !== undefined),
         ...(language ? [language] : []),
       ],
     });

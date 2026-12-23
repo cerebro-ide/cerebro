@@ -18,6 +18,7 @@ import { active, currentHost, hostFor, showError, type Host } from './environmen
 import { stateOf } from './repository-state.js';
 import { settingsFor } from './settings.js';
 import { refreshAll } from './shelf.js';
+import { todosFound } from './todo-words.js';
 
 type ConflictSide = 'modified' | 'deleted';
 
@@ -270,6 +271,7 @@ async function mergeFile(
             theirs={revisions.theirs ?? ''}
             fontSize={() => settings.get('editor.fontSize') as number}
             tabSize={askedTabSize(`${worktree}/${path}`, settings)}
+            todos={todosFound}
             control={(given) => {
               if (settings.get('diff.merge.autoApplyNonConflicting') === true) {
                 given.applyNonConflicting('all');

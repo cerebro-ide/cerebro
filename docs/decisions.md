@@ -4597,8 +4597,12 @@ The choices below are Claude's, open to change.
   folders kept.
 - **ripgrep finds the files, the UI the comments,** as the parsers are there. Read every 5 seconds while
   the window shows and as the focus comes back, a file parsed again only when its text is another.
-- **Not yet:** the Scope Based tab (Cerebro has no scopes); patterns of one's own and filters by them
-  (Settings → Editor → TODO); a TODO's next lines in the window; Navigate with Single Click.
+- **Words of one's own** (added 2026-12-23): Settings → Editor → TODO has the words one starts with,
+  `TODO, FIXME` to begin with, for every project, as WebStorm's. `HACK` or `XXX`, say, or what an agent
+  marks its shortcuts with. Words, where WebStorm has a table of regular expressions: the host looks
+  for them with ripgrep and the editor with JavaScript's, which don't read every expression alike.
+- **Not yet:** the Scope Based tab (Cerebro has no scopes); filters by the words, and each one's icon and
+  colour; a TODO's next lines in the window; Navigate with Single Click.
 
 ## Who wrote each line (2026-12-23)
 

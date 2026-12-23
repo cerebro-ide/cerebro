@@ -705,7 +705,13 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     }
   });
   // The TODO tool window's: apart from Find in Files' search, which a new one stops.
-  connection.onRequest('search.todos', (params) => todoFiles(text(params, 'path'), options.rg));
+  connection.onRequest('search.todos', (params) => {
+    const { words } = params as { words?: unknown };
+    if (!Array.isArray(words) || !words.every((word) => typeof word === 'string' && word !== '')) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'words must be a list of words');
+    }
+    return todoFiles(text(params, 'path'), words as string[], options.rg);
+  });
   connection.onRequest('fs.write', async (params) => {
     const content = (params as { text?: unknown }).text;
     if (typeof content !== 'string') {

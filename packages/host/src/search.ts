@@ -213,13 +213,19 @@ export interface TodoFiles {
 const TODO_LIMIT = 10_000;
 
 /**
- * The files in a folder with `TODO` or `FIXME` in them, in either case, by path, for the UI to find
+ * The files in a folder with any of `words` in them, in either case, by path, for the UI to find
  * which are in comments: it has the languages' parsers.
  */
-export async function todoFiles(folder: string, rg?: string): Promise<TodoFiles> {
+export async function todoFiles(
+  folder: string,
+  words: readonly string[],
+  rg?: string,
+): Promise<TodoFiles> {
+  if (words.length === 0) return { files: [], limited: false };
+  const any = words.map((word) => word.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|');
   const { matches, limited } = await searchText(
     folder,
-    { query: '\\b(todo|fixme)\\b', regex: true, limit: TODO_LIMIT },
+    { query: `\\b(${any})\\b`, regex: true, limit: TODO_LIMIT },
     rg,
   );
   const files: TodoFiles['files'] = [];

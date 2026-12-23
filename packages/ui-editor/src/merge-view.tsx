@@ -41,6 +41,7 @@ import {
   theme,
   variable,
 } from './editor.js';
+import { kept } from './kept.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
 import { linesText, mergeChanges, resolveConflict, type Lines, type MergeChange } from './merge.js';
@@ -56,6 +57,8 @@ export interface MergeEditorProps {
   fontSize?: () => number;
   /** Read reactively. Default: 4. */
   tabSize?: () => number;
+  /** What finds a TODO in a comment (`todoPattern`), read reactively. Default: TODO and FIXME. */
+  todos?: (() => RegExp) | undefined;
   /** Given the merge's controls, once it shows. */
   control?: (merge: MergeControl) => void;
 }
@@ -250,8 +253,10 @@ export function MergeEditor(props: MergeEditorProps): Node {
 
   const language = languageFor(props.path);
   const settings = [new Compartment(), new Compartment(), new Compartment()] as const;
+  const todos = kept((pattern: RegExp | undefined) => todoMarks(language !== undefined, pattern));
   const configure = (): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
+    todos(props.todos?.()),
     EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
   ];
   let modified = false;
@@ -314,7 +319,6 @@ export function MergeEditor(props: MergeEditorProps): Node {
         theme,
         mergeTheme,
         syntaxHighlighting(highlight),
-        todoMarks(language !== undefined),
         ...(language ? [language] : []),
         compartment.of(configure()),
         EditorView.updateListener.of((update) => {

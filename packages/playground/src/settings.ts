@@ -30,6 +30,7 @@ registry.registerPage({ id: 'editor/font', title: 'Font', parent: 'editor', orde
 // IntelliJ's Code Style, for every language (IntelliJ has a page per language too).
 registry.registerPage({ id: 'editor/codeStyle', title: 'Code Style', parent: 'editor', order: 3 });
 registry.registerPage({ id: 'editor/inlays', title: 'Inlay Hints', parent: 'editor', order: 4 });
+registry.registerPage({ id: 'editor/todo', title: 'TODO', parent: 'editor', order: 5 });
 registry.registerPage({ id: 'keymap', title: 'Keymap', order: 3 });
 // The plugins, theirs to turn on or off, after Keymap as IntelliJ's.
 registry.registerPage({ id: 'plugins', title: 'Plugins', order: 4 });
@@ -286,6 +287,17 @@ for (const [kind, title, description] of INLAY_KINDS) {
     default: true,
   });
 }
+// WebStorm's page (its documentation, "TODO comments"), of words here where its are patterns.
+registry.register({
+  id: 'editor.todoWords',
+  title: 'Words',
+  description:
+    'What a TODO comment starts with, in either case: coloured in the editor, and listed in the TODO tool window.',
+  page: 'editor/todo',
+  type: 'string',
+  default: 'TODO, FIXME',
+  scopes: ['global'],
+});
 // WebStorm's, by its documentation ("Notifications").
 registry.register({
   id: 'notifications.balloons',

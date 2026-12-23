@@ -5,6 +5,7 @@ import { userEvent } from 'vitest/browser';
 import { documentFor } from '../src/documents.js';
 import { useProjects, workspace } from '../src/environments.js';
 import { preview } from '../src/find-window.js';
+import { globalSettings } from '../src/settings.js';
 import { TODO_SETTLE, TodoTabs, TodoView } from '../src/todo.js';
 import { FakeHost, project } from './fakes.js';
 
@@ -97,6 +98,24 @@ describe('the TODO tool window', () => {
     await expect.poll(note).toBe('No TODO items found');
   });
 
+  it('lists those that start with the words Settings → Editor → TODO has, as they change', async () => {
+    files = [{ path: '/r/a.ts', text: '// TODO one\n// HACK: two\n' }];
+    const { rows } = mount();
+    await expect.poll(rows).toEqual(['a.ts1 TODO item', '1// TODO one']);
+    globalSettings.layers.global.set('editor.todoWords', ' hack, XXX:;@to-do ');
+    try {
+      await expect.poll(rows).toEqual(['a.ts1 TODO item', '2// HACK: two']);
+      expect(host.params('search.todos').at(-1)).toEqual({
+        path: '/r',
+        words: ['hack', 'XXX', 'to-do'],
+      });
+      globalSettings.layers.global.set('editor.todoWords', ' , ');
+      await expect.poll(() => host.params('search.todos').at(-1)).toMatchObject({ words: [] });
+    } finally {
+      globalSettings.layers.global.reset('editor.todoWords');
+    }
+  });
+
   it('asks once at a time, and says in the console why it can’t', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const answer = host.answers['search.todos'] as () => unknown;
@@ -107,7 +126,7 @@ describe('the TODO tool window', () => {
       host.asked.length = 0;
       mount();
       window.dispatchEvent(new Event('focus'));
-      expect(host.params('search.todos')).toEqual([{ path: '/r' }]);
+      expect(host.params('search.todos')).toEqual([{ path: '/r', words: ['TODO', 'FIXME'] }]);
       await expect.poll(() => error.mock.calls.length).toBe(1);
     } finally {
       host.answers['search.todos'] = answer;

@@ -31,6 +31,7 @@ import { TreeModel, TreeView, type TreeSource } from '@cerebro-ide/ui-tree';
 import { documentFor } from './documents.js';
 import { icon } from './icons.js';
 import { natural } from './compare.js';
+import { todosFound } from './todo-words.js';
 
 /** Each file's errors and warnings, by path, as its language server last gave them. */
 export const fileProblems = new ObservableMap<string, readonly Problem[]>();
@@ -558,6 +559,7 @@ function ProblemPreview(props: {
             document={document}
             reveal={() => place.get()}
             revealFocus={false}
+            todos={todosFound}
             problems={(text) => props.problems(props.path, text)}
           />
         ) : null;
