@@ -126,6 +126,7 @@ describe('its title', () => {
     expect(titleOf({ ...spec, range: { from: 'refs/remotes/origin/main' } })).toBe(
       'b.ts (origin/main)',
     );
+    expect(titleOf({ ...spec, range: { from: 'file:/r/c.ts' } })).toBe('c.ts vs b.ts');
   });
 
   it('moves to a tab of its opener, between the same commits, from its Settings', async () => {

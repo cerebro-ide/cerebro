@@ -12,6 +12,7 @@ import {
   DiffViewer,
   diffsInTabs,
   BEFORE_SESSION,
+  comparedName,
   revisionName,
   setupDiffViewer,
   sideTitles,
@@ -94,6 +95,13 @@ describe('a diff’s sides’ names', () => {
     ]);
     // A commit's, as IntelliJ's `DiffActionExecutor`: its hash, and Local.
     expect(sideTitles({ from: '0123456789ab' }, 'main')).toEqual(['01234567', 'Local']);
+    // Another file: the two's names, with their folders' where they're the same.
+    expect(sideTitles({ from: 'file:/r/a.png' }, 'main', 'x/b.png')).toEqual(['a.png', 'b.png']);
+    const swapped = { from: 'file:/r/y/a.ts', swapped: true as const };
+    expect(sideTitles(swapped, 'main', 'x/a.ts')).toEqual(['x/a.ts', 'y/a.ts']);
+    expect(comparedName(swapped, 'x/a.ts')).toBe('x/a.ts vs y/a.ts');
+    expect(comparedName({ from: 'refs/tags/v1' }, 'x/a.ts')).toBeUndefined();
+    expect(comparedName(undefined, 'x/a.ts')).toBeUndefined();
     expect(revisionName('refs/remotes/origin/main')).toBe('origin/main');
     expect(revisionName('0123456789ab')).toBe('01234567');
     expect(sideTitles({ from: `${BEFORE_SESSION}s` }, 'main')).toEqual([

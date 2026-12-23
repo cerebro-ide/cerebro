@@ -691,16 +691,18 @@ export function FileDiff(props: {
  * A diff's sides' names: at two commits, theirs, shortened; against a branch or a tag, its name and
  * the current `branch`'s, as local; against a commit, its hash and "Local"; else the last commit's
  * and "Your version", as IntelliJ names a file as it is (a claim, from memory). Swapped, the other
- * way round.
+ * way round. Compared with another file, the two files' names (`path` is the one's that's shown).
  */
 export const sideTitles = (
   range: { from: string; to?: string; swapped?: true } | undefined,
   branch?: string,
+  path = '',
 ): [string, string] => {
   if (range?.swapped) {
-    const [theirs, local] = sideTitles({ from: range.from }, branch);
+    const [theirs, local] = sideTitles({ from: range.from }, branch, path);
     return [local, theirs];
   }
+  if (range?.from.startsWith(FILE)) return filesNamed(range.from.slice(FILE.length), path);
   if (!range) return ['HEAD', 'Your version'];
   // IntelliJ's `DvcsCompareWithAction` and `VcsDiffUtil.getRevisionTitle`, read in its source.
   if (range.to === undefined) {
@@ -715,6 +717,23 @@ export const sideTitles = (
 
 /** Where the host keeps the files as they were before each agent's session: a ref each. */
 export const BEFORE_SESSION = 'refs/worktree/cerebro/sessions/';
+
+/** Before a file's path, where a diff's other side is another file, not a revision: no ref has a `:`. */
+export const FILE = 'file:';
+
+/** Two files' names to tell them apart: with their folders', where they're the same. */
+const filesNamed = (a: string, b: string): [string, string] => {
+  const last = (path: string, parts: number) => path.split('/').slice(-parts).join('/');
+  const parts = last(a, 1) === last(b, 1) ? 2 : 1;
+  return [last(a, parts), last(b, parts)];
+};
+
+/** A diff's name, where it's of two files: IntelliJ's "a.ts vs b.ts" (a claim, from memory). */
+export const comparedName = (
+  range: { from: string; swapped?: true } | undefined,
+  path: string,
+): string | undefined =>
+  range?.from.startsWith(FILE) ? sideTitles(range, undefined, path).join(' vs ') : undefined;
 
 /** A revision's name to show: a branch's or a tag's (`refs/tags/v1` is `v1`), or a short hash. */
 export const revisionName = (revision: string): string => {

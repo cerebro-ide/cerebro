@@ -54,7 +54,7 @@ import { sessionName, sessionOf, sessionShown } from './sessions.js';
 import { branchName, natural } from './git-refs.js';
 import { isFavorite, repositoryOf } from './branch-favorites.js';
 import { directoryTree } from './directory-tree.js';
-import { BEFORE_SESSION } from './diff-viewer.js';
+import { BEFORE_SESSION, comparedName, FILE } from './diff-viewer.js';
 import { favoriteIcon, icon } from './icons.js';
 import { KeptLists } from './kept-lists.js';
 import { carets } from './navigation.js';
@@ -98,7 +98,8 @@ const reviewed = new KeptLists<Reviewed>('cerebro.reviewed');
 /**
  * Two commits to compare (a turn's snapshots); or a commit, a branch or a tag (named in full, as
  * `refs/tags/v1`) with the file as it is: Compare with Branch or Tag, or a session's changes. The
- * file as it is, is on the right, or on the left if `swapped` (Swap Branches).
+ * file as it is, is on the right, or on the left if `swapped` (Swap Branches). Or, with another
+ * file's path after `file:` (`FILE`), that file and this one, both as they are.
  */
 export interface Range {
   from: string;
@@ -125,6 +126,7 @@ type Item =
  * A diff tab's id: the file's path in the worktree, marked as a diff, against its last commit
  * (`diff:path`), between two commits (`diff@from..to:path`), or against a branch or tag as it is
  * (`diff@refs/heads/b..:path`), or as it is against one (`diff@..refs/heads/b:path`). A ref's name has neither `..` nor `:` (git check-ref-format).
+ * Another file's path after `diff@` may have both: it's encoded.
  */
 const DIFF = 'diff';
 
@@ -134,11 +136,18 @@ export const fileTab = (worktree: string, path: string): Tab => ({
   title: path.split('/').at(-1) as string,
 });
 
-const rangeId = ({ from, to, swapped }: Range) => (swapped ? `..${from}` : `${from}..${to ?? ''}`);
+const encoded = (from: string) =>
+  from.startsWith(FILE) ? encodeURIComponent(from).replaceAll('.', '%2E') : from;
+/** Encoded, `FILE` is still no start of a commit's hash or a full ref. */
+const decoded = (from: string) =>
+  from.startsWith(encodeURIComponent(FILE)) ? decodeURIComponent(from) : from;
+
+const rangeId = ({ from, to, swapped }: Range) =>
+  swapped ? `..${encoded(from)}` : `${encoded(from)}..${to ?? ''}`;
 
 export const diffTab = (path: string, range?: Range): Tab => ({
   id: range ? `${DIFF}@${rangeId(range)}:${path}` : `${DIFF}:${path}`,
-  title: path.split('/').at(-1) as string,
+  title: comparedName(range, path) ?? (path.split('/').at(-1) as string),
 });
 
 const DIFF_ID = /^diff(?:@([^:]*?)\.\.([^:]*))?:(.*)$/s;
@@ -174,11 +183,11 @@ export function tabPath(tabId: string): string | undefined {
   return diffPath(tabId) ?? revisionOf(tabId)?.path ?? tabId;
 }
 
-/** The commits a diff tab compares, if it compares two. */
+/** What a diff tab compares its file with or between, if not with its last commit. */
 export function diffRange(tabId: string): Range | undefined {
   const match = DIFF_ID.exec(tabId);
   if (match?.[1] === undefined) return undefined;
-  const [left, right] = [match[1], match[2] as string];
+  const [left, right] = [decoded(match[1]), decoded(match[2] as string)];
   if (left === '') return { from: right, swapped: true };
   return right ? { from: left, to: right } : { from: left };
 }

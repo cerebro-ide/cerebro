@@ -1,10 +1,11 @@
-import { Environments } from '@cerebro-ide/layout';
+import { Environments, type Tab } from '@cerebro-ide/layout';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { diffSource, type EditorDocument } from '@cerebro-ide/ui-editor';
 import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/bookmarks.js';
 import { diffTab, revisionTab } from '../src/changes.js';
 import { compareTab } from '../src/compare-branches.js';
+import { comparisonOf } from '../src/compare-files.js';
 import { icon } from '../src/icons.js';
 import { agentSessions } from '../src/agents.js';
 import { documentFor, documentRead } from '../src/documents.js';
@@ -2768,6 +2769,143 @@ describe('the Project view’s menu', () => {
     env().editor.open({ id: 'untitled-9', title: 'untitled-9' });
     expect(await directory()).toEqual({ path: '/r/gen', directory: true });
     env().editor.close(env().editor.activeGroupId, 'untitled-9');
+  });
+
+  it('compares the two files selected, or one with another chosen, or with the editor’s', async () => {
+    const files = ['a.ts', 'b.ts'].map((name) => ({ path: `/r/${name}`, name, kind: 'file' }));
+    answers.set('fs.list', ({ path }: { path: string }) =>
+      path === '/r'
+        ? [{ path: '/r/dir', name: 'dir', kind: 'directory' }, ...files]
+        : path === '/s'
+          ? [{ path: '/s/x.ts', name: 'x.ts', kind: 'file' }]
+          : [],
+    );
+    answers.set('git.files', ['a.ts', 'b.ts', 'dir/c.d.ts']);
+    const shown = document.querySelector('.cerebro-tool-window[data-id="project"]') !== null;
+    if (!shown) await userEvent.click(stripe('project'));
+    window.dispatchEvent(new Event('focus'));
+    const compared = () => calls.filter((call) => call[0] === 'diff').at(-1)?.[1];
+    const from = (path: string) => ({ from: `file:${path}` });
+    // Two, with the key: the first on the left.
+    await userEvent.click(await vi.waitUntil(() => row('/r/a.ts')));
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(row('/r/b.ts'));
+    await userEvent.keyboard('{/Shift}{Control>}d{/Control}');
+    await expect
+      .poll(compared)
+      .toMatchObject({ project: '/r', env: '/r', path: 'b.ts', range: from('/r/a.ts') });
+    // One of them a folder: not files to compare.
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('/r/dir'));
+    await userEvent.keyboard('{/Control}');
+    const last = calls.length;
+    await userEvent.keyboard('{Control>}d{/Control}');
+    expect(calls.slice(last).filter((call) => call[0] === 'diff')).toEqual([]);
+    // One, with another chosen by its name, itself not listed; cancelled, nothing opens.
+    const before = calls.length;
+    await userEvent.click(row('/r/a.ts'));
+    for (const key of ['{Escape}', 'c.d{Enter}']) {
+      await userEvent.click(row('/r/a.ts'), { button: 'right' });
+      await userEvent.click(menuItem('Compare With…'));
+      await vi.waitUntil(() => document.querySelectorAll('.cerebro-popup-item').length === 2);
+      if (key === '{Escape}') {
+        await userEvent.keyboard(key);
+        await expect.poll(() => document.querySelector('.cerebro-popup')).toBeNull();
+        expect(calls.slice(before).filter((call) => call[0] === 'diff')).toEqual([]);
+        continue;
+      }
+      await userEvent.keyboard('c.d');
+      await expect.poll(() => document.querySelectorAll('.cerebro-popup-item').length).toBe(1);
+      await userEvent.keyboard('{Enter}');
+    }
+    await expect.poll(compared).toMatchObject({ path: 'dir/c.d.ts', range: from('/r/a.ts') });
+    // With the editor's: the selected file on the left.
+    const { id: group, active: was } = env().editor.activeGroup;
+    env().editor.open({ id: '/r/b.ts', title: 'b.ts' });
+    await userEvent.click(row('/r/a.ts'), { button: 'right' });
+    await userEvent.click(menuItem('Compare File with Editor'));
+    await expect.poll(compared).toMatchObject({ path: 'b.ts', range: from('/r/a.ts') });
+    // Itself in the editor: nothing to compare.
+    await userEvent.click(row('/r/b.ts'), { button: 'right' });
+    expect(await menuItems()).not.toContain('Compare File with Editor');
+    await userEvent.keyboard('{Escape}');
+    // The files can't be listed: said so.
+    answers.set('git.files', new Error('EACCES'));
+    await userEvent.click(row('/r/a.ts'), { button: 'right' });
+    await userEvent.click(menuItem('Compare With…'));
+    await expect.poll(() => notifications.all.get(0)?.title).toBe('Cannot Compare Files');
+    env().editor.close(group, '/r/b.ts');
+    if (was !== undefined) env().editor.activate(group, was);
+    for (const method of ['fs.list', 'git.files']) answers.delete(method);
+    if (!shown) await userEvent.click(stripe('project'));
+  });
+
+  it('shows two files’ diff as a tab, read again once the other’s edits are saved', async () => {
+    const { id: group, active: was } = env().editor.activeGroup;
+    const tab = comparisonOf('/r', '/r/x/one..two.ts', '/r/two.ts') as Tab;
+    expect(tab.title).toBe('one..two.ts vs two.ts');
+    const other = (await documentFor('/r/x/one..two.ts')) as EditorDocument;
+    env().editor.open(tab);
+    const asked = () =>
+      host('/r')
+        .params('git.diff')
+        .filter((p) => (p as { from?: string }).from === 'file:/r/x/one..two.ts').length;
+    await expect.poll(asked).toBeGreaterThan(0);
+    other.replace('edited\n');
+    const before = asked();
+    other.saved();
+    await expect.poll(asked).toBeGreaterThan(before);
+    env().editor.close(group, tab.id);
+    if (was !== undefined) env().editor.activate(group, was);
+  });
+
+  it('compares the editor’s selection, or its file, with the clipboard', async () => {
+    const { id: group, active: was } = env().editor.activeGroup;
+    const read = vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue('copied');
+    env().editor.open({ id: '/r/clip.ts', title: 'clip.ts' });
+    const clip = await vi.waitUntil(() => {
+      const shown = code();
+      return shown?.textContent.includes('/r/clip.ts') ? shown : undefined;
+    });
+    const sides = () =>
+      [
+        ...(document
+          .querySelector('.cerebro-dialog .cerebro-editor-diff')
+          ?.shadowRoot?.querySelectorAll('.cm-content') ?? []),
+      ].map((side) => side.textContent);
+    await userEvent.click(clip);
+    for (const [keys, text] of [
+      ['{Control>}{Home}{/Control}', '// /r/clip.tsconst a = 1;'],
+      ['{Control>}{Home}{/Control}{Shift>}{ArrowRight}{ArrowRight}{/Shift}', '//'],
+    ] as const) {
+      await userEvent.keyboard(keys);
+      await userEvent.click(clip, { button: 'right', position: { x: 8, y: 8 } });
+      await userEvent.click(menuItem('Compare with Clipboard'));
+      await expect.poll(sides).toEqual(['copied', text]);
+      expect(document.querySelector('.cerebro-dialog')?.textContent).toContain(
+        'Clipboard vs clip.ts',
+      );
+      await userEvent.keyboard('{Escape}');
+      await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    }
+    read.mockRestore();
+    env().editor.close(group, '/r/clip.ts');
+    if (was !== undefined) env().editor.activate(group, was);
+  });
+
+  it('lists the TODO comments in their tool window', async () => {
+    answers.set('search.todos', { files: [], limited: false });
+    await userEvent.click(stripe('todo'));
+    const todo = () => document.querySelector('.cerebro-tool-window[data-id="todo"]');
+    await expect.poll(() => host('/r').params('search.todos').length).toBeGreaterThan(0);
+    // The current file's: of the one shown.
+    const tab = [...(todo()?.querySelectorAll('[role="tab"]') ?? [])].find(
+      (b) => b.textContent === 'Current File',
+    ) as Element;
+    await userEvent.click(tab);
+    await userEvent.click(stripe('todo'));
+    expect(todo()).toBeNull();
+    answers.delete('search.todos');
   });
 
   it('deletes the file or folder it’s opened on to the trash, once asked', async () => {

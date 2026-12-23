@@ -1526,14 +1526,23 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const changes = await listChangesBetween(worktree, between.from, between.to, git);
     return between.swapped ? changes.map(reversed) : changes;
   });
+  /** Before a path, in place of a revision: no ref's name has a `:`. */
+  const FILE = 'file:';
   // A file's two sides for its diff: as last committed (where it was, if renamed), and as it is;
-  // or at one commit and another. Binary, if either side is, in base64: JSON carries no bytes.
+  // or at one commit and another; or another file (`from` is `file:` and its path) and it, both as
+  // they are. Binary, if either side is, in base64: JSON carries no bytes.
   connection.onRequest('git.diff', async (params) => {
     const worktree = text(params, 'path');
     const file = text(params, 'file');
     const between = range(params);
     let sides: (Uint8Array | undefined)[];
-    if (between) {
+    if (between?.from.startsWith(FILE)) {
+      sides = await Promise.all(
+        [between.from.slice(FILE.length), join(worktree, file)].map((path) =>
+          refusing(readFileBytes(path)),
+        ),
+      );
+    } else if (between) {
       const { from, to } = between;
       // From before a session: with the files git doesn't track, which it may have changed too.
       const listed = from.startsWith(SESSIONS)

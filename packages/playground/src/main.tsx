@@ -100,6 +100,7 @@ import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
 import { setupRenameFile } from './rename-file.js';
+import { setupCompareFiles } from './compare-files.js';
 import { setupFileClipboard } from './file-clipboard.js';
 import {
   OPTIONS_MENU as STRUCTURE_OPTIONS,
@@ -195,6 +196,7 @@ import '@cerebro-ide/ui-toolbar/styles.css';
 import '@cerebro-ide/ui-image/styles.css';
 import {
   diffsInTabs,
+  FILE,
   FileDiff,
   setupDiffViewer,
   sideTitles,
@@ -641,6 +643,7 @@ setupOpenOnGitHub(services, { activeTab: () => editor()?.activeGroup.active });
 setupRemotes(services);
 watchState();
 setupHistory(services, { activeTab: () => editor()?.activeGroup.active });
+setupCompareFiles(services, { activeTab: () => editor()?.activeGroup.active, open: openTab });
 setupDelete(services, { reload: reloadAll });
 setupRenameFile(services, { editor });
 setupFileClipboard(services, {
@@ -2815,6 +2818,11 @@ function Diff(props: {
   // Read again as a commit's made, whoever made it, for HEAD's side; and with the focus back, as in a
   // diff's window, for a file that's no document: an image an agent wrote over.
   const refs = computed(() => stateOf(props.env).refs);
+  /** The other file, where it's compared with one: read again once its edits are saved. */
+  const other = props.range?.from.startsWith(FILE)
+    ? props.range.from.slice(FILE.length)
+    : undefined;
+  const otherEdited = () => other !== undefined && documentRead(other)?.modified.get();
   const focused = signal(0);
   const refocus = () => {
     focused.set(focused.peek() + 1);
@@ -2829,7 +2837,7 @@ function Diff(props: {
     <FileDiff
       services={services}
       path={props.path}
-      {...(document ? { version: () => [refs.get(), focused.get()] } : {})}
+      {...(document ? { version: () => [refs.get(), focused.get(), otherEdited()] } : {})}
       read={async () => {
         const diff = host.request('git.diff', {
           path: props.env,
@@ -2841,7 +2849,7 @@ function Diff(props: {
         if (document) await read;
         return (await diff) as DiffSides;
       }}
-      titles={sideTitles(props.range, currentBranch(props.env))}
+      titles={sideTitles(props.range, currentBranch(props.env), props.path)}
       {...(props.line === undefined ? {} : { scrollTo: { line: props.line } })}
       {...(document ? { document } : { now: () => documentRead(file)?.text.get().toString() })}
       scopes={(text) =>

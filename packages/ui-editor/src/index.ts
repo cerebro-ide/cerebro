@@ -2,6 +2,7 @@ export {
   hasEditorAction,
   runEditorAction,
   selectedLines,
+  selectedText,
   showHintIn,
   selectionIn,
   type EditorAction,

@@ -151,6 +151,8 @@ export const INTELLIJ: KeymapPreset = {
     'view.tool.git': ['Alt+9'],
     'view.tool.commit': ['Alt+0'],
     'view.tool.terminal': ['Alt+F12'],
+    // Before Show Diff, which acts on one file: this is with two selected.
+    'files.compare': ['Ctrl+D'],
     'changes.showDiff': ['Ctrl+D'],
     'log.files.showDiff': ['Ctrl+D'],
     // Show Diff's, which IntelliJ's Compare with Current takes in the Log's branches.
@@ -337,6 +339,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'view.tool.git': ['Meta+9'],
     'view.tool.commit': ['Meta+0'],
     'view.tool.terminal': ['Alt+F12'],
+    'files.compare': ['Meta+D'],
     'changes.showDiff': ['Meta+D'],
     'log.files.showDiff': ['Meta+D'],
     // Show Diff's, which IntelliJ's Compare with Current takes in the Log's branches.
