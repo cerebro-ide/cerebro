@@ -7500,7 +7500,9 @@ changed, in a tool window of its own (the Commit tool window's, until 2026-11-03
   agent can't change a file before it's taken; the other hooks don't wait.
 - **In a tool window of its own, Agent Changes** (changed 2026-11-03, Ido: "it shouldn't be in
   the commit window, it should have it's own panel", "similar to the FS and the git panels"), on
-  the left stripe after Commit: each turn, the latest first, with its time and prompt; expanded,
+  the left stripe after Commit: each turn, the latest first, its prompt and then when it ended (the
+  time today, else the day, and both on the pointer: 2026-12-23; it was the time alone, so an old
+  turn read as today's); expanded,
   the files it changed, each opening the file (double click, Enter, F4) or the diff between the two
   snapshots (Ctrl/Cmd+D; a tab id `diff@from..to:path`). The Commit window's Show Diff, Jump to
   Source, Refresh, Expand All and Collapse All act on whichever of the two has the keyboard. Its

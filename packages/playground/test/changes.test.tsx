@@ -25,7 +25,7 @@ import {
   type Turn,
 } from '../src/changes.js';
 import { DiffWithWorkingTree, setupDiffWithWorkingTree } from '../src/diff-with-working-tree.js';
-import { formatCommitDate } from '../src/dates.js';
+import { formatBriefDate, formatCommitDate } from '../src/dates.js';
 import { documentFor, unsavedFiles } from '../src/documents.js';
 import {
   active,
@@ -2109,9 +2109,6 @@ describe('the Agent Changes window', () => {
     },
     { id: 't1', start: 'a', end: 'b', prompt: '', session: 's', time: Date.UTC(2026, 9, 3, 8) },
   ];
-  const time = (t: number) =>
-    new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
   it('says there are no turns yet', async () => {
     git.turns = [];
     mount(AgentChangesView);
@@ -2170,15 +2167,17 @@ describe('the Agent Changes window', () => {
       ],
     };
     mount(AgentChangesView);
-    await expect
-      .poll(rows)
-      .toEqual([
-        'New session2 turns',
-        `${time(TURNS[0]?.time as number)} Fix the tests`,
-        `Turn at ${time(TURNS[1]?.time as number)}`,
-      ]);
+    await expect.poll(rows).toEqual([
+      'New session2 turns',
+      // With its day: a session's turns go over several.
+      `Fix the tests${formatBriefDate(TURNS[0]?.time as number)}`,
+      `Turn${formatBriefDate(TURNS[1]?.time as number)}`,
+    ]);
     expect(row('turn:t2').querySelector('[title]')?.getAttribute('title')).toBe(
       'Fix the tests\nand more',
+    );
+    expect(row('turn:t2').querySelector<HTMLElement>('.playground-turn__time')?.title).toBe(
+      formatCommitDate(TURNS[0]?.time as number),
     );
     await userEvent.dblClick(row('turn:t2'));
     await expect.poll(rows).toHaveLength(6);
@@ -2259,7 +2258,7 @@ describe('the Agent Changes window', () => {
     expect(open()).toEqual(['true', 'false', 'false']);
     // Those of no session have no changes as one.
     await userEvent.dblClick(row('session:'));
-    await expect.poll(() => rows().at(-1)).toMatch(/Of old$/);
+    await expect.poll(() => rows().at(-1)).toMatch(/^Of old/);
     // A session's row stands for no files.
     expect(commands.isEnabled('changes.showDiff', FROM_AGENT)).toBe(false);
     area?.close(area.activeGroupId, sessionTab('known').id);
@@ -2284,7 +2283,7 @@ describe('the Agent Changes window', () => {
         'b.ts',
         'c.ts',
         'a.ts',
-        `${time(TURNS[0]?.time as number)} Fix the tests`,
+        `Fix the tests${formatBriefDate(TURNS[0]?.time as number)}`,
       ]);
     // Its diffs are from before the session to the file as it is, through all of its files.
     await userEvent.click(row('all:s:src/b.ts'));

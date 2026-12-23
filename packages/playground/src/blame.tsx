@@ -23,6 +23,7 @@ import type { Tab } from '@cerebro-ide/layout';
 import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import type { TabContext } from './commands.js';
 import { diffTab, notCommitted, revisionOf, revisionTab } from './changes.js';
+import { formatPrettyDate } from './dates.js';
 import { active, gitRepository, hostFor } from './environments.js';
 import { EMPTY_TREE } from './git-log.js';
 import { notifications } from './notifications.js';
@@ -197,19 +198,6 @@ export function shortenName(input: string, type: NameType): string {
   // Emails are lower case, names capitalised.
   if (fromEmail && /^\p{Ll}/u.test(one)) one = (one[0] as string).toUpperCase() + one.slice(1);
   return one;
-}
-
-const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-
-/** IntelliJ's `DateFormatUtil.formatPrettyDate`: Today, Yesterday, else the date. */
-export function formatPrettyDate(time: number, now = Date.now()): string {
-  const date = new Date(time);
-  const today = new Date(now);
-  if (sameDay(date, today)) return 'Today';
-  if (sameDay(date, new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1))) {
-    return 'Yesterday';
-  }
-  return date.toLocaleDateString(undefined, { dateStyle: 'short' });
 }
 
 /**

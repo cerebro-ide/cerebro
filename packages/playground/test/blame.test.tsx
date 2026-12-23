@@ -4,7 +4,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { TextAnnotation } from '@cerebro-ide/ui-editor';
 import {
   annotationFor,
-  formatPrettyDate,
   PALETTE,
   present,
   readView,
@@ -15,6 +14,7 @@ import {
   type Blame,
 } from '../src/blame.js';
 import { revisionTab } from '../src/changes.js';
+import { formatBriefDate, formatPrettyDate } from '../src/dates.js';
 import { useProjects, workspace } from '../src/environments.js';
 import { notifications } from '../src/notifications.js';
 import { readState } from '../src/repository-state.js';
@@ -168,6 +168,11 @@ describe('dates, as IntelliJ’s formatPrettyDate', () => {
     expect(formatPrettyDate(older, NOW)).toBe(
       new Date(older).toLocaleDateString(undefined, { dateStyle: 'short' }),
     );
+    // Briefly, today's is its time.
+    expect(formatBriefDate(NOW, NOW)).toBe(
+      new Date(NOW).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
+    );
+    expect(formatBriefDate(NOW - DAY, NOW)).toBe('Yesterday');
   });
 });
 

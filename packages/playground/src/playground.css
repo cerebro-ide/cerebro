@@ -384,6 +384,13 @@ body,
   white-space: nowrap;
 }
 
+/* When it ended, after it, and never cut short. */
+.playground-turn__time {
+  flex: none;
+  margin-left: 4px;
+  color: var(--cerebro-text-muted);
+}
+
 /* The name keeps its size; a long folder is cut short. */
 .playground-change {
   flex: none;
