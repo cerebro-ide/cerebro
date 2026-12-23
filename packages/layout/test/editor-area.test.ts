@@ -1,12 +1,14 @@
 import { effect } from '@cerebro-ide/reactive';
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_POLICY,
   EditorArea,
   EditorGroup,
   EditorSplit,
   MIN_PANE,
   type EditorNode,
   type Tab,
+  type TabPolicy,
 } from '../src/index.js';
 
 const tab = (id: string) => ({ id, title: id });
@@ -450,5 +452,92 @@ describe('EditorArea: reactivity', () => {
     area.open(tab('a'));
     area.split(area.activeGroupId, 'right', 'a');
     expect(seen).toEqual(['[] -', '[a] a', 'h([a] [a]) a']);
+  });
+});
+
+describe('EditorArea: a policy', () => {
+  const area = (policy: Partial<TabPolicy>) =>
+    new EditorArea(undefined, () => ({ ...DEFAULT_POLICY, ...policy }));
+  const opened = (policy: Partial<TabPolicy>, ...names: string[]) => {
+    const made = area(policy);
+    for (const name of names) made.open(tab(name));
+    return made;
+  };
+
+  it('opens tabs after the active one, at the end, or by their titles', () => {
+    const at = (order: TabPolicy['order']) => {
+      const made = opened({ order }, 'c', 'a');
+      made.activate(made.activeGroupId, 'c');
+      made.open(tab('b'));
+      return ids(made.activeGroup);
+    };
+    expect(at('afterActive')).toEqual(['c', 'b', 'a']);
+    expect(at('atEnd')).toEqual(['c', 'a', 'b']);
+    expect(at('sorted')).toEqual(['a', 'b', 'c']);
+    // Those that stay first; a preview's too, a tab moved from another group, and one reopened.
+    const sorted = opened({ order: 'sorted', stays: (id) => id === 'z' }, 'z', 'b', 'd');
+    sorted.preview(tab('c'));
+    expect(ids(sorted.activeGroup)).toEqual(['z', 'b', 'c', 'd']);
+    sorted.preview(tab('a'));
+    expect(ids(sorted.activeGroup)).toEqual(['z', 'a', 'b', 'd']);
+    const first = sorted.activeGroupId;
+    const other = sorted.split(first, 'right', 'b');
+    sorted.open(tab('c'), other.id);
+    sorted.move('c', other.id, first);
+    expect(ids(sorted.group(first))).toEqual(['z', 'a', 'b', 'c', 'd']);
+    sorted.close(first, 'c');
+    sorted.reopen();
+    expect(ids(sorted.group(first))).toEqual(['z', 'a', 'b', 'c', 'd']);
+  });
+
+  it('closes the tab not used for longest over the limit, those that stay aside', () => {
+    const made = opened({ limit: 3, stays: (id) => id.startsWith('k') }, 'k1', 'a', 'k2', 'b', 'c');
+    const group = made.activeGroup;
+    made.activate(group.id, 'a');
+    made.open(tab('d'));
+    expect(ids(group)).toEqual(['k1', 'a', 'd', 'k2', 'c']);
+    // It can be reopened.
+    expect(made.reopenable.map((c) => c.tab.id)).toEqual(['b']);
+    // One that stays takes no other's place.
+    made.open(tab('k3'));
+    expect(ids(group)).toEqual(['k1', 'a', 'd', 'k3', 'k2', 'c']);
+    // One tab at most: the file shown alone.
+    const one = opened({ limit: 1 }, 'a', 'b');
+    expect(ids(one.activeGroup)).toEqual(['b']);
+  });
+
+  it('settles what’s open as it changes, those never shown closed first', () => {
+    let policy = DEFAULT_POLICY;
+    const made = new EditorArea(undefined, () => policy);
+    const tabs = ['d', 'b', 'c', 'a'].map(tab);
+    made.restore({ root: { kind: 'group', tabs, active: 'c' }, activeGroup: 0 });
+    made.activate(made.activeGroupId, 'a');
+    policy = { ...policy, order: 'sorted', limit: 2 };
+    made.settle();
+    expect(ids(made.activeGroup)).toEqual(['a', 'c']);
+  });
+
+  it('shows the tab on the right, on the left, or the last used once the active one closes', () => {
+    const next = (afterClose: TabPolicy['afterClose'], used: string[], closed: string) => {
+      const made = opened({ afterClose }, 'a', 'b', 'c', 'd');
+      for (const id of [...used, closed]) made.activate(made.activeGroupId, id);
+      made.close(made.activeGroupId, closed);
+      return made.activeGroup.active;
+    };
+    expect(next('right', ['a'], 'c')).toBe('d');
+    expect(next('right', ['a'], 'd')).toBe('c');
+    expect(next('left', ['a'], 'c')).toBe('b');
+    expect(next('left', ['d'], 'a')).toBe('b');
+    expect(next('recent', ['a'], 'c')).toBe('a');
+    // Renamed since, it's still the last used; none used, as on the right.
+    const made = opened({ afterClose: 'recent' }, 'a', 'b', 'c');
+    made.activate(made.activeGroupId, 'a');
+    made.activate(made.activeGroupId, 'c');
+    made.replaceTab('a', tab('x'));
+    made.close(made.activeGroupId, 'c');
+    expect(made.activeGroup.active).toBe('x');
+    made.restore({ root: { kind: 'group', tabs: ['a', 'b'].map(tab), active: 'a' } });
+    made.close(made.activeGroupId, 'a');
+    expect(made.activeGroup.active).toBe('b');
   });
 });

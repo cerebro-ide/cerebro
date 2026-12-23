@@ -3,7 +3,9 @@
 // them to files.
 
 import { Settings, SettingsLayer, SettingsRegistry, type Scope } from '@cerebro-ide/settings';
+import type { TabPolicy } from '@cerebro-ide/layout';
 import type { LineSeparator } from '@cerebro-ide/ui-editor';
+import { sessionOf } from './agents.js';
 import { PRESETS } from './keymaps.js';
 
 export const registry = new SettingsRegistry();
@@ -196,6 +198,57 @@ registry.register({
     { value: 'branch', label: 'Its branch' },
     { value: 'both', label: 'Its worktree and branch' },
     { value: 'none', label: 'Nothing' },
+  ],
+  scopes: ['global'],
+});
+// WebStorm's (Editor → General → Editor Tabs), by its documentation, which gives one default, the
+// limit's; the others' are Claude's, open to change.
+for (const [id, title, description, on] of [
+  ['icons', 'Show file icon', 'Its type’s, before its name.', true],
+  ['extensions', 'Show file extension', undefined, true],
+  [
+    'directories',
+    'Show directory for non-unique file names',
+    'As many of its folders as tell it from the others open.',
+    true,
+  ],
+  ['paths', 'Show full path on mouse hover', undefined, true],
+  ['sort', 'Sort tabs alphabetically', 'Those kept open when switching stay first.', false],
+  ['atEnd', 'Open new tabs at the end', 'Else after the tab shown.', false],
+] as const) {
+  registry.register({
+    id: `editor.tabs.${id}`,
+    title,
+    ...(description === undefined ? {} : { description }),
+    page: 'editor/tabs',
+    type: 'boolean',
+    default: on,
+    scopes: ['global'],
+  });
+}
+registry.register({
+  id: 'editor.tabs.limit',
+  title: 'Tab limit',
+  description:
+    'In each split. One more opened closes the tab not used for longest; agent sessions’ and those kept open when switching stay, and aren’t counted.',
+  page: 'editor/tabs',
+  type: 'number',
+  default: 10,
+  min: 1,
+  max: 1000,
+  integer: true,
+  scopes: ['global'],
+});
+registry.register({
+  id: 'editor.tabs.afterClose',
+  title: 'When the current tab is closed, activate',
+  page: 'editor/tabs',
+  type: 'enum',
+  default: 'right',
+  options: [
+    { value: 'left', label: 'The tab on the left' },
+    { value: 'right', label: 'The tab on the right' },
+    { value: 'recent', label: 'The most recently used tab' },
   ],
   scopes: ['global'],
 });
@@ -625,6 +678,19 @@ export function lineSeparatorFor(value: unknown, platform: string): LineSeparato
   if (value === 'system' && platform === 'win32') return '\r\n';
   return '\n';
 }
+
+/** Where the editor's tabs open and close, as Settings' Editor Tabs says. */
+export const tabPolicy = (): TabPolicy => ({
+  order: globalSettings.get('editor.tabs.sort')
+    ? 'sorted'
+    : globalSettings.get('editor.tabs.atEnd')
+      ? 'atEnd'
+      : 'afterActive',
+  limit: globalSettings.get('editor.tabs.limit') as number,
+  afterClose: globalSettings.get('editor.tabs.afterClose') as TabPolicy['afterClose'],
+  // A session's: closing it by itself would put an agent at work out of sight.
+  stays: (id) => sessionOf(id) !== undefined,
+});
 
 /** The most sticky lines an editor shows, as the settings say: 0 when they aren't shown. */
 export const stickyLinesMost = (settings: Settings): number =>

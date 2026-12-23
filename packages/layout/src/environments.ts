@@ -2,7 +2,14 @@
 // the tool window layout is shared by all, so switching doesn't rearrange the window.
 
 import { makeObservable } from '@cerebro-ide/reactive';
-import { EditorArea, type EditorGroup, type EditorState, type Tab } from './editor-area.js';
+import {
+  DEFAULT_POLICY,
+  EditorArea,
+  type EditorGroup,
+  type EditorState,
+  type Tab,
+  type TabPolicy,
+} from './editor-area.js';
 
 /** Closes the tab `id` in every group of `env`'s editor area. */
 function closeEverywhere(env: Environment, id: string): void {
@@ -22,8 +29,8 @@ export class Environment {
   readonly editor: EditorArea;
 
   /** `closed`: told when a tab closes and is left in none of its editor area's groups. */
-  constructor(spec: EnvironmentSpec, closed?: (tab: Tab) => void) {
-    this.editor = new EditorArea(closed);
+  constructor(spec: EnvironmentSpec, closed?: (tab: Tab) => void, policy?: () => TabPolicy) {
+    this.editor = new EditorArea(closed, policy);
     this.id = spec.id;
     this.name = spec.name;
     this.branch = spec.branch;
@@ -54,7 +61,14 @@ export class Environments {
    */
   kept: readonly KeptTab[] = [];
 
-  constructor() {
+  readonly #policy: () => TabPolicy;
+
+  /** `policy`: how the editor areas' tabs open and close; the kept ones stay whatever it says. */
+  constructor(policy = (): TabPolicy => DEFAULT_POLICY) {
+    this.#policy = () => {
+      const given = policy();
+      return { ...given, stays: (id) => this.keptIn(id) !== undefined || given.stays(id) };
+    };
     makeObservable(this);
   }
 
@@ -111,7 +125,7 @@ export class Environments {
   };
 
   #create(spec: EnvironmentSpec): Environment {
-    return new Environment(spec, this.#closed);
+    return new Environment(spec, this.#closed, this.#policy);
   }
 
   get active(): Environment | undefined {

@@ -670,6 +670,12 @@ describe('Annotate with Git Blame', () => {
       annotated: { path: 'old/a.ts', hash: cy.hash },
     });
     expect(showHistory).toHaveBeenLastCalledWith('old/a.ts', cy.hash, bob.hash);
+    // A diff's side that's the last commit: the file's, as it is now.
+    annotate('annotate.showInFileHistory')?.run({
+      hash: bob.hash,
+      annotated: { path: 'a.ts', hash: 'HEAD' },
+    });
+    expect(showHistory).toHaveBeenLastCalledWith('a.ts', undefined, bob.hash);
   });
 
   it('shows the diff of a line’s commit to the file: from the commit before, or from nothing', async () => {

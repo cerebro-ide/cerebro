@@ -145,7 +145,8 @@ import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { terminalLink, type FilePlace } from './links.js';
 import { ChatView, chooseView, showChat, showTerminal, viewOf } from './chat.js';
-import { agentLabels, agentSessions, type SessionGroup } from './agents.js';
+import { agentLabels, agentSessions, sessionOf, type SessionGroup } from './agents.js';
+import { setupEditorTabs, shownTip, shownTitle } from './editor-tabs.js';
 import { sessionHistory, showPast, showPrompt } from './session-history.js';
 import {
   AgentBadge,
@@ -165,14 +166,12 @@ import {
   setSessionGroup,
   byStatus,
   toggleByStatus,
-  sessionOf,
   sessionsRead,
   sessionTab,
   setupFollow,
   setupSessions,
   toggleFollow,
   TaskCount,
-  tabTip,
   tabTitle,
   type SessionTabShows,
   unseen,
@@ -657,6 +656,7 @@ setupNewFile(services, {
 });
 setupScratches(services, { open: navigation.open });
 setupOpenInRightSplit(services, editor, navigation.open);
+setupEditorTabs(services);
 setupEditorGitMenu(services.menus, () => {
   const env = active();
   return env !== undefined && hostFor(env.id) !== undefined && gitRepository.get();
@@ -3046,8 +3046,8 @@ render(
           editor={(env) => (
             <EditorAreaView
               area={env.editor}
-              title={tabTitle}
-              tip={tabTip}
+              title={(tab) => shownTitle(tab, env.editor)}
+              tip={shownTip}
               content={(tab) => {
                 // A kept tab's own worktree's, in every environment.
                 const at = workspace.keptIn(tab.id) ?? env.id;
@@ -3114,7 +3114,7 @@ render(
                 sessionOf(tab.id) !== undefined ? (
                   <SessionIcon id={sessionOf(tab.id) as string} />
                 ) : (
-                  tabIcon(tab.id)
+                  () => (globalSettings.get('editor.tabs.icons') ? tabIcon(tab.id) : null)
                 )
               }
               hasErrors={(tab) => hasErrors(tab.id)}

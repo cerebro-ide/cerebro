@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { compareTab } from '../src/compare-branches.js';
 import { formatCommitDate } from '../src/dates.js';
 import { projects, useProjects, workspace, type ProjectState } from '../src/environments.js';
-import { agentSessions, sessionGroups, type Session } from '../src/agents.js';
+import { agentSessions, sessionGroups, sessionOf, type Session } from '../src/agents.js';
 import {
   addGroup,
   AgentBadge,
@@ -18,7 +18,6 @@ import {
   removeGroup,
   renameGroup,
   renameSession,
-  sessionOf,
   selectedGroup,
   sessionsRead,
   sessionTab,

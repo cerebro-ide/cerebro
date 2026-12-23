@@ -55,3 +55,11 @@ export const agentLabels: Record<AgentState, string> = {
   waiting: 'Claude is waiting for you',
   done: 'Claude is done',
 };
+
+/** A session's tab's id starts with it; the session's own follows. */
+export const SESSION_TAB = 'session:';
+
+/** The session a tab shows; undefined for another tab. */
+export function sessionOf(tabId: string): string | undefined {
+  return tabId.startsWith(SESSION_TAB) ? tabId.slice(SESSION_TAB.length) : undefined;
+}

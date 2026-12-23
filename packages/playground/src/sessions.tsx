@@ -27,6 +27,8 @@ import {
   type AgentState,
   type Session,
   type SessionGroup,
+  SESSION_TAB,
+  sessionOf,
 } from './agents.js';
 import { compareRefs } from './compare-branches.js';
 import { formatCommitDate } from './dates.js';
@@ -42,11 +44,9 @@ import {
 } from './environments.js';
 import { diffPath, diffRange, revisionOf } from './tab-ids.js';
 
-const TAB = 'session:';
-
 /** A session's tab, named as the session is. */
 export function sessionTab(id: string): Tab {
-  return { id: `${TAB}${id}`, title: agentSessions.get(id)?.name || 'New session' };
+  return { id: `${SESSION_TAB}${id}`, title: agentSessions.get(id)?.name || 'New session' };
 }
 
 /** A turn's session's name: once its host no longer knows it, what it was asked first, or this turn. */
@@ -79,11 +79,6 @@ export function tabTip(tab: Tab): string {
   const path = diffPath(tab.id);
   if (path !== undefined) return comparedName(diffRange(tab.id), path) ?? path;
   return compareRefs(tab.id) ? tab.title : tab.id;
-}
-
-/** The session a tab shows; undefined for another tab. */
-export function sessionOf(tabId: string): string | undefined {
-  return tabId.startsWith(TAB) ? tabId.slice(TAB.length) : undefined;
 }
 
 /** The session whose tab shows, if one's does. Read reactively. */

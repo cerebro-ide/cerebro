@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [The editor's tabs, as Settings say (2026-12-23)](#the-editors-tabs-as-settings-say-2026-12-23): a limit, WebStorm's 10; folders told where names are the same; their order; the tab shown after one closes
 - [Annotate in a diff (2026-12-23)](#annotate-in-a-diff-2026-12-23): Annotate with Git Blame from either side's gutter, in tabs and diff windows, an agent's lines naming their session
 - [Where a file was left (2026-12-23)](#where-a-file-was-left-2026-12-23): its caret, its top line and what's folded, kept between editors and between runs
 - [Tabs and splits: the rest of WebStorm's (2026-12-23)](#tabs-and-splits-the-rest-of-webstorms-2026-12-23): Close Tabs to the Left and Right, Split and Move, the opposite group, Unsplit, going between splits; Hide All Tool Windows, by a double click on a tab too
@@ -4628,6 +4629,27 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## The editor's tabs, as Settings say (2026-12-23)
+
+WebStorm parity: its Editor → General → Editor Tabs, by its documentation, which gives one default,
+the limit's. The other defaults and what's below are Claude's, open to change.
+
+- **A tab limit** of 10 in each split, WebStorm's default: one more opened closes the tab not used for
+  longest, which Reopen Closed Tab brings back. Tabs kept open when switching aren't counted or
+  closed, as WebStorm's pinned ones aren't closed; nor are agent sessions', kept or not: an agent at
+  work would be out of sight. Saved tabs over the limit reopen, and go as another is opened.
+- **A file's name with its folders** where another of its name is open: as many as tell them apart
+  (`a/index.ts`, `b/index.ts`). On.
+- **Sort tabs alphabetically,** and **Open new tabs at the end:** off. Sorted, the kept ones stay
+  first; a tab dragged stays where it's put until the next is opened.
+- **When the current tab is closed, activate** the one on the right (as before), on the left, or the
+  most recently used.
+- **Show file icon, Show file extension, Show full path on mouse hover:** on.
+- **What follows a session's name** is there too ("Agent sessions").
+- **Configure Editor Tabs…** in a tab's menu opens the page. Changes apply to the open tabs on Apply.
+- **Not yet:** where the tabs are (or none), several rows, tabs squeezed, the close button's side, a
+  mark on modified files (they're saved by themselves), closing the unchanged first at the limit.
+
 ## Annotate in a diff (2026-12-23)
 
 WebStorm parity, Claude's choices, open to change. As IntelliJ's `AnnotateDiffViewerAction`: who last
@@ -4683,7 +4705,8 @@ open to change.
 - **Hide All Tool Windows** (Ctrl+Shift+F12, "Maximize editor pane"; in View → Tool Windows), and
   again to bring back those it hid. A double click on a tab does it, as WebStorm's; on a preview's it
   makes the tab stay, as before.
-- **Not yet:** the active split maximized with it; Stretch Editor; a tab limit; sorting tabs; Detach.
+- **Not yet:** the active split maximized with it; Stretch Editor; Detach. (A tab limit and sorting
+  came the same day: "The editor's tabs, as Settings say".)
 
 ## Highlight Usages in File (2026-12-23)
 

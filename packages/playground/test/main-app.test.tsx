@@ -5100,6 +5100,21 @@ describe('the Switcher', () => {
   });
 });
 
+describe('the editor’s tabs, as Settings say', () => {
+  it('have an icon, unless set not to, with no gap where it was', async () => {
+    env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
+    const slot = () =>
+      document.querySelector(
+        '.cerebro-env-editor:not([hidden]) [data-tab="/r/src/a.ts"] .cerebro-editor-tab__icon',
+      ) as HTMLElement;
+    await expect.poll(() => slot().childElementCount).toBe(1);
+    globalSettings.layers.global.set('editor.tabs.icons', false);
+    await expect.poll(() => getComputedStyle(slot()).display).toBe('none');
+    globalSettings.layers.global.reset('editor.tabs.icons');
+    await expect.poll(() => slot().childElementCount).toBe(1);
+  });
+});
+
 describe('a tab kept open when switching', () => {
   it('shows in every worktree, as its own worktree’s, named after it in the others', async () => {
     workspace.openOrActivate({ id: '/r/w', name: 'w', branch: 'w' });

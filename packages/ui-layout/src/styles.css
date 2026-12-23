@@ -574,6 +574,11 @@
   place-items: center;
 }
 
+/* Icons turned off: no gap where it was. */
+.cerebro-editor-tab__icon:empty {
+  display: none;
+}
+
 .cerebro-tabs-more {
   display: grid;
   flex: none;
