@@ -114,6 +114,11 @@ describe('breadcrumbs', () => {
     expect(highlighted()).toEqual([]);
     await userEvent.hover(crumbs()[1] as Element);
     await expect.poll(highlighted).toEqual([2, 3, 4]);
+    // Over the caret's line's background, under the selection.
+    const depth = (layer: string) =>
+      Number(getComputedStyle(root.querySelector(layer) as Element).zIndex);
+    expect(depth('.cerebro-pointedLayer')).toBeGreaterThan(depth('.cerebro-activeLineLayer'));
+    expect(depth('.cerebro-pointedLayer')).toBeLessThan(depth('.cm-selectionLayer'));
     await userEvent.hover(crumbs()[0] as Element);
     await expect.poll(highlighted).toEqual([1, 2, 3, 4, 5]);
     await userEvent.hover(lines[6] as Element);

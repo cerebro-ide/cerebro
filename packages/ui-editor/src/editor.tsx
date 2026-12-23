@@ -1681,7 +1681,6 @@ export function CodeEditor(props: CodeEditorProps): Node {
     props.documentation ? documentation(props.documentation, props.onLink) : [],
     props.parameterInfo ? parameterInfo(props.parameterInfo) : [],
     doc && props.renaming && props.onRename ? renaming(props.renaming, props.onRename) : [],
-    activeLine,
     // Marks the caret's line (`cm-activeLine`), painted by the layer.
     highlightActiveLine(),
     indenting.of(indentUnit.of(indentUnitOf(props.indent?.() ?? DEFAULT_INDENT))),
@@ -1768,6 +1767,8 @@ export function CodeEditor(props: CodeEditorProps): Node {
     syntaxHighlighting(highlight),
     ...(language ? [language] : []),
     settings.of(configure()),
+    // The last, so that what else is behind the text shows over it, a breadcrumb's symbol too.
+    activeLine,
   ];
   const view = new EditorView({
     parent: shadow,
