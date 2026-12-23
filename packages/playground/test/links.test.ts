@@ -70,12 +70,13 @@ describe('the file a text names', () => {
     // From a folder inside: `a.ts` there is two files' name, and in neither place.
     expect(await namedFile('/n/test', 'a.ts')).toBeUndefined();
     expect(reads).toBe(2);
-    // No such file; not a name; in no project; its host gone, or none.
+    // No such file; not a name; an address; not there, from a folder inside; in no project; its host gone, or none.
     for (const [folder, text] of [
       ['/n', 'wo.ts'],
       ['/n', 'npm run a.ts'],
       ['/n', 'const'],
-      ['/n', '100%.ts'],
+      ['/n', 'https://x.y'],
+      ['/n/test', '../one.ts'],
       ['/n', '/q/one.ts'],
       ['/s', 'a.ts'],
       ['/t', 'a.ts'],
