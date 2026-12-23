@@ -4,7 +4,7 @@
 // one strip of environment tabs. Opening a worktree makes it an environment tab, with its own editor
 // area.
 
-import type { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
+import { literal, type CommandRegistry, type MenuRegistry } from '@cerebro-ide/commands';
 import {
   Environments,
   type Environment,
@@ -192,9 +192,6 @@ export const workspace = new Environments();
 export function active(): Environment | undefined {
   return workspace.active;
 }
-
-/** Menu labels mark mnemonics with &, so a literal & is doubled. */
-const literal = (text: string) => text.replaceAll('&', '&&');
 
 export function setupEnvironments(
   commands: CommandRegistry,

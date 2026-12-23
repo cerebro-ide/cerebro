@@ -7,12 +7,12 @@
 
 import type { CommandRegistry } from '@cerebro-ide/commands';
 import { onCleanup } from '@cerebro-ide/jsx';
-import { effect, ObservableMap, signal } from '@cerebro-ide/reactive';
+import { effect, ObservableMap, signal, type Signal } from '@cerebro-ide/reactive';
 import { MarkdownPreview } from '@cerebro-ide/ui-editor';
 import { Splitter } from '@cerebro-ide/ui-layout';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
 import { tabPath } from './changes.js';
-import { hostFor } from './environments.js';
+import { hostFor, worktreeHolding } from './environments.js';
 import type { TabContext } from './commands.js';
 import { icon } from './icons.js';
 import { imageType } from './images.js';
@@ -103,14 +103,15 @@ function imageMedia(path: string): string | undefined {
 }
 
 /**
- * The file a link's or an image's address names, beside the Markdown file: a relative path, `..`
- * and `.` resolved, without its query or anchor. None for an address on the web or from the root
- * (`/a.png`), or the page's own anchor (`#part`).
+ * The file a link's or an image's address names, without its query or anchor: beside the Markdown file by a
+ * relative path, `..` and `.` resolved, or from its worktree's root (`/a.png`), as GitHub's. None for
+ * an address on the web, or the page's own anchor (`#part`).
  */
 export function localPath(file: string, address: string): string | undefined {
   const path = decodeURI(address.replace(/[?#].*$/, ''));
-  if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('/') || path === '') return undefined;
-  const parts = file.split('/').slice(0, -1);
+  if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path === '') return undefined;
+  const root = path.startsWith('/') ? worktreeHolding(file) : undefined;
+  const parts = root === undefined ? file.split('/').slice(0, -1) : root.split('/');
   for (const part of path.split('/')) {
     if (part === '..') parts.pop();
     else if (part !== '.' && part !== '') parts.push(part);
@@ -129,7 +130,7 @@ export function browse(address: string): boolean {
   return true;
 }
 
-/** The image an image's address names, beside the Markdown file: none for one that isn't one. */
+/** The image an image's address names, as `localPath`: none for one that isn't one. */
 export function imagePath(file: string, address: string): string | undefined {
   const path = localPath(file, address);
   return path !== undefined && imageMedia(path) ? path : undefined;
@@ -173,6 +174,14 @@ function clamp(value: number): number {
   return Math.min(0.9, Math.max(0.1, value));
 }
 
+/** The heading each file's preview is to go to, by its path: a link's to it from another file. */
+const headings = new Map<string, Signal<string | undefined>>();
+function headingOf(path: string): Signal<string | undefined> {
+  const heading = headings.get(path) ?? signal<string | undefined>(undefined);
+  headings.set(path, heading);
+  return heading;
+}
+
 /** A Markdown file's text and its preview, as its layout says. */
 export function MarkdownEditor(props: {
   path: string;
@@ -184,11 +193,15 @@ export function MarkdownEditor(props: {
   open: (tab: { id: string; title: string }) => void;
 }): Node {
   const image = imageLoader(props.path, readBytes);
-  // A web link's page opens in the browser, a file beside it in a tab; any other link, nothing.
+  // A web link's page opens in the browser, a file in a tab, at the heading the link names where its
+  // preview shows; any other link, nothing.
   const link = (address: string) => {
     if (browse(address)) return;
     const path = localPath(props.path, address);
-    if (path !== undefined) props.open({ id: path, title: path.split('/').at(-1) as string });
+    if (path === undefined) return;
+    const anchor = /#(.+)$/.exec(address)?.[1];
+    if (isMarkdown(path) && layoutOf(path) !== 'editor') headingOf(path).set(anchor);
+    props.open({ id: path, title: path.split('/').at(-1) as string });
   };
   const layout = () => layoutOf(props.path);
   const text = (
@@ -234,7 +247,13 @@ export function MarkdownEditor(props: {
       }
       {() =>
         layout() === 'editor' ? null : (
-          <MarkdownPreview text={props.text} line={props.line} image={image} link={link} />
+          <MarkdownPreview
+            text={props.text}
+            line={props.line}
+            heading={headingOf(props.path)}
+            image={image}
+            link={link}
+          />
         )
       }
     </div>

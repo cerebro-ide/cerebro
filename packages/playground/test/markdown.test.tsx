@@ -172,12 +172,12 @@ describe('the layouts', () => {
 });
 
 describe('a Markdown file’s images', () => {
-  it('are files beside it, by a relative path; not on the web, from the root, or not images', () => {
+  it('are files beside it, by a relative path; or from the worktree’s root; not on the web, or not images', () => {
     expect(imagePath('/r/docs/a.md', 'img/cat.png')).toBe('/r/docs/img/cat.png');
     expect(imagePath('/r/docs/a.md', './cat.PNG?raw=1#top')).toBe('/r/docs/cat.PNG');
     expect(imagePath('/r/docs/a.md', '../my%20logo.svg')).toBe('/r/my logo.svg');
     expect(imagePath('/r/docs/a.md', 'https://x.y/cat.png')).toBeUndefined();
-    expect(imagePath('/r/docs/a.md', '/cat.png')).toBeUndefined();
+    expect(imagePath('/r/docs/a.md', '/cat.png')).toBe('/r/cat.png');
     expect(imagePath('/r/docs/a.md', 'notes.txt')).toBeUndefined();
   });
 
@@ -229,11 +229,11 @@ describe('a Markdown file’s images', () => {
 });
 
 describe('a Markdown file’s links', () => {
-  it('name files beside it by a relative path; not on the web, from the root, or its own anchors', () => {
+  it('name files beside it by a relative path; or from the worktree’s root; not on the web, or its own anchors', () => {
     expect(localPath('/r/docs/a.md', 'b.md#part')).toBe('/r/docs/b.md');
     expect(localPath('/r/docs/a.md', '../src/my%20main.ts?x')).toBe('/r/src/my main.ts');
     expect(localPath('/r/docs/a.md', 'mailto:a@b.c')).toBeUndefined();
-    expect(localPath('/r/docs/a.md', '/b.md')).toBeUndefined();
+    expect(localPath('/r/docs/a.md', '/src/b.md')).toBe('/r/src/b.md');
     expect(localPath('/r/docs/a.md', '#part')).toBeUndefined();
   });
 
@@ -261,6 +261,52 @@ describe('a Markdown file’s links', () => {
     expect(open.mock.calls).toEqual([[{ id: '/r/b.md', title: 'b.md' }]]);
     // A web one's page, in the browser, the app's.
     expect(browse.mock.calls).toEqual([['https://x.y']]);
+  });
+
+  it('go to the heading they name in the file’s preview, where it shows', async () => {
+    const part = '\n\nText.'.repeat(40);
+    const texts: Record<string, string> = {
+      '/r/from.md': '[to](to.md#part-b) [again](/to.md#part-a) [text](text.md#part-b)',
+      '/r/to.md': `# Part A${part}\n\n# Part B${part}`,
+    };
+    const editorOf = (path: string) => (
+      <MarkdownEditor
+        path={path}
+        editor={document.createElement('div')}
+        text={() => texts[path] as string}
+        line={() => 0}
+        open={() => undefined}
+      />
+    );
+    for (const path of ['/r/from.md', '/r/to.md']) chooseLayout(path, 'preview');
+    chooseLayout('/r/text.md', 'editor');
+    const container = mount(() => (
+      <>
+        {editorOf('/r/from.md')}
+        {editorOf('/r/to.md')}
+      </>
+    ));
+    const [from, to] = [
+      ...container.querySelectorAll<HTMLElement>('.cerebro-markdown-preview'),
+    ] as [HTMLElement, HTMLElement];
+    to.style.height = '200px';
+    const links = (from.shadowRoot as ShadowRoot).querySelectorAll<HTMLElement>(
+      '.cerebro-doc__link',
+    );
+    links[0]?.click();
+    await expect.poll(() => to.scrollTop).toBeGreaterThan(100);
+    links[1]?.click();
+    await expect.poll(() => to.scrollTop).toBeLessThan(100);
+    // One whose text alone shows: its preview, shown later, starts at its top.
+    links[2]?.click();
+    chooseLayout('/r/text.md', 'preview');
+    texts['/r/text.md'] = texts['/r/to.md'] as string;
+    const later = mount(() => editorOf('/r/text.md')).querySelector(
+      '.cerebro-markdown-preview',
+    ) as HTMLElement;
+    later.style.height = '200px';
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(later.scrollTop).toBe(0);
   });
 
   it('open a web link’s page only in the app: following it in a browser would replace the page', () => {

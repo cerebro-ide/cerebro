@@ -64,11 +64,13 @@ describe('parseLog', () => {
           'a c',
           'Ann',
           'a@x',
+          'GitHub',
+          'noreply@x',
           '10',
           'HEAD -> refs/heads/main, tag: refs/tags/v1',
           'x, y',
           'Why.\n\nMore\x1fstill.\n',
-        ) + record('a', '', 'Bo', 'b@x', '5', '', 'first', ''),
+        ) + record('a', '', 'Bo', 'b@x', 'Bo', 'b@x', '5', '', 'first', ''),
       ),
     ).toEqual([
       {
@@ -76,6 +78,7 @@ describe('parseLog', () => {
         parents: ['a', 'c'],
         author: 'Ann',
         email: 'a@x',
+        committer: 'GitHub',
         time: 10_000,
         subject: 'x, y',
         body: 'Why.\n\nMore\x1fstill.',

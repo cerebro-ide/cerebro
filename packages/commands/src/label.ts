@@ -31,6 +31,9 @@ export function parseLabel(label: string): Label {
   return { text, mnemonic, index };
 }
 
+/** A label that shows `text` as it is: an `&` in a name isn't a mnemonic's marker. */
+export const literal = (text: string): string => text.replaceAll('&', '&&');
+
 /** A label's text for display: items that open a dialog end with an ellipsis. */
 export function displayText(label: string, dialog = false): string {
   const { text } = parseLabel(label);

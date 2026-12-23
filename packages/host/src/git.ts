@@ -496,6 +496,8 @@ export interface LogCommit {
   joins?: string[];
   author: string;
   email: string;
+  /** Who committed it, where that isn't its author: another name or email. */
+  committer?: string;
   /** When it was authored, in milliseconds since the epoch. */
   time: number;
   subject: string;
@@ -506,7 +508,7 @@ export interface LogCommit {
 }
 
 /** The fields of a commit in `git log`'s output, a unit separator between them. */
-const LOG_FORMAT = ['%H', '%P', '%an', '%ae', '%at', '%D', '%s', '%b'].join('%x1f');
+const LOG_FORMAT = ['%H', '%P', '%an', '%ae', '%cn', '%ce', '%at', '%D', '%s', '%b'].join('%x1f');
 
 /** Reads `git log -z` in LOG_FORMAT: a commit per NUL-ended record. */
 export function parseLog(output: string): LogCommit[] {
@@ -514,7 +516,20 @@ export function parseLog(output: string): LogCommit[] {
     .split('\0')
     .filter((record) => record !== '')
     .map((record) => {
-      const [hash, parents, author, email, time, refs, subject, ...body] = record.split('\x1f') as [
+      const [
+        hash,
+        parents,
+        author,
+        email,
+        committer,
+        committerEmail,
+        time,
+        refs,
+        subject,
+        ...body
+      ] = record.split('\x1f') as [
+        string,
+        string,
         string,
         string,
         string,
@@ -529,6 +544,7 @@ export function parseLog(output: string): LogCommit[] {
         parents: parents === '' ? [] : parents.split(' '),
         author,
         email,
+        ...(committer === author && committerEmail === email ? {} : { committer }),
         time: Number(time) * 1000,
         subject,
         // The body last: a unit separator in it is its own.

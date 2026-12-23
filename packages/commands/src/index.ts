@@ -1,4 +1,4 @@
-export { displayText, parseLabel, type Label } from './label.js';
+export { displayText, literal, parseLabel, type Label } from './label.js';
 export { CommandRegistry, type CommandSpec } from './commands.js';
 export { MenuRegistry, type Contribution, type MenuEntry, type MenuItemSpec } from './menus.js';
 export {

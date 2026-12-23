@@ -217,6 +217,33 @@ describe('a link in the preview', () => {
     container.remove();
   });
 
+  it('goes to the heading it’s asked for, once it shows and when asked again', async () => {
+    const parts = Array.from({ length: 30 }, (_, i) => `## Part ${String(i)}\n\nText.\n`);
+    const heading = signal<string | undefined>('Part-20');
+    const container = document.body.appendChild(document.createElement('div'));
+    container.hidden = true;
+    const handle = render(
+      () => <MarkdownPreview text={() => parts.join('\n')} line={() => 0} heading={heading} />,
+      container,
+    );
+    const preview = container.querySelector('.cerebro-markdown-preview') as HTMLElement;
+    preview.style.height = '300px';
+    const top = (part: number) => {
+      const named = (preview.shadowRoot as ShadowRoot).querySelectorAll('h2')[part] as HTMLElement;
+      return named.getBoundingClientRect().top - preview.getBoundingClientRect().top;
+    };
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(heading.peek()).toBe('Part-20');
+    container.hidden = false;
+    await expect.poll(() => heading.peek()).toBeUndefined();
+    expect(top(20)).toBeCloseTo(0, 0);
+    heading.set('part-3');
+    await expect.poll(() => heading.peek()).toBeUndefined();
+    expect(top(3)).toBeCloseTo(0, 0);
+    handle.dispose();
+    container.remove();
+  });
+
   it('goes to its headings without being told how to open other links', () => {
     const errors: unknown[] = [];
     const onError = (event: ErrorEvent) => errors.push(event.error);
