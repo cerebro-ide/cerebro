@@ -11,6 +11,7 @@ import {
   type TransactionSpec,
 } from '@codemirror/state';
 import { atEachCaret, changeOf, dispatching } from './command-change.js';
+import { parsed } from './parsed.js';
 
 interface Tokens {
   open: string;
@@ -29,7 +30,7 @@ function blockTokens(state: EditorState, pos: number): Tokens | undefined {
  * started there. Undefined where the language has no line comment, or the editor's read-only.
  */
 export function lineComment(state: EditorState): TransactionSpec | undefined {
-  const made = changeOf(toggleLineComment, state);
+  const made = changeOf(toggleLineComment, parsed(state));
   if (!made) return undefined;
   const after = made.state;
   const down = state.selection.ranges.every(

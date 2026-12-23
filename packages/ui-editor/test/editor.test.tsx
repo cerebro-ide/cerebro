@@ -17,6 +17,7 @@ import {
   type CodeEditorProps,
   type EditorKeys,
 } from '../src/index.js';
+import { parsed } from '../src/parsed.js';
 
 /** A mouse that adds no carets and drags no rectangles. */
 const NO_CARETS = { addsCaret: () => false, dragsColumn: () => false };
@@ -129,10 +130,12 @@ describe('languageFor', () => {
   it('indents HTML as IntelliJ: not the children of html, body, thead, tbody and tfoot', () => {
     const doc =
       '<html>\n<body>\n<div>\n<p>a</p>\n</div>\n<table><tbody>\n<tr></tr>\n</tbody></table>\n</body>\n</html>';
-    const state = EditorState.create({
-      doc,
-      extensions: [languageFor('a.html') ?? [], indentUnit.of('    ')],
-    });
+    const state = parsed(
+      EditorState.create({
+        doc,
+        extensions: [languageFor('a.html') ?? [], indentUnit.of('    ')],
+      }),
+    );
     const indents = Array.from({ length: state.doc.lines }, (_, i) =>
       getIndentation(state, state.doc.line(i + 1).from),
     );

@@ -3517,6 +3517,15 @@ saving").
   - **Claims and differences** (IntelliJ's selectioners per language aren't read): IntelliJ also
     stops at a word's camel-case parts, a string's contents, whole lines and a comment; Shrink of a
     selection Extend didn't make does nothing here, where IntelliJ works out the smaller one.
+- **Commands that go by the syntax tree have it finished first** (added 2026-12-23, `parsed.ts`):
+  CodeMirror gives each state's parse 20 ms and leaves the rest for later, so on a busy machine or
+  in a long file the tree could end part way. Extend Selection then took a block without its `}`
+  (seen in a test run, and measured with the parse cut short); the Code Block moves, Toggle Case,
+  the comments, Move Statement and the new lines' indents went wrong the same way. They now wait
+  up to 200 ms for the rest. `ensureSyntaxTree` alone isn't enough: the state it's asked with keeps
+  the tree it had (measured), so what Move Statement did before had no effect.
+  - **Not yet:** a file's detected indent still goes by what's parsed as it opens, so a comment's
+    lines past that can count; waiting there would hold up opening a long file.
 - **Join Lines** (added 2026-11-13), IntelliJ's `EditorJoinLines` (`JoinLinesHandler`, read from
   its source), which CodeMirror hasn't: the caret's line and the next, or the lines a selection
   touches (not one it ends at the start of; none for a selection in one line, as IntelliJ counts

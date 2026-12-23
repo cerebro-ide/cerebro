@@ -13,10 +13,11 @@ import {
   type TransactionSpec,
 } from '@codemirror/state';
 import { atEachCaret, changeOf, dispatching } from './command-change.js';
+import { parsed } from './parsed.js';
 
 /** The change Start New Line makes; undefined in a read-only editor. */
 export function startNewLine(state: EditorState): TransactionSpec | undefined {
-  const made = changeOf(insertBlankLine, state);
+  const made = changeOf(insertBlankLine, parsed(state));
   return (
     made && {
       changes: made.changes,
@@ -32,7 +33,7 @@ export const startingNewLine = dispatching(startNewLine);
 
 /** The indent the language gives the line at `pos` in `state`, else `like`'s own white space. */
 function indentOf(state: EditorState, pos: number, like: Line): string {
-  const column = getIndentation(state, pos);
+  const column = getIndentation(parsed(state, pos), pos);
   return column === null
     ? (/^\s*/.exec(like.text) as RegExpExecArray)[0]
     : indentString(state, column);
