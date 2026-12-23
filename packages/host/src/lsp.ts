@@ -695,15 +695,24 @@ export function structureOf(symbols: readonly DocumentSymbol[]): FileSymbol[] {
   });
 }
 
-/** The symbol, among a file's and theirs, whose name starts at a place. */
-function declaredAt(symbols: readonly FileSymbol[], place: Located): FileSymbol | undefined {
+/** The symbol, among a file's and theirs, whose name starts at a place, and the one it's in. */
+function declaredAt(
+  symbols: readonly FileSymbol[],
+  place: Located,
+  within?: FileSymbol,
+): { symbol: FileSymbol; within: FileSymbol | undefined } | undefined {
   for (const symbol of symbols) {
-    if (symbol.at.line === place.line && symbol.at.column === place.column) return symbol;
-    const inner = declaredAt(symbol.children, place);
+    if (symbol.at.line === place.line && symbol.at.column === place.column) {
+      return { symbol, within };
+    }
+    const inner = declaredAt(symbol.children, place, symbol);
     if (inner) return inner;
   }
   return undefined;
 }
+
+/** What's a member of the symbol it's in: a class's, or an object's. */
+const MEMBER_KINDS: readonly unknown[] = ['method', 'property', 'field'];
 
 /** A function or method in a call hierarchy (LSP's `CallHierarchyItem`), and where it calls. */
 export interface Call {
@@ -1138,15 +1147,16 @@ export class LanguageServer {
   /** Where the symbol at a place in a file is defined. */
   async definitions(file: OpenFile, languageId: string, at: Located): Promise<Located[]> {
     const found = located(await this.#ask('textDocument/definition', file, languageId, at));
-    return found.length > 1 ? this.#named(found, languageId) : found;
+    return found.length > 1 ? this.named(found, languageId) : found;
   }
 
   /**
    * Places with the symbol declared at each, from its file's symbols, so a list of them tells them
    * apart: a class's and its constructor's, which TypeScript's server gives for `new A()`
-   * (measured, 7.0.2). One whose file can't be read is left as it is.
+   * (measured, 7.0.2). With `owners`, a member's is the class (or object) it's in: the members that
+   * implement one are all named as it is. One whose file can't be read is left as it is.
    */
-  async #named(places: readonly Located[], languageId: string): Promise<Located[]> {
+  async named(places: readonly Located[], languageId: string, owners = false): Promise<Located[]> {
     const symbols = new Map<string, FileSymbol[]>();
     for (const path of new Set(places.map((place) => place.path))) {
       const text = this.opened(path)?.text ?? (await readFile(path, 'utf8').catch(() => undefined));
@@ -1155,7 +1165,9 @@ export class LanguageServer {
       symbols.set(path, structureOf(await this.symbols({ path, text }, language)));
     }
     return places.map((place) => {
-      const symbol = declaredAt(symbols.get(place.path) ?? [], place);
+      const found = declaredAt(symbols.get(place.path) ?? [], place);
+      const member = owners && MEMBER_KINDS.includes(found?.symbol.kind);
+      const symbol = (member ? found?.within : undefined) ?? found?.symbol;
       return symbol
         ? { ...place, name: symbol.name, ...(symbol.kind ? { kind: symbol.kind } : {}) }
         : place;
@@ -1598,11 +1610,15 @@ export class LanguageServers {
     );
   }
 
-  /** What the symbol at a place is implemented by; null when no server answers in time. */
+  /**
+   * What the symbol at a place is implemented by, several each with its class; null when no server
+   * answers in time.
+   */
   implementations(worktree: string, file: OpenFile, at: Located): Promise<Located[] | null> {
-    return this.#ask(worktree, file.path, (server, languageId) =>
-      server.implementations(file, languageId, at),
-    );
+    return this.#ask(worktree, file.path, async (server, languageId) => {
+      const found = await server.implementations(file, languageId, at);
+      return found.length > 1 ? server.named(found, languageId, true) : found;
+    });
   }
 
   /** Where the type of the symbol at a place is defined; null when no server answers in time. */

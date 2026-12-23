@@ -127,10 +127,19 @@ describe('gutter markers', () => {
         line: 1,
         kind: 'implements',
         name: 'run',
-        targets: [place('a', 1, 2), place('a2', 1, 2)],
+        targets: [
+          { ...place('a', 1, 2), name: 'A' },
+          { ...place('a2', 1, 2), name: 'A2' },
+        ],
         owners: ['A', 'A2'],
       },
-      { line: 2, kind: 'overrides', name: 'walk', targets: [place('b', 1, 2)], owners: ['B'] },
+      {
+        line: 2,
+        kind: 'overrides',
+        name: 'walk',
+        targets: [{ ...place('b', 1, 2), name: 'B' }],
+        owners: ['B'],
+      },
     ]);
   });
 
@@ -183,21 +192,24 @@ describe('gutter markers', () => {
         line: 2,
         kind: 'implemented',
         name: 'run',
-        targets: [place('b', 0, 0), place('b', 3, 0)],
+        targets: [{ ...place('b', 0, 0), name: 'Outer' }, place('b', 3, 0)],
         owners: ['Outer'],
       },
       {
         line: 4,
         kind: 'implemented',
         name: 'walk',
-        targets: [place('b', 1, 0), place('b', 2, 0)],
+        targets: [
+          { ...place('b', 1, 0), name: 'Inner' },
+          { ...place('b', 2, 0), name: 'Inner' },
+        ],
         owners: ['Inner'],
       },
       {
         line: 5,
         kind: 'overridden',
         name: 'field',
-        targets: [place('b', 2, 0)],
+        targets: [{ ...place('b', 2, 0), name: 'Inner' }],
         owners: ['Inner'],
       },
     ]);
@@ -235,12 +247,24 @@ describe('gutter markers', () => {
         ),
       ),
     ).toEqual([
-      { line: 1, kind: 'overrides', name: 'run', targets: [place('b', 1, 2)], owners: ['B'] },
+      {
+        line: 1,
+        kind: 'overrides',
+        name: 'run',
+        targets: [{ ...place('b', 1, 2), name: 'B' }],
+        owners: ['B'],
+      },
     ]);
     // The base's text gone: not abstract, as far as can be told.
     const gone = { symbols: [symbol('G', CLASS, 0, 6, [symbol('run', METHOD, 1, 2)])] };
     expect(await markersOf('c', fake({ c, g: gone }, { 'c:0:16': [place('g', 0, 6)] }))).toEqual([
-      { line: 1, kind: 'overrides', name: 'run', targets: [place('g', 1, 2)], owners: ['G'] },
+      {
+        line: 1,
+        kind: 'overrides',
+        name: 'run',
+        targets: [{ ...place('g', 1, 2), name: 'G' }],
+        owners: ['G'],
+      },
     ]);
   });
 

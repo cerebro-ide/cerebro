@@ -4208,8 +4208,9 @@ choices, open to change.
 - **In the Navigate menu** since "The editor's actions as commands" (2026-11-16).
 - **Ctrl+Alt+click** goes to Implementation and Ctrl+Shift+click to Type Declaration, as IntelliJ's,
   since "Mouse shortcuts in the keymaps" (2026-11-16).
-- **Not yet:** IntelliJ's list shows each
-  implementation's class and its file, where this shows the file and line.
+- **The list names each implementation's class** (2026-12-23), as IntelliJ's: a member's class, or
+  the object it's in; a type or a function by its own name; its file where that isn't known. The
+  file and line stay beside it. The gutter markers' lists name theirs the same way.
 
 ## Go to Super Method (2026-11-14)
 

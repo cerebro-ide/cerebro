@@ -348,6 +348,9 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
     icon: () => (at.kind === undefined ? fileIcon(at.path) : symbolIcon(at.kind)),
     at,
   });
+  /** A place named by the type it's in, as IntelliJ's lists of implementations; else its file. */
+  const typed = (at: Located) =>
+    choice(at, at.name ?? (relative(at.path).split('/').at(-1) as string), null);
   const request = async (method: string, params: Record<string, string>) => {
     const env = active();
     if (!env) return [];
@@ -731,11 +734,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
         openAt(targets[0] as Located);
         return;
       }
-      await choose(
-        `${MARKED[kind]} ${name}`,
-        `None found`,
-        targets.map((t) => choice(t, relative(t.path).split('/').at(-1) as string, null)),
-      );
+      await choose(`${MARKED[kind]} ${name}`, `None found`, targets.map(typed));
     },
 
     /**
@@ -840,7 +839,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       await choose(
         `Choose Implementation of ${name} (${String(found.length)} found)`,
         'No implementations found',
-        found.map((i) => choice(i, relative(i.path).split('/').at(-1) as string, null)),
+        found.map(typed),
       );
     },
 
@@ -856,11 +855,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
         return;
       }
       // IntelliJ's title (CodeInsightBundle's choose.type.popup.title).
-      await choose(
-        'Choose Type',
-        '',
-        found.map((t) => choice(t, relative(t.path).split('/').at(-1) as string, null)),
-      );
+      await choose('Choose Type', '', found.map(typed));
     },
 
     findUsages,
