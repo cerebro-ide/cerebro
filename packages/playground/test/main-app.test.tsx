@@ -241,7 +241,7 @@ describe('a repository version’s tab', () => {
       commits: [{ hash, author: 'Ada Lovelace', email: '', time: 0, committed: 0, message: 'M' }],
     });
     await userEvent.click(root()?.querySelector('.cm-gutters') as HTMLElement, { button: 'right' });
-    expect(await menuItems()).toEqual(['Annotate with Git Blame']);
+    expect(await menuItems()).toEqual(['Annotate with Git Blame', 'Appearance']);
     await userEvent.click(menuItem('Annotate with Git Blame'));
     const annotations = () =>
       [...(root()?.querySelectorAll('.cerebro-annotation') ?? [])]
@@ -2211,6 +2211,57 @@ describe('the gutter’s menu', () => {
   });
 });
 
+describe('the sticky lines', () => {
+  it('keep a file’s functions at the top as it scrolls, turned off and on from their menus', async () => {
+    const lines = Array.from({ length: 100 }, (_, i) => `  line(${String(i)});`);
+    answers.set('fs.read', { text: ['function long() {', ...lines, '}', ''].join('\n') });
+    answers.set('lsp.structure', [
+      {
+        name: 'long',
+        kind: 'function',
+        from: { line: 0, column: 0 },
+        to: { line: 101, column: 1 },
+        at: { line: 0, column: 9 },
+        children: [],
+      },
+    ]);
+    env().editor.open({ id: '/r/src/long.ts', title: 'long.ts' });
+    const root = () =>
+      document.querySelector(
+        '.cerebro-editor-group--active .cerebro-editor-tab-content--active .cerebro-editor-code',
+      )?.shadowRoot;
+    const line = () => root()?.querySelector<HTMLElement>('.cerebro-sticky__line');
+    await vi.waitUntil(() => root()?.textContent.includes('function long'));
+    (root()?.querySelector('.cm-scroller') as HTMLElement).scrollTop = 400;
+    await expect.poll(() => line()?.textContent).toBe('1function long() {');
+    await userEvent.click(line() as HTMLElement, { button: 'right' });
+    expect(await menuItems()).toEqual(['Configure Sticky Lines…', 'Disable']);
+    await userEvent.click(menuItem('Disable'));
+    await expect.poll(line).toBeNull();
+    const gutterMenu = async () => {
+      await userEvent.click(root()?.querySelector('.cm-gutters') as HTMLElement, {
+        button: 'right',
+      });
+      await menuItems();
+      await userEvent.hover(menuItem('Appearance'));
+      return vi.waitUntil(() => menuItem('Show Sticky Lines'));
+    };
+    await userEvent.click(await gutterMenu());
+    await expect.poll(() => line()?.textContent).toBe('1function long() {');
+    // Its page of the settings.
+    await userEvent.click(line() as HTMLElement, { button: 'right' });
+    await menuItems();
+    await userEvent.click(menuItem('Configure Sticky Lines…'));
+    await expect
+      .poll(() => document.querySelector('.cerebro-settings')?.textContent)
+      .toContain('Maximum number of lines');
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => document.querySelector('.cerebro-settings')).toBeNull();
+    answers.delete('fs.read');
+    answers.delete('lsp.structure');
+  });
+});
+
 describe('an editor tab’s menu', () => {
   it('has Bookmarks, for the tab’s file, as IntelliJ’s; none for a tab of no file of its own', async () => {
     const tabMenu = async (id: string) => {
@@ -3535,12 +3586,16 @@ describe('File Structure', () => {
     answers.set('fs.read', new Error('No such file'));
     env().editor.open({ id: '/r/src/unread.ts', title: 'unread.ts' });
     await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/unread.ts');
-    const asked = host('/r').params('lsp.structure').length;
+    // Another file's editor may still ask, for its sticky lines.
+    const structures = () =>
+      host('/r')
+        .params('lsp.structure')
+        .filter((params) => (params as { path: string }).path === '/r/src/unread.ts');
     await userEvent.keyboard('{Control>}{F12}{/Control}');
     // Nothing to wait for: what it would have asked by now.
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(document.querySelector('.cerebro-popup')).toBeNull();
-    expect(host('/r').params('lsp.structure')).toHaveLength(asked);
+    expect(structures()).toEqual([]);
     // Nor is Call Hierarchy asked about it.
     const calls = host('/r').params('lsp.prepareCalls').length;
     await userEvent.keyboard('{Control>}{Alt>}h{/Alt}{/Control}');
@@ -3724,6 +3779,7 @@ describe('Annotate with Git Blame', () => {
       'Annotate with Git Blame',
       'Toggle Bookmark',
       'Add Mnemonic Bookmark…',
+      'Appearance',
     ]);
     await userEvent.click(menuItem('Annotate with Git Blame'));
     const annotation = () =>

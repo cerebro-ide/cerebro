@@ -80,6 +80,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
 - [Who wrote each line (2026-12-23)](#who-wrote-each-line-2026-12-23): in the annotations, the session whose turn wrote a line, from the turns' snapshots; a click shows the turn
 - [Session History (2026-12-23)](#session-history-2026-12-23): every Claude Code session there has been, found by what was said in it, opened on its Chat at that message
+- [Sticky lines (2026-12-23)](#sticky-lines-2026-12-23): the classes and functions the text at the top is in, kept there, as WebStorm's
 - [Inlay hints (2026-12-22)](#inlay-hints-2026-12-22): types, parameters’ names and enum values the code leaves out, shown in it, from the language server; Settings → Editor → Inlay Hints
 - [Review notes (2026-12-22)](#review-notes-2026-12-22): notes on lines of an agent's work, in the editor and a Review window, sent to a session as one prompt; how a prompt reaches a session
 - [Markdown's language server (2026-12-22)](#markdowns-language-server-2026-12-22): Cerebro's own, on Microsoft's library: links, headings, renaming, links that go nowhere
@@ -4541,6 +4542,27 @@ approved by Ido ("do it", 2026-12-23).
   (a claim), as for Chat: a new Claude Code can break it.
 - **Not yet:** a session at work in a terminal outside Cerebro isn't told from one that ended, as no
   hooks of Cerebro's reach it.
+
+## Sticky lines (2026-12-23)
+
+Toward WebStorm's editor (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
+decisions"); its behaviour is from WebStorm's documentation. The choices below are Claude's, open to
+change.
+
+- **The first lines of the classes, functions and other symbols the text at the top is in** stay at
+  the editor's top as it scrolls, with their numbers and colours: 5 at most, on by default, both in
+  Settings → Editor → General → Sticky Lines. A click goes to the line, a place left for Back.
+- **Menus**, as WebStorm's: Configure Sticky Lines… and Disable on the lines; Appearance → Show
+  Sticky Lines on the gutter. They set the global setting, as the font size's commands do.
+- **From the language server's structure** (`lsp.structure`, File Structure's): every symbol of more
+  than one line, a constant's object too. A file whose language has no server has none. Rejected:
+  the parser's own tree, which would need its scopes told per language.
+- **Drawn inside the scroll area**, so the wheel over them scrolls it. What's scrolled into view, and
+  Move Caret to Page Top, stop below them.
+- **Claims:** the last one is pushed up by the end of what it's of; they take half a low editor's
+  height at most; the line under them and the hover are the gutter line's and the active line's
+  colours.
+- **Not yet:** the languages' checkboxes and "Disable for <language>"; in diffs.
 
 ## Inlay hints (2026-12-22)
 

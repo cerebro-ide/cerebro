@@ -99,6 +99,8 @@ import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
 import { codeVision, type AskVision } from './code-vision.js';
 import { inlayHints, type AskInlays } from './inlays.js';
+import { fileScopes, type AskScopes } from './scopes.js';
+import { stickyHeight, stickyLines } from './sticky-lines.js';
 import { columnMode, toggleColumnMode } from './column-mode.js';
 import { goToProblem, problemHighlights, type AskProblems } from './problems.js';
 import { definitionLinks, usageHighlights, type AskDefinition, type AskUsages } from './usages.js';
@@ -236,6 +238,13 @@ export interface CodeEditorProps {
    * setting); none while it gives nothing to ask.
    */
   inlays?: () => AskInlays | undefined;
+  /**
+   * The file's symbols, given its text: its classes, functions and the like, for the sticky lines.
+   * Asked as it opens, and once an edit has settled. None: no sticky lines.
+   */
+  scopes?: AskScopes;
+  /** The most sticky lines kept at the top as the text scrolls, as IntelliJ's; none without. */
+  stickyLines?: () => number;
   /**
    * The file's problems, given its text: errors and warnings, highlighted as IntelliJ's. Asked as
    * it opens, and once an edit has settled. None: no problems shown.
@@ -694,6 +703,44 @@ export const theme = EditorView.theme({
   '.cerebro-scrollbarPreview__description + .cerebro-scrollbarPreview__description': {
     marginLeft: '6px',
   },
+  // The sticky lines, over the text and the gutters (200, CodeMirror's), staying at the scroll
+  // area's corner. IntelliJ's have a line under the last; its colours here are a claim.
+  '.cerebro-sticky': {
+    position: 'sticky',
+    top: '0',
+    left: '0',
+    width: '0',
+    height: '0',
+    zIndex: '201',
+  },
+  '.cerebro-sticky__line': {
+    position: 'absolute',
+    left: '0',
+    display: 'flex',
+    overflow: 'hidden',
+    backgroundColor: variable('background'),
+    whiteSpace: 'pre',
+    cursor: 'pointer',
+    userSelect: 'none',
+  },
+  '.cerebro-sticky__line:last-child': {
+    boxShadow: `0 1px 0 ${variable('editor-gutter-line')}`,
+  },
+  '.cerebro-sticky__line:hover': { backgroundColor: variable('editor-active-line') },
+  '.cerebro-sticky__gutter': {
+    flex: 'none',
+    boxSizing: 'border-box',
+    borderRight: `1px solid ${variable('editor-gutter-line')}`,
+    color: variable('editor-line-number'),
+  },
+  '.cerebro-sticky__number': {
+    display: 'inline-block',
+    boxSizing: 'border-box',
+    textAlign: 'right',
+  },
+  // As the text's lines.
+  '.cerebro-sticky__text': { flex: '1', minWidth: '0', overflow: 'hidden', padding: '0 2px' },
+  '.cerebro-sticky__code': { display: 'inline-block' },
   // A folded part's lines under the pointer: the editor's own, framed as the tooltips are.
   '.cm-tooltip.cerebro-foldPeek': {
     border: `1px solid ${variable('tooltip-border')}`,
@@ -1507,10 +1554,17 @@ export function CodeEditor(props: CodeEditorProps): Node {
           contextActions(v, onContextActions);
         })
       : undefined;
+  // The same lines while their number is, not drawn anew as another setting changes.
+  let kept: { most: number; lines: Extension } = { most: 0, lines: [] };
+  const sticky = (most: number) => {
+    if (most !== kept.most) kept = { most, lines: most > 0 ? stickyLines(most, highlight) : [] };
+    return kept.lines;
+  };
   const configure = () => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     props.softWrap?.() ? EditorView.lineWrapping : [],
     EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
+    sticky(props.stickyLines?.() ?? 0),
   ];
   const language = languageFor(props.path);
   const doc = props.document;
@@ -1558,6 +1612,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
         })
       : [],
     hinting.of([]),
+    props.scopes ? fileScopes(props.scopes) : [],
     folding(props.folds, [theme, syntaxHighlighting(highlight)]),
     scrollbarPreview([theme, syntaxHighlighting(highlight)]),
     gutterObstacle,
@@ -1741,7 +1796,11 @@ export function CodeEditor(props: CodeEditorProps): Node {
         selection: { anchor: pos, head: Math.min(line.from + (at.end ?? at.column), line.to) },
         effects:
           at.top !== undefined
-            ? EditorView.scrollIntoView(lineOf(at.top).from, { y: 'start', yMargin: 0 })
+            ? EditorView.scrollIntoView(lineOf(at.top).from, {
+                y: 'start',
+                // At the very top, as it was: under the sticky lines.
+                yMargin: -stickyHeight(view),
+              })
             : at.scroll === undefined
               ? EditorView.scrollIntoView(pos, { y: 'center' })
               : centerScroll(view, pos, at.scroll === 'centerDown'),
