@@ -17,6 +17,11 @@ registry.registerPage({ id: 'appearance', title: 'Appearance', order: 1 });
 registry.registerPage({ id: 'editor', title: 'Editor', order: 2 });
 registry.registerPage({ id: 'editor/general', title: 'General', parent: 'editor', order: 1 });
 registry.registerPage({
+  id: 'editor/breadcrumbs',
+  title: 'Breadcrumbs',
+  parent: 'editor/general',
+});
+registry.registerPage({
   id: 'editor/stickyLines',
   title: 'Sticky Lines',
   parent: 'editor/general',
@@ -134,6 +139,27 @@ registry.register({
   page: 'editor/general',
   type: 'boolean',
   default: false,
+});
+// WebStorm's (Editor → General → Breadcrumbs): at the bottom by default (its documentation); that
+// they show by default is a claim.
+registry.register({
+  id: 'editor.breadcrumbs',
+  title: 'Show breadcrumbs',
+  description: 'The classes and functions the caret is in, in a bar by the text.',
+  page: 'editor/breadcrumbs',
+  type: 'boolean',
+  default: true,
+});
+registry.register({
+  id: 'editor.breadcrumbsPlacement',
+  title: 'Placement',
+  page: 'editor/breadcrumbs',
+  type: 'enum',
+  default: 'bottom',
+  options: [
+    { value: 'top', label: 'Top' },
+    { value: 'bottom', label: 'Bottom' },
+  ],
 });
 // WebStorm's (Editor → General → Sticky Lines), with its defaults (its documentation).
 registry.register({

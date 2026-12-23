@@ -2212,6 +2212,11 @@ describe('the gutter’s menu', () => {
 });
 
 describe('the sticky lines', () => {
+  const root = () =>
+    document.querySelector(
+      '.cerebro-editor-group--active .cerebro-editor-tab-content--active .cerebro-editor-code',
+    )?.shadowRoot;
+
   it('keep a file’s functions at the top as it scrolls, turned off and on from their menus', async () => {
     const lines = Array.from({ length: 100 }, (_, i) => `  line(${String(i)});`);
     answers.set('fs.read', { text: ['function long() {', ...lines, '}', ''].join('\n') });
@@ -2226,10 +2231,6 @@ describe('the sticky lines', () => {
       },
     ]);
     env().editor.open({ id: '/r/src/long.ts', title: 'long.ts' });
-    const root = () =>
-      document.querySelector(
-        '.cerebro-editor-group--active .cerebro-editor-tab-content--active .cerebro-editor-code',
-      )?.shadowRoot;
     const line = () => root()?.querySelector<HTMLElement>('.cerebro-sticky__line');
     await vi.waitUntil(() => root()?.textContent.includes('function long'));
     (root()?.querySelector('.cm-scroller') as HTMLElement).scrollTop = 400;
@@ -2257,6 +2258,29 @@ describe('the sticky lines', () => {
       .toContain('Maximum number of lines');
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => document.querySelector('.cerebro-settings')).toBeNull();
+  });
+
+  it('and the breadcrumbs say what the caret is in, placed from their menu', async () => {
+    const bar = () => root()?.querySelector<HTMLElement>('.cerebro-breadcrumbs');
+    const crumb = () => bar()?.querySelector<HTMLElement>('.cerebro-breadcrumbs__crumb');
+    const above = () => bar()?.closest('.cm-panels-top') !== null;
+    await expect.poll(() => bar()?.textContent).toBe('long');
+    expect(above()).toBe(false);
+    const choose = async (label: string, on = crumb()) => {
+      await userEvent.click(on as HTMLElement, { button: 'right' });
+      expect(await menuItems()).toContain('Appearance');
+      await userEvent.hover(menuItem('Appearance'));
+      await userEvent.hover(await vi.waitUntil(() => menuItem('Breadcrumbs')));
+      await userEvent.click(await vi.waitUntil(() => menuItem(label)));
+    };
+    await choose('Top');
+    await expect.poll(above).toBe(true);
+    await choose('Don’t Show');
+    await expect.poll(bar).toBeNull();
+    // Without them, from the gutter's.
+    await choose('Bottom', root()?.querySelector<HTMLElement>('.cm-gutters'));
+    await expect.poll(() => bar()?.textContent).toBe('long');
+    expect(above()).toBe(false);
     answers.delete('fs.read');
     answers.delete('lsp.structure');
   });

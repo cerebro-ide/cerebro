@@ -80,6 +80,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
 - [Who wrote each line (2026-12-23)](#who-wrote-each-line-2026-12-23): in the annotations, the session whose turn wrote a line, from the turns' snapshots; a click shows the turn
 - [Session History (2026-12-23)](#session-history-2026-12-23): every Claude Code session there has been, found by what was said in it, opened on its Chat at that message
+- [Breadcrumbs (2026-12-23)](#breadcrumbs-2026-12-23): the classes and functions the caret is in, in a bar by the text, as WebStorm's
 - [Sticky lines (2026-12-23)](#sticky-lines-2026-12-23): the classes and functions the text at the top is in, kept there, as WebStorm's
 - [Inlay hints (2026-12-22)](#inlay-hints-2026-12-22): types, parameters’ names and enum values the code leaves out, shown in it, from the language server; Settings → Editor → Inlay Hints
 - [Review notes (2026-12-22)](#review-notes-2026-12-22): notes on lines of an agent's work, in the editor and a Review window, sent to a session as one prompt; how a prompt reaches a session
@@ -4542,6 +4543,25 @@ approved by Ido ("do it", 2026-12-23).
   (a claim), as for Chat: a new Claude Code can break it.
 - **Not yet:** a session at work in a terminal outside Cerebro isn't told from one that ended, as no
   hooks of Cerebro's reach it.
+
+## Breadcrumbs (2026-12-23)
+
+Toward WebStorm's editor (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
+decisions"); its behaviour is from WebStorm's documentation. The choices below are Claude's, open to
+change.
+
+- **A bar under the text** with the symbols the caret is in, from the outermost (a Markdown file's
+  headings too); above it by a setting (Settings → Editor → General → Breadcrumbs: Show
+  breadcrumbs, Placement). A click goes to one, a place left for Back.
+- **Appearance → Breadcrumbs** on the bar, as WebStorm's: Top and Bottom, and Cerebro's own Don't
+  Show; on the gutter too, so it can be brought back.
+- **From the same answer as the sticky lines** (`scopes.ts`): one question for both. No bar in a file
+  whose language has no server; an empty one where the caret is in no symbol, so the text doesn't
+  move.
+- **Claims:** shown by default (the documentation says only that the bottom is the default place);
+  the tooltip, the symbol's first line; the sizes and colours.
+- **Not yet:** the languages' checkboxes; a symbol's text highlighted while the pointer is on it; a
+  place's breadcrumbs in Recent Locations.
 
 ## Sticky lines (2026-12-23)
 

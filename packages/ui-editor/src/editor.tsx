@@ -100,6 +100,7 @@ import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.
 import { codeVision, type AskVision } from './code-vision.js';
 import { inlayHints, type AskInlays } from './inlays.js';
 import { fileScopes, type AskScopes } from './scopes.js';
+import { breadcrumbs, type BreadcrumbsPlace } from './breadcrumbs.js';
 import { stickyHeight, stickyLines } from './sticky-lines.js';
 import { columnMode, toggleColumnMode } from './column-mode.js';
 import { goToProblem, problemHighlights, type AskProblems } from './problems.js';
@@ -239,12 +240,14 @@ export interface CodeEditorProps {
    */
   inlays?: () => AskInlays | undefined;
   /**
-   * The file's symbols, given its text: its classes, functions and the like, for the sticky lines.
-   * Asked as it opens, and once an edit has settled. None: no sticky lines.
+   * The file's symbols, given its text: its classes, functions and the like, for the sticky lines
+   * and the breadcrumbs. Asked as it opens, and once an edit has settled. None: neither.
    */
   scopes?: AskScopes;
   /** The most sticky lines kept at the top as the text scrolls, as IntelliJ's; none without. */
   stickyLines?: () => number;
+  /** Where the bar with the symbols the caret is in goes, as IntelliJ's; none without. */
+  breadcrumbs?: () => BreadcrumbsPlace | undefined;
   /**
    * The file's problems, given its text: errors and warnings, highlighted as IntelliJ's. Asked as
    * it opens, and once an edit has settled. None: no problems shown.
@@ -918,6 +921,40 @@ export const theme = EditorView.theme({
   // Find and Replace: the bar over the editor, and the matches it highlights.
   '.cm-panels': { backgroundColor: variable('panel'), color: variable('text') },
   '.cm-panels-top': { borderBottom: `1px solid ${variable('separator')}` },
+  // No line of a panel's that takes no room, nor CodeMirror's own, silver, over the breadcrumbs.
+  '.cm-panels-top:not(:has(> :not([hidden])))': { borderBottom: 'none' },
+  '.cm-panels-bottom': { borderTop: 'none' },
+  // The breadcrumbs, in the UI's font; their sizes and colours are a claim. Not a panel's colour:
+  // part of the text's area.
+  '.cerebro-breadcrumbs': {
+    display: 'flex',
+    alignItems: 'center',
+    height: '24px',
+    padding: '0 6px',
+    backgroundColor: variable('background'),
+    color: variable('text-muted'),
+    fontFamily: variable('font'),
+    fontSize: variable('font-size'),
+    whiteSpace: 'nowrap',
+    userSelect: 'none',
+  },
+  '.cerebro-breadcrumbs[hidden]': { display: 'none' },
+  '.cerebro-breadcrumbs--bottom': { borderTop: `1px solid ${variable('editor-gutter-line')}` },
+  // A long name is cut short, and leaves room for the others'.
+  '.cerebro-breadcrumbs__crumb': {
+    minWidth: '0',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    padding: '0 4px',
+    cursor: 'pointer',
+  },
+  '.cerebro-breadcrumbs__crumb:hover': { color: variable('text') },
+  '.cerebro-breadcrumbs__crumb:last-child': { color: variable('text') },
+  '.cerebro-breadcrumbs__crumb + .cerebro-breadcrumbs__crumb::before': {
+    content: '"›"',
+    marginRight: '8px',
+    color: variable('text-muted'),
+  },
   '.cerebro-find': {
     display: 'flex',
     flexDirection: 'column',
@@ -1560,11 +1597,21 @@ export function CodeEditor(props: CodeEditorProps): Node {
     if (most !== kept.most) kept = { most, lines: most > 0 ? stickyLines(most, highlight) : [] };
     return kept.lines;
   };
+  // The same bar while its place is, too.
+  let placed: { place: BreadcrumbsPlace | undefined; bar: Extension } = {
+    place: undefined,
+    bar: [],
+  };
+  const crumbs = (place: BreadcrumbsPlace | undefined) => {
+    if (place !== placed.place) placed = { place, bar: place ? breadcrumbs(place) : [] };
+    return placed.bar;
+  };
   const configure = () => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     props.softWrap?.() ? EditorView.lineWrapping : [],
     EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
     sticky(props.stickyLines?.() ?? 0),
+    crumbs(props.breadcrumbs?.()),
   ];
   const language = languageFor(props.path);
   const doc = props.document;

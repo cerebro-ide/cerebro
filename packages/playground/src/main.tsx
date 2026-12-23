@@ -111,7 +111,12 @@ import { setupLog, showHistory, showInLog } from './git-log.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
 import { setupSelectionHistory } from './selection-history.js';
 import { setupAffectedFiles } from './affected-files.js';
-import { setupStickyLines, STICKY_MENU } from './sticky-lines.js';
+import {
+  BREADCRUMBS_MENU,
+  breadcrumbsPlace,
+  setupEditorAppearance,
+  STICKY_MENU,
+} from './editor-appearance.js';
 import { setupRecentLocations } from './recent-locations.js';
 import { setupSwitcher } from './switcher.js';
 import {
@@ -448,7 +453,7 @@ const openOverDialog = (tab: Tab, chain?: readonly string[]) => {
 let gutterLine: number | undefined;
 
 /**
- * An editor's context menu: the sticky lines', on one; the gutter's, for its tab's file and the line it's opened on (never
+ * An editor's context menu: the sticky lines' or the breadcrumbs', on them; the gutter's, for its tab's file and the line it's opened on (never
  * empty: Annotate, or the bookmarks'); else the text's, where the editor has one.
  */
 function editorMenu(event: MouseEvent, file: string, content: string | undefined): void {
@@ -458,8 +463,12 @@ function editorMenu(event: MouseEvent, file: string, content: string | undefined
   if (event.defaultPrevented) return;
   const within = (name: string) =>
     event.composedPath().some((e) => e instanceof Element && e.classList.contains(name));
-  if (within('cerebro-sticky')) {
-    openContextMenu(services, STICKY_MENU, event);
+  for (const [name, menu] of [
+    ['cerebro-sticky', STICKY_MENU],
+    ['cerebro-breadcrumbs', BREADCRUMBS_MENU],
+  ] as const) {
+    if (!within(name)) continue;
+    openContextMenu(services, menu, event);
     return;
   }
   const inGutter = within('cm-gutters');
@@ -663,7 +672,7 @@ setupSelectionHistory(services, {
   },
 });
 setupAffectedFiles(services, openOverDialog);
-setupStickyLines(services);
+setupEditorAppearance(services);
 /** Opens a file at a place with its editor focused: from a list, as IntelliJ's Jump to Source. */
 const jumpTo = (at: { path: string; line: number; column: number }) => {
   navigation.openAt(at);
@@ -2730,6 +2739,7 @@ function Code(props: { path: string; env: string }) {
               : {})}
             fontSize={() => settings.get('editor.fontSize') as number}
             softWrap={() => settings.get('editor.softWrap') as boolean}
+            breadcrumbs={() => breadcrumbsPlace(settings)}
             stickyLines={() =>
               settings.get('editor.stickyLines')
                 ? (settings.get('editor.stickyLinesMost') as number)
