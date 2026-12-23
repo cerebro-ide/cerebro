@@ -473,6 +473,8 @@ describe('foldedLines', () => {
     expect(foldedLines(changes, 1, 'b', 30, 0)).toEqual({ from: 16, to: 30 });
     expect(foldedLines(changes, 1, 'b', 30, 3)).toBeUndefined();
     expect(foldedLines([], 0, 'a', 1, 0)).toBeUndefined();
+    // The same text on both sides (a file only renamed): shown, there being nothing to fold around.
+    expect(foldedLines([], 0, 'a', 30, 0)).toBeUndefined();
   });
 
   it('unfolds as little as shows a line: each fold over it a level deeper till it isn’t', () => {
