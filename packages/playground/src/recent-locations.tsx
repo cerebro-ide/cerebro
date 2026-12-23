@@ -4,8 +4,8 @@
 // - the places: Back's (`backPlaces`), or with Show edited only, those of the changes
 //   (`changePlaces`); the latest first, a place within a few lines of one listed left out
 //   (`isSame`), and one without a caret (a diff's) too; up to 25 (`recentLocationsLimit`);
-// - each row: the file's name, in bold (Cerebro has no breadcrumbs, and IntelliJ shows the name
-//   alone without them), then its lines: 2 before and after the place's, more on the other side
+// - each row: the file's name, in bold (without the place's breadcrumbs: IntelliJ shows the name
+//   alone when it has none), then its lines: 2 before and after the place's, more on the other side
 //   near the file's start or end, blank ones at either end left out (`getTrimmedRange`); "Empty
 //   lines" when they're all blank;
 // - the title, "Recent Locations" or "Recently Edited Locations", and how many are listed; Show

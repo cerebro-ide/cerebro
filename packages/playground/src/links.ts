@@ -15,14 +15,15 @@ export interface FilePlace {
 /**
  * The file a link names, and the place in it: from a folder, or from the root, its line as tools and
  * Claude write one (`a.ts:12`, `a.ts:12:5`), as TypeScript does (`a.ts(12,5)`), or as GitHub
- * (`a.ts#L12`). None for another kind of address.
+ * (`a.ts#L12`). A `file:` address may name the computer, as `ls --hyperlink`'s do. None for another
+ * kind of address.
  */
 export function linkedFile(folder: string, address: string): FilePlace | undefined {
   const at = /(?::(\d+)(?::(\d+))?|\((\d+),(\d+)\)|#L(\d+).*)$/.exec(address);
   const name = address
     .slice(0, at?.index)
     .replaceAll('\\', '/')
-    .replace(/^file:\/\/(\/(?=[a-z]:))?/i, '');
+    .replace(/^file:\/\/[^/]*(\/(?=[a-z]:))?/i, '');
   let path: string | undefined;
   try {
     path = /^([a-z]:)?\//i.test(name) ? decodeURI(name) : localPath(`${folder}/`, name);

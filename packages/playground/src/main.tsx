@@ -110,6 +110,13 @@ import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
 import { setupSelectionHistory } from './selection-history.js';
+import { setupAffectedFiles } from './affected-files.js';
+import {
+  BREADCRUMBS_MENU,
+  breadcrumbsPlace,
+  setupEditorAppearance,
+  STICKY_MENU,
+} from './editor-appearance.js';
 import { setupRecentLocations } from './recent-locations.js';
 import { setupSwitcher } from './switcher.js';
 import {
@@ -446,7 +453,7 @@ const openOverDialog = (tab: Tab, chain?: readonly string[]) => {
 let gutterLine: number | undefined;
 
 /**
- * An editor's context menu: the gutter's, for its tab's file and the line it's opened on (never
+ * An editor's context menu: the sticky lines' or the breadcrumbs', on them; the gutter's, for its tab's file and the line it's opened on (never
  * empty: Annotate, or the bookmarks'); else the text's, where the editor has one.
  */
 function editorMenu(event: MouseEvent, file: string, content: string | undefined): void {
@@ -454,9 +461,17 @@ function editorMenu(event: MouseEvent, file: string, content: string | undefined
   gutterLine = undefined;
   // An annotation's own menu opened.
   if (event.defaultPrevented) return;
-  const inGutter = event
-    .composedPath()
-    .some((e) => e instanceof Element && e.classList.contains('cm-gutters'));
+  const within = (name: string) =>
+    event.composedPath().some((e) => e instanceof Element && e.classList.contains(name));
+  for (const [name, menu] of [
+    ['cerebro-sticky', STICKY_MENU],
+    ['cerebro-breadcrumbs', BREADCRUMBS_MENU],
+  ] as const) {
+    if (!within(name)) continue;
+    openContextMenu(services, menu, event);
+    return;
+  }
+  const inGutter = within('cm-gutters');
   if (!inGutter && content !== undefined) {
     // The editor put the caret where it was pressed, unless that was in the selection.
     const pressed = event.composedPath()[0];
@@ -656,6 +671,8 @@ setupSelectionHistory(services, {
     showInLog(hash, path);
   },
 });
+setupAffectedFiles(services, openOverDialog);
+setupEditorAppearance(services);
 /** Opens a file at a place with its editor focused: from a list, as IntelliJ's Jump to Source. */
 const jumpTo = (at: { path: string; line: number; column: number }) => {
   navigation.openAt(at);
@@ -2711,6 +2728,7 @@ function Code(props: { path: string; env: string }) {
                   // As IntelliJ's click on a definition's author: Annotate.
                   onCodeAuthor: () => void services.commands.execute('vcs.annotate'),
                   folds: (text: string) => navigation.folds(props.path, text),
+                  scopes: (text: string) => navigation.structure(props.path, text),
                   onMark: (mark: Mark) => void navigation.goToMarked(mark),
                   problems: (text: string) =>
                     askProblems(props.path, () => navigation.problems(props.path, text)),
@@ -2721,6 +2739,12 @@ function Code(props: { path: string; env: string }) {
               : {})}
             fontSize={() => settings.get('editor.fontSize') as number}
             softWrap={() => settings.get('editor.softWrap') as boolean}
+            breadcrumbs={() => breadcrumbsPlace(settings)}
+            stickyLines={() =>
+              settings.get('editor.stickyLines')
+                ? (settings.get('editor.stickyLinesMost') as number)
+                : 0
+            }
             tabSize={() => settings.get('editor.tabSize') as number}
             indent={indent}
             detectIndent={() => detecting(settings) && !declined.has(props.path)}

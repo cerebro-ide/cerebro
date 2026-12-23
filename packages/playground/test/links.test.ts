@@ -43,6 +43,7 @@ describe('the file a link names', () => {
       ['src/a.ts#L7-L9', '/r/w/src/a.ts', 6, 0],
       ['/q/my%20a.ts:3', '/q/my a.ts', 2, 0],
       ['file:///q/a.ts:3:1', '/q/a.ts', 2, 0],
+      ['file://computer/q/a.ts', '/q/a.ts', 0, 0],
       ['file:///C:/q/a.ts:3:1', 'C:/q/a.ts', 2, 0],
       ['C:\\q\\a.ts:3', 'C:/q/a.ts', 2, 0],
     ] as const) {

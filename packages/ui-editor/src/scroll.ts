@@ -10,6 +10,7 @@
 
 import { EditorSelection } from '@codemirror/state';
 import { EditorView, type Command } from '@codemirror/view';
+import { stickyHeight } from './sticky-lines.js';
 
 /** A command scrolling the editor `lines` lines down (up, for less than none). */
 export function scrollingBy(lines: number): Command {
@@ -30,8 +31,10 @@ export const scrollingToCenter: Command = (view) => {
 /** The first (`top`) or last line wholly in view: its start. */
 function pageLine(view: EditorView, top: boolean): number {
   // Where the view starts and ends, from the text's top.
-  const from = view.scrollDOM.getBoundingClientRect().top - view.documentTop;
-  const to = from + view.scrollDOM.clientHeight;
+  const start = view.scrollDOM.getBoundingClientRect().top - view.documentTop;
+  const to = start + view.scrollDOM.clientHeight;
+  // Below the sticky lines, which hide what's under them.
+  const from = start + stickyHeight(view);
   if (top) {
     const block = view.lineBlockAtHeight(from);
     // Cut off at the top: the next line, where it starts in view (IntelliJ's condition).

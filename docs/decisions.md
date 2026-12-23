@@ -80,6 +80,8 @@ Read the index, then the entries that bear on the work at hand.
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
 - [Who wrote each line (2026-12-23)](#who-wrote-each-line-2026-12-23): in the annotations, the session whose turn wrote a line, from the turns' snapshots; a click shows the turn
 - [Session History (2026-12-23)](#session-history-2026-12-23): every Claude Code session there has been, found by what was said in it, opened on its Chat at that message
+- [Breadcrumbs (2026-12-23)](#breadcrumbs-2026-12-23): the classes and functions the caret is in, in a bar by the text, as WebStorm's
+- [Sticky lines (2026-12-23)](#sticky-lines-2026-12-23): the classes and functions the text at the top is in, kept there, as WebStorm's
 - [Inlay hints (2026-12-22)](#inlay-hints-2026-12-22): types, parameters’ names and enum values the code leaves out, shown in it, from the language server; Settings → Editor → Inlay Hints
 - [Review notes (2026-12-22)](#review-notes-2026-12-22): notes on lines of an agent's work, in the editor and a Review window, sent to a session as one prompt; how a prompt reaches a session
 - [Markdown's language server (2026-12-22)](#markdowns-language-server-2026-12-22): Cerebro's own, on Microsoft's library: links, headings, renaming, links that go nowhere
@@ -4542,6 +4544,46 @@ approved by Ido ("do it", 2026-12-23).
 - **Not yet:** a session at work in a terminal outside Cerebro isn't told from one that ended, as no
   hooks of Cerebro's reach it.
 
+## Breadcrumbs (2026-12-23)
+
+Toward WebStorm's editor (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
+decisions"); its behaviour is from WebStorm's documentation. The choices below are Claude's, open to
+change.
+
+- **A bar under the text** with the symbols the caret is in, from the outermost (a Markdown file's
+  headings too); above it by a setting (Settings → Editor → General → Breadcrumbs: Show
+  breadcrumbs, Placement). A click goes to one, a place left for Back.
+- **Appearance → Breadcrumbs** on the bar, as WebStorm's: Top and Bottom, and Cerebro's own Don't
+  Show; on the gutter too, so it can be brought back.
+- **From the same answer as the sticky lines** (`scopes.ts`): one question for both. No bar in a file
+  whose language has no server; an empty one where the caret is in no symbol, so the text doesn't
+  move.
+- **Claims:** shown by default (the documentation says only that the bottom is the default place);
+  the tooltip, the symbol's first line; the sizes and colours.
+- **Not yet:** the languages' checkboxes; a symbol's text highlighted while the pointer is on it; a
+  place's breadcrumbs in Recent Locations.
+
+## Sticky lines (2026-12-23)
+
+Toward WebStorm's editor (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
+decisions"); its behaviour is from WebStorm's documentation. The choices below are Claude's, open to
+change.
+
+- **The first lines of the classes, functions and other symbols the text at the top is in** stay at
+  the editor's top as it scrolls, with their numbers and colours: 5 at most, on by default, both in
+  Settings → Editor → General → Sticky Lines. A click goes to the line, a place left for Back.
+- **Menus**, as WebStorm's: Configure Sticky Lines… and Disable on the lines; Appearance → Show
+  Sticky Lines on the gutter. They set the global setting, as the font size's commands do.
+- **From the language server's structure** (`lsp.structure`, File Structure's): every symbol of more
+  than one line, a constant's object too. A file whose language has no server has none. Rejected:
+  the parser's own tree, which would need its scopes told per language.
+- **Drawn inside the scroll area**, so the wheel over them scrolls it. What's scrolled into view, and
+  Move Caret to Page Top, stop below them.
+- **Claims:** the last one is pushed up by the end of what it's of; they take half a low editor's
+  height at most; the line under them and the hover are the gutter line's and the active line's
+  colours.
+- **Not yet:** the languages' checkboxes and "Disable for <language>"; in diffs.
+
 ## Inlay hints (2026-12-22)
 
 The last of what Ido (2026-11-14) found missing in the editor, "usages, type hint, and who authored
@@ -5042,7 +5084,9 @@ then decide about it".
   not a copy, so it's designed with Ido before it's built (backlog, "Several Claude sessions, as
   tabs").
 - **Everything else waits for the end of phase 1:** every other backlog item and Not yet list is
-  kept, not dropped, and Ido decides about each then. Paste from History, half built, is parked on
+  kept, not dropped, and Ido decides about each then. (Changed 2026-12-23, Ido: "I want you to continue
+  working on WebStorm parity where you make the decisions": Claude picks from the Not yet lists, by
+  the test above, and decides.) Paste from History, half built, is parked on
   its branch (`feat/paste-from-history`).
 - **Phase 2 takes Orca as its inspiration** (Ido): "for phase 2, orca is a great inspiration for
   the AI feature we'd like to support" (https://orca.dev/; backlog, "Features from Orca").
@@ -5252,9 +5296,13 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
 - **Claims and differences:** a commit asked for that the history hasn't (Show in File History's)
   isn't selected, where IntelliJ selects its nearest ancestor the history has
   (`jumpToNearestCommit`). Refresh's key acts on the Log, not on a history with the keyboard.
+- **Show All Affected Files** (added 2026-12-23), in its rows' menu and Show History for
+  Selection's, as IntelliJ's (`ShowAllAffectedGenericAction`): every file the commit changed, the
+  history's own selected, over the commit's details; each opens its diff over the dialog. A dialog,
+  its title and its place in the menu are Claude's, open to change (IntelliJ's is a window, and its
+  words weren't read).
 - **Not yet:** the rest of its toolbar (Show All Affected Files, View Options with Prefer Commit
-  Date, the columns and the layout) and of its rows' menu (Annotate, Show Diff in New Window, Show
-  All Affected Files); the details under the list (IntelliJ's, hidden to start with); the history
+  Date, the columns and the layout) and of its rows' menu (Annotate, Show Diff in New Window); the details under the list (IntelliJ's, hidden to start with); the history
   of several files; the tabs' menu; its
   icon (IntelliJ's `Vcs.History`).
 
@@ -5300,7 +5348,7 @@ its source).
 - **No details beside the message:** IntelliJ's git gives this dialog none
   (`GitHistoryProvider.getUICustomization` returns only columns, none, read from its source).
   Corrected 2026-12-22: this entry's Not yet said IntelliJ's git shows the commit's details.
-- **Not yet:** Show All Affected Files in the rows' menu; IntelliJ's selections of a method or
+- **Not yet:** IntelliJ's selections of a method or
   class (`VcsSelectionProvider`, which WebStorm's JavaScript doesn't give, a claim).
 
 ## Git → Current File → Compare with Revision (2026-11-12)
@@ -7850,8 +7898,11 @@ worktree, and a Claude tool window running `claude`.
   - A path that isn't there is the one file of the worktree whose path ends so, as in Chat (added
     2026-12-23): Vitest prints a test's from its package, and a shell may have gone elsewhere with
     `cd`. Several files' isn't a link.
-  - **Not yet:** a folder, which WebStorm shows in the Project view; its "Open link" in a tooltip; links a program
-    marks itself (OSC 8); one a program breaks into lines of its own, as Claude Code may (a claim).
+  - **Links a program marks itself** (OSC 8, as `ls --hyperlink` does; added 2026-12-23) open the
+    address it gives, whatever their text says, so that address shows as a tooltip. They're
+    underlined from the start (xterm's), and the last 1,000 are kept (Claude's choices, open to
+    change). A `file:` address may name the computer; the name isn't checked against this one's.
+  - **Not yet:** a folder, which WebStorm shows in the Project view; its "Open link" in a tooltip; one a program breaks into lines of its own, as Claude Code may (a claim).
 - **Not done:** small gaps between block characters at line height 1.2, and our cursor's outline
   showing over Claude's own input while unfocused.
 

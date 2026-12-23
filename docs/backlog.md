@@ -14,8 +14,10 @@ then decide about it" (decision "Phase 1's end"). Phase 1 is this list, in no se
 - a release: made by the Installers workflow (decision "The installer");
 - the known gaps that get in the way of daily use ("Known gaps", below).
 
-Everything else in this file, and every decision's Not yet list, waits for the end of phase 1,
-when Ido decides about each. Paste from History, half built, is parked on
+WebStorm parity goes on from every decision's Not yet list, Claude choosing and deciding (Ido,
+2026-12-23: "I want you to continue working on WebStorm parity where you make the decisions"): what
+helps a person see and check code and an agent's work first, what does by hand what an agent would
+last (the test in "Phase 1's end"). Everything else in this file marked for Ido's word waits for it. Paste from History, half built, is parked on
 `feat/paste-from-history`.
 
 ## To fix soon

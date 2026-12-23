@@ -227,7 +227,7 @@ describe('the editor', () => {
       )
       ?.shadowRoot?.querySelector('.cm-gutters') as HTMLElement;
     await userEvent.click(gutter, { button: 'right' });
-    expect(await menuItems()).toEqual(['Toggle Bookmark', 'Add Mnemonic Bookmark…']);
+    expect(await menuItems()).toEqual(['Toggle Bookmark', 'Add Mnemonic Bookmark…', 'Appearance']);
     await closeAll();
     await userEvent.click(q('.cerebro-editor-tab--active'), { button: 'right' });
     expect(await menuItems()).toEqual(expect.arrayContaining(['Close']));

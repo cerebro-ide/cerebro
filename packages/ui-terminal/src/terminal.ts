@@ -6,7 +6,7 @@
 // a key: a view made again for the same key (after a reload, say) shows the running process with
 // its recent output.
 
-import { Terminal, type IBufferCell, type IBufferLine } from '@xterm/headless';
+import { Terminal, type IBufferCell, type IBufferLine, type IMarker } from '@xterm/headless';
 import { encodeKey } from './keys.js';
 import { linkAt } from './links.js';
 import { encodeMouse, type MouseReport } from './mouse.js';
@@ -82,8 +82,28 @@ interface Range {
 /** What may be a link under the pointer; one once the app says what opens it. */
 interface Link extends Range {
   text: string;
+  /** A program marked it: its text may say another address, so its own shows as a tooltip. */
+  marked?: true;
   open?: () => void;
 }
+
+/** An end of a link a program marks: its line, which moves with the text, and its column. */
+interface MarkedEnd {
+  marker: IMarker;
+  col: number;
+}
+
+/** A link a program marks itself (OSC 8): its address, over the text it shows for it. */
+interface MarkedLink {
+  address: string;
+  start: MarkedEnd;
+  /** After its last cell. */
+  end: MarkedEnd;
+  shown: string;
+}
+
+/** The marked links kept: a program that draws its screen again marks them again. */
+const MARKED_AT_MOST = 1000;
 
 interface Row {
   element: HTMLElement;
@@ -118,6 +138,9 @@ export class TerminalView {
   private sgrMouse = false;
   private selection: { anchor: Position; focus: Position } | undefined;
   private link: Link | undefined;
+  /** The links the program marked, the latest last, and the one it's writing. */
+  private marked: MarkedLink[] = [];
+  private marking: { address: string; start: MarkedEnd } | undefined;
   private id: number | undefined;
   private starting = false;
   private exited = false;
@@ -181,6 +204,12 @@ export class TerminalView {
         return false;
       });
     }
+    // A link a program marks: `8;<parameters>;<address>` before its text, without an address after.
+    this.terminal.parser.registerOscHandler(8, (data) => {
+      this.mark(data.slice(data.indexOf(';') + 1));
+      // Handled by the terminal too.
+      return false;
+    });
     this.terminal.onWriteParsed(() => {
       this.schedule();
     });
@@ -219,7 +248,11 @@ export class TerminalView {
   /** The selected text, if any. */
   selectedText(): string {
     const range = this.range();
-    if (!range) return '';
+    return range ? this.textIn(range) : '';
+  }
+
+  /** The text of a range, a wrapped line's as one. */
+  private textIn(range: Range): string {
     let text = '';
     for (let y = range.start.line; y <= range.end.line; y++) {
       const span = this.spanOn(y, range) as Span;
@@ -686,8 +719,66 @@ export class TerminalView {
 
   // Links
 
-  /** What may be a link at a cell, through the lines it's wrapped over. */
+  /** Ends the link being marked, if one is, at the cursor, and starts one to `address`, if any. */
+  private mark(address: string): void {
+    const at = (): MarkedEnd => ({
+      // Of the cursor's line, which is always there.
+      marker: this.terminal.registerMarker(0) as IMarker,
+      col: this.terminal.buffer.active.cursorX,
+    });
+    if (this.marking) {
+      const link = { ...this.marking, end: at(), shown: '' };
+      const range = this.rangeOf(link);
+      if (range) {
+        link.shown = this.textIn(range);
+        this.marked = this.marked.filter((other) => !other.start.marker.isDisposed);
+        this.marked.push(link);
+        for (const old of this.marked.splice(0, this.marked.length - MARKED_AT_MOST)) {
+          old.start.marker.dispose();
+          old.end.marker.dispose();
+        }
+      }
+    }
+    this.marking = address === '' ? undefined : { address, start: at() };
+  }
+
+  /** The cells of a marked link: none once its lines are gone, or without text. */
+  private rangeOf({ start, end }: Pick<MarkedLink, 'start' | 'end'>): Range | undefined {
+    if (start.marker.line < 0) return undefined;
+    // Its first cell: the line after's when it started as a line filled.
+    const from =
+      start.col < this.terminal.cols
+        ? { line: start.marker.line, col: start.col }
+        : { line: start.marker.line + 1, col: 0 };
+    // Its last cell: the line before's when it ended a line.
+    const to =
+      end.col > 0
+        ? { line: end.marker.line, col: end.col - 1 }
+        : { line: end.marker.line - 1, col: this.terminal.cols - 1 };
+    return to.line > from.line || (to.line === from.line && to.col >= from.col)
+      ? { start: from, end: to }
+      : undefined;
+  }
+
+  /** The link a program marked at a cell, while the text it marked is still there. */
+  private markedAt(at: Position): Link | undefined {
+    for (const link of this.marked.toReversed()) {
+      const range = this.rangeOf(link);
+      if (!range) continue;
+      const span = this.spanOn(at.line, range);
+      if (!span || at.col < span.start || at.col >= span.end) continue;
+      if (this.textIn(range) === link.shown) return { ...range, text: link.address, marked: true };
+    }
+    return undefined;
+  }
+
+  /** What may be a link at a cell: one the program marked, or what the text reads as. */
   private linkFrom(at: Position): Link | undefined {
+    return this.markedAt(at) ?? this.linkRead(at);
+  }
+
+  /** What may be a link in the text at a cell, through the lines it's wrapped over. */
+  private linkRead(at: Position): Link | undefined {
     let first = at.line;
     while (first > 0 && this.line(first).isWrapped) first--;
     let text = '';
@@ -750,12 +841,18 @@ export class TerminalView {
     const link = this.link;
     if (!link || (link.start.line < total && this.linkFrom(link.start)?.text === link.text)) return;
     this.link = undefined;
-    this.element.classList.remove('cerebro-terminal--link');
+    this.nameLink();
   }
 
   private showLink(): void {
-    this.element.classList.toggle('cerebro-terminal--link', this.link?.open !== undefined);
+    this.nameLink();
     this.schedule();
+  }
+
+  /** The pointer's hand over a link, and a marked one's address. */
+  private nameLink(): void {
+    this.element.classList.toggle('cerebro-terminal--link', this.link?.open !== undefined);
+    this.viewport.title = this.link?.open && this.link.marked ? this.link.text : '';
   }
 
   private wheel(event: WheelEvent): void {
