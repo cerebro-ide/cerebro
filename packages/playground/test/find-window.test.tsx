@@ -471,6 +471,7 @@ describe('the Find window’s tabs', () => {
       { heading: 'Group By' },
       { command: 'find.groupByDirectoryStructure' },
       { command: 'find.groupByDirectory' },
+      { command: 'find.groupByUsageType' },
     ]);
     const checked = (id: string) => services.commands.get(id)?.checked?.(undefined);
     expect(checked('find.groupByDirectory')).toBe(true);
@@ -503,6 +504,54 @@ describe('the Find window’s tabs', () => {
     expect(readGrouping()).toBe('directory');
     vi.restoreAllMocks();
     localStorage.removeItem('cerebro.find.groupBy');
+  });
+
+  it('are grouped by Usage Type first, a symbol’s usages, a line under each it has', async () => {
+    const matches: TextMatch[] = [
+      { ...match('/r/src/a.ts', 0, "import { n } from './n';", [[9, 10]]), uses: ['import'] },
+      {
+        ...match('/r/src/a.ts', 3, 'n = n + 1;', [
+          [0, 1],
+          [4, 5],
+        ]),
+        uses: ['write', 'read'],
+      },
+      { ...match('/r/b.ts', 1, 'n();', [[0, 1]]), uses: ['call'] },
+    ];
+    showOccurrences({ worktree: '/r', tab: 't', title: 't', matches, limited: false });
+    mountTabs();
+    await expect.poll(() => rows()[0]).toBe('Writes1 match');
+    expect(rows()).toEqual([
+      'Writes1 match',
+      'src1 match',
+      'a.ts1 match',
+      '4n = n + 1;',
+      'Calls1 match',
+      'b.ts1 match',
+      '2n();',
+      'Reads and references1 match',
+      'src1 match',
+      'a.ts1 match',
+      '4n = n + 1;',
+      'Imports1 match',
+      'src1 match',
+      'a.ts1 match',
+      "1import { n } from './n';",
+    ]);
+    // Each with its own match bold, and opened there.
+    const line = row('type:read/line:/r/src/a.ts:3');
+    expect(line.querySelectorAll('b')).toHaveLength(1);
+    await userEvent.dblClick(line);
+    expect(opened).toEqual([{ path: '/r/src/a.ts', line: 3, column: 4 }]);
+    const type = services.commands.get('find.groupByUsageType');
+    expect(type?.checked?.(undefined)).toBe(true);
+    services.commands.execute('find.groupByUsageType');
+    await expect.poll(() => rows()[0]).toBe('src3 matches');
+    services.commands.execute('find.groupByUsageType');
+    localStorage.removeItem('cerebro.find.byType');
+    // A text's matches have none.
+    showOccurrences({ worktree: '/r', tab: 't', title: 't', matches: MATCHES, limited: false });
+    await expect.poll(() => rows()[0]).toBe('README.md1 match');
   });
 
   it('show the selected line’s file beside the tree, with Preview Source on; kept as toggled', async () => {

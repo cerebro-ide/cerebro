@@ -784,7 +784,7 @@ it('shows what’s called as its arguments are typed, the parameter the caret is
   await page().keyboard.press('Escape');
 }, 60_000);
 
-it('renames a function in place with Shift+F6, where it’s defined too, saved; undone as one', async () => {
+it('renames a function in place with Shift+F6, where it’s defined too, saved; undone in both, once asked', async () => {
   await openAt('measured.ts', 'measure();');
   await page().keyboard.press('ArrowRight');
   const box = page().locator('.cerebro-rename');
@@ -803,9 +803,14 @@ it('renames a function in place with Shift+F6, where it’s defined too, saved; 
     "import { gauge } from './measures';\ngauge();\n",
   );
   await page().keyboard.press(KEYS.undo);
+  await page().locator('.cerebro-dialog', { hasText: 'Undo Rename in 2 files?' }).waitFor();
+  await page().keyboard.press('Enter');
   await page()
     .locator('.cm-line:visible', { hasText: /^measure\(\);$/ })
     .waitFor();
+  await expect
+    .poll(() => readFileSync(join(repo, 'measures.ts'), 'utf8'), { timeout: 15_000 })
+    .toBe('export function measure() {}\n');
 }, 60_000);
 
 it('formats a file on Ctrl+Alt+L by its language server, and says how many lines changed', async () => {

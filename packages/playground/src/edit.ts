@@ -119,8 +119,8 @@ function history(
   const focused = last();
   const names = focused && historyNamesIn(focused);
   if (!names) return undefined;
-  const path = fileIn(focused);
-  const shared = path === undefined ? undefined : sharedStep(path, action, names[action]);
+  // An editor with a history is a file's.
+  const shared = sharedStep(fileIn(focused) as string, action, names[action]);
   return { name: names[action] ?? shared?.name, shared };
 }
 

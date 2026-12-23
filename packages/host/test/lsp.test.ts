@@ -909,6 +909,35 @@ describe('TypeScript 7’s server', () => {
     expect(servers.size).toBe(1);
   }, 60_000);
 
+  it('says which usages write to a symbol, in every file, TypeScript’s and Python’s', async () => {
+    const project = `${root}/writes`;
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(project);
+    writeFileSync(join(project, 'tsconfig.json'), '{}');
+    const files = {
+      'a.ts': 'export let total = 0;\ntotal += 1;\n',
+      'b.ts': "import { total } from './a';\nconsole.log(total);\n",
+      'c.py': 'total = 0\n',
+      'd.py': 'import c\nc.total = 2\nprint(c.total)\n',
+    };
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(project, name), text);
+    const servers = pool(undefined, { patience: 60_000 });
+    const usages = async (name: 'a.ts' | 'c.py', column: number) =>
+      (
+        (await servers.usages(
+          project,
+          { path: `${project}/${name}`, text: files[name] },
+          at(0, column),
+        )) ?? []
+      )
+        .map(
+          (u) => `${u.path.slice(project.length + 1)}:${String(u.line)}${u.write ? ' write' : ''}`,
+        )
+        .sort();
+    expect(await usages('a.ts', 12)).toEqual(['a.ts:1 write', 'b.ts:1']);
+    expect(await usages('c.py', 1)).toEqual(['d.py:1 write', 'd.py:2']);
+  }, 60_000);
+
   it('goes to what implements a symbol, and to the type of one', async () => {
     const project = `${root}/ts-types`;
     rmSync(project, { recursive: true, force: true });
@@ -1385,6 +1414,16 @@ describe('highlights a name reached through a module’s exports', () => {
     expect(await pool([fake('refers')]).highlights(root, file, at(0, 0))).toEqual([
       { from: { line: 0, column: 0 }, to: { line: 0, column: 1 }, write: true },
       { from: { line: 2, column: 0 }, to: { line: 2, column: 1 }, write: false },
+    ]);
+  });
+
+  it('has its usages as they are in a file that isn’t there, or of another language', async () => {
+    writeFileSync(`${root}/other.txt`, 'x');
+    const found = await pool([fake('refers')]).usages(root, file, at(0, 0));
+    expect(found).toEqual([
+      { path: `${root}/a.fake`, line: 2, column: 0 },
+      { path: `${root}/gone.fake`, line: 0, column: 0 },
+      { path: `${root}/other.txt`, line: 0, column: 0 },
     ]);
   });
 

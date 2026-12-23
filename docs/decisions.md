@@ -4690,7 +4690,14 @@ from memory: its help pages couldn't be read that day.
   about, so it holds as the file is edited.
 - **Recent Find Usages** (Edit → Find) lists the worktree's last 20 symbols whose usages were found, to
   find them again; until the app closes.
-- **Not yet:** usages grouped by kind (reads, writes, imports); Find Usages' own options.
+- **Grouped by what each does** (added 2026-12-23): Writes, Calls, Reads and references, Imports, in
+  that order, over the folders and files; Usage Type in the window's Group By menu, on at first
+  (IntelliJ's too, from memory, a claim; its groups are finer, these are Claude's, open to change).
+  A line with several is under each. Which are writes the language server says (each file's
+  highlights: 25 ms for 41 files, measured); a call is a name with a `(` after it, and an import a line
+  that is one, so a name on its own line in an import of several lines counts as a read.
+  By name, without a server, none is a write.
+- **Not yet:** Find Usages' own options.
 
 ## Every file's diff in one tab (2026-12-23)
 

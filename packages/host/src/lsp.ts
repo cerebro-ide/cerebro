@@ -38,6 +38,8 @@ export interface Located {
   /** The symbol declared there, when it's asked: its name and LSP kind, by name. */
   name?: string;
   kind?: (typeof SYMBOL_KINDS)[number];
+  /** A usage that writes to it, when usages are asked. */
+  write?: true;
 }
 
 /** Where a symbol is defined, and the lines of its declaration, zero-based: Quick Definition's. */
@@ -1195,6 +1197,32 @@ export class LanguageServer {
     );
   }
 
+  /**
+   * A symbol's usages, those that write to it saying so, as each file's highlights do: references
+   * can't tell. Measured: 25 ms for 41 files. One whose file can't be read is left as it is.
+   */
+  async withWrites(usages: readonly Located[], languageId: string): Promise<Located[]> {
+    const first = new Map<string, Located>();
+    for (const usage of usages) if (!first.has(usage.path)) first.set(usage.path, usage);
+    const writes = new Set<string>();
+    const key = (path: string, at: Omit<Located, 'path'>) =>
+      JSON.stringify([path, at.line, at.column]);
+    await Promise.all(
+      [...first].map(async ([path, usage]) => {
+        const text =
+          this.opened(path)?.text ?? (await readFile(path, 'utf8').catch(() => undefined));
+        if (text === undefined) return;
+        const language = this.#spec.languageOf(path) ?? languageId;
+        for (const { from, write } of await this.highlights({ path, text }, language, usage)) {
+          if (write) writes.add(key(path, from));
+        }
+      }),
+    );
+    return usages.map((usage) =>
+      writes.has(key(usage.path, usage)) ? { ...usage, write: true } : usage,
+    );
+  }
+
   /** Where the symbol at a place in a file is, in that file: its usages, as IntelliJ highlights. */
   async highlights(file: OpenFile, languageId: string, at: Located): Promise<Highlight[]> {
     const found = highlighted(
@@ -1645,10 +1673,10 @@ export class LanguageServers {
     );
   }
 
-  /** Where the symbol at a place is used; null when no server answers in time. */
+  /** Where the symbol at a place is used, and which write to it; null when no server answers in time. */
   usages(worktree: string, file: OpenFile, at: Located): Promise<Located[] | null> {
-    return this.#ask(worktree, file.path, (server, languageId) =>
-      server.usages(file, languageId, at),
+    return this.#ask(worktree, file.path, async (server, languageId) =>
+      server.withWrites(await server.usages(file, languageId, at), languageId),
     );
   }
 

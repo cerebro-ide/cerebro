@@ -976,10 +976,11 @@ describe('Find Usages', () => {
             [4, 5],
             [7, 8],
           ],
+          uses: ['read', 'read'],
         },
-        { path: '/r/src/open.ts', line: 9, text: '', ranges: [[0, 0]] },
-        { path: '/r/src/u1.ts', line: 1, text: '  b(2);', ranges: [[2, 3]] },
-        { path: '/r/src/u1.ts', line: 7, text: '  b(8);', ranges: [[2, 3]] },
+        { path: '/r/src/open.ts', line: 9, text: '', ranges: [[0, 0]], uses: ['read'] },
+        { path: '/r/src/u1.ts', line: 1, text: '  b(2);', ranges: [[2, 3]], uses: ['call'] },
+        { path: '/r/src/u1.ts', line: 7, text: '  b(8);', ranges: [[2, 3]], uses: ['call'] },
       ],
       limited: false,
       noun: ['usage', 'usages'],
@@ -992,6 +993,29 @@ describe('Find Usages', () => {
     });
     answers = { 'lsp.usages': [] };
     expect(await nav.findUsages('b', asked)).toMatchObject({ matches: [] });
+  });
+
+  it('says what each does: writes, calls, imports, or else reads', async () => {
+    const lines = [
+      ["import { b } from './b';", 'import'],
+      ["export { b } from './b';", 'import'],
+      ['from b import c', 'import'],
+      ['b = 1;', 'write'],
+      ['b<T>(1);', 'call'],
+      ['important(b);', 'read'],
+      ['export const c = b;', 'read'],
+    ] as const;
+    const doc = (await documentFor('/r/src/kinds.ts', () => 'sample')) as EditorDocument;
+    doc.replace(lines.map(([text]) => text).join('\n'));
+    answers = {
+      'lsp.usages': lines.map(([text, type], line) => ({
+        ...at('/r/src/kinds.ts', line, { column: text.search(/\bb\b/) }),
+        // A server says an import's name is written to.
+        ...(type === 'write' || type === 'import' ? { write: true } : {}),
+      })),
+    };
+    const { matches } = await nav.findUsages('b', asked);
+    expect(matches.map((match) => match.uses)).toEqual(lines.map(([, type]) => [type]));
   });
 
   it('finds them again from where the name is now, the nearest to where it was', async () => {

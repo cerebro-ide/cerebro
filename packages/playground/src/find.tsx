@@ -29,11 +29,16 @@ import { SearchHistory } from './search-history.js';
 import { todosFound } from './todo-words.js';
 
 /** A line found, as the host gives it. */
+/** What a usage of a symbol does with it. */
+export type UsageType = 'write' | 'call' | 'read' | 'import';
+
 export interface TextMatch {
   path: string;
   line: number;
   text: string;
   ranges: [number, number][];
+  /** What each is, of a symbol's usages: the Find window groups them so. */
+  uses?: UsageType[];
   /** What each match would be replaced with, when replacing. */
   replacements?: string[];
   /** What's said of it, after the line: an error's message. */

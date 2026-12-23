@@ -50,7 +50,7 @@ import {
   saveAll,
   type FileEdits,
 } from './documents.js';
-import type { TextMatch } from './find.js';
+import type { TextMatch, UsageType } from './find.js';
 import type { Occurrences } from './find-window.js';
 import type { Call, Hierarchy } from './hierarchy.js';
 import { active, currentHost, hostFor, workspace, type Host } from './environments.js';
@@ -64,6 +64,19 @@ interface Located {
   column: number;
   name?: string;
   kind?: string;
+  /** A usage that writes to it. */
+  write?: true;
+}
+
+/** An import, or an export of another module's, by its line: JavaScript's and Python's. */
+const IMPORT = /^\s*(import\b|from\s+\S+\s+import\b|export\b.*\bfrom\b)/;
+
+/** What a usage is, by its line and what's after the name there. */
+function usageType(line: string, end: number, write: boolean): UsageType {
+  // First: a server says an import's name is written to there.
+  if (IMPORT.test(line)) return 'import';
+  if (write) return 'write';
+  return /^(<[^()]*>)?\(/.test(line.slice(end)) ? 'call' : 'read';
 }
 
 type Choice = PickerItem & { at: Located };
@@ -408,10 +421,11 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
   };
   /** The lines places are on, each once, by path then line, each place's word a match in it. */
   const linesAt = async (places: Located[]): Promise<TextMatch[]> => {
-    const files = new Map<string, Map<number, number[]>>();
-    for (const { path, line, column } of places) {
-      const lines = files.get(path) ?? new Map<number, number[]>();
-      files.set(path, lines.set(line, [...(lines.get(line) ?? []), column]));
+    const files = new Map<string, Map<number, Located[]>>();
+    for (const place of places) {
+      const { path, line } = place;
+      const lines = files.get(path) ?? new Map<number, Located[]>();
+      files.set(path, lines.set(line, [...(lines.get(line) ?? []), place]));
     }
     const asked = [...files]
       .sort(([a], [b]) => a.localeCompare(b))
@@ -429,12 +443,13 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
             ? edited.line(line + 1).text
             : ''
           : (read[i]?.[j] as string);
-        const columns = (files.get(path)?.get(line) as number[]).sort((a, b) => a - b);
-        const ranges = columns.map((at): [number, number] => {
+        const found = (files.get(path)?.get(line) as Located[]).sort((a, b) => a.column - b.column);
+        const ranges = found.map(({ column: at }): [number, number] => {
           const word = /^[\p{L}\p{N}_$]*/u.exec(text.slice(at)) as RegExpExecArray;
           return [at, at + word[0].length];
         });
-        return { path, line, text, ranges };
+        const uses = ranges.map(([, end], k) => usageType(text, end, found[k]?.write === true));
+        return { path, line, text, ranges, uses };
       });
     });
   };
