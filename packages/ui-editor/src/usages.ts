@@ -209,6 +209,16 @@ export const goingToUsage =
     return true;
   };
 
+/** The words at these places kept as usages are, until Escape, in place of any kept before. */
+export function keepPlaces(view: EditorView, places: readonly Place[]): void {
+  const { state } = view;
+  const shown = places.map((place) => {
+    const from = positionOf(state, place);
+    return { from, to: state.wordAt(from)?.to ?? from, write: false };
+  });
+  view.dispatch({ effects: setPinned.of([shown]) });
+}
+
 /** Escape: lets go of the usages kept. */
 export const forgetUsages: Command = (view) => {
   if (view.state.field(pinned).length === 0) return false;

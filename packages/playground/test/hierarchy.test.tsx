@@ -24,6 +24,8 @@ const call = (name: string, kind: string | undefined, calls: number, detail?: st
 });
 
 const opened: { path: string; line: number; column: number }[] = [];
+/** The calls each opening highlighted, by their lines. */
+const marked: (number[] | undefined)[] = [];
 /** Whether each opening put the focus in the editor. */
 const focused: boolean[] = [];
 const services: MenuServices = {
@@ -44,6 +46,7 @@ afterEach(() => {
   dispose?.();
   document.body.replaceChildren();
   opened.length = 0;
+  marked.length = 0;
   focused.length = 0;
 });
 
@@ -52,8 +55,9 @@ function mount(): void {
     () => (
       <HierarchyView
         services={services}
-        open={(at, focus) => {
+        open={({ marks, ...at }, focus) => {
           opened.push(at);
+          marked.push(marks?.map(({ line }) => line));
           focused.push(focus);
         }}
       />
@@ -110,6 +114,8 @@ describe('the Hierarchy tool window', () => {
     expect(asked).toEqual(['area']);
     await userEvent.dblClick(row('0/0'));
     expect(opened).toEqual([{ path: '/r/twice.ts', line: 5, column: 2 }]);
+    // Both its calls are highlighted there.
+    expect(marked).toEqual([[5, 6]]);
     // Expanded, its own callers; none for one the server has none for.
     await userEvent.click(row('0/0'));
     await userEvent.keyboard('{ArrowRight}');
@@ -121,6 +127,7 @@ describe('the Hierarchy tool window', () => {
     await userEvent.click(row('0'));
     await userEvent.keyboard('{Enter}');
     expect(opened.at(-1)).toEqual({ path: '/r/area.ts', line: 1, column: 9 });
+    expect(marked.at(-1)).toBeUndefined();
   });
 
   describe('its toolbar', () => {

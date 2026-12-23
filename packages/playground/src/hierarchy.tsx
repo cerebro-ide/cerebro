@@ -4,7 +4,8 @@
 // on, each loaded as it's expanded, from the file's language server; or, with Callee Methods
 // Hierarchy, "Callees of {name}", what it calls. A node that's called more than once says how many
 // times: " (2 usages)". A double click or Enter on one opens where the call is: a caller's, in its
-// own file; a callee's, in the file of the one it's under; the one asked about, its name. It shows
+// own file; a callee's, in the file of the one it's under; the one asked about, its name; and
+// highlights each call there, until Escape. It shows
 // the active worktree's last one, starting with its callers; a new one replaces it. The window is
 // registered the first time it's used, as IntelliJ's appears.
 // Its toolbar, IntelliJ's in its order (`prependActions`, then `HierarchyBrowserBaseEx` and
@@ -84,11 +85,14 @@ type Kind = 'callers' | 'callees' | 'class' | 'supertypes' | 'subtypes';
 /** How far up Class Hierarchy follows the superclasses (a claim: deeper ones are rare). */
 const DEPTH = 8;
 
+/** Where a call is: the file it's in, and the place; `marks`, each place it's called there. */
+type Site = Position & { path: string; marks?: readonly Position[] };
+
 interface Node {
   key: string;
   call: Call;
-  /** Where the call is: the file it's in, and the place. */
-  site: Position & { path: string };
+  /** Where the call is. */
+  site: Site;
   /** In Class Hierarchy, a superclass's one child: the next one down. */
   next?: Node;
 }
@@ -258,7 +262,7 @@ const named = (call: Call) =>
 /** The active worktree's last hierarchy, as a tree; `open` opens a place in a file. */
 export function HierarchyView(props: {
   services: MenuServices;
-  open: (at: Position & { path: string }, focus: boolean) => void;
+  open: (at: Site, focus: boolean) => void;
 }) {
   return (
     <div class="playground-occurrences">
@@ -339,7 +343,7 @@ function Calls(props: {
   hierarchy: Hierarchy;
   kind: Kind;
   services: MenuServices;
-  open: (at: Position & { path: string }, focus: boolean) => void;
+  open: (at: Site, focus: boolean) => void;
 }) {
   const { root } = props.hierarchy;
   const ask = askerOf(props.hierarchy, props.kind);
@@ -375,7 +379,11 @@ function Calls(props: {
         // A caller calls in its own file; the one it's under calls a callee in its file. With no
         // place given, its name.
         site: call.calls[0]
-          ? { path: props.kind === 'callers' ? call.path : node.call.path, ...call.calls[0] }
+          ? {
+              path: props.kind === 'callers' ? call.path : node.call.path,
+              ...call.calls[0],
+              marks: call.calls,
+            }
           : { path: call.path, ...call.at },
       }));
       return alphabetical.peek()

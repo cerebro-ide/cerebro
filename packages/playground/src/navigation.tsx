@@ -66,6 +66,8 @@ interface Located {
   kind?: string;
   /** A usage that writes to it. */
   write?: true;
+  /** What's highlighted in the file as it's opened there: a function's every call. */
+  marks?: readonly Position[];
 }
 
 /** An import, or an export of another module's, by its line: JavaScript's and Python's. */
@@ -206,6 +208,7 @@ export const reveals = new ObservableMap<
     top?: number | undefined;
     scroll?: 'centerUp' | 'centerDown';
     focus?: false;
+    marks?: readonly Position[];
   }
 >();
 
@@ -362,6 +365,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
         column: at.column,
         ...(focused ? {} : { focus: false }),
         ...(scroll === undefined ? {} : { scroll }),
+        ...(at.marks === undefined ? {} : { marks: at.marks }),
       });
     };
     // Open, it's read again first: the place may be in what's changed on disk since (measured: F4

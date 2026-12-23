@@ -137,6 +137,8 @@ import {
   forgetUsages,
   goingToUsage,
   highlightingUsages,
+  keepPlaces,
+  type Place,
   usageHighlights,
   type AskDefinition,
   type AskUsages,
@@ -185,6 +187,8 @@ export interface CodeEditorProps extends Appearance {
         scroll?: 'centerUp' | 'centerDown' | undefined;
         /** False to leave the focus where it is, this once: a tree showing what's selected. */
         focus?: boolean | undefined;
+        /** Places whose words are highlighted, until Escape: a function's every call. */
+        marks?: readonly Place[] | undefined;
       }
     | undefined;
   /** Whether revealing a position also focuses the editor, as after navigating. Default: true. */
@@ -2050,6 +2054,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
               ? EditorView.scrollIntoView(pos, { y: 'center' })
               : centerScroll(view, pos, at.scroll === 'centerDown'),
       });
+      if (at.marks) keepPlaces(view, at.marks);
       if (props.revealFocus !== false && at.focus !== false) view.focus();
     });
     return undefined;

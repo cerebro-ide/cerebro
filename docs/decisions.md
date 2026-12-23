@@ -4199,6 +4199,9 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
     and Emacs'), F4 (Eclipse's), Alt+Shift+F12 (NetBeans'), Ctrl+E H and Ctrl+E Ctrl+H (Visual
     Studio's; Cmd on macOS), Ctrl+Alt+H (macOS System Shortcuts'); none in VS Code's and Sublime
     Text's files, which unbind it.
+- **Every call is highlighted** (added 2026-12-23) in the file a row opens, not only the first it goes
+  to, and marked on the error stripe. They take the place of what Highlight Usages in File kept; F3
+  goes to the next, and Escape lets them go. That IntelliJ highlights them is from memory, a claim.
 - **Based on a row** (added 2026-12-23): a row's menu has Base on This Method, or Base on This Type
   in a type hierarchy (IntelliJ's `BaseOnThisMethodAction` and `BaseOnThisTypeAction`; the words
   are from memory, a claim), which shows the hierarchy anew with it as the one asked about, the same
@@ -4208,7 +4211,7 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
   WebStorm counts as a test file isn't in IntelliJ's open source, so it waits for Ido); Expand All
   (a function that calls itself would expand forever, and how IntelliJ stops at a recursive call
   for JavaScript isn't in its open source); Pin, Export to Text File, Close, and its tabs, one per
-  hierarchy; Method Hierarchy; and the call sites highlighted in the editor once opened.
+  hierarchy; and Method Hierarchy.
 
 ## Quick Definition (2026-11-14)
 

@@ -190,6 +190,10 @@ describe('a jump to a place', () => {
     await expect.poll(() => seen).toEqual(['one\ntwo\nthree']);
     // The editor has the focus already, before the read: it isn't taken once it's done.
     expect(reveals.get('/r/changed.ts')).toEqual({ line: 2, column: 2, focus: false });
+    // With what's highlighted there.
+    const marks = [{ line: 0, column: 0 }];
+    nav.openAt({ ...at('/r/marked.ts', 2), marks });
+    expect(reveals.get('/r/marked.ts')).toEqual({ line: 2, column: 2, marks });
     watching.dispose();
     delete answers['fs.read'];
   });
