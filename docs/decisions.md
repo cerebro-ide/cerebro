@@ -2462,12 +2462,21 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   - **Claims and Claude's choices, open to change:** expanded when the filters or Graph Options
     change, as IntelliJ makes its visible graph anew; a hidden commit shown in the Log expands them
     all (IntelliJ expands its own fragment); fragments' candidates tried in the rows' order (IntelliJ
-    walks a hash set); IntelliJ's joining fragments upward, used for a click, left out.
+    walks a hash set).
   - **A click on an arrow** (added 2026-12-23) goes to the commit at the edge's other end, as
     WebStorm's documentation has it: down to the parent, up to the child, its page loaded if it
     isn't. A parent the graph hasn't is led to by none.
-  - **Not yet:** the graph's other clicks (a branch's line collapsed, a dotted edge expanded,
-    hovering highlighting it), as IntelliJ's.
+  - **A click on a line** (added 2026-12-23) folds the run of commits it's in behind a dotted edge,
+    as IntelliJ's: the short fragment the line is in, joined down and up until a branch's head. A
+    click on a dotted line opens that one alone, also after Collapse Linear Branches. Where the graph
+    collapses (above), and only on lines in such a run: those have the hand pointer, and are thicker
+    under it. The list stays as far down as it was loaded, a page at most read for what's opened.
+    Laying out 40,000 commits with one or all of them folded takes about 60 ms (measured).
+    - From memory of IntelliJ's, not read: how the fragment around a line is found, claims.
+    - Claude's choices, open to change: the commit above the run is selected, so the place isn't
+      lost; a commit's dot selects its row and folds nothing; a fold goes when a branch starts
+      inside it since; a new graph with other filters is unfolded, as above.
+  - **Not yet:** the whole run highlighted while the pointer is on one of its lines.
 - **View Options** (added 2026-12-18), IntelliJ's presentation settings
   (`Vcs.Log.PresentationSettings`), from a button after Cherry-Pick (Group By's icon, as IntelliJ's): its Show heading with Long
   Edges (`Vcs.Log.ShowLongEdges`), off to start with, kept, and off while the Log is empty, as

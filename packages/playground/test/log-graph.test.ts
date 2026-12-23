@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  collapseLinearBranches,
+  LinearBranches,
+  UNFOLDED,
   colorToken,
   compareElements,
   GraphLayout,
@@ -224,11 +225,11 @@ describe('Collapse Linear Branches, as IntelliJ’s', () => {
     return children;
   };
   const collapse = (parents: number[][], pinned: number[]) => {
-    const { hidden, dotted } = collapseLinearBranches(
+    const { hidden, dotted } = new LinearBranches(
       parents,
       childrenOf(parents),
       new Set(pinned),
-    );
+    ).hide([], true, new Set());
     return { hidden: [...hidden].sort((a, b) => a - b), dotted };
   };
 
@@ -267,7 +268,7 @@ describe('Collapse Linear Branches, as IntelliJ’s', () => {
       c('b', ['a'], ['tag: refs/tags/v1']),
       c('a'),
     ];
-    const layout = new GraphLayout(commits, false, true);
+    const layout = new GraphLayout(commits, false, { ...UNFOLDED, all: true });
     expect(layout.shown).toEqual(['d', 'a']);
     expect(layout.rowOf('a')).toBe(1);
     expect(layout.rowOf('b')).toBeUndefined();
@@ -277,5 +278,123 @@ describe('Collapse Linear Branches, as IntelliJ’s', () => {
     expect(layout.row(1).elements.every((e) => e.color === javaHash('main'))).toBe(true);
     // Not collapsed: all of them.
     expect(new GraphLayout(commits).shown).toEqual(['d', 'c', 'b', 'a']);
+  });
+
+  /** What a click on each of a row's lines would do: the commits each joins. */
+  const lines = (layout: GraphLayout, row: number) =>
+    layout
+      .row(row)
+      .elements.flatMap((e) => (e.kind === 'edge' && e.line ? [e.line.join('-')] : []));
+
+  it('folds the run a line is in, up and down to a branch’s head, and says which lines are in one', () => {
+    // side's head is in the middle: two runs, h to s and s to z.
+    const commits = [
+      c('h', ['a'], ['HEAD -> refs/heads/main']),
+      c('a', ['b']),
+      c('b', ['s']),
+      c('s', ['x'], ['refs/heads/side']),
+      c('x', ['z']),
+      c('z'),
+    ];
+    const layout = new GraphLayout(commits);
+    expect(lines(layout, 1)).toEqual(['h-a', 'a-b']);
+    for (const line of [
+      ['h', 'a'],
+      ['a', 'b'],
+      ['b', 's'],
+    ] as const) {
+      expect(layout.around(line)).toEqual(['h', 's']);
+    }
+    expect(layout.around(['x', 'z'])).toEqual(['s', 'z']);
+    const folded = new GraphLayout(commits, false, { ...UNFOLDED, folds: [['h', 's']] });
+    expect(folded.shown).toEqual(['h', 's', 'x', 'z']);
+    // Dotted, it's opened by a click.
+    expect(shape(folded.row(0).elements)).toEqual(['d0>0.', 'n0']);
+    expect(lines(folded, 0)).toEqual(['h-s']);
+  });
+
+  it('folds a merge’s side from a line of it, and from one in it a longer run', () => {
+    const merge = [
+      c('m', ['c', 'b'], ['HEAD -> refs/heads/main']),
+      c('c', ['a']),
+      c('b', ['a']),
+      c('a', ['z']),
+      c('z'),
+    ];
+    const layout = new GraphLayout(merge);
+    expect(layout.around(['b', 'a'])).toEqual(['m', 'z']);
+    // From below it, up past both sides.
+    expect(layout.around(['a', 'z'])).toEqual(['m', 'z']);
+    // The merge alone, its one run: nothing joins it further.
+    const alone = new GraphLayout(merge.slice(0, 3).concat(c('a')));
+    expect(lines(alone, 2)).toContain('b-a');
+    expect(alone.around(['c', 'a'])).toEqual(['m', 'a']);
+  });
+
+  it('has no line to fold where nothing’s between: two commits, or two branches’ heads', () => {
+    expect(lines(new GraphLayout([c('a', ['b']), c('b')]), 0)).toEqual([]);
+    const heads = [c('a', ['b'], ['refs/heads/a']), c('b', ['c'], ['refs/heads/b']), c('c')];
+    expect(lines(new GraphLayout(heads), 1)).toEqual([]);
+    // Two branches from one commit: neither's line is in a run, from where they part.
+    const apart = [
+      c('p', ['r'], ['refs/heads/p']),
+      c('q', ['r'], ['refs/heads/q']),
+      c('r', ['gone']),
+    ];
+    expect(lines(new GraphLayout(apart), 0)).toEqual([]);
+    // Too long a side for a fragment: no run from its start.
+    const side = Array.from({ length: 12 }, (_, i) =>
+      c(`s${String(i)}`, [i === 11 ? 'z' : `s${String(i + 1)}`]),
+    );
+    const long = new GraphLayout([c('m', ['s0', 'z'], ['refs/heads/m']), ...side, c('z')]);
+    expect(lines(long, 0)).toEqual([]);
+    expect(long.around(['s4', 's5'])).toEqual(['s0', 's11']);
+  });
+
+  it('opens one of all the runs folded, and folds one across another', () => {
+    const commits = [
+      c('h', ['a'], ['HEAD -> refs/heads/main']),
+      c('a', ['s']),
+      c('s', ['x'], ['refs/heads/side']),
+      c('x', ['y']),
+      c('y', ['z']),
+      c('z'),
+    ];
+    const shown = (folding: object) =>
+      new GraphLayout(commits, false, { ...UNFOLDED, ...folding }).shown.join('');
+    expect(shown({ all: true })).toBe('hsz');
+    expect(shown({ all: true, opened: ['h', 'gone'] })).toBe('hasz');
+    // The latest wins over those it overlaps, or is among; one of commits gone isn't there.
+    expect(
+      shown({
+        folds: [
+          ['x', 'z'],
+          ['s', 'y'],
+        ],
+      }),
+    ).toBe('hasyz');
+    expect(
+      shown({
+        folds: [
+          ['s', 'z'],
+          ['x', 'z'],
+        ],
+      }),
+    ).toBe('hasxz');
+    expect(shown({ all: true, folds: [['s', 'z']] })).toBe('hsz');
+    expect(
+      shown({
+        folds: [
+          ['x', 'gone'],
+          ['gone', 'x'],
+        ],
+      }),
+    ).toBe('hasxyz');
+    // Not over a branch's head, nor a commit another branch starts at since.
+    expect(shown({ folds: [['h', 'x']] })).toBe('hasxyz');
+    const branched = [c('n', ['x'], ['refs/heads/new']), ...commits];
+    expect(
+      new GraphLayout(branched, false, { ...UNFOLDED, folds: [['s', 'z']] }).shown,
+    ).toHaveLength(7);
   });
 });

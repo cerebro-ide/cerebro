@@ -1724,8 +1724,20 @@ body,
   flex: none;
 }
 
-.playground-log__leading {
+.playground-log__leading,
+.playground-log__folding {
   cursor: pointer;
+}
+
+/* A line of the graph that folds: clicked beside it too, and thicker under the pointer. */
+.playground-log__folding-area {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 8;
+}
+
+.playground-log__folding:hover .playground-log__line {
+  stroke-width: 3;
 }
 
 .playground-log__leading-area {
