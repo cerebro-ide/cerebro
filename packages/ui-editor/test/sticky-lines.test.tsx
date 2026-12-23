@@ -228,7 +228,7 @@ describe('sticky lines', () => {
     const twice = [scope('Shape', 1, 31, 6, [scope('again', 1, 31, 6)])];
     const { texts, scrollTo } = await mount({
       scopes: () => Promise.resolve(twice),
-      codeVision: () => Promise.resolve([{ line: 0, column: 6, name: 'Shape', usages: 3 }]),
+      codeVision: () => () => Promise.resolve([{ line: 0, column: 6, name: 'Shape', usages: 3 }]),
     });
     await new Promise((resolve) => setTimeout(resolve, 100));
     // Code vision's line scrolled off, the class's own still shows.

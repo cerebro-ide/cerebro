@@ -2023,6 +2023,38 @@ describe('navigation in the editor', () => {
     }
   });
 
+  it('hides code vision’s usages or authors from their menu', async () => {
+    closeTabs();
+    const hash = 'c'.repeat(40);
+    const commit = { hash, author: 'Ann', email: 'a@x.org', time: 0, committed: 0, message: 'M' };
+    answers.set('lsp.codeVision', [{ name: 'a', line: 1, column: 0, start: 1, end: 1, usages: 2 }]);
+    answers.set('git.blame', { lines: [hash, hash, hash], origins: [0, 1, 2], commits: [commit] });
+    try {
+      env().editor.open({ id: '/r/src/c.ts', title: 'c.ts' });
+      const entry = (kind: string) =>
+        vi.waitUntil(() => editorRoot()?.querySelector<HTMLElement>(`[data-entry="${kind}"]`));
+      const line = () => editorRoot()?.querySelector('.cerebro-vision')?.textContent;
+      await userEvent.click(await entry('author'), { button: 'right' });
+      expect(await menuItems()).toEqual([
+        'Hide ‘Code author’ Inlay Hints',
+        'Configure Inlay Hints…',
+      ]);
+      await userEvent.click(menuItem('Hide ‘Code author’ Inlay Hints'));
+      await expect.poll(line).toBe('2 usages');
+      expect(globalSettings.get('editor.codeVision.author')).toBe(false);
+      await userEvent.click(await entry('usages'), { button: 'right' });
+      await menuItems();
+      await userEvent.click(menuItem('Hide ‘Usages’ Inlay Hints'));
+      await expect.poll(line).toBeUndefined();
+    } finally {
+      for (const kind of ['usages', 'author']) {
+        globalSettings.layers.global.reset(`editor.codeVision.${kind}`);
+      }
+      answers.delete('lsp.codeVision');
+      answers.delete('git.blame');
+    }
+  });
+
   it('hides an inlay hint’s kind, or all of them, from its menu, and goes to the type it names', async () => {
     closeTabs();
     const at = { path: '/r/src/lib.ts', line: 1, column: 2 };
@@ -3041,7 +3073,10 @@ describe('the Project view’s menu', () => {
           .join(),
       )
       .toContain('Hopper');
-    expect(host('/r').params('git.blame').at(-1)).toMatchObject({ file: 'e.ts' });
+    // Beside code vision's, which gives the editor's path.
+    expect(host('/r').params('git.blame')).toContainEqual(
+      expect.objectContaining({ file: 'e.ts' }),
+    );
     // Again: closed.
     await git('/r/e.ts');
     await userEvent.click(menuItem('Annotate with Git Blame'));

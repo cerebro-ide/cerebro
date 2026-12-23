@@ -581,7 +581,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     servers.inlays(text(params, 'worktree'), fileOf(params)),
   );
   connection.onRequest('lsp.codeVision', (params) =>
-    servers.codeVision(text(params, 'worktree'), fileOf(params)),
+    servers.codeVision(
+      text(params, 'worktree'),
+      fileOf(params),
+      (params as { usages?: unknown }).usages === true,
+    ),
   );
   connection.onRequest('lsp.prepareTypes', (params) =>
     servers.prepareTypes(text(params, 'worktree'), fileOf(params), placeOf(params)),

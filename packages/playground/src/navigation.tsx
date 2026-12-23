@@ -39,7 +39,7 @@ import type {
 import type { Blame } from './blame.js';
 import { diffPath } from './tab-ids.js';
 import { visionOf, type Definition } from './code-vision.js';
-import { settingsFor } from './settings.js';
+import { settingsFor, type VisionKind } from './settings.js';
 import {
   documentFor,
   documentRead,
@@ -750,21 +750,33 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
 
     /**
      * A file's code vision: its definitions' usages, from its language server, and their authors,
-     * from its blame (none for a file git doesn't have). Nothing without a server.
+     * from its blame (none for a file git doesn't have), each asked for only when it's of `kinds`.
+     * Nothing without a server.
      */
-    async codeVision(path: string, text: string): Promise<Vision[] | null> {
+    async codeVision(
+      path: string,
+      text: string,
+      kinds: readonly VisionKind[],
+    ): Promise<Vision[] | null> {
       const env = active();
       const host = env ? hostFor(env.id) : undefined;
       if (!env || !host) return null;
       const [definitions, blame] = await Promise.all([
         host
-          .request('lsp.codeVision', { worktree: env.id, path, text })
+          .request('lsp.codeVision', {
+            worktree: env.id,
+            path,
+            text,
+            usages: kinds.includes('usages'),
+          })
           .catch(() => null) as Promise<Definition[] | null>,
         // The editor's path as it is: git takes it, absolute, and fails for one outside the
         // repository (measured), leaving no author.
-        host
-          .request('git.blame', { path: env.id, file: path, contents: text })
-          .catch(() => null) as Promise<Blame | null>,
+        kinds.includes('author')
+          ? (host
+              .request('git.blame', { path: env.id, file: path, contents: text })
+              .catch(() => null) as Promise<Blame | null>)
+          : null,
       ]);
       return definitions && visionOf(definitions, blame, text);
     },

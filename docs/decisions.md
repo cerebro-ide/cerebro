@@ -5226,7 +5226,8 @@ each definitions"; the other two are "Code vision".
 - **A hint's menu** (added 2026-12-23): Hide ‘Types’ Inlay Hints (its kind), Hide All Inlay Hints and
   Configure Inlay Hints…; and Toggle Inlay Hints Globally in Find Action, WebStorm's words for hiding
   a kind and for that toggle (its documentation). All of them is a setting of its own, Show inlay
-  hints, so each kind is as it was once they're back. Code vision isn't one of the kinds here.
+  hints, so each kind is as it was once they're back. Code vision isn't one of the kinds: its own
+  settings are in "Code vision".
   Claude's choices, open to change.
 - **Not yet:** the hints' background; which contexts of a kind show (WebStorm's checkboxes under each
   language); types in a chain of calls; the Exclude list.
@@ -5785,7 +5786,12 @@ each definitions are missing too", and the list of what to work on (2026-12-03).
 - **The caret line's highlight is the line's text only** (changed with this): CodeMirror's block of
   a line holds the block widgets above it, so the highlight covered the code vision line too
   (measured in the app: 44 px from the code vision's top, for a 22 px line).
-- **Not yet:** IntelliJ's settings for it (on or off, which entries, where it goes); the author's
+- **Each entry has its setting** (added 2026-12-23), Usages and Code author, both on, on Settings →
+  Editor → Inlay Hints, and a right-click on one hides it (Hide ‘Usages’ Inlay Hints) or opens that
+  page. That WebStorm has them on that page, and its words for the menu, are claims. One not shown isn't
+  asked for: the usages are a request for each definition. Inlay hints' Hide All leaves them, as
+  it's those hints' own setting. Claude's choices, open to change.
+- **Not yet:** where it goes (IntelliJ's setting for it); the author's
   icon; the "More" entry and its menu. (Inlay type hints: decision "Inlay hints".)
 
 ## Mouse shortcuts in the keymaps (2026-11-16)

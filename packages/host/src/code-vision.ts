@@ -13,13 +13,17 @@ export interface Definition {
   /** Its first and last lines: what its author is worked out from. */
   start: number;
   end: number;
-  usages: number;
+  /** None when they weren't asked for. */
+  usages?: number;
 }
 
-/** What it's worked out from: the file's symbols, and the usages of the symbol at a place. */
+/**
+ * What it's worked out from: the file's symbols, and the usages of the symbol at a place; none when
+ * the usages aren't shown, as asking for them is a request a definition.
+ */
 export interface AskDefinitions {
   symbols(): Promise<DocumentSymbol[]>;
-  usages(at: { line: number; column: number }): Promise<unknown[]>;
+  usages?(at: { line: number; column: number }): Promise<unknown[]>;
 }
 
 // LSP's SymbolKind: the definitions shown with usages (Claude's choice, open to change: JavaScript's
@@ -42,7 +46,7 @@ function definitionsIn(symbols: readonly DocumentSymbol[]): DocumentSymbol[] {
   ]);
 }
 
-/** A file's definitions and their usages; one the server can't count has none. */
+/** A file's definitions and their usages, when they're asked for; one the server can't count has none. */
 export async function definitionsOf(ask: AskDefinitions): Promise<Definition[]> {
   const found = definitionsIn(await ask.symbols());
   const counted = await Promise.all(
@@ -51,13 +55,13 @@ export async function definitionsOf(ask: AskDefinitions): Promise<Definition[]> 
         line: symbol.selectionRange.start.line,
         column: symbol.selectionRange.start.character,
       };
-      const usages = await ask.usages(at).catch(() => []);
+      const usages = await ask.usages?.(at).catch(() => []);
       return {
         name: symbol.name,
         ...at,
         start: symbol.range.start.line,
         end: symbol.range.end.line,
-        usages: usages.length,
+        ...(usages && { usages: usages.length }),
       };
     }),
   );

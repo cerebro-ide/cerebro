@@ -2128,16 +2128,20 @@ describe('code vision, from TypeScript’s server and basedpyright', () => {
     writeFileSync(join(py, 'shapes.py'), shapes);
     const servers = pool(undefined, { patience: 60_000, markersPatience: 60_000 });
     // The import isn't a usage of Shape: the server leaves it out with the declarations (measured).
-    expect(await servers.codeVision(ts, { path: `${ts}/shape.ts`, text: shape })).toEqual([
+    expect(await servers.codeVision(ts, { path: `${ts}/shape.ts`, text: shape }, true)).toEqual([
       { name: 'Shape', line: 0, column: 13, start: 0, end: 4, usages: 1 },
       { name: 'area', line: 1, column: 2, start: 1, end: 3, usages: 1 },
       { name: 'unused', line: 5, column: 16, start: 5, end: 5, usages: 0 },
     ]);
-    expect(await servers.codeVision(py, { path: `${py}/shapes.py`, text: shapes })).toEqual([
+    expect(await servers.codeVision(py, { path: `${py}/shapes.py`, text: shapes }, true)).toEqual([
       { name: 'area', line: 0, column: 4, start: 0, end: 1, usages: 2 },
     ]);
+    // The usages not asked for: the definitions alone.
+    expect(await servers.codeVision(py, { path: `${py}/shapes.py`, text: shapes }, false)).toEqual([
+      { name: 'area', line: 0, column: 4, start: 0, end: 1 },
+    ]);
     // Nothing for a language without a server.
-    expect(await servers.codeVision(ts, { path: `${ts}/a.txt`, text: '' })).toBeNull();
+    expect(await servers.codeVision(ts, { path: `${ts}/a.txt`, text: '' }, true)).toBeNull();
   });
 });
 

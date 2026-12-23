@@ -1924,14 +1924,16 @@ export class LanguageServers {
   }
 
   /**
-   * A file's definitions, as the editor has it, and how many usages each has: code vision's. Null
-   * without a server, or in time.
+   * A file's definitions, as the editor has it, and how many usages each has when
+   * `counted`: code vision's. Null without a server, or in time.
    */
-  codeVision(worktree: string, file: OpenFile): Promise<Definition[] | null> {
+  codeVision(worktree: string, file: OpenFile, counted: boolean): Promise<Definition[] | null> {
     const found = this.serverFor(worktree, file.path);
     const ask: AskDefinitions | undefined = found && {
       symbols: () => found.server.symbols(file, found.languageId),
-      usages: (at) => found.server.usages(file, found.languageId, { ...at, path: file.path }),
+      ...(counted && {
+        usages: (at) => found.server.usages(file, found.languageId, { ...at, path: file.path }),
+      }),
     };
     return this.#worked(ask, definitionsOf);
   }

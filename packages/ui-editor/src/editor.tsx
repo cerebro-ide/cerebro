@@ -277,10 +277,11 @@ export interface CodeEditorProps extends Appearance {
   marks?: AskMarks;
   /**
    * The file's code vision, given its text: a line above each definition with its usages and its
-   * author, as IntelliJ's. Asked as it opens, and once an edit has settled. None: no code vision. A
-   * click on the usages runs `onShowUsages`; on the author, `onCodeAuthor`.
+   * author, as IntelliJ's. Asked as it opens, once an edit has settled, and when what's asked changes
+   * (a setting); none while it gives nothing to ask. A click on the usages runs `onShowUsages`; on
+   * the author, `onCodeAuthor`.
    */
-  codeVision?: AskVision;
+  codeVision?: () => AskVision | undefined;
   /**
    * Read reactively: with another value, what's asked of the text (its problems, code vision, hints,
    * marks, folds) is asked again, as when another file changed.
@@ -1764,6 +1765,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
   // Shown by the effect below as it first runs: read here too, a new ask each time, they'd be asked
   // twice.
   let annotated: AskAnnotation | undefined;
+  const envisioning = new Compartment();
   const hinting = new Compartment();
   const indenting = new Compartment();
   /** The indent last told, as `unit detected`. */
@@ -1797,12 +1799,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
           ...(bulb ? [bulbMarkers] : []),
         ])
       : [],
-    props.codeVision
-      ? codeVision(props.codeVision, {
-          onUsages: (name, at) => props.onShowUsages?.(name, at),
-          onAuthor: () => props.onCodeAuthor?.(),
-        })
-      : [],
+    envisioning.of([]),
     hinting.of([]),
     props.scopes ? fileScopes(props.scopes) : [],
     folding(props.folds, [theme, syntaxHighlighting(highlight)]),
@@ -1993,6 +1990,17 @@ export function CodeEditor(props: CodeEditorProps): Node {
     view.dispatch({ effects: annotating.reconfigure(ask ? textAnnotations(ask) : []) });
     return undefined;
   });
+  // Code vision shown or not, or other entries asked for.
+  const vision = effect(() => {
+    const ask = props.codeVision?.();
+    const actions = {
+      onUsages: (name: string, at: { line: number; column: number }) =>
+        props.onShowUsages?.(name, at),
+      onAuthor: () => props.onCodeAuthor?.(),
+    };
+    view.dispatch({ effects: envisioning.reconfigure(ask ? codeVision(ask, actions) : []) });
+    return undefined;
+  });
   // Hints shown or not, or others asked for.
   const hints = effect(() => {
     const ask = props.inlays?.();
@@ -2101,6 +2109,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     }
     watch.dispose();
     annotations.dispose();
+    vision.dispose();
     hints.dispose();
     revealing.dispose();
     focusing.dispose();

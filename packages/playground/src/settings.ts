@@ -383,6 +383,22 @@ for (const [kind, title, description] of INLAY_KINDS) {
     default: true,
   });
 }
+/** What code vision shows over a definition; on this page as WebStorm's are (a claim). */
+export const VISION_KINDS = [
+  ['usages', 'Usages', 'How many usages a definition has, on a line above it.'],
+  ['author', 'Code author', 'Who wrote a definition, on a line above it.'],
+] as const;
+export type VisionKind = (typeof VISION_KINDS)[number][0];
+for (const [kind, title, description] of VISION_KINDS) {
+  registry.register({
+    id: `editor.codeVision.${kind}`,
+    title,
+    description,
+    page: 'editor/inlays',
+    type: 'boolean',
+    default: true,
+  });
+}
 // WebStorm's page (its documentation, "TODO comments"), of words here where its are patterns.
 registry.register({
   id: 'editor.todoWords',

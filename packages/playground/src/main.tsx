@@ -131,7 +131,9 @@ import {
   inlaysShown,
   setupEditorAppearance,
   STICKY_MENU,
-  type InlayPointed,
+  type HintPointed,
+  VISION_MENU,
+  visionShown,
 } from './editor-appearance.js';
 import { setupRecentLocations } from './recent-locations.js';
 import { setupSwitcher } from './switcher.js';
@@ -302,6 +304,7 @@ import {
   save as saveSettings,
   settingsFor,
   stickyLinesMost,
+  type VisionKind,
 } from './settings.js';
 import {
   askedTabSize,
@@ -496,12 +499,17 @@ function editorMenu(event: MouseEvent, file: string, content: string | undefined
     openContextMenu(services, menu, event);
     return;
   }
-  const hint = event
-    .composedPath()
-    .find((e): e is HTMLElement => e instanceof HTMLElement && e.matches('.cerebro-inlay'));
-  if (hint) {
-    const pointed: InlayPointed = { inlay: hint.dataset['kind'] as InlayKind };
-    openContextMenu(services, INLAY_MENU, event, pointed);
+  const on = (selector: string) =>
+    event
+      .composedPath()
+      .find((e): e is HTMLElement => e instanceof HTMLElement && e.matches(selector))?.dataset;
+  const inlay = on('.cerebro-inlay')?.['kind'] as InlayKind | undefined;
+  const vision = on('.cerebro-vision__entry')?.['entry'] as VisionKind | undefined;
+  if (inlay || vision) {
+    const pointed: HintPointed = {
+      shownBy: inlay ? `editor.inlays.${inlay}` : `editor.codeVision.${vision as VisionKind}`,
+    };
+    openContextMenu(services, inlay ? INLAY_MENU : VISION_MENU, event, pointed);
     return;
   }
   const inGutter = within('cm-gutters');
@@ -2911,7 +2919,12 @@ function Code(props: { path: string; env: string }) {
                   canGoToDefinition: (name: string, at: { line: number; column: number }) =>
                     navigation.hasDefinition(name, asked(state, at)),
                   marks: (text: string) => navigation.markers(props.path, text),
-                  codeVision: (text: string) => navigation.codeVision(props.path, text),
+                  codeVision: () => {
+                    const kinds = visionShown(settings);
+                    return kinds.length === 0
+                      ? undefined
+                      : (text: string) => navigation.codeVision(props.path, text, kinds);
+                  },
                   elsewhere: () => changesIn(props.env),
                   inlays: () => {
                     const kinds = inlaysShown(settings);

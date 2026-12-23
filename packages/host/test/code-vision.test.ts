@@ -72,6 +72,13 @@ describe('code vision’s definitions', () => {
     expect(asked).toEqual([2, 5]);
   });
 
+  it('have no usages when they aren’t asked for', async () => {
+    const symbols = () => Promise.resolve([symbol('f', 12, 0, 1)]);
+    expect(await definitionsOf({ symbols })).toEqual([
+      { name: 'f', line: 0, column: 6, start: 0, end: 1 },
+    ]);
+  });
+
   it('are in the order of their names, two on a line by their column', async () => {
     const two = [
       { ...symbol('b', 12, 0, 0), selectionRange: { start: { line: 0, character: 20 } } },

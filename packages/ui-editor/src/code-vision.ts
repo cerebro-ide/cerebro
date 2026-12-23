@@ -14,8 +14,9 @@ export interface Vision {
   name: string;
   line: number;
   column: number;
-  usages: number;
-  /** Who wrote it, as IntelliJ's words have it ("Ann +1 *"); none outside git. */
+  /** None: they aren't shown. */
+  usages?: number;
+  /** Who wrote it, as IntelliJ's words have it ("Ann +1 *"); none outside git, or not shown. */
   author?: string;
 }
 
@@ -65,7 +66,7 @@ class VisionLine extends WidgetType {
       span.textContent = text;
       line.append(span);
     };
-    entry('usages', usagesText(this.vision.usages));
+    if (this.vision.usages !== undefined) entry('usages', usagesText(this.vision.usages));
     if (this.vision.author !== undefined) entry('author', this.vision.author);
     return line;
   }
@@ -121,7 +122,8 @@ export function codeVision(ask: AskVision, actions: VisionActions, after = MARKS
     EditorView.domEventHandlers({
       mousedown(event, view) {
         const entry = (event.target as Element).closest<HTMLElement>('[data-entry]');
-        if (!entry) return false;
+        // Another button's: its menu.
+        if (!entry || event.button !== 0) return false;
         const pos = view.posAtDOM(entry.closest('.cerebro-vision') as HTMLElement);
         const at: Vision[] = [];
         view.state.field(visionField).between(pos, pos, (_from, _to, value) => {
