@@ -18,6 +18,7 @@ import {
   showHistory,
   type LogCommit,
 } from '../src/git-log.js';
+import { addReviewNote } from '../src/review-notes.js';
 import { readState } from '../src/repository-state.js';
 import { closeAll, dialog, FakeHost, menuItem, menuItems, press, project } from './fakes.js';
 
@@ -54,6 +55,11 @@ const host = new FakeHost({
     original: `before ${from}`,
     text: `after ${to}`,
   }),
+  // The renamed file as it is.
+  'fs.read': ({ path }: { path: string }) => {
+    if (path === '/r/src/b.ts') return { text: 'new\nafter h0' };
+    throw new Error('ENOENT');
+  },
   'git.fileNames': ({ path }: { path: string }) => git.names[path] ?? [path],
   'git.branches': () => [],
   'git.tags': () => [],
@@ -204,6 +210,13 @@ describe('a file’s history, in a tab of the Git tool window', () => {
       from: 'h1',
       to: 'h0',
     });
+    // A review note on the file as it is, where its line was then.
+    addReviewNote('/r', '/r/src/b.ts', { line: 1, last: 1, quote: 'after h0' }, 'Why?');
+    const note = () =>
+      preview()
+        .querySelector('.cerebro-editor-diff')
+        ?.shadowRoot?.querySelector('.cm-diff-b .cerebro-note__text')?.textContent;
+    await expect.poll(note).toBe('Why?');
     await userEvent.click(historyRows()[1] as HTMLElement);
     await expect.poll(diff).toEqual([`before ${EMPTY_TREE}`, 'after h1']);
     expect(host.params('git.diff').at(-1)).toMatchObject({ file: 'src/a.ts' });

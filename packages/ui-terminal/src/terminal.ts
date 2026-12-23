@@ -219,6 +219,16 @@ export class TerminalView {
     this.type(`${this.pasted(text)}\r`);
   }
 
+  /** Whether its process runs, or is starting: else `restart` starts it. */
+  get running(): boolean {
+    return this.starting || (this.id !== undefined && !this.exited);
+  }
+
+  /** Starts a process that ended again, as Enter does; one not started yet starts as it's shown. */
+  restart(): void {
+    if (this.exited) this.send('\r');
+  }
+
   /** Removes the view; the process keeps running in the host, for a view made again. */
   dispose(): void {
     this.disposed = true;

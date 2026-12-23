@@ -140,7 +140,14 @@ export function sessionTerminal(id: string, worktree: string): TerminalView | un
     `session:${id}`,
     {
       command: 'claude',
-      args: () => (agentSessions.has(id) ? ['--resume', id] : ['--session-id', id]),
+      args: () => {
+        const prompt = first.get(id);
+        first.delete(id);
+        return [
+          ...(agentSessions.has(id) ? ['--resume', id] : ['--session-id', id]),
+          ...(prompt === undefined ? [] : [prompt]),
+        ];
+      },
       agent: true,
     },
     agentSessions.get(id)?.cwd,
@@ -152,10 +159,36 @@ export function sessionRunning(id: string): boolean {
   return views.has(`session:${id}`);
 }
 
-/** Sends a prompt into a session's agent, as typed in its terminal: from its Chat. */
+/**
+ * The prompt a session's agent is to start with, as its argument: typed in once it runs, one can
+ * come before it reads any, and is lost (measured on 2.1.355, at its SessionStart hook), or meet its
+ * question whether the folder's trusted.
+ */
+const first = new Map<string, string>();
+
+/**
+ * Sends a prompt to a session's agent, from its Chat or a review: as typed in its terminal, or, when
+ * it isn't running, as it starts: again where it ended, else as its tab shows. One sent while it's
+ * working waits its turn, or joins the turn at its next step (measured on 2.1.355).
+ */
 export function sendPrompt(id: string, text: string): void {
-  // Its tab made its terminal before showing its Chat.
-  (views.get(`session:${id}`) as TerminalView).submit(text);
+  const view = views.get(`session:${id}`);
+  if (view?.running) {
+    view.submit(text);
+    return;
+  }
+  first.set(id, text);
+  view?.restart();
+}
+
+/** The Claude tool window's agent in a worktree, while it runs: what a prompt's sent to it with. */
+export function runningAgent(worktree: string): ((text: string) => void) | undefined {
+  const view = views.get(`claude:${worktree}`);
+  return view?.running
+    ? (text) => {
+        view.submit(text);
+      }
+    : undefined;
 }
 
 /** Ends a session's agent, as its menu's End Session. */

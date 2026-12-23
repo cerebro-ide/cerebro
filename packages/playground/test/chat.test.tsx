@@ -14,7 +14,7 @@ import {
   viewOf,
   type ChatEntry,
 } from '../src/chat.js';
-import { FakeHost, project } from './fakes.js';
+import { dialogText, FakeHost, press, project } from './fakes.js';
 
 let chat: ChatEntry[] = [];
 let context: number | undefined;
@@ -279,5 +279,33 @@ describe('the Chat’s prompt field', () => {
     await userEvent.keyboard('four');
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
     expect(sent).toHaveLength(2);
+  });
+
+  it('asks before sending to a session waiting for you, the prompt kept unless sent', async () => {
+    const waiting = {
+      id: 'w',
+      name: 'w',
+      cwd: '/r',
+      state: 'waiting',
+      time: 1,
+      project: '/r',
+    } as const;
+    agentSessions.set('w', waiting);
+    chat = [];
+    sent = [];
+    const field = mount('w').querySelector('textarea') as HTMLTextAreaElement;
+    await userEvent.click(field);
+    await userEvent.keyboard('go on{Enter}');
+    expect(await dialogText()).toContain(
+      'If “w” is asking a question, your prompt won’t reach it: answer it first.',
+    );
+    await press('Cancel');
+    expect(sent).toEqual([]);
+    expect(field.value).toBe('go on');
+    await userEvent.click(field);
+    await userEvent.keyboard('{Enter}');
+    await press('Send Anyway');
+    await expect.poll(() => sent).toEqual(['go on']);
+    expect(field.value).toBe('');
   });
 });

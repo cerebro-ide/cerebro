@@ -51,9 +51,18 @@ import {
 } from './compare.js';
 import { appearance, type Appearance } from './appearance.js';
 import { languageFor } from './languages.js';
+import {
+  cardLines,
+  diffNotes,
+  draftIn,
+  refocusDraft,
+  reopenDraft,
+  type DiffNotesProps,
+} from './diff-notes.js';
+import { showNotes, type FileLines } from './notes.js';
 import { fullWidth } from './width.js';
 
-export interface DiffEditorProps extends Appearance {
+export interface DiffEditorProps extends Appearance, DiffNotesProps {
   /** The file's path: its language comes from the extension. */
   path: string;
   /** As last committed: empty for a new file. */
@@ -321,6 +330,9 @@ export function diffSource(element: Element): Position | undefined {
   return container ? diffs.get(container)?.() : undefined;
 }
 
+/** The left side's lines, as review notes are on them. */
+const OLDER: FileLines = { of: (line) => ({ line, older: true }), at: ({ line }) => line };
+
 /** A diff of one file: read-only, or editable on the right to merge. */
 export function DiffEditor(props: DiffEditorProps): Node {
   const container = document.createElement('div');
@@ -359,6 +371,8 @@ export function DiffEditor(props: DiffEditorProps): Node {
       extensions: [
         // First: the line numbers, which `gutterObstacle` marks.
         compartment.of(configure(side)),
+        // Before `onEdit`: told of an edit first, the notes are where they are in the text it gives.
+        props.noteEvents ? diffNotes(props.noteEvents, side === 'a' ? OLDER : undefined) : [],
         gutterObstacle,
         fullWidth,
         selection,
@@ -486,6 +500,12 @@ export function DiffEditor(props: DiffEditorProps): Node {
   /** All the unchanged lines folded, or none, as IntelliJ's toggle refolds them. */
   function fold(collapse: boolean) {
     levels = levels.map(() => (collapse ? 0 : 3));
+    for (const side of ['a', 'b'] as const) {
+      const { doc } = views[side].state;
+      for (const line of cardLines(views[side])) {
+        levels = unfoldedAt(levels, changes.peek(), side, doc.lines, line, context);
+      }
+    }
     expanders = levels.map((_, i) => () => {
       // Shows more of them, or all, as IntelliJ's nested folds: the next level that folds any.
       const all = changes.peek();
@@ -756,6 +776,24 @@ export function DiffEditor(props: DiffEditorProps): Node {
     return changes.get().findLast((c) => start(c, side) < line && end(c, side) <= line);
   };
 
+  // Before the unchanged lines are folded: those noted aren't.
+  const shownNotes = effect(() => {
+    const notes = props.notes?.() ?? [];
+    showNotes(
+      views.a,
+      notes.filter((note) => note.older),
+    );
+    showNotes(
+      views.b,
+      notes.filter((note) => !note.older),
+    );
+    return undefined;
+  });
+  const { noteDraft } = props;
+  const drafts = noteDraft?.kept ?? [];
+  const viewOf = (draft: (typeof drafts)[number]) => (draft.at.older ? views.a : views.b);
+  const texts = () => ({ a: views.a.state.doc, b: views.b.state.doc });
+  for (const draft of drafts) reopenDraft(viewOf(draft), draft, texts());
   rediff();
   // The caret at the first change, as IntelliJ opens a diff (or the last, if asked), scrolled to
   // the middle.
@@ -823,7 +861,17 @@ export function DiffEditor(props: DiffEditorProps): Node {
       views[current.peek()].focus();
     },
   });
+  // After the current task: the diff isn't in the document yet.
+  queueMicrotask(() => {
+    for (const draft of drafts) refocusDraft(viewOf(draft), draft);
+  });
   onCleanup(() => {
+    if (noteDraft) {
+      noteDraft.kept = [views.a, views.b]
+        .map((view) => draftIn(view.state, view.dom, texts()))
+        .filter((draft) => draft !== undefined);
+    }
+    shownNotes.dispose();
     cancelAnimationFrame(frameRequest);
     watch.dispose();
     collapsing.dispose();

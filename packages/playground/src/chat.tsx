@@ -11,7 +11,7 @@ import { MarkdownText } from '@cerebro-ide/ui-editor';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { agentSessions } from './agents.js';
 import { icon } from './icons.js';
-import { hostOf, written } from './sessions.js';
+import { hostOf, takesPrompt, written } from './sessions.js';
 
 /** An entry of a session's conversation, as the host gives it. */
 export type ChatEntry =
@@ -183,9 +183,10 @@ export function ChatView(props: { id: string; send: (text: string) => void }): N
     );
   };
   const draft = signal('');
-  const send = () => {
+  const send = async () => {
     const text = draft.get().trim();
-    if (text === '') return;
+    // Not sent, it stays in the field.
+    if (text === '' || !(await takesPrompt(props.id, 'your prompt'))) return;
     props.send(text);
     draft.set('');
     // Its reply shows at the end, followed there.
@@ -226,7 +227,7 @@ export function ChatView(props: { id: string; send: (text: string) => void }): N
           on:keydown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
             event.preventDefault();
-            send();
+            void send();
           }}
         />
         <div class="playground-chat__bar">
@@ -252,7 +253,9 @@ export function ChatView(props: { id: string; send: (text: string) => void }): N
             class="playground-chat__send"
             aria-label="Send"
             disabled={() => draft.get().trim() === ''}
-            on:click={send}
+            on:click={() => {
+              void send();
+            }}
           >
             {icon('send')}
           </button>

@@ -1,7 +1,7 @@
 # Review notes: a design
 
-**Not approved yet, and nothing is built.** Claude's design (2026-12-22) for phase 2's first piece
-(`docs/phase-2-proposal.md`), for Ido to change. Orca's Annotate AI Diff is the inspiration (its docs,
+**Being built** (from 2026-12-22, with the recommended answers to the questions at the end; open to
+change). Claude's design for phase 2's first piece (`docs/phase-2-proposal.md`). Orca's Annotate AI Diff is the inspiration (its docs,
 read 2026-12-22, not tried).
 
 Reading an agent's work, you leave notes on its lines. When you're done, they go to the agent as one
@@ -27,15 +27,15 @@ the session it goes to.
 
 - **Which session:** the one whose tab is active, else the last active in this worktree. The list next
   to Send has the others, and New Session.
-- One that isn't running is resumed first. One that's working gets the notes too: whether Claude Code
-  then keeps them for after its turn is to be measured before this is built.
+- One that isn't running is resumed with the notes. One that's working takes them when its turn ends,
+  or at the turn's next step (measured; decision "Review notes").
 
 ## What the agent gets
 
 One prompt, each note with its place and the lines it's on, so it's clear even if they've moved:
 
 ```
-Please address these review notes.
+Review notes on checkout.ts and promo.test.ts: please address them.
 
 1. src/checkout.ts, lines 14-15:
 > const discount = applyPromo(cart.code, subtotal);
@@ -66,6 +66,8 @@ note moves with its lines as the file's edited. When its lines are gone, it stay
 2. Sent notes: changed since, resolve, send again.
 3. Notes in an agent's turn's diff and a commit's, removed lines too.
 
+All three are built (2026-12-22).
+
 ## Left out
 
 Replies from the agent under a note (it answers in its session), notes shared with other people, and
@@ -73,6 +75,9 @@ GitHub's review comments.
 
 ## For Ido
 
-1. Do notes show as cards between the lines, as in the mock-up, or only as icons that open one?
-2. Does Enter add a note, as in Chat, or break the line, with Ctrl+Enter to add?
-3. Is the Review window its own, or a part of Agent Changes?
+Built as recommended, each open to change:
+
+1. Do notes show as cards between the lines, or only as icons that open one? **Cards,** folding to
+   icons.
+2. Does Enter add a note, as in Chat, or break the line? **It adds.**
+3. Is the Review window its own, or a part of Agent Changes? **Its own.**

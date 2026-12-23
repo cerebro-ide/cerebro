@@ -75,6 +75,7 @@ import {
 import { quickDefinitionKeys, type AskQuickDefinition } from './quick-definition.js';
 import { scrollbarPreview } from './scrollbar-preview.js';
 import { bookmarks, showBookmarks, type BookmarkMark } from './bookmarks.js';
+import { addNote, reviewNotes, showNotes, type LineNote, type NoteEvents } from './notes.js';
 import { parameterInfo, parameterKeys, type AskSignatures } from './parameters.js';
 import { renameKeys, renaming, type AskRenaming, type Rename } from './rename.js';
 import { foldKeys, folding, type AskFolds } from './folding.js';
@@ -191,6 +192,9 @@ export interface CodeEditorProps {
   bookmarks?: () => readonly BookmarkMark[];
   /** Where the bookmarks are once an edit has moved them, as IntelliJ's follow their lines. */
   onBookmarksMoved?: (lines: number[]) => void;
+  /** The review notes, on their lines; what's done with them goes to `noteEvents`. */
+  notes?: () => readonly LineNote[];
+  noteEvents?: NoteEvents;
   /**
    * The line, zero-based, a context menu is opened on in the gutter, told before the menu's opened
    * (IntelliJ's `LOGICAL_LINE_AT_CURSOR`: its gutter's menu acts on that line, not the caret's).
@@ -367,6 +371,8 @@ export interface EditorKeys {
   splitLine?: readonly string[];
   /** Join Lines: the caret's line and the next, or the selection's lines, made one. */
   joinLines?: readonly string[];
+  /** Add Review Note: a field for one, under the caret's line or the selection. */
+  addNote?: readonly string[];
   /** Toggle Case: the selection, or the word at the caret, in lower case or upper. */
   toggleCase?: readonly string[];
   /** Cyclic Expand Word: the word before the caret completed from the text's, back or on. */
@@ -453,6 +459,7 @@ export const DEFAULT_KEYS: Required<EditorKeys> = {
   startNewLineBefore: ['Mod-Alt-Enter'],
   splitLine: ['Mod-Enter'],
   joinLines: ['Ctrl-Shift-j'],
+  addNote: ['Mod-Alt-c'],
   toggleCase: ['Mod-Shift-u'],
   expandWord: ['Alt-/'],
   expandWordBackward: ['Alt-Shift-/'],
@@ -574,6 +581,9 @@ function wordAt(view: EditorView, pos: number): string | undefined {
 export { variable };
 
 /** The editor's look, from the theme's variables. */
+/** The colour over noted lines. */
+const NOTED = `color-mix(in srgb, ${variable('accent')} 18%, transparent)`;
+
 export const theme = EditorView.theme({
   '&': {
     height: '100%',
@@ -692,6 +702,103 @@ export const theme = EditorView.theme({
     fontSize: '9px',
     lineHeight: '1',
   },
+  // Review notes: the noted lines, their cards, and the gutter's "+" and icon (Cerebro's own).
+  // An image, over the line's own colour (a diff's change's).
+  '.cerebro-noted': {
+    backgroundImage: `linear-gradient(${NOTED}, ${NOTED})`,
+  },
+  // In the room at the line numbers' right, so the text stays where it is without it.
+  '.cm-lineNumbers + .cerebro-notes': { marginLeft: '-18px' },
+  '.cerebro-notes .cm-gutterElement': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '18px',
+  },
+  '.cerebro-noteAdd': {
+    width: '14px',
+    height: '14px',
+    borderRadius: '3px',
+    backgroundColor: variable('accent'),
+    color: '#ffffff',
+    font: `600 12px/14px ${variable('font')}`,
+    textAlign: 'center',
+    cursor: 'pointer',
+  },
+  '.cerebro-noteIcon': { display: 'flex', cursor: 'pointer' },
+  '.cerebro-noteIcon svg': {
+    width: '14px',
+    height: '14px',
+    fill: 'none',
+    stroke: variable('accent'),
+    strokeWidth: '1.2',
+    strokeLinejoin: 'round',
+  },
+  '.cerebro-noteRow': { display: 'flow-root' },
+  '.cerebro-note': {
+    boxSizing: 'border-box',
+    position: 'sticky',
+    left: 'calc(var(--cerebro-note-left, 0px) + 6px)',
+    width: 'min(720px, var(--cerebro-note-room, 100%) - 24px)',
+    margin: '4px 12px 8px 6px',
+    padding: '8px 12px 10px',
+    border: `1px solid ${variable('input-border')}`,
+    borderLeft: `3px solid ${variable('accent')}`,
+    borderRadius: '6px',
+    backgroundColor: variable('panel'),
+    color: variable('text'),
+    font: `13px/1.4 ${variable('font')}`,
+    whiteSpace: 'normal',
+    cursor: 'default',
+  },
+  '.cerebro-note--sent': { borderLeftColor: variable('text-muted') },
+  // Its actions below in a narrow pane.
+  '.cerebro-note__head': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 8px' },
+  '.cerebro-note__head .cerebro-note__lines': { flex: '1', whiteSpace: 'nowrap' },
+  '.cerebro-note__lines': { color: variable('text-muted'), fontSize: '12px' },
+  '.cerebro-note__action': {
+    padding: '0',
+    border: 'none',
+    background: 'none',
+    color: variable('text-muted'),
+    font: 'inherit',
+    fontSize: '12px',
+    cursor: 'pointer',
+  },
+  '.cerebro-note__action:hover': { color: variable('text') },
+  '.cerebro-note__text': { marginTop: '4px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
+  '.cerebro-note__field': {
+    boxSizing: 'border-box',
+    display: 'block',
+    width: '100%',
+    maxHeight: '33vh',
+    margin: '6px 0 8px',
+    padding: '4px 8px',
+    border: `1px solid ${variable('input-border')}`,
+    borderRadius: '4px',
+    outline: 'none',
+    backgroundColor: variable('input'),
+    color: variable('text'),
+    font: 'inherit',
+    resize: 'none',
+    fieldSizing: 'content',
+  },
+  '.cerebro-note__field:focus': { borderColor: variable('accent') },
+  '.cerebro-note__buttons': { display: 'flex', alignItems: 'center', gap: '8px' },
+  '.cerebro-note__button': {
+    padding: '3px 12px',
+    border: `1px solid ${variable('input-border')}`,
+    borderRadius: '4px',
+    background: 'none',
+    color: variable('text'),
+    font: 'inherit',
+  },
+  '.cerebro-note__button--default': {
+    borderColor: variable('accent'),
+    backgroundColor: variable('accent'),
+    color: '#ffffff',
+  },
+  '.cerebro-note__button:disabled': { opacity: '0.5' },
   '.cerebro-markers .cm-gutterElement': {
     width: '36px',
     display: 'flex',
@@ -1302,6 +1409,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
             }),
           ]
         : []),
+      ...(props.noteEvents ? [actionKeys('addNote', keys.addNote, addNote)] : []),
       ...(props.problems
         ? [
             actionKeys('nextProblem', keys.nextProblem, (v) => goToProblem(v, true)),
@@ -1398,6 +1506,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     props.bookmarks ? bookmarks((lines) => props.onBookmarksMoved?.(lines)) : [],
     lineNumbers(),
     highlightActiveLineGutter(),
+    props.noteEvents ? reviewNotes(props.noteEvents) : [],
     props.marks ? gutterMarkers(props.marks, (mark) => props.onMark?.(mark)) : [],
     props.codeVision
       ? codeVision(props.codeVision, {
@@ -1595,6 +1704,11 @@ export function CodeEditor(props: CodeEditorProps): Node {
     if (marks) showBookmarks(view, marks);
     return undefined;
   });
+  const noting = effect(() => {
+    const notes = props.notes?.();
+    if (notes) showNotes(view, notes);
+    return undefined;
+  });
   const focusing = effect(() => {
     const request = props.focus?.();
     if (request === undefined) return undefined;
@@ -1637,6 +1751,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     revealing.dispose();
     focusing.dispose();
     bookmarking.dispose();
+    noting.dispose();
     following.dispose();
     view.destroy();
   });

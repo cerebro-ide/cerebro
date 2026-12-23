@@ -353,9 +353,6 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
 
 ## Known gaps
 
-- **A prompt sent from Chat while the session shows a permission question isn't taken** (measured with
-  Claude Code, 2026-12: a prompt pasted while it works is queued, one pasted while it asks is not).
-  Review notes ask first; Chat's own prompt doesn't yet.
 - **Two hover tooltips at once, in one full e2e run** (2026-11-18, fix/tab-switch-flicker): the
   Ctrl+Q test found `module "./lib"` beside its own; not seen in two more runs, nor in the app
   switching tabs by mouse or Ctrl+Tab with a hover showing (each closed it). The test now looks at

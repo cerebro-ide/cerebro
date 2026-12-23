@@ -14,6 +14,7 @@ import { TreeView } from '@cerebro-ide/ui-tree';
 import { diffTab, type Change } from './changes.js';
 import { createPatch, patchPaths } from './create-patch.js';
 import { FileDiff, sideTitles, type DiffSides } from './diff-viewer.js';
+import { documentFor, documentRead } from './documents.js';
 import { active, hostFor, type Host } from './environments.js';
 import {
   BranchDropdown,
@@ -300,17 +301,21 @@ function FileHistoryView(props: {
         // IntelliJ's diff's words for sides alike (DiffBundle's, a claim).
         if (!change) return <p class="playground-project__empty">Contents are identical</p>;
         const range = rangeOf(commit);
+        const file = `${worktree}/${change.path}`;
         return (
           <FileDiff
             services={services}
             path={change.path}
-            read={async () =>
-              (await host.request('git.diff', {
+            read={async () => {
+              void documentFor(file);
+              return (await host.request('git.diff', {
                 path: worktree,
                 file: change.path,
                 ...range,
-              })) as DiffSides
-            }
+              })) as DiffSides;
+            }}
+            worktree={worktree}
+            now={() => documentRead(file)?.text.get().toString()}
             titles={sideTitles(range)}
             fontSize={() => settings.get('editor.fontSize') as number}
             tabSize={() => settings.get('editor.tabSize') as number}
