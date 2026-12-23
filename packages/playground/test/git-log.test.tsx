@@ -2171,7 +2171,9 @@ describe('the branches’ toolbar', () => {
     git.notPicked = new Promise((resolve) => {
       answer = resolve;
     });
+    const before = asked().length;
     services.commands.execute('log.refresh');
+    await expect.poll(() => asked().length).toBe(before + 1);
     git.byBranch['refs/heads/main'] = history(2, [], 'm');
     git.notPicked = null;
     await userEvent.dblClick(named('main'));
