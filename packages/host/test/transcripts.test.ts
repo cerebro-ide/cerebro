@@ -31,7 +31,11 @@ describe('a session’s prompts', () => {
     const text = [
       JSON.stringify({ type: 'session-owner' }),
       user('1', 'Fix the bug'),
-      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Done' }] } }),
+      JSON.stringify({
+        type: 'assistant',
+        uuid: 'a',
+        message: { content: [{ type: 'text', text: 'Done' }] },
+      }),
       user('2', [{ type: 'tool_result', content: 'ok' }]),
       user('3', [{ type: 'text', text: 'Base directory for this skill' }], { isMeta: true }),
       user('4', 'A subagent’s task', { isSidechain: true }),
