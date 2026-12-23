@@ -10,6 +10,7 @@ import {
   type SearchSources,
   type SearchTab,
 } from '../src/search-everywhere.js';
+import { readLeftOut } from '../src/search-filter.js';
 import { closeAll, doubleShift, FakeHost, popupItems, project } from './fakes.js';
 
 /** The definitions the host's index has: a class, a function, and one outside the worktree. */
@@ -181,6 +182,66 @@ describe('Search Everywhere', () => {
     await doubleShift();
     await expect.poll(() => error.mock.calls.length).toBe(1);
     error.mockRestore();
+  });
+
+  it('leaves out the kinds of All and the types of Files its filter has unchecked, and keeps them', async () => {
+    const button = () => document.querySelector('.playground-search__filter') as HTMLElement;
+    const popups = () => document.querySelectorAll('.cerebro-popup');
+    const choice = (label: string) =>
+      [
+        ...(popups()[1] as Element).querySelectorAll<HTMLElement>('.cerebro-popup-item, button'),
+      ].find((e) => e.textContent === label) as HTMLElement;
+    const kept = () =>
+      JSON.parse(localStorage.getItem('cerebro.search.filter') as string) as object;
+    await open('all', 'wi');
+    await expect.poll(() => rows().length).toBe(10);
+    expect(button().getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(button());
+    await userEvent.click(choice('Classes'));
+    await userEvent.click(choice('Actions'));
+    const first = () => popups()[0] as Element;
+    const groups = () =>
+      [...first().querySelectorAll('.cerebro-popup__group')].map((e) => e.textContent);
+    expect(groups()).toEqual(['Files', 'Symbols']);
+    await userEvent.click(choice('Classes'));
+    expect(groups()).toEqual(['Classes', 'Files', 'Symbols']);
+    await userEvent.click(choice('Invert'));
+    expect(groups()).toEqual(['Actions']);
+    await userEvent.click(choice('None'));
+    expect(groups()).toEqual([]);
+    expect(button().getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(choice('All'));
+    expect(groups()).toHaveLength(4);
+    // Closed alone; the other tabs have none, or their own.
+    await userEvent.keyboard('{Escape}');
+    expect(popups()).toHaveLength(1);
+    expect(document.activeElement).toBe(search());
+    await userEvent.keyboard('{Tab}');
+    expect(button().hidden).toBe(true);
+    await userEvent.keyboard('{Tab}');
+    await userEvent.clear(search());
+    await userEvent.type(search(), 'd');
+    expect(rows()).toEqual(['widget.ts', 'window.ts', 'README.md']);
+    await userEvent.click(button());
+    // Typed: its list too.
+    await userEvent.keyboard('mark{Enter}');
+    expect(first().querySelectorAll('.cerebro-popup-item')).toHaveLength(2);
+    expect(kept()).toEqual({ all: [], files: ['Markdown'] });
+    expect(readLeftOut()).toEqual({ all: [], files: ['Markdown'] });
+    // It still applies where it can't be kept.
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    await userEvent.click(choice('All'));
+    expect(first().querySelectorAll('.cerebro-popup-item')).toHaveLength(3);
+    vi.restoreAllMocks();
+    // Kept wrong, or of what there's none of now: nothing.
+    const none = { all: [], files: [] };
+    for (const text of ['{', 'null', '{"all":1,"files":["Cobol"]}']) {
+      localStorage.setItem('cerebro.search.filter', text);
+      expect(readLeftOut()).toEqual(none);
+    }
+    localStorage.clear();
   });
 
   it('shows the highlighted definition’s file, and opens it there', async () => {

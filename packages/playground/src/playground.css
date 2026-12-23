@@ -932,7 +932,12 @@ body,
   pointer-events: none;
 }
 
-.playground-search__others[hidden] {
+.playground-search__filter {
+  flex: none;
+}
+
+.playground-search__others[hidden],
+.playground-search__filter[hidden] {
   display: none;
 }
 

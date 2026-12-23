@@ -7,11 +7,13 @@
 
 import { ModifierTaps } from '@cerebro-ide/commands';
 import { signal } from '@cerebro-ide/reactive';
+import { languageName } from '@cerebro-ide/ui-editor';
 import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup';
 import { active, hostFor } from './environments.js';
 import { choiceOf, placeOf, Preview, SEARCH_DELAY, type Place, type TextMatch } from './find.js';
 import { icon } from './icons.js';
 import { placed } from './links.js';
+import { listed, SearchFilter } from './search-filter.js';
 
 export type SearchTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text';
 
@@ -223,7 +225,10 @@ export async function searchEverywhere(
       case 'classes':
         return classes.get();
       case 'files':
-        return grouped(files(q), undefined);
+        return grouped(
+          files(q).filter(({ label }) => listed('files', languageName(label))),
+          undefined,
+        );
       case 'symbols':
         return symbols.get();
       case 'actions':
@@ -236,10 +241,10 @@ export async function searchEverywhere(
         // A symbol's shortcut is its kind.
         const others = symbols.get().filter((s) => !CLASS_KINDS.includes(s.shortcut as string));
         return [
-          ...some(classes.get(), 'Classes'),
-          ...some(files(q), typed ? 'Files' : 'Recent Files'),
-          ...some(others, 'Symbols'),
-          ...(typed ? some(fuzzyFilter(actions, q), 'Actions') : []),
+          ...(listed('all', 'Classes') ? some(classes.get(), 'Classes') : []),
+          ...(listed('all', 'Files') ? some(files(q), typed ? 'Files' : 'Recent Files') : []),
+          ...(listed('all', 'Symbols') ? some(others, 'Symbols') : []),
+          ...(typed && listed('all', 'Actions') ? some(fuzzyFilter(actions, q), 'Actions') : []),
         ];
       }
     }
@@ -298,6 +303,7 @@ export async function searchEverywhere(
         <input type="checkbox" tabIndex={-1} checked={() => including.get()} />
         Include non-project items
       </label>,
+      <SearchFilter tab={() => tab.get()} />,
     ],
     items,
     preview: (item) => (item?.at ? <Preview at={item.at} /> : null),

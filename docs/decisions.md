@@ -7567,7 +7567,13 @@ below, other than following IntelliJ, are Claude's and open to change.
   menu, as IntelliJ's help has it ("Split screen"): the split already at the right is used, "the next
   right split" from there, and one is made where there's none. An agent's change and what it calls
   can so be read side by side. In Recent Files too, by the same key.
-- **Not yet:** the filter from IntelliJ's popup; the classes and symbols of non-project files.
+- **The filter** (added 2026-12-23), a button at the tabs' end, as WebStorm's: in All it leaves out
+  kinds (Classes, Files, Symbols, Actions), in Files the types of file by their language. Each is
+  checked or not in a list that stays open, with All, None and Invert (IntelliJ's, from memory: a
+  claim). What's left out is kept, and the button is lit while something is. Claude's choices, open to
+  change: each tab has its own, so Files' types don't apply in All.
+- **Not yet:** the filter by language in Classes and Symbols, as the index has TypeScript and
+  JavaScript only; the classes and symbols of non-project files.
 
 ## Search (2026-10-26)
 
