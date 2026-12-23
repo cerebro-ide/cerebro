@@ -907,7 +907,7 @@ for (const command of ['navigate.lastEdit', 'navigate.nextEdit']) {
   services.menus.contribute({ menu: 'main/navigate', item: { command }, group: 'a' });
 }
 setupSwitcher(services, { editor, tools: layout.toolWindows, open: navigation.open });
-setupRecentLocations(services);
+setupRecentLocations(services, (path, text) => navigation.structure(path, text));
 setupStructureView(services);
 setupCallHierarchy(services);
 setupOccurrences(services);

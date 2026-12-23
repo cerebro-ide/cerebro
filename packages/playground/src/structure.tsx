@@ -52,6 +52,14 @@ export function structureItems(symbols: readonly FileSymbol[], query: string, de
   });
 }
 
+const holds = (symbol: FileSymbol, at: Place) => upTo(symbol.from, at) && upTo(at, symbol.to);
+
+/** The names of the symbols a place is in, from the outermost: its breadcrumbs. */
+export const namesAt = (symbols: readonly FileSymbol[], at: Place): string[] =>
+  symbols
+    .filter((symbol) => holds(symbol, at))
+    .flatMap(({ name, children }) => [name, ...namesAt(children, at)]);
+
 /**
  * Opens File Structure for a file's symbols, `title` its name, the innermost symbol holding the
  * caret highlighted. Resolves with the symbol chosen.
@@ -73,9 +81,7 @@ export async function openStructure(
       if (opened) return items.findIndex((item) => item.matches);
       opened = true;
       // The last one holding the caret is the innermost: what's in a symbol comes after it.
-      return items.findLastIndex(
-        ({ symbol }) => upTo(symbol.from, caret) && upTo(caret, symbol.to),
-      );
+      return items.findLastIndex(({ symbol }) => holds(symbol, caret));
     },
   }).result;
   return chosen?.symbol;

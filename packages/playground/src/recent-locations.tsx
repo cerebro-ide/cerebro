@@ -4,8 +4,8 @@
 // - the places: Back's (`backPlaces`), or with Show edited only, those of the changes
 //   (`changePlaces`); the latest first, a place within a few lines of one listed left out
 //   (`isSame`), and one without a caret (a diff's) too; up to 25 (`recentLocationsLimit`);
-// - each row: the file's name, in bold (without the place's breadcrumbs: IntelliJ shows the name
-//   alone when it has none), then its lines: 2 before and after the place's, more on the other side
+// - each row: the place's breadcrumbs (the symbols it's in, from the file's language server, shown as
+//   they come), in bold, and the file's name after them, or alone without any; then its lines: 2 before and after the place's, more on the other side
 //   near the file's start or end, blank ones at either end left out (`getTrimmedRange`); "Empty
 //   lines" when they're all blank;
 // - the title, "Recent Locations" or "Recently Edited Locations", and how many are listed; Show
@@ -18,13 +18,17 @@
 
 import { chordFromEvent, formatSequence } from '@cerebro-ide/commands';
 import { samePlace, type Place } from '@cerebro-ide/layout';
-import { signal } from '@cerebro-ide/reactive';
+import { ObservableMap, signal } from '@cerebro-ide/reactive';
 import { codeSnippet } from '@cerebro-ide/ui-editor';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { match, openPicker, type PickerHandle, type PickerItem } from '@cerebro-ide/ui-popup';
 import { documentFor } from './documents.js';
 import { changePlaces, goToPlace, history } from './navigation.js';
 import { tabTitle } from './sessions.js';
+import { namesAt, type FileSymbol } from './structure.js';
+
+/** Asks for a file's symbols, given its path and text; null without an answer. */
+type AskSymbols = (path: string, text: string) => Promise<readonly FileSymbol[] | null>;
 
 /** The most places listed, as IntelliJ's (`recentLocationsLimit`). */
 export const LIMIT = 25;
@@ -79,13 +83,19 @@ interface Location extends PickerItem {
 }
 
 /** Recent Locations' popup; `edited` starts it with Show edited only on. */
-async function recentLocations(services: MenuServices, edited: boolean): Promise<void> {
+async function recentLocations(
+  services: MenuServices,
+  edited: boolean,
+  ask: AskSymbols,
+): Promise<void> {
   const editedOnly = signal(edited);
   const places = () =>
     locations((editedOnly.get() ? changePlaces()?.places : history()?.back) ?? []);
   // The files' texts, read before it opens: a file that can't be read is left out, as IntelliJ
   // leaves out a place no longer valid.
   const texts = new Map<string, string>();
+  /** Each file's symbols, once its language server's answered. */
+  const symbols = new ObservableMap<string, readonly FileSymbol[]>();
   // Both lists' files, so Show edited only flips at once.
   const paths = new Set(
     [...locations(history()?.back ?? []), ...locations(changePlaces()?.places ?? [])].map(pathOf),
@@ -93,7 +103,12 @@ async function recentLocations(services: MenuServices, edited: boolean): Promise
   await Promise.all(
     [...paths].map(async (path) => {
       const doc = await documentFor(path);
-      if (!('error' in doc)) texts.set(path, doc.content());
+      if ('error' in doc) return;
+      texts.set(path, doc.content());
+      // Not waited for: the rows take their names as they come.
+      void ask(path, doc.text.peek().toString()).then((found) => {
+        if (found) symbols.set(path, found);
+      });
     }),
   );
   const listed = () => places().filter((place) => texts.has(pathOf(place)));
@@ -155,11 +170,16 @@ async function recentLocations(services: MenuServices, edited: boolean): Promise
       listed().flatMap((place) => {
         const name = tabTitle(place.tab);
         const { shown, body } = rowOf(place);
-        const matched = found(typed, name, shown);
+        const names = namesAt(symbols.get(pathOf(place)) ?? [], place.at as FileSymbol['at']).join(
+          ' › ',
+        );
+        const matched =
+          found(typed, names || name, shown) ?? (names && match(typed, name) ? {} : undefined);
         if (!matched) return [];
         return [
           {
-            label: name,
+            label: names || name,
+            ...(names ? { detail: name } : {}),
             ...matched,
             place,
             body,
@@ -193,14 +213,14 @@ async function recentLocations(services: MenuServices, edited: boolean): Promise
 const pathOf = (place: Place) => place.tab.id;
 
 /** Recent Locations, in the View menu after Recent Files, on IntelliJ's key. */
-export function setupRecentLocations(services: MenuServices): void {
+export function setupRecentLocations(services: MenuServices, ask: AskSymbols): void {
   services.commands.register({
     id: 'view.recentLocations',
     label: 'Recent &Locations',
     dialog: true,
     // Recent Files' Recent Locations item opens it with Show edited only as Recent Files has it.
     run: (context?: { edited?: boolean }) => {
-      void recentLocations(services, context?.edited ?? false);
+      void recentLocations(services, context?.edited ?? false, ask);
     },
   });
   services.keymap?.bindDefault('Mod+Shift+E', 'view.recentLocations');

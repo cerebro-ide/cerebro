@@ -4309,6 +4309,37 @@ describe('the editor’s file', () => {
     await expect.poll(labels).toEqual(['loc-b.ts', 'loc-a.ts']);
     await userEvent.keyboard('{Backspace}');
     await expect.poll(labels).toEqual(['loc-a.ts']);
+    await userEvent.keyboard('{Escape}');
+    // Named by the symbols it's in, once the language server's answered, the file's name after
+    // them; found by either.
+    const at = (line: number) => ({ line, column: 0 });
+    const symbol = (name: string, from: number, to: number, children: object[] = []) => ({
+      name,
+      from: at(from),
+      to: at(to),
+      at: at(from),
+      children,
+    });
+    answers.set('lsp.structure', ({ path }: { path: string }) =>
+      path.endsWith('loc-a.ts')
+        ? [symbol('Shape', 2, 9, [symbol('past', 3, 5), symbol('area', 6, 8)])]
+        : null,
+    );
+    (history() as { back: unknown }).back = [place('loc-a.ts', 6), place('loc-b.ts', 0)];
+    await userEvent.keyboard('{Control>}{Shift>}e{/Shift}{/Control}');
+    await expect.poll(labels).toEqual(['loc-b.ts', 'Shape › area']);
+    expect(
+      [...document.querySelectorAll('.cerebro-popup .cerebro-popup-item__detail')].map(
+        (detail) => detail.textContent,
+      ),
+    ).toEqual(['', 'loc-a.ts']);
+    await userEvent.keyboard('loc-a');
+    await expect.poll(labels).toEqual(['Shape › area']);
+    await userEvent.keyboard('{Control>}a{/Control}zz');
+    await expect.poll(labels).toEqual([]);
+    await userEvent.keyboard('{Control>}a{/Control}area');
+    await expect.poll(labels).toEqual(['Shape › area']);
+    answers.delete('lsp.structure');
     // Enter goes to the place.
     await userEvent.keyboard('{Enter}');
     await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/loc-a.ts');
