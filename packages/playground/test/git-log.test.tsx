@@ -833,6 +833,20 @@ describe('a commit’s pane', () => {
     commands.execute('log.files.showChangesToParents');
   });
 
+  it('shows several paths’ history in the Log, or every commit of HEAD for the worktree’s own', async () => {
+    git.log = history(1);
+    git.byPaths['a.ts, src/'] = history(2, [], 'p');
+    git.byBranch['HEAD'] = history(3);
+    mount();
+    await expect.poll(subjects).toEqual(['Change 0']);
+    showHistory(['a.ts', 'src/']);
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 1']);
+    // Not followed through renames, as one file's is.
+    expect(host.params('git.fileNames')).toEqual([]);
+    showHistory(['/']);
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 1', 'Change 2']);
+  });
+
   it('shows a filtered commit’s own changes, its graph joined to the commit shown below it', async () => {
     git.log = history(1);
     const [h0, , h2] = history(3, [], 'h') as [LogCommit, LogCommit, LogCommit];

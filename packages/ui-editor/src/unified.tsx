@@ -41,6 +41,7 @@ import { appearance } from './appearance.js';
 import { nameFolds, namesAt } from './fold-names.js';
 import { changesTo } from './document.js';
 import { languageFor } from './languages.js';
+import { todoMarks } from './todos.js';
 import { fullWidth } from './width.js';
 import {
   cardLines,
@@ -198,6 +199,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       theme,
       diffTheme,
       syntaxHighlighting(highlight),
+      todoMarks(language !== undefined),
       ...(language ? [language] : []),
     ],
   });

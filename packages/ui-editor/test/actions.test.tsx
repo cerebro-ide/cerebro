@@ -10,6 +10,7 @@ import {
   hasEditorAction,
   runEditorAction,
   selectedLines,
+  selectedText,
   selectionIn,
   showHintIn,
   type CodeEditorProps,
@@ -56,10 +57,13 @@ describe('the editor’s actions', () => {
   it('tell whether the editor has text selected; nothing outside one', async () => {
     const { content, outside } = mount({ path: 'a.ts', text: 'const answer = 1;' });
     expect(selectionIn(content)).toBe(false);
+    expect(selectedText(content)).toBe('');
     await userEvent.click(content);
     await userEvent.keyboard('{Home}{Shift>}{ArrowRight}{/Shift}');
     expect(selectionIn(content)).toBe(true);
     expect(selectionIn(outside)).toBe(false);
+    expect(selectedText(content)).toBe('c');
+    expect(selectedText(outside)).toBe('');
   });
 
   it('tell the lines selected, as IntelliJ’s GitHub links take them; none outside one', async () => {

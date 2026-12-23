@@ -39,6 +39,7 @@ const PATHS: Record<string, string> = {
   // An arrow up, as the web app's send button (a claim: not its drawing).
   send: 'M8 13V3.5M4 7.5l4-4 4 4',
   chat: 'M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z',
+  todo: 'M2.5 4l1 1 2-2M2.5 11l1 1 2-2M8 4.5h6M8 11.5h6',
   problems: 'M8 2.5l6 10.5H2zM8 6.5v3M8 11.2v.3',
   // A light bulb: a context action, as IntelliJ's.
   bulb: 'M8 2a4 4 0 0 0-2.5 7.1v1.9h5V9.1A4 4 0 0 0 8 2zM6 13.5h4',

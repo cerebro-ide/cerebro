@@ -6,8 +6,8 @@
 // Files' "Open results in new tab" is ticked (`UsageViewContentManagerImpl.addContent`). The window
 // is registered the first time it's used, as IntelliJ's appears.
 
-import { onCleanup } from '@cerebro-ide/jsx';
-import { signal, untracked } from '@cerebro-ide/reactive';
+import { onCleanup, type Child } from '@cerebro-ide/jsx';
+import { effect, signal, untracked } from '@cerebro-ide/reactive';
 import { ToolTabs } from '@cerebro-ide/ui-layout';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
@@ -310,8 +310,11 @@ export function FindTabs(props: { contextMenu: (event: MouseEvent, tab: FindTabC
 const matchesIn = (lines: readonly TextMatch[]) =>
   lines.reduce((sum, line) => sum + line.ranges.length, 0);
 
+/** What's counted, one and several. */
+type Noun = readonly [one: string, several: string];
+
 /** "3 matches", as IntelliJ counts a node's. */
-const count = (n: number) => `${String(n)} ${n === 1 ? 'match' : 'matches'}`;
+const count = (n: number, [one, several]: Noun) => `${String(n)} ${n === 1 ? one : several}`;
 
 /**
  * The lines as a tree, in the order found (by path, then line): per file, then per line, the files
@@ -412,20 +415,51 @@ export function FindView(props: {
         // Made without tracking: the tree's model reads and writes its own state as it's made.
         // Made again when the grouping changes.
         const by = grouping.get();
-        return untracked(() => <Results occurrences={occurrences} by={by} open={props.open} />);
+        return untracked(() => (
+          <Results
+            window="find"
+            worktree={occurrences.worktree}
+            label={occurrences.title}
+            matches={() => occurrences.matches}
+            limited={() => occurrences.limited}
+            title={(found) => [
+              occurrences.title,
+              <span class="playground-occurrences__count">{found}</span>,
+            ]}
+            noun={['match', 'matches']}
+            by={by}
+            open={props.open}
+          />
+        ));
       }}
     </div>
   );
 }
 
-/** A search's lines, as a tree, under its title and count. */
-function Results(props: {
-  occurrences: Occurrences;
+/** The tree's grouping, as chosen. Read reactively. */
+export const groupedBy = (): Grouping => grouping.get();
+
+/**
+ * Lines found, as a tree, under a title and their count, with the selected one's file beside it: a
+ * search's, or the TODO tool window's. Followed as they change, the tree's state kept.
+ */
+export function Results(props: {
+  /** The tool window's, for Next and Previous Occurrence. */
+  window: string;
+  worktree: string;
+  label: string;
+  /** Read reactively. */
+  matches: () => readonly TextMatch[];
+  /** Whether there are more than those. Read reactively. */
+  limited: () => boolean;
+  /** The title, given the count: "3 matches in 2 files". */
+  title: (found: string) => Child;
+  noun: Noun;
   by: Grouping;
   open: (at: { path: string; line: number; column: number }) => void;
 }) {
-  const { occurrences } = props;
-  const roots = occurrencesTree(occurrences.worktree, occurrences.matches, props.by);
+  const { noun } = props;
+  let roots = occurrencesTree(props.worktree, props.matches(), props.by);
   const model = new TreeModel<Item>({
     // Lines are leaves, never asked for children.
     children: (item) =>
@@ -433,15 +467,33 @@ function Results(props: {
     key: (item) => item.key,
     isLeaf: (item) => item.kind === 'line',
   });
-  // Every folder and file open, as IntelliJ's results are.
+  // Every folder and file open, as IntelliJ's results are; one closed stays so.
+  const seen = new Set<string>();
   const expand = (items: Item[]) => {
     for (const item of items) {
       if (item.kind === 'line') continue;
-      model.expand(item);
+      if (!seen.has(item.key)) model.expand(item);
+      seen.add(item.key);
       expand(item.children);
     }
   };
   expand(roots);
+  let first = true;
+  const following = effect(() => {
+    const matches = props.matches();
+    if (!first) {
+      roots = occurrencesTree(props.worktree, matches, props.by);
+      untracked(() => {
+        expand(roots);
+        void model.refresh();
+      });
+    }
+    first = false;
+    return undefined;
+  });
+  onCleanup(() => {
+    following.dispose();
+  });
   const openLine = (item: Item) => {
     const { match } = item as Extract<Item, { kind: 'line' }>;
     props.open({ path: match.path, line: match.line, column: match.ranges[0]?.[0] ?? 0 });
@@ -449,36 +501,35 @@ function Results(props: {
   // Its lines, for Next and Previous Occurrence.
   onCleanup(
     provideOccurrences(
-      'find',
+      props.window,
       treeOccurrences(model, (item) => item.kind === 'line', openLine),
     ),
   );
-  const files = new Set(occurrences.matches.map((m) => m.path)).size;
-  const plus = occurrences.limited ? '+' : '';
+  const found = () => {
+    const matches = props.matches();
+    const files = new Set(matches.map((m) => m.path)).size;
+    const plus = props.limited() ? '+' : '';
+    return `${count(matchesIn(matches), noun)}${plus} in ${String(files)}${plus} file${files === 1 ? '' : 's'}`;
+  };
   /** The line selected, the lead's if several are: the preview's. */
   const selectedLine = () => {
     const lines = model.selectedNodes.filter((item) => item.kind === 'line');
     return lines.find((item) => item.key === model.selected) ?? lines[0];
   };
   return [
-    <div class="playground-occurrences__title">
-      {occurrences.title}
-      <span class="playground-occurrences__count">
-        {`${count(matchesIn(occurrences.matches))}${plus} in ${String(files)}${plus} file${files === 1 ? '' : 's'}`}
-      </span>
-    </div>,
+    <div class="playground-occurrences__title">{() => props.title(found())}</div>,
     <div class="playground-occurrences__body">
       <div class="playground-occurrences__tree">
         <TreeView
           model={model}
-          label={occurrences.title}
+          label={props.label}
           row={(item) =>
             item.kind === 'line' ? (
               <Line match={item.match} />
             ) : (
               [
                 <span class="playground-occurrences__name">{item.name}</span>,
-                <span class="playground-occurrences__count">{count(item.count)}</span>,
+                <span class="playground-occurrences__count">{count(item.count, noun)}</span>,
               ]
             )
           }

@@ -1088,6 +1088,37 @@ describe('CodeEditor', () => {
   });
 });
 
+describe('the braces at the caret', () => {
+  const marked = (root: ShadowRoot) => ({
+    pair: [...root.querySelectorAll('.cerebro-brace')].map((brace) => brace.textContent),
+    alone: [...root.querySelectorAll('.cerebro-brace--unmatched')].map((b) => b.textContent),
+  });
+
+  it('are marked, with the one each pairs with, before the caret or after it', async () => {
+    const root = mount({ path: 'a.ts', text: "f([1, ')']);\n" });
+    await userEvent.click(root.querySelector('.cm-line') as Element);
+    await userEvent.keyboard('{Home}');
+    expect(marked(root)).toEqual({ pair: [], alone: [] });
+    await userEvent.keyboard('{ArrowRight}');
+    // The one in the string isn't its pair.
+    expect(marked(root)).toEqual({ pair: ['(', ')'], alone: [] });
+    const last = [...root.querySelectorAll('.cerebro-brace')].at(-1) as Element;
+    expect(last.nextSibling?.textContent).toMatch(/^;/);
+    expect(getComputedStyle(last).backgroundColor).toBe('rgb(67, 69, 74)');
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}');
+    expect(marked(root)).toEqual({ pair: ['[', ']'], alone: [] });
+    await userEvent.keyboard('{ArrowRight}');
+    expect(marked(root)).toEqual({ pair: [], alone: [] });
+  });
+
+  it('are marked otherwise when there’s no pair', async () => {
+    const root = mount({ path: 'a.txt', text: 'a) b\n' });
+    await userEvent.click(root.querySelector('.cm-line') as Element);
+    await userEvent.keyboard('{Home}{ArrowRight}');
+    expect(marked(root)).toEqual({ pair: [], alone: [')'] });
+  });
+});
+
 describe('EditorDocument', () => {
   it('saves with the file’s line separator', () => {
     const crlf = new EditorDocument('a\r\nb');

@@ -2639,6 +2639,11 @@ body,
   transform: translate(-50%, -50%);
 }
 
+/* Compare with Clipboard's diff. */
+.playground-compare-clipboard {
+  height: 640px;
+}
+
 /* Show History for Selection, as IntelliJ's: the diff over the revisions, then the message. */
 .playground-selection-history {
   display: flex;

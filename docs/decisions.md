@@ -78,6 +78,8 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Comparing files (2026-12-23)](#comparing-files-2026-12-23): two selected in the Project view, one with another or with the editor's, and the editor with the clipboard
+- [TODO comments and their tool window (2026-12-23)](#todo-comments-and-their-tool-window-2026-12-23): coloured in the editor; listed for the project, the current file, or the changed files
 - [Who wrote each line (2026-12-23)](#who-wrote-each-line-2026-12-23): in the annotations, the session whose turn wrote a line, from the turns' snapshots; a click shows the turn
 - [Session History (2026-12-23)](#session-history-2026-12-23): every Claude Code session there has been, found by what was said in it, opened on its Chat at that message
 - [Breadcrumbs (2026-12-23)](#breadcrumbs-2026-12-23): the classes and functions the caret is in, in a bar by the text, as WebStorm's
@@ -95,7 +97,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
 - [Mouse shortcuts in the keymaps (2026-11-16)](#mouse-shortcuts-in-the-keymaps-2026-11-16): IntelliJ's in each ready-made keymap (Ctrl+click, Ctrl+Alt+click, Back on the mouse's button), run as its dispatcher runs them; Add Mouse Shortcut on the Keymap page; the editor's caret put where they're pressed
 - [The editor's actions as commands (2026-11-16)](#the-editors-actions-as-commands-2026-11-16): each a command named as IntelliJ's, on where the focused editor has it, for Find Action, the Keymap page and IntelliJ's menus (Code, Refactor); its keys still the editor's, stopping there once run
-- [Git → Current File → Show History (2026-11-12)](#git--current-file--show-history-2026-11-12): the editor's file's commits on HEAD, as IntelliJ's file history, through its renames (2026-11-29), in a tab of their own beside the Log with the selected one's diff and IntelliJ's rows' menu (2026-12-21); a folder's in the Log
+- [Git → Current File → Show History (2026-11-12)](#git--current-file--show-history-2026-11-12): the editor's file's commits on HEAD, as IntelliJ's file history, through its renames (2026-11-29), in a tab of their own beside the Log with the selected one's diff and IntelliJ's rows' menu (2026-12-21); a folder's, or several files', in the Log
 - [Git → Current File → Show History for Selection (2026-11-16)](#git--current-file--show-history-for-selection-2026-11-16): the editor's selected lines followed back through the file's commits, in IntelliJ's dialog
 - [Git → Current File → Compare with Revision (2026-11-12)](#git--current-file--compare-with-revision-2026-11-12): the editor's file as it is against one of its commits, chosen in IntelliJ's File Revisions popup, its commit message below
 - [Git → Current File → Compare with Branch or Tag (2026-11-12)](#git--current-file--compare-with-branch-or-tag-2026-11-12): the editor's file as it is against a branch or a tag chosen in IntelliJ's Select Branch to Compare popup; the not-in-branch error in IntelliJ's words; a Project view folder's files that differ, in the Changes tool window
@@ -3570,6 +3572,10 @@ saving").
   Ctrl+] (Cmd+] on macOS), none in NetBeans'; VS Code's Jump to Matching Bracket,
   Ctrl+Shift+\\ (Cmd+Shift+\\), from its sheets. **Claim:** IntelliJ's also goes from inside a
   pair to its brace (not checked against its source); CodeMirror's needs the caret at a bracket.
+- **The braces at the caret are marked** (added 2026-12-23), with the one each pairs with, and one
+  without a pair otherwise, as IntelliJ's Highlight matched brace: CodeMirror's `bracketMatching`, in
+  the editor, diffs and merges alike, HTML's tags too. **Claims:** the colours, and that the brace
+  before the caret goes first. Not yet: IntelliJ's Highlight current scope.
 - **Extend Selection and Shrink Selection** (added 2026-11-13), IntelliJ's `EditorSelectWord` and
   `EditorUnSelectWord`, which CodeMirror's Ctrl+I came near (its `selectParentSyntax`): the word
   at the caret, then each larger piece of code around the selection, as the language's syntax tree
@@ -3983,8 +3989,8 @@ IntelliJ's line bookmarks, which WebStorm has. Claude's choices, open to change.
   without modifiers, lets it go, nothing else done with the key (PsiCopyPasteManager's
   EscapeHandler). Not yet: several files at once; the directory field's
   history, completion and folder chooser; the paths shortened as IntelliJ's (`shortenPath`); and
-  the Move dialog's Preview. IntelliJ's menu's other groups (Find Usages, Compare With) aren't in
-  it yet.
+  the Move dialog's Preview. IntelliJ's menu's Find Usages isn't in it yet
+  (Compare With is, see Comparing files).
 - **Delete, and a menu, in the Bookmarks window** (added 2026-12-22, from Claude's own look over the
   trees; Ido: "just go on"): Delete, on its key or from the menu, takes away the bookmarks of every
   row selected, a file's lines' with it, and the row in the first one's place is selected, the
@@ -4516,6 +4522,51 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Comparing files (2026-12-23)
+
+Toward WebStorm (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
+decisions"); the commands and what they compare are from WebStorm's documentation ("Compare files,
+folders, and text sources"). The choices below are Claude's, open to change.
+
+- **In the Project view's menu:** Compare Files, for two files selected (Ctrl+D, Cmd+D on a Mac);
+  Compare With…, for one, with another chosen by name among the project's files; Compare File with
+  Editor, with the file in the active editor. The first is on the left. With one file selected, Ctrl+D
+  is still Show Diff against its last commit: that's asked for more here.
+- **A diff as any other:** a window, or a tab where diffs open so, with the same toolbar, folds, images
+  and binary files. Its title is "a.ts vs b.ts" (IntelliJ's, from memory, a claim), with their folders'
+  names where the files' are the same. A file's place in it is a range's `from` with `file:` before its
+  path, which no ref can be named, so tabs, windows and the host needed no second kind of diff.
+- **The right side is edited,** being the file's document; the left is read from the disk, so edits are
+  saved before it opens. It's read again once its edits are saved, or, in a window, with the focus back.
+- **Compare with Clipboard** in the editor's menu: the clipboard on the left, the selection (or the file)
+  on the right, in a dialog, neither edited: WebStorm's window edits the file there.
+- **Not yet:** folders, and three files; two files both outside the worktree (scratches); the left side
+  edited; Open Blank Diff Window and Swap Sides.
+
+## TODO comments and their tool window (2026-12-23)
+
+Toward WebStorm (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
+decisions"); its behaviour is from WebStorm's documentation ("TODO comments", "TODO tool window").
+The choices below are Claude's, open to change.
+
+- **What a TODO is:** `TODO` or `FIXME` as a word, in either case, in a comment, to the end of the line;
+  and the comment's next lines while they're indented further. Comments are told by the editor's own
+  parsers. In a file of a language they don't know, it's what follows a usual comment mark on its
+  line: a few too many rather than none.
+- **Coloured in the editor,** diffs and merges too; the colours are from memory of IntelliJ's themes, a
+  claim.
+- **The TODO tool window,** at the bottom: Project, Current File and Changes, WebStorm's tabs. Changes,
+  its Current Changelist, has the files changed since the last commit: what an agent left to do shows
+  there. All of a changed file's TODOs, not only those on changed lines (what WebStorm's does isn't in
+  its documentation).
+- **The Find window's tree:** its Group By and Preview Source, one setting for both, and Next and
+  Previous Occurrence step through it. The tree follows what's found, its selection and closed
+  folders kept.
+- **ripgrep finds the files, the UI the comments,** as the parsers are there. Read every 5 seconds while
+  the window shows and as the focus comes back, a file parsed again only when its text is another.
+- **Not yet:** the Scope Based tab (Cerebro has no scopes); patterns of one's own and filters by them
+  (Settings → Editor → TODO); a TODO's next lines in the window; Navigate with Single Click.
 
 ## Who wrote each line (2026-12-23)
 
@@ -5317,7 +5368,10 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
     commit's change to the file; the commit's are the Log's.
 - **A folder's history in the Log** (as before), as IntelliJ shows a directory's in a Log tab
   (`VcsLogDirectoryHistoryProvider`): the Branch filter HEAD, the Paths filter the folder, the Text,
-  User and Date filters cleared.
+  User and Date filters cleared. From the Project view's Git menu, for a folder selected, or several
+  files and folders together (added 2026-12-23; a folder's had no way to it there): the Paths filter
+  those selected, but the files git hasn't committed. The worktree's own folder shows every commit of
+  HEAD.
 - **Through the file's renames** (added 2026-11-29), as IntelliJ's file history
   (`GitFileHistory`, read from its source; not `git log --follow`, which drops merges): the
   commits that change the file; if the oldest renamed it (`git show -M --follow --name-status`),
@@ -5340,7 +5394,7 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
   Log shows them. Then the Log's own options for a commit's row (Tag Names, Commit Timestamp,
   References on the Left, Columns, Highlight), which apply to both. One choice for every history,
   kept. The two items' words are claims.
-- **Not yet:** the layout; the history of several files; the tabs' menu; its icon (IntelliJ's
+- **Not yet:** the layout; the tabs' menu; its icon (IntelliJ's
   `Vcs.History`). (Show Diff in New Window needs nothing of its own: Show Diff opens a window, unless
   Show Diff in Editor Tab was chosen.)
 

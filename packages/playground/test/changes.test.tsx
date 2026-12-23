@@ -38,7 +38,7 @@ import {
 import { agentSessions, type Session } from '../src/agents.js';
 import { sessionTab } from '../src/sessions.js';
 import { carets } from '../src/navigation.js';
-import { projectTarget } from '../src/project.js';
+import { projectTarget, projectTargets, type FileNode } from '../src/project.js';
 import { readState } from '../src/repository-state.js';
 import { notifications } from '../src/notifications.js';
 import {
@@ -214,7 +214,7 @@ const opened: Tab[] = [];
 const chains: (readonly string[] | undefined)[] = [];
 const placed: { path: string; line: number; column: number }[] = [];
 /** The paths Show History asked the Log for. */
-const histories: string[] = [];
+const histories: (readonly string[])[] = [];
 /** The line each diff opened starts at, if one. */
 const lines: (number | undefined)[] = [];
 let shown = 0;
@@ -241,7 +241,7 @@ beforeAll(() => {
       shown++;
     },
     openAt: (at) => void placed.push(at),
-    showHistory: (path) => void histories.push(path),
+    showHistory: (paths) => void histories.push(paths),
   });
   setupDiffWithWorkingTree(services, () => {
     revealed++;
@@ -751,7 +751,7 @@ describe('Git → Current File from a tab’s menu', () => {
     commands.execute('git.file.showDiff', menu);
     expect(opened.at(-1)).toEqual(diffTab('src/main/app.ts'));
     commands.execute('git.file.showHistory', menu);
-    expect(histories.at(-1)).toBe('src/main/app.ts');
+    expect(histories.at(-1)).toEqual(['src/main/app.ts']);
     // A tab of no file of the worktree: none.
     expect(commands.get('git.file.showDiff')?.visible?.({ ...menu, tab: '/elsewhere/a.ts' })).toBe(
       false,
@@ -1275,11 +1275,42 @@ describe('Git → Current File → Show History', () => {
     activeTab = `${wt}/src/main/app.ts`;
     expect(commands.get(id)?.visible?.(undefined)).toBe(true);
     commands.execute(id);
-    expect(histories.at(-1)).toBe('src/main/app.ts');
+    expect(histories.at(-1)).toEqual(['src/main/app.ts']);
     // A file git hasn't committed has no history, as IntelliJ's.
     await changesView();
     activeTab = `${wt}/notes.txt`;
     await expect.poll(() => commands.isEnabled(id)).toBe(false);
+  });
+
+  it('shows a Project view folder’s, or every selected row’s that git has', async () => {
+    const id = 'git.file.showHistory';
+    await changesView();
+    const select = (...nodes: FileNode[]) => {
+      vi.mocked(projectTarget).mockReturnValue(nodes[0]);
+      vi.mocked(projectTargets).mockReturnValue(nodes);
+    };
+    const node = (path: string, kind: 'file' | 'directory' = 'file'): FileNode => ({
+      path,
+      name: path.split('/').at(-1) as string,
+      kind,
+    });
+    const src = node(`${wt}/src`, 'directory');
+    select(src);
+    expect(commands.get(id)?.visible?.(undefined)).toBe(true);
+    commands.execute(id);
+    expect(histories.at(-1)).toEqual(['src/']);
+    // The worktree's own.
+    select(node(wt, 'directory'));
+    commands.execute(id);
+    expect(histories.at(-1)).toEqual(['/']);
+    // notes.txt isn't committed; the scratch isn't the worktree's.
+    select(src, node(`${wt}/README.md`), node(`${wt}/notes.txt`), node('/s/x.ts'));
+    commands.execute(id);
+    expect(histories.at(-1)).toEqual(['src/', 'README.md']);
+    select(node(`${wt}/notes.txt`), node('/s/x.ts'));
+    expect(commands.isEnabled(id)).toBe(false);
+    vi.mocked(projectTarget).mockReset();
+    vi.mocked(projectTargets).mockReset();
   });
 });
 

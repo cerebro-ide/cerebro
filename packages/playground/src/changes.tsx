@@ -46,7 +46,7 @@ import { documentFor, onEdited, saveBeforeGit, saveFiles, unsavedFiles } from '.
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
 import { target } from './edit.js';
 import type { TabContext } from './commands.js';
-import { projectTarget } from './project.js';
+import { projectTarget, projectTargets } from './project.js';
 import { formatBriefDate, formatCommitDate } from './dates.js';
 import type { LogCommit } from './git-log.js';
 import { compareRefs } from './compare-branches.js';
@@ -54,7 +54,7 @@ import { sessionName, sessionOf, sessionShown } from './sessions.js';
 import { branchName, natural } from './git-refs.js';
 import { isFavorite, repositoryOf } from './branch-favorites.js';
 import { directoryTree } from './directory-tree.js';
-import { BEFORE_SESSION } from './diff-viewer.js';
+import { BEFORE_SESSION, comparedName, FILE } from './diff-viewer.js';
 import { favoriteIcon, icon } from './icons.js';
 import { KeptLists } from './kept-lists.js';
 import { carets } from './navigation.js';
@@ -98,7 +98,8 @@ const reviewed = new KeptLists<Reviewed>('cerebro.reviewed');
 /**
  * Two commits to compare (a turn's snapshots); or a commit, a branch or a tag (named in full, as
  * `refs/tags/v1`) with the file as it is: Compare with Branch or Tag, or a session's changes. The
- * file as it is, is on the right, or on the left if `swapped` (Swap Branches).
+ * file as it is, is on the right, or on the left if `swapped` (Swap Branches). Or, with another
+ * file's path after `file:` (`FILE`), that file and this one, both as they are.
  */
 export interface Range {
   from: string;
@@ -125,6 +126,7 @@ type Item =
  * A diff tab's id: the file's path in the worktree, marked as a diff, against its last commit
  * (`diff:path`), between two commits (`diff@from..to:path`), or against a branch or tag as it is
  * (`diff@refs/heads/b..:path`), or as it is against one (`diff@..refs/heads/b:path`). A ref's name has neither `..` nor `:` (git check-ref-format).
+ * Another file's path after `diff@` may have both: it's encoded.
  */
 const DIFF = 'diff';
 
@@ -134,11 +136,18 @@ export const fileTab = (worktree: string, path: string): Tab => ({
   title: path.split('/').at(-1) as string,
 });
 
-const rangeId = ({ from, to, swapped }: Range) => (swapped ? `..${from}` : `${from}..${to ?? ''}`);
+const encoded = (from: string) =>
+  from.startsWith(FILE) ? encodeURIComponent(from).replaceAll('.', '%2E') : from;
+/** Encoded, `FILE` is still no start of a commit's hash or a full ref. */
+const decoded = (from: string) =>
+  from.startsWith(encodeURIComponent(FILE)) ? decodeURIComponent(from) : from;
+
+const rangeId = ({ from, to, swapped }: Range) =>
+  swapped ? `..${encoded(from)}` : `${encoded(from)}..${to ?? ''}`;
 
 export const diffTab = (path: string, range?: Range): Tab => ({
   id: range ? `${DIFF}@${rangeId(range)}:${path}` : `${DIFF}:${path}`,
-  title: path.split('/').at(-1) as string,
+  title: comparedName(range, path) ?? (path.split('/').at(-1) as string),
 });
 
 const DIFF_ID = /^diff(?:@([^:]*?)\.\.([^:]*))?:(.*)$/s;
@@ -174,11 +183,11 @@ export function tabPath(tabId: string): string | undefined {
   return diffPath(tabId) ?? revisionOf(tabId)?.path ?? tabId;
 }
 
-/** The commits a diff tab compares, if it compares two. */
+/** What a diff tab compares its file with or between, if not with its last commit. */
 export function diffRange(tabId: string): Range | undefined {
   const match = DIFF_ID.exec(tabId);
   if (match?.[1] === undefined) return undefined;
-  const [left, right] = [match[1], match[2] as string];
+  const [left, right] = [decoded(match[1]), decoded(match[2] as string)];
   if (left === '') return { from: right, swapped: true };
   return right ? { from: left, to: right } : { from: left };
 }
@@ -975,7 +984,7 @@ export interface ChangesSetup {
   /** Opens a file at a line and column, zero-based. */
   openAt: (at: { path: string; line: number; column: number }) => void;
   /** Shows a file's history in the Log, its path from the repository's top. */
-  showHistory: (path: string) => void;
+  showHistory: (paths: readonly string[]) => void;
 }
 
 /** The commit message's field, if it shows. */
@@ -1471,16 +1480,32 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
       );
     },
   });
+  /**
+   * What Show History is of: every row selected in the Project view, where it's a folder or
+   * several, but the files git hasn't committed; else the current file. A folder's path ends in "/".
+   */
+  const historyOf = (c: unknown): string[] => {
+    const nodes = projectTargets(c as TabContext | undefined) ?? [];
+    const env = active();
+    if (env && currentHost() && gitRepository.get() && (nodes.length > 1 || currentFolder(c))) {
+      return nodes
+        .filter((node) => node.path === env.id || node.path.startsWith(`${env.id}/`))
+        .map((node) => node.path.slice(env.id.length + 1) + (node.kind === 'file' ? '' : '/'))
+        .filter((path) => !notCommitted(env.id, path));
+    }
+    const file = currentFile(c);
+    return file && !notCommitted(file.worktree, file.path) ? [file.path] : [];
+  };
   // Git → Current File's Show History: IntelliJ's `Vcs.ShowTabbedFileHistory`, the file's commits
-  // in a Log of their own. On when Show Diff is: IntelliJ's checks the same
-  // (`TabbedShowHistoryAction`, `fileInVcsByFileStatus`).
+  // in a Log of their own; a folder's, or several files', in the Log. On when Show Diff is, for a
+  // file: IntelliJ's checks the same (`TabbedShowHistoryAction`, `fileInVcsByFileStatus`).
   commands.register({
     id: 'git.file.showHistory',
     label: 'Show History',
-    visible: (c) => currentFile(c) !== undefined,
-    enabled: (c) => commands.isEnabled('git.file.showDiff', c),
+    visible: (c) => currentFile(c) !== undefined || currentFolder(c) !== undefined,
+    enabled: (c) => historyOf(c).length > 0,
     run: (c) => {
-      setup.showHistory((currentFile(c) as { worktree: string; path: string }).path);
+      setup.showHistory(historyOf(c));
     },
   });
   // Git → Current File's Show History for Selection: IntelliJ's `Vcs.ShowHistoryForBlock`

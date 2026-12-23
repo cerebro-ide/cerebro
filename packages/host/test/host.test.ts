@@ -734,6 +734,28 @@ describe('changes', () => {
     });
   });
 
+  it('gives another file and it as they are, without git; binary in base64, either way round', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-host-two-')));
+    writeFileSync(join(dir, 'a.ts'), 'a\n');
+    writeFileSync(join(dir, 'b.ts'), 'b\n');
+    writeFileSync(join(dir, 'c.bin'), Buffer.from([0, 1]));
+    const git = vi.fn<Git>();
+    const { ui } = connect(git);
+    const sides = (other: string, more = {}) =>
+      ui.request('git.diff', {
+        path: dir,
+        file: 'b.ts',
+        from: `file:${join(dir, other)}`,
+        ...more,
+      });
+    expect(await sides('a.ts')).toEqual({ original: 'a\n', text: 'b\n' });
+    expect(await sides('a.ts', { swapped: true })).toEqual({ original: 'b\n', text: 'a\n' });
+    expect(await sides('c.bin')).toEqual({ binary: true, original: 'AAE=', text: 'Ygo=' });
+    await expect(sides('gone.ts')).rejects.toThrow();
+    expect(git).not.toHaveBeenCalled();
+    rmSync(dir, { recursive: true });
+  });
+
   it('gives a file’s sides in a branch or tag and as it is, saying when it isn’t in it', async () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-host-ref-')));
     const run = (...args: string[]) =>
@@ -2346,6 +2368,11 @@ describe('files', () => {
     await expect(
       ui.request('search.text', { path: import.meta.dirname, query: '(', regex: true }),
     ).rejects.toMatchObject({ code: ErrorCodes.InvalidParams });
+    // The files with a TODO's words: this one, for the next line's.
+    const todos = (await ui.request('search.todos', { path: import.meta.dirname })) as {
+      files: { path: string }[];
+    };
+    expect(todos.files.map((f) => f.path.split('/').at(-1))).toContain('host.test.ts');
     // Only the files the masks keep.
     const masked = (await ui.request('search.text', {
       path: import.meta.dirname,

@@ -52,6 +52,7 @@ import {
 import { appearance, type Appearance } from './appearance.js';
 import { nameFolds, namesAt } from './fold-names.js';
 import { languageFor } from './languages.js';
+import { todoMarks } from './todos.js';
 import {
   cardLines,
   diffNotes,
@@ -409,6 +410,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
         theme,
         diffTheme,
         syntaxHighlighting(highlight),
+        todoMarks(language !== undefined),
         ...(language ? [language] : []),
       ],
     });

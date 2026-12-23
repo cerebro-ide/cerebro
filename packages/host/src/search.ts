@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { rgPath } from '@vscode/ripgrep';
-import { MAX_FILE_SIZE, toSlashes } from './files.js';
+import { MAX_FILE_SIZE, readTextFile, toSlashes } from './files.js';
 
 export interface TextSearch {
   query: string;
@@ -200,4 +200,35 @@ export async function searchText(
       resolve({ matches, limited });
     });
   });
+}
+
+/** The files that may have TODOs, with their texts. */
+export interface TodoFiles {
+  files: { path: string; text: string }[];
+  /** Whether the search stopped at its limit, with more to find. */
+  limited: boolean;
+}
+
+/** The most lines with a TODO's word looked for: more is of no use in a list. */
+const TODO_LIMIT = 10_000;
+
+/**
+ * The files in a folder with `TODO` or `FIXME` in them, in either case, by path, for the UI to find
+ * which are in comments: it has the languages' parsers.
+ */
+export async function todoFiles(folder: string, rg?: string): Promise<TodoFiles> {
+  const { matches, limited } = await searchText(
+    folder,
+    { query: '\\b(todo|fixme)\\b', regex: true, limit: TODO_LIMIT },
+    rg,
+  );
+  const files: TodoFiles['files'] = [];
+  for (const path of new Set(matches.map((match) => match.path))) {
+    try {
+      files.push({ path, text: await readTextFile(path) });
+    } catch {
+      // Gone since, or binary.
+    }
+  }
+  return { files, limited };
 }

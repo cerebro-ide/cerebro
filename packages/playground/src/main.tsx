@@ -100,6 +100,7 @@ import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
 import { setupRenameFile } from './rename-file.js';
+import { setupCompareFiles } from './compare-files.js';
 import { setupFileClipboard } from './file-clipboard.js';
 import {
   OPTIONS_MENU as STRUCTURE_OPTIONS,
@@ -110,6 +111,7 @@ import {
 import type { FileSymbol } from './structure.js';
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
+import { TodoTabs, TodoView } from './todo.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
 import { setupSelectionHistory } from './selection-history.js';
 import { setupAffectedFiles } from './affected-files.js';
@@ -194,6 +196,7 @@ import '@cerebro-ide/ui-toolbar/styles.css';
 import '@cerebro-ide/ui-image/styles.css';
 import {
   diffsInTabs,
+  FILE,
   FileDiff,
   setupDiffViewer,
   sideTitles,
@@ -360,6 +363,7 @@ const windows: ToolWindowSpec[] = [
   { id: 'bookmarks', title: 'Bookmarks', anchor: 'left', slot: 'secondary', icon: 'bookmark' },
   { id: 'terminal', title: 'Terminal', anchor: 'bottom', icon: 'terminal' },
   { id: 'problems', title: 'Problems', anchor: 'bottom', icon: 'problems' },
+  { id: 'todo', title: 'TODO', anchor: 'bottom', icon: 'todo' },
   { id: 'git', title: 'Git', anchor: 'bottom', icon: 'git' },
   { id: 'claude', title: 'Claude', anchor: 'right', icon: 'agent' },
   { id: 'notifications', title: 'Notifications', anchor: 'right', icon: 'bell' },
@@ -639,6 +643,7 @@ setupOpenOnGitHub(services, { activeTab: () => editor()?.activeGroup.active });
 setupRemotes(services);
 watchState();
 setupHistory(services, { activeTab: () => editor()?.activeGroup.active });
+setupCompareFiles(services, { activeTab: () => editor()?.activeGroup.active, open: openTab });
 setupDelete(services, { reload: reloadAll });
 setupRenameFile(services, { editor });
 setupFileClipboard(services, {
@@ -2498,6 +2503,9 @@ function Content(props: { id: string }) {
   if (props.id === 'git') return <GitWindow services={services} open={openTab} />;
   if (props.id === 'terminal') return <TerminalPane kind="shell" />;
   if (props.id === 'find') return <FindView open={navigation.openAt} />;
+  if (props.id === 'todo') {
+    return <TodoView file={() => activeFile()?.id} open={navigation.openAt} />;
+  }
   if (props.id === 'hierarchy') {
     return <HierarchyView services={services} open={navigation.openAt} />;
   }
@@ -2810,6 +2818,11 @@ function Diff(props: {
   // Read again as a commit's made, whoever made it, for HEAD's side; and with the focus back, as in a
   // diff's window, for a file that's no document: an image an agent wrote over.
   const refs = computed(() => stateOf(props.env).refs);
+  /** The other file, where it's compared with one: read again once its edits are saved. */
+  const other = props.range?.from.startsWith(FILE)
+    ? props.range.from.slice(FILE.length)
+    : undefined;
+  const otherEdited = () => other !== undefined && documentRead(other)?.modified.get();
   const focused = signal(0);
   const refocus = () => {
     focused.set(focused.peek() + 1);
@@ -2824,7 +2837,7 @@ function Diff(props: {
     <FileDiff
       services={services}
       path={props.path}
-      {...(document ? { version: () => [refs.get(), focused.get()] } : {})}
+      {...(document ? { version: () => [refs.get(), focused.get(), otherEdited()] } : {})}
       read={async () => {
         const diff = host.request('git.diff', {
           path: props.env,
@@ -2836,7 +2849,7 @@ function Diff(props: {
         if (document) await read;
         return (await diff) as DiffSides;
       }}
-      titles={sideTitles(props.range, currentBranch(props.env))}
+      titles={sideTitles(props.range, currentBranch(props.env), props.path)}
       {...(props.line === undefined ? {} : { scrollTo: { line: props.line } })}
       {...(document ? { document } : { now: () => documentRead(file)?.text.get().toString() })}
       scopes={(text) =>
@@ -3074,6 +3087,8 @@ render(
           <CommitTabs />
         ) : id === 'git' ? (
           <GitTabs />
+        ) : id === 'todo' ? (
+          <TodoTabs />
         ) : id === 'find' ? (
           <FindTabs
             contextMenu={(event, tab) => {
@@ -3092,7 +3107,7 @@ render(
               />,
               menuButton('Options', 'project/options', 'more'),
             ]
-          : id === 'find'
+          : id === 'find' || id === 'todo'
             ? [
                 // Before Preview Source, as IntelliJ's usage view toolbar.
                 menuButton('Group By', FIND_GROUP_BY, 'groupBy'),

@@ -51,6 +51,12 @@ export function selectionIn(element: Element): boolean {
   return viewOf(element)?.state.selection.ranges.some((range) => !range.empty) ?? false;
 }
 
+/** The text selected in the editor `element` is in, by the main caret: empty where nothing is. */
+export function selectedText(element: Element): string {
+  const state = viewOf(element)?.state;
+  return state?.sliceDoc(state.selection.main.from, state.selection.main.to) ?? '';
+}
+
 /**
  * The lines the main selection is on, zero-based, in the editor `element` is in, as IntelliJ's
  * `HostedGitRepositoryReferenceUtil` takes them: a selection ending at a line's start leaves that

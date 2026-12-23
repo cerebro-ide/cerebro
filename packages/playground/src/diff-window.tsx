@@ -36,6 +36,7 @@ import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { installAppScrollbars } from './scrollbars.js';
 import type { DiffSpec } from './bridge.js';
 import {
+  comparedName,
   FileDiff,
   setupDiffViewer,
   revisionName,
@@ -58,12 +59,14 @@ export function specOf(hash: string): DiffSpec {
 
 /**
  * The window's title: the file's name, and the commits it's between if it's a range's, or the
- * branch or tag it's against.
+ * branch or tag it's against; or the two files it's of.
  */
 export function titleOf(spec: DiffSpec): string {
   const name = spec.path.split('/').at(-1) as string;
   const { range } = spec;
   if (!range) return name;
+  const compared = comparedName(range, spec.path);
+  if (compared !== undefined) return compared;
   if (range.to === undefined) return `${name} (${revisionName(range.from)})`;
   return `${name} (${range.from.slice(0, 8)}..${range.to.slice(0, 8)})`;
 }
@@ -282,7 +285,7 @@ render(
               if (asIs) await read;
               return (await diff) as DiffSides;
             }}
-            titles={sideTitles(spec.range, spec.branch)}
+            titles={sideTitles(spec.range, spec.branch, path)}
             {...(asIs ? { document: file.document } : { now: () => file.document.text() })}
             scopes={(text) =>
               app.host

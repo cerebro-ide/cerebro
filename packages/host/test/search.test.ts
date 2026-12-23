@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BadQuery, byPlace, rgArguments, searchText, toMatch } from '../src/index.js';
+import { BadQuery, byPlace, rgArguments, searchText, todoFiles, toMatch } from '../src/index.js';
 
 /** A folder, a git repository, with files to search. */
 function folder(): string {
@@ -205,5 +205,28 @@ describe('ripgrep', () => {
         ],
       }),
     ).toEqual({ path: '/f/a', line: 0, text: 'abc', ranges: [[1, 3]] });
+  });
+});
+
+describe('todoFiles', () => {
+  it('are the files with TODO or FIXME as words, with their texts, by path', async () => {
+    const dir = folder();
+    const texts = {
+      'src/c.ts': '// todo: c\n// TODO again\n',
+      'src/d.ts': '// FIXME d\n',
+      'src/e.ts': 'const todos = 1;\n',
+      'build/f.js': '// TODO ignored\n',
+      // Its words in the first bytes, as ripgrep reads it, and binary for the reader.
+      'src/g.bin': '// TODO binary\n\0',
+    };
+    for (const [path, text] of Object.entries(texts)) writeFileSync(join(dir, path), text);
+    const found = await todoFiles(dir);
+    expect(found).toEqual({
+      files: ['src/c.ts', 'src/d.ts'].map((path) => ({
+        path: `${slashes(dir)}/${path}`,
+        text: texts[path as keyof typeof texts],
+      })),
+      limited: false,
+    });
   });
 });
