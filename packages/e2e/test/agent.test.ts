@@ -399,7 +399,8 @@ describe('the agent', () => {
     await file.first().click();
     await page.keyboard.press('ControlOrMeta+Alt+z');
     await button.click();
-    await expect.poll(() => existsSync(join(repo, 'agent.txt'))).toBe(false);
+    // Through the host's git: the one refused above took 1.9 s to answer on CI's Windows (measured).
+    await expect.poll(() => existsSync(join(repo, 'agent.txt')), { timeout: 15_000 }).toBe(false);
   });
 });
 
