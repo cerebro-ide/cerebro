@@ -12,6 +12,7 @@
 import { effect, ObservableMap, untracked } from '@cerebro-ide/reactive';
 import type { Position } from '@cerebro-ide/layout';
 import { EditorDocument, type LineSeparator } from '@cerebro-ide/ui-editor';
+import { chosenEncoding, keepEncoding } from './chosen-encodings.js';
 import { currentHost, hostFor, type Host } from './environments.js';
 
 /** How often open files are read again for changes on disk, while the window has the focus. */
@@ -70,6 +71,12 @@ async function conflicts(path: string, doc: EditorDocument, disk: string): Promi
 /** A document's text. */
 export type Text = ReturnType<EditorDocument['text']['peek']>;
 
+/** What asks the host for a file's text: read in the encoding chosen for it, if one was. */
+function reading(path: string): { path: string; chosen?: string } {
+  const chosen = chosenEncoding(path);
+  return { path, ...(chosen === undefined ? {} : { chosen }) };
+}
+
 type Loaded = EditorDocument | { error: string };
 
 const documents = new Map<string, Promise<Loaded>>();
@@ -118,12 +125,11 @@ export function documentFor(path: string, sample?: () => string): Promise<Loaded
   if (!loaded) {
     const host = hostFor(path);
     loaded = host
-      ? host.request('fs.read', { path }).then(
+      ? host.request('fs.read', reading(path)).then(
           async (result) => {
-            const { text } = result as { text: string };
-            return /[\r\n]/.test(text)
-              ? new EditorDocument(text)
-              : new EditorDocument(text, await separator(path));
+            const { text, encoding } = result as { text: string; encoding?: string };
+            const joined = /[\r\n]/.test(text) ? undefined : await separator(path);
+            return new EditorDocument(text, joined, encoding);
           },
           (error: unknown) => ({ error: (error as Error).message }),
         )
@@ -304,8 +310,9 @@ async function save(
         const text = doc.text.peek();
         const format = doc.format.peek();
         const answer = (await host.request('fs.write', {
-          path,
+          ...reading(path),
           text: doc.content(),
+          encoding: format.encoding,
           expected: await sha256(expected),
           ...(label === undefined ? {} : { label }),
         })) as { changed?: unknown } | null;
@@ -313,6 +320,8 @@ async function save(
         const changed = answer?.changed;
         if (typeof changed !== 'string') {
           doc.saved(text, format);
+          // At once: read again before it's kept, the file would be read in another.
+          keepEncoding(path, format.encoding);
           break;
         }
         if (await conflicts(path, doc, changed)) break;
@@ -347,7 +356,7 @@ async function sha256(text: string): Promise<string> {
 }
 
 /** Each file's read under way, and the one asked for while it runs. */
-const reading = new Map<string, Promise<void>>();
+const underWay = new Map<string, Promise<void>>();
 const readNext = new Map<string, Promise<void>>();
 
 /** Reads a file again, taking what changed on disk where there are no unsaved edits. */
@@ -356,18 +365,18 @@ function readAgain(path: string, doc: EditorDocument, host: Host): Promise<void>
   const now = (async () => {
     if (resolving.has(path) || saving.has(path)) return;
     const before = saves.get(path);
-    let text: string;
+    let read: { text: string; encoding?: string };
     try {
-      ({ text } = (await host.request('fs.read', { path })) as { text: string });
+      read = (await host.request('fs.read', reading(path))) as typeof read;
     } catch {
       // Deleted, its tabs closed; or unreadable now: the editor keeps what it shows.
       await deleted(path);
       return;
     }
     if (saving.has(path) || saves.get(path) !== before) return;
-    if (!(await conflicts(path, doc, text))) doc.changedOnDisk(text);
-  })().finally(() => reading.delete(path));
-  reading.set(path, now);
+    if (!(await conflicts(path, doc, read.text))) doc.changedOnDisk(read.text, read.encoding);
+  })().finally(() => underWay.delete(path));
+  underWay.set(path, now);
   return now;
 }
 
@@ -401,7 +410,7 @@ async function reload(path: string, doc: EditorDocument): Promise<void> {
   if (!host || resolving.has(path) || saving.has(path)) return;
   const waiting = readNext.get(path);
   if (waiting) return waiting;
-  const running = reading.get(path);
+  const running = underWay.get(path);
   if (!running) return readAgain(path, doc, host);
   const next = running.catch(() => undefined).then(() => readAgain(path, doc, host));
   readNext.set(path, next);

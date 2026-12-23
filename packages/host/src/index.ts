@@ -120,13 +120,22 @@ export {
   copyEntry,
   filesUnder,
   renameEntry,
-  isBinary,
-  decodeText,
+  readEncodedFile,
+  textAsWritten,
   toSlashes,
   UnreadableFile,
   writeTextFile,
   type Entry,
 } from './files.js';
+export {
+  decodeFile,
+  encodeFile,
+  isBinary,
+  isEncoding,
+  mergedEncoding,
+  UnencodableText,
+  type Decoded,
+} from './encoding.js';
 export { FRESH_FOR, IndexService, SAVE_AFTER } from './index-service.js';
 export {
   clearStashes,
@@ -309,7 +318,15 @@ export {
   type Applied,
   type Applying,
 } from './apply-changes.js';
-export { createPatch, messageHeader, writePatch, zippedRange, type PatchOptions } from './patch.js';
+export {
+  applyDiff,
+  createPatch,
+  messageHeader,
+  withDiff,
+  writePatch,
+  zippedRange,
+  type PatchOptions,
+} from './patch.js';
 export { protectedBranchHolding } from './protected-branches.js';
 export { drop, editCheck, reword, squash, undoEdit, type Editing } from './commit-editing.js';
 export {

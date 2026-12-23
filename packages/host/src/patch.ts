@@ -5,7 +5,7 @@
 // git's), with the message first as IntelliJ writes it.
 
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { EMPTY_TREE, type Git } from './git.js';
@@ -36,7 +36,45 @@ function between(from: string, to: string): string {
 const outside = (path: string) => path === '..' || path.startsWith('../') || isAbsolute(path);
 
 /**
- * The patch of what `from..to` changed in `paths` (all of them, if none), or without `to`, the
+ * Runs `git diff` into a file, for `use`, gone after it: a patch has the files' own bytes, in
+ * whatever encoding they are, which read as UTF-8 text would be lost.
+ */
+export async function withDiff<T>(
+  worktree: string,
+  args: readonly string[],
+  run: Git,
+  use: (file: string) => Promise<T>,
+  env?: Readonly<Record<string, string>>,
+): Promise<T> {
+  const temporary = await mkdtemp(join(tmpdir(), 'cerebro-diff-'));
+  try {
+    const file = join(temporary, 'patch');
+    await run(worktree, ['diff', `--output=${file}`, ...args], env);
+    return await use(file);
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+}
+
+/** Applies what `git diff` gives for `args`, with `git apply`'s options; nothing if it's empty. */
+export const applyDiff = (
+  worktree: string,
+  args: readonly string[],
+  options: readonly string[],
+  run: Git,
+): Promise<void> =>
+  withDiff(
+    worktree,
+    ['--binary', '-M', ...args],
+    run,
+    async (file) => {
+      if ((await stat(file)).size > 0) await run(worktree, ['apply', ...options, file]);
+    },
+    { GIT_LITERAL_PATHSPECS: '1' },
+  );
+
+/**
+ * The patch, as its files' bytes, of what `from..to` changed in `paths` (all of them, if none), or without `to`, the
  * working tree's changes since `from`; its paths relative to `options.base`. A base in the
  * repository keeps to what's under it (git's `--relative`), so changes outside it aren't in the
  * patch, which the dialog doesn't allow; a base above the repository prefixes its paths with the
@@ -50,7 +88,7 @@ export async function createPatch(
   paths: readonly string[],
   options: PatchOptions,
   run: Git,
-): Promise<string> {
+): Promise<Uint8Array> {
   // The paths' folder: below the repository's (`--relative`), or the folders above it as prefixes.
   const inside = between(worktree, options.base);
   let folder = '';
@@ -70,7 +108,6 @@ export async function createPatch(
       ? [range.to as string, range.from]
       : [range.from, range.to as string];
   const args = [
-    'diff',
     '--binary',
     '-M',
     '--no-color',
@@ -84,8 +121,17 @@ export async function createPatch(
     '--',
     ...paths,
   ];
+  const patch = (env?: Readonly<Record<string, string>>) =>
+    withDiff(
+      worktree,
+      args,
+      run,
+      async (file) =>
+        Buffer.concat([Buffer.from(messageHeader(options.message)), await readFile(file)]),
+      env,
+    );
   const untracked = working ? (options.untracked ?? []) : [];
-  if (untracked.length === 0) return messageHeader(options.message) + (await run(worktree, args));
+  if (untracked.length === 0) return await patch();
   const temporary = await mkdtemp(join(tmpdir(), 'cerebro-patch-'));
   try {
     const env = { GIT_INDEX_FILE: join(temporary, 'index') };
@@ -101,7 +147,7 @@ export async function createPatch(
       await utimes(env.GIT_INDEX_FILE, atime, mtime);
     }
     await run(worktree, ['add', '-N', '--', ...untracked], env);
-    return messageHeader(options.message) + (await run(worktree, args, env));
+    return await patch(env);
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
@@ -221,7 +267,7 @@ export async function zippedRange(
 }
 
 /** Writes a patch to `file`, making its folders first, as IntelliJ's `PatchWriter`. */
-export async function writePatch(file: string, patch: string): Promise<void> {
+export async function writePatch(file: string, patch: Uint8Array): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, patch);
 }

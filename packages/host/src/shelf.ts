@@ -12,6 +12,7 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EMPTY_TREE, rollback, type Change, type Git } from './git.js';
+import { applyDiff } from './patch.js';
 
 /** Where a worktree's shelved lists are kept, a ref each. */
 export const SHELF = 'refs/worktree/cerebro/shelf/';
@@ -146,17 +147,12 @@ export async function unshelve(
 ): Promise<void> {
   const shelf = await shelfOf(worktree, id, run);
   const only = files === undefined ? [] : ['--', ...files];
-  const patch = await run(
-    worktree,
-    ['diff', '--binary', '-M', shelf.base, shelf.commit, ...only],
-    LITERAL,
-  );
   // With one line around a hunk if all of them don't match, so it applies where its lines moved
   // to: git anchors a hunk at line 1 to the file's start until it drops some, as IntelliJ's
   // applier finds them elsewhere. A five-line file's hunk, two lines before its change and two
   // after, failed with `-C2` once a line was added above it, and applies with `-C1` (measured, git
   // 2.43), as the Log's Revert Selected Changes.
-  if (patch !== '') await run(worktree, ['apply', '-C1', '-'], undefined, patch);
+  await applyDiff(worktree, [shelf.base, shelf.commit, ...only], ['-C1'], run);
   if (files !== undefined && (await keepRest(worktree, shelf, files, run))) return;
   await deleteShelf(worktree, id, run);
 }

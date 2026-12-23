@@ -38,7 +38,7 @@ export class EditorDocument {
   readonly disk: Signal<Text>;
   /** Whether the text differs from what's on disk. */
   readonly modified: Computed<boolean>;
-  /** How the file is written: its line separator and byte order mark. Read reactively. */
+  /** How the file is written: its line separator, byte order mark and encoding. Read reactively. */
   readonly format: Signal<FileFormat>;
   /** How the file on disk is written, as last read or saved. */
   private readonly diskFormat: Signal<FileFormat>;
@@ -56,9 +56,12 @@ export class EditorDocument {
    */
   lastEdit: { before: Text; changes: ChangeSet; name?: string } | undefined;
 
-  /** `separator`: the line separator for content that has none, `\n` unless given. */
-  constructor(content: string, separator: LineSeparator = '\n') {
-    const format = formatOf(content, separator);
+  /**
+   * `separator`: the line separator for content that has none, `\n` unless given; `encoding`: what
+   * the file's in.
+   */
+  constructor(content: string, separator: LineSeparator = '\n', encoding = UTF8) {
+    const format = formatOf(content, separator, encoding);
     this.format = signal(format);
     this.diskFormat = signal(format);
     const text = textOf(content);
@@ -139,10 +142,10 @@ export class EditorDocument {
    * The file changed on disk: its text and format replace the document's unless that's modified,
    * in which case the edits are kept. Returns whether they were replaced.
    */
-  changedOnDisk(content: string): boolean {
+  changedOnDisk(content: string, encoding = UTF8): boolean {
     if (this.modified.peek()) return false;
     const text = textOf(content);
-    const format = formatOf(content, this.format.peek().lineSeparator);
+    const format = formatOf(content, this.format.peek().lineSeparator, encoding);
     if (text.eq(this.disk.peek()) && sameFormat(format, this.diskFormat.peek())) return false;
     this.disk.set(text);
     this.diskFormat.set(format);
@@ -154,6 +157,9 @@ export class EditorDocument {
 
 const BOM = '\uFEFF';
 
+/** What a file's in unless it's said. */
+const UTF8 = 'utf-8';
+
 /** A line separator: Unix's and macOS's, Windows', or classic Mac OS's. */
 export type LineSeparator = '\n' | '\r\n' | '\r';
 
@@ -161,18 +167,21 @@ export type LineSeparator = '\n' | '\r\n' | '\r';
 export interface FileFormat {
   lineSeparator: LineSeparator;
   bom: boolean;
+  /** Its encoding, as the web's Encoding Standard names it: `utf-8`, `windows-1252`. */
+  encoding: string;
 }
 
 /** A file's format, from its content: its first line separator (`separator` with none), and its BOM. */
-function formatOf(content: string, separator: LineSeparator): FileFormat {
+function formatOf(content: string, separator: LineSeparator, encoding: string): FileFormat {
   return {
+    encoding,
     lineSeparator: (/\r\n|\r|\n/.exec(content)?.[0] ?? separator) as LineSeparator,
     bom: content.startsWith(BOM),
   };
 }
 
 const sameFormat = (a: FileFormat, b: FileFormat) =>
-  a.lineSeparator === b.lineSeparator && a.bom === b.bom;
+  a.lineSeparator === b.lineSeparator && a.bom === b.bom && a.encoding === b.encoding;
 
 /** The changes that make `text` into `content`: only the parts that differ. */
 export function changesTo(

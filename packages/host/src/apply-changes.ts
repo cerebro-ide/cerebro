@@ -6,6 +6,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { GitError, listChangesBetween, type Change, type Git, type GitBytes } from './git.js';
+import { applyDiff } from './patch.js';
 
 /** What applies a commit's changes: picks them, or undoes them. */
 export type Applying = 'cherry-pick' | 'revert';
@@ -97,18 +98,9 @@ export async function applyChanges(
   reverse: boolean,
   run: Git,
 ): Promise<void> {
-  const patch = await patchOf(worktree, range, paths, run);
-  if (patch === '') return;
-  await run(worktree, ['apply', ...(reverse ? ['-R'] : []), '-C1', '-'], undefined, patch);
+  const options = [...(reverse ? ['-R'] : []), '-C1'];
+  await applyDiff(worktree, [range.from, range.to, '--', ...paths], options, run);
 }
-
-/** What `from..to` changed in `paths`, as a patch; empty if nothing. */
-const patchOf = (
-  worktree: string,
-  range: { from: string; to: string },
-  paths: readonly string[],
-  run: Git,
-) => run(worktree, ['diff', '--binary', '-M', range.from, range.to, '--', ...paths]);
 
 /**
  * Undoes what an agent's turn (`range`, its snapshots) changed in `files`, by their paths after it,
@@ -128,8 +120,7 @@ export async function rollBackTurn(
   const undo = async (some: readonly Change[], ...options: string[]) => {
     // A rename's undone as one with both its paths.
     const paths = some.flatMap(({ path, from }) => (from === undefined ? [path] : [from, path]));
-    const patch = await patchOf(worktree, range, paths, run);
-    await run(worktree, ['apply', '-R', ...options, '-'], undefined, patch);
+    await applyDiff(worktree, [range.from, range.to, '--', ...paths], ['-R', ...options], run);
   };
   if (changes.length === 0) return [];
   try {

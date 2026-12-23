@@ -728,17 +728,43 @@ describe('a file’s byte order mark', () => {
     await expect.poll(() => item.hidden).toBe(false);
     await userEvent.click(item);
     expect(q('.cerebro-menu-heading').textContent).toBe('File Encoding');
-    expect(await menuItems()).toEqual(['Remove BOM']);
+    // Then the encodings, its own first.
+    expect((await menuItems()).slice(0, 5)).toEqual([
+      'Remove BOM',
+      'UTF-8',
+      'UTF-16LE',
+      'UTF-16BE',
+      'windows-1250',
+    ]);
     await userEvent.click(menuItem('Remove BOM'));
     await expect
       .poll(() => host('/r').params('fs.write').at(-1))
       .toMatchObject({ path: '/r/bom.txt', text: 'one\n' });
     await userEvent.click(item);
-    expect(await menuItems()).toEqual(['Add BOM']);
+    expect((await menuItems())[0]).toBe('Add BOM');
     await userEvent.click(menuItem('Add BOM'));
     await expect
       .poll(() => host('/r').params('fs.write').at(-1))
       .toMatchObject({ path: '/r/bom.txt', text: '\uFEFFone\n' });
+  });
+});
+
+describe('a file that isn’t UTF-8', () => {
+  it('says its encoding on the status bar, and is converted from there', async () => {
+    answers.set('fs.read', { text: 'café\n', encoding: 'windows-1252' });
+    env().editor.open({ id: '/r/latin.txt', title: 'latin.txt' });
+    const item = q('.cerebro-statusbar__item[data-id="encoding"]');
+    await expect.poll(() => item.textContent).toBe('windows-1252');
+    await userEvent.hover(item);
+    await expect.poll(tooltipText).toBe('File Encoding: windows-1252');
+    await userEvent.click(item);
+    // A byte order mark is Unicode's.
+    expect((await menuItems())[0]).toBe('UTF-8');
+    await userEvent.click(menuItem('UTF-8'));
+    await expect
+      .poll(() => host('/r').params('fs.write').at(-1))
+      .toMatchObject({ path: '/r/latin.txt', text: 'café\n', encoding: 'utf-8' });
+    await expect.poll(() => item.textContent).toBe('UTF-8');
   });
 });
 

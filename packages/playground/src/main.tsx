@@ -102,6 +102,8 @@ import { setupRemotes } from './remotes.js';
 import { stateOf, watchState } from './repository-state.js';
 import { setupHistory } from './history.js';
 import { setupEditorGitMenu } from './editor-git-menu.js';
+import { encodingName, moveEncodings } from './chosen-encodings.js';
+import { setupEncodings } from './encodings.js';
 import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
@@ -1633,6 +1635,7 @@ onMoved((worktree, moved) => {
   moveBookmarkedFiles(worktree, moved);
   moveNotedFiles(worktree, moved);
   filePlaces.renamed(moved);
+  moveEncodings(moved);
 });
 // The layout as it was left, else the defaults: one environment open.
 const persisted = {
@@ -1830,7 +1833,7 @@ status.add({
 });
 // The active editor's file, as IntelliJ's widgets for it: shown for a text editor's file once it's
 // read (PositionPanel, LineSeparatorPanel, EncodingPanel, the indent's CodeStyleStatusBarWidget),
-// not for a diff's or an image's. Files are read as UTF-8, and indented as their editor says.
+// not for a diff's or an image's. Files are indented as their editor says.
 /** The active tab's file, when it's shown as text. */
 const activeText = () => {
   const tab = activeFile();
@@ -1873,8 +1876,10 @@ status.add({
 status.add({
   id: 'encoding',
   order: 3,
-  text: () => 'UTF-8',
-  tooltip: () => 'File Encoding: UTF-8',
+  // Read while it's hidden too, before a file is.
+  text: () => encodingName(activeDocument()?.format.get().encoding ?? 'utf-8'),
+  tooltip: () =>
+    `File Encoding: ${encodingName((activeDocument() as EditorDocument).format.get().encoding)}`,
   menu: 'status/encoding',
   context: activeText,
   hidden: () => activeDocument() === undefined,
@@ -1939,7 +1944,11 @@ for (const [separator, { name, label }] of Object.entries(SEPARATORS)) {
     item: { command: `file.lineSeparator.${name}` },
   });
 }
-services.menus.contribute({ menu: 'status/encoding', item: { heading: 'File Encoding' } });
+services.menus.contribute({
+  menu: 'status/encoding',
+  item: { heading: 'File Encoding' },
+  group: 'a',
+});
 for (const [id, label, bom] of [
   ['file.removeBom', 'Remove BOM', false],
   ['file.addBom', 'Add BOM', true],
@@ -1949,13 +1958,18 @@ for (const [id, label, bom] of [
     label,
     // Shown where it applies, as IntelliJ's.
     enabled: (context) => formatted(context) !== undefined,
-    visible: (context) => formatted(context)?.bom !== bom,
+    // UTF-16's stays: it's what tells it.
+    visible: (context) => {
+      const format = formatted(context)?.format.get();
+      return format?.encoding === 'utf-8' && format.bom !== bom;
+    },
     run: (context) => {
       reformat(context, { bom });
     },
   });
-  services.menus.contribute({ menu: 'status/encoding', item: { command: id } });
+  services.menus.contribute({ menu: 'status/encoding', item: { command: id }, group: 'a' });
 }
+setupEncodings(services, reportSaving);
 
 // The indent's menu, as IntelliJ's IndentStatusBarUIContributor's: while a file's own indent is
 // used, new lines can be indented as the settings say instead, for that file until the window is

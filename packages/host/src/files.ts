@@ -14,6 +14,7 @@ import {
   type FileHandle,
 } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { decodeFile, encodeFile, isBinary, type Decoded } from './encoding.js';
 
 export interface Entry {
   name: string;
@@ -143,14 +144,30 @@ export async function readFileBytes(path: string): Promise<Uint8Array> {
 }
 
 /**
- * A text file's contents, as UTF-8, with its byte order mark if it has one, so it's saved with it.
- * A file with a NUL byte in its first 8 KB is binary, as git decides; one over MAX_FILE_SIZE isn't
- * read.
+ * A text file's contents, with its byte order mark if it has one, so it's saved with it, and the
+ * encoding they're in: `chosen`, if it isn't Unicode. A file with a NUL byte in its first 8 KB is
+ * binary, as git decides, unless it's UTF-16; one over MAX_FILE_SIZE isn't read.
  */
-export async function readTextFile(path: string): Promise<string> {
+export async function readEncodedFile(path: string, chosen?: string): Promise<Decoded> {
   const bytes = await readFileBytes(path);
   if (isBinary(bytes)) throw new UnreadableFile('binary', path);
-  return decodeText(bytes);
+  return decodeFile(bytes, chosen);
+}
+
+/** A text file's contents alone. */
+export const readTextFile = async (path: string): Promise<string> =>
+  (await readEncodedFile(path)).text;
+
+/**
+ * An editor's text as the file at `path` is written, for git to compare with its versions: in
+ * UTF-8 when the file can't be read, or its encoding hasn't all of the text.
+ */
+export async function textAsWritten(path: string, text: string): Promise<string | Uint8Array> {
+  try {
+    return encodeFile(text, (await readEncodedFile(path)).encoding);
+  } catch {
+    return text;
+  }
 }
 
 /**
@@ -168,13 +185,6 @@ export async function linesOf(
   }
   return found;
 }
-
-/** Whether bytes aren't text: a NUL in the first 8000, as git tells (`buffer_is_binary`). */
-export const isBinary = (bytes: Uint8Array): boolean => bytes.subarray(0, 8000).includes(0);
-
-/** Text from its UTF-8 bytes, a byte-order mark kept. */
-export const decodeText = (bytes: Uint8Array): string =>
-  new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
 
 /**
  * Whether a file or folder is there: false when it, or a folder on its path, isn't; an error when
@@ -281,16 +291,16 @@ export async function copyEntry(path: string, to: string, over = false): Promise
   await cp(path, to, { recursive: true, force: over, errorOnExist: !over });
 }
 
-/** Saves a text file as UTF-8, over what's there; the file must exist, so a typo makes none. */
+/** Saves a file, text as UTF-8, over what's there; the file must exist, so a typo makes none. */
 export async function writeTextFile(
   path: string,
-  text: string,
+  content: string | Uint8Array,
   platform: NodeJS.Platform = process.platform,
 ): Promise<void> {
   const file = await open(path, 'r+');
   try {
     await empty(file, platform);
-    await file.writeFile(text);
+    await file.writeFile(content);
   } finally {
     await file.close();
   }

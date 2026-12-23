@@ -87,7 +87,7 @@ export function inOrder(turns: readonly Placed[]): Map<string, Writer> {
 export async function lineWriters(
   worktree: string,
   path: string,
-  text: string,
+  text: string | Uint8Array,
   underWay: readonly OpenTurn[],
   run: Git,
   options: BlameOptions,

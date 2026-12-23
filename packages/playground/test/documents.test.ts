@@ -189,11 +189,11 @@ describe('saving', () => {
     edit(b, '2');
     await saveFiles(['/r/save-b.ts'], 'Reformat');
     expect(writes('/r/save-b.ts')).toEqual([
-      { path: '/r/save-b.ts', text: 'b2', label: 'Reformat' },
+      { path: '/r/save-b.ts', text: 'b2', label: 'Reformat', encoding: 'utf-8' },
     ]);
     expect(writes('/r/save-a.ts')).toEqual([]);
     await saveAll();
-    expect(writes('/r/save-a.ts').at(-1)).toEqual({ path: '/r/save-a.ts', text: 'a1' });
+    expect(writes('/r/save-a.ts').at(-1)).toEqual({ path: '/r/save-a.ts', text: 'a1', encoding: 'utf-8' });
     expect([a.modified.peek(), b.modified.peek()]).toEqual([false, false]);
     expect(disk.get('/r/save-a.ts')).toBe('a1');
   });

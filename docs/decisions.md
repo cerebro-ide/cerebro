@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Files' encodings (2026-12-23)](#files-encodings-2026-12-23): told by a file's bytes, and kept as it's saved; the status bar's menu converts it, or reads it in another
 - [Find Usages in the Find window (2026-12-23)](#find-usages-in-the-find-window-2026-12-23): the lines, by folder and file, on Alt+F7; Show Usages, the popup, on Ctrl+Alt+F7
 - [Every file's diff in one tab (2026-12-23)](#every-files-diff-in-one-tab-2026-12-23): Show All Diffs in the Commit window, Agent Changes and the Log: a whole change read down one page
 - [Full Screen, Distraction Free and Zen modes (2026-12-23)](#full-screen-distraction-free-and-zen-modes-2026-12-23): the editor alone, its text in the middle; the window filling the screen; both
@@ -662,8 +663,8 @@ new UI.
     editor, focused or not, as IntelliJ's;
   - the line separator is the file's first: LF, CRLF or CR (a file with only `\r` was read as LF
     before, changed 2026-11-08). Its tooltip is IntelliJ's, `Line Separator: \n`;
-  - the encoding is always UTF-8: the host reads and writes files as UTF-8, and keeps a byte order
-    mark. IntelliJ shows UTF-8 for a file with one too (its charset's name);
+  - the encoding is the file's (changed 2026-12-23: it was always UTF-8), and a byte order mark is
+    kept. IntelliJ shows UTF-8 for a file with one too (its charset's name);
   - the indent is the one the editor uses (changed 2026-11-08): the Code Style's, or the file's
     own, detected; see "Code Style: the indent".
 - **Their menus change them, as IntelliJ's popups (changed 2026-11-08),** opened above the item
@@ -674,7 +675,7 @@ new UI.
     (\n)` and `CR - Classic Mac OS (\r)`, the file's own disabled. The file is converted and saved
     at once, as IntelliJ's AbstractConvertLineSeparatorsAction writes it (from its source);
   - **File Encoding:** Remove BOM, or Add BOM, whichever applies, saved at once, as IntelliJ's
-    RemoveBomAction and AddBomAction;
+    RemoveBomAction and AddBomAction; then the encodings (see "Files' encodings");
   - **the indent's:** see "Code Style: the indent".
 - **Settings' Line separator (added 2026-11-16),** Code Style's first, as IntelliJ's General tab
   (`GeneralCodeStyleGeneralTab`, its words from ApplicationBundle): System-Dependent (the
@@ -686,7 +687,6 @@ new UI.
   others. The file keeps it while it's open, as IntelliJ's document keeps it once taken; IntelliJ
   takes it at the first save, Cerebro as the file is read (a claim that the difference shows only
   when the setting changes while the file is open).
-- **Not yet:** choosing another encoding (the host reads and writes UTF-8 only).
 
 ## The Electron app (2026-10-25)
 
@@ -4675,6 +4675,36 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Files' encodings (2026-12-23)
+
+Toward WebStorm's editor (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
+decisions"), and a fix: files were read and written as UTF-8 only, so in one that isn't, each byte that
+isn't UTF-8 was read as U+FFFD, and saving any edit wrote that over all of them. The choices below are
+Claude's, open to change; what WebStorm does is from memory, a claim.
+
+- **A file's bytes say what they are where it's Unicode:** a byte order mark (UTF-8, UTF-16), or valid
+  UTF-8. Anything else is in the encoding chosen for the file, or in windows-1252. That has a
+  character for each of the 256 bytes (measured in Electron's and Node's `TextDecoder`), so whatever the
+  file really is, it's saved with the bytes it had but for what was changed. WebStorm reads such a
+  file in the project's encoding, UTF-8, and warns: rejected, as its characters are lost.
+- **Written in what it was read in.** Text its encoding hasn't isn't written: saving says which
+  character, and to choose UTF-8.
+- **The status bar says it, and its menu changes it,** as WebStorm's: three of Unicode's and nineteen
+  of one byte a character. The file's converted, and saved at once. For one that isn't Unicode, whose
+  encoding may be the one chosen, it's asked: Reload or Convert. One of ASCII alone is the same in each:
+  what's added is written in the one chosen.
+- **The encoding chosen is kept by the file's path,** in the page's storage, and follows it renamed or
+  moved. An agent rewriting the file as UTF-8 is still seen: its bytes say so.
+- **Everywhere its text goes through Cerebro:** diffs, versions, the merge window (written in the
+  versions' encoding, or UTF-8 when a side has become that), blame, and the Local History, which keeps
+  the file's bytes. Patches (Unshelve, Cherry-Pick and Revert Selected Changes, undoing a turn, Create
+  Patch) go from git to git in a file, never read as text: as text, a Latin-1 line added would have
+  been written with U+FFFD.
+- **Not yet:** the encoding chosen in diffs, versions, merges and blame, which read a file that isn't
+  Unicode as windows-1252; East Asian encodings (more than a byte a character, some of whose bytes
+  don't come back the same); a project's or folder's encoding, and `.editorconfig`'s `charset`;
+  searching in such files (see "Find in Files").
+
 ## Find Usages in the Find window (2026-12-23)
 
 WebStorm parity, Claude's choices, open to change. Until now Find Usages listed file names and line
@@ -5156,7 +5186,7 @@ specification (0.17.2). The choices below are Claude's, open to change.
 - **Asked for as a file's tab shows, as the window gets the focus and before each save,** not watched.
 - **Read by Cerebro's host,** in one file. Rejected: the `editorconfig` package (4.0.3), which
   brings four more: a WebAssembly parser, a command line's, and two for matching.
-- **Not yet:** `charset` (files are read and written as UTF-8 only), `max_line_length` and IntelliJ's
+- **Not yet:** `charset`, `max_line_length` and IntelliJ's
   `ij_` options; WebStorm's Show Files Related to Project and New →
   EditorConfig File, with its preview.
 
