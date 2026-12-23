@@ -2345,18 +2345,22 @@ describe('a file’s .editorconfig', () => {
 
   it('says how it’s written: its line separator, without one, and its lines’ ends as it’s saved', async () => {
     const file = '/r/src/written.ts';
+    const plain = '/r/src/plain.ts';
     answers.set('fs.read', ({ path }: { path: string }) => ({
-      text: path === file ? 'one' : `// ${path}\nconst a = 1;\n`,
+      text: path === file || path === plain ? 'one' : `// ${path}\nconst a = 1;\n`,
     }));
+    const separator = () => q('.cerebro-statusbar__item[data-id="separator"]').textContent;
+    // Its line separator not said: the settings'.
+    answers.set('editorconfig.of', { file: '/r/.editorconfig', indentSize: 3 });
+    env().editor.open({ id: plain, title: 'plain.ts' });
+    await expect.poll(separator).toBe('LF');
     answers.set('editorconfig.of', {
       file: '/r/.editorconfig',
       endOfLine: 'crlf',
       trimTrailingWhitespace: true,
     });
     env().editor.open({ id: file, title: 'written.ts' });
-    await expect
-      .poll(() => q('.cerebro-statusbar__item[data-id="separator"]').textContent)
-      .toBe('CRLF');
+    await expect.poll(separator).toBe('CRLF');
     const saved = () =>
       (host('/r').params('fs.write') as { path: string; text: string }[])
         .filter((write) => write.path === file)
@@ -2375,7 +2379,7 @@ describe('a file’s .editorconfig', () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     await userEvent.keyboard('{Control>}s{/Control}');
     await expect.poll(saved).toBe('one\r\ntwo  !?');
-    env().editor.close(env().editor.activeGroupId, file);
+    for (const path of [plain, file]) env().editor.close(env().editor.activeGroupId, path);
   });
 });
 
