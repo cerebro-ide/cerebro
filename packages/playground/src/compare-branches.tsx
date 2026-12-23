@@ -68,7 +68,7 @@ function CompareHalf(props: {
   open: (tab: Tab, chain?: readonly string[]) => void;
 }): Node {
   const log = new Log(props.host, props.worktree);
-  const reload = () => log.filter(`${props.start}..${props.end}`);
+  const reload = () => log.filter([`${props.start}..${props.end}`]);
   void reload();
   const empty = computed(() => log.loaded.get() && log.commits.get().length === 0);
   const list = () => {

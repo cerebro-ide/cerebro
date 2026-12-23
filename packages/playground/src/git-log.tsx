@@ -77,7 +77,7 @@ import {
 } from './log-filters.js';
 import { pathsText, pathsTooltip, pickPaths, shortenText } from './log-paths.js';
 import type { FileNode } from './project.js';
-import { exactly, ME, resolveUsers, type Author } from './log-users.js';
+import { displayable, exactly, ME, resolveUsers, type Author } from './log-users.js';
 import {
   colorToken,
   GraphLayout,
@@ -407,8 +407,8 @@ export class Log {
   readonly loaded = signal(false);
   /** The file to select among a commit's changes, as shown in the Log from an annotation. */
   readonly file = signal<{ hash: string; path: string } | undefined>(undefined);
-  /** The branch it shows the commits of; all, if none. */
-  readonly branch = signal<BranchFilter | undefined>(undefined);
+  /** The branches it shows the commits of; every ref's, if none. */
+  readonly branches = signal<readonly BranchFilter[] | undefined>(undefined);
   /** The text its commits' messages have, or a hash; any, if none. */
   readonly text = signal<string | undefined>(undefined);
   /** How the text is matched, as IntelliJ's text filter settings (both off to start with). */
@@ -447,8 +447,10 @@ export class Log {
     const head = this.whole.find((commit) =>
       commit.refs.some((ref) => ref === 'HEAD' || ref.startsWith('HEAD -> ')),
     );
-    const branch = this.branch.peek();
-    if (!head || branch === 'HEAD' || head.refs.includes(`HEAD -> ${String(branch)}`)) return found;
+    const [branch, another] = this.branches.peek() ?? [];
+    if (!head) return found;
+    const own = branch === 'HEAD' || head.refs.includes(`HEAD -> ${String(branch)}`);
+    if (own && another === undefined) return found;
     const left = [head.hash];
     for (let hash = left.pop(); hash !== undefined; hash = left.pop()) {
       if (found.has(hash)) continue;
@@ -567,7 +569,7 @@ export class Log {
     const filter = await this.filters();
     const { commits, refs } = (await this.host.request('git.graph', {
       worktree: this.worktree,
-      ...(this.branch.peek() === undefined ? {} : { branches: [this.branch.peek()] }),
+      ...(this.branches.peek() === undefined ? {} : { branches: this.branches.peek() }),
       ...(filter ? { filter } : {}),
       ...(this.graphOptions.peek() === 'date' ? {} : { graph: this.graphOptions.peek() }),
     })) as { commits: string[]; refs: Record<string, string[]> };
@@ -720,9 +722,9 @@ export class Log {
     this.loaded.set(true);
   }
 
-  /** Shows a branch's commits alone, or all (undefined). */
-  filter(branch: BranchFilter | undefined): Promise<void> {
-    this.branch.set(branch);
+  /** Shows these branches' commits alone, or all (undefined, or none). */
+  filter(branches: readonly BranchFilter[] | undefined): Promise<void> {
+    this.branches.set(branches?.length === 0 ? undefined : branches);
     return this.refilter();
   }
 
@@ -788,7 +790,7 @@ export class Log {
 
   /** The branch's commits that change the paths (any, if undefined), the other filters cleared. */
   private showOnly(branch: BranchFilter, paths: readonly string[] | undefined): Promise<void> {
-    this.branch.set(branch);
+    this.branches.set([branch]);
     this.text.set(undefined);
     this.users.set(undefined);
     this.period.set(undefined);
@@ -838,7 +840,7 @@ export class Log {
 
   /** Clears every filter, as a Log tab IntelliJ opens to show a commit the others don't. */
   clearFilters(): Promise<void> {
-    this.branch.set(undefined);
+    this.branches.set(undefined);
     this.text.set(undefined);
     this.users.set(undefined);
     this.period.set(undefined);
@@ -903,7 +905,7 @@ export class Log {
   private filtered(): boolean {
     return (
       this.noMerges.peek() ||
-      [this.branch, this.text, this.users, this.period, this.paths].some(
+      [this.branches, this.text, this.users, this.period, this.paths].some(
         (filter) => filter.peek() !== undefined,
       )
     );
@@ -2945,7 +2947,9 @@ type BranchChoice = PickerItem & { branch: BranchFilter | undefined };
 /** The Branch filter's popup: All, HEAD, then the local and remote branches. */
 function pickBranch(button: HTMLElement, log: Log, branches: Branches, platform: Platform) {
   const chosen = (branch: BranchFilter | undefined) =>
-    log.branch.peek() === branch ? { icon: () => icon('check') } : {};
+    (branch === undefined ? !log.branches.peek() : log.branches.peek()?.includes(branch))
+      ? { icon: () => icon('check') }
+      : {};
   const handle = openFilterPicker<BranchChoice>(
     {
       label: 'Branch',
@@ -2971,7 +2975,7 @@ function pickBranch(button: HTMLElement, log: Log, branches: Branches, platform:
     () => void log.filter(undefined),
   );
   void handle.result.then((choice) => {
-    if (choice) void log.filter(choice.branch);
+    if (choice) void log.filter(choice.branch === undefined ? undefined : [choice.branch]);
   });
   return handle;
 }
@@ -3169,6 +3173,12 @@ const branchText = (branch: BranchFilter) =>
     .map((part) => (/^[0-9a-f]{40}$/.test(part) ? part.slice(0, 8) : branchName(part)))
     .join('..');
 
+/** The Branch filter's text: a branch's name whole; several, between bars and cut short, as users are. */
+const branchesText = (branches: readonly BranchFilter[]) => {
+  const names = branches.map(branchText);
+  return names.length === 1 ? (names[0] as string) : displayable(names);
+};
+
 const filterText = <T,>(name: string, value: T | undefined, text: (value: T) => string) =>
   value === undefined ? name : `${name}: ${text(value)}`;
 
@@ -3187,14 +3197,14 @@ export function BranchDropdown(props: {
     <ToolbarDropdown
       services={services}
       label="Branch"
-      text={() => filterText('Branch', log.branch.get(), branchText)}
-      tooltip={() => {
-        const branch = log.branch.get();
-        if (branch === undefined) return '';
-        return branch.includes('..') ? branch : branchName(branch);
-      }}
+      text={() => filterText('Branch', log.branches.get(), branchesText)}
+      tooltip={() =>
+        (log.branches.get() ?? [])
+          .map((branch) => (branch.includes('..') ? branch : branchName(branch)))
+          .join('\n')
+      }
       popup={(button) => pickBranch(button, log, branches, platform)}
-      clear={() => clearing(log.branch.get(), () => void log.filter(undefined))}
+      clear={() => clearing(log.branches.get(), () => void log.filter(undefined))}
     />
   );
 }
@@ -3441,17 +3451,18 @@ export function GitLogView(props: {
         // A single click on a branch, as the pane's settings say (IntelliJ's
         // BranchesDashboardTreeController): the Branch filter set to it (All for a directory), or
         // the Log taken to its head.
-        let clicked = untracked(() => branches.model.selected);
+        const keys = () => [...branches.model.selection].join('\n');
+        let clicked = untracked(keys);
         const selecting = effect(() => {
-          const key = branches.model.selected;
-          if (key === clicked) return undefined;
-          clicked = key;
+          const now = keys();
+          if (now === clicked) return undefined;
+          clicked = now;
           untracked(() => {
             const mode = paneSettings.onSelection.peek();
-            const at = branches.selection();
-            const ref = at && (at.kind === 'head' ? 'HEAD' : at.ref);
-            if (mode === 'filter') void log.filter(ref);
-            else if (mode === 'navigate' && ref !== undefined) {
+            const refs = branches.refs();
+            const [ref, another] = refs;
+            if (mode === 'filter') void log.filter(refs);
+            else if (mode === 'navigate' && ref !== undefined && another === undefined) {
               void navigate(log, ref, branchName(ref));
             }
           });
@@ -3533,8 +3544,8 @@ export function GitLogView(props: {
             <BranchesToolbar services={props.services} log={log} branches={branches} />
             <BranchesPane
               branches={branches}
-              filter={(branch) => {
-                void log.filter(branch);
+              filter={(refs) => {
+                void log.filter(refs);
               }}
             />
           </div>

@@ -2896,7 +2896,11 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     after New Branch from.
   - Compare with Current's keys (added 2026-11-13), while the pane has the keyboard: Show Diff's,
     as IntelliJ's (`ShowBranchDiffAction` takes Diff.ShowDiff's), Ctrl+D, Cmd+D on macOS.
-  **Not yet:** several branches selected (IntelliJ updates them all at once); IntelliJ's Show My
+  - Several branches selected (added 2026-12-23), with Ctrl or Shift: Enter filters the Log by them all,
+    as does selecting them with Update Branch Filter on, so what several agents' branches have shows in
+    one graph. The filter's popup checks each, and its text has their names between bars, as the User
+    filter's. The toolbar's actions are off with several selected. **Claude's, open to change.**
+  **Not yet:** updating or deleting several branches at once, as IntelliJ's toolbar does; IntelliJ's Show My
   Branches being off until its log is indexed (there's no index here); its Logs' filter toolbar.
 - **The Log follows the repository** (added 2026-11-12): it reads itself again, with its branches,
   when the refs it shows change, whatever changed them: Cerebro's own Git actions (Fetch, Pull,

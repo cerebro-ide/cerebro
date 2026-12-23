@@ -354,9 +354,17 @@ export class Branches {
     if (best) model.select(best.key);
   }
 
-  /** The node selected, as the toolbar acts on it. */
+  /** The branches selected, for the Branch filter: HEAD's as itself, a directory's none. */
+  refs(): string[] {
+    return this.model.selectedNodes.flatMap((node) =>
+      node.kind === 'head' ? ['HEAD'] : node.kind === 'branch' ? [node.ref] : [],
+    );
+  }
+
+  /** The node selected, as the toolbar acts on it: one alone, as its actions are a branch's. */
   selection(): BranchesSelection {
-    const node = this.model.rows.find((row) => row.key === this.model.selected)?.node;
+    const [node, another] = this.model.selectedNodes;
+    if (another) return undefined;
     const tracked = (branch: Branch | undefined) =>
       branch?.upstream === undefined ? {} : { upstream: branch.upstream };
     if (node?.kind === 'head') {
@@ -445,11 +453,11 @@ function row(node: BranchNode, query: () => string) {
 
 /**
  * The branches pane: its search field over the tree, as IntelliJ's (BranchesTreeSearchField). A
- * double click or Enter on a branch, or on HEAD, filters the Log by it.
+ * double click or Enter on a branch, or on HEAD, filters the Log by it; Enter, by all selected.
  */
 export function BranchesPane(props: {
   branches: Branches;
-  filter: (branch: BranchFilter) => void;
+  filter: (branches: readonly BranchFilter[]) => void;
 }): Node {
   const { branches } = props;
   let field!: HTMLInputElement;
@@ -537,8 +545,9 @@ export function BranchesPane(props: {
             model={branches.model}
             label="Branches"
             row={(node) => row(node, () => branches.query.get())}
-            onOpen={(node) => {
-              props.filter(node.kind === 'branch' ? node.ref : 'HEAD');
+            // Enter, on every branch selected.
+            onOpen={() => {
+              props.filter(branches.refs());
             }}
           />
         ) : (
