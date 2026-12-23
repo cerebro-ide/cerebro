@@ -128,6 +128,12 @@ const host = vi.hoisted(() => {
 });
 vi.mock('../src/host.js', () => host);
 
+const dumps = vi.hoisted(() => ({ keepDumps: vi.fn() }));
+vi.mock('../src/dumps.js', async (actual) => ({
+  ...(await actual<typeof import('../src/dumps.js')>()),
+  ...dumps,
+}));
+
 const data = vi.hoisted(() => ({ moveEarlierData: vi.fn() }));
 vi.mock('../src/data.js', () => data);
 
@@ -503,6 +509,18 @@ describe('start', () => {
     electron.windows.length = 0;
     (electron.appListeners.get('activate') as Listener)();
     expect(electron.windows).toHaveLength(1);
+  });
+
+  it('keeps the crash dumps where CEREBRO_DUMPS says, if it does', () => {
+    vi.stubEnv('CEREBRO_REPO', undefined);
+    vi.stubEnv('CEREBRO_DUMPS', undefined);
+    electron.app.getPath.mockReturnValue(folder());
+    start();
+    expect(dumps.keepDumps).not.toHaveBeenCalled();
+    vi.stubEnv('CEREBRO_DUMPS', '/dumps');
+    start();
+    expect(dumps.keepDumps).toHaveBeenCalledWith('/dumps');
+    vi.unstubAllEnvs();
   });
 
   it('opens CEREBRO_REPO’s project', async () => {
