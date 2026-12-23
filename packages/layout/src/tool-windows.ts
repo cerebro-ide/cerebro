@@ -80,6 +80,8 @@ export interface ToolWindowsState {
     Anchor,
     { size: number; split: number; primary: string | undefined; secondary: string | undefined }
   >;
+  /** Those `toggleAll` hid, to show again; none as if there were none. */
+  hidden?: string[];
 }
 
 const SLOTS: readonly Slot[] = ['primary', 'secondary'];
@@ -211,6 +213,7 @@ export class ToolWindows {
         right: area(this.areas.right),
         bottom: area(this.areas.bottom),
       },
+      ...(this.hidden.length > 0 ? { hidden: [...this.hidden] } : {}),
     };
   }
 
@@ -221,6 +224,8 @@ export class ToolWindows {
    */
   restore(saved: unknown): void {
     if (!isRecord(saved)) return;
+    const hidden = Array.isArray(saved['hidden']) ? (saved['hidden'] as unknown[]) : [];
+    this.hidden = hidden.filter((id): id is string => typeof id === 'string');
     const places = isRecord(saved['windows']) ? saved['windows'] : {};
     const savedOrder = new Map<string, number>();
     for (const window of this.windows.values()) {

@@ -101,6 +101,10 @@ declare global {
       };
       window: {
         setColours(frame: string, text: string, fullScreenButtons: string): void;
+        /** Fills the screen with the window, or stops, if `on` is given; whether it does. */
+        fullScreen(on?: boolean): Promise<boolean>;
+        /** Calls `listener` as the window fills the screen, or stops. */
+        onFullScreen(listener: (on: boolean) => void): () => void;
       };
       project: {
         /** The window's projects, in the order they were opened; none in the Welcome window. */

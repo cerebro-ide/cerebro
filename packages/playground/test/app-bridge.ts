@@ -170,7 +170,11 @@ export function installBridge(platform: string, menu: unknown = {}): void {
         return answer instanceof Error ? Promise.reject(answer) : Promise.resolve();
       },
     },
-    window: { setColours: () => undefined },
+    window: {
+      setColours: () => undefined,
+      fullScreen: () => Promise.resolve(false),
+      onFullScreen: () => () => undefined,
+    },
     menu,
     project: {
       current: () => Promise.resolve([{ path: '/r', name: 'r' }]),

@@ -62,6 +62,13 @@ describe('ToolWindows', () => {
     tools.show('terminal');
     tools.toggleAll();
     expect([tools.anyOpen, tools.canToggleAll]).toEqual([false, true]);
+    // Kept between runs.
+    const later = setup();
+    later.restore(JSON.parse(JSON.stringify(tools.state())));
+    expect(later.anyOpen).toBe(false);
+    later.toggleAll();
+    expect(['project', 'terminal'].map((id) => later.isVisible(id))).toEqual([true, true]);
+    expect(later.state().hidden).toBeUndefined();
     tools.unregister('terminal');
     tools.toggleAll();
     expect(tools.isVisible('project')).toBe(true);

@@ -146,6 +146,7 @@ import { setupCredentials } from './credentials.js';
 import { terminalLink, type FilePlace } from './links.js';
 import { ChatView, chooseView, showChat, showTerminal, viewOf } from './chat.js';
 import { agentLabels, agentSessions, sessionOf, type SessionGroup } from './agents.js';
+import { editorOnly, setupViewing } from './viewing.js';
 import { setupEditorTabs, shownTip, shownTitle } from './editor-tabs.js';
 import { sessionHistory, showPast, showPrompt } from './session-history.js';
 import {
@@ -657,6 +658,7 @@ setupNewFile(services, {
 setupScratches(services, { open: navigation.open });
 setupOpenInRightSplit(services, editor, navigation.open);
 setupEditorTabs(services);
+setupViewing(services, layout.toolWindows);
 setupEditorGitMenu(services.menus, () => {
   const env = active();
   return env !== undefined && hostFor(env.id) !== undefined && gitRepository.get();
@@ -3039,6 +3041,7 @@ render(
   () => (
     <ShellLayout
       layout={layout}
+      only={editorOnly}
       content={(id) => <Content id={id} />}
       editor={() => (
         <EnvironmentEditors

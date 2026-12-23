@@ -2,8 +2,10 @@ import '@cerebro-ide/theme/themes.css';
 import '../src/styles.css';
 import '@cerebro-ide/ui-tooltip/styles.css';
 import { render } from '@cerebro-ide/jsx';
+import { signal } from '@cerebro-ide/reactive';
 import { Layout, type ToolWindowSpec } from '@cerebro-ide/layout';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { QUICK_WINDOW, SHOW_DELAY } from '@cerebro-ide/ui-tooltip';
 import {
   DRAG_THRESHOLD,
@@ -36,6 +38,7 @@ function mount(
     icons?: boolean;
     shortcuts?: boolean;
     content?: (id: string) => Node;
+    only?: () => 'editor' | 'bare' | undefined;
   } = {},
 ) {
   const layout = new Layout();
@@ -47,6 +50,9 @@ function mount(
     () => (
       <ShellLayout
         layout={layout}
+        {...(options.only
+          ? { only: options.only, header: () => 'header', footer: () => 'footer' }
+          : {})}
         content={options.content ?? ((id) => <p class="test-content">{id} body</p>)}
         editor={() => <p class="test-editor">editor</p>}
         {...(options.icons === false
@@ -637,5 +643,34 @@ describe('tooltips', () => {
     tools.show('project');
     expect(hover($('.cerebro-tool-window__hide')).text).toBe('Hide');
     vi.useRealTimers();
+  });
+});
+
+describe('with the editor alone', () => {
+  it('has it in the middle, the header with it or away until pointed at', async () => {
+    const only = signal<'editor' | 'bare' | undefined>(undefined);
+    document.documentElement.style.setProperty('--cerebro-editor-measure', '200px');
+    const { $ } = mount({ only: () => only.get() });
+    const shown = (selector: string) => $(selector).getClientRects().length > 0;
+    const seen = () => [
+      ...['.cerebro-stripe', '.cerebro-shell__footer'].map(shown),
+      $('.cerebro-shell__header').getBoundingClientRect().top === 0,
+    ];
+    const box = () => $('.cerebro-shell__editor').getBoundingClientRect();
+    expect(seen()).toEqual([true, true, true]);
+    expect(box().width).toBeGreaterThan(200);
+    only.set('editor');
+    expect(seen()).toEqual([false, false, true]);
+    expect($('.cerebro-shell__editor').clientWidth).toBe(200);
+    expect(Math.abs((box().left + box().right) / 2 - innerWidth / 2)).toBeLessThan(1);
+    expect(box().top).toBeGreaterThan(0);
+    only.set('bare');
+    await userEvent.hover($('.cerebro-shell__editor'));
+    expect(seen()).toEqual([false, false, false]);
+    expect(box().top).toBe(0);
+    // Its bottom edge is left at the top, for the pointer.
+    await userEvent.hover($('.cerebro-shell'), { position: { x: 5, y: 1 } });
+    await expect.poll(seen).toEqual([false, false, true]);
+    document.documentElement.style.removeProperty('--cerebro-editor-measure');
   });
 });

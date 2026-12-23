@@ -150,6 +150,7 @@ const passwords = vi.hoisted(() => ({
 }));
 vi.mock('../src/passwords.js', () => passwords);
 vi.mock('../src/fullscreen.js', () => ({ installFullScreen: vi.fn() }));
+vi.mock('../src/full-screen.js', () => ({ installFullScreenMode: vi.fn() }));
 
 const {
   createWindow,

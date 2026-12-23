@@ -19,6 +19,9 @@ const HOST_NOTIFICATION = 'cerebro:host:notification';
 const SET_SCALE = 'cerebro:display:scale';
 // Kept in step with colours.ts.
 const SET_COLOURS = 'cerebro:window:colours';
+// Kept in step with full-screen.ts.
+const FULL_SCREEN = 'cerebro:window:fullScreen';
+const FULL_SCREEN_CHANGED = 'cerebro:window:fullScreenChanged';
 // Kept in step with passwords.ts.
 const PASSWORD_GET = 'cerebro:passwords:get';
 const PASSWORD_SET = 'cerebro:passwords:set';
@@ -113,6 +116,10 @@ electron.contextBridge.exposeInMainWorld('cerebro', {
     setColours: (frame: string, text: string, fullScreenButtons: string) => {
       electron.ipcRenderer.send(SET_COLOURS, frame, text, fullScreenButtons);
     },
+    /** Fills the screen with the window, or stops, if `on` is given; resolves with whether it does. */
+    fullScreen: (on?: unknown): Promise<unknown> => invoke(FULL_SCREEN, on),
+    /** Calls `listener` as the window fills the screen, or stops. */
+    onFullScreen: (listener: (on: unknown) => void) => listen(FULL_SCREEN_CHANGED, listener),
   },
   project: {
     /** The projects this window shows, in the order they were opened; none in the Welcome window. */

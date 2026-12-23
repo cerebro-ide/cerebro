@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Full Screen, Distraction Free and Zen modes (2026-12-23)](#full-screen-distraction-free-and-zen-modes-2026-12-23): the editor alone, its text in the middle; the window filling the screen; both
 - [The editor's tabs, as Settings say (2026-12-23)](#the-editors-tabs-as-settings-say-2026-12-23): a limit, WebStorm's 10; folders told where names are the same; their order; the tab shown after one closes
 - [Annotate in a diff (2026-12-23)](#annotate-in-a-diff-2026-12-23): Annotate with Git Blame from either side's gutter, in tabs and diff windows, an agent's lines naming their session
 - [Where a file was left (2026-12-23)](#where-a-file-was-left-2026-12-23): its caret, its top line and what's folded, kept between editors and between runs
@@ -4628,6 +4629,22 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Full Screen, Distraction Free and Zen modes (2026-12-23)
+
+WebStorm parity: View → Appearance's modes, by its documentation ("IDE viewing modes"); details are
+Claude's, open to change.
+
+- **Distraction Free Mode:** the editor alone, its text in the middle: no tool windows, stripes, tabs or
+  status bar. The tool windows still open by their keys. Leaving it shows again those it hid, unless
+  one was opened meanwhile. 120 columns wide, WebStorm's Hard wrap at by default; a split and a diff
+  take the whole width. The toolbar stays: it's the window's title bar, with its buttons.
+- **Full Screen,** in the app alone, as the system's own controls do it too.
+- **Zen Mode** is both, the toolbar away until the pointer's at the screen's top edge.
+- They're kept between runs. **Keys:** Ctrl+Cmd+F for Full Screen on macOS (a claim, from memory);
+  VS Code's Ctrl+K Z for Zen Mode in its keymaps; none else, as WebStorm's documentation gives none.
+- **Not yet:** Presentation and Compact modes; Quick Switch Scheme's View Mode; showing the status
+  bar, the stripes or the toolbar each on its own.
 
 ## The editor's tabs, as Settings say (2026-12-23)
 
