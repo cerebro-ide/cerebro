@@ -50,6 +50,7 @@ import {
   type LineRange,
 } from './compare.js';
 import { appearance, type Appearance } from './appearance.js';
+import { nameFolds, namesAt } from './fold-names.js';
 import { languageFor } from './languages.js';
 import {
   cardLines,
@@ -60,6 +61,7 @@ import {
   type DiffNotesProps,
 } from './diff-notes.js';
 import { showNotes, type FileLines } from './notes.js';
+import type { AskScopes } from './scopes.js';
 import { fullWidth } from './width.js';
 
 export interface DiffEditorProps extends Appearance, DiffNotesProps {
@@ -103,6 +105,11 @@ export interface DiffEditorProps extends Appearance, DiffNotesProps {
   firstLines?: readonly [number, number];
   /** The side that's the file as it is, where Jump to Source goes: the right one, by default. */
   fileSide?: Side;
+  /**
+   * The symbols of the file as it is (`fileSide`), asked for while unchanged lines are folded: each
+   * fold on that side names those the text goes on in after it.
+   */
+  scopes?: AskScopes;
 }
 
 /** Where a diff's caret starts: `DiffEditorProps.scrollTo`. */
@@ -211,19 +218,22 @@ export class Fold extends WidgetType {
   constructor(
     readonly lines: number,
     readonly expand: () => void,
+    /** The symbols the text goes on in after it, if they're known (`namesAt`). */
+    readonly names: string,
   ) {
     super();
   }
   override eq(other: Fold) {
-    return other.lines === this.lines && other.expand === this.expand;
+    return other.lines === this.lines && other.expand === this.expand && other.names === this.names;
   }
   toDOM() {
     const band = document.createElement('div');
     band.className = 'cm-diff-fold';
     band.setAttribute('role', 'button');
-    band.setAttribute('aria-label', `${String(this.lines)} unchanged lines`);
-    // A line's height: a space in the line's font.
-    band.textContent = ' ';
+    const lines = `${String(this.lines)} unchanged lines`;
+    band.setAttribute('aria-label', this.names ? `${lines}, ${this.names}` : lines);
+    // A line's height, without names too: a space in the line's font.
+    band.textContent = this.names || ' ';
     band.addEventListener('click', this.expand);
     return band;
   }
@@ -471,7 +481,11 @@ export function DiffEditor(props: DiffEditorProps): Node {
       for (let i = 0; i <= all.length; i++) {
         const folded = foldedLines(all, i, side, doc.lines, levels[i] as number, context);
         if (!folded) continue;
-        const widget = new Fold(folded.to - folded.from, expanders[i] as () => void);
+        const widget = new Fold(
+          folded.to - folded.from,
+          expanders[i] as () => void,
+          namesAt(view.state, folded.to),
+        );
         const { from, to } = span(doc, folded.from, folded.to);
         decorations.push(Decoration.replace({ widget, block: true }).range(from, to));
       }
@@ -838,6 +852,9 @@ export function DiffEditor(props: DiffEditorProps): Node {
     policies = now;
     return undefined;
   });
+  const naming =
+    props.scopes &&
+    nameFolds(views[props.fileSide ?? 'b'], () => props.collapse?.() ?? false, props.scopes, mark);
   // Turned on or off: lined up, or not, at once.
   const aligning = effect(() => {
     props.align?.();
@@ -880,6 +897,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
     watch.dispose();
     collapsing.dispose();
     comparing.dispose();
+    naming?.dispose();
     sync.dispose();
     aligning.dispose();
     views.a.destroy();

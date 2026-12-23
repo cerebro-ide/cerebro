@@ -448,7 +448,7 @@ describe('changes', () => {
 
   it('lists a page of the log, and checks what it’s given', async () => {
     const { ui, git } = connect(
-      vi.fn(() => Promise.resolve('a\x1f\x1fAnn\x1fa@x\x1fAnn\x1fa@x\x1f1\x1f\x1fone\0')),
+      vi.fn(() => Promise.resolve('a\x1f\x1fAnn\x1fa@x\x1fAnn\x1fa@x\x1f1\x1f2\x1f\x1fone\0')),
     );
     expect(await ui.request('git.log', { worktree: '/w', skip: 0, max: 5 })).toEqual([
       {
@@ -457,6 +457,7 @@ describe('changes', () => {
         author: 'Ann',
         email: 'a@x',
         time: 1000,
+        committed: 2000,
         subject: 'one',
         body: '',
         refs: [],
@@ -551,7 +552,7 @@ describe('changes', () => {
 
   it('gives commits by their hashes, and checks what it’s given', async () => {
     const { ui, git } = connect(
-      vi.fn(() => Promise.resolve('a\x1f\x1fAnn\x1fa@x\x1fAnn\x1fa@x\x1f1\x1f\x1fone\0')),
+      vi.fn(() => Promise.resolve('a\x1f\x1fAnn\x1fa@x\x1fAnn\x1fa@x\x1f1\x1f2\x1f\x1fone\0')),
     );
     expect(await ui.request('git.commits', { worktree: '/w', hashes: ['a'] })).toMatchObject([
       { hash: 'a', subject: 'one' },

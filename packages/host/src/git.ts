@@ -500,6 +500,8 @@ export interface LogCommit {
   committer?: string;
   /** When it was authored, in milliseconds since the epoch. */
   time: number;
+  /** When it was committed, where that's another time (rebased, amended, cherry-picked). */
+  committed?: number;
   subject: string;
   /** Its message after the subject, without the blank line between; empty if there's none. */
   body: string;
@@ -508,7 +510,9 @@ export interface LogCommit {
 }
 
 /** The fields of a commit in `git log`'s output, a unit separator between them. */
-const LOG_FORMAT = ['%H', '%P', '%an', '%ae', '%cn', '%ce', '%at', '%D', '%s', '%b'].join('%x1f');
+const LOG_FORMAT = ['%H', '%P', '%an', '%ae', '%cn', '%ce', '%at', '%ct', '%D', '%s', '%b'].join(
+  '%x1f',
+);
 
 /** Reads `git log -z` in LOG_FORMAT: a commit per NUL-ended record. */
 export function parseLog(output: string): LogCommit[] {
@@ -524,10 +528,12 @@ export function parseLog(output: string): LogCommit[] {
         committer,
         committerEmail,
         time,
+        committed,
         refs,
         subject,
         ...body
       ] = record.split('\x1f') as [
+        string,
         string,
         string,
         string,
@@ -546,6 +552,7 @@ export function parseLog(output: string): LogCommit[] {
         email,
         ...(committer === author && committerEmail === email ? {} : { committer }),
         time: Number(time) * 1000,
+        ...(committed === time ? {} : { committed: Number(committed) * 1000 }),
         subject,
         // The body last: a unit separator in it is its own.
         body: body.join('\x1f').trimEnd(),

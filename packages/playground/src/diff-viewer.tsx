@@ -14,6 +14,7 @@ import {
   HIGHLIGHT_POLICIES,
   IGNORE_POLICIES,
   type DiffControl,
+  type AskScopes,
   type DiffNotesProps,
   type DiffScroll,
   type HighlightPolicy,
@@ -395,6 +396,8 @@ export interface DiffViewerProps {
   fileSide?: 'a' | 'b';
   /** Each side's first line's number in its file, where they're parts of files (`DiffEditorProps`). */
   firstLines?: readonly [number, number];
+  /** The symbols of the side that's the file as it is, for its folds (`DiffEditorProps`). */
+  scopes?: AskScopes;
 }
 
 /** A diff and its toolbar. */
@@ -479,6 +482,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
             ...(props.scrollTo ? { scrollTo: props.scrollTo } : {}),
             ...(props.onEdit ? { onEdit: props.onEdit } : {}),
             ...(props.fileSide ? { fileSide: props.fileSide } : {}),
+            ...(props.scopes ? { scopes: props.scopes } : {}),
             ...props.notes,
           };
           return viewer.get() === 'unified' ? (
@@ -567,6 +571,8 @@ export function FileDiff(props: {
   worktree: string;
   /** The file as it is, read reactively, where neither side is it: the notes are on its lines. */
   now?: () => string | undefined;
+  /** The document's symbols, from its language server, for its side's folds. */
+  scopes?: AskScopes;
   version?: () => unknown;
   fontSize: () => number;
   tabSize: () => number;
@@ -592,7 +598,7 @@ export function FileDiff(props: {
     }
     loaded.set(next);
   };
-  const { document } = props;
+  const { document, scopes } = props;
   /** The two sides, the document's text in its place, if it has one. */
   const sides = (
     { original, text }: { original: string; text: string },
@@ -667,6 +673,7 @@ export function FileDiff(props: {
             {...(props.navigation ? { navigation: props.navigation } : {})}
             {...(props.scrollTo ? { scrollTo: props.scrollTo } : {})}
             {...(props.focus ? { focus: true } : {})}
+            {...(scopes && untracked(() => document?.text()) !== undefined ? { scopes } : {})}
             {...(props.swapped
               ? { fileSide: 'a' as const }
               : {

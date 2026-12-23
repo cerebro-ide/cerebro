@@ -10,6 +10,17 @@ import { notesOf } from '../src/review-notes.js';
 
 /** What the diff window asked of its opener: a document (null), or an edit. */
 const asked: [string, string | null][] = [];
+/** The file as last committed. */
+let original = 'one\ntwo\n';
+/** What it asked its host's language servers for the symbols of. */
+const symbols: [string, unknown][] = [];
+const SHAPE = {
+  name: 'Shape',
+  from: { line: 0, column: 0 },
+  to: { line: 21, column: 0 },
+  at: { line: 0, column: 0 },
+  children: [],
+};
 let told: (path: string, text: string | null) => void = () => undefined;
 const FILE = '/r/w/src/a.ts';
 // At a line, as Show Diff opens it from the editor's caret: its first, not the change at its second.
@@ -22,7 +33,16 @@ beforeAll(async () => {
     window: { setColours: () => undefined },
     host: {
       // As on disk: the document has its edits, unsaved.
-      request: () => Promise.resolve({ original: 'one\ntwo\n', text: 'one\nsaved\n' }),
+      request: (project: string, method: string, params: unknown) => {
+        if (method !== 'lsp.structure') {
+          return Promise.resolve({ original, text: 'one\nsaved\n' });
+        }
+        symbols.push([project, params]);
+        // No language server's, the first time.
+        if (symbols.length === 1) return Promise.reject(new Error('none'));
+        const lines = (params as { text: string }).text.split('\n').length;
+        return Promise.resolve(lines > SHAPE.to.line ? [SHAPE] : []);
+      },
     },
     diff: {
       document: (path: string, text: string | null) => {
@@ -82,6 +102,24 @@ describe('a diff window of a file as it is', () => {
   });
 
   it('shows the document as it’s changed elsewhere (its file’s tab)', async () => {
+    told(FILE, 'one\nretyped\n');
+    await expect.poll(sides).toEqual(['onetwo', 'oneretyped']);
+  });
+
+  it('names what its folds are in, from its project’s language servers', async () => {
+    // Between two changes: the caret's at the first line, which unfolds a fold there.
+    const between = (end: string) => `${end}\n${'same\n'.repeat(20)}${end}\n`;
+    const folds = () =>
+      [...(root()?.querySelectorAll('.cm-diff-b .cm-diff-fold') ?? [])].map((fold) =>
+        fold.textContent.trim(),
+      );
+    original = between('old');
+    told(FILE, between('new'));
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(folds).toEqual(['Shape']);
+    expect(symbols.at(-1)).toEqual(['/r', { worktree: '/r/w', path: FILE, text: between('new') }]);
+    original = 'one\ntwo\n';
+    window.dispatchEvent(new Event('focus'));
     told(FILE, 'one\nretyped\n');
     await expect.poll(sides).toEqual(['onetwo', 'oneretyped']);
   });

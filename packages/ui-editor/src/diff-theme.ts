@@ -18,13 +18,27 @@ export const diffTheme = EditorView.theme({
       [`.cm-diff-${kind}`, { backgroundColor: variable(`diff-${kind}`) }],
       [`.cm-diff-${kind}.cm-diff-words`, { backgroundColor: lighter(kind) }],
       [`.cm-diff-word-${kind}`, { backgroundColor: variable(`diff-${kind}`) }],
-      [`.cm-gutterElement.cm-diff-gutter-${kind}`, { backgroundColor: variable(`diff-${kind}`) }],
+      // The number in the caret line's colour: the others' can't be read on it (1.04 to 1, measured).
+      [
+        `.cm-gutterElement.cm-diff-gutter-${kind}`,
+        {
+          backgroundColor: variable(`diff-${kind}`),
+          color: variable('editor-line-number-active'),
+        },
+      ],
       // Where a change has no lines on this side: a line in its colour where they'd be.
       [`.cm-diff-before-${kind}`, { boxShadow: `inset 0 1px 0 ${variable(`diff-${kind}`)}` }],
       [`.cm-diff-after-${kind}`, { boxShadow: `inset 0 -1px 0 ${variable(`diff-${kind}`)}` }],
     ]),
   ),
-  '.cm-diff-fold': { backgroundColor: variable('diff-separator'), cursor: 'pointer' },
+  '.cm-diff-fold': {
+    backgroundColor: variable('diff-separator'),
+    // The names of what it's in.
+    color: variable('text-muted'),
+    paddingLeft: '6px',
+    whiteSpace: 'pre',
+    cursor: 'pointer',
+  },
   ...Object.fromEntries(
     (['inserted', 'deleted'] as const).map((kind) => [
       `.cm-diff-spacer-${kind}`,

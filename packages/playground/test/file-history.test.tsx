@@ -5,6 +5,7 @@ import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { setupApplyChanges } from '../src/apply-changes.js';
+import { annotationFor } from '../src/blame.js';
 import type { Change } from '../src/changes.js';
 import { useProjects, workspace } from '../src/environments.js';
 import { GitTabs, GitWindow, HISTORY_MENU, setupFileHistory } from '../src/file-history.js';
@@ -18,6 +19,7 @@ import {
   type LogCommit,
 } from '../src/git-log.js';
 import { addReviewNote } from '../src/review-notes.js';
+import { logView, setLogView } from '../src/log-view.js';
 import { readState } from '../src/repository-state.js';
 import { closeAll, dialog, FakeHost, menuItem, menuItems, press, project } from './fakes.js';
 
@@ -393,6 +395,58 @@ describe('a file’s history, in a tab of the Git tool window', () => {
   });
 });
 
+describe('a file history’s View Options', () => {
+  afterEach(() => {
+    setLogView('historyDetails', false);
+    setLogView('historyDiff', true);
+    setLogView('commitTime', false);
+  });
+  const choose = async (label: string) => {
+    await userEvent.click(page()?.querySelector('[aria-label="View Options"]') as HTMLElement);
+    const labels = await menuItems();
+    await userEvent.click(menuItem(label));
+    return labels;
+  };
+
+  it('shows the selected commit’s details under the list, and hides the diff', async () => {
+    const [latest, oldest] = history(2) as [LogCommit, LogCommit];
+    git.byPaths['a.ts'] = [{ ...latest, body: 'Because.' }, oldest];
+    git.changes['h1..h0'] = [{ path: 'a.ts', status: 'modified' }];
+    mount();
+    showHistory('a.ts');
+    await expect.poll(subjects).toEqual(['Change 0', 'Change 1']);
+    const details = () =>
+      [...(page()?.querySelectorAll('.playground-log__details p') ?? [])].map((p) => p.textContent);
+    await userEvent.click(historyRows()[0] as HTMLElement);
+    await expect.poll(diff).toHaveLength(2);
+    expect(details()).toEqual([]);
+    expect(await choose('Details')).toEqual([
+      'Diff Preview',
+      'Details',
+      'Tag Names',
+      'Commit Timestamp',
+      'References on the Left',
+      'Columns',
+      'Highlight',
+    ]);
+    await expect.poll(() => details().slice(0, 2)).toEqual(['Change 0', 'Because.']);
+    // Without the diff, neither it nor its splitter shows, and none is read.
+    await choose('Diff Preview');
+    await expect.poll(() => preview().offsetWidth).toBe(0);
+    expect(page()?.querySelector('.playground-history > .cerebro-splitter')).toBeNull();
+    const asked = host.params('git.diff').length;
+    await userEvent.click(historyRows()[1] as HTMLElement);
+    await expect.poll(() => details()[0]).toBe('Change 1');
+    expect(host.params('git.diff')).toHaveLength(asked);
+    await userEvent.click(historyRows()[0] as HTMLElement);
+    await choose('Diff Preview');
+    await expect.poll(diff).toHaveLength(2);
+    // The Log's options for a commit's row, from here too.
+    await choose('Commit Timestamp');
+    expect(logView('commitTime')).toBe(true);
+  });
+});
+
 describe('a file history’s rows’ menu, as IntelliJ’s', () => {
   it('has what Cerebro has of IntelliJ’s, in its order', async () => {
     git.byPaths['a.ts'] = history(2);
@@ -407,6 +461,7 @@ describe('a file history’s rows’ menu, as IntelliJ’s', () => {
       'Copy Revision Number',
       'Create Patch…',
       'Get from Revision',
+      'Annotate',
       'Open Repository Version',
       'Compare with Local',
       'Show Diff',
@@ -432,6 +487,12 @@ describe('a file history’s rows’ menu, as IntelliJ’s', () => {
     expect(opened.at(-1)?.id).toContain('a.ts');
     await choose('Open Repository Version');
     expect(opened.at(-1)?.id).toContain('h0');
+    // The same tab, its lines annotated as they were there.
+    const { id } = opened.at(-1) as Tab;
+    expect(annotationFor(id)).toBeUndefined();
+    await choose('Annotate');
+    expect(opened.at(-1)?.id).toBe(id);
+    expect(annotationFor(id)).toBeDefined();
     host.answers['fs.exists'] = (params: { path: string }) => params.path === '/r';
     host.answers['git.createPatch'] = () => null;
     await choose('Create Patch…');

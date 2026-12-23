@@ -38,6 +38,7 @@ import {
 import { gutterObstacle, highlight, scroller, selection, theme } from './editor.js';
 import { diffTheme } from './diff-theme.js';
 import { appearance } from './appearance.js';
+import { nameFolds, namesAt } from './fold-names.js';
 import { changesTo } from './document.js';
 import { languageFor } from './languages.js';
 import { fullWidth } from './width.js';
@@ -50,6 +51,8 @@ import {
   reopenDraft,
 } from './diff-notes.js';
 import { showNotes, type FileLines } from './notes.js';
+import type { AskScopes, FileScope } from './scopes.js';
+import type { Place } from './usages.js';
 
 /** The two texts as one: IntelliJ's unified diff. */
 export interface Unified {
@@ -294,7 +297,11 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     for (let i = 0; i <= all.length; i++) {
       const folded = foldedLines(all, i, 'a', doc.lines, levels[i] as number, context);
       if (!folded) continue;
-      const widget = new Fold(folded.to - folded.from, expanders[i] as () => void);
+      const widget = new Fold(
+        folded.to - folded.from,
+        expanders[i] as () => void,
+        namesAt(view.state, folded.to),
+      );
       const range = { from: doc.line(folded.from + 1).from, to: doc.line(folded.to).to };
       decorations.push(Decoration.replace({ widget, block: true }).range(range.from, range.to));
     }
@@ -422,6 +429,35 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     policies = now;
     return undefined;
   });
+  /** The file's symbols, where they are among both sides' lines. */
+  const { scopes, fileSide = 'b' } = props;
+  const askScopes = async (ask: AskScopes) => {
+    const older = fileSide === 'a' || undefined;
+    const place = ({ line, column }: Place): Place => ({
+      line: noteLines.at({ line, older }),
+      column,
+    });
+    const placed = (some: readonly FileScope[]): FileScope[] =>
+      some.map(({ name, from, to, at, children }) => ({
+        name,
+        from: place(from),
+        to: place(to),
+        at: place(at),
+        children: placed(children),
+      }));
+    const asked = unified;
+    const found = await ask((older ? a : b).toString());
+    // Compared again since: asked again too.
+    return found && unified === asked ? placed(found) : null;
+  };
+  const naming =
+    scopes &&
+    nameFolds(
+      view,
+      () => props.collapse?.() ?? false,
+      () => askScopes(scopes),
+      mark,
+    );
   props.control?.({
     previous: () => {
       goTo(previousOf());
@@ -455,6 +491,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     watch.dispose();
     collapsing.dispose();
     comparing.dispose();
+    naming?.dispose();
     view.destroy();
   });
   return container;

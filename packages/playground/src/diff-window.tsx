@@ -47,6 +47,7 @@ import '@cerebro-ide/ui-image/styles.css';
 import { userKeymaps } from './keymap-page.js';
 import { EDITOR_ACTIONS, keymapPlatform, PRESETS } from './keymaps.js';
 import { globalSettings, settingsFor } from './settings.js';
+import type { FileSymbol } from './structure.js';
 import { applyTheme, themeIsDark } from './theme.js';
 import './playground.css';
 
@@ -283,6 +284,18 @@ render(
             }}
             titles={sideTitles(spec.range, spec.branch)}
             {...(asIs ? { document: file.document } : { now: () => file.document.text() })}
+            scopes={(text) =>
+              app.host
+                .request(spec.project, 'lsp.structure', {
+                  worktree: spec.env,
+                  path: `${spec.env}/${path}`,
+                  text,
+                })
+                .then(
+                  (found) => found as FileSymbol[] | null,
+                  () => null,
+                )
+            }
             swapped={spec.range?.swapped}
             worktree={spec.env}
             version={() => version.get()}

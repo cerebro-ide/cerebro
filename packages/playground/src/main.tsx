@@ -106,6 +106,7 @@ import {
   StructureView,
   VIEW_MENU as STRUCTURE_VIEW,
 } from './structure-view.js';
+import type { FileSymbol } from './structure.js';
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
@@ -906,7 +907,7 @@ for (const command of ['navigate.lastEdit', 'navigate.nextEdit']) {
   services.menus.contribute({ menu: 'main/navigate', item: { command }, group: 'a' });
 }
 setupSwitcher(services, { editor, tools: layout.toolWindows, open: navigation.open });
-setupRecentLocations(services);
+setupRecentLocations(services, (path, text) => navigation.structure(path, text));
 setupStructureView(services);
 setupCallHierarchy(services);
 setupOccurrences(services);
@@ -2827,6 +2828,12 @@ function Diff(props: {
       titles={sideTitles(props.range, currentBranch(props.env))}
       {...(props.line === undefined ? {} : { scrollTo: { line: props.line } })}
       {...(document ? { document } : { now: () => documentRead(file)?.text.get().toString() })}
+      scopes={(text) =>
+        host.request('lsp.structure', { worktree: props.env, path: file, text }).then(
+          (found) => found as FileSymbol[] | null,
+          () => null,
+        )
+      }
       swapped={props.range?.swapped}
       worktree={props.env}
       fontSize={() => settings.get('editor.fontSize') as number}

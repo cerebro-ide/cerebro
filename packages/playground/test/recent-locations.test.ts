@@ -60,7 +60,7 @@ describe('found', () => {
 describe('Recent Locations’ command', () => {
   it('lists none with no environment, without a key, and closes with nothing chosen', async () => {
     const commands = new CommandRegistry();
-    setupRecentLocations({ commands, menus: new MenuRegistry() });
+    setupRecentLocations({ commands, menus: new MenuRegistry() }, () => Promise.resolve(null));
     void commands.execute('view.recentLocations');
     const popup = await vi.waitUntil(() => document.querySelector('.cerebro-popup'));
     expect(popup.textContent).toContain('No recent locations found');

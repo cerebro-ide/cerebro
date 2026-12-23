@@ -42,12 +42,21 @@ export type PrintElement =
       to: number;
       direction: Direction;
       arrow: boolean;
+      /** With an arrow, the commit at the edge's other end that way. */
+      leads?: string;
       color: number;
       /** Hidden commits' place, from Collapse Linear Branches. */
       dotted: boolean;
     }
   /** A short line from the row's middle with an arrow at its end: an edge cut short. */
-  | { kind: 'terminal'; position: number; direction: Direction; color: number };
+  | {
+      kind: 'terminal';
+      position: number;
+      direction: Direction;
+      /** The commit at the edge's other end that way, unless it isn't in the graph. */
+      leads?: string;
+      color: number;
+    };
 
 /** A row of the graph. */
 export interface GraphRow {
@@ -455,6 +464,13 @@ export class GraphLayout {
     return undefined;
   }
 
+  /** The commit an edge leads to, up or down, as an element says it. */
+  private leads(id: number, direction: Direction): { leads?: string } {
+    const { up, down } = this.edges[id] as GraphEdge;
+    const hash = this.shown[direction === 'up' ? up : down];
+    return hash === undefined ? {} : { leads: hash };
+  }
+
   /** A row's elements in their order: IntelliJ's `getSortedVisibleElementsInRow`. */
   private elements(row: number): Element[] {
     let found = this.sorted.get(row);
@@ -537,12 +553,19 @@ export class GraphLayout {
             to,
             direction,
             arrow: arrow === direction,
+            ...(arrow === direction ? this.leads(id, direction) : {}),
             color,
             dotted: (this.edges[id] as GraphEdge).dotted === true,
           });
         } else {
           // Its end isn't in the next row: it's cut here, where its arrow is.
-          elements.push({ kind: 'terminal', position: at, direction, color });
+          elements.push({
+            kind: 'terminal',
+            position: at,
+            direction,
+            ...this.leads(id, direction),
+            color,
+          });
         }
       }
     });

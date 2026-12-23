@@ -1381,8 +1381,10 @@ IntelliJ's; choices of Claude's where IntelliJ doesn't decide, open to change.
   - **The places behind,** Back's, the latest first; a place within 4 lines of one listed, or with
     no caret (a diff's), is left out (`isSame`); up to 25 (`recentLocationsLimit`). A file that
     can't be read is left out, as IntelliJ leaves out a place no longer valid.
-  - **Each row:** the file's name in bold (Cerebro has no breadcrumbs, and IntelliJ shows the name
-    alone without them), then its lines as code, highlighted as the editor highlights them, with
+  - **Each row:** the place's breadcrumbs in bold and the file's name after them, muted (added
+    2026-12-23): the symbols it's in, from its file's language server, asked for as the popup opens
+    and shown as they come; the name alone, in bold, without any. What's typed finds either. (The
+    order and the look are from memory of IntelliJ's, a claim.) Then its lines as code, highlighted as the editor highlights them, with
     their numbers: 2 before and after the place's, more on the other side near either end of the
     file, blank ones at either end left out ("Empty lines" when all are).
   - **Show edited only** (Recent Locations' own key flips it, shown beside it) lists the places of
@@ -2461,13 +2463,26 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     change, as IntelliJ makes its visible graph anew; a hidden commit shown in the Log expands them
     all (IntelliJ expands its own fragment); fragments' candidates tried in the rows' order (IntelliJ
     walks a hash set); IntelliJ's joining fragments upward, used for a click, left out.
-  - **Not yet:** clicking the graph (a branch's line collapsed, a dotted edge expanded, hovering
-    highlighting it), as IntelliJ's.
+  - **A click on an arrow** (added 2026-12-23) goes to the commit at the edge's other end, as
+    WebStorm's documentation has it: down to the parent, up to the child, its page loaded if it
+    isn't. A parent the graph hasn't is led to by none.
+  - **Not yet:** the graph's other clicks (a branch's line collapsed, a dotted edge expanded,
+    hovering highlighting it), as IntelliJ's.
 - **View Options** (added 2026-12-18), IntelliJ's presentation settings
   (`Vcs.Log.PresentationSettings`), from a button after Cherry-Pick (Group By's icon, as IntelliJ's): its Show heading with Long
   Edges (`Vcs.Log.ShowLongEdges`), off to start with, kept, and off while the Log is empty, as
-  IntelliJ's. **Not yet:** its other items (Compact References View, Show Tag Names, Prefer Commit
-  Date, Align Labels, columns, highlighters).
+  IntelliJ's. The rest (added 2026-12-23), by WebStorm's documentation of them:
+  - Tag Names (off, a tag's mark alone, its name in the tooltip), Commit Timestamp (when it was
+    committed, instead of authored), References on the Left; Columns: Author, Date, Hash.
+  - Highlight: my commits in bold (the subject and the author; not while every author is me),
+    merges greyed, the current branch's commits on a background (not while the Branch filter has it
+    alone).
+  - **Claude's choices, open to change:** they apply to every list of commits alike (the Log, a
+    file's history, a comparison) and are kept in one place; the documentation doesn't say how they
+    are to start with: tag names shown, as Cerebro's were, and the three highlights on. The current
+    branch's colour is a claim.
+  - **Not yet:** Compact References View; Not Cherry-Picked Commits; Show Root Names (Cerebro's Log
+    has one repository); GitHub's checks' column.
 - **Not yet:** a commit's files' menu's other items (Show Diff in a New Tab or Window); a commit's
   right-click menu's other items; IntelliJ's Log is a tab beside Console in the Git window, here it's all the window
   holds. (Corrected 2026-11-16: the branches pane's toolbar has all of IntelliJ's actions, its
@@ -4560,8 +4575,7 @@ change.
   move.
 - **Claims:** shown by default (the documentation says only that the bottom is the default place);
   the tooltip, the symbol's first line; the sizes and colours.
-- **Not yet:** the languages' checkboxes; a symbol's text highlighted while the pointer is on it; a
-  place's breadcrumbs in Recent Locations.
+- **Not yet:** the languages' checkboxes; a symbol's text highlighted while the pointer is on it.
 
 ## Sticky lines (2026-12-23)
 
@@ -5301,10 +5315,16 @@ The Current File submenu's item after Compare with Branch or Tag, toward Intelli
   history's own selected, over the commit's details; each opens its diff over the dialog. A dialog,
   its title and its place in the menu are Claude's, open to change (IntelliJ's is a window, and its
   words weren't read).
-- **Not yet:** the rest of its toolbar (Show All Affected Files, View Options with Prefer Commit
-  Date, the columns and the layout) and of its rows' menu (Annotate, Show Diff in New Window); the details under the list (IntelliJ's, hidden to start with); the history
-  of several files; the tabs' menu; its
-  icon (IntelliJ's `Vcs.History`).
+- **Annotate** (added 2026-12-23), in its rows' menu after Get from Revision, as IntelliJ's: the
+  file as the commit left it, annotated, in Annotate Revision's tab; off where the commit deleted it.
+- **View Options** (added 2026-12-23), on its toolbar, as IntelliJ's: Diff Preview, on to start
+  with, and Details, off: the selected commit's message, hash, author and date under the list, as the
+  Log shows them. Then the Log's own options for a commit's row (Tag Names, Commit Timestamp,
+  References on the Left, Columns, Highlight), which apply to both. One choice for every history,
+  kept. The two items' words are claims.
+- **Not yet:** the layout; the history of several files; the tabs' menu; its icon (IntelliJ's
+  `Vcs.History`). (Show Diff in New Window needs nothing of its own: Show Diff opens a window, unless
+  Show Diff in Editor Tab was chosen.)
 
 ## Git → Current File → Show History for Selection (2026-11-16)
 
@@ -5898,7 +5918,9 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   A modified change's lines take its colour mixed 40% into the text's background, and its changed
   text the full colour, as IntelliJ's "ignored" colour (`MIDDLE_COLOR_FACTOR` 0.6); an inserted or
   deleted one is in the full colour. Each change's line numbers too, as IntelliJ paints the whole
-  gutter. Where a change has no lines on a side, a line in its colour where they would be.
+  gutter; the numbers there in the caret line's colour (changed 2026-12-23, Claude's choice, open to
+  change): the other lines' had a contrast of 1.04 to 1 on a modified line in the dark theme, 1.44 in
+  the light one, where this has 3.09 and 2.93 (computed from the tokens). Where a change has no lines on a side, a line in its colour where they would be.
 - **Synchronize Scrolling,** on to start with, as IntelliJ's: scrolling one side scrolls the other
   so the line a third of the way down is carried across the changes (`transferLine`) to the same
   height, in the same phase within its line (`SyncScrollSupport.syncVerticalScroll`); horizontally,
@@ -5924,6 +5946,13 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
     (2026-11-11): 1, 2, 4 (its default) or 8, a band's clicks showing as many again, then twice
     that; or Disable, which folds nothing, the toggle disabled. A list where IntelliJ has a slider
     (Claude's choice, open to change: the settings pages have no slider).
+- **A fold names what it's in** (added 2026-12-23), as IntelliJ's fold descriptions, its breadcrumbs
+  of the place: the classes and functions the first line after the fold goes on in (`Shape › area`),
+  in the band, muted. They're the language server's symbols, as breadcrumbs' and sticky lines',
+  asked for only while unchanged lines are folded. Only the side that's the file as it is has them:
+  the server keeps one text a file, so asking about an old version would replace the open one's.
+  The line chosen, the separator and the colour are from memory of IntelliJ's, not measured:
+  Claude's, open to change.
 - **Previous and Next Difference** (Shift+F7 and F7; Visual Studio's F8 too, Eclipse's Ctrl+F7,
   macOS System's Cmd+[ and Cmd+], as IntelliJ's keymaps give them), on the toolbar too: the caret
   to the change before or after it on the side last focused, in the middle of the view; disabled
@@ -6066,10 +6095,9 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   opens. Diffs shown before the setting changed to Always are then listed too. Claude's choice,
   open to change.
 - **Not yet:** the rest of Settings → Tools → Diff & Merge (the merge's import statements and
-  gutter markers: decision "Merge conflicts"); a fold's description (IntelliJ's breadcrumbs of where it is), which
-  needs the names around a line in each version's text (looked into 2026-12-23: the language server takes one text for
-  a path, so asking it of an old version would replace the open file's; the index keeps no text's
-  outline, so the host would need one of its own); the gear's
+  gutter markers: decision "Merge conflicts"); a fold's names on a side that's a commit's, for which
+  the host would need an outline of any text of its own (looked into 2026-12-23: the language server
+  takes one text for a path, and the index keeps no text's outline); the gear's
   highlighting level and breadcrumbs; Ignore formatting and
   language-specific changes (they need the language's formatter and parser).
 
