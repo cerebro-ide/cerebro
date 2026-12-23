@@ -1856,7 +1856,7 @@ describe('Show Diff with Working Tree', () => {
     await choose('v1', 'Show Diff with Working Tree');
     await expect.poll(() => revealed).toBe(before + 1);
     expect(box.querySelector('.playground-compare__explanation')?.textContent).toBe(
-      'Difference between current working tree on main and files in v1:',
+      'Difference between current working tree on main and files in v1: Swap Branches',
     );
     expect(host.params('git.changes')).toContainEqual({ path: '/r', from: 'v1' });
     expect(savedBefore(host, '/r/a.ts', 'git.changes')).toBe(true);
