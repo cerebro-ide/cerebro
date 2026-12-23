@@ -2296,6 +2296,11 @@ describe('files', () => {
     });
     expect(await ui.request('fs.exists', { path: join(dir, 'b.bin') })).toBe(true);
     expect(await ui.request('fs.exists', { path: join(dir, 'none') })).toBe(false);
+    writeFileSync(join(dir, '.editorconfig'), 'root = true\n[*.bin]\nindent_size = 2\n');
+    expect(await ui.request('editorconfig.of', { path: join(dir, 'b.bin') })).toEqual({
+      file: join(dir, '.editorconfig'),
+      indentSize: 2,
+    });
     await ui.request('fs.create', { path: join(dir, 'new', 'n.ts') });
     await ui.request('fs.create', { path: join(dir, 'folder'), directory: true });
     await ui.request('fs.rename', { path: join(dir, 'folder'), to: join(dir, 'renamed') });

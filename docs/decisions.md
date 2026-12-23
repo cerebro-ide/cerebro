@@ -83,6 +83,7 @@ Read the index, then the entries that bear on the work at hand.
 - [TODO comments and their tool window (2026-12-23)](#todo-comments-and-their-tool-window-2026-12-23): coloured in the editor; listed for the project, the current file, or the changed files
 - [Who wrote each line (2026-12-23)](#who-wrote-each-line-2026-12-23): in the annotations, the session whose turn wrote a line, from the turns' snapshots; a click shows the turn
 - [Session History (2026-12-23)](#session-history-2026-12-23): every Claude Code session there has been, found by what was said in it, opened on its Chat at that message
+- [EditorConfig (2026-12-23)](#editorconfig-2026-12-23): what a project’s `.editorconfig` files say of a file goes over the settings, in its editor and as it’s saved
 - [Breadcrumbs (2026-12-23)](#breadcrumbs-2026-12-23): the classes and functions the caret is in, in a bar by the text, as WebStorm's
 - [Sticky lines (2026-12-23)](#sticky-lines-2026-12-23): the classes and functions the text at the top is in, kept there, as WebStorm's
 - [Inlay hints (2026-12-22)](#inlay-hints-2026-12-22): types, parameters’ names and enum values the code leaves out, shown in it, from the language server; Settings → Editor → Inlay Hints
@@ -3296,8 +3297,8 @@ IndentStatusBarUIContributor). Claude's choices, open to change.
   - **A claim:** IntelliJ's Reindent File reformats the indent with its formatter; Cerebro uses the
     language's indentation from its grammar (CodeMirror's `indentRange`), which leaves a line
     alone when its language can't tell.
-- **Not yet:** per-language code style; continuation indent and Keep indents on empty lines;
-  EditorConfig.
+- **A project's `.editorconfig` goes over all of it** (added 2026-12-23): decision "EditorConfig".
+- **Not yet:** per-language code style; continuation indent and Keep indents on empty lines.
 
 ## The editor's Git submenu (2026-11-13)
 
@@ -4646,6 +4647,34 @@ approved by Ido ("do it", 2026-12-23).
   (a claim), as for Chat: a new Claude Code can break it.
 - **Not yet:** a session at work in a terminal outside Cerebro isn't told from one that ended, as no
   hooks of Cerebro's reach it.
+
+## EditorConfig (2026-12-23)
+
+Toward WebStorm's editor (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
+decisions"); its behaviour is from WebStorm's documentation ("EditorConfig") and the EditorConfig
+specification (0.17.2). The choices below are Claude's, open to change.
+
+- **What a project's `.editorconfig` files say of a file goes over Settings → Code Style:** the files
+  from its folder up to one with `root = true`, the closer over the farther. On by default, as
+  WebStorm's; Enable EditorConfig support, there, turns it off (a worktree's or repository's own
+  setting too).
+- **In the editor and Reformat Code:** `indent_style`, `indent_size` and `tab_width`. Over the indent
+  detected in the file too: that WebStorm's go in that order is a claim (its documentation doesn't
+  say).
+- **As a file's saved:** `trim_trailing_whitespace` and `insert_final_newline`, as one change undo takes
+  back. Not the line being typed in, while its editor has the keyboard: files are saved on their own
+  here, and the space just typed, or a new line's indent, would go from under the caret.
+  `insert_final_newline = false` takes none away.
+- **`end_of_line`** is a file's that has no line break yet. One that has them keeps its own: every
+  line of it changing with a one-line edit would bury the edit in its diff.
+- **The status bar's indent** says (EditorConfig) in its tooltip, and its menu has WebStorm's Open
+  .editorconfig, the closest that says something of the file, and Disable EditorConfig.
+- **Asked for as a file's tab shows, as the window gets the focus and before each save,** not watched.
+- **Read by Cerebro's host,** in one file. Rejected: the `editorconfig` package (4.0.3), which
+  brings four more: a WebAssembly parser, a command line's, and two for matching.
+- **Not yet:** `charset` (files are read and written as UTF-8 only), `max_line_length` and IntelliJ's
+  `ij_` options; the tab size in a diff's own window; WebStorm's Show Files Related to Project and New →
+  EditorConfig File, with its preview.
 
 ## Breadcrumbs (2026-12-23)
 

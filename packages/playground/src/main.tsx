@@ -296,6 +296,15 @@ import {
   stickyLinesMost,
 } from './settings.js';
 import {
+  askEditorConfig,
+  editorConfig,
+  indentFor,
+  indentSaid,
+  setupEditorConfig,
+  tabSizeFor,
+  type EditorConfig,
+} from './editor-config.js';
+import {
   chordFromEvent,
   formatSequence,
   MouseDispatcher,
@@ -1458,11 +1467,11 @@ setupSaving(
     globalSettings.get('system.saveWhenIdle') === true
       ? Number(globalSettings.get('system.idleSeconds')) * 1000
       : undefined,
-  // The file's worktree's, as Code Style's other settings (`fileSettings`, set up by the time a file
-  // is read); only the app reads files.
-  (path) =>
+  // Its .editorconfig's, or the file's worktree's, as Code Style's other settings (`fileSettings`, set
+  // up by the time a file is read); only the app reads files.
+  async (path) =>
     lineSeparatorFor(
-      fileSettings(path).get('editor.lineSeparator'),
+      (await askEditorConfig(path))?.endOfLine ?? fileSettings(path).get('editor.lineSeparator'),
       (window.cerebro as NonNullable<Window['cerebro']>).platform,
     ),
 );
@@ -1471,8 +1480,22 @@ setupSaving(
 effect(() => {
   const tab = editor()?.activeGroup.activeTab;
   const path = tab && tabPath(tab.id);
-  if (path !== undefined) untracked(() => void reloadOpen(path));
+  if (path !== undefined) {
+    untracked(() => {
+      void reloadOpen(path);
+      void askEditorConfig(path);
+    });
+  }
   return undefined;
+});
+window.addEventListener('focus', () => {
+  const path = activePath();
+  if (path !== undefined) void askEditorConfig(path);
+});
+setupEditorConfig((path) => {
+  if (!document.hasFocus()) return undefined;
+  const root = editorShowing(path)?.getRootNode() as ShadowRoot | undefined;
+  return root?.activeElement ? carets.get(path)?.line : undefined;
 });
 // The samples open with sample files; a real project with none.
 const environments = setupEnvironments(services.commands, services.menus, (env) => {
@@ -1770,7 +1793,8 @@ status.add({
   // Asked while it's shown. IntelliJ's hint, Detected, is grey beside it.
   tooltip: () => {
     const used = indents.get(activeText() as string) as { indent: Indent; detected: boolean };
-    return `Indent: ${indentText(used.indent)}${used.detected ? ' (detected)' : ''}`;
+    const from = indentSaid(activeText() as string) ? ' (EditorConfig)' : '';
+    return `Indent: ${indentText(used.indent)}${used.detected ? ' (detected)' : from}`;
   },
   menu: 'status/indent',
   context: activeText,
@@ -1845,11 +1869,6 @@ for (const [id, label, bom] of [
 const declined = new ObservableMap<string, Indent>();
 /** The settings of the file at `path`: its worktree's. */
 const fileSettings = (path: string) => settingsFor(worktreeHolding(path));
-/** The indent `settings` say. */
-const settingsIndent = (settings: Settings): Indent => ({
-  tabs: settings.get('editor.useTabCharacter') as boolean,
-  size: settings.get('editor.indent') as number,
-});
 /** An indent in a menu item, as IntelliJ's: `4 Spaces`, `Tab`. */
 const indentTitle = (indent: Indent) =>
   indentText(indent).replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
@@ -1886,7 +1905,7 @@ indentItem(
     id: 'codeStyle.indentNewLines',
     label: 'Indent New Lines with Settings',
     text: (context) =>
-      `Indent New Lines with ${indentTitle(settingsIndent(fileSettings(context as string)))}`,
+      `Indent New Lines with ${indentTitle(indentFor(context as string, fileSettings(context as string)))}`,
     visible: (context) => usedIndent(context)?.detected === true,
     run: (context) => {
       const path = context as string;
@@ -1900,7 +1919,7 @@ indentItem(
     id: 'codeStyle.reindentFile',
     label: 'Reindent File with Settings',
     text: (context) =>
-      `Reindent File with ${indentTitle(settingsIndent(fileSettings(context as string)))}`,
+      `Reindent File with ${indentTitle(indentFor(context as string, fileSettings(context as string)))}`,
     visible: (context) => usedIndent(context)?.detected === true,
     run: (context) => {
       const path = context as string;
@@ -1953,6 +1972,35 @@ indentItem(
   },
   'b',
 );
+// While an .editorconfig says something of the file, as WebStorm's widget: the closest one to edit,
+// and none of them any more, where Settings turn it off or on.
+const editorConfigItem = (command: CommandSpec) => {
+  indentItem(
+    {
+      ...command,
+      visible: (context) => editorConfig(context as string) !== undefined,
+    },
+    'c',
+  );
+};
+editorConfigItem({
+  id: 'codeStyle.openEditorConfig',
+  label: 'Open .editorconfig',
+  run: (context) => {
+    const { file } = editorConfig(context as string) as EditorConfig;
+    navigation.open({ id: file, title: '.editorconfig' });
+  },
+});
+editorConfigItem({
+  id: 'codeStyle.disableEditorConfig',
+  label: 'Disable EditorConfig',
+  run: (context) => {
+    const settings = fileSettings(context as string);
+    const scope = settings.scopeOf('editor.editorConfig') ?? 'global';
+    settings.layers[scope].set('editor.editorConfig', false);
+    saveSettings(settings, [scope]);
+  },
+});
 /** Whether files' own indents are used, as `settings` say. */
 function detecting(settings: Settings): boolean {
   return settings.get('editor.detectIndent') as boolean;
@@ -2619,7 +2667,8 @@ installAppScrollbars(mac);
 /** A file's document in the editor, as the environment's settings say. */
 function Code(props: { path: string; env: string }) {
   const settings = settingsFor(props.env);
-  const indent = () => settingsIndent(settings);
+  const indent = () => indentFor(props.path, settings);
+  void askEditorConfig(props.path);
   const loaded = signal<EditorDocument | { error: string } | undefined>(undefined);
   /** The editor's top line, which a Markdown file's preview follows. */
   const topLine = signal(0);
@@ -2728,7 +2777,7 @@ function Code(props: { path: string; env: string }) {
                     navigation.format(
                       { path: props.path, text: state.text.peek().toString() },
                       range ? (indents.get(props.path) as { indent: Indent }).indent : indent(),
-                      settings.get('editor.tabSize') as number,
+                      tabSizeFor(props.path, settings),
                       range,
                     ),
                   completions: (text: string, at: { line: number; column: number }) =>
@@ -2763,9 +2812,11 @@ function Code(props: { path: string; env: string }) {
             breadcrumbs={() => breadcrumbsPlace(settings)}
             methodSeparators={() => settings.get('editor.methodSeparators') as boolean}
             stickyLines={() => stickyLinesMost(settings)}
-            tabSize={() => settings.get('editor.tabSize') as number}
+            tabSize={() => tabSizeFor(props.path, settings)}
             indent={indent}
-            detectIndent={() => detecting(settings) && !declined.has(props.path)}
+            detectIndent={() =>
+              detecting(settings) && !declined.has(props.path) && !indentSaid(props.path)
+            }
             onIndent={(used, detected) => indents.set(props.path, { indent: used, detected })}
             keys={() => editorKeys(services.keymap)}
             mouse={() => editorMouseNow.get()}
@@ -2858,7 +2909,7 @@ function Diff(props: {
       swapped={props.range?.swapped}
       worktree={props.env}
       fontSize={() => settings.get('editor.fontSize') as number}
-      tabSize={() => settings.get('editor.tabSize') as number}
+      tabSize={() => tabSizeFor(file, settings)}
     />
   );
 }

@@ -240,6 +240,15 @@ registry.register({
   type: 'boolean',
   default: true,
 });
+// WebStorm's, by its documentation ("EditorConfig"), on by default.
+registry.register({
+  id: 'editor.editorConfig',
+  title: 'Enable EditorConfig support',
+  description: 'What a project’s .editorconfig files say of a file goes over these settings.',
+  page: 'editor/codeStyle',
+  type: 'boolean',
+  default: true,
+});
 registry.register({
   id: 'editor.fontSize',
   title: 'Size',

@@ -67,6 +67,7 @@ import {
 } from './files.js';
 import { BadQuery, searchText, todoFiles } from './search.js';
 import { LanguageServers } from './lsp.js';
+import { editorConfigOf } from './editorconfig.js';
 import { formatWithPrettier } from './prettier.js';
 import {
   continueUpdate,
@@ -606,6 +607,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   });
   // Whether a file that couldn't be read was deleted: the page closes its tabs, as IntelliJ.
   connection.onRequest('fs.exists', (params) => exists(text(params, 'path')));
+  // What the .editorconfig files above a file say of it, for its editor and as it's saved.
+  connection.onRequest('editorconfig.of', (params) => editorConfigOf(text(params, 'path')));
   // Rename and Move in the Project view: a file or folder, over a file only when asked.
   connection.onRequest('fs.rename', (params) =>
     renameEntry(

@@ -2298,6 +2298,44 @@ describe('the gutter’s menu', () => {
   });
 });
 
+describe('a file’s .editorconfig', () => {
+  it('says how it’s indented, is opened from the status bar, and is turned off there', async () => {
+    answers.set('fs.read', { text: 'function f() {\n    one();\n    two();\n}\n' });
+    answers.set('editorconfig.of', {
+      file: '/r/.editorconfig',
+      indentStyle: 'space',
+      indentSize: 3,
+    });
+    env().editor.open({ id: '/r/src/configured.ts', title: 'configured.ts' });
+    const item = () => q('.cerebro-statusbar__item[data-id="indent"]');
+    // Over the file's own, 4.
+    await expect.poll(() => item().textContent).toBe('3 spaces');
+    await userEvent.hover(item());
+    await expect.poll(tooltipText).toBe('Indent: 3 spaces (EditorConfig)');
+    await userEvent.click(item());
+    expect(await menuItems()).toEqual([
+      'Configure Indents for TypeScript…',
+      'Open .editorconfig',
+      'Disable EditorConfig',
+    ]);
+    // Asked again as the window gets the focus.
+    await userEvent.keyboard('{Escape}');
+    answers.set('editorconfig.of', { file: '/r/.editorconfig', indentSize: 5 });
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => item().textContent).toBe('5 spaces');
+    await userEvent.click(item());
+    await userEvent.click(menuItem('Disable EditorConfig'));
+    await expect.poll(() => item().textContent).toBe('4 spaces');
+    expect(globalSettings.get('editor.editorConfig')).toBe(false);
+    globalSettings.layers.global.reset('editor.editorConfig');
+    await expect.poll(() => item().textContent).toBe('5 spaces');
+    await userEvent.click(item());
+    await userEvent.click(menuItem('Open .editorconfig'));
+    await expect.poll(() => env().editor.activeGroup.activeTab?.id).toBe('/r/.editorconfig');
+    answers.delete('editorconfig.of');
+  });
+});
+
 describe('the sticky lines', () => {
   const root = () =>
     document.querySelector(
