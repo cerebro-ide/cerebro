@@ -4779,6 +4779,10 @@ sessions belong to the project, many to it, each knowing where it's working now.
   tab row's end switch the tab between Terminal and Chat, as a Markdown file's Editor and Preview;
   each tab keeps its own, and a new one takes the last chosen (Terminal at first). Claude's choices,
   open to change: what a folded line names, red for a failure, the last choice kept.
+  Over the field it says what the session is at (added 2026-12-23): "Working…", or, while it waits for
+  you, what it asks, in the words of the sessions at work ("Wants to run: npm test"), with a link to
+  its terminal, where it's answered: Chat went quiet with nothing to say why. Claude's choices, open
+  to change.
   What happened to the conversation shows between its entries, muted, in Claude Code's own words
   (added 2026-12-23): a compaction ("Conversation compacted") and a turn stopped ("Request
   interrupted by user", which passed as a prompt). An answer that failed, as at a limit, is in red:

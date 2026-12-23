@@ -62,6 +62,8 @@ const session = (id: string, project: string, time = 1) =>
 let sent: string[] = [];
 /** The commands whose lists it opened. */
 let picked: string[] = [];
+/** The sessions whose question it went to. */
+const answering: string[] = [];
 /** The files it opened. */
 let opened: FilePlace[] = [];
 let dispose: (() => void) | undefined;
@@ -85,6 +87,7 @@ const mount = (id: string) => {
         id={id}
         send={(text) => sent.push(text)}
         pick={(command) => picked.push(command)}
+        answer={() => answering.push(id)}
         open={(at) => opened.push(at)}
       />
     ),
@@ -218,6 +221,29 @@ describe('the Chat view', () => {
     expect(choices[1]?.querySelector('pre')?.textContent).toBe('b()');
     // Said once: not as JSON too.
     expect(box.querySelector('details')?.children).toHaveLength(2);
+  });
+
+  it('says that Claude works, and what it asks when it waits for you, answered in the terminal', async () => {
+    chat = [];
+    session('w', '/r');
+    const box = mount('w');
+    const state = () => box.querySelector('.playground-chat__state') as HTMLElement;
+    await expect.poll(() => state().textContent).toBe('Working…');
+    const was = agentSessions.get('w') as NonNullable<ReturnType<typeof agentSessions.get>>;
+    agentSessions.set('w', {
+      ...was,
+      state: 'waiting',
+      last: { tool: 'Bash', text: 'npm test' },
+    });
+    await expect
+      .poll(() => state().querySelector('.playground-chat__asks')?.textContent)
+      .toBe('Wants to run: npm test');
+    await userEvent.click(state().querySelector('button') as Element);
+    expect(answering).toEqual(['w']);
+    agentSessions.set('w', { ...was, state: 'done' });
+    await expect.poll(() => state().textContent).toBe('');
+    // It takes no room.
+    await expect.poll(() => state().offsetHeight).toBe(0);
   });
 
   it('sets apart what happened to it, and an answer that failed', async () => {

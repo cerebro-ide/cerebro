@@ -10,6 +10,7 @@ import { effect, ObservableMap, signal, untracked } from '@cerebro-ide/reactive'
 import { MarkdownText } from '@cerebro-ide/ui-editor';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { agentSessions } from './agents.js';
+import { lastWords } from './at-work.js';
 import { icon } from './icons.js';
 import { linkedFile, namedFile, type FilePlace } from './links.js';
 import { browse } from './markdown.js';
@@ -147,6 +148,8 @@ export function ChatView(props: {
   id: string;
   send: (text: string) => void;
   pick: (command: string) => void;
+  /** Shows the session's terminal, where what it asks is answered. */
+  answer: () => void;
   /** Opens a file a reply links to, or names. */
   open: (at: FilePlace) => void;
 }): Node {
@@ -353,6 +356,19 @@ export function ChatView(props: {
             return text === undefined ? null : <p class="playground-code__note">{text}</p>;
           }}
         </div>
+      </div>
+      <div class="playground-chat__state" role="status">
+        {() => {
+          const session = agentSessions.get(props.id);
+          if (session?.state === 'working') return 'Working…';
+          if (session?.state !== 'waiting') return null;
+          return [
+            <span class="playground-chat__asks">{lastWords(session)}</span>,
+            <button type="button" class="playground-link" on:click={props.answer}>
+              Answer in the Terminal
+            </button>,
+          ];
+        }}
       </div>
       <div class="playground-chat__composer">
         <textarea
