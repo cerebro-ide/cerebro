@@ -191,6 +191,23 @@ describe('the Chat view', () => {
     expect(opened).toEqual([{ path: '/r/src/a.ts', line: 11, column: 0 }]);
   });
 
+  it('sets apart what happened to it, and an answer that failed', async () => {
+    chat = [
+      { kind: 'note', id: 'n', text: 'Conversation compacted' },
+      { kind: 'reply', id: 'r', text: 'Hello' },
+      { kind: 'reply', id: 'e', text: 'Limit reached', error: true },
+    ];
+    session('e', '/r');
+    const box = mount('e');
+    const replies = () => [...box.querySelectorAll('.cerebro-markdown-text')];
+    await expect.poll(() => replies().length).toBe(2);
+    expect(box.querySelector('.playground-chat__note')?.textContent).toBe('Conversation compacted');
+    expect(replies().map((r) => r.parentElement?.className === 'playground-chat__error')).toEqual([
+      false,
+      true,
+    ]);
+  });
+
   it('opens a file a reply names in code, at its line', async () => {
     opened = [];
     chat = [{ kind: 'reply', id: 'r', text: 'In `b.ts:12`, `const b` is gone; not in `c.ts`.' }];

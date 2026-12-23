@@ -4756,7 +4756,10 @@ sessions belong to the project, many to it, each knowing where it's working now.
   skill's text), not `isSidechain` (a subagent's); tool results are `user` entries of
   `tool_result` blocks; a background task's end comes as a `<task-notification>…` prompt (measured),
   not listed. Slash commands (`<command-name>…`) aren't listed: Claude's choice, open to
-  change. Each shows its first line and when it was sent. A double click on a session opens it
+  change. What was sent while Claude works is listed too, and a compaction's summary isn't (changed
+  2026-12-23, measured on 2.1.356): the one is an `attachment` entry (`queued_command`) and no
+  `user` one, so 96 prompts of about 500 on the machine it was built on were missing; the other is a
+  `user` entry marked `isCompactSummary`, and 154 passed as prompts. Each shows its first line and when it was sent. A double click on a session opens it
   rather than expanding it, as a file's does; on a prompt, it opens its session's Chat, scrolled to
   the prompt (the design: "A prompt clicked in the tool window opens Chat at it"); the Chat then
   stays there as the conversation grows, rather than following its end.
@@ -4775,6 +4778,10 @@ sessions belong to the project, many to it, each knowing where it's working now.
   tab row's end switch the tab between Terminal and Chat, as a Markdown file's Editor and Preview;
   each tab keeps its own, and a new one takes the last chosen (Terminal at first). Claude's choices,
   open to change: what a folded line names, red for a failure, the last choice kept.
+  What happened to the conversation shows between its entries, muted, in Claude Code's own words
+  (added 2026-12-23): a compaction ("Conversation compacted") and a turn stopped ("Request
+  interrupted by user", which passed as a prompt). An answer that failed, as at a limit, is in red:
+  its words are Claude Code's, not Claude's. Claude's choices, open to change.
   Its text can be selected and copied. Read again with each thing Claude does, it draws only the
   entries that changed (changed 2026-12-22): drawn whole, it folded a tool call you had opened and
   dropped the text you had selected, and took 200 ms for each new entry in a conversation of 1,500,

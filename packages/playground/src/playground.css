@@ -3047,6 +3047,18 @@ body,
   font-weight: 600;
 }
 
+/* What happened to the conversation: a turn stopped, a compaction. */
+.playground-chat__note {
+  align-self: center;
+  color: var(--cerebro-text-muted);
+  font-size: 12px;
+}
+
+/* Claude Code's words, not Claude's: a limit reached. The text's colour, in its own root too. */
+.playground-chat__error {
+  --cerebro-text: var(--cerebro-error);
+}
+
 .playground-chat__tool--error .playground-chat__tool-name {
   color: var(--cerebro-error);
 }
