@@ -81,6 +81,7 @@ afterEach(async () => {
   actions = ['Close Widget', 'Undo'];
   failing = false;
   host.asked.length = 0;
+  vi.restoreAllMocks();
 });
 
 const search = () => document.querySelector('.cerebro-popup__search') as HTMLInputElement;
@@ -202,6 +203,38 @@ describe('Search Everywhere', () => {
     await popupItems();
     await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
     await expect.poll(() => ran.slice(before)).toEqual(['to the right', 'Undo']);
+  });
+
+  it('opens a file at the line written after its name, as tools and agents write a place', async () => {
+    const widget = {
+      ...result('widget.ts'),
+      detail: 'src',
+      at: { path: '/r/src/widget.ts', line: 0, column: 0 },
+    };
+    vi.spyOn(sources, 'files').mockReturnValue([widget, result('sample.ts')]);
+    const place = { path: '/r/src/widget.ts', line: 3, column: 0 };
+    for (const [query, at] of [
+      ['widget.ts:4', place],
+      ['src/widget.ts:4:8', { ...place, column: 7 }],
+      ['/r/src/widget.ts(4,8)', { ...place, column: 7 }],
+      ['widget.ts#L4', place],
+      ['widget.ts:0', { ...place, line: 0 }],
+    ] as const) {
+      const done = searchEverywhere(sources, 'files', query);
+      await popupItems();
+      expect(rows()).toEqual(['widget.ts src']);
+      await userEvent.keyboard('{Enter}');
+      await done;
+      expect(opened.at(-1)).toEqual(at);
+    }
+    expect(ran).toEqual([]);
+    // Its line about to be typed; and one with no place, a browser's sample, opens as ever.
+    const { done } = await open('files', 'sample.ts:');
+    expect(rows()).toEqual(['sample.ts']);
+    await userEvent.type(search(), '2');
+    await userEvent.keyboard('{Enter}');
+    await done;
+    expect(ran).toEqual(['sample.ts']);
   });
 
   it('moves between the tabs with Tab and Shift+Tab, or a click, each listing its kind', async () => {

@@ -7542,6 +7542,10 @@ below, other than following IntelliJ, are Claude's and open to change.
   agent's code calls starts there. Files alone, as the index has the project's definitions only, and
   off each time it opens. Asked of ripgrep as it's turned on: this repository's 38,000 took 0.12 s to
   list, and at most 0.11 s to match against one letter (measured). Claude's choices, open to change.
+- **A file at its line** (added 2026-12-23): `a.ts:12`, `a.ts:12:5`, `a.ts(12,5)` or `a.ts#L12` typed or
+  pasted finds the file, previews it there and opens it there, as WebStorm's Go to File takes
+  `name:line`; its whole path, from the root, is found too. Agents, tests and compilers name places so.
+  Read as the Chat's and the terminal's links are. The other kinds are searched for what's typed.
 - **Open in Right Split** (added 2026-12-23), on Shift+Enter: what's chosen, a file or a definition
   or a line of text, opens in the split at the right of the active one; a line under the list says
   so (its words are Claude's). Also for the file selected in the Project view, by the same key or its

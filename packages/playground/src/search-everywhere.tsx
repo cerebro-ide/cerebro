@@ -11,6 +11,7 @@ import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup'
 import { active, hostFor } from './environments.js';
 import { choiceOf, placeOf, Preview, SEARCH_DELAY, type Place, type TextMatch } from './find.js';
 import { icon } from './icons.js';
+import { placed } from './links.js';
 
 export type SearchTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text';
 
@@ -190,14 +191,33 @@ export async function searchEverywhere(
     } as Result;
     return [...shown, more];
   };
-  const files = (q: string) =>
-    q.trim() === ''
-      ? sources.recent()
-      : [
-          ...fuzzyFilter(sources.files(), q),
-          // After the project's, however well they match.
-          ...(including.get() ? fuzzyFilter(others.get(), q) : []),
-        ];
+  /**
+   * The files, opened at the line written after the name if there is one (`a.ts:12`, as tools and
+   * agents write a place); found by their whole path too.
+   */
+  const files = (q: string): readonly Result[] => {
+    if (q.trim() === '') return sources.recent();
+    const { name, place } = placed(relative(q.trim()));
+    // Its line about to be typed.
+    const asked = name.replace(/:$/, '');
+    const found = [
+      ...fuzzyFilter(sources.files(), asked),
+      // After the project's, however well they match.
+      ...(including.get() ? fuzzyFilter(others.get(), asked) : []),
+    ];
+    if (!place) return found;
+    return found.map((file) => {
+      if (!file.at) return file;
+      const at = { path: file.at.path, ...place };
+      return {
+        ...file,
+        at,
+        run: () => {
+          sources.open(at);
+        },
+      };
+    });
+  };
   const items = (q: string): Result[] => {
     switch (tab.get()) {
       case 'classes':
