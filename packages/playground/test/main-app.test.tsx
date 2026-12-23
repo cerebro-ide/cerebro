@@ -4240,12 +4240,21 @@ describe('File Structure', () => {
         children: [],
       },
     ]);
+    answers.set('git.committed', '// /r/src/s.ts\nconst a = 0;\n');
+    answers.set('git.state', { conflicts: false, refs: 'file structure' });
+    await readState('/r');
     env().editor.open({ id: '/r/src/s.ts', title: 's.ts' });
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}{Home}{/Control}');
     await expect.poll(caret).toEqual({ line: 0, column: 0 });
     await userEvent.keyboard('{Control>}{F12}{/Control}');
     expect(await popupItems()).toEqual(['a']);
+    // Changed since the last commit: in changed files' colour.
+    await vi.waitUntil(() =>
+      document.querySelector('.cerebro-popup-item__label.playground-change--modified'),
+    );
+    answers.delete('git.committed');
+    answers.delete('git.state');
     // Its key again, for the inherited members, which it asks for; another does nothing of its own.
     answers.set('lsp.inherited', []);
     await userEvent.keyboard('{Shift}{Control>}{F12}{/Control}');

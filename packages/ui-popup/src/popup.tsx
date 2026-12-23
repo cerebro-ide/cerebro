@@ -13,6 +13,8 @@ import { SearchHistoryButton, showSearchHistory, showsHistory } from './history.
 
 export interface PickerItem {
   label: string;
+  /** A class for the label, read reactively: a changed symbol's colour, in File Structure. */
+  labelClass?: () => string | undefined;
   /** Shown muted after the label: a file's directory, for example. */
   detail?: string;
   /** Shown at the right, muted: a command's shortcut. */
@@ -512,7 +514,14 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
           >
             {item.icon?.()}
           </span>
-          <span class="cerebro-popup-item__label">{highlighted(item.label, item.highlight)}</span>
+          <span
+            class={() => {
+              const more = item.labelClass?.();
+              return more ? `cerebro-popup-item__label ${more}` : 'cerebro-popup-item__label';
+            }}
+          >
+            {highlighted(item.label, item.highlight)}
+          </span>
           <span class="cerebro-popup-item__detail">{item.detail ?? ''}</span>
           <span class="cerebro-popup-item__shortcut">{item.shortcut ?? ''}</span>
           {item.submenu ? (

@@ -1,6 +1,13 @@
+import { signal } from '@cerebro-ide/reactive';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { openStructure, structureItems, type FileSymbol } from '../src/structure.js';
+import {
+  changesSince,
+  openStructure,
+  statusOf,
+  structureItems,
+  type FileSymbol,
+} from '../src/structure.js';
 import { closeAll, popupItems } from './fakes.js';
 
 afterEach(async () => {
@@ -138,5 +145,34 @@ describe('File Structure', () => {
     await userEvent.keyboard('{F9}');
     expect(asked).toBe(1);
     await userEvent.keyboard('{Escape}');
+  });
+
+  it('has a symbol’s status: a changed file’s where lines are gone from a symbol, not from before it', () => {
+    const at = (from: number, to: number) => ({ ...symbol('f', 'function', from, to) });
+    const gone = [{ start1: 2, end1: 3, start2: 2, end2: 2, kind: 'deleted' as const }];
+    expect(statusOf(at(1, 3), gone)).toBe('modified');
+    expect(statusOf(at(2, 3), gone)).toBeUndefined();
+    expect(statusOf(at(0, 1), gone)).toBeUndefined();
+    const added = [{ start1: 2, end1: 2, start2: 2, end2: 4, kind: 'inserted' as const }];
+    expect(statusOf(at(2, 3), added)).toBe('added');
+    expect(statusOf(at(1, 3), added)).toBe('modified');
+    expect(
+      statusOf({ ...at(2, 3), inherited: { path: '/r/b.ts', owner: 'B' } }, added),
+    ).toBeUndefined();
+  });
+
+  it('has the symbols’ names in the colours of what changed, as it’s had', async () => {
+    const changes = signal<ReturnType<typeof changesSince>>([]);
+    void openStructure('shapes.ts', SYMBOLS, place(9), undefined, undefined, () => changes.get());
+    await popupItems();
+    const statuses = () =>
+      [...document.querySelectorAll('.cerebro-popup-item__label')].map(
+        (label) => /playground-change--(\w+)/.exec(label.className)?.[1],
+      );
+    expect(statuses()).toEqual([undefined, undefined, undefined, undefined]);
+    // The third line's new: `area`'s own, and a change of the class it's in.
+    changes.set(changesSince('a\nb\nd\ne\nf\ng\n', 'a\nb\nc\nd\ne\nf\ng\n'));
+    await expect.poll(statuses).toEqual(['modified', undefined, 'modified', undefined]);
+    await closeAll();
   });
 });

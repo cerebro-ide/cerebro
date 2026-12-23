@@ -21,9 +21,16 @@ import { onCleanup } from '@cerebro-ide/jsx';
 import { computed, effect, signal, untracked } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { TreeModel, TreeView, type TreeRow } from '@cerebro-ide/ui-tree';
-import { changedLines, EditorDocument, type ChangedLines } from '@cerebro-ide/ui-editor';
+import type { ChangedLines, EditorDocument } from '@cerebro-ide/ui-editor';
 import { symbolIcon } from './icons.js';
-import { holds, withInherited, type FileSymbol, type Inherited } from './structure.js';
+import {
+  changesSince,
+  holds,
+  statusOf,
+  withInherited,
+  type FileSymbol,
+  type Inherited,
+} from './structure.js';
 
 interface Place {
   path: string;
@@ -188,27 +195,6 @@ const nodes = (symbols: readonly FileSymbol[], parent: string): SymbolNode[] =>
     .map((symbol, index) => ({ key: `${parent}/${String(index)}`, symbol }))
     .filter(({ symbol }) => fields.peek() || !FIELDS.has(symbol.kind ?? ''));
 
-/**
- * What a symbol's lines say of it, as a changed file's status: all of them new, or some changed;
- * nothing for one as it was, or inherited.
- */
-export function statusOf(
-  symbol: FileSymbol,
-  changes: readonly ChangedLines[],
-): 'added' | 'modified' | undefined {
-  if (symbol.inherited) return undefined;
-  const first = symbol.from.line;
-  const last = symbol.to.line;
-  // Lines gone are between two of its lines, not before its first.
-  const on = changes.filter(({ start2, end2 }) =>
-    start2 === end2 ? first < start2 && start2 <= last : start2 <= last && end2 > first,
-  );
-  if (on.length === 0) return undefined;
-  return on.some((c) => c.kind === 'inserted' && c.start2 <= first && c.end2 > last)
-    ? 'added'
-    : 'modified';
-}
-
 /** As Java's `compareToIgnoreCase`, which IntelliJ's sorter uses: not by the locale. */
 export function compareIgnoringCase(a: string, b: string): number {
   const x = a.toUpperCase().toLowerCase();
@@ -261,13 +247,7 @@ function FileStructure(props: StructureViewProps & { path: string }) {
   };
   const committed = props.committed(path);
   onCleanup(() => committed?.dispose());
-  const changes = computed(() => {
-    const was = committed?.text();
-    const now = readFrom.get();
-    return was === undefined || now === undefined
-      ? []
-      : changedLines(new EditorDocument(was).text.peek(), new EditorDocument(now).text.peek());
-  });
+  const changes = computed(() => changesSince(committed?.text(), readFrom.get()));
   // The document's effect is made once it's read: stopped with the view, or at once if it's gone.
   let disposed = false;
   let stop: (() => void) | undefined;

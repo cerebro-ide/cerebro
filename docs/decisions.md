@@ -4362,7 +4362,8 @@ to change.
     are as they are.
   - File Structure (Ctrl+F12) has Inherited members, off each time it opens; its key again turns it
     on and off (IntelliJ's from memory, a claim), what's highlighted staying so.
-- **Not yet:** Group Methods by Defining Type, for the inherited; the colours in File Structure.
+  - File Structure's symbols have the same colours (added 2026-12-23).
+- **Not yet:** Group Methods by Defining Type, for the inherited.
 
 ## Scratch files (2026-11-14)
 

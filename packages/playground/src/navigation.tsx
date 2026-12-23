@@ -13,7 +13,7 @@ import {
   type Position,
   type Tab,
 } from '@cerebro-ide/layout';
-import { effect, ObservableMap } from '@cerebro-ide/reactive';
+import { computed, effect, ObservableMap } from '@cerebro-ide/reactive';
 import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup';
 import type {
   CompletionDetails,
@@ -55,7 +55,7 @@ import type { Call, Hierarchy } from './hierarchy.js';
 import { active, currentHost, hostFor, workspace, type Host } from './environments.js';
 import { fileIcon } from './file-icons.js';
 import { icon, symbolIcon } from './icons.js';
-import { openStructure, type FileSymbol, type Inherited } from './structure.js';
+import { changesSince, openStructure, type FileSymbol, type Inherited } from './structure.js';
 
 interface Located {
   path: string;
@@ -660,13 +660,18 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       return ask<Inherited[]>('lsp.inherited', { path, text });
     },
 
-    /** File Structure; `again` says whether a key is its own, which Inherited members takes. */
+    /**
+     * File Structure; `again` says whether a key is its own, which Inherited members takes;
+     * `committed` is the file as last committed, let go of as the popup closes.
+     */
     async fileStructure(
       path: string,
       text: string,
       caret: Position,
       again?: (event: KeyboardEvent) => boolean,
+      committed?: { text: () => string | undefined; dispose: () => void },
     ): Promise<void> {
+      const changes = computed(() => changesSince(committed?.text(), text));
       const symbols = await ask<FileSymbol[]>('lsp.structure', { path, text });
       const chosen = await openStructure(
         path.split('/').at(-1) as string,
@@ -674,7 +679,9 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
         caret,
         () => ask<Inherited[]>('lsp.inherited', { path, text }),
         again,
+        () => changes.get(),
       );
+      committed?.dispose();
       if (chosen) openAt({ path: chosen.inherited?.path ?? path, ...chosen.at });
     },
 

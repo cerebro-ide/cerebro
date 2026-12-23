@@ -2,9 +2,11 @@
 // a popup titled with the file's name, the symbol at the caret highlighted. Typing narrows the tree
 // to the symbols whose names match and what they're in, the first match highlighted; Enter goes to
 // the one chosen. Its Inherited members, off as it opens, lists what each type has from its bases too
-// (WebStorm's documentation has it; its key again turns it on, IntelliJ's from memory, a claim).
+// (WebStorm's documentation has it; its key again turns it on, IntelliJ's from memory, a claim). A
+// symbol with lines changed since the last commit is in changed files' colour, as in Structure.
 
 import { signal } from '@cerebro-ide/reactive';
+import { changedLines, EditorDocument, type ChangedLines } from '@cerebro-ide/ui-editor';
 import { match, openPicker, type PickerHandle, type PickerItem } from '@cerebro-ide/ui-popup';
 import { symbolIcon } from './icons.js';
 
@@ -46,6 +48,36 @@ export const withInherited = (
     };
   });
 
+/** A file's lines changed since the last commit, for its text; none while that isn't known. */
+export const changesSince = (
+  committed: string | undefined,
+  text: string | undefined,
+): readonly ChangedLines[] =>
+  committed === undefined || text === undefined
+    ? []
+    : changedLines(new EditorDocument(committed).text.peek(), new EditorDocument(text).text.peek());
+
+/**
+ * What a symbol's lines say of it, as a changed file's status: all of them new, or some changed;
+ * nothing for one as it was, or inherited.
+ */
+export function statusOf(
+  symbol: FileSymbol,
+  changes: readonly ChangedLines[],
+): 'added' | 'modified' | undefined {
+  if (symbol.inherited) return undefined;
+  const first = symbol.from.line;
+  const last = symbol.to.line;
+  // Lines gone are between two of its lines, not before its first.
+  const on = changes.filter(({ start2, end2 }) =>
+    start2 === end2 ? first < start2 && start2 <= last : start2 <= last && end2 > first,
+  );
+  if (on.length === 0) return undefined;
+  return on.some((c) => c.kind === 'inserted' && c.start2 <= first && c.end2 > last)
+    ? 'added'
+    : 'modified';
+}
+
 interface Item extends PickerItem {
   symbol: FileSymbol;
   /** Whether its name matches what's typed; what a match is in doesn't. */
@@ -59,13 +91,22 @@ const upTo = (a: Place, b: Place) => a.line < b.line || (a.line === b.line && a.
  * The symbols as a tree's items, in the file's order: those whose names match `query` and those
  * they're in; all of them for no query.
  */
-export function structureItems(symbols: readonly FileSymbol[], query: string, depth = 0): Item[] {
+export function structureItems(
+  symbols: readonly FileSymbol[],
+  query: string,
+  changes: () => readonly ChangedLines[] = () => [],
+  depth = 0,
+): Item[] {
   return symbols.flatMap((symbol) => {
-    const children = structureItems(symbol.children, query, depth + 1);
+    const children = structureItems(symbol.children, query, changes, depth + 1);
     const matched = query.trim() === '' ? { indices: [] } : match(query, symbol.name);
     if (!matched && children.length === 0) return [];
     const item: Item = {
       label: symbol.name,
+      labelClass: () => {
+        const status = statusOf(symbol, changes());
+        return status && `playground-change--${status}`;
+      },
       ...(symbol.inherited ? { detail: symbol.inherited.owner } : {}),
       ...(depth ? { depth } : {}),
       ...(matched?.indices.length ? { highlight: matched.indices } : {}),
@@ -91,6 +132,7 @@ export const namesAt = (symbols: readonly FileSymbol[], at: Place): string[] =>
  * Opens File Structure for a file's symbols, `title` its name, the innermost symbol holding the
  * caret highlighted. Resolves with the symbol chosen. `inherited` asks what the file's types
  * inherit, for Inherited members, which `again`, its key pressed once more, turns on and off too.
+ * `changes` are the file's lines changed since the last commit, read reactively.
  */
 export async function openStructure(
   title: string,
@@ -98,6 +140,7 @@ export async function openStructure(
   caret: Place,
   inherited?: () => Promise<readonly Inherited[] | null>,
   again: (event: KeyboardEvent) => boolean = () => false,
+  changes?: () => readonly ChangedLines[],
 ): Promise<FileSymbol | undefined> {
   let opened = false;
   /** The symbols listed: the file's, with the inherited ones too once they're asked for and wanted. */
@@ -143,7 +186,7 @@ export async function openStructure(
         </label>
       ) : null,
     ],
-    items: (typed) => structureItems(listed.get(), typed),
+    items: (typed) => structureItems(listed.get(), typed, changes),
     onQueryChange: (typed) => {
       query = typed;
     },

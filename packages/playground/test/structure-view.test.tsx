@@ -12,7 +12,6 @@ import {
   OPTIONS_MENU,
   readStructureSettings,
   setupStructureView,
-  statusOf,
   StructureView,
   UPDATE_DELAY,
   VIEW_MENU,
@@ -199,21 +198,6 @@ describe('the Structure tool window’s names', () => {
     cleanup?.();
     cleanup = undefined;
     expect(dispose).toHaveBeenCalled();
-  });
-
-  it('are a changed file’s where lines are gone from a symbol, not from before it', () => {
-    const at = (from: number, to: number) => ({ ...symbol('f', 'function', from), to: place(to) });
-    const place = (line: number) => ({ line, column: 0 });
-    const gone = [{ start1: 2, end1: 3, start2: 2, end2: 2, kind: 'deleted' as const }];
-    expect(statusOf(at(1, 3), gone)).toBe('modified');
-    expect(statusOf(at(2, 3), gone)).toBeUndefined();
-    expect(statusOf(at(0, 1), gone)).toBeUndefined();
-    const added = [{ start1: 2, end1: 2, start2: 2, end2: 4, kind: 'inserted' as const }];
-    expect(statusOf(at(2, 3), added)).toBe('added');
-    expect(statusOf(at(1, 3), added)).toBe('modified');
-    expect(
-      statusOf({ ...at(2, 3), inherited: { path: '/r/b.ts', owner: 'B' } }, added),
-    ).toBeUndefined();
   });
 });
 

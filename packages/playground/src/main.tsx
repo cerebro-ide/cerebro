@@ -1042,12 +1042,14 @@ services.commands.register({
   run: async () => {
     const asked = await atCaret();
     if (!asked) return;
-    await navigation.fileStructure(asked.path, asked.text, asked, (event) => {
+    const again = (event: KeyboardEvent) => {
       const chord = chordFromEvent(event);
       return (
         chord !== undefined && services.keymap.commandsFor(chord).includes('navigate.fileStructure')
       );
-    });
+    };
+    const { path, text } = asked;
+    await navigation.fileStructure(path, text, asked, again, committedIn(path));
   },
 });
 services.keymap.bindDefault('Mod+F12', 'navigate.fileStructure');
@@ -2616,6 +2618,13 @@ function menuButton(label: string, menu: string, name: string) {
 const pathIn = (worktree: string, path: string) =>
   path.startsWith(`${worktree}/`) ? path.slice(worktree.length + 1) : undefined;
 
+/** A file of the active worktree as last committed; none for one that isn't in it. */
+function committedIn(path: string) {
+  const env = (active() as Environment).id;
+  const inside = pathIn(env, path);
+  return inside === undefined ? undefined : committedText(env, inside);
+}
+
 /** A tool window's content for the active environment: switching environments switches it. */
 function Content(props: { id: string }) {
   if (props.id === 'project') return <Files />;
@@ -2651,11 +2660,7 @@ function Content(props: { id: string }) {
         document={documentFor}
         symbols={(path, text) => navigation.structure(path, text)}
         inherited={(path, text) => navigation.inherited(path, text)}
-        committed={(path) => {
-          const env = (active() as Environment).id;
-          const inside = pathIn(env, path);
-          return inside === undefined ? undefined : committedText(env, inside);
-        }}
+        committed={committedIn}
         show={(at, focus) => {
           if (focus) jumpTo(at);
           else navigation.openAt(at, false);
