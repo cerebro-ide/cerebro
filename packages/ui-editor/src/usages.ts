@@ -180,17 +180,63 @@ const linkMark = Decoration.mark({ class: 'cerebro-link' });
 
 const MODIFIER_KEYS = ['Control', 'Alt', 'Shift', 'Meta'];
 
+/** Whether the modifiers held are a link's: Go to Declaration's click's. */
+export type Linking = (event: MouseEvent | KeyboardEvent) => boolean;
+
+/** Where the pointer is, in the window. */
+export interface Pointer {
+  x: number;
+  y: number;
+}
+
+/**
+ * Follows the pointer over the editor: `check` where it is while the modifiers held are
+ * `linking`'s, `clear` once they aren't or it has left. Returns what stops it.
+ */
+export function followLinks(
+  view: EditorView,
+  linking: Linking,
+  check: (at: Pointer) => void,
+  clear: () => void,
+): () => void {
+  /** Where the pointer was last, over the editor. */
+  let pointer: Pointer | undefined;
+  const onMove = (event: MouseEvent) => {
+    pointer = { x: event.clientX, y: event.clientY };
+    if (linking(event)) check(pointer);
+    else clear();
+  };
+  const onLeave = () => {
+    pointer = undefined;
+    clear();
+  };
+  // A modifier pressed or let go: the modifiers held then are the link's, or not.
+  const onKey = (event: KeyboardEvent) => {
+    if (!MODIFIER_KEYS.includes(event.key)) return;
+    if (pointer && linking(event)) check(pointer);
+    else clear();
+  };
+  view.dom.addEventListener('mousemove', onMove);
+  view.dom.addEventListener('mouseleave', onLeave);
+  // The keys may be pressed with the focus elsewhere, the pointer over the editor.
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('keyup', onKey);
+  window.addEventListener('blur', onLeave);
+  return () => {
+    view.dom.removeEventListener('mousemove', onMove);
+    view.dom.removeEventListener('mouseleave', onLeave);
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('keyup', onKey);
+    window.removeEventListener('blur', onLeave);
+  };
+}
+
 /**
  * Shows the word under the pointer as a link while the modifiers held are `linking`'s (Go to
  * Declaration's click's), when `can` says it has a definition.
  */
-export function definitionLinks(
-  can: AskDefinition,
-  linking: (event: MouseEvent | KeyboardEvent) => boolean,
-): Extension {
+export function definitionLinks(can: AskDefinition, linking: Linking): Extension {
   const linker = ViewPlugin.define((view) => {
-    /** Where the pointer was last, over the editor. */
-    let pointer: { x: number; y: number } | undefined;
     /** The word asked about last, or shown: a new one is asked about again. */
     let asked: { from: number; to: number } | undefined;
     const clear = () => {
@@ -198,7 +244,7 @@ export function definitionLinks(
       if (view.state.field(linkField).size) view.dispatch({ effects: setLink.of(undefined) });
     };
     /** The word under the pointer: over it, not beside it at its line's end. */
-    const wordUnder = (at: { x: number; y: number }) => {
+    const wordUnder = (at: Pointer) => {
       // The nearest place: then whether the pointer is over the word there.
       const range = view.state.wordAt(view.posAtCoords(at, false));
       if (!range) return undefined;
@@ -206,7 +252,7 @@ export function definitionLinks(
       const end = view.coordsAtPos(range.to, -1) as { right: number };
       return at.x >= start.left && at.x <= end.right ? range : undefined;
     };
-    const check = (at: { x: number; y: number }) => {
+    const check = (at: Pointer) => {
       const range = wordUnder(at);
       if (!range) {
         clear();
@@ -225,36 +271,7 @@ export function definitionLinks(
         },
       );
     };
-    const onMove = (event: MouseEvent) => {
-      pointer = { x: event.clientX, y: event.clientY };
-      if (linking(event)) check(pointer);
-      else clear();
-    };
-    const onLeave = () => {
-      pointer = undefined;
-      clear();
-    };
-    // A modifier pressed or let go: the modifiers held then are the link's, or not.
-    const onKey = (event: KeyboardEvent) => {
-      if (!MODIFIER_KEYS.includes(event.key)) return;
-      if (pointer && linking(event)) check(pointer);
-      else clear();
-    };
-    view.dom.addEventListener('mousemove', onMove);
-    view.dom.addEventListener('mouseleave', onLeave);
-    // The keys may be pressed with the focus elsewhere, the pointer over the editor.
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('keyup', onKey);
-    window.addEventListener('blur', onLeave);
-    return {
-      destroy() {
-        view.dom.removeEventListener('mousemove', onMove);
-        view.dom.removeEventListener('mouseleave', onLeave);
-        window.removeEventListener('keydown', onKey);
-        window.removeEventListener('keyup', onKey);
-        window.removeEventListener('blur', onLeave);
-      },
-    };
+    return { destroy: followLinks(view, linking, check, clear) };
   });
   return [linkField, linker];
 }

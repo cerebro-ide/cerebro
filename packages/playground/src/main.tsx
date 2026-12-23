@@ -58,6 +58,7 @@ import {
   type EditorDocument,
   type FileFormat,
   type Indent,
+  type InlayKind,
   type LineSeparator,
   type Mark,
   type Place,
@@ -115,8 +116,11 @@ import { setupAffectedFiles } from './affected-files.js';
 import {
   BREADCRUMBS_MENU,
   breadcrumbsPlace,
+  INLAY_MENU,
+  inlaysShown,
   setupEditorAppearance,
   STICKY_MENU,
+  type InlayPointed,
 } from './editor-appearance.js';
 import { setupRecentLocations } from './recent-locations.js';
 import { setupSwitcher } from './switcher.js';
@@ -470,6 +474,14 @@ function editorMenu(event: MouseEvent, file: string, content: string | undefined
   ] as const) {
     if (!within(name)) continue;
     openContextMenu(services, menu, event);
+    return;
+  }
+  const hint = event
+    .composedPath()
+    .find((e): e is HTMLElement => e instanceof HTMLElement && e.matches('.cerebro-inlay'));
+  if (hint) {
+    const pointed: InlayPointed = { inlay: hint.dataset['kind'] as InlayKind };
+    openContextMenu(services, INLAY_MENU, event, pointed);
     return;
   }
   const inGutter = within('cm-gutters');
@@ -2719,13 +2731,12 @@ function Code(props: { path: string; env: string }) {
                   marks: (text: string) => navigation.markers(props.path, text),
                   codeVision: (text: string) => navigation.codeVision(props.path, text),
                   inlays: () => {
-                    const kinds = (['parameter', 'type', 'value'] as const).filter((kind) =>
-                      settings.get(`editor.inlays.${kind}`),
-                    );
+                    const kinds = inlaysShown(settings);
                     return kinds.length === 0
                       ? undefined
                       : (text: string) => navigation.inlays(props.path, text, kinds);
                   },
+                  onInlayLink: jumpTo,
                   // As IntelliJ's click on a definition's author: Annotate.
                   onCodeAuthor: () => void services.commands.execute('vcs.annotate'),
                   folds: (text: string) => navigation.folds(props.path, text),

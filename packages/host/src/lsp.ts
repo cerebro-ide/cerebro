@@ -530,12 +530,21 @@ export interface Fold extends Span {
 /** What a hint tells: a type, an argument's parameter, or a value (an enum member's). */
 export type InlayKind = 'type' | 'parameter' | 'value';
 
+/** A name in a hint's words, from and to, and where what it names is. */
+export interface InlayLink {
+  from: number;
+  to: number;
+  at: Located;
+}
+
 /** A hint shown in the code: where it goes, and its words, with the spaces around them. */
 export interface Inlay {
   line: number;
   column: number;
   text: string;
   kind: InlayKind;
+  /** The types and parameters it names; none from a server that doesn't say (basedpyright's). */
+  links?: InlayLink[];
 }
 
 /** How much of a hint is shown (a claim: most are under 12 characters, a few over 200). */
@@ -544,24 +553,36 @@ const INLAY_LIMIT = 40;
 /** LSP's InlayHint; one without a kind is an enum member's value (TypeScript's: measured). */
 interface InlayHint {
   position: { line: number; character: number };
-  label: string | { value: string }[];
+  label: string | { value: string; location?: Location }[];
   kind?: number;
   paddingLeft?: boolean;
   paddingRight?: boolean;
 }
 
 /** A server's inlay hints, as the code would read with them: `name: string`, not `name : string`. */
-export function inlaysOf(result: unknown): Inlay[] {
+export function inlaysOf(result: unknown, platform: NodeJS.Platform = process.platform): Inlay[] {
   if (!Array.isArray(result)) return [];
   return (result as InlayHint[]).map(({ position, label, kind, paddingLeft, paddingRight }) => {
-    const all = typeof label === 'string' ? label : label.map(({ value }) => value).join('');
-    const words = all.length > INLAY_LIMIT ? `${all.slice(0, INLAY_LIMIT - 1)}…` : all;
+    const parts = typeof label === 'string' ? [{ value: label }] : label;
+    const all = parts.map(({ value }) => value).join('');
+    const cut = all.length > INLAY_LIMIT ? INLAY_LIMIT - 1 : all.length;
+    const words = cut < all.length ? `${all.slice(0, cut)}…` : all;
     const before = paddingLeft && !words.startsWith(':') ? ' ' : '';
+    const links: InlayLink[] = [];
+    let start = 0;
+    for (const { value, location } of parts) {
+      const end = Math.min(start + value.length, cut);
+      const [at] = located(location, platform);
+      if (at && start < end)
+        links.push({ from: before.length + start, to: before.length + end, at });
+      start += value.length;
+    }
     return {
       line: position.line,
       column: position.character,
       text: `${before}${words}${paddingRight ? ' ' : ''}`,
       kind: kind === 1 ? 'type' : kind === 2 ? 'parameter' : 'value',
+      ...(links.length > 0 && { links }),
     };
   });
 }

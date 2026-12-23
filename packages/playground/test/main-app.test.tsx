@@ -1825,6 +1825,60 @@ describe('navigation in the editor', () => {
     }
   });
 
+  it('hides an inlay hint’s kind, or all of them, from its menu, and goes to the type it names', async () => {
+    closeTabs();
+    const at = { path: '/r/src/lib.ts', line: 1, column: 2 };
+    const links = [{ from: 0, to: 1, at }];
+    answers.set('lsp.inlays', [
+      { line: 0, column: 0, text: 'T', kind: 'type', links },
+      { line: 0, column: 0, text: 'P', kind: 'parameter' },
+    ]);
+    const { global } = globalSettings.layers;
+    try {
+      env().editor.open({ id: '/r/src/c.ts', title: 'c.ts' });
+      const hints = () => [
+        ...(editorRoot()?.querySelectorAll<HTMLElement>('.cerebro-inlay') ?? []),
+      ];
+      const shown = () => hints().map((hint) => hint.textContent);
+      const type = () => hints().find((hint) => hint.textContent === 'T') as HTMLElement;
+      await expect.poll(() => shown().sort()).toEqual(['P', 'T']);
+      await userEvent.click(type(), { button: 'right' });
+      expect(await menuItems()).toEqual([
+        'Hide ‘Types’ Inlay Hints',
+        'Hide All Inlay Hints',
+        'Configure Inlay Hints…',
+      ]);
+      await userEvent.click(menuItem('Hide ‘Types’ Inlay Hints'));
+      await expect.poll(shown).toEqual(['P']);
+      expect(globalSettings.get('editor.inlays.type')).toBe(false);
+      await userEvent.click(hints()[0] as HTMLElement, { button: 'right' });
+      await menuItems();
+      await userEvent.click(menuItem('Configure Inlay Hints…'));
+      await expect
+        .poll(() => document.querySelector('.cerebro-settings')?.textContent)
+        .toContain('Show inlay hints');
+      await userEvent.keyboard('{Escape}');
+      await expect.poll(() => document.querySelector('.cerebro-settings')).toBeNull();
+      await userEvent.click(hints()[0] as HTMLElement, { button: 'right' });
+      await menuItems();
+      await userEvent.click(menuItem('Hide All Inlay Hints'));
+      await expect.poll(shown).toEqual([]);
+      // On again, as each kind was.
+      global.reset('editor.inlays');
+      await expect.poll(shown).toEqual(['P']);
+      global.reset('editor.inlays.type');
+      await expect.poll(() => shown().length).toBe(2);
+      await userEvent.keyboard('{Control>}');
+      await userEvent.click(type());
+      await userEvent.keyboard('{/Control}');
+      await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/lib.ts');
+      expect(reveals.get('/r/src/lib.ts')).toMatchObject({ line: 1, column: 2 });
+    } finally {
+      for (const id of ['', '.type', '.parameter', '.value']) global.reset(`editor.inlays${id}`);
+      answers.delete('lsp.inlays');
+    }
+  });
+
   it('focuses the editor as it jumps to an open file, not once the file’s read again', async () => {
     closeTabs();
     answers.set('fs.read', { text: 'const a = 1;\nconst b = 2;\n' });

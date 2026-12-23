@@ -2,17 +2,30 @@
 // lines" and "Breadcrumbs"): Appearance in the editor's gutter's menu, with Show Sticky Lines and
 // Breadcrumbs (Top, Bottom; Don't Show is Cerebro's); on the sticky lines, Configure Sticky Lines…
 // and Disable; on the breadcrumbs, the same Appearance → Breadcrumbs. The settings are kept as the
-// global ones, as the editors' font size is.
+// global ones, as the editors' font size is. On an inlay hint, the menu that hides its kind, or all of
+// them (its documentation, "Inlay hints").
 
 import type { MenuServices } from '@cerebro-ide/ui-menu';
-import type { BreadcrumbsPlace } from '@cerebro-ide/ui-editor';
+import type { BreadcrumbsPlace, InlayKind } from '@cerebro-ide/ui-editor';
 import type { Settings, SettingValue } from '@cerebro-ide/settings';
 import { active } from './environments.js';
-import { globalSettings, save, settingsFor } from './settings.js';
+import { globalSettings, INLAY_KINDS, save, settingsFor } from './settings.js';
 
 /** The menu a right-click on the sticky lines opens, and on the breadcrumbs. */
 export const STICKY_MENU = 'editor/stickyLines';
 export const BREADCRUMBS_MENU = 'editor/breadcrumbs';
+
+/** The menu a right-click on an inlay hint opens, for its kind. */
+export const INLAY_MENU = 'editor/inlay';
+export interface InlayPointed {
+  inlay: InlayKind;
+}
+
+/** The kinds of inlay hints an editor shows, as the settings say. */
+export function inlaysShown(settings: Settings): InlayKind[] {
+  if (!settings.get('editor.inlays')) return [];
+  return INLAY_KINDS.map(([kind]) => kind).filter((kind) => settings.get(`editor.inlays.${kind}`));
+}
 
 /** Where an editor's breadcrumbs go, as the settings say; undefined when they aren't shown. */
 export function breadcrumbsPlace(settings: Settings): BreadcrumbsPlace | undefined {
@@ -57,6 +70,39 @@ export function setupEditorAppearance({ commands, menus }: MenuServices): void {
     ['editor.disableStickyLines', 'Disable'],
   ] as const) {
     menus.contribute({ menu: STICKY_MENU, item: { command, ...(label && { label }) }, group: 'a' });
+  }
+  const pointedKind = (context: unknown) => (context as InlayPointed | undefined)?.inlay;
+  commands.register({
+    id: 'editor.hideInlayHints',
+    label: 'Hide Inlay Hints of This Kind',
+    text: (context) => {
+      const [, title] = INLAY_KINDS.find(([kind]) => kind === pointedKind(context)) ?? [];
+      return `Hide ‘${String(title)}’ Inlay Hints`;
+    },
+    visible: (context) => pointedKind(context) !== undefined,
+    run: (context) => {
+      set({ [`editor.inlays.${String(pointedKind(context))}`]: false });
+    },
+  });
+  commands.register({
+    id: 'editor.toggleInlayHints',
+    label: 'Toggle Inlay Hints Globally',
+    run: () => {
+      set({ 'editor.inlays': !now().get('editor.inlays') });
+    },
+  });
+  commands.register({
+    id: 'editor.configureInlayHints',
+    label: 'Configure Inlay Hints',
+    dialog: true,
+    run: () => commands.execute('file.settings', { page: 'editor/inlays' }),
+  });
+  for (const [command, group, label] of [
+    ['editor.hideInlayHints', 'a', undefined],
+    ['editor.toggleInlayHints', 'a', 'Hide All Inlay Hints'],
+    ['editor.configureInlayHints', 'b', undefined],
+  ] as const) {
+    menus.contribute({ menu: INLAY_MENU, item: { command, ...(label && { label }) }, group });
   }
   // The gutter's and the breadcrumbs' Appearance.
   const gutter = 'editor/gutter/appearance';

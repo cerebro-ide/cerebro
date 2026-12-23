@@ -98,7 +98,7 @@ import { variable } from './variable.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
 import { codeVision, type AskVision } from './code-vision.js';
-import { inlayHints, type AskInlays } from './inlays.js';
+import { inlayHints, type AskInlays, type InlayLink } from './inlays.js';
 import { fileScopes, type AskScopes } from './scopes.js';
 import { breadcrumbs, type BreadcrumbsPlace } from './breadcrumbs.js';
 import { stickyHeight, stickyLines } from './sticky-lines.js';
@@ -239,6 +239,11 @@ export interface CodeEditorProps {
    * setting); none while it gives nothing to ask.
    */
   inlays?: () => AskInlays | undefined;
+  /**
+   * Goes to a type or parameter named in a hint, clicked with Go to Declaration's click's modifiers
+   * held (`mouse`). None: they aren't links.
+   */
+  onInlayLink?: (at: InlayLink['at']) => void;
   /**
    * The file's symbols, given its text: its classes, functions and the like, for the sticky lines
    * and the breadcrumbs. Asked as it opens, and once an edit has settled. None: neither.
@@ -1815,7 +1820,10 @@ export function CodeEditor(props: CodeEditorProps): Node {
   // Hints shown or not, or others asked for.
   const hints = effect(() => {
     const ask = props.inlays?.();
-    view.dispatch({ effects: hinting.reconfigure(ask ? inlayHints(ask) : []) });
+    const { onInlayLink: go, mouse } = props;
+    const links = go &&
+      mouse && { linking: (event: MouseEvent | KeyboardEvent) => mouse().isLink(event), go };
+    view.dispatch({ effects: hinting.reconfigure(ask ? inlayHints(ask, links) : []) });
     return undefined;
   });
   // The settings apply as they change, without rebuilding the editor.

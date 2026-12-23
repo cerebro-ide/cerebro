@@ -4632,9 +4632,17 @@ each definitions"; the other two are "Code vision".
   background behind them too, not measured, so left out.
 - **One way of asking:** gutter markers, folds and code vision each had their own copy of asking as
   the editor opens and after an edit; hints would have been the fourth, so they share `asking.ts`.
-- **Not yet:** a hint as a link to its type or parameter (TypeScript's server says where each is); the
-  menu on a hint that turns its kind off; the hints' background; which contexts of a kind show
-  (WebStorm's checkboxes under each language); types in a chain of calls; the Exclude list.
+- **What a hint names is a link** (added 2026-12-23): with Ctrl held (Go to Declaration's click's
+  modifiers), the type or parameter under the pointer shows as one, and a click goes to it. Where each
+  is comes with TypeScript's hints (measured); basedpyright's have no places, so no links. That
+  WebStorm's hints do this is a claim: its documentation doesn't say.
+- **A hint's menu** (added 2026-12-23): Hide ‘Types’ Inlay Hints (its kind), Hide All Inlay Hints and
+  Configure Inlay Hints…; and Toggle Inlay Hints Globally in Find Action, WebStorm's words for hiding
+  a kind and for that toggle (its documentation). All of them is a setting of its own, Show inlay
+  hints, so each kind is as it was once they're back. Code vision isn't one of the kinds here.
+  Claude's choices, open to change.
+- **Not yet:** the hints' background; which contexts of a kind show (WebStorm's checkboxes under each
+  language); types in a chain of calls; the Exclude list.
 
 ## Review notes (2026-12-22)
 

@@ -241,8 +241,15 @@ registry.register({
   max: 72,
   integer: true,
 });
-// WebStorm's groups of them, by its names (its documentation).
-for (const [kind, title, description] of [
+registry.register({
+  id: 'editor.inlays',
+  title: 'Show inlay hints',
+  page: 'editor/inlays',
+  type: 'boolean',
+  default: true,
+});
+/** The kinds of inlay hints: WebStorm's groups of them, by its names (its documentation). */
+export const INLAY_KINDS = [
   ['parameter', 'Parameter names', 'Before an argument that’s a literal or a function.'],
   [
     'type',
@@ -250,7 +257,8 @@ for (const [kind, title, description] of [
     'Of variables, fields, parameters and what functions return, where not written.',
   ],
   ['value', 'Values', 'Of enum members, where not written.'],
-] as const) {
+] as const;
+for (const [kind, title, description] of INLAY_KINDS) {
   registry.register({
     id: `editor.inlays.${kind}`,
     title,
