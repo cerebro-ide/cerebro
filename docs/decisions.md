@@ -5099,7 +5099,10 @@ WebStorm parity, Claude's choices, open to change. How an editor looks, for one 
 - **The same pieces as the diffs' Appearance** (decision "The diff viewer, as IntelliJ's"). An
   editor's guides are its file's indent apart, as the status bar says it, and run on beside the code
   vision over a line; a diff's stay a tab size apart, broken at the room it leaves.
-- **Not yet:** the scheme's colour for the guide the caret is in; whitespace by place (leading,
+- **The guide of the caret's block** is in a brighter colour (added 2026-12-24), in an editor: the block
+  its line opens or closes, else the innermost around it, so it's seen how far a block goes. IntelliJ
+  marks one only with the caret in the guide's own column, a claim; the two colours are Claude's.
+- **Not yet:** whitespace by place (leading,
   inner, trailing); the rest of WebStorm's submenu.
 
 ## Annotate in a diff (2026-12-23)
