@@ -1121,10 +1121,27 @@ describe('Find Usages', () => {
       title: "Usages of 'sums.ts' in Project, by name",
       matches: [{ ...line('/r/page.html'), uses: ['read'] }],
     });
+    // A document's links to it don't tell of the page's: both, each line once.
+    answers = {
+      'lsp.fileUsages': [at('/r/read.md', 2, { length: 4 }), at('/r/read.md', 0, { length: 4 })],
+      'search.text': { matches: [line('/r/page.html'), line('/r/read.md')], limited: false },
+    };
+    const linked = await nav.fileUsages(file);
+    expect(linked.title).toBe("Usages of 'sums.ts' in Project, by name");
+    expect(linked.matches.map((match) => [match.path, match.line, match.ranges])).toEqual([
+      ['/r/page.html', 2, [[13, 20]]],
+      ['/r/read.md', 0, [[2, 6]]],
+      ['/r/read.md', 2, [[2, 6]]],
+    ]);
+    // A document's own are Markdown's to tell.
+    expect((await nav.fileUsages({ ...file, path: '/r/a.md', name: 'a.md' })).title).toBe(
+      "Usages of 'a.md' in Project",
+    );
     answers = { 'search.text': { matches: [line('/r/lib/deep/a.ts')], limited: false } };
     const folder = { path: '/r/lib', name: 'lib', kind: 'directory' } as const;
     expect(await nav.fileUsages(folder)).toMatchObject({ matches: [] });
     expect(host.params('search.text')).toMatchObject([
+      { path: '/r', query: 'sums.ts', matchCase: true },
       { path: '/r', query: 'sums.ts', matchCase: true },
       { path: '/r', query: 'lib/', matchCase: true },
     ]);

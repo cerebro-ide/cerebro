@@ -1,0 +1,157 @@
+// The files a page or a style sheet links to: a page's `src`s and `href`s, and its CSS's and a style
+// sheet's `url()`s and imports. Where each goes, and how it's written once files have moved.
+//
+// Files are named here by their address's path: `/` between folders, on Windows too.
+
+import { posix as paths } from 'node:path';
+import type { LanguageService as CSSService } from 'vscode-css-languageservice';
+import type { LanguageService as HTMLService } from 'vscode-html-languageservice';
+import type { Range } from 'vscode-languageserver/node';
+import type { TextDocument } from 'vscode-languageserver-textdocument';
+import { stylesIn } from './html-styles.js';
+
+export interface Link {
+  /** Where its path is in the text: without quotes, or what's after a `?` or a `#`. */
+  range: Range;
+  /** The path as it's written. */
+  path: string;
+}
+
+/** Sass's and Less's files, which imports may name without the extension. */
+const PREPROCESSED = /\.(scss|less)$/;
+
+/** The links to files in a page or, with its language's library, in a style sheet. */
+export function linksIn(
+  document: TextDocument,
+  { html, css, sheet }: { html: HTMLService; css: CSSService; sheet: CSSService | undefined },
+): Link[] {
+  const inSheet = (service: CSSService, of: TextDocument) =>
+    service
+      .findDocumentLinks(of, service.parseStylesheet(of), { resolveReference: (ref) => ref })
+      .map(({ range }) => range);
+  let ranges: Range[];
+  if (sheet) ranges = inSheet(sheet, document);
+  else {
+    const styles = stylesIn(html, document);
+    ranges = [
+      ...html
+        .findDocumentLinks(document, {
+          // Under a `<base>`, a link doesn't go by where the page is.
+          resolveReference: (ref, base) => (base === document.uri ? ref : undefined),
+        })
+        .map(({ range }) => range),
+      ...(styles ? inSheet(css, styles.sheet) : []),
+    ];
+  }
+  return ranges.flatMap((range) => {
+    const text = document.getText(range);
+    const start = /^['"]?/.exec(text)?.[0].length as number;
+    // Not one with a scheme (`https:`, `sass:`), another host's, a bundler's module, or one worked
+    // out as it's compiled, or by a template.
+    const path = /^[^?#'"]*/.exec(text.slice(start))?.[0] as string;
+    if (path === '' || /[{}\r\n]/.test(text) || /^([a-z][\w+.-]*:|\/\/|~)/i.test(path)) return [];
+    const at = document.offsetAt(range.start) + start;
+    return [
+      {
+        range: { start: document.positionAt(at), end: document.positionAt(at + path.length) },
+        path,
+      },
+    ];
+  });
+}
+
+/** A path as it's written in a link, read. */
+const decoded = (path: string) => {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+};
+
+/** A path written in a link: what would end it there, or be read as something else, escaped. */
+const encoded = (path: string) =>
+  path.replace(
+    /[\s%?#"'()<>\\]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`,
+  );
+
+/** The files a path in a style sheet may mean, the first there: Sass's partials and folders too. */
+function* meant(path: string, from: string): Generator<string> {
+  yield path;
+  const extension = PREPROCESSED.exec(from)?.[0];
+  if (!extension) return;
+  yield path + extension;
+  if (extension === '.less') return;
+  const partial = paths.join(paths.dirname(path), `_${paths.basename(path)}`);
+  yield* [partial, partial + extension, `${path}/_index.scss`, `${path}/index.scss`, `${path}.css`];
+}
+
+/**
+ * The file a link goes to, from the file it's in, and the folder it's from; undefined for one to no
+ * file there. One from the root (`/`) is from the nearest folder above that has it: which one the
+ * site is served from, the files don't say.
+ */
+export async function linked(
+  link: string,
+  from: string,
+  within: string,
+  isFile: (path: string) => Promise<boolean>,
+): Promise<{ target: string; root: string } | undefined> {
+  const path = decoded(link);
+  const folders = [paths.dirname(from)];
+  if (path.startsWith('/')) {
+    for (let at = paths.dirname(from); at.length > within.length; at = paths.dirname(at)) {
+      folders.push(paths.dirname(at));
+    }
+  }
+  for (const folder of folders) {
+    for (const target of meant(paths.join(folder, path), from)) {
+      if (await isFile(target)) return { target, root: folder };
+    }
+  }
+  return undefined;
+}
+
+/** Where the file a link goes to (from the folder `root`), and the file it's in, are and will be. */
+export interface Move {
+  target: string;
+  root: string;
+  toTarget: string;
+  from: string;
+  toFrom: string;
+}
+
+/** How a link is written once the files have moved: as it was, but for where it goes. */
+export function relinked(link: string, { target, root, toTarget, from, toFrom }: Move): string {
+  const path = decoded(link);
+  // What was left out of its file's name, or its folder's `_index.scss`, is left out again.
+  let file = toTarget;
+  const named = paths.basename(path);
+  if (paths.basename(target) !== named) {
+    const extension = paths.extname(target);
+    const index = /^_?index\.scss$/;
+    if (index.test(paths.basename(target)) && !/^_?index/.test(named)) {
+      if (index.test(paths.basename(file))) file = paths.dirname(file);
+    } else {
+      if (!named.endsWith(extension) && file.endsWith(extension)) {
+        file = file.slice(0, -extension.length);
+      }
+      if (!named.startsWith('_') && paths.basename(file).startsWith('_')) {
+        file = paths.join(paths.dirname(file), paths.basename(file).slice(1));
+      }
+    }
+  }
+  if (path.startsWith('/')) {
+    // From the folder it was from, or from that folder's new place, when both moved with it.
+    const together = from !== toFrom && file.endsWith(path);
+    if (together || !file.startsWith(`${root}/`)) return link;
+    const now = file.slice(root.length);
+    return now === path ? link : encoded(now);
+  }
+  const now = paths.relative(paths.dirname(toFrom), file);
+  // Nothing changes for one that goes to the same place, however it's written (`a/../b.css`).
+  if (now === paths.relative(paths.dirname(from), paths.join(paths.dirname(from), path)))
+    return link;
+  return encoded(path.startsWith('./') && !now.startsWith('../') ? `./${now}` : now);
+}

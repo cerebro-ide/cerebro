@@ -14,6 +14,8 @@ export interface TestFound {
   groups: readonly string[];
   title: string;
   passed?: boolean;
+  /** Still to run, or running. */
+  waiting?: true;
   /** In ms. */
   duration?: number;
   failure?: string;
@@ -29,6 +31,8 @@ export interface FileFound {
 /** A run's report as the host tells of it. */
 interface TestReport {
   report: string;
+  /** What's found so far, of a run that goes on. */
+  soFar?: true;
   files: readonly FileFound[];
 }
 
@@ -51,12 +55,14 @@ export interface AskedRun {
   only: (failed: readonly { path: string; names: readonly string[] }[]) => Promise<void>;
 }
 
-/** A run that ended, with what it found. */
+/** What a run found, or has so far. */
 export interface TestRun extends AskedRun {
+  /** Its report: the same as it goes and once it has ended. */
+  report: string;
   files: readonly FileFound[];
 }
 
-/** Each worktree's last run. */
+/** Each worktree's last run that has found anything, one under way too. */
 export const lastRuns = new ObservableMap<string, TestRun>();
 
 /** The names a test's run may have, or a group's tests', as some are filled in as it runs (`each`). */
@@ -122,13 +128,19 @@ export function runsOf(path: string): number {
 /** A path as its report writes it, whichever way its separators lean. */
 const slashed = (path: string) => path.replaceAll('\\', '/');
 
-/** Keeps what a run found, and says which it was: none, if it wasn't this window's. */
-function reported({ report, files }: TestReport): AskedRun | undefined {
+/** Keeps what a run found, and says which it was once it has ended: none, if it wasn't this window's. */
+function reported({ report, soFar, files }: TestReport): AskedRun | undefined {
   const asked = awaited.get(report);
   if (!asked) return undefined;
   const { run, ended } = asked;
-  awaited.delete(report);
-  over(run.worktree, report);
+  if (soFar) {
+    // Of two at once, the one begun last; and one stopped goes on being shown, if it was.
+    const now = runningTests.get(run.worktree) ?? lastRuns.get(run.worktree);
+    if (now?.report !== report) return undefined;
+  } else {
+    awaited.delete(report);
+    over(run.worktree, report);
+  }
   const found = files.map((file) => {
     const path = slashed(file.path);
     const target =
@@ -144,15 +156,17 @@ function reported({ report, files }: TestReport): AskedRun | undefined {
       !target?.tests.length || target.tests.some((test) => isOf(test, name));
     return { file: { ...file, path: target?.path ?? path }, asked };
   });
-  for (const { file, asked } of found) keep(file, asked, run.silent);
   const done: TestRun = {
     ...run,
+    report,
     files: found.map(({ file, asked }) => ({
       ...file,
       tests: file.tests.filter(({ name, passed }) => passed !== undefined || asked(name)),
     })),
   };
   lastRuns.set(run.worktree, done);
+  if (soFar) return undefined;
+  for (const { file, asked } of found) keep(file, asked, run.silent);
   ended(done);
   return run;
 }

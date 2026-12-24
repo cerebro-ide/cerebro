@@ -6,7 +6,8 @@
 // resolved and no longer marked. A conflict that can be merged word by word has a Resolve button in
 // the result's gutter, as IntelliJ's. Each of these, and what's typed in the result, is undone and
 // redone in the result as IntelliJ's merge commands are, what was done with each change with it.
-// The panes scroll together, in one frame.
+// The result's problems and typos show as an editor's do, to be seen before it's applied. The panes
+// scroll together, in one frame.
 
 import { history, invertedEffects, isolateHistory, redo, undo } from '@codemirror/commands';
 import { syntaxHighlighting } from '@codemirror/language';
@@ -47,6 +48,9 @@ import { languageFor } from './languages.js';
 import { pairing, type Pairs } from './pairs.js';
 import { todoMarks } from './todos.js';
 import { linesText, mergeChanges, resolveConflict, type Lines, type MergeChange } from './merge.js';
+import { askingAgain } from './asking.js';
+import { goToProblem, problemHighlights, type AskProblems } from './problems.js';
+import { typoMarks, type Misspelled } from './typos.js';
 import { fullWidth } from './width.js';
 
 export interface MergeEditorProps {
@@ -63,6 +67,12 @@ export interface MergeEditorProps {
   todos?: (() => RegExp) | undefined;
   /** Puts in the closing one as a bracket or a quote's typed, read reactively. Default: neither. */
   pairs?: (() => Pairs) | undefined;
+  /** Asked for the result's problems, as an editor's are. Default: none show. */
+  problems?: AskProblems | undefined;
+  /** Read reactively: the problems are asked for again as what it reads changes. */
+  elsewhere?: (() => unknown) | undefined;
+  /** What tells the result's typos, read reactively. Default: none are marked. */
+  typos?: (() => Misspelled | undefined) | undefined;
   /** Given the merge's controls, once it shows. */
   control?: (merge: MergeControl) => void;
 }
@@ -219,6 +229,17 @@ const mergeTheme = EditorView.theme({
   // The frame scrolls, not each pane.
   '&': { height: 'auto' },
   '.cm-scroller': { overflowY: 'visible' },
+  // The counts stay in the frame's top right corner of the pane as it scrolls, over the text.
+  '.cerebro-problems': {
+    position: 'sticky',
+    top: '4px',
+    right: 'auto',
+    order: '-1',
+    alignSelf: 'flex-end',
+    height: '24px',
+    boxSizing: 'border-box',
+    margin: '4px 16px -28px 0',
+  },
 });
 
 /** The frame and its panes' layout, as a constructable sheet: the page allows no style element. */
@@ -258,9 +279,11 @@ export function MergeEditor(props: MergeEditorProps): Node {
   const language = languageFor(props.path);
   const settings = [new Compartment(), new Compartment(), new Compartment()] as const;
   const todos = kept((pattern: RegExp | undefined) => todoMarks(language !== undefined, pattern));
-  const configure = (): Extension => [
+  const typos = kept((wrong: Misspelled | undefined) => (wrong ? typoMarks(wrong) : []));
+  const configure = (editable: boolean): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
+    editable ? typos(props.typos?.()) : [],
     props.pairs ? pairing(props.pairs()) : [],
     textSize(props.fontSize?.()),
   ];
@@ -278,7 +301,22 @@ export function MergeEditor(props: MergeEditorProps): Node {
           ? [
               resolvers,
               history(),
-              // IntelliJ's keys, as the editor's.
+              props.problems
+                ? [
+                    problemHighlights(props.problems),
+                    keymap.of([
+                      ...DEFAULT_KEYS.nextProblem.map((key) => ({
+                        key,
+                        run: (view: EditorView) => goToProblem(view, true),
+                      })),
+                      ...DEFAULT_KEYS.previousProblem.map((key) => ({
+                        key,
+                        run: (view: EditorView) => goToProblem(view, false),
+                      })),
+                    ]),
+                  ]
+                : [],
+              // IntelliJ's keys, as the editor's: a dialog's editor gets none of the app's.
               keymap.of([
                 ...DEFAULT_KEYS.undo.map((key) => ({ key, run: undo, preventDefault: true })),
                 ...DEFAULT_KEYS.redo.map((key) => ({ key, run: redo, preventDefault: true })),
@@ -321,12 +359,13 @@ export function MergeEditor(props: MergeEditorProps): Node {
             ]
           : EditorState.readOnly.of(true),
         marks,
-        theme,
+        // First, so its rules come over the editor's.
         mergeTheme,
+        theme,
         syntaxHighlighting(highlight),
         shownFile.of(props.path),
         ...(language ? [language] : []),
-        compartment.of(configure()),
+        compartment.of(configure(editable)),
         EditorView.updateListener.of((update) => {
           if (!update.geometryChanged && !update.viewportChanged) return;
           // The spacers are in lines of the height measured: again when it's measured anew.
@@ -605,13 +644,14 @@ export function MergeEditor(props: MergeEditorProps): Node {
 
   refresh();
   const watch = effect(() => {
-    const configured = configure();
     for (const [i, view] of [views.yours, views.result, views.theirs].entries()) {
+      const configured = configure(view === views.result);
       view.dispatch({ effects: (settings[i] as Compartment).reconfigure(configured) });
     }
     queueMicrotask(refresh);
     return undefined;
   });
+  const again = askingAgain(views.result, props.elsewhere);
   props.control?.({
     text: () => views.result.state.doc.toString(),
     left: () => left.get(),
@@ -645,6 +685,7 @@ export function MergeEditor(props: MergeEditorProps): Node {
   });
   onCleanup(() => {
     watch.dispose();
+    again.dispose();
     for (const view of Object.values(views)) view.destroy();
   });
   return container;

@@ -39,8 +39,9 @@ const host = new FakeHost({
     };
   },
   'scratches.folder': () => SCRATCHES,
-  'tests.report': ({ coverage }: { coverage: boolean }) => ({
+  'tests.report': ({ coverage, reporter }: { coverage: boolean; reporter?: string }) => ({
     report: '/t/1.json',
+    ...(reporter ? { reporter: '/t/1.cjs' } : {}),
     ...(coverage ? { coverage: '/t/1' } : {}),
   }),
 });
@@ -54,7 +55,8 @@ const ran = async () => {
   await expect.poll(() => run.mock.calls).toHaveLength(1);
   return run.mock.calls[0]?.slice(0, 3);
 };
-const REPORT = '--reporter=default --reporter=json "--outputFile.json=/t/1.json"';
+const REPORT =
+  '--reporter=default --reporter=json "--reporter=/t/1.cjs" "--outputFile.json=/t/1.json"';
 
 beforeAll(async () => {
   vi.stubGlobal('cerebro', {});
@@ -224,7 +226,9 @@ describe('tests run from the Project view', () => {
     run.mockClear();
     runner = 'tsx --test';
     commands.execute(RUN);
-    expect((await ran())?.[2]).toBe('node --test "src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts}"');
+    expect((await ran())?.[2]).toMatch(
+      /^node --test --test-reporter=.* "src\/\*\*\/\*\.\{test,spec\}\.\{js,mjs,cjs,ts,mts,cts\}"$/,
+    );
     // Playwright measures none.
     run.mockClear();
     runner = '@playwright/test';

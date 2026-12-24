@@ -186,7 +186,7 @@ it('later', () => {});
       ]);
     await runs.runTests('/r', path);
     expect(run.mock.calls[0]?.[2]).toBe(
-      'npx vitest run s/m.test.ts --reporter=default --reporter=json "--outputFile.json=/t/1.json"',
+      'npx vitest run s/m.test.ts --reporter=default --reporter=json "--reporter=/t/1.cjs" "--outputFile.json=/t/1.json"',
     );
     const before = runsOf(path);
     reported('/t/1.json', path, [

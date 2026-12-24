@@ -3,7 +3,7 @@
 // JSON files are checked against the schema they name (`$schema`) or SchemaStore's for their name,
 // as VS Code's and IntelliJ's are.
 
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
@@ -31,9 +31,14 @@ import {
   type FormattingOptions,
   type Range,
   type TextEdit,
+  type WorkspaceEdit,
 } from 'vscode-languageserver/node';
 import { TextDocument, type Position } from 'vscode-languageserver-textdocument';
+import { URI } from 'vscode-uri';
 import { stylesIn } from './html-styles.js';
+import { webServer } from './index.js';
+import { projectFiles } from './project-files.js';
+import { linked, linksIn, relinked, type Link } from './web-links.js';
 
 /** Fetches a schema by its address: a file's from disk, any other over the network. */
 export type Fetch = (uri: string) => Promise<string>;
@@ -101,6 +106,15 @@ export function withChanges(action: CodeAction): CodeAction {
   return { ...action, edit: { changes } };
 }
 
+/** The kinds of file that link to others. */
+const LINKING = ['.html', '.htm', '.css', '.scss', '.less'];
+
+/** An address's path, the same however a client writes it (a Windows drive's case and colon). */
+const pathOf = (uri: string) => URI.parse(URI.parse(uri).toString()).path;
+const uriOf = (path: string) => URI.from({ scheme: 'file', path });
+const isFile = async (path: string) =>
+  (await stat(uriOf(path).fsPath).catch(() => undefined))?.isFile() === true;
+
 export interface WebOptions {
   fetch?: Fetch;
   /** Where SchemaStore's catalog is, or none to do without it. */
@@ -129,7 +143,11 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
   const html = getHTMLService();
   const isJSON = (document: TextDocument) =>
     document.languageId === 'json' || document.languageId === 'jsonc';
+  const served = webServer();
   let snippets = false;
+  let folders: string[] = [];
+  const links = (document: TextDocument): Link[] =>
+    linksIn(document, { html, css, sheet: sheets[document.languageId] });
   /** The style sheet at a place, its file's or an HTML file's own CSS, and the service for it. */
   const sheetAt = (uri: string, position: Position) => {
     const document = documents.get(uri);
@@ -141,7 +159,8 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     return { service: css, sheet: styles.sheet, parsed: css.parseStylesheet(styles.sheet) };
   };
 
-  connection.onInitialize(({ capabilities }) => {
+  connection.onInitialize(({ capabilities, workspaceFolders }) => {
+    folders = (workspaceFolders ?? []).map(({ uri }) => pathOf(uri));
     snippets = capabilities.textDocument?.completion?.completionItem?.snippetSupport === true;
     return {
       capabilities: {
@@ -158,6 +177,10 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
         foldingRangeProvider: true,
         // Style sheets' names: custom properties, variables, mixins, classes.
         renameProvider: { prepareProvider: true },
+        // Any file: a page or a style sheet may link to one of any kind.
+        workspace: {
+          fileOperations: { willRename: { filters: [{ pattern: { glob: '**/*' } }] } },
+        },
       },
     };
   });
@@ -267,7 +290,24 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     format(textDocument.uri, range, options),
   );
 
-  connection.onDefinition(({ textDocument, position }) => {
+  /** The folder a file's in, of those opened. */
+  const folderOf = (path: string) => folders.find((folder) => path.startsWith(`${folder}/`));
+
+  connection.onDefinition(async ({ textDocument, position }) => {
+    const document = documents.get(textDocument.uri);
+    if (!document || isJSON(document)) return null;
+    const offset = document.offsetAt(position);
+    const link = links(document).find(
+      ({ range }) =>
+        document.offsetAt(range.start) <= offset && offset <= document.offsetAt(range.end),
+    );
+    if (link) {
+      const from = pathOf(document.uri);
+      const found = await linked(link.path, from, folderOf(from) ?? '/', isFile);
+      if (!found) return null;
+      const start = { line: 0, character: 0 };
+      return { uri: uriOf(found.target).toString(), range: { start, end: start } };
+    }
     const at = sheetAt(textDocument.uri, position);
     if (!at) return null;
     return at.service.findDefinition(at.sheet, position, at.parsed);
@@ -299,6 +339,39 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     const at = sheetAt(textDocument.uri, position);
     if (!at) return null;
     return at.service.doRename(at.sheet, position, newName, at.parsed);
+  });
+
+  // Asked before the files move: what's in the way is where it is.
+  connection.workspace.onWillRenameFiles(async ({ files }): Promise<WorkspaceEdit | null> => {
+    const moves = new Map(files.map(({ oldUri, newUri }) => [pathOf(oldUri), pathOf(newUri)]));
+    const changes: Record<string, TextEdit[]> = {};
+    const known = new Map<string, Promise<boolean>>();
+    const there = (path: string) => {
+      const asked = known.get(path) ?? isFile(path);
+      known.set(path, asked);
+      return asked;
+    };
+    const open = new Map(documents.all().map((document) => [pathOf(document.uri), document]));
+    for (const folder of folders) {
+      for (const file of await projectFiles(uriOf(folder).fsPath, LINKING)) {
+        const from = URI.file(file).path;
+        const uri = uriOf(from).toString();
+        const text = open.get(from)?.getText() ?? (await readFile(file, 'utf8').catch(() => ''));
+        const languageId = served.languageOf(file) as string;
+        const document = TextDocument.create(uri, languageId, 0, text);
+        const edits: TextEdit[] = [];
+        for (const { range, path } of links(document)) {
+          const found = await linked(path, from, folder, there);
+          if (!found) continue;
+          const toTarget = moves.get(found.target) ?? found.target;
+          const toFrom = moves.get(from) ?? from;
+          const newText = relinked(path, { ...found, toTarget, from, toFrom });
+          if (newText !== path) edits.push({ range, newText });
+        }
+        if (edits.length > 0) changes[uri] = edits;
+      }
+    }
+    return Object.keys(changes).length > 0 ? { changes } : null;
   });
 
   connection.onCodeAction(({ textDocument, range, context }) => {

@@ -2,12 +2,12 @@
 // Playwright is (playwright-report.ts): what each event says is written as plain as it can be, and
 // the rest is done here (its events measured with Node 24.22.1).
 
+import { SO_FAR } from './report-so-far.js';
 import type { TestReport, TestResult } from './test-reports.js';
 
-/** The reporter: `1.cjs` writes `1.json`, and with coverage `1/coverage-final.json`. */
-export const NODE_REPORTER = `'use strict';
-// Cerebro's: what the tests found, for its Tests tool window.
-const { mkdirSync, writeFileSync } = require('node:fs');
+/** The reporter: `1.cjs` writes `1.json`, `1.part.json` as it goes, and with coverage `1/coverage-final.json`. */
+export const NODE_REPORTER = `${SO_FAR}// Cerebro's: what the tests found, for its Tests tool window.
+const { mkdirSync } = require('node:fs');
 const { inspect } = require('node:util');
 module.exports = async function* (source) {
   const events = [];
@@ -32,7 +32,9 @@ module.exports = async function* (source) {
       within: failureType === 'subtestsFailed',
       error: details.error && (typeof cause === 'string' ? cause : (cause?.stack ?? inspect(cause ?? message))),
     });
+    soon(() => ({ events, printed }));
   }
+  over();
   const base = __filename.replace(/\\.cjs$/, '');
   writeFileSync(base + '.json', JSON.stringify({ events, printed }));
   if (covered) {

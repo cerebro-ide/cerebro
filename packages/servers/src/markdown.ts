@@ -6,11 +6,8 @@
 // Asked about a place that's neither a link nor a heading, it fails rather than find nothing, so
 // Cerebro looks the word up by name instead: a function a document mentions.
 
-import { execFile } from 'node:child_process';
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import { promisify } from 'node:util';
 import MarkdownIt from 'markdown-it';
 import {
   CancellationToken,
@@ -38,6 +35,7 @@ import {
   type IWorkspace,
 } from 'vscode-markdown-languageservice';
 import { URI } from 'vscode-uri';
+import { projectFiles } from './project-files.js';
 
 /**
  * What's a problem: links to files, headings and references' definitions that aren't there twice or
@@ -58,34 +56,8 @@ const isMarkdown = (path: string) => path.toLowerCase().endsWith('.md');
 /** A file's address, the same however a client writes it (a Windows drive's case and colon). */
 const keyOf = (uri: string) => URI.parse(uri).toString();
 
-/**
- * A folder's Markdown files: those git has or would take, so not an ignored copy of the project
- * (an agent's worktree in it); without git, all but `node_modules`' and hidden folders'.
- */
-export async function markdownFiles(folder: string): Promise<string[]> {
-  try {
-    const { stdout } = await promisify(execFile)(
-      'git',
-      ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.md', '*.MD'],
-      { cwd: folder, maxBuffer: 64 * 1024 * 1024 },
-    );
-    return [...new Set(stdout.split('\0'))].filter(Boolean).map((path) => join(folder, path));
-  } catch {
-    const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
-    const found = await Promise.all(
-      entries.map(async (entry) => {
-        const path = join(folder, entry.name);
-        if (entry.isDirectory()) {
-          return entry.name === 'node_modules' || entry.name.startsWith('.')
-            ? []
-            : markdownFiles(path);
-        }
-        return isMarkdown(entry.name) ? [path] : [];
-      }),
-    );
-    return found.flat();
-  }
-}
+/** A folder's Markdown files. */
+export const markdownFiles = (folder: string): Promise<string[]> => projectFiles(folder, ['.md']);
 
 /** Headings named without their `#`s, which the library leaves on, as VS Code shows them. */
 export function named(symbols: readonly DocumentSymbol[]): DocumentSymbol[] {
@@ -183,7 +155,8 @@ export function serveMarkdown(input: Readable, output: Writable): void {
         workspace: {
           fileOperations: {
             willRename: {
-              filters: [{ pattern: { glob: '**/*.md', options: { ignoreCase: true } } }],
+              // Any file: a link may go to one of any kind.
+              filters: [{ pattern: { glob: '**/*' } }],
             },
           },
         },
@@ -307,7 +280,7 @@ export function serveMarkdown(input: Readable, output: Writable): void {
       newUri: URI.parse(newUri),
     }));
     for (const { oldUri, newUri } of moves) {
-      const document = await documentAt(oldUri);
+      const document = isMarkdown(oldUri.path) ? await documentAt(oldUri) : undefined;
       const key = newUri.toString();
       if (document) moving.set(key, TextDocument.create(key, 'markdown', 0, document.getText()));
     }

@@ -18,7 +18,7 @@
 // or nowhere: into the row (an area over it), before or after it (a line).
 
 import { onCleanup, type Child } from '@cerebro-ide/jsx';
-import { effect, makeObservable, signal, untracked } from '@cerebro-ide/reactive';
+import { computed, effect, makeObservable, signal, untracked } from '@cerebro-ide/reactive';
 import type { TreeModel, TreeRow } from './model.js';
 
 /** Where dragged rows go: into a row, or before or after it; into the tree itself, `key` undefined. */
@@ -91,6 +91,9 @@ const OVERSCAN = 8;
 /** How far each level is indented, as WebStorm (measured). */
 const INDENT = 19;
 
+/** What ends a press: a drag begun cancels it. */
+const RELEASES = ['pointerup', 'pointercancel'] as const;
+
 class Viewport {
   top = 0;
   height = 0;
@@ -121,6 +124,49 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
   /** While a press is focusing the tree. */
   let pointing = false;
   const dragging = new Dragging<T>();
+  /** Whether a row is pressed. */
+  const pressed = signal(false);
+  /** The rows drawn, from `first` to before `last`, and how high. */
+  let drawn: { rows: readonly TreeRow<T>[]; first: number; last: number; height: number } = {
+    rows: [],
+    first: 0,
+    last: 0,
+    height: 0,
+  };
+  /**
+   * The rows to draw: another only when they change, and none while one is pressed, as a press and its
+   * release make a click only on the same element (macOS's CI, 2026-12-24: a scroll of 9 px between
+   * them lost it; so would a file an agent writes).
+   */
+  const drawing = computed(() => {
+    if (pressed.get()) return drawn;
+    const rows = model.rows;
+    const height = rowHeight();
+    const first = Math.max(0, Math.floor(viewport.top / height) - OVERSCAN);
+    const last = Math.min(
+      rows.length,
+      Math.ceil((viewport.top + viewport.height) / height) + OVERSCAN,
+    );
+    const same =
+      rows === drawn.rows &&
+      first === drawn.first &&
+      last === drawn.last &&
+      height === drawn.height;
+    if (!same) drawn = { rows, first, last, height };
+    return drawn;
+  });
+  /** A row's pressed until its release has made a click, or it's dragged. */
+  const press = () => {
+    pressed.set(true);
+    const released = () => {
+      for (const type of RELEASES) window.removeEventListener(type, released, true);
+      // The click comes within the release's task: a timer runs after it.
+      setTimeout(() => {
+        pressed.set(false);
+      });
+    };
+    for (const type of RELEASES) window.addEventListener(type, released, true);
+  };
 
   /** Where rows dragged over a point of the tree would go, from the row under it. */
   const dropAt = (event: DragEvent): TreeDrop | undefined => {
@@ -419,7 +465,9 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
         endDrag();
         if (target) props.drag?.drop(nodes, target);
       }}
-      on:pointerdown={() => {
+      on:pointerdown={(event) => {
+        // Not its scrollbar, whose release isn't told.
+        if ((event.target as Element).closest('.cerebro-tree-row')) press();
         // The focus a press gives comes within its task: a timer runs after it.
         pointing = true;
         setTimeout(() => {
@@ -443,17 +491,12 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
         }}
       >
         {() => {
-          const rows = model.rows;
+          const { rows, first, last } = drawing.get();
           const fresh = rows !== fitted;
           fitted = rows;
           queueMicrotask(() => {
             fit(fresh);
           });
-          const first = Math.max(0, Math.floor(viewport.top / rowHeight()) - OVERSCAN);
-          const last = Math.min(
-            rows.length,
-            Math.ceil((viewport.top + viewport.height) / rowHeight()) + OVERSCAN,
-          );
           return rows.slice(first, last).map((row, i) => <Row row={row} index={first + i} />);
         }}
       </div>

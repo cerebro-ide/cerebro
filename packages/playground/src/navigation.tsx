@@ -503,8 +503,9 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
   };
   /**
    * Find Usages of a file or a folder: where its path is written, by its language server, as an
-   * import's is; else, as in a page's `src` or a style sheet's `url`, which none knows of, the lines
-   * with its name. Not those in it.
+   * import's is; else the lines with its name, as for a picture, which no server knows the imports
+   * of. Links in documents, pages and style sheets, which go to any file, don't tell of those, so
+   * they're with them. Not those in it.
    */
   const fileUsages = async (node: FileNode): Promise<Occurrences> => {
     const { path, name, kind } = node;
@@ -524,12 +525,21 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
         uses: match.ranges.map(([, end]) => usageType(match.text, end, false)),
       }));
     };
-    const matches = known.length > 0 ? await linesAt(known) : await byName();
+    const linksOnly = known.every((at) => /\.(md|html?|css|scss|less)$/i.test(at.path));
+    const named = known.length === 0 || (linksOnly && !/\.md$/i.test(path));
+    const matches = await linesAt(known);
+    if (named) {
+      const seen = new Set(matches.map((match) => `${match.path}:${String(match.line)}`));
+      matches.push(
+        ...(await byName()).filter((match) => !seen.has(`${match.path}:${String(match.line)}`)),
+      );
+      matches.sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line);
+    }
     const tab = `Usages of '${name}'`;
     return {
       worktree,
       tab,
-      title: `${tab} in Project${known.length > 0 ? '' : ', by name'}`,
+      title: `${tab} in Project${named ? ', by name' : ''}`,
       matches,
       limited: false,
       noun: ['usage', 'usages'],

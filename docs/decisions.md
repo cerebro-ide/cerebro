@@ -59,7 +59,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Notifications (2026-11-08)](#notifications-2026-11-08): IntelliJ's balloons and the Notifications tool window's timeline, from its source and theme; a commit says how it went in one
 - [Code Style: the indent (2026-11-08)](#code-style-the-indent-2026-11-08): IntelliJ's options and defaults, a file's indent detected as IntelliJ's, shown on the status bar, with its menu
 - [Updating the project (2026-11-09)](#updating-the-project-2026-11-09): IntelliJ's Update Project (Git → Update Project…, Ctrl+T, and the Push banner's Update project…): its dialog, Merge or Rebase; fetch, then merge or rebase, local changes in the way shelved or stashed; Updating… on the status bar; how it went in IntelliJ's words, with View Commits; at conflicts, the Conflicts dialog, then on (changed 2026-11-11)
-- [Merge conflicts (2026-11-09)](#merge-conflicts-2026-11-09): IntelliJ's Conflicts dialog (Accept Yours, Accept Theirs, Merge…) and its merge window, three panes kept level, in its colours; from Git → Resolve Conflicts…, the Commit window's Merge Conflicts group, and Update Project; Resolve Simple Conflicts, Group by directory and undo in the merge window (2026-11-13)
+- [Merge conflicts (2026-11-09)](#merge-conflicts-2026-11-09): IntelliJ's Conflicts dialog (Accept Yours, Accept Theirs, Merge…) and its merge window, three panes kept level, in its colours; from Git → Resolve Conflicts…, the Commit window's Merge Conflicts group, and Update Project; Resolve Simple Conflicts, Group by directory and undo in the merge window (2026-11-13); the result's problems and typos shown (2026-12-24)
 - [The editor's Git submenu (2026-11-13)](#the-editors-git-submenu-2026-11-13): IntelliJ's `Git.ContextMenu` in the editor's context menu, its tabs' and the Project view's, after Local History: the file's actions, Resolve Conflicts, then the repository's, of the commands Cerebro has
 - [A Markdown file's preview (2026-11-13)](#a-markdown-files-preview-2026-11-13): Editor, Editor and Preview, or Preview, from three buttons at the tab bar's end, as IntelliJ's Markdown editor; the split turned round, dragged and kept
 - [A tool window's shortcut activates it (2026-11-12)](#a-tool-windows-shortcut-activates-it-2026-11-12): Alt+1, Alt+9 and the rest show the window with its content focused, or hide it if it has the focus, as IntelliJ's
@@ -1123,6 +1123,10 @@ to change:
   folders), the view (virtualisation, keys, mouse, real input), the host listing a real folder, and
   e2e: a throwaway repository's tree, a folder opened, a file opened. Fails without the host's
   files.
+- **Rows stay as drawn while one is pressed** (added 2026-12-24), in every tree: a press and its release
+  make a click only on the same element, and every scroll and every file changed drew all the rows
+  anew. On macOS's CI a scroll of 9 px between the two lost a click in the Commit window; a file an
+  agent writes would have too. A scroll within the same rows draws none again.
 
 ## Creating and removing worktrees (2026-10-26)
 
@@ -2272,6 +2276,22 @@ editor, they give more. Claude's choices, open to change.
     at the page's top.
   - **Not yet:** what a script loaded by `<script src>` declares; inlay hints, folding, call and type
     hierarchies and formatting by TypeScript in a page.
+- **Links to files** (added 2026-12-24): a page's `src`s and `href`s, and `url()`s and imports in its
+  CSS and in style sheets, are changed as a file they go to, of any kind, is renamed or moved, alone
+  or with its folder, and as the page or the style sheet itself is moved. Ctrl+click goes to the
+  file, and Find Usages of a file lists them. Where they are, the libraries say (`web-links.ts`).
+  Claude's choices, open to change:
+  - Each stays as it was written: `./`, what's after a `?` or a `#`, and in Sass and Less a name
+    without its extension, a partial's without its `_`, a folder's `_index.scss`.
+  - One from the root (`/css/main.css`) goes to the nearest folder above the page that has it, as
+    which folder the site is served from, the files don't say. A bundler's `public` folder isn't
+    looked in.
+  - Left alone: links to no file there, those with a template's or Sass's marks (`{`), those of a page
+    with a `<base>`, and a bundler's `~module`.
+  - On this repository a rename takes 1.3 s to ask the first time, the servers starting, and 50 ms
+    after (measured).
+  - **Not yet:** `srcset`, `composes: a from './b.css'`, links to a folder; problems for links that go
+    nowhere; paths completed.
 - **From a class to its styles** (added 2026-12-24): Go to Declaration, a Ctrl+click and Quick Definition
   on a class or an id in HTML's and JSX's `class`, `className` and `id` go to the rules that name it, or
   list them by their selectors, as WebStorm's (from memory, a claim). JSX's strings within braces count
@@ -4962,7 +4982,8 @@ memory, a claim.
   edit has settled, 200 lines at a time, so typing doesn't wait. The marks are still made at once, for
   what's in view. The Problems window doesn't list them, nor does the error stripe mark them: what they'd
   bury there is worse than a typo.
-- **Not yet:** a merge; names in languages whose grammar doesn't tell a declaration; a
+- **In a merge's result too** (added 2026-12-24): marked, counted and gone to (see "Merge conflicts").
+- **Not yet:** Alt+Enter in a merge; names in languages whose grammar doesn't tell a declaration; a
   project's own dictionary; other languages.
 
 ## Actions on Save (2026-12-24)
@@ -5072,8 +5093,9 @@ from memory: its help pages couldn't be read that day.
 - **A file's or a folder's** (added 2026-12-24), from the Project view's menu or its key there: who
   imports it. They're the places renaming it would change (LSP's `workspace/willRenameFiles`, which
   only asks: nothing's renamed), so an import by an alias or without the extension counts. Where the
-  servers know of none, as for an image, a style sheet or a page's `<script src>`, they're the lines
-  with the file's name, "by name" in the title. Its own mentions of itself aren't usages.
+  servers know of none, or only of links in documents, pages and style sheets, the lines with the
+  file's name are with them, "by name" in the title: no server knows who imports a picture or a style
+  sheet from a script. Its own mentions of itself aren't usages.
 - **Not yet:** Find Usages' own options.
 
 ## Every file's diff in one tab (2026-12-23)
@@ -5747,8 +5769,12 @@ recommendations", the library. The rest is Claude's choice, open to change.
   a heading's links in 160 ms (measured).
 - **A move is asked about before it's made,** and the library expects it made: the file is shown to
   it where it goes meanwhile, and its edits are given for where it is.
-- **Not yet:** links in a Markdown file to a file of another kind that's renamed (its own
-  language's server is asked, not Markdown's).
+- **Links to a file of any kind follow it** (added 2026-12-24): a README's to a script or a picture as
+  it's renamed or moved, alone or with its folder, and Find Usages of the file lists them. Markdown's
+  server is asked of every rename (`links` in its spec), so it's started by one, and goes once idle as the others do.
+  Before, a folder moved with a document that links to a script in it had that link changed to go to
+  where the script had been.
+
 ## Keys go to the open popup (2026-12-22)
 
 Proposed from the known gaps; Ido (2026-12-22): "yes to both, i go with your recommendations".
@@ -6248,7 +6274,18 @@ change.
     run in the tab, its shell's end and its closing end it too, as the runner may write no report then;
     one it writes all the same is shown. Of two at once in a worktree, it's the one begun last.
     Sublime Text's keymap has none, as those keys are its bookmarks'.
-- **Not yet:** the tree while the tests run; debugging; Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
+  - **It fills in as the run goes** (added 2026-12-24), so a failure is read, and the run stopped, before
+    the rest has ended: at most every 300 ms, each test still to run with an empty circle, and the
+    counts so far. The first failure is selected as it comes; what a person has selected, opened or
+    closed since stays so, to the run's end. A run stopped keeps what it had found.
+    - Vitest is given a reporter of Cerebro's too, beside its `json`, which writes only as it ends;
+      Playwright's and Node's write what they have so far as well (all three seen in the app; Vitest
+      takes its reporter by a Windows path too, measured).
+    - Node tells of a group's tests once the group ends, and of a file's once those before it have, so
+      its tree comes in larger pieces and says nothing of what's still to run (measured).
+    - Jest's shows at its end: a reporter given by its command takes the place of the project's own, a
+      claim. The gutter's marks change at the end, for every runner.
+- **Not yet:** Jest's tree while its tests run; debugging; Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)
@@ -7936,6 +7973,18 @@ Ido, 2026-11-09 ("Update first, conflicts next", then "next"): IntelliJ's Confli
     changes, each pane's caret goes to the first change left, which is scrolled to, as IntelliJ's
     (`doScrollToChange`). Claude's, open to change: it's centred (CodeMirror's), where IntelliJ's
     `makeVisible` wasn't read.
+- **The result's problems** (added 2026-12-24): its errors and warnings, from the language server and
+  the project's linters, and its typos, marked in the Result as in an editor, asked again as changes
+  are taken: a name both sides declared, or an import one side dropped, shows before Apply rather
+  than after. The counts stay at the pane's top right as it scrolls; F2 and Shift+F2 go through them.
+  Claude's, open to change:
+  - Only the Result's: the two sides are what each branch already has.
+  - The keys are IntelliJ's, whatever the keymap, as undo's here: a dialog's editor gets none of the
+    app's keys.
+  - Apply doesn't ask about errors left: a merge may need another file's to be right.
+  - The server is given the file's own text back when the merge is cancelled, or it would go on
+    answering for other files with a result that was dropped.
+  - **Not yet:** Alt+Enter and its fixes there.
 - **Group by directory** (added 2026-11-13), the Conflicts dialog's checkbox under its list, as
   IntelliJ's (`OneShotMergeFlowDelegate`, `MultipleFileMergeDialog`, VcsBundle's words, read from
   its source): off to start with, and kept (IntelliJ's `GROUP_MULTIFILE_MERGE_BY_DIRECTORY`, a

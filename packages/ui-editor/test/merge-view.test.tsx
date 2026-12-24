@@ -5,7 +5,13 @@ import { signal } from '@cerebro-ide/reactive';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EditorView } from '@codemirror/view';
 import { userEvent } from 'vitest/browser';
-import { MergeEditor, type MergeControl, type MergeEditorProps, shownIn } from '../src/index.js';
+import {
+  MergeEditor,
+  type MergeControl,
+  type MergeEditorProps,
+  type Misspelled,
+  shownIn,
+} from '../src/index.js';
 
 let cleanup: (() => void) | undefined;
 
@@ -84,6 +90,74 @@ describe('the merge editor', () => {
     expect(control.modified()).toBe(false);
     const colour = getComputedStyle(yours.querySelector('.cm-merge3-modified') as Element);
     expect(colour.backgroundColor).toBe('rgb(56, 85, 112)');
+  });
+
+  it('shows the result’s problems and typos, asked again as it’s merged and as told, the count kept in view', async () => {
+    const text = Array.from({ length: 60 }, (_, i) => `// line ${String(i)}\n`).join('');
+    const asked: string[] = [];
+    const files = signal(0);
+    const wrong = signal<Misspelled | undefined>(
+      (words) => new Set(words.filter((word) => word === 'speling')),
+    );
+    const { root, control, yours, result, theirs } = mount({
+      path: 'a.ts',
+      base: text,
+      yours: `// speling\n${text}`,
+      theirs: text,
+      problems: (text) => {
+        asked.push(text);
+        return Promise.resolve([
+          {
+            from: { line: 50, column: 0 },
+            to: { line: 50, column: 7 },
+            severity: 'error',
+            message: 'Broken.',
+          },
+        ]);
+      },
+      elsewhere: () => files.get(),
+      typos: () => wrong.get(),
+    });
+    // As high as its window's room for it, as the app gives it.
+    (root.host as HTMLElement).style.height = '400px';
+    const counts = () =>
+      [...root.querySelectorAll('.cerebro-problems__count')].map((c) => c.textContent);
+    await expect.poll(counts).toEqual(['1']);
+    for (const side of [yours, theirs]) {
+      expect(side.querySelector('.cerebro-problem, .cerebro-problems, .cerebro-typo')).toBeNull();
+    }
+    files.set(1);
+    await expect.poll(() => asked).toEqual([text, text]);
+    control.applyNonConflicting('all');
+    await expect.poll(() => asked.at(-1)).toBe(`// speling\n${text}`);
+    await expect.poll(counts).toEqual(['1', '1']);
+    expect(result.querySelector('.cerebro-typo')?.textContent).toBe('speling');
+    // At the pane's top right, over the text, and there still with the frame scrolled.
+    const corner = result.querySelector('.cerebro-problems') as HTMLElement;
+    const pane = result.getBoundingClientRect();
+    expect(result.querySelector('.cm-line')?.getBoundingClientRect().top).toBeLessThan(
+      pane.top + 10,
+    );
+    const top = corner.getBoundingClientRect().top;
+    expect(pane.right - corner.getBoundingClientRect().right).toBe(16);
+    const content = result.querySelector('.cm-content') as HTMLElement;
+    content.focus();
+    await userEvent.keyboard('{F2}');
+    await expect
+      .poll(() => (root.querySelector('.cm-merge3') as Element).scrollTop)
+      .toBeGreaterThan(100);
+    expect(corner.getBoundingClientRect().top).toBe(top);
+    await expect
+      .poll(() => result.querySelector('.cerebro-problem--error')?.textContent)
+      .toBe('// line');
+    // The same one going back, the only error.
+    const view = EditorView.findFromDOM(result as HTMLElement) as EditorView;
+    const at = view.state.selection.main.head;
+    view.dispatch({ selection: { anchor: 0 } });
+    await userEvent.keyboard('{Shift>}{F2}{/Shift}');
+    expect(view.state.selection.main.head).toBe(at);
+    wrong.set(undefined);
+    await expect.poll(() => result.querySelector('.cerebro-typo')).toBeNull();
   });
 
   it('puts in the closing bracket as one’s typed in the result, where asked to', async () => {

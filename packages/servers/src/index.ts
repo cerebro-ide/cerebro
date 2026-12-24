@@ -63,6 +63,8 @@ export interface ServerSpec {
     languageId: string;
     in: (path: string, text: string) => Promise<Embedded | undefined>;
   };
+  /** Whether its files link to files of any kind, so it's asked of each one renamed. */
+  links?: boolean;
   /** The server that formats its files, when it doesn't. */
   formatter?: ServerSpec | undefined;
 }
@@ -276,6 +278,7 @@ export function webServer(
       const id = ext === undefined ? undefined : WEB[ext];
       return id === 'json' && JSONC.test(path) ? 'jsonc' : id;
     },
+    links: true,
     embeds: {
       server: 'typescript',
       languageId: 'javascript',
@@ -300,6 +303,7 @@ export function markdownServer(
   return {
     id: 'markdown',
     languageOf: (path) => (extension(path) === '.md' ? 'markdown' : undefined),
+    links: true,
     command: () => ({ command: node, args: [entry] }),
   };
 }

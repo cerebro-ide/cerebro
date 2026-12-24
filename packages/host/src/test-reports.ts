@@ -2,7 +2,8 @@
 // (Jest's JSON, which Vitest's `json` reporter writes too), into a file given to them here, in a
 // folder of the host's own, and each is read once it's written whole, told of, and removed (their
 // form measured with Vitest 5.0.5 and the Jest of 2026-12-24); Playwright and Node's own runner by a
-// reporter given to them (playwright-report.ts, node-test-report.ts).
+// reporter given to them (playwright-report.ts, node-test-report.ts). What a run has found so far is
+// told of too, but for Jest's (report-so-far.ts).
 
 import { rmSync, watch, type FSWatcher } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -17,6 +18,8 @@ import {
   playwrightFiles,
   type PlaywrightWritten,
 } from './playwright-report.js';
+import { partOf } from './report-so-far.js';
+import { VITEST_REPORTER } from './vitest-report.js';
 
 /** A test, by its groups' names and its own, a space between; without `passed`, it wasn't run. */
 export interface TestResult {
@@ -25,6 +28,8 @@ export interface TestResult {
   groups: string[];
   title: string;
   passed?: boolean;
+  /** Still to run, or running. */
+  waiting?: true;
   /** How long it took, in ms. */
   duration?: number;
   /** What it failed with, and where in the project. */
@@ -34,6 +39,8 @@ export interface TestResult {
 /** A run's report, by the file it was asked to write: the tests of each file. */
 export interface TestReport {
   report: string;
+  /** What's found so far, of a run that goes on. */
+  soFar?: true;
   files: {
     path: string;
     tests: TestResult[];
@@ -82,6 +89,7 @@ export function testReportOf(report: string, text: string): TestReport {
       path: name,
       tests: assertionResults.map((test) => {
         const named = { name: test.fullName, groups: test.ancestorTitles, title: test.title };
+        if (test.status === 'waiting') return { ...named, waiting: true };
         if (test.status !== 'passed' && test.status !== 'failed') return named;
         const failure = failureOf((test.failureMessages ?? []).join('\n\n'));
         return {
@@ -100,13 +108,20 @@ export function testReportOf(report: string, text: string): TestReport {
 /** Beside its report: the reporter's named after it. */
 const reporterOf = (report: string) => report.replace(/json$/, 'cjs');
 
+/** What each runner is given to report with. */
+const REPORTERS = {
+  vitest: VITEST_REPORTER,
+  playwright: PLAYWRIGHT_REPORTER,
+  node: NODE_REPORTER,
+};
+
 /** Where a run writes what it says. */
 export interface AskedReport {
   /** The file for its tests' results. */
   report: string;
   /** The folder for which lines it ran, where that's asked for. */
   coverage?: string;
-  /** The reporter that writes the report, as its runner is given it, where that's asked for. */
+  /** The reporter that tells of the run, as its runner is given it, where that's asked for. */
   reporter?: string;
 }
 
@@ -130,8 +145,8 @@ export class TestReports {
   #folder: Promise<string> | undefined;
   #made: string | undefined;
   #watcher: FSWatcher | undefined;
-  /** Those not written yet. */
-  readonly #awaited = new Set<string>();
+  /** Those not written yet, with what was last found so far of each. */
+  readonly #awaited = new Map<string, string>();
   /** The folders for the coverage of those not written yet, by their reports. */
   readonly #coverage = new Map<string, string>();
   #count = 0;
@@ -144,22 +159,21 @@ export class TestReports {
 
   /**
    * A file for a run's report, and a folder for its coverage if it's asked for: neither there yet, in
-   * a folder made the first time. For Playwright and Node, the reporter that writes the report too.
+   * a folder made the first time. For Vitest, Playwright and Node, the reporter to give them too.
    */
   async next(
-    asked: { coverage?: boolean; reporter?: 'playwright' | 'node' } | undefined,
+    asked: { coverage?: boolean; reporter?: keyof typeof REPORTERS } | undefined,
   ): Promise<AskedReport> {
     this.#folder ??= this.#make();
     const folder = join(await this.#folder, String(++this.#count));
     const report = `${folder}.json`;
-    this.#awaited.add(report);
+    this.#awaited.set(report, '');
     const given: AskedReport = { report };
     if (asked?.reporter) {
       const file = reporterOf(report);
-      const forNode = asked.reporter === 'node';
-      await writeFile(file, forNode ? NODE_REPORTER : PLAYWRIGHT_REPORTER);
+      await writeFile(file, REPORTERS[asked.reporter]);
       // Node imports it, which on Windows takes no path.
-      given.reporter = forNode ? pathToFileURL(file).href : file;
+      given.reporter = asked.reporter === 'node' ? pathToFileURL(file).href : file;
     }
     if (asked?.coverage) {
       this.#coverage.set(report, folder);
@@ -176,7 +190,7 @@ export class TestReports {
     let looked = Promise.resolve();
     this.#watcher = watch(folder, () => {
       looked = looked.then(async () => {
-        for (const file of this.#awaited) await this.#look(file);
+        for (const file of this.#awaited.keys()) await this.#look(file);
       });
     });
     return folder;
@@ -188,13 +202,31 @@ export class TestReports {
       found = testReportOf(file, await readFile(file, 'utf8'));
     } catch {
       // Not there, or not whole yet: it's looked at again as more is written.
+      await this.#lookSoFar(file);
       return;
     }
     this.#awaited.delete(file);
-    await Promise.all([file, reporterOf(file)].map((each) => rm(each, { force: true })));
+    await Promise.all(
+      [file, partOf(file), reporterOf(file)].map((each) => rm(each, { force: true })),
+    );
     this.told(found);
     const folder = this.#coverage.get(file);
     if (folder !== undefined) void this.#cover(file, folder);
+  }
+
+  /** Tells of what a run has found so far, where that's more than was told. */
+  async #lookSoFar(file: string): Promise<void> {
+    const text = await readFile(partOf(file), 'utf8').catch(() => '');
+    if (text === this.#awaited.get(file)) return;
+    try {
+      const { report, files } = testReportOf(file, text);
+      this.#awaited.set(file, text);
+      // Node's says of a file before of any test in it.
+      const begun = files.filter(({ tests, failure }) => tests.length > 0 || failure !== undefined);
+      this.told({ report, soFar: true, files: begun });
+    } catch {
+      // Half written: the next is whole.
+    }
   }
 
   /**

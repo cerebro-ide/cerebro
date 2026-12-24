@@ -4,9 +4,10 @@
 // as a run ends, beside the Terminal the run is in, on the first that failed. A double click or Enter
 // goes to a test; Next and Previous Occurrence go through those that failed. The toolbar runs it all
 // again, with coverage if asked (test-coverage.ts), or those that failed alone, and hides what passed or was ignored.
+// It fills in as the run goes, where its runner says what it has found so far.
 
 import { onCleanup } from '@cerebro-ide/jsx';
-import { effect, signal, untracked, type Signal } from '@cerebro-ide/reactive';
+import { computed, effect, signal, untracked, type Signal } from '@cerebro-ide/reactive';
 import { Splitter } from '@cerebro-ide/ui-layout';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
@@ -27,7 +28,7 @@ import {
 } from './test-results.js';
 import { testsIn } from './test-runs.js';
 
-type State = 'passed' | 'failed' | 'ignored';
+type State = 'passed' | 'failed' | 'ignored' | 'waiting';
 
 /** A file, a group or a test. */
 interface TestNode {
@@ -45,27 +46,33 @@ interface TestNode {
   failure?: string;
 }
 
-/** A node's state from those under it: failed if any did, and ignored if all were. */
+/** A node's state from those under it: failed once any did, waiting for any, and ignored if all were. */
 const stateOf = (children: readonly TestNode[]): State =>
-  (['failed', 'passed'] as const).find((state) => children.some((c) => c.state === state)) ??
-  'ignored';
+  (['failed', 'waiting', 'passed'] as const).find((state) =>
+    children.some((c) => c.state === state),
+  ) ?? 'ignored';
 
-/** A group's children: its tests, and the groups in it where each is first met. */
+/**
+ * A group's children: its tests, and the groups in it where each is first met. In a run `over`, one
+ * still to run then wasn't.
+ */
 function childrenOf(
   tests: readonly TestFound[],
   parent: Pick<TestNode, 'key' | 'path' | 'name'>,
   depth: number,
+  over: boolean,
 ): TestNode[] {
   const nodes: TestNode[] = [];
   const groups = new Set<string>();
   tests.forEach((test, index) => {
     const title = test.groups[depth];
     if (title === undefined) {
-      const { passed, duration = 0, failure } = test;
+      const { passed, waiting, duration = 0, failure } = test;
+      const unrun = waiting && !over ? 'waiting' : 'ignored';
       nodes.push({
         key: `${parent.key}/${String(index)}`,
         title: test.title,
-        state: passed === undefined ? 'ignored' : passed ? 'passed' : 'failed',
+        state: passed === undefined ? unrun : passed ? 'passed' : 'failed',
         duration,
         children: [],
         path: parent.path,
@@ -79,7 +86,7 @@ function childrenOf(
     const name = parent.name === undefined ? title : `${parent.name} ${title}`;
     const group = { key: `${parent.key}/${title}`, path: parent.path, name };
     const within = tests.filter((other) => other.groups[depth] === title);
-    const children = childrenOf(within, group, depth + 1);
+    const children = childrenOf(within, group, depth + 1, over);
     nodes.push({ ...group, title, children, ...summed(children) });
   });
   return nodes;
@@ -90,9 +97,9 @@ const summed = (children: readonly TestNode[]) => ({
   duration: children.reduce((sum, { duration }) => sum + duration, 0),
 });
 
-function fileNode({ path, tests, failure }: FileFound): TestNode {
+function fileNode({ path, tests, failure }: FileFound, over: boolean): TestNode {
   const file = { key: path, path };
-  const children = childrenOf(tests, file, 0);
+  const children = childrenOf(tests, file, 0, over);
   return {
     ...file,
     title: path.slice(path.lastIndexOf('/') + 1),
@@ -107,9 +114,10 @@ const took = (ms: number) =>
   ms < 1000 ? `${String(Math.round(ms))} ms` : `${(ms / 1000).toFixed(1)} s`;
 
 /** The run in a line, as WebStorm's: "Tests failed: 1, passed: 3 of 4 tests – 38 ms". */
-function summary({ files }: TestRun): string {
+function summary({ files }: TestRun, over: boolean): string {
   const tests = files.flatMap((file) => file.tests);
-  const count = (passed: boolean | undefined) => tests.filter((t) => t.passed === passed).length;
+  const count = (passed: boolean | undefined) =>
+    tests.filter((t) => t.passed === passed && (over || !t.waiting)).length;
   const counts = [
     ['failed', count(false)],
     ['passed', count(true)],
@@ -137,7 +145,9 @@ const shows = Object.fromEntries(
 ) as Record<(typeof SHOWN)[number][0], Signal<boolean>>;
 
 const isShown = ({ state, children }: TestNode): boolean =>
-  state === 'failed' || (children.length > 0 ? children.some(isShown) : shows[state].get());
+  state === 'failed' ||
+  state === 'waiting' ||
+  (children.length > 0 ? children.some(isShown) : shows[state].get());
 
 /** The tree shown, which the toolbar acts on. */
 const shownTree = signal<TreeModel<TestNode> | undefined>(undefined);
@@ -240,27 +250,31 @@ export function setupTestsWindow({
 
 /** The active worktree's last run; `open` opens a place in a file. */
 export function TestsView(props: { services: MenuServices; open: OpenLine }) {
+  const shown = computed(() => runShown()?.report);
   return (
     <div class="playground-occurrences">
       {() => {
-        const run = runShown();
-        // Before its first ends, with the toolbar to stop it.
-        if (!run) {
+        // The same as what it found changes: kept as it's looked at while the run goes.
+        const report = shown.get();
+        // Before its first finds anything, with the toolbar to stop it.
+        if (report === undefined) {
           return running() ? (
-            <Toolbar services={props.services} summary="" />
+            <Toolbar services={props.services} summary={() => ''} />
           ) : (
             <p class="playground-project__empty">No tests were run</p>
           );
         }
         // Made without tracking: the tree's model reads and writes its own state as it's made.
-        return untracked(() => <Run run={run} services={props.services} open={props.open} />);
+        return untracked(() => (
+          <Run first={runShown() as TestRun} services={props.services} open={props.open} />
+        ));
       }}
     </div>
   );
 }
 
-/** The window's toolbar, and what's under way, or else what was found. */
-function Toolbar(props: { services: MenuServices; summary: string }) {
+/** The window's toolbar, what's under way, and what was found. */
+function Toolbar(props: { services: MenuServices; summary: () => string }) {
   return (
     <div class="playground-changes__toolbar" role="toolbar" aria-label="Tests">
       {TOOLBAR.map(([command, name]) => (
@@ -269,20 +283,34 @@ function Toolbar(props: { services: MenuServices; summary: string }) {
       <span class="playground-tests__summary">
         {() => {
           const now = running();
-          return now ? `Running ${now.title}…` : props.summary;
+          return `${now ? `Running ${now.title}… ` : ''}${props.summary()}`.trim();
         }}
       </span>
     </div>
   );
 }
 
-function Run(props: { run: TestRun; services: MenuServices; open: OpenLine }) {
-  const { run, services, open } = props;
-  const files = run.files.map((file) => {
-    const inWorktree = file.path.startsWith(`${run.worktree}/`);
-    const folder = file.path.slice(run.worktree.length + 1).replace(/\/?[^/]*$/, '');
-    return { ...fileNode(file), ...(inWorktree && run.files.length > 1 ? { folder } : {}) };
-  });
+/** A run, `first` as it's first shown: the rest as it's found. */
+function Run(props: { first: TestRun; services: MenuServices; open: OpenLine }) {
+  const { services, open } = props;
+  const { worktree, report } = props.first;
+  // There as long as this is: the view takes this away first, as another's is shown.
+  const run = () => lastRuns.get(worktree) as TestRun;
+  const isOver = () => runningTests.get(worktree)?.report !== report;
+  const filesNow = () => {
+    const { files } = run();
+    return files.map((file) => {
+      const inWorktree = file.path.startsWith(`${worktree}/`);
+      const folder = file.path.slice(worktree.length + 1).replace(/\/?[^/]*$/, '');
+      return {
+        ...fileNode(file, isOver()),
+        ...(inWorktree && files.length > 1 ? { folder } : {}),
+      };
+    });
+  };
+  let files: readonly TestNode[] = [];
+  /** Every node, by its key. */
+  const all = signal<ReadonlyMap<string, TestNode>>(new Map());
   const model = new TreeModel<TestNode>({
     children: (node) =>
       (node?.children ?? files).filter((child) => untracked(() => isShown(child))),
@@ -294,16 +322,38 @@ function Run(props: { run: TestRun; services: MenuServices; open: OpenLine }) {
     nodes
       .filter(({ state }) => state === 'failed')
       .flatMap((node) => [node, ...failing(node.children)]);
-  const failed = failing(files);
-  // Open where something failed, on the first that did; else the files alone.
-  for (const node of failed.length > 0 ? failed : files) model.expand(node);
-  model.select((failed.find(({ children }) => children.length === 0) ?? files[0])?.key);
+  /** Those opened here, each once: one closed since stays closed. */
+  const opened = new Set<string>();
+  /** The one selected here, till another is. */
+  let selected: string | undefined;
+  const isFailedTest = (node: TestNode | undefined) =>
+    node?.state === 'failed' && node.children.length === 0;
+  const fill = () => {
+    const nodes = new Map<string, TestNode>();
+    const add = (node: TestNode) => {
+      nodes.set(node.key, node);
+      node.children.forEach(add);
+    };
+    files.forEach(add);
+    all.set(nodes);
+    const failed = failing(files);
+    // Open where something failed, on the first that did; else the files alone, once it's over.
+    const opening = failed.length > 0 ? failed : isOver() || files.length === 1 ? files : [];
+    for (const node of opening) {
+      if (!opened.has(node.key)) model.expand(node);
+      opened.add(node.key);
+    }
+    if (model.selected === selected && !isFailedTest(nodes.get(selected as string))) {
+      selected = (failed.find(isFailedTest) ?? files[0])?.key;
+      model.select(selected);
+    }
+    void model.refresh();
+  };
   shownTree.set(model);
-  let first = true;
-  const filtering = effect(() => {
+  const filling = effect(() => {
     for (const [state] of SHOWN) shows[state].get();
-    if (!first) void untracked(() => model.refresh());
-    first = false;
+    files = filesNow();
+    untracked(fill);
     return undefined;
   });
   const goTo = async ({ path, name }: TestNode, focus = true) => {
@@ -325,20 +375,14 @@ function Run(props: { run: TestRun; services: MenuServices; open: OpenLine }) {
     ),
   );
   onCleanup(() => {
-    filtering.dispose();
+    filling.dispose();
     // A tree goes before the next one's made.
     shownTree.set(undefined);
   });
-  const all = new Map<string, TestNode>();
-  const add = (node: TestNode) => {
-    all.set(node.key, node);
-    node.children.forEach(add);
-  };
-  files.forEach(add);
   const output = (
     <div class="playground-tests__output" tabIndex={0} role="region" aria-label="Failures">
       {() => {
-        const node = all.get(model.selected ?? '');
+        const node = all.get().get(model.selected ?? '');
         const failures = node ? failing([node]).filter((each) => each.failure !== undefined) : [];
         if (failures.length === 0) return <p class="playground-project__empty">No failures</p>;
         return failures.flatMap(({ title, path, failure }) => [
@@ -350,7 +394,7 @@ function Run(props: { run: TestRun; services: MenuServices; open: OpenLine }) {
   ) as HTMLElement;
   output.style.flexBasis = '50%';
   return [
-    <Toolbar services={services} summary={summary(run)} />,
+    <Toolbar services={services} summary={() => summary(run(), isOver())} />,
     <div class="playground-occurrences__body">
       <div class="playground-occurrences__tree">
         <TreeView
@@ -363,7 +407,7 @@ function Run(props: { run: TestRun; services: MenuServices; open: OpenLine }) {
             </span>,
             <span class="playground-occurrences__name">{title}</span>,
             folder ? <span class="playground-tests__folder">{folder}</span> : null,
-            state === 'ignored' ? null : (
+            state === 'ignored' || state === 'waiting' ? null : (
               <span class="playground-occurrences__count">{took(duration)}</span>
             ),
           ]}

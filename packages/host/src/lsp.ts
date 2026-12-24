@@ -1750,17 +1750,21 @@ export class LanguageServers {
   /**
    * The edits that change what refers to a file or a folder's files as it's renamed: each file's
    * server asked once, with all of its files, as IntelliJ's rename of a folder changes the
-   * references to what's in it. None where no server's told of any.
+   * references to what's in it; and those whose files link to any (a document's, a page's) with
+   * all of them. None where no server's told of any.
    */
   async willRename(worktree: string, from: string, to: string): Promise<FileEdits[] | null> {
     const files = (await stat(from)).isDirectory() ? await filesUnder(from) : [from];
     const asked = new Map<LanguageServer, Renamed[]>();
+    const linking = this.specs.filter(({ links }) => links);
+    const links = linking.map((spec) => this.#started(worktree, spec));
     for (const file of files) {
-      const found = this.serverFor(worktree, file);
-      if (!found) continue;
-      const renamed = asked.get(found.server) ?? [];
-      renamed.push({ from: file, to: to + file.slice(from.length) });
-      asked.set(found.server, renamed);
+      for (const server of new Set([this.serverFor(worktree, file)?.server, ...links])) {
+        if (!server) continue;
+        const renamed = asked.get(server) ?? [];
+        renamed.push({ from: file, to: to + file.slice(from.length) });
+        asked.set(server, renamed);
+      }
     }
     const patience = this.options.patience ?? PATIENCE;
     const answers = await Promise.all(
