@@ -8,6 +8,7 @@
 // - **In the editor's corner:** how many errors and warnings there are, or a tick for none, with
 //   arrows to the previous and next; F2 and Shift+F2 go there too.
 
+import { editorActions } from './actions.js';
 import { isAsked } from './asking.js';
 import {
   RangeSetBuilder,
@@ -37,6 +38,9 @@ export interface Problem {
   to: Place;
   severity: Severity;
   message: string;
+  /** What found it ("ts", "basedpyright") and its name for it, when that's said. */
+  source?: string;
+  code?: string;
   /** Code that does nothing (an unused variable): greyed. */
   unused?: boolean;
   /** Deprecated code: struck out. */
@@ -208,6 +212,12 @@ export function goToProblem(view: EditorView, forward: boolean): boolean {
   view.dispatch({ selection: { anchor: at }, scrollIntoView: true, userEvent: JUMP });
   return true;
 }
+
+/** Next and Previous Highlighted Error where an editor has no keys of its own: a diff's. */
+export const problemActions = editorActions.of({
+  nextProblem: (view) => goToProblem(view, true),
+  previousProblem: (view) => goToProblem(view, false),
+});
 
 const SVG = 'http://www.w3.org/2000/svg';
 

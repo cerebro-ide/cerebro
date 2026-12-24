@@ -1,6 +1,7 @@
 import type { EditorArea } from '@cerebro-ide/layout';
 import type { Mark } from '@cerebro-ide/ui-editor';
-import type { CallHierarchy, TypeHierarchy } from '../src/hierarchy.js';
+import { keepEncoding } from '../src/chosen-encodings.js';
+import type { CallHierarchy, MethodHierarchy, TypeHierarchy } from '../src/hierarchy.js';
 import { effect } from '@cerebro-ide/reactive';
 import { EditorDocument } from '@cerebro-ide/ui-editor';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -190,6 +191,10 @@ describe('a jump to a place', () => {
     await expect.poll(() => seen).toEqual(['one\ntwo\nthree']);
     // The editor has the focus already, before the read: it isn't taken once it's done.
     expect(reveals.get('/r/changed.ts')).toEqual({ line: 2, column: 2, focus: false });
+    // With what's highlighted there.
+    const marks = [{ line: 0, column: 0 }];
+    nav.openAt({ ...at('/r/marked.ts', 2), marks });
+    expect(reveals.get('/r/marked.ts')).toEqual({ line: 2, column: 2, marks });
     watching.dispose();
     delete answers['fs.read'];
   });
@@ -350,8 +355,11 @@ describe('what a language server says of a file', () => {
     expect(host.params('git.blame')).toEqual([
       { path: '/r', file: '/r/a.ts', contents: 'function f() {}' },
     ]);
-    // Only what's shown is asked for: not the usages, nor the blame.
+    // Only what's shown is asked for: not the usages, nor the blame. In the encoding chosen for it.
+    keepEncoding('/r/a.ts', 'windows-1255');
     await nav.codeVision('/r/a.ts', 'x', ['author']);
+    keepEncoding('/r/a.ts', 'utf-8');
+    expect(host.params('git.blame')[1]).toMatchObject({ chosen: 'windows-1255' });
     expect(host.params('lsp.codeVision')).toHaveLength(2);
     expect(host.params('lsp.codeVision')[1]).toMatchObject({ usages: false });
     expect(host.params('git.blame')).toHaveLength(2);
@@ -502,6 +510,44 @@ describe('Call Hierarchy', () => {
     });
     answers = { 'lsp.prepareCalls': null };
     expect(await nav.callHierarchy(asked)).toEqual({ refused: 'No language server answered.' });
+  });
+});
+
+describe('Method Hierarchy', () => {
+  const place = { path: '/r/base.ts', line: 2, column: 13 };
+  const shape = { ...place, name: 'Shape', kind: 'interface', line: 0, method: 'area' };
+  const items = [
+    { ...shape, state: 'defined', at: { line: 0, column: 25 } },
+    { ...shape, name: 'Base', kind: 'class', line: 2, state: 'inherited' },
+  ];
+
+  it('is of the method at a place, in the types that have it, and asks for their subtypes', async () => {
+    answers = { 'lsp.prepareMethod': items, 'lsp.methodSubtypes': [items[1]] };
+    const hierarchy = (await nav.methodHierarchy(asked)) as MethodHierarchy;
+    expect(host.params('lsp.prepareMethod')).toEqual([{ worktree: '/r', ...asked }]);
+    expect(hierarchy).toMatchObject({ of: 'methods', worktree: '/r', method: 'area' });
+    expect(hierarchy.root).toBe(hierarchy.chain[0]);
+    expect(hierarchy.chain).toMatchObject([
+      {
+        name: 'Shape',
+        detail: 'base.ts',
+        method: { state: 'defined', at: { line: 0, column: 25 } },
+      },
+      { name: 'Base', at: { line: 2, column: 13 }, method: { state: 'inherited' } },
+    ]);
+    expect(await hierarchy.subtypes(hierarchy.root)).toEqual([hierarchy.chain[1]]);
+    expect(host.params('lsp.methodSubtypes')).toEqual([
+      { worktree: '/r', path: '/r/base.ts', line: 0, column: 13, method: 'area' },
+    ]);
+    answers['lsp.methodSubtypes'] = null;
+    expect(await hierarchy.subtypes(hierarchy.root)).toBeNull();
+  });
+
+  it('says why there’s none: outside a method, or no server', async () => {
+    answers = { 'lsp.prepareMethod': [] };
+    expect(await nav.methodHierarchy(asked)).toEqual({ refused: 'No method at the caret.' });
+    answers = { 'lsp.prepareMethod': null };
+    expect(await nav.methodHierarchy(asked)).toEqual({ refused: 'No language server answered.' });
   });
 });
 

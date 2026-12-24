@@ -60,15 +60,15 @@ import {
   shownName,
   fileStamp,
   readFileBytes,
-  isBinary,
-  decodeText,
   linesOf,
-  readTextFile,
+  readEncodedFile,
+  textAsWritten,
   copyEntry,
   renameEntry,
   UnreadableFile,
   writeTextFile,
 } from './files.js';
+import { decodeFile, encodeFile, isBinary, isEncoding } from './encoding.js';
 import { BadQuery, searchText, todoFiles } from './search.js';
 import { LanguageServers } from './lsp.js';
 import { editorConfigOf } from './editorconfig.js';
@@ -598,6 +598,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       servers[of](text(params, 'worktree'), { ...placeOf(params), path: text(params, 'path') }),
     );
   }
+  connection.onRequest('lsp.prepareMethod', (params) =>
+    servers.prepareMethod(text(params, 'worktree'), fileOf(params), placeOf(params)),
+  );
+  connection.onRequest('lsp.methodSubtypes', (params) =>
+    servers.methodSubtypes(
+      text(params, 'worktree'),
+      { ...placeOf(params), path: text(params, 'path') },
+      text(params, 'method'),
+    ),
+  );
   connection.onRequest('git.files', (params) => folderFiles(text(params, 'path'), git, options.rg));
   connection.onRequest('files.others', (params) =>
     otherFiles(text(params, 'path'), git, options.rg),
@@ -613,8 +623,19 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       throw error;
     }
   };
-  const read = (path: string) => refusing(readTextFile(path));
-  connection.onRequest('fs.read', async (params) => ({ text: await read(text(params, 'path')) }));
+  /** An encoding a request names, if it does: `chosen`, the one chosen for the file it's about. */
+  const encodingOf = (params: unknown, name: string): string | undefined => {
+    const encoding = (params as Record<string, unknown>)[name];
+    if (encoding === undefined) return undefined;
+    if (typeof encoding !== 'string' || !isEncoding(encoding)) {
+      throw new ResponseError(ErrorCodes.InvalidParams, `${name} must be an encoding's name`);
+    }
+    return encoding;
+  };
+  // Its text and the encoding it's in: the one `chosen` for the file, if it isn't Unicode.
+  connection.onRequest('fs.read', (params) =>
+    refusing(readEncodedFile(text(params, 'path'), encodingOf(params, 'chosen'))),
+  );
   // Lines of several files, for a list of places in them; empty where there's none to read.
   connection.onRequest('fs.lines', (params) => {
     const { files } = params as { files?: unknown };
@@ -681,7 +702,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   let saves: Promise<void> = Promise.resolve();
   const recordSaved = async (
     path: string,
-    texts: { before: string; after: string },
+    texts: { before: Uint8Array; after: Uint8Array },
     label: string,
   ) => {
     try {
@@ -761,10 +782,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (expected !== undefined && typeof expected !== 'string') {
       throw new ResponseError(ErrorCodes.InvalidParams, 'expected must be a string');
     }
+    // How it's written, UTF-8 unless said; and the encoding chosen for it, as `fs.read` takes it.
+    const after = encodeFile(content, encodingOf(params, 'encoding') ?? 'utf-8');
+    const chosen = encodingOf(params, 'chosen');
     const write = (async () => {
-      const before = await readFile(path, 'utf8');
-      if (expected !== undefined && sha256(before) !== expected) return { changed: before };
-      await writeTextFile(path, content);
+      const before = await readFile(path);
+      if (expected !== undefined) {
+        const there = decodeFile(before, chosen).text;
+        if (sha256(there) !== expected) return { changed: there };
+      }
+      await writeTextFile(path, after);
       return { before };
     })();
     // Recorded after the answer: a record of the whole worktree takes a dozen git processes, over
@@ -774,7 +801,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       write.then(
         (done) =>
           'before' in done
-            ? recordSaved(path, { before: done.before, after: content }, label ?? '')
+            ? recordSaved(path, { before: done.before, after }, label ?? '')
             : undefined,
         () => undefined,
       ),
@@ -1079,7 +1106,13 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   };
   // A file as last committed, which its editor marks the changed lines against.
   connection.onRequest('git.committed', (params) =>
-    committedText(text(params, 'path'), text(params, 'file'), git, gitBytes),
+    committedText(
+      text(params, 'path'),
+      text(params, 'file'),
+      git,
+      gitBytes,
+      encodingOf(params, 'chosen'),
+    ),
   );
   // Who last changed each line of a file, given its text as the editor has it: IntelliJ's Annotate.
   // An annotation's base: the file's last commit on HEAD.
@@ -1088,7 +1121,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   );
   // The editor's text (`contents`), or the file at a commit (`hash`: a hash, HEAD, or a branch or tag
   // in full): one of them.
-  connection.onRequest('git.blame', (params) => {
+  connection.onRequest('git.blame', async (params) => {
     const { contents, hash } = params as { contents?: unknown; hash?: unknown };
     if ((contents === undefined) === (hash === undefined)) {
       throw new ResponseError(ErrorCodes.InvalidParams, 'contents or hash must be given, not both');
@@ -1096,9 +1129,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (contents !== undefined && typeof contents !== 'string') {
       throw new ResponseError(ErrorCodes.InvalidParams, 'contents must be a string');
     }
+    const worktree = text(params, 'path');
+    const file = text(params, 'file');
+    const options = blameOptions(params);
     const blamed =
-      typeof contents === 'string' ? { text: contents } : { revision: revisionOf(params) };
-    return blame(text(params, 'path'), text(params, 'file'), blamed, git, blameOptions(params));
+      typeof contents === 'string'
+        ? {
+            text: await textAsWritten(join(worktree, file), contents, encodingOf(params, 'chosen')),
+          }
+        : { revision: revisionOf(params) };
+    return blame(worktree, file, blamed, git, options);
   });
   connection.onRequest('git.conflicts', (params) => listConflicts(text(params, 'path'), git));
   connection.onRequest('git.state', (params) => repositoryState(text(params, 'path'), git));
@@ -1501,7 +1541,13 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     );
   });
   connection.onRequest('git.mergeRevisions', (params) =>
-    mergeRevisions(text(params, 'path'), text(params, 'file'), git),
+    mergeRevisions(
+      text(params, 'path'),
+      text(params, 'file'),
+      git,
+      gitBytes,
+      encodingOf(params, 'chosen'),
+    ),
   );
   connection.onRequest('git.acceptSide', async (params) => {
     const worktree = text(params, 'path');
@@ -1522,7 +1568,10 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (typeof merged !== 'string') {
       throw new ResponseError(ErrorCodes.InvalidParams, 'text must be a string');
     }
-    await recording(worktree, 'Merge', git, () => resolveWith(worktree, file, merged, git));
+    const chosen = encodingOf(params, 'chosen');
+    await recording(worktree, 'Merge', git, () =>
+      resolveWith(worktree, file, merged, git, gitBytes, chosen),
+    );
     return null;
   });
   // Define Remote: whether its URL answers, and adding it.
@@ -1599,6 +1648,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('git.diff', async (params) => {
     const worktree = text(params, 'path');
     const file = text(params, 'file');
+    const chosen = encodingOf(params, 'chosen');
     const between = range(params);
     const folders = between && foldersIn(between.from);
     let sides: (Uint8Array | undefined)[];
@@ -1655,7 +1705,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
         side === undefined ? null : Buffer.from(side).toString('base64');
       return { binary: true, original: base64(original), text: base64(current) };
     }
-    const decode = (side: Uint8Array | undefined) => (side === undefined ? '' : decodeText(side));
+    const decode = (side: Uint8Array | undefined) =>
+      side === undefined ? '' : decodeFile(side, chosen).text;
     return {
       original: decode(original),
       text: decode(current),
@@ -1665,6 +1716,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // A file as it was at a commit, for Open Repository Version: its text, or that it's binary; or
   // its bytes, in base64, when asked (`bytes: true`, an image); null where the commit hasn't it.
   connection.onRequest('git.fileAt', async (params) => {
+    const chosen = encodingOf(params, 'chosen');
     const bytes = await bytesAt(
       text(params, 'path'),
       hashOf(params),
@@ -1675,7 +1727,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if ((params as { bytes?: unknown }).bytes === true) {
       return { data: Buffer.from(bytes).toString('base64') };
     }
-    return isBinary(bytes) ? { binary: true } : { text: decodeText(bytes) };
+    return isBinary(bytes) ? { binary: true } : { text: decodeFile(bytes, chosen).text };
   });
   connection.onRequest('git.ignored', (params) => listIgnored(text(params, 'path'), git));
   // Rolls back the files named, as they're changed now; gives the changes left.
@@ -1840,7 +1892,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       },
       git,
     );
-    if (p.file === undefined) return { text: patch };
+    if (p.file === undefined) return { text: decodeFile(patch).text };
     await writePatch(text(params, 'file'), patch);
     return null;
   });
@@ -1933,7 +1985,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
         text(params, 'path'),
         named(params, 'commit', COMMIT),
         text(params, 'file'),
-        git,
+        gitBytes,
+        encodingOf(params, 'chosen'),
       )) ?? null,
   }));
   connection.onRequest('history.revert', async (params) => {
@@ -1979,7 +2032,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     return lineWriters(
       worktree,
       file,
-      contents,
+      await textAsWritten(join(worktree, file), contents, encodingOf(params, 'chosen')),
       underWay,
       git,
       blameOptions(params),

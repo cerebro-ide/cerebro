@@ -1,6 +1,7 @@
 import '@cerebro-ide/theme/themes.css';
 import '../src/styles.css';
 import { render } from '@cerebro-ide/jsx';
+import { signal } from '@cerebro-ide/reactive';
 import { Text } from '@codemirror/state';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -218,6 +219,28 @@ describe('usages at the caret', () => {
       await userEvent.keyboard('{Control>}f{/Control}');
       await userEvent.keyboard('other');
       expect(await go('{F3}')).toBe(2);
+    });
+
+    it('are the words at the places a reveal marks, in place of those kept, until Escape', async () => {
+      const at = signal<object | undefined>(undefined);
+      const root = mount({
+        document: new EditorDocument(LONG),
+        reveal: () => at.get() as ReturnType<NonNullable<CodeEditorProps['reveal']>>,
+      });
+      await clickAt(root, 'log');
+      await toggle();
+      await expect.poll(() => drawn(root).length).toBe(2);
+      // `extra` in the second line and the third; the last place is no word: nothing to see.
+      const marks = [
+        { line: 1, column: 4 },
+        { line: 2, column: 6 },
+        { line: 1, column: 10 },
+      ];
+      at.set({ line: 1, column: 4, marks });
+      await expect.poll(() => drawn(root)[0]?.left).toBeCloseTo(wordRect(root, 'extra', 1).left, 0);
+      expect(drawn(root)[1]?.left).toBeCloseTo(wordRect(root, 'extra', 2).left, 0);
+      await userEvent.keyboard('{Escape}');
+      await expect.poll(() => drawn(root)).toEqual([]);
     });
 
     it('are of the text selected, within words too; and with no server, of the word', async () => {

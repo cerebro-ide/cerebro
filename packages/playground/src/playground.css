@@ -1135,6 +1135,25 @@ body,
   color: var(--cerebro-text-muted);
 }
 
+/* What a type is to the method of a Method Hierarchy: +, − or !. */
+.playground-occurrences__state {
+  flex: none;
+  width: 10px;
+  text-align: center;
+}
+
+.playground-occurrences__state--defined {
+  color: var(--cerebro-vcs-added);
+}
+
+.playground-occurrences__state--inherited {
+  color: var(--cerebro-text-muted);
+}
+
+.playground-occurrences__state--missing {
+  color: var(--cerebro-error);
+}
+
 /* A bookmark's mnemonic, as IntelliJ's icon: the character on a square (a claim: drawn after it),
    in the editor's font. */
 /* A file's or a folder's bookmark's mnemonic and its own icon, side by side (IntelliJ's row icon). */

@@ -27,8 +27,10 @@ import type { TextAnnotation } from './annotations.js';
 import {
   annotations,
   aroundText,
+  caretMoved,
   CONTEXT,
   diffs,
+  FIND_KEYS,
   Fold,
   foldedLines,
   gutterMenu,
@@ -49,6 +51,7 @@ import { changesTo } from './document.js';
 import { kept } from './kept.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
+import { findAndReplace } from './find.js';
 import { fullWidth } from './width.js';
 import {
   cardLines,
@@ -59,6 +62,8 @@ import {
   reopenDraft,
 } from './diff-notes.js';
 import { showNotes, type FileLines } from './notes.js';
+import { askingAgain } from './asking.js';
+import { problemActions, problemHighlights, type AskProblems } from './problems.js';
 import type { AskScopes, FileScope } from './scopes.js';
 import type { Place } from './usages.js';
 
@@ -221,6 +226,18 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
           )
         : unified.lines.findIndex(({ b }) => b === line),
   };
+  const { fileSide = 'b' } = props;
+  /** The text of the file as it is, and where a place in it is among both sides' lines. */
+  const fileText = () => (fileSide === 'a' ? a : b).toString();
+  const place = ({ line, column }: Place): Place => {
+    const at = noteLines.at({ line, older: fileSide === 'a' || undefined });
+    // Past its last line, where a range to its end may go: past the last here too.
+    return { line: at < 0 ? unified.lines.length : at, column };
+  };
+  const askProblems =
+    (ask: AskProblems): AskProblems =>
+    async () =>
+      (await ask(fileText()))?.map((p) => ({ ...p, from: place(p.from), to: place(p.to) }));
   const settings = new Compartment();
   const around = aroundText(props, (n) => {
     const { a, b } = unified.lines[n - 1] as Unified['lines'][number];
@@ -262,8 +279,12 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       EditorView.updateListener.of((update) => {
         const { state } = update;
         if (update.selectionSet) caret.set(state.doc.lineAt(state.selection.main.head).number - 1);
+        if (caretMoved(update)) queueMicrotask(reveal);
       }),
       marks,
+      props.problems ? [problemHighlights(askProblems(props.problems)), problemActions] : [],
+      // Not Replace: Replace All would change the removed lines too.
+      findAndReplace(false, FIND_KEYS),
       theme,
       diffTheme,
       syntaxHighlighting(highlight),
@@ -433,6 +454,18 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     mark();
   }
 
+  /** The fold the caret was moved into opened, as side by side, and the caret shown. */
+  function reveal() {
+    const { doc } = view.state;
+    const line = caret.peek();
+    const shown = unfoldedAt(levels, ranges(), 'a', doc.lines, line, context);
+    if (shown.every((level, i) => level === levels[i])) return;
+    levels = shown;
+    mark();
+    const { head } = view.state.selection.main;
+    view.dispatch({ effects: EditorView.scrollIntoView(head, { y: 'center' }) });
+  }
+
   /** The caret to a change, scrolled to the middle. */
   const show = (block: Block, still = false) => {
     const at = view.state.doc.line(block.start + 1).from;
@@ -506,13 +539,8 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     return undefined;
   });
   /** The file's symbols, where they are among both sides' lines. */
-  const { scopes, fileSide = 'b' } = props;
+  const { scopes } = props;
   const askScopes = async (ask: AskScopes) => {
-    const older = fileSide === 'a' || undefined;
-    const place = ({ line, column }: Place): Place => ({
-      line: noteLines.at({ line, older }),
-      column,
-    });
     const placed = (some: readonly FileScope[]): FileScope[] =>
       some.map(({ name, from, to, at, children }) => ({
         name,
@@ -522,7 +550,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
         children: placed(children),
       }));
     const asked = unified;
-    const found = await ask((older ? a : b).toString());
+    const found = await ask(fileText());
     // Compared again since: asked again too.
     return found && unified === asked ? placed(found) : null;
   };
@@ -534,6 +562,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       () => askScopes(scopes),
       mark,
     );
+  const elsewhere = askingAgain(view, props.elsewhere);
   props.control?.({
     previous: () => {
       goTo(previousOf());
@@ -569,6 +598,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     collapsing.dispose();
     comparing.dispose();
     naming?.dispose();
+    elsewhere.dispose();
     view.destroy();
   });
   return container;

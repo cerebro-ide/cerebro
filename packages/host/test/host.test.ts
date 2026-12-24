@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { Connection, ErrorCodes } from '@cerebro-ide/protocol';
 import { repoFile } from '../src/host.js';
+import { encodeFile } from '../src/encoding.js';
 import { describe, expect, it, onTestFailed, vi, type Mock } from 'vitest';
 import {
   SESSIONS,
@@ -60,6 +61,23 @@ const ASKING = expect.objectContaining({
 }) as Env;
 /** A remote command's own arguments. */
 const bare = (args: readonly string[]) => (args[0] === '-c' ? args.slice(2) : args);
+
+/** A mocked git whose `diff` writes `patch` where it's told, `answer` answering the rest. */
+const diffing = (patch: string, answer: Git = () => Promise.resolve('')) =>
+  vi.fn<Git>((cwd, args, env, input) => {
+    const file = args[0] === 'diff' ? args[1]?.replace('--output=', '') : undefined;
+    if (file === undefined) return answer(cwd, args, env, input);
+    writeFileSync(file, patch);
+    return Promise.resolve('');
+  });
+/** `git diff`'s arguments, into a file. */
+const diffArgs = (...args: string[]): unknown[] => [
+  'diff',
+  expect.stringMatching(/^--output=/),
+  '--binary',
+  '-M',
+  ...args,
+];
 
 /** A UI-side connection to a host served on another connection. */
 function connect(
@@ -158,6 +176,8 @@ describe('language servers', () => {
       prepareTypes: vi.fn(() => Promise.resolve([])),
       supertypes: vi.fn(() => Promise.resolve(null)),
       subtypes: vi.fn(() => Promise.resolve([])),
+      prepareMethod: vi.fn(() => Promise.resolve([])),
+      methodSubtypes: vi.fn(() => Promise.resolve(null)),
       dispose: vi.fn(() => Promise.resolve()),
     };
     const { ui, stop } = connect(undefined, undefined, servers as unknown as LanguageServers);
@@ -239,6 +259,18 @@ describe('language servers', () => {
     expect(servers.supertypes).toHaveBeenCalledWith('/w', { path: '/w/a.ts', line: 3, column: 6 });
     expect(await ui.request('lsp.subtypes', type)).toEqual([]);
     expect(servers.subtypes).toHaveBeenCalledWith('/w', { path: '/w/a.ts', line: 3, column: 6 });
+    expect(await ui.request('lsp.prepareMethod', { ...file, line: 1, column: 7 })).toEqual([]);
+    expect(servers.prepareMethod).toHaveBeenCalledWith(
+      '/w',
+      { path: '/w/b.ts', text: 'x' },
+      { path: '', line: 1, column: 7 },
+    );
+    expect(await ui.request('lsp.methodSubtypes', { ...type, method: 'area' })).toBeNull();
+    expect(servers.methodSubtypes).toHaveBeenCalledWith(
+      '/w',
+      { path: '/w/a.ts', line: 3, column: 6 },
+      'area',
+    );
     await expect(ui.request('lsp.subtypes', { ...type, line: 'x' })).rejects.toMatchObject({
       code: ErrorCodes.InvalidParams,
     });
@@ -849,6 +881,58 @@ describe('changes', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it('reads a file that isn’t Unicode in the encoding chosen for it, in every version', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-chosen-')));
+    const run = (...args: string[]) =>
+      execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+    run('init', '-q', '-b', 'main');
+    run('config', 'user.name', 'Test');
+    run('config', 'user.email', 'test@example.com');
+    const put = (text: string) => {
+      writeFileSync(join(dir, 'a.txt'), encodeFile(text, 'windows-1255'));
+    };
+    put('שלום\nאחד\n');
+    run('add', '.');
+    run('commit', '-qm', 'first');
+    const hash = run('rev-parse', 'HEAD');
+    put('שלום\nשתיים\n');
+    const { ui, stop } = connect(vi.fn<Git>(runGit), undefined, undefined, undefined, realBytes);
+    const file = { path: dir, file: 'a.txt', chosen: 'windows-1255' };
+    expect(await ui.request('git.diff', file)).toEqual({
+      original: 'שלום\nאחד\n',
+      text: 'שלום\nשתיים\n',
+    });
+    expect(await ui.request('git.committed', file)).toBe('שלום\nאחד\n');
+    expect(await ui.request('git.fileAt', { ...file, hash })).toEqual({ text: 'שלום\nאחד\n' });
+    expect(await ui.request('history.text', { ...file, commit: hash })).toEqual({
+      text: 'שלום\nאחד\n',
+    });
+    // The first line as it's committed, so the commit's.
+    const blamed = (await ui.request('git.blame', { ...file, contents: 'שלום\nשתיים\n' })) as {
+      lines: string[];
+    };
+    expect(blamed.lines.map((line) => line === hash)).toEqual([true, false]);
+    await expect(ui.request('git.diff', { ...file, chosen: 'x' })).rejects.toMatchObject({
+      code: ErrorCodes.InvalidParams,
+    });
+    // In conflict: its versions, and what they're resolved with.
+    run('commit', '-qam', 'second');
+    run('checkout', '-q', '-b', 'side', hash);
+    put('שלום\nשלוש\n');
+    run('commit', '-qam', 'third');
+    expect(() => run('merge', 'main')).toThrow();
+    expect(await ui.request('git.mergeRevisions', file)).toMatchObject({
+      yours: 'שלום\nשלוש\n',
+      theirs: 'שלום\nשתיים\n',
+    });
+    await ui.request('git.resolve', { ...file, text: 'שלום\nארבע\n' });
+    expect(readFileSync(join(dir, 'a.txt'))).toEqual(
+      Buffer.from(encodeFile('שלום\nארבע\n', 'windows-1255')),
+    );
+    await stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it('gives a binary file’s sides at two commits, one missing as null', async () => {
     const png = new Uint8Array([0x89, 0x50, 0, 1]);
     // Added: nothing before.
@@ -964,6 +1048,52 @@ describe('ignored files and rolling back', () => {
     await expect(
       ui.request('fs.write', { path: file, text: 'saved', expected: 1 }),
     ).rejects.toMatchObject({ code: ErrorCodes.InvalidParams });
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('reads and writes a file in its encoding, or the one chosen, and records its bytes', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-host-encoding-')));
+    execFileSync('git', ['init', '-q', '-b', 'main', dir]);
+    const git = vi.fn<Git>(runGit);
+    const { ui, stop } = connect(git, undefined, undefined, undefined, realBytes);
+    const file = join(dir, 'a.txt');
+    const hash = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
+    writeFileSync(file, Buffer.from('caf\xe9', 'latin1'));
+    await ui.request('history.record', { path: dir });
+    const encoding = 'windows-1252';
+    expect(await ui.request('fs.read', { path: file })).toEqual({ text: 'café', encoding });
+    const write = { path: file, text: 'cafés', encoding, expected: hash('café') };
+    expect(await ui.request('fs.write', write)).toBeNull();
+    expect(readFileSync(file).toString('latin1')).toBe('cafés');
+    // Its record has its bytes: reverted to, they're as they were.
+    const versions = (await ui.request('history.file', { path: dir, file: 'a.txt' })) as {
+      commit: string;
+    }[];
+    expect(versions).toHaveLength(2);
+    const commit = versions[1]?.commit;
+    expect(await ui.request('history.text', { path: dir, file: 'a.txt', commit })).toEqual({
+      text: 'café',
+    });
+    // One chosen: what's there is read in it, before it's written over.
+    const chosen = 'windows-1251';
+    expect(await ui.request('fs.read', { path: file, chosen })).toEqual({
+      text: 'cafйs',
+      encoding: chosen,
+    });
+    expect(
+      await ui.request('fs.write', { ...write, text: 'я', encoding: 'utf-8', chosen }),
+    ).toEqual({ changed: 'cafйs' });
+    // A character its encoding hasn't: nothing's written.
+    await expect(ui.request('fs.write', { path: file, text: '→', encoding })).rejects.toThrow(
+      /isn't in windows-1252/,
+    );
+    expect(readFileSync(file).toString('latin1')).toBe('cafés');
+    for (const bad of [{ chosen: 'nonsense' }, { chosen: 1 }]) {
+      await expect(ui.request('fs.read', { path: file, ...bad })).rejects.toMatchObject({
+        code: ErrorCodes.InvalidParams,
+      });
+    }
+    await stop();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -1617,9 +1747,7 @@ describe('ignored files and rolling back', () => {
   });
 
   it('applies or reverts a commit’s files named, as a patch or reversed, and not with none named', async () => {
-    const git = vi.fn((_cwd: string, args: readonly string[]) =>
-      Promise.resolve(bare(args)[0] === 'diff' ? 'the patch' : ''),
-    );
+    const git = diffing('the patch');
     const { ui } = connect(git);
     expect(
       await ui.request('git.applyChanges', {
@@ -1630,16 +1758,11 @@ describe('ignored files and rolling back', () => {
         reverse: true,
       }),
     ).toBe(null);
-    expect(git).toHaveBeenCalledWith('/w', [
-      'diff',
-      '--binary',
-      '-M',
-      'abc1234',
-      'def5678',
-      '--',
-      'a.ts',
-    ]);
-    expect(git).toHaveBeenCalledWith('/w', ['apply', '-R', '-C1', '-'], undefined, 'the patch');
+    expect(git).toHaveBeenCalledWith('/w', diffArgs('abc1234', 'def5678', '--', 'a.ts'), {
+      GIT_LITERAL_PATHSPECS: '1',
+    });
+    const patch = expect.stringMatching(/patch$/) as string;
+    expect(git).toHaveBeenCalledWith('/w', ['apply', '-R', '-C1', patch]);
     await ui.request('git.applyChanges', {
       path: '/w',
       from: 'abc1234',
@@ -1647,7 +1770,7 @@ describe('ignored files and rolling back', () => {
       files: ['a.ts'],
       reverse: false,
     });
-    expect(git).toHaveBeenCalledWith('/w', ['apply', '-C1', '-'], undefined, 'the patch');
+    expect(git).toHaveBeenCalledWith('/w', ['apply', '-C1', patch]);
     for (const params of [
       { from: '-p', to: 'def5678', files: ['a.ts'], reverse: true },
       { from: 'abc1234', to: '--all', files: ['a.ts'], reverse: true },
@@ -1662,49 +1785,34 @@ describe('ignored files and rolling back', () => {
   });
 
   it('creates a patch: answered for the clipboard, or written to its file', async () => {
-    const git = vi.fn(() => Promise.resolve('the diff'));
+    const git = diffing('the diff');
     const { ui } = connect(git);
     const params = { path: '/w', from: 'abc1234', to: 'def5678', reverse: false, base: '/w' };
     expect(await ui.request('git.createPatch', { ...params, message: 'Fix' })).toEqual({
       text: 'Subject: [PATCH] Fix\n---\nthe diff',
     });
-    expect(git).toHaveBeenCalledWith('/w', [
-      'diff',
-      '--binary',
-      '-M',
-      '--no-color',
-      '--no-ext-diff',
-      'abc1234',
-      'def5678',
-      '--',
-    ]);
+    expect(git).toHaveBeenCalledWith(
+      '/w',
+      diffArgs('--no-color', '--no-ext-diff', 'abc1234', 'def5678', '--'),
+      undefined,
+    );
     const file = join(mkdtempSync(join(tmpdir(), 'cerebro-patch-')), 'a', 'x.patch');
     expect(
       await ui.request('git.createPatch', { ...params, files: ['a.ts'], reverse: true, file }),
     ).toBe(null);
     expect(readFileSync(file, 'utf8')).toBe('the diff');
-    expect(git).toHaveBeenLastCalledWith('/w', [
-      'diff',
-      '--binary',
-      '-M',
-      '--no-color',
-      '--no-ext-diff',
-      'def5678',
-      'abc1234',
-      '--',
-      'a.ts',
-    ]);
+    expect(git).toHaveBeenLastCalledWith(
+      '/w',
+      diffArgs('--no-color', '--no-ext-diff', 'def5678', 'abc1234', '--', 'a.ts'),
+      undefined,
+    );
     // The working tree's changes: since HEAD, or before the first commit, since nothing.
     await ui.request('git.createPatch', { path: '/w', reverse: false, base: '/w', untracked: [] });
-    expect(git).toHaveBeenLastCalledWith('/w', [
-      'diff',
-      '--binary',
-      '-M',
-      '--no-color',
-      '--no-ext-diff',
-      'HEAD',
-      '--',
-    ]);
+    expect(git).toHaveBeenLastCalledWith(
+      '/w',
+      diffArgs('--no-color', '--no-ext-diff', 'HEAD', '--'),
+      undefined,
+    );
     // Since a commit.
     await ui.request('git.createPatch', {
       path: '/w',
@@ -1712,15 +1820,18 @@ describe('ignored files and rolling back', () => {
       reverse: false,
       base: '/w',
     });
-    expect(git).toHaveBeenLastCalledWith('/w', expect.arrayContaining(['abc1234', '--']));
-    expect(git).not.toHaveBeenLastCalledWith('/w', expect.arrayContaining(['def5678']));
-    const fresh = vi.fn((_cwd: string, args: readonly string[]) =>
-      args[0] === 'rev-parse' ? Promise.reject(new Error('no HEAD')) : Promise.resolve(''),
+    expect(git).toHaveBeenLastCalledWith(
+      '/w',
+      expect.arrayContaining(['abc1234', '--']),
+      undefined,
     );
+    expect(git).not.toHaveBeenLastCalledWith('/w', expect.arrayContaining(['def5678']), undefined);
+    const fresh = diffing('', () => Promise.reject(new Error('no HEAD')));
     await connect(fresh).ui.request('git.createPatch', { path: '/w', reverse: false, base: '/w' });
     expect(fresh).toHaveBeenLastCalledWith(
       '/w',
       expect.arrayContaining(['4b825dc642cb6eb9a060e54bf8d69288fbee4904']),
+      undefined,
     );
     for (const bad of [
       { from: '-p' },
@@ -1741,15 +1852,13 @@ describe('ignored files and rolling back', () => {
   });
 
   it('creates a patch of several commits, their changes zipped between two trees', async () => {
-    const git = vi.fn((_cwd: string, args: readonly string[]) =>
+    const git: Mock<Git> = diffing('the diff', (_cwd, args) =>
       Promise.resolve(
         args[0] === 'rev-list'
           ? `${String(args.at(-1))} p0\n`
           : args[0] === 'write-tree'
             ? `tree-${String(git.mock.calls.filter(([, a]) => a[0] === 'write-tree').length)}\n`
-            : args[0] === 'diff'
-              ? 'the diff'
-              : '',
+            : '',
       ),
     );
     const { ui } = connect(git);
@@ -1762,16 +1871,11 @@ describe('ignored files and rolling back', () => {
       }),
     ).toEqual({ text: 'the diff' });
     expect(git.mock.calls.map(([, args]) => args.slice(0, 2))).toContainEqual(['diff-tree', '-r']);
-    expect(git).toHaveBeenLastCalledWith('/w', [
-      'diff',
-      '--binary',
-      '-M',
-      '--no-color',
-      '--no-ext-diff',
-      'tree-1',
-      'tree-2',
-      '--',
-    ]);
+    expect(git).toHaveBeenLastCalledWith(
+      '/w',
+      diffArgs('--no-color', '--no-ext-diff', 'tree-1', 'tree-2', '--'),
+      undefined,
+    );
   });
 
   it('undoes HEAD’s commit, unless a protected branch on a remote has it', async () => {

@@ -13,6 +13,10 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createPatch, git, messageHeader, writePatch, zippedRange } from '../src/index.js';
 
+/** A patch, as text. */
+const patchText = async (...args: Parameters<typeof createPatch>) =>
+  Buffer.from(await createPatch(...args)).toString();
+
 describe('Create Patch, with real git', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-patch-')));
   const run = (cwd: string, ...args: string[]) =>
@@ -45,7 +49,7 @@ describe('Create Patch, with real git', () => {
   });
 
   it('is git’s diff of the commit under its message, as IntelliJ’s, and applies with git', async () => {
-    const patch = await createPatch(
+    const patch = await patchText(
       repo,
       range,
       [],
@@ -67,14 +71,14 @@ describe('Create Patch, with real git', () => {
   });
 
   it('keeps to the files asked for, and reversed, undoes them', async () => {
-    const patch = await createPatch(repo, range, ['src/b.txt'], { base: repo, reverse: true }, git);
+    const patch = await patchText(repo, range, ['src/b.txt'], { base: repo, reverse: true }, git);
     expect(patch.startsWith('diff --git a/src/b.txt b/src/b.txt\n')).toBe(true);
     expect(patch).not.toContain('a.txt');
     expect(patch).toContain('-b2\n+b\n');
   });
 
   it('has paths relative to its base path: a folder in the repository, or one above it', async () => {
-    const inside = await createPatch(
+    const inside = await patchText(
       repo,
       range,
       ['src/b.txt'],
@@ -82,13 +86,13 @@ describe('Create Patch, with real git', () => {
       git,
     );
     expect(inside.startsWith('diff --git a/b.txt b/b.txt\n')).toBe(true);
-    const above = await createPatch(repo, range, ['a.txt'], { base: root, reverse: false }, git);
+    const above = await patchText(repo, range, ['a.txt'], { base: root, reverse: false }, git);
     expect(above.startsWith('diff --git a/projects/r/a.txt b/projects/r/a.txt\n')).toBe(true);
     expect(above).toContain('--- a/projects/r/a.txt\n+++ b/projects/r/a.txt\n');
     // Applied from the base path, it changes the repository's file.
     writeFileSync(
       join(root, 'above.patch'),
-      await createPatch(repo, range, ['a.txt'], { base: root, reverse: true }, git),
+      await patchText(repo, range, ['a.txt'], { base: root, reverse: true }, git),
     );
     execFileSync('git', ['-c', 'core.autocrlf=false', 'apply', 'above.patch'], { cwd: root });
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('a\n');
@@ -101,7 +105,7 @@ describe('Create Patch, with real git', () => {
 
   it('is the working tree’s changes, untracked files as new, the index untouched', async () => {
     write(repo, { 'a.txt': 'a3\n', 'new.txt': 'new\n' });
-    const patch = await createPatch(
+    const patch = await patchText(
       repo,
       { from: 'HEAD' },
       ['a.txt', 'new.txt'],
@@ -113,7 +117,7 @@ describe('Create Patch, with real git', () => {
     expect(patch).toContain('diff --git a/new.txt b/new.txt\nnew file mode 100644\n');
     expect(run(repo, 'status', '--porcelain')).toBe('M a.txt\n?? new.txt');
     // Reversed, still "a/" then "b/", above the repository too.
-    const reversed = await createPatch(
+    const reversed = await patchText(
       repo,
       { from: 'HEAD' },
       ['a.txt', 'new.txt'],
@@ -125,7 +129,7 @@ describe('Create Patch, with real git', () => {
     expect(reversed).toContain('deleted file mode 100644');
     // Without untracked files, no index of its own.
     expect(
-      await createPatch(repo, { from: 'HEAD' }, ['a.txt'], { base: repo, reverse: false }, git),
+      await patchText(repo, { from: 'HEAD' }, ['a.txt'], { base: repo, reverse: false }, git),
     ).toContain('+a3\n');
     run(repo, 'checkout', '-q', '--', 'a.txt');
     rmSync(join(repo, 'new.txt'));
@@ -135,7 +139,7 @@ describe('Create Patch, with real git', () => {
     const fresh = join(root, 'fresh');
     run(root, 'init', '-q', fresh);
     write(fresh, { 'f.txt': 'f\n' });
-    const patch = await createPatch(
+    const patch = await patchText(
       fresh,
       { from: '4b825dc642cb6eb9a060e54bf8d69288fbee4904' },
       [],
@@ -167,7 +171,7 @@ describe('Create Patch, with real git', () => {
     write(racy, { 'a.txt': 'x2\n', 'new.txt': 'new\n' });
     utimesSync(join(racy, 'a.txt'), mtime, mtime);
     utimesSync(join(racy, '.git', 'index'), mtime, mtime);
-    const patch = await createPatch(
+    const patch = await patchText(
       racy,
       { from: 'HEAD' },
       ['a.txt', 'new.txt'],
@@ -179,7 +183,7 @@ describe('Create Patch, with real git', () => {
 
   it('is written to its file, its folders made', async () => {
     const file = join(root, 'out', 'deep', 'x.patch');
-    await writePatch(file, 'the patch');
+    await writePatch(file, Buffer.from('the patch'));
     expect(readFileSync(file, 'utf8')).toBe('the patch');
   });
 
@@ -239,7 +243,7 @@ describe('Create Patch of several commits, zipped as IntelliJ’s, with real git
       'made.txt',
       'new.txt',
     ]);
-    const patch = await createPatch(repo, range, [], { base: repo, reverse: false }, git);
+    const patch = await patchText(repo, range, [], { base: repo, reverse: false }, git);
     expect(patch).toContain('rename from b.txt\nrename to c.txt\n');
     expect(patch).not.toContain('temp.txt');
     // Applied where the first commit left things: the third's files.

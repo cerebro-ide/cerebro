@@ -11,6 +11,7 @@ import { signal, untracked } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import { MergeEditor, type MergeControl, type MergeLeft } from '@cerebro-ide/ui-editor';
+import { inChosen } from './chosen-encodings.js';
 import { changeContent, folderContent } from './changes.js';
 import { directoryTree } from './directory-tree.js';
 import { askedTabSize } from './editor-config.js';
@@ -203,6 +204,7 @@ async function mergeFile(
   const revisions = (await host.request('git.mergeRevisions', {
     path: worktree,
     file: path,
+    ...inChosen(`${worktree}/${path}`),
   })) as Revisions;
   if (revisions.binary) {
     // Cerebro's words: IntelliJ's merge of binary files, a side chosen, isn't here yet.
@@ -388,7 +390,12 @@ export async function resolveConflicts(worktree: string, description?: string): 
             if (merged === undefined) return;
             await ('side' in merged
               ? host.request('git.acceptSide', { path: worktree, files: [path], side: merged.side })
-              : host.request('git.resolve', { path: worktree, file: path, text: merged.text }));
+              : host.request('git.resolve', {
+                  path: worktree,
+                  file: path,
+                  text: merged.text,
+                  ...inChosen(`${worktree}/${path}`),
+                }));
           }
         });
       const none = () => selected.get().length === 0 || busy.get();

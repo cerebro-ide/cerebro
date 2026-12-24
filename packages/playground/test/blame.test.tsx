@@ -2,6 +2,7 @@ import { CommandRegistry, Keymap, MenuRegistry, displayText } from '@cerebro-ide
 import { visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LineAnnotation, TextAnnotation } from '@cerebro-ide/ui-editor';
+import { keepEncoding } from '../src/chosen-encodings.js';
 import {
   annotationFor,
   PALETTE,
@@ -467,6 +468,17 @@ describe('Annotate with Git Blame', () => {
     expect(annotationFor(version)).toBeUndefined();
   });
 
+  it('is blamed in the encoding chosen for the file, by git and among the turns', async () => {
+    keepEncoding('/r/a.ts', 'windows-1255');
+    annotate('vcs.annotate')?.run({ file: '/r/a.ts' });
+    await annotationFor('/r/a.ts')?.('שלום');
+    for (const request of ['git.blame', 'agent.writers']) {
+      expect(host.params(request).at(-1)).toMatchObject({ file: 'a.ts', chosen: 'windows-1255' });
+    }
+    annotate('vcs.annotate')?.run({ file: '/r/a.ts' });
+    keepEncoding('/r/a.ts', 'utf-8');
+  });
+
   it('shows the file’s annotations, asked of git with its text, until closed', async () => {
     expect(annotationFor('/r/a.ts')).toBeUndefined();
     annotate('vcs.annotate')?.run({ file: '/r/a.ts' });
@@ -726,9 +738,17 @@ describe('Annotate with Git Blame', () => {
     annotate('annotate.close')?.run({ file: at.id });
     // The commit before that changed the file, at its path there; where it's not, the line as is.
     host.answers['git.fileAt'] = () => null;
-    const context = { file: '/r/a.ts', worktree: '/r', line: 3, text: 'a\n' };
+    const context = {
+      file: '/r/a.ts',
+      worktree: '/r',
+      annotated: { path: 'a.ts', hash: 'HEAD' },
+      line: 3,
+      text: 'a\n',
+    };
+    const reads = host.params('git.fileAt').length;
     await annotate('annotate.previousRevision')?.run({ ...context, commit: ada });
     expect(open).toHaveBeenLastCalledWith(revisionTab('a.ts', bob.hash), 3);
+    expect(host.params('git.fileAt')).toHaveLength(reads + 1);
     annotate('annotate.close')?.run({ file: revisionTab('a.ts', bob.hash).id });
     // Where git can't say: likewise.
     delete host.answers['git.fileAt'];

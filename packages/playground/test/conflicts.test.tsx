@@ -2,6 +2,7 @@ import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { keepEncoding } from '../src/chosen-encodings.js';
 import {
   describe as described,
   leftText,
@@ -399,6 +400,8 @@ describe('the Conflicts dialog', () => {
   });
 
   it('merges a file in IntelliJ’s merge window, its result applied', async () => {
+    // Read, and written, in the encoding chosen for it.
+    keepEncoding('/r/a.ts', 'windows-1255');
     void resolveConflicts('/r');
     await userEvent.dblClick(await row('a.ts'));
     const window = await mergeWindow();
@@ -437,7 +440,11 @@ describe('the Conflicts dialog', () => {
     await pressIn(window, 'Apply');
     await expect
       .poll(() => host.params('git.resolve'))
-      .toEqual([{ path: '/r', file: 'a.ts', text: 'A\nb\nC\n' }]);
+      .toEqual([{ path: '/r', file: 'a.ts', text: 'A\nb\nC\n', chosen: 'windows-1255' }]);
+    expect(host.params('git.mergeRevisions')).toEqual([
+      { path: '/r', file: 'a.ts', chosen: 'windows-1255' },
+    ]);
+    keepEncoding('/r/a.ts', 'utf-8');
     await expect.poll(rows).toHaveLength(2);
   });
 

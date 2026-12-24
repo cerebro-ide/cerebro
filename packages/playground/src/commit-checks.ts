@@ -7,6 +7,7 @@
 import { todosIn } from '@cerebro-ide/ui-editor';
 import type { Problem } from '@cerebro-ide/ui-editor';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
+import { inChosen } from './chosen-encodings.js';
 import type { Change } from './changes.js';
 import type { Host } from './environments.js';
 import type { TextMatch } from './find.js';
@@ -95,6 +96,7 @@ async function newTodos(
     const { original } = (await host.request('git.diff', {
       path: worktree,
       file: change.path,
+      ...inChosen(path),
     })) as { original: string };
     before.push(...todosIn(path, original, todosFound()).map(words));
   }

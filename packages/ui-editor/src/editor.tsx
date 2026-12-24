@@ -99,6 +99,7 @@ import {
   folding,
   withFolded,
   type AskFolds,
+  type DefaultFold,
   type FoldedPart,
 } from './folding.js';
 import { actionKeys, type EditorAction } from './actions.js';
@@ -122,7 +123,7 @@ import { editorAppearance, numbersShown, type Appearance } from './appearance.js
 import { colourMarkers, colourPreviews } from './colour-previews.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
-import { askAgain } from './asking.js';
+import { askingAgain } from './asking.js';
 import { codeVision, type AskVision } from './code-vision.js';
 import { inlayHints, type AskInlays, type InlayLink } from './inlays.js';
 import { methodSeparators } from './method-separators.js';
@@ -137,6 +138,8 @@ import {
   forgetUsages,
   goingToUsage,
   highlightingUsages,
+  keepPlaces,
+  type Place,
   usageHighlights,
   type AskDefinition,
   type AskUsages,
@@ -185,6 +188,8 @@ export interface CodeEditorProps extends Appearance {
         scroll?: 'centerUp' | 'centerDown' | undefined;
         /** False to leave the focus where it is, this once: a tree showing what's selected. */
         focus?: boolean | undefined;
+        /** Places whose words are highlighted, until Escape: a function's every call. */
+        marks?: readonly Place[] | undefined;
       }
     | undefined;
   /** Whether revealing a position also focuses the editor, as after navigating. Default: true. */
@@ -370,6 +375,11 @@ export interface CodeEditorProps extends Appearance {
    * nothing on a line, or with none, the language's grammar says.
    */
   folds?: AskFolds;
+  /**
+   * The kinds of parts that fold as a file first opens, where `folds` answers; none by default. A
+   * document with an editor before, or left in an earlier run, opens as it was left. Read once.
+   */
+  foldedFirst?: () => readonly DefaultFold[];
   onRename?: Rename;
   /** The counts of problems in the corner clicked: IntelliJ's shows the Problems tool window. */
   onShowProblems?: () => void;
@@ -1802,7 +1812,11 @@ export function CodeEditor(props: CodeEditorProps): Node {
     envisioning.of([]),
     hinting.of([]),
     props.scopes ? fileScopes(props.scopes) : [],
-    folding(props.folds, [theme, syntaxHighlighting(highlight)]),
+    folding(
+      props.folds,
+      [theme, syntaxHighlighting(highlight)],
+      doc?.state === undefined && !doc?.start ? props.foldedFirst?.() : [],
+    ),
     // The last of the gutter's, beside the text, as IntelliJ's.
     props.committed ? changeMarkers(changing) : [],
     scrollbarPreview([theme, syntaxHighlighting(highlight)]),
@@ -1974,14 +1988,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     });
     return undefined;
   });
-  let askedFor = props.elsewhere?.();
-  const askingAgain = effect(() => {
-    const now = props.elsewhere?.();
-    if (now === askedFor) return undefined;
-    askedFor = now;
-    view.dispatch({ effects: askAgain.of(null) });
-    return undefined;
-  });
+  const elsewhere = askingAgain(view, props.elsewhere);
   // Annotations shown or closed, or asked of another.
   const annotations = effect(() => {
     const ask = props.annotate?.();
@@ -2050,6 +2057,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
               ? EditorView.scrollIntoView(pos, { y: 'center' })
               : centerScroll(view, pos, at.scroll === 'centerDown'),
       });
+      if (at.marks) keepPlaces(view, at.marks);
       if (props.revealFocus !== false && at.focus !== false) view.focus();
     });
     return undefined;
@@ -2117,7 +2125,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     noting.dispose();
     marking.dispose();
     following.dispose();
-    askingAgain.dispose();
+    elsewhere.dispose();
     view.destroy();
   });
   return container;

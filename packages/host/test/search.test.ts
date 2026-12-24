@@ -17,11 +17,6 @@ function folder(): string {
   writeFileSync(join(dir, '.github', 'ci.yml'), 'shape: 1\n');
   writeFileSync(join(dir, 'build', 'out.js'), 'shape\n');
   writeFileSync(join(dir, '.gitignore'), 'build/\n');
-  // Not UTF-8 (Latin-1's é): ripgrep gives its bytes, and it's left out.
-  writeFileSync(
-    join(dir, 'src', 'latin1.txt'),
-    Buffer.from([0x73, 0x68, 0x61, 0x70, 0x65, 0xe9, 0x0a]),
-  );
   return dir;
 }
 
@@ -47,6 +42,37 @@ describe('searchText', () => {
       [`${slashes(dir)}/src/b.ts`, 0, [[11, 16]]],
     ]);
     expect(matches[3]?.text).toBe('// ünïcode shape');
+  });
+
+  it('finds a text in a line that isn’t UTF-8, read as the editor reads it', async () => {
+    const dir = folder();
+    writeFileSync(join(dir, 'latin.txt'), Buffer.from('é shape è (shape)\r\n', 'latin1'));
+    const search = { query: '(shape)', regex: true, masks: ['latin.txt'], replace: 'a $1' };
+    expect((await searchText(dir, search)).matches).toEqual([
+      {
+        path: `${slashes(dir)}/latin.txt`,
+        line: 0,
+        text: 'é shape è (shape)',
+        ranges: [
+          [2, 7],
+          [11, 16],
+        ],
+        replacements: ['a shape', 'a shape'],
+      },
+    ]);
+    // What it's replaced with may have the line's own bytes in it: `(?-u)` matches any.
+    const captured = { ...search, query: '(?-u)shape (.) ', replace: '$1' };
+    expect((await searchText(dir, captured)).matches[0]?.replacements).toEqual(['è']);
+  });
+
+  // Only Linux's file systems take such a name.
+  it.runIf(process.platform === 'linux')('leaves out a file whose name isn’t UTF-8', async () => {
+    const dir = folder();
+    const name = Buffer.concat([Buffer.from(`${dir}/`), Buffer.from('é.named', 'latin1')]);
+    writeFileSync(name, 'shape\n');
+    writeFileSync(join(dir, 'e.named'), 'shape\n');
+    const { matches } = await searchText(dir, { query: 'shape', masks: ['*.named'] });
+    expect(matches.map(({ path }) => path)).toEqual([`${slashes(dir)}/e.named`]);
   });
 
   it('matches case, whole words, and regular expressions when asked', async () => {
@@ -192,9 +218,9 @@ describe('ripgrep', () => {
     ]);
   });
 
-  it('skips lines that aren’t UTF-8, and drops matches past a cut line', () => {
-    const data = { path: { text: 'a' }, lines: {}, line_number: 1, submatches: [] };
-    expect(toMatch('/f', data)).toBeUndefined();
+  it('skips a file whose path isn’t UTF-8, and drops matches past a cut line', () => {
+    const data = { path: { text: 'a' }, lines: { text: 'a' }, line_number: 1, submatches: [] };
+    expect(toMatch('/f', { ...data, path: { bytes: '6Q==' } })).toBeUndefined();
     expect(
       toMatch('/f/', {
         ...data,

@@ -67,7 +67,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Comment with Line Comment and Block Comment (2026-11-13)](#comment-with-line-comment-and-block-comment-2026-11-13): IntelliJ's `CommentByLineComment` and `CommentByBlockComment` on Ctrl+/ and Ctrl+Shift+/, in place of CodeMirror's own keys; each keymap's keys
 - [Move Line Up and Down (2026-11-13)](#move-line-up-and-down-2026-11-13): IntelliJ's `MoveLineUp` and `MoveLineDown` on Alt+Shift+Up and Down; each keymap's keys; Delete Line on Ctrl+Y; Start New Line, Move Caret to Matching Brace, Extend and Shrink Selection, Join Lines, Toggle Case, Scroll Up and Down, Cyclic Expand Word, Start New Line Before Current, Split Line, Scroll to Center, Page Top and Bottom, Move Caret to Code Block Start and End, Increase and Decrease Font Size, Move Statement Up and Down (JSON's, YAML's and HTML's too)
 - [Bookmarks (2026-11-14)](#bookmarks-2026-11-14): IntelliJ's line bookmarks, Toggle Bookmark on F11, in the gutter and the Bookmarks tool window, kept per worktree
-- [Call Hierarchy (2026-11-14)](#call-hierarchy-2026-11-14): IntelliJ's `CallHierarchy` on Ctrl+Alt+H, the callers of the function at the caret in the Hierarchy tool window; Type Hierarchy on Ctrl+H (2026-12-03)
+- [Call Hierarchy (2026-11-14)](#call-hierarchy-2026-11-14): IntelliJ's `CallHierarchy` on Ctrl+Alt+H, the callers of the function at the caret in the Hierarchy tool window; Type Hierarchy on Ctrl+H (2026-12-03) and Method Hierarchy on Ctrl+Shift+H (2026-12-24)
 - [Quick Definition (2026-11-14)](#quick-definition-2026-11-14): IntelliJ's `QuickImplementations` on Ctrl+Shift+I, a popup of the declaration's lines
 - [Go to Implementation and Go to Type Declaration (2026-11-14)](#go-to-implementation-and-go-to-type-declaration-2026-11-14): IntelliJ's `GotoImplementation` and `GotoTypeDeclaration` on Ctrl+Alt+B and Ctrl+Shift+B, from the language servers
 - [Go to Super Method (2026-11-14)](#go-to-super-method-2026-11-14): IntelliJ's `GotoSuperMethod` on Ctrl+U, where the gutter's up marker goes
@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Files' encodings (2026-12-23)](#files-encodings-2026-12-23): told by a file's bytes, and kept as it's saved; the status bar's menu converts it, or reads it in another
 - [Find Usages in the Find window (2026-12-23)](#find-usages-in-the-find-window-2026-12-23): the lines, by folder and file, on Alt+F7; Show Usages, the popup, on Ctrl+Alt+F7
 - [Every file's diff in one tab (2026-12-23)](#every-files-diff-in-one-tab-2026-12-23): Show All Diffs in the Commit window, Agent Changes and the Log: a whole change read down one page
 - [Full Screen, Distraction Free and Zen modes (2026-12-23)](#full-screen-distraction-free-and-zen-modes-2026-12-23): the editor alone, its text in the middle; the window filling the screen; both
@@ -662,8 +663,8 @@ new UI.
     editor, focused or not, as IntelliJ's;
   - the line separator is the file's first: LF, CRLF or CR (a file with only `\r` was read as LF
     before, changed 2026-11-08). Its tooltip is IntelliJ's, `Line Separator: \n`;
-  - the encoding is always UTF-8: the host reads and writes files as UTF-8, and keeps a byte order
-    mark. IntelliJ shows UTF-8 for a file with one too (its charset's name);
+  - the encoding is the file's (changed 2026-12-23: it was always UTF-8), and a byte order mark is
+    kept. IntelliJ shows UTF-8 for a file with one too (its charset's name);
   - the indent is the one the editor uses (changed 2026-11-08): the Code Style's, or the file's
     own, detected; see "Code Style: the indent".
 - **Their menus change them, as IntelliJ's popups (changed 2026-11-08),** opened above the item
@@ -674,7 +675,7 @@ new UI.
     (\n)` and `CR - Classic Mac OS (\r)`, the file's own disabled. The file is converted and saved
     at once, as IntelliJ's AbstractConvertLineSeparatorsAction writes it (from its source);
   - **File Encoding:** Remove BOM, or Add BOM, whichever applies, saved at once, as IntelliJ's
-    RemoveBomAction and AddBomAction;
+    RemoveBomAction and AddBomAction; then the encodings (see "Files' encodings");
   - **the indent's:** see "Code Style: the indent".
 - **Settings' Line separator (added 2026-11-16),** Code Style's first, as IntelliJ's General tab
   (`GeneralCodeStyleGeneralTab`, its words from ApplicationBundle): System-Dependent (the
@@ -686,7 +687,6 @@ new UI.
   others. The file keeps it while it's open, as IntelliJ's document keeps it once taken; IntelliJ
   takes it at the first save, Cerebro as the file is read (a claim that the difference shows only
   when the setting changes while the file is open).
-- **Not yet:** choosing another encoding (the host reads and writes UTF-8 only).
 
 ## The Electron app (2026-10-25)
 
@@ -1978,8 +1978,14 @@ them.
   file's tab underlines them (added 2026-11-15), asked of the file's server the same way: IntelliJ's
   preview shows its document's highlighting (a claim). **Claude's, open to change:** the icon's
   drawing.
-- **Not yet:** the Problems window's Project Errors tab, which waits for Ido (below), and its
-  Group by Inspection; shell scripts' problems, which bash-language-server gets from
+- **Group By Inspection** (added 2026-12-23), in View Options between Show and Sort By, off to start
+  with and kept, as IntelliJ's (its words and place are a claim, from memory: its help pages
+  couldn't be read). A problem's inspection is what its language server calls it: `ts(2304)`, or
+  only what found it, or only its name. A group stands where its first problem would, so the worst
+  first; it says how many it has, and shows open until it's folded. **Claude's, open to change:**
+  the group's words, and that a problem whose server names neither stays under the file.
+- **Not yet:** the Problems window's Project Errors tab, which waits for Ido (below); shell
+  scripts' problems, which bash-language-server gets from
   `shellcheck`, not bundled (a claim, from its documentation). Quick fixes have their own entry
   ("Quick fixes: Alt+Enter").
 - **Project Errors, as IntelliJ's LSP support fills it** (looked into 2026-12-03, `LspProjectErrors.kt`
@@ -3109,6 +3115,14 @@ change.
   "it doesn't do it by default", and the fold, arriving after the file was drawn, moved its text
   up as it opened (measured: lines 18–30 folded about 35 ms after the first frame). Imports fold
   by hand, as any part does.
+- **Settings → Editor → General → Code Folding: what folds as a file first opens** (added
+  2026-12-23, Claude's choices, open to change). IntelliJ's Fold by default, all off here, so
+  what Ido decided above holds until one is turned on: the file header (a comment before anything
+  else), imports, documentation comments (`/**`) and custom folding regions. They're the kinds a
+  language server tells; where only the grammar folds (Python), nothing does.
+  - Folded on the server's first answer, so the text moves up as the file opens; not once it's
+    edited (its file read again from disk isn't an edit), and not a part the caret is in.
+  - Only the first time a file opens: one opened before is as it was left.
 - **A folded part's lines under the pointer** (added 2026-11-16), as IntelliJ's
   (`FoldingPopupManager`, `DocumentFragmentTooltipRenderer`, read from its source): resting on a
   fold's box for 300 ms (its `TOOLTIP_DELAY_MS`) shows the part's whole lines, from its first line
@@ -3122,7 +3136,7 @@ change.
     with a numpad key doesn't reach the editor's actions.
   - macOS System Shortcuts' Alt+Shift keys for all: CodeMirror's base fallback is skipped on macOS
     with Alt, so they can't match.
-  - Settings' Fold by default page (Imports alone is on there), end-of-fold markers in the gutter,
+  - Fold by default's method bodies, end-of-fold markers in the gutter,
     and a menu for the actions. (Folds are kept since 2026-12-23: "Where a file was left".)
 
 ## Logging in to remotes (2026-11-08)
@@ -4193,6 +4207,23 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
     and Emacs'), F4 (Eclipse's), Alt+Shift+F12 (NetBeans'), Ctrl+E H and Ctrl+E Ctrl+H (Visual
     Studio's; Cmd on macOS), Ctrl+Alt+H (macOS System Shortcuts'); none in VS Code's and Sublime
     Text's files, which unbind it.
+- **Every call is highlighted** (added 2026-12-23) in the file a row opens, not only the first it goes
+  to, and marked on the error stripe. They take the place of what Highlight Usages in File kept; F3
+  goes to the next, and Escape lets them go. That IntelliJ highlights them is from memory, a claim.
+- **Method Hierarchy** (added 2026-12-24, Claude's choices, open to change), as IntelliJ's, in the
+  same window, between the other two in the Navigate menu: "Method {name}", the types from the
+  topmost that has the method down, open to the one asked about's, which is selected. The method is
+  the one named at the caret (a call's too), else the one it's in; a property is taken as one, as
+  the gutter markers take it.
+  - **Each type is marked:** `+` where it defines the method, `−` where it has it from a class above
+    or needs none (an interface, an abstract class), `!` where it should define it. A row opens the
+    method, or the type where it isn't defined. That these are IntelliJ's marks is from memory, a
+    claim; they're drawn as text.
+  - **Worked out as Type Hierarchy is,** by the method's name. With several ways up, the longest.
+  - **Its keys,** from memory, a claim: Ctrl+Shift+H, Cmd+Shift+H on macOS. None in the keymaps where
+    those keys are Replace in Files or Call Hierarchy, or that have none for Type Hierarchy.
+  - Seen in the app: an interface, an abstract class under it, and its three subclasses, the one
+    TypeScript has an error on marked `!`.
 - **Based on a row** (added 2026-12-23): a row's menu has Base on This Method, or Base on This Type
   in a type hierarchy (IntelliJ's `BaseOnThisMethodAction` and `BaseOnThisTypeAction`; the words
   are from memory, a claim), which shows the hierarchy anew with it as the one asked about, the same
@@ -4202,7 +4233,7 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
   WebStorm counts as a test file isn't in IntelliJ's open source, so it waits for Ido); Expand All
   (a function that calls itself would expand forever, and how IntelliJ stops at a recursive call
   for JavaScript isn't in its open source); Pin, Export to Text File, Close, and its tabs, one per
-  hierarchy; Method Hierarchy; and the call sites highlighted in the editor once opened.
+  hierarchy; and in a method hierarchy, a row's menu, and hiding the types that don't define it.
 
 ## Quick Definition (2026-11-14)
 
@@ -4668,6 +4699,42 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Files' encodings (2026-12-23)
+
+Toward WebStorm's editor (Ido, 2026-12-23: "continue working on WebStorm parity where you make the
+decisions"), and a fix: files were read and written as UTF-8 only, so in one that isn't, each byte that
+isn't UTF-8 was read as U+FFFD, and saving any edit wrote that over all of them. The choices below are
+Claude's, open to change; what WebStorm does is from memory, a claim.
+
+- **A file's bytes say what they are where it's Unicode:** a byte order mark (UTF-8, UTF-16), or valid
+  UTF-8. Anything else is in the encoding chosen for the file, or in windows-1252. That has a
+  character for each of the 256 bytes (measured in Electron's and Node's `TextDecoder`), so whatever the
+  file really is, it's saved with the bytes it had but for what was changed. WebStorm reads such a
+  file in the project's encoding, UTF-8, and warns: rejected, as its characters are lost.
+- **Written in what it was read in.** Text its encoding hasn't isn't written: saving says which
+  character, and to choose UTF-8.
+- **The status bar says it, and its menu changes it,** as WebStorm's: three of Unicode's and nineteen
+  of one byte a character. The file's converted, and saved at once. For one that isn't Unicode, whose
+  encoding may be the one chosen, it's asked: Reload or Convert. One of ASCII alone is the same in each:
+  what's added is written in the one chosen.
+- **The encoding chosen is kept by the file's path,** in the page's storage, and follows it renamed or
+  moved. An agent rewriting the file as UTF-8 is still seen: its bytes say so.
+- **Everywhere its text goes through Cerebro:** diffs, versions, the merge window (written in the
+  versions' encoding, or UTF-8 when a side has become that), blame, and the Local History, which keeps
+  the file's bytes. Patches (Unshelve, Cherry-Pick and Revert Selected Changes, undoing a turn, Create
+  Patch) go from git to git in a file, never read as text: as text, a Latin-1 line added would have
+  been written with U+FFFD.
+- **The encoding chosen is every version's** (added 2026-12-24): diffs, the marks of changed lines,
+  blame, who wrote each line, repository versions, the file's and the selection's history, the Local
+  History, and the merge window, which writes it so too. Before, those read a file that isn't Unicode
+  as windows-1252, so each of its lines looked changed (seen in the app: a windows-1255 file with one
+  line changed, only that one marked now). It's the one chosen for the file as it is, for an earlier
+  version in another encoding too; a diff open meanwhile shows it once it's read again.
+- **Not yet:** East Asian encodings (more than a byte a character, some of whose bytes
+  don't come back the same); a project's or folder's encoding, and `.editorconfig`'s `charset`;
+  Find in Files for a text that isn't ASCII itself, in a file that isn't Unicode: ripgrep looks for its
+  UTF-8 bytes.
 
 ## Find Usages in the Find window (2026-12-23)
 
@@ -5150,7 +5217,7 @@ specification (0.17.2). The choices below are Claude's, open to change.
 - **Asked for as a file's tab shows, as the window gets the focus and before each save,** not watched.
 - **Read by Cerebro's host,** in one file. Rejected: the `editorconfig` package (4.0.3), which
   brings four more: a WebAssembly parser, a command line's, and two for matching.
-- **Not yet:** `charset` (files are read and written as UTF-8 only), `max_line_length` and IntelliJ's
+- **Not yet:** `charset`, `max_line_length` and IntelliJ's
   `ij_` options; WebStorm's Show Files Related to Project and New →
   EditorConfig File, with its preview.
 
@@ -6644,6 +6711,20 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
     each other character. That they give IntelliJ's results on every text is a claim: its own
     algorithm (`ByWord`'s inner-fragment matching) isn't reproduced.
   - Kept between sessions with the toggles; a diff open is compared again as they change.
+- **The errors and warnings of the file as it is** (added 2026-12-24), as its editor shows them: in
+  the text, on that side's error stripe, and counted in its corner, with the arrows to the previous
+  and next. An agent's change that doesn't compile shows so in its diff, without opening the file. A
+  commit's side has none, for the reason its folds have no names (below). Asked again as the text
+  is edited, and as other files change (in the diff's window, with the focus back).
+  - F2 and Shift+F2 go to the next and previous, as in an editor. Going to one in a fold opens the
+    fold, as the caret moved into one does by any other way (IntelliJ's `CaretImpl` unfolds), but
+    for the pointer and selecting all.
+  - Claude's, open to change. The counts don't open the Problems window; in the unified viewer, one
+    over several lines is marked over the removed lines among them too.
+- **Find in a diff** (Ctrl+F, added 2026-12-24): the editor's find bar, over the side with the
+  keyboard, F3 and Shift+F3 going on; a match in a fold opens it. Replace on the side that's edited,
+  side by side alone: in the unified viewer Replace All would touch the removed lines. That
+  IntelliJ's finds in one side at a time is a claim.
 - **The unified viewer,** IntelliJ's other (`UnifiedDiffViewer`), chosen on the toolbar as its
   chooser's two buttons, "Side-by-side viewer" and "Unified viewer", and kept with the settings:
   - one editor, built as IntelliJ's `UnifiedFragmentBuilder`: unchanged lines are the right's,
@@ -8006,7 +8087,8 @@ after IntelliJ, open to change.
   with no install script, and VS Code uses it. Case is ignored unless asked, as in IntelliJ. Hidden
   files are searched, but not what .gitignore leaves out, `.git`, or files over the editor's 10 MB.
   It stops at 1000 lines; lines are sorted by path, then line. Offsets are converted from bytes
-  to UTF-16, and lines that aren't UTF-8 are left out.
+  to UTF-16, and a line that isn't UTF-8 is read as the editor reads it (changed 2026-12-23: such
+  lines were left out).
 - **The picker grew** a header, options beside its field, a preview below its list, and the caller's
   keys first, for Find in Files; Go to File and the rest are unchanged.
 - **Find and Replace in a file** (Ctrl/Cmd+F, Ctrl/Cmd+R): IntelliJ's bar over the editor. It

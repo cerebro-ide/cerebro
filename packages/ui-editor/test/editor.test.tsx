@@ -1169,7 +1169,7 @@ describe('EditorDocument', () => {
 
   it('changes its line separator and byte order mark, modified until saved', () => {
     const doc = new EditorDocument('a\nb');
-    doc.format.set({ lineSeparator: '\r\n', bom: true });
+    doc.format.set({ lineSeparator: '\r\n', bom: true, encoding: 'utf-8' });
     expect(doc.modified.get()).toBe(true);
     expect(doc.content()).toBe('\uFEFFa\r\nb');
     // What's on disk, as last read: until it's saved.
@@ -1180,9 +1180,12 @@ describe('EditorDocument', () => {
     // Changed back on disk: taken, the text as it was.
     const text = doc.text.get();
     expect(doc.changedOnDisk('a\nb')).toBe(true);
-    expect(doc.format.get()).toEqual({ lineSeparator: '\n', bom: false });
+    expect(doc.format.get()).toEqual({ lineSeparator: '\n', bom: false, encoding: 'utf-8' });
     expect(doc.text.get()).toBe(text);
     expect(doc.changedOnDisk('a\nb')).toBe(false);
+    // In another encoding: the same text.
+    expect(doc.changedOnDisk('a\nb', 'windows-1252')).toBe(true);
+    expect(doc.format.get().encoding).toBe('windows-1252');
   });
 
   it('saves with the file’s byte order mark, which isn’t shown', () => {

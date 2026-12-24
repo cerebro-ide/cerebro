@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import type { Writable } from 'node:stream';
-import { decodeText, isBinary } from './files.js';
+import { decodeFile, isBinary } from './encoding.js';
 import { timed } from './slow.js';
 
 export interface Worktree {
@@ -26,7 +26,7 @@ export type Git = (
   cwd: string,
   args: readonly string[],
   env?: Readonly<Record<string, string>>,
-  input?: string,
+  input?: string | Uint8Array,
 ) => Promise<string>;
 
 /**
@@ -66,7 +66,7 @@ const execute = (
   cwd: string,
   args: readonly string[],
   env?: Readonly<Record<string, string>>,
-  input?: string,
+  input?: string | Uint8Array,
 ) =>
   new Promise<Buffer>((resolve, reject) => {
     const child = execFile(
@@ -497,17 +497,18 @@ export async function bytesAt(
 
 /**
  * A file's text as last committed, where it was if it's been renamed since; null where the last
- * commit hasn't it, or it isn't text.
+ * commit hasn't it, or it isn't text. `chosen`: the encoding chosen for it, as `decodeFile` takes it.
  */
 export async function committedText(
   worktree: string,
   path: string,
   run: Git,
   runBytes: GitBytes,
+  chosen?: string,
 ): Promise<string | null> {
   const change = (await listChanges(worktree, run)).find((c) => c.path === path);
   const bytes = await bytesAt(worktree, 'HEAD', change?.from ?? path, runBytes);
-  return bytes === undefined || isBinary(bytes) ? null : decodeText(bytes);
+  return bytes === undefined || isBinary(bytes) ? null : decodeFile(bytes, chosen).text;
 }
 
 /** A commit, as the Git tool window's Log lists it. */

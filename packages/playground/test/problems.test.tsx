@@ -388,6 +388,7 @@ describe('the View Options', () => {
       [
         'problems.show.warning',
         'problems.show.weak',
+        'problems.groupByInspection',
         'problems.sortBySeverity',
         'problems.sortByName',
       ].map((id) => [id, commands.isChecked(id)]),
@@ -396,12 +397,13 @@ describe('the View Options', () => {
   afterEach(() => {
     // Back to IntelliJ's defaults, for the tests after.
     for (const [id, on] of Object.entries(options())) {
-      if (on !== (id !== 'problems.sortByName')) commands.execute(id);
+      const off = id === 'problems.sortByName' || id === 'problems.groupByInspection';
+      if (on === off) commands.execute(id);
     }
     localStorage.clear();
   });
 
-  it('are a menu from the window’s toolbar: Show, then Sort By, as IntelliJ’s', async () => {
+  it('are a menu from the window’s toolbar: Show, Group By and Sort By, as IntelliJ’s', async () => {
     mount();
     const button = document.querySelector('[aria-label="View Options"]') as Element;
     await userEvent.hover(button);
@@ -409,13 +411,20 @@ describe('the View Options', () => {
       .poll(() => document.querySelector('.cerebro-tooltip')?.textContent)
       .toBe('View Options');
     await userEvent.click(button);
-    expect(await menuItems()).toEqual(['Warning', 'Weak Warning', 'Severity', 'Name']);
+    expect(await menuItems()).toEqual([
+      'Warning',
+      'Weak Warning',
+      'Inspection',
+      'Severity',
+      'Name',
+    ]);
     expect(
       [...document.querySelectorAll('.cerebro-menu-heading')].map((h) => h.textContent),
-    ).toEqual(['Show', 'Sort By']);
+    ).toEqual(['Show', 'Group By', 'Sort By']);
     expect(options()).toEqual({
       'problems.show.warning': true,
       'problems.show.weak': true,
+      'problems.groupByInspection': false,
       'problems.sortBySeverity': true,
       'problems.sortByName': false,
     });
@@ -480,9 +489,72 @@ describe('the View Options', () => {
     });
   });
 
+  it('group by inspection, as the server names them, open until folded', async () => {
+    const box = mount();
+    file.set('/w/a.ts');
+    const [unused, , unknown, semicolon, type] = PROBLEMS as [
+      Problem,
+      Problem,
+      Problem,
+      Problem,
+      Problem,
+    ];
+    const found: Problem[] = [
+      { ...unused, source: 'ts', code: '6133' },
+      { ...unknown, source: 'ts', code: '2304' },
+      { ...unknown, ...at(11, 0), source: 'ts', code: '2304' },
+      // One with a name alone, one with what found it alone, one with neither.
+      { ...semicolon, code: 'semi' },
+      { ...semicolon, ...at(7, 0), source: 'css' },
+      type,
+    ];
+    await askProblems('/w/a.ts', () => Promise.resolve(found));
+    await expect.poll(() => rows(box).length).toBe(7);
+    await userEvent.click(row(box, 'never used'));
+    commands.execute('problems.groupByInspection');
+    await expect
+      .poll(() => rows(box))
+      .toEqual([
+        'a.ts/w6 problems',
+        "Type 'string' is not assignable.:1",
+        'ts(2304)2 problems',
+        "Cannot find name 'y'.:10",
+        "Cannot find name 'y'.:12",
+        'ts(6133)1 problem',
+        "'x' is declared but never used.:5",
+        'semi1 problem',
+        'Missing semicolon.:3',
+        'css1 problem',
+        'Missing semicolon.:8',
+      ]);
+    // The same one selected, and a group isn't somewhere to go.
+    expect(box.querySelector('.cerebro-tree-row--selected')?.textContent).toContain('never used');
+    await userEvent.click(row(box, 'ts(2304)'));
+    expect(commands.isEnabled('problems.jumpToSource')).toBe(false);
+    // Folded, it stays so with a new answer, its count kept up; a new group shows open.
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => rows(box).length).toBe(9);
+    await askProblems('/w/a.ts', () =>
+      Promise.resolve([
+        { ...unknown, source: 'ts', code: '2304' },
+        { ...type, source: 'ts', code: '2322' },
+      ]),
+    );
+    await expect
+      .poll(() => rows(box))
+      .toEqual([
+        'a.ts/w2 problems',
+        'ts(2322)1 problem',
+        "Type 'string' is not assignable.:1",
+        'ts(2304)1 problem',
+      ]);
+    expect(readViewOptions().byInspection).toBe(true);
+  });
+
   it('read as IntelliJ’s defaults when not kept, or unreadable', () => {
     const defaults = {
       hidden: [],
+      byInspection: false,
       sortBySeverity: true,
       sortByName: false,
       showPreview: false,

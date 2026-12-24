@@ -7,7 +7,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Git } from './git.js';
+import { decodeFile, encodeFile, isBinary, mergedEncoding, type Decoded } from './encoding.js';
+import { gitBytes, type Git, type GitBytes } from './git.js';
 
 /** What a side did to a conflicted file. */
 export type ConflictSide = 'modified' | 'deleted';
@@ -142,19 +143,27 @@ export async function listConflicts(worktree: string, run: Git): Promise<Conflic
   return { operation: op, files };
 }
 
-/** A stage's text, undefined when the side has none. */
-const stage = (worktree: string, n: 1 | 2 | 3, path: string, run: Git) =>
-  run(worktree, ['show', `:${String(n)}:${path}`]).catch(() => undefined);
+/** A file's base, git's ours and its theirs: each undefined when that side has none. */
+const stages = (worktree: string, path: string, run: GitBytes) =>
+  Promise.all(
+    [1, 2, 3].map((n) => run(worktree, ['show', `:${String(n)}:${path}`]).catch(() => undefined)),
+  );
 
-/** A conflicted file's base, yours and theirs, as IntelliJ's merge window shows them. */
-export async function mergeRevisions(worktree: string, path: string, run: Git): Promise<Revisions> {
+/**
+ * A conflicted file's base, yours and theirs, as IntelliJ's merge window shows them, read in `chosen`
+ * where they aren't Unicode.
+ */
+export async function mergeRevisions(
+  worktree: string,
+  path: string,
+  run: Git,
+  runBytes: GitBytes = gitBytes,
+  chosen?: string,
+): Promise<Revisions> {
   const op = await operation(worktree, run);
-  const [base, ours, theirs] = await Promise.all([
-    stage(worktree, 1, path, run),
-    stage(worktree, 2, path, run),
-    stage(worktree, 3, path, run),
-  ]);
-  if ([base, ours, theirs].some((text) => text?.includes('\0'))) return { binary: true };
+  const versions = await stages(worktree, path, runBytes);
+  if (versions.some((bytes) => bytes && isBinary(bytes))) return { binary: true };
+  const [base, ours, theirs] = versions.map((bytes) => bytes && decodeFile(bytes, chosen).text);
   // Added on both sides, there's no base: all of it is in conflict (Cerebro's choice; IntelliJ
   // takes the file with git's markers as the base).
   const sides = reversed(op) ? { yours: theirs, theirs: ours } : { yours: ours, theirs };
@@ -193,19 +202,31 @@ export async function acceptSide(
   await markResolved(worktree, keep, gone, run);
 }
 
-/** Resolves a file with the text merged in IntelliJ's merge window. */
+/**
+ * Resolves a file with the text merged in IntelliJ's merge window, in its versions' encoding: the one
+ * they were read in for it (`chosen`).
+ */
 export async function resolveWith(
   worktree: string,
   path: string,
   text: string,
   run: Git,
+  runBytes: GitBytes = gitBytes,
+  chosen?: string,
 ): Promise<void> {
   // Only a file in conflict: nothing else is written, inside the worktree or out of it.
   const op = await operation(worktree, run);
   if (!(await unmerged(worktree, op, run)).some((f) => f.path === path)) {
     throw new Error(`${path} isn't in conflict`);
   }
-  writeFileSync(resolve(worktree, path), text);
+  const [base, ...sides] = (await stages(worktree, path, runBytes)).map(
+    (bytes) => bytes && decodeFile(bytes, chosen),
+  );
+  const encoding = mergedEncoding(
+    sides.filter((side): side is Decoded => side !== undefined),
+    base,
+  );
+  writeFileSync(resolve(worktree, path), encodeFile(text, encoding));
   await markResolved(worktree, [path], [], run);
 }
 

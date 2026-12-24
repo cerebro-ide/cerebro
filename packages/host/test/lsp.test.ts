@@ -2123,9 +2123,19 @@ describe('the type hierarchy, from TypeScript’s server and basedpyright', () =
     const PySquare = type('Square', 'class', `${py}/shapes.py`, 3, 6);
     expect(await servers.subtypes(py, PyBase)).toEqual([PySquare]);
     expect(await servers.supertypes(py, PySquare)).toEqual([PyBase]);
+    // The method in Base, from the interface that has it first; Square has it from Base.
+    const baseFile = { path: Base.path, text: base };
+    const area = { method: 'area', state: 'defined' };
+    expect(await servers.prepareMethod(ts, baseFile, at(1, 50))).toEqual([
+      { ...Shape, ...area, at: { line: 0, column: 25 } },
+      { ...Base, ...area, at: { line: 1, column: 37 } },
+    ]);
+    expect(await servers.methodSubtypes(ts, Base, 'area')).toEqual([
+      { ...Square, method: 'area', state: 'inherited' },
+    ]);
     // Square has Base's area; Small has it through Square.
     const inherited = await servers.inherited(ts, squareFile);
-    const area = {
+    const inheritedArea = {
       name: 'area',
       kind: 'method',
       from: { line: 1, column: 37 },
@@ -2135,8 +2145,8 @@ describe('the type hierarchy, from TypeScript’s server and basedpyright', () =
       inherited: { path: `${ts}/base.ts`, owner: 'Base' },
     };
     expect(inherited).toEqual([
-      { at: { line: 1, column: 13 }, members: [area] },
-      { at: { line: 2, column: 13 }, members: [area] },
+      { at: { line: 1, column: 13 }, members: [inheritedArea] },
+      { at: { line: 2, column: 13 }, members: [inheritedArea] },
     ]);
   });
 });

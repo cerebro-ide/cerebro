@@ -36,6 +36,7 @@ import type {
   Usage,
   Vision,
 } from '@cerebro-ide/ui-editor';
+import { inChosen } from './chosen-encodings.js';
 import type { Blame } from './blame.js';
 import { diffPath } from './tab-ids.js';
 import { visionOf, type Definition } from './code-vision.js';
@@ -52,7 +53,7 @@ import {
 } from './documents.js';
 import type { TextMatch, UsageType } from './find.js';
 import type { Occurrences } from './find-window.js';
-import type { Call, Hierarchy } from './hierarchy.js';
+import type { Call, Hierarchy, MethodState } from './hierarchy.js';
 import { active, currentHost, hostFor, workspace, type Host } from './environments.js';
 import { fileIcon } from './file-icons.js';
 import { icon, symbolIcon } from './icons.js';
@@ -66,6 +67,8 @@ interface Located {
   kind?: string;
   /** A usage that writes to it. */
   write?: true;
+  /** What's highlighted in the file as it's opened there: a function's every call. */
+  marks?: readonly Position[];
 }
 
 /** An import, or an export of another module's, by its line: JavaScript's and Python's. */
@@ -138,6 +141,19 @@ const typeCall = (type: TypeItem): Call => ({
   item: undefined,
 });
 
+/** A type in a method's hierarchy, as the host's `lsp.prepareMethod` gives it. */
+interface MethodItem extends TypeItem {
+  method: string;
+  state: MethodState;
+  at?: Position;
+}
+
+/** A type as a method hierarchy's node, at the method where it defines it. */
+const methodCall = (item: MethodItem): Call => ({
+  ...typeCall(item),
+  method: { state: item.state, ...(item.at ? { at: item.at } : {}) },
+});
+
 function declaredAt(places: readonly Located[], name: string, asked: Asked | undefined): boolean {
   return (
     asked !== undefined &&
@@ -206,6 +222,7 @@ export const reveals = new ObservableMap<
     top?: number | undefined;
     scroll?: 'centerUp' | 'centerDown';
     focus?: false;
+    marks?: readonly Position[];
   }
 >();
 
@@ -362,6 +379,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
         column: at.column,
         ...(focused ? {} : { focus: false }),
         ...(scroll === undefined ? {} : { scroll }),
+        ...(at.marks === undefined ? {} : { marks: at.marks }),
       });
     };
     // Open, it's read again first: the place may be in what's changed on disk since (measured: F4
@@ -667,6 +685,34 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       };
     },
 
+    /**
+     * Method Hierarchy: the method at a place (named there, or the one it's in), from its file's
+     * language server, in the types from the topmost that has it to its own, and how to ask for a
+     * type's subtypes; why not, without one or outside a method.
+     */
+    async methodHierarchy(asked: Asked): Promise<Hierarchy | { refused: string }> {
+      const env = active();
+      const found = await ask<MethodItem[]>('lsp.prepareMethod', asked);
+      if (!env || !found) return { refused: 'No language server answered.' };
+      const [first] = found;
+      if (!first) return { refused: 'No method at the caret.' };
+      const { method } = first;
+      const chain = found.map(methodCall);
+      return {
+        of: 'methods',
+        worktree: env.id,
+        root: chain[0] as Call,
+        method,
+        chain,
+        subtypes: async (type) => {
+          const { line, column } = type.at;
+          const asking = { path: type.path, line, column, method };
+          const answer = await ask<MethodItem[]>('lsp.methodSubtypes', asking);
+          return answer && answer.map(methodCall);
+        },
+      };
+    },
+
     /** A file's symbols, as its editor has it, from its language server; null without one. */
     structure(path: string, text: string): Promise<FileSymbol[] | null> {
       return ask<FileSymbol[]>('lsp.structure', { path, text });
@@ -791,7 +837,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
         // repository (measured), leaving no author.
         kinds.includes('author')
           ? (host
-              .request('git.blame', { path: env.id, file: path, contents: text })
+              .request('git.blame', { path: env.id, file: path, contents: text, ...inChosen(path) })
               .catch(() => null) as Promise<Blame | null>)
           : null,
       ]);

@@ -1,9 +1,9 @@
 // Code folding, as IntelliJ's: a chevron in the gutter by each part that folds, and its keys
 // (Collapse, Expand, Collapse All, Expand All). A folded part shows as a box, `{...}` for a block;
 // a click on it unfolds it. Where it folds is what's given says (the file's language server, in the
-// app), and the language's grammar says where that has nothing on a line. Nothing folds on its own
-// as a file opens: WebStorm, as Ido uses it, leaves a file's imports open (its JavaScript plugin's
-// folding isn't open source), and a fold on the server's first answer moved the text under the
+// app), and the language's grammar says where that has nothing on a line. As a file first opens, the
+// kinds of parts that are to fold by default do, none unless asked for: WebStorm, as Ido uses it,
+// leaves a file's imports open, and a fold on the server's first answer moves the text under the
 // eye.
 //
 // A folded part's lines show while the pointer rests on its box, as IntelliJ's
@@ -27,7 +27,13 @@ import {
   unfoldCode,
   unfoldEffect,
 } from '@codemirror/language';
-import { EditorState, StateEffect, StateField, type Extension } from '@codemirror/state';
+import {
+  EditorState,
+  StateEffect,
+  StateField,
+  Transaction,
+  type Extension,
+} from '@codemirror/state';
 import { EditorView, keymap, showTooltip, type Rect, type Tooltip } from '@codemirror/view';
 import type { Place } from './usages.js';
 import { actionKeys } from './actions.js';
@@ -42,6 +48,12 @@ export interface Fold {
   kind?: string;
   collapsedText?: string;
 }
+
+/**
+ * What can fold as a file first opens: its header (a comment before anything else), its imports,
+ * its documentation comments, and its named regions.
+ */
+export type DefaultFold = 'header' | 'imports' | 'documentation' | 'regions';
 
 /** Asks where a text folds; nothing when there's no answer, and the grammar says then. */
 export type AskFolds = (text: string) => Promise<readonly Fold[] | null | undefined>;
@@ -117,6 +129,35 @@ function foldedOf(state: EditorState, fold: Fold): Folded | null {
     }
   }
   return { from: doc.lineAt(from).to, to, text: ELLIPSIS };
+}
+
+/** Which of the kinds that can fold by default a fold is; none for the rest (a function's body). */
+function defaultFoldOf({ doc }: EditorState, { from, kind }: Fold): DefaultFold | undefined {
+  if (kind === 'imports') return 'imports';
+  if (kind === 'region') return 'regions';
+  if (kind !== 'comment') return undefined;
+  const line = doc.line(from.line + 1);
+  const start = line.from + from.column;
+  if (doc.sliceString(0, start).trim() === '') return 'header';
+  return doc.sliceString(start, line.to).trimStart().startsWith('/**')
+    ? 'documentation'
+    : undefined;
+}
+
+/** The folds of `kinds`, to fold: not those the caret or the selection is in. */
+function foldedByDefault(
+  state: EditorState,
+  folds: readonly Fold[],
+  kinds: readonly DefaultFold[],
+): StateEffect<unknown>[] {
+  return folds.flatMap((fold) => {
+    const folded = foldedOf(state, fold);
+    if (!folded) return [];
+    const kind = defaultFoldOf(state, fold);
+    if (!kind || !kinds.includes(kind)) return [];
+    const { from, to } = state.selection.main;
+    return to > folded.from && from < folded.to ? [] : [foldEffect.of(folded)];
+  });
 }
 
 const setFolds = StateEffect.define<readonly Fold[] | null>();
@@ -226,13 +267,30 @@ function chevron(open: boolean): HTMLElement {
 /**
  * Folding, with its chevrons; where it folds asked of `ask`, if given, when the editor opens and
  * once an edit has settled. A folded part's lines, shown as the pointer rests on it, are drawn
- * with `look` (the editor's theme and highlighting).
+ * with `look` (the editor's theme and highlighting). `byDefault`: the kinds to fold on the first
+ * answer, unless the text was edited before it.
  */
-export function folding(ask?: AskFolds, look: Extension = [], after = FOLDS_AFTER): Extension {
+export function folding(
+  ask?: AskFolds,
+  look: Extension = [],
+  byDefault: readonly DefaultFold[] = [],
+): Extension {
+  let kinds = byDefault;
   const asker = ask
-    ? asking(ask, after, (view, found) => {
-        view.dispatch({ effects: setFolds.of(found ?? null) });
-      })
+    ? [
+        asking(ask, FOLDS_AFTER, (view, found) => {
+          const first = found ? foldedByDefault(view.state, found, kinds) : [];
+          if (found) kinds = [];
+          view.dispatch({ effects: [setFolds.of(found ?? null), ...first] });
+        }),
+        EditorView.updateListener.of((update) => {
+          // Not by its file being read again, which isn't for undo.
+          const edited = update.transactions.some(
+            (tr) => tr.docChanged && tr.annotation(Transaction.addToHistory) !== false,
+          );
+          if (edited) kinds = [];
+        }),
+      ]
     : [];
   return [
     foldsField,

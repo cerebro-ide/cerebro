@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { rgPath } from '@vscode/ripgrep';
+import { decodeFile } from './encoding.js';
 import { MAX_FILE_SIZE, readTextFile, toSlashes } from './files.js';
 
 export interface TextSearch {
@@ -66,15 +67,25 @@ export class BadQuery extends Error {
   }
 }
 
+/** What ripgrep gives of a file: its text, or its bytes, in base64, where they aren't UTF-8. */
+interface RgText {
+  text?: string;
+  bytes?: string;
+}
+
 interface RgMatch {
   type: string;
   data: {
-    path: { text?: string };
-    lines: { text?: string };
+    path: RgText;
+    lines: RgText;
     line_number: number;
-    submatches: { start: number; end: number; replacement?: { text?: string } }[];
+    submatches: { start: number; end: number; replacement?: RgText }[];
   };
 }
+
+/** What ripgrep gives, as text: its bytes read as the editor reads the file's. */
+const textOf = ({ text, bytes = '' }: RgText): string =>
+  text ?? decodeFile(Buffer.from(bytes, 'base64')).text;
 
 /** ripgrep's arguments for a search. */
 export function rgArguments(search: TextSearch): string[] {
@@ -97,27 +108,22 @@ export function rgArguments(search: TextSearch): string[] {
   ];
 }
 
-/** A byte offset into a line, as a UTF-16 one. */
-function utf16(bytes: Buffer, offset: number): number {
-  return bytes.subarray(0, offset).toString('utf8').length;
-}
-
-/** A match ripgrep printed, as a line with its ranges; undefined for a line that isn't UTF-8. */
+/** A match ripgrep printed, as a line with its ranges; undefined in a file whose path isn't UTF-8. */
 export function toMatch(folder: string, data: RgMatch['data']): TextMatch | undefined {
   const { path, lines } = data;
-  if (path.text === undefined || lines.text === undefined) return undefined;
-  const text = lines.text.replace(/\r?\n$/, '');
-  const bytes = Buffer.from(text);
+  if (path.text === undefined) return undefined;
+  const text = textOf(lines).replace(/\r?\n$/, '');
+  // ripgrep's offsets are in bytes: a line that isn't UTF-8 has one for each character.
+  const as = lines.text === undefined ? 'latin1' : 'utf8';
+  const bytes = Buffer.from(text, as);
+  const utf16 = (offset: number) => bytes.subarray(0, offset).toString(as).length;
   const submatches = data.submatches.filter((s) => s.start <= bytes.length);
-  const replaced = submatches.map((s) => s.replacement?.text);
+  const replaced = submatches.map((s) => s.replacement && textOf(s.replacement));
   return {
     path: `${toSlashes(folder).replace(/\/+$/, '')}/${toSlashes(path.text)}`,
     line: data.line_number - 1,
     text,
-    ranges: submatches.map((s): [number, number] => [
-      utf16(bytes, s.start),
-      utf16(bytes, Math.min(s.end, bytes.length)),
-    ]),
+    ranges: submatches.map((s): [number, number] => [utf16(s.start), utf16(s.end)]),
     ...(replaced[0] === undefined ? {} : { replacements: replaced as string[] }),
   };
 }

@@ -10,7 +10,17 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { rm } from 'node:fs/promises';
-import { GitError, listChangesBetween, parseNameStatus, type Change, type Git } from './git.js';
+import { decodeFile } from './encoding.js';
+import {
+  bytesAt,
+  gitBytes,
+  GitError,
+  listChangesBetween,
+  parseNameStatus,
+  type Change,
+  type Git,
+  type GitBytes,
+} from './git.js';
 import { IDENTITY, snapshot } from './turns.js';
 
 /** The worktree's latest record; each after the one before it. */
@@ -123,14 +133,14 @@ async function withBlob(
 /**
  * Records a file Cerebro saved, after the save, so a save doesn't wait for a record of the whole
  * worktree (a dozen git processes) before it writes: with the text saved, `after`, whatever's on
- * disk by then. `before` is the file's text before the save:
+ * disk by then. `before` is what the file had before the save (their bytes, as the file's written):
  * if the last record doesn't have it (it changed outside Cerebro since, or there's no record yet),
  * it's recorded first, as `recording` would have before the change.
  */
 export function recordSave(
   worktree: string,
   path: string,
-  texts: { before: string; after: string },
+  texts: { before: string | Uint8Array; after: string | Uint8Array },
   label: string,
   run: Git,
   now: () => number = Date.now,
@@ -140,7 +150,7 @@ export function recordSave(
     const treeOf = async (commit: string) =>
       (await run(worktree, ['rev-parse', `${commit}^{tree}`])).trim();
     const found = await treeOf(await snapshot(worktree, last, '', run));
-    const blobOf = async (text: string) =>
+    const blobOf = async (text: string | Uint8Array) =>
       (
         await run(worktree, ['hash-object', '-w', '--stdin', `--path=${path}`], LITERAL, text)
       ).trim();
@@ -328,18 +338,16 @@ export async function searchHistory(
   return commits.filter((commit) => found.has(commit));
 }
 
-/** A file's text in a record; undefined if it wasn't there. */
+/** A file's text in a record, read in `chosen` where it isn't Unicode; undefined if it wasn't there. */
 export async function textIn(
   worktree: string,
   commit: string,
   path: string,
-  run: Git,
+  run: GitBytes = gitBytes,
+  chosen?: string,
 ): Promise<string | undefined> {
-  try {
-    return await run(worktree, ['show', `${commit}:${path}`]);
-  } catch {
-    return undefined;
-  }
+  const bytes = await bytesAt(worktree, commit, path, run);
+  return bytes && decodeFile(bytes, chosen).text;
 }
 
 /** Puts a file back as it was in a record, as IntelliJ's Revert: deleted if it wasn't there. */

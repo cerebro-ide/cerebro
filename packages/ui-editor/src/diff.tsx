@@ -35,6 +35,7 @@ import {
   lineNumbers,
   WidgetType,
   type DecorationSet,
+  type ViewUpdate,
 } from '@codemirror/view';
 import { onCleanup } from '@cerebro-ide/jsx';
 import { effect, signal, untracked } from '@cerebro-ide/reactive';
@@ -65,8 +66,11 @@ import {
   type DiffNotesProps,
 } from './diff-notes.js';
 import { showNotes, type FileLines } from './notes.js';
+import { askingAgain } from './asking.js';
+import { problemActions, problemHighlights, type AskProblems } from './problems.js';
 import type { AskScopes } from './scopes.js';
 import { stickyLines, type LineNumbers } from './sticky-lines.js';
+import { findAndReplace } from './find.js';
 import { fullWidth } from './width.js';
 
 export interface DiffEditorProps extends Appearance, DiffNotesProps {
@@ -120,6 +124,13 @@ export interface DiffEditorProps extends Appearance, DiffNotesProps {
    * the breadcrumbs.
    */
   scopes?: AskScopes;
+  /**
+   * Asks for the errors and warnings of the file as it is (`fileSide`), given its text: that side
+   * shows them as an editor does, in the text, on its stripe and in its corner.
+   */
+  problems?: AskProblems;
+  /** Read reactively: the problems are asked for again as what it reads changes. */
+  elsewhere?: () => unknown;
   /** The most sticky lines at the top of the file as it is, read reactively. Default: 0, none. */
   stickyLines?: () => number;
   /** The symbols the caret is in, under the file as it is, read reactively. Default: not. */
@@ -382,6 +393,24 @@ export function aroundText(props: DiffEditorProps, numbers: LineNumbers): () => 
   return () => [sticky(props.stickyLines?.() ?? 0), crumbs(props.breadcrumbs?.() ?? false)];
 }
 
+/**
+ * Whether the caret was moved to where a fold is to open for it: not by the pointer, which can't be
+ * at a folded line (pressed below the last fold, the caret goes to the text's end, in it), nor by
+ * selecting all.
+ */
+export const caretMoved = (update: ViewUpdate): boolean => {
+  const { doc, selection } = update.state;
+  const { from, to } = selection.main;
+  return (
+    update.selectionSet &&
+    !update.transactions.some((tr) => tr.isUserEvent('select.pointer')) &&
+    (from > 0 || to < doc.length)
+  );
+};
+
+/** Its keys are the app's (`runEditorAction`), but for F3 and Escape, with the find bar open. */
+export const FIND_KEYS = { find: [], replace: [] };
+
 /** Calls `open` at a right-click in a diff's editor's gutter, unless an annotation there took it. */
 export function gutterMenu(view: EditorView, open: (event: MouseEvent) => void): void {
   view.dom.addEventListener('contextmenu', (event) => {
@@ -478,11 +507,20 @@ export function DiffEditor(props: DiffEditorProps): Node {
             const { state } = update;
             carets[side].set(state.doc.lineAt(state.selection.main.head).number - 1);
           }
+          if (caretMoved(update)) {
+            queueMicrotask(() => {
+              reveal(side);
+            });
+          }
           if (update.focusChanged && update.view.hasFocus) current.set(side);
           if (update.geometryChanged || update.viewportChanged || update.heightChanged) draw();
         }),
         marks,
         spacers,
+        props.problems && side === fileSide
+          ? [problemHighlights(props.problems), problemActions]
+          : [],
+        findAndReplace(onEdit !== undefined, FIND_KEYS),
         theme,
         diffTheme,
         syntaxHighlighting(highlight),
@@ -619,6 +657,19 @@ export function DiffEditor(props: DiffEditorProps): Node {
       mark();
     });
     mark();
+  }
+
+  /** The fold the caret was moved into opened, as IntelliJ's (`unfoldedAt`), and the caret shown. */
+  function reveal(side: Side) {
+    const view = views[side];
+    const { doc, selection } = view.state;
+    const { head } = selection.main;
+    const line = doc.lineAt(head).number - 1;
+    const shown = unfoldedAt(levels, changes.peek(), side, doc.lines, line, context);
+    if (shown.every((level, i) => level === levels[i])) return;
+    levels = shown;
+    mark();
+    view.dispatch({ effects: EditorView.scrollIntoView(head, { y: 'center' }) });
   }
 
   // The divider: each change and fold joined across it, as IntelliJ's, redrawn as the sides scroll.
@@ -936,6 +987,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
   });
   const naming =
     props.scopes && nameFolds(views[fileSide], () => showsScopes(props), props.scopes, mark);
+  const elsewhere = askingAgain(views[fileSide], props.elsewhere);
   // Turned on or off: lined up, or not, at once.
   const aligning = effect(() => {
     props.align?.();
@@ -980,6 +1032,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
     collapsing.dispose();
     comparing.dispose();
     naming?.dispose();
+    elsewhere.dispose();
     sync.dispose();
     aligning.dispose();
     views.a.destroy();

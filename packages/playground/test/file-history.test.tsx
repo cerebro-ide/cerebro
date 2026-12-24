@@ -4,6 +4,7 @@ import type { Tab } from '@cerebro-ide/layout';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { keepEncoding } from '../src/chosen-encodings.js';
 import { setupApplyChanges } from '../src/apply-changes.js';
 import { annotationFor } from '../src/blame.js';
 import type { Change } from '../src/changes.js';
@@ -233,7 +234,9 @@ describe('a file’s history, in a tab of the Git tool window', () => {
       ),
     ).toEqual(expect.arrayContaining(['Refresh', 'Show Diff', 'Show in Git Log']));
     expect(preview().textContent).toBe('No commits selected');
-    // The commit's change to the file, under the name it had: a rename's both sides.
+    // The commit's change to the file, under the name it had: a rename's both sides, in the encoding
+    // chosen for it.
+    keepEncoding('/r/src/b.ts', 'windows-1255');
     await userEvent.click(historyRows()[0] as HTMLElement);
     await expect.poll(diff).toEqual(['before h1', 'after h0']);
     expect(host.params('git.diff').at(-1)).toEqual({
@@ -241,7 +244,9 @@ describe('a file’s history, in a tab of the Git tool window', () => {
       file: 'src/b.ts',
       from: 'h1',
       to: 'h0',
+      chosen: 'windows-1255',
     });
+    keepEncoding('/r/src/b.ts', 'utf-8');
     // A review note on the file as it is, where its line was then.
     addReviewNote('/r', '/r/src/b.ts', { line: 1, last: 1, quote: 'after h0' }, 'Why?');
     const note = () =>

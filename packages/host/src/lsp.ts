@@ -21,12 +21,15 @@ import { definitionsOf, type AskDefinitions, type Definition } from './code-visi
 import {
   inheritedIn,
   markersOf,
+  methodAtPlace,
+  methodSubtypesOf,
   subtypesOf,
   supertypesOf,
   typeAtPlace,
   type Ask,
   type DocumentSymbol,
   type Marker,
+  type MethodItem,
   type TypeItem,
 } from './markers.js';
 
@@ -1974,6 +1977,23 @@ export class LanguageServers {
   /** A type's direct subtypes, the type at a place in a file as on disk; null without a server. */
   subtypes(worktree: string, at: Located): Promise<TypeItem[] | null> {
     return this.#worked(this.#typesAsk(worktree, at.path), (ask) => subtypesOf(at, ask));
+  }
+
+  /**
+   * The method a Method Hierarchy is of, at a place in a file as the editor has it: the types from
+   * the topmost that has it down to its own; none outside one. Null without a server, or in time.
+   */
+  prepareMethod(worktree: string, file: OpenFile, at: Located): Promise<MethodItem[] | null> {
+    return this.#worked(this.#typesAsk(worktree, file.path, file), (ask) =>
+      methodAtPlace({ ...at, path: file.path }, ask),
+    );
+  }
+
+  /** A type's direct subtypes, each with what it is to a method; null without a server. */
+  methodSubtypes(worktree: string, at: Located, method: string): Promise<MethodItem[] | null> {
+    return this.#worked(this.#typesAsk(worktree, at.path), (ask) =>
+      methodSubtypesOf(at, method, ask),
+    );
   }
 
   /** Stops them all. */

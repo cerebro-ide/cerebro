@@ -2,6 +2,7 @@ import { Environments, type Tab } from '@cerebro-ide/layout';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { diffSource, type EditorDocument } from '@cerebro-ide/ui-editor';
+import { keepEncoding } from '../src/chosen-encodings.js';
 import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/bookmarks.js';
 import { allDiffsTab, diffTab, revisionTab } from '../src/tab-ids.js';
 import { compareTab } from '../src/compare-branches.js';
@@ -384,8 +385,24 @@ describe('a diff tab', () => {
         ? [{ name: 'Shape', from: shape, to: { line: 20, column: 3 }, at: shape, children: [] }]
         : [],
     );
+    // And its errors show in it.
+    answers.set('lsp.problems', ({ path }: { path: string }) =>
+      path === '/r/src/folded.ts'
+        ? [{ from: shape, to: { line: 0, column: 4 }, severity: 'error', message: 'Broken.' }]
+        : [],
+    );
+    const errors = () =>
+      document
+        .querySelector('.cerebro-editor-tab-content--active .cerebro-editor-diff')
+        ?.shadowRoot?.querySelector('.cm-diff-b .cerebro-problems__count--error')?.textContent;
     const folded = diffTab('src/folded.ts');
     env().editor.open(folded);
+    await expect.poll(errors).toBe('1');
+    expect(host('/r').params('lsp.problems')).toContainEqual({
+      worktree: '/r',
+      path: '/r/src/folded.ts',
+      text: `${same}new\n`,
+    });
     await expect.poll(folds).toEqual(['Shape']);
     expect(host('/r').params('lsp.structure')).toContainEqual({
       worktree: '/r',
@@ -394,8 +411,11 @@ describe('a diff tab', () => {
     });
     env().editor.close(env().editor.activeGroup.id, folded.id);
     answers.set('lsp.structure', new Error('no server'));
+    answers.set('lsp.problems', new Error('no server'));
     env().editor.open(diffTab('src/unnamed.ts'));
     await expect.poll(folds).toEqual(['']);
+    expect(errors()).toBeUndefined();
+    answers.delete('lsp.problems');
     env().editor.close(env().editor.activeGroup.id, diffTab('src/unnamed.ts').id);
     answers.delete('lsp.structure');
     // Unread, what git has.
@@ -575,6 +595,7 @@ describe('every file’s diff in one tab', () => {
     answers.set('git.diff', { original: 'a\nb\n', text: 'a\nc\n' });
     const { id: group, active: before } = env().editor.activeGroup;
     const tab = allDiffsTab({ from: 'a1', to: 'b2' });
+    keepEncoding('/r/src/a.ts', 'windows-1255');
     env().editor.open(tab);
     const shown = () =>
       document.querySelector<HTMLElement>(
@@ -585,7 +606,12 @@ describe('every file’s diff in one tab', () => {
         ?.querySelector('.cerebro-editor-diff')
         ?.shadowRoot?.querySelector<HTMLElement>('.cm-diff-b .cm-content');
     await expect.poll(() => right()?.textContent).toBe('ac');
-    expect(host('/r').params('git.diff').at(-1)).toMatchObject({ file: 'src/a.ts', from: 'a1' });
+    expect(host('/r').params('git.diff').at(-1)).toMatchObject({
+      file: 'src/a.ts',
+      from: 'a1',
+      chosen: 'windows-1255',
+    });
+    keepEncoding('/r/src/a.ts', 'utf-8');
     // It isn't one file's: none in the status bar, and no window of its own to move to.
     expect(status().join(' ')).not.toContain('diffs@');
     await userEvent.click(shown()?.querySelector('[data-menu="diff/settings"]') as Element);
@@ -728,17 +754,43 @@ describe('a file’s byte order mark', () => {
     await expect.poll(() => item.hidden).toBe(false);
     await userEvent.click(item);
     expect(q('.cerebro-menu-heading').textContent).toBe('File Encoding');
-    expect(await menuItems()).toEqual(['Remove BOM']);
+    // Then the encodings, its own first.
+    expect((await menuItems()).slice(0, 5)).toEqual([
+      'Remove BOM',
+      'UTF-8',
+      'UTF-16LE',
+      'UTF-16BE',
+      'windows-1250',
+    ]);
     await userEvent.click(menuItem('Remove BOM'));
     await expect
       .poll(() => host('/r').params('fs.write').at(-1))
       .toMatchObject({ path: '/r/bom.txt', text: 'one\n' });
     await userEvent.click(item);
-    expect(await menuItems()).toEqual(['Add BOM']);
+    expect((await menuItems())[0]).toBe('Add BOM');
     await userEvent.click(menuItem('Add BOM'));
     await expect
       .poll(() => host('/r').params('fs.write').at(-1))
       .toMatchObject({ path: '/r/bom.txt', text: '\uFEFFone\n' });
+  });
+});
+
+describe('a file that isn’t UTF-8', () => {
+  it('says its encoding on the status bar, and is converted from there', async () => {
+    answers.set('fs.read', { text: 'café\n', encoding: 'windows-1252' });
+    env().editor.open({ id: '/r/latin.txt', title: 'latin.txt' });
+    const item = q('.cerebro-statusbar__item[data-id="encoding"]');
+    await expect.poll(() => item.textContent).toBe('windows-1252');
+    await userEvent.hover(item);
+    await expect.poll(tooltipText).toBe('File Encoding: windows-1252');
+    await userEvent.click(item);
+    // A byte order mark is Unicode's.
+    expect((await menuItems())[0]).toBe('UTF-8');
+    await userEvent.click(menuItem('UTF-8'));
+    await expect
+      .poll(() => host('/r').params('fs.write').at(-1))
+      .toMatchObject({ path: '/r/latin.txt', text: 'café\n', encoding: 'utf-8' });
+    await expect.poll(() => item.textContent).toBe('UTF-8');
   });
 });
 
@@ -1996,6 +2048,30 @@ describe('navigation in the editor', () => {
     }
   });
 
+  it('folds what Settings → Code Folding has on as a file first opens, nothing by default', async () => {
+    closeTabs();
+    answers.set('fs.read', { text: "import a from 'a';\nimport b from 'b';\nlet c;\n" });
+    answers.set('lsp.folds', [
+      { from: { line: 0, column: 0 }, to: { line: 1, column: 18 }, kind: 'imports' },
+    ]);
+    const { global } = globalSettings.layers;
+    const shown = () =>
+      [...(editorRoot()?.querySelectorAll('.cm-line') ?? [])].map((line) => line.textContent);
+    try {
+      env().editor.open({ id: '/r/src/unfolded.ts', title: 'unfolded.ts' });
+      await expect.poll(() => editorRoot()?.querySelector('.cerebro-fold--open')).toBeTruthy();
+      expect(shown()).toHaveLength(4);
+      global.set('editor.folded.imports', true);
+      env().editor.open({ id: '/r/src/folds-first.ts', title: 'folds-first.ts' });
+      await expect.poll(shown).toEqual(["import a from 'a';...", 'let c;', '']);
+    } finally {
+      global.reset('editor.folded.imports');
+      answers.delete('lsp.folds');
+      answers.delete('fs.read');
+      closeTabs();
+    }
+  });
+
   it('shows the inlay hints of the kinds Settings → Editor → Inlay Hints has on', async () => {
     closeTabs();
     answers.set('lsp.inlays', [
@@ -2312,6 +2388,9 @@ describe('navigation in the editor', () => {
     answers.set('lsp.prepareTypes', null);
     await userEvent.keyboard('{Control>}h{/Control}');
     await expect.poll(hint).toBe('No language server answered.');
+    answers.set('lsp.prepareMethod', []);
+    await userEvent.keyboard('{Control>}{Shift>}H{/Shift}{/Control}');
+    await expect.poll(hint).toBe('No method at the caret.');
     // With the keyboard in no editor, as after closing what had it: nowhere to say so.
     await onA();
     await expect.poll(hint).toBeUndefined();

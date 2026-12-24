@@ -1,5 +1,6 @@
 import { onCleanup, render } from '@cerebro-ide/jsx';
 import { PluginRegistry, ViewRegistry } from '@cerebro-ide/plugin-api';
+import { inChosen } from './chosen-encodings.js';
 import { installAppScrollbars } from './scrollbars.js';
 import { notesPlugin } from './notes-plugin.js';
 import { prettierPlugin } from './prettier-plugin.js';
@@ -102,6 +103,8 @@ import { setupRemotes } from './remotes.js';
 import { stateOf, watchState } from './repository-state.js';
 import { setupHistory } from './history.js';
 import { setupEditorGitMenu } from './editor-git-menu.js';
+import { encodingName, moveEncodings } from './chosen-encodings.js';
+import { setupEncodings } from './encodings.js';
 import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
@@ -116,7 +119,6 @@ import {
   StructureView,
   VIEW_MENU as STRUCTURE_VIEW,
 } from './structure-view.js';
-import type { FileSymbol } from './structure.js';
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
 import { todosFound } from './todo-words.js';
@@ -127,6 +129,7 @@ import { setupAffectedFiles } from './affected-files.js';
 import {
   BREADCRUMBS_MENU,
   breadcrumbsPlace,
+  foldedFirst,
   INLAY_MENU,
   inlaysShown,
   setupEditorAppearance,
@@ -204,6 +207,7 @@ import {
   diffsInTabs,
   FileDiff,
   otherFile,
+  serverAsks,
   setupDiffViewer,
   sideTitles,
   type DiffSides,
@@ -1087,6 +1091,12 @@ for (const [id, label, key, asking] of [
     (asked: Asked) => navigation.typeHierarchy(asked),
   ],
   [
+    'navigate.methodHierarchy',
+    '&Method Hierarchy',
+    'Ctrl+Shift+H',
+    (asked: Asked) => navigation.methodHierarchy(asked),
+  ],
+  [
     'navigate.callHierarchy',
     'Call Hierarch&y',
     'Ctrl+Alt+H',
@@ -1633,6 +1643,7 @@ onMoved((worktree, moved) => {
   moveBookmarkedFiles(worktree, moved);
   moveNotedFiles(worktree, moved);
   filePlaces.renamed(moved);
+  moveEncodings(moved);
 });
 // The layout as it was left, else the defaults: one environment open.
 const persisted = {
@@ -1830,7 +1841,7 @@ status.add({
 });
 // The active editor's file, as IntelliJ's widgets for it: shown for a text editor's file once it's
 // read (PositionPanel, LineSeparatorPanel, EncodingPanel, the indent's CodeStyleStatusBarWidget),
-// not for a diff's or an image's. Files are read as UTF-8, and indented as their editor says.
+// not for a diff's or an image's. Files are indented as their editor says.
 /** The active tab's file, when it's shown as text. */
 const activeText = () => {
   const tab = activeFile();
@@ -1873,8 +1884,10 @@ status.add({
 status.add({
   id: 'encoding',
   order: 3,
-  text: () => 'UTF-8',
-  tooltip: () => 'File Encoding: UTF-8',
+  // Read while it's hidden too, before a file is.
+  text: () => encodingName(activeDocument()?.format.get().encoding ?? 'utf-8'),
+  tooltip: () =>
+    `File Encoding: ${encodingName((activeDocument() as EditorDocument).format.get().encoding)}`,
   menu: 'status/encoding',
   context: activeText,
   hidden: () => activeDocument() === undefined,
@@ -1939,7 +1952,11 @@ for (const [separator, { name, label }] of Object.entries(SEPARATORS)) {
     item: { command: `file.lineSeparator.${name}` },
   });
 }
-services.menus.contribute({ menu: 'status/encoding', item: { heading: 'File Encoding' } });
+services.menus.contribute({
+  menu: 'status/encoding',
+  item: { heading: 'File Encoding' },
+  group: 'a',
+});
 for (const [id, label, bom] of [
   ['file.removeBom', 'Remove BOM', false],
   ['file.addBom', 'Add BOM', true],
@@ -1949,13 +1966,18 @@ for (const [id, label, bom] of [
     label,
     // Shown where it applies, as IntelliJ's.
     enabled: (context) => formatted(context) !== undefined,
-    visible: (context) => formatted(context)?.bom !== bom,
+    // UTF-16's stays: it's what tells it.
+    visible: (context) => {
+      const format = formatted(context)?.format.get();
+      return format?.encoding === 'utf-8' && format.bom !== bom;
+    },
     run: (context) => {
       reformat(context, { bom });
     },
   });
-  services.menus.contribute({ menu: 'status/encoding', item: { command: id } });
+  services.menus.contribute({ menu: 'status/encoding', item: { command: id }, group: 'a' });
 }
+setupEncodings(services, reportSaving);
 
 // The indent's menu, as IntelliJ's IndentStatusBarUIContributor's: while a file's own indent is
 // used, new lines can be indented as the settings say instead, for that file until the window is
@@ -2936,6 +2958,7 @@ function Code(props: { path: string; env: string }) {
                   // As IntelliJ's click on a definition's author: Annotate.
                   onCodeAuthor: () => void services.commands.execute('vcs.annotate'),
                   folds: (text: string) => navigation.folds(props.path, text),
+                  foldedFirst: () => foldedFirst(settings),
                   scopes: (text: string) => navigation.structure(props.path, text),
                   onMark: (mark: Mark) => void navigation.goToMarked(mark),
                   problems: (text: string) =>
@@ -3005,6 +3028,8 @@ function Diff(props: {
           edit: (text: string) => {
             documentRead(file)?.replace(text);
           },
+          ...serverAsks((method, params) => host.request(method, params), props.env, file),
+          elsewhere: () => changesIn(props.env),
         };
   // Read again as a commit's made, whoever made it, for HEAD's side; and with the focus back, as in a
   // diff's window, for a file that's no document: an image an agent wrote over.
@@ -3031,6 +3056,7 @@ function Diff(props: {
         const diff = host.request('git.diff', {
           path: props.env,
           file: props.path,
+          ...inChosen(file),
           ...props.range,
         });
         // The document read first, if it can be; between commits, for the notes alone.
@@ -3041,12 +3067,6 @@ function Diff(props: {
       titles={sideTitles(props.range, currentBranch(props.env), props.path)}
       {...(props.line === undefined ? {} : { scrollTo: { line: props.line } })}
       {...(document ? { document } : { now: () => documentRead(file)?.text.get().toString() })}
-      scopes={(text) =>
-        host.request('lsp.structure', { worktree: props.env, path: file, text }).then(
-          (found) => found as FileSymbol[] | null,
-          () => null,
-        )
-      }
       stickyLines={() => stickyLinesMost(settings)}
       swapped={props.range?.swapped}
       within={props.within}

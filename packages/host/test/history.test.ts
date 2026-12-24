@@ -81,8 +81,8 @@ describe('Local History', () => {
       '',
     ]);
     // A version's text; none where the file wasn't.
-    expect(await textIn(repo, history[2]?.commit as string, 'a.txt', git)).toBe('a1');
-    expect(await textIn(repo, history[2]?.commit as string, 'new.txt', git)).toBeUndefined();
+    expect(await textIn(repo, history[2]?.commit as string, 'a.txt')).toBe('a1');
+    expect(await textIn(repo, history[2]?.commit as string, 'new.txt')).toBeUndefined();
     // The records are a chain, kept by one ref.
     expect(run(repo, 'rev-list', '--count', HISTORY).trim()).toBe('4');
   });
@@ -115,8 +115,8 @@ describe('Local History', () => {
     await save('a2');
     expect(await labels()).toEqual(['', '']);
     const [saved, found] = await fileHistory(repo, 'a.txt', git);
-    expect(await textIn(repo, found?.commit as string, 'a.txt', git)).toBe('a1');
-    expect(await textIn(repo, saved?.commit as string, 'a.txt', git)).toBe('a2');
+    expect(await textIn(repo, found?.commit as string, 'a.txt')).toBe('a1');
+    expect(await textIn(repo, saved?.commit as string, 'a.txt')).toBe('a2');
     // The last record has the text before: just the save.
     await save('a3', 'Replace in Files');
     expect(await labels()).toEqual(['Replace in Files', '', '']);
@@ -125,7 +125,7 @@ describe('Local History', () => {
     await save('a4');
     expect(await labels()).toEqual(['', 'External change', 'Replace in Files', '', '']);
     const [, outside] = await fileHistory(repo, 'a.txt', git);
-    expect(await textIn(repo, outside?.commit as string, 'a.txt', git)).toBe('outside');
+    expect(await textIn(repo, outside?.commit as string, 'a.txt')).toBe('outside');
     // Saved as it was, after a change outside: just that change.
     writeFileSync(join(repo, 'a.txt'), 'again');
     await save('again');
@@ -236,7 +236,7 @@ describe('Local History', () => {
       ['Edited', 'a.txt'],
       ['', 'a.txt'],
     ]);
-    expect(await textIn(repo, (versions[2] as { commit: string }).commit, 'a.txt', git)).toBe('a2');
+    expect(await textIn(repo, (versions[2] as { commit: string }).commit, 'a.txt')).toBe('a2');
     // Back as it was then: under its name then.
     await revert(repo, 'c.txt', first, git);
     expect(read(repo, 'a.txt')).toBe('a1');

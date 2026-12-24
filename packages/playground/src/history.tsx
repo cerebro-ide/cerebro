@@ -13,6 +13,7 @@ import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import { selectedLines, type EditorDocument } from '@cerebro-ide/ui-editor';
+import { inChosen } from './chosen-encodings.js';
 import { diffPath } from './tab-ids.js';
 import { DiffViewer } from './diff-viewer.js';
 import type { TabContext } from './commands.js';
@@ -348,7 +349,12 @@ function textsOf({ host, worktree }: HistoryFile) {
     let text = texts.get(key);
     if (!text) {
       text = host
-        .request('history.text', { path: worktree, file, commit })
+        .request('history.text', {
+          path: worktree,
+          file,
+          commit,
+          ...inChosen(`${worktree}/${file}`),
+        })
         .then((result) => (result as { text: string | null }).text);
       texts.set(key, text);
     }

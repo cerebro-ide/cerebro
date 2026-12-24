@@ -8,6 +8,8 @@ import { userEvent } from 'vitest/browser';
 import { compare } from '../src/compare.js';
 import {
   diffSource,
+  hasEditorAction,
+  runEditorAction,
   UnifiedDiffEditor,
   type DiffControl,
   type DiffEditorProps,
@@ -259,6 +261,73 @@ describe('the unified diff editor', () => {
       scopes: () => Promise.resolve([scope('until', 20, 35), scope('from', 35, 38)]),
     });
     await expect.poll(() => names(left)).toEqual(['', 'from', '']);
+  });
+
+  it('shows the problems of the file as it is on its lines among both sides’, opening the fold of one gone to', async () => {
+    const same = Array.from({ length: 30 }, (_, i) => `line ${String(i)}`);
+    const texts = {
+      path: 'a.txt',
+      original: ['old', 'older', ...same].join('\n'),
+      text: ['new', ...same].join('\n'),
+    };
+    const at = (line: number, column: number) => ({ line, column });
+    const asked: string[] = [];
+    const problems = (text: string) => {
+      asked.push(text);
+      return Promise.resolve([
+        { from: at(0, 0), to: at(0, 3), severity: 'warning' as const, message: 'Unwise.' },
+        // To the text's end, given as the line after its last.
+        {
+          from: at(text.split('\n').length - 1, 5),
+          to: at(text.split('\n').length, 0),
+          severity: 'warning' as const,
+          message: 'Unended.',
+        },
+      ]);
+    };
+    const marked = (root: ShadowRoot) =>
+      [...root.querySelectorAll('.cerebro-problem')].map((mark) => [
+        mark.textContent,
+        mark.closest('.cm-diff-deleted') !== null,
+      ]);
+    const root = mount({ ...texts, collapse: () => true, problems });
+    await expect.poll(() => marked(root)).toEqual([['new', false]]);
+    expect(asked).toEqual([texts.text]);
+    expect(root.querySelectorAll('.cm-diff-fold')).toHaveLength(1);
+    // The one before the first, around: in the fold at the end.
+    await userEvent.click(root.querySelector('.cerebro-problems__arrow') as Element);
+    await expect.poll(() => marked(root).map(([text]) => text)).toContain('29');
+    expect(root.querySelector('.cm-diff-fold')).toBeNull();
+    cleanup?.();
+    const left = mount({ ...texts, fileSide: 'a', problems });
+    await expect.poll(() => marked(left)[0]).toEqual(['old', true]);
+    expect(asked.at(-1)).toBe(texts.original);
+    cleanup?.();
+    // No answer: none shown, nor said to be none.
+    const none = mount({ ...texts, problems: () => Promise.resolve(null) });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((none.querySelector('.cerebro-problems') as HTMLElement).hidden).toBe(true);
+  });
+
+  it('finds in both sides’ lines, opening a match’s fold, and replaces nothing', async () => {
+    const same = Array.from({ length: 30 }, (_, i) => `line ${String(i)}`);
+    const root = mount({
+      path: 'a.txt',
+      original: ['word a', ...same, 'word c'].join('\n'),
+      text: ['word b', ...same, 'word c'].join('\n'),
+      collapse: () => true,
+      onEdit: () => undefined,
+    });
+    const content = root.querySelector('.cm-content') as HTMLElement;
+    expect(hasEditorAction(content, 'replace')).toBe(false);
+    expect(runEditorAction(content, 'find')).toBe(true);
+    await userEvent.keyboard('word');
+    const count = () => root.querySelector('.cerebro-find__count')?.textContent;
+    await expect.poll(count).toBe('1/3');
+    expect(root.querySelectorAll('.cm-diff-fold')).toHaveLength(1);
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    await expect.poll(count).toBe('3/3');
+    await expect.poll(() => root.querySelector('.cm-diff-fold')).toBeNull();
   });
 
   it('keeps the first lines of what the text is in at the top, numbered as its lines are', async () => {

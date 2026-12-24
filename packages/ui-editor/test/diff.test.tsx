@@ -8,6 +8,8 @@ import { EditorView } from '@codemirror/view';
 import {
   DiffEditor,
   diffSource,
+  hasEditorAction,
+  runEditorAction,
   transferLine,
   type DiffControl,
   type DiffEditorProps,
@@ -278,6 +280,113 @@ describe('collapsing unchanged fragments', () => {
     await expect.poll(() => folds(root, 'b')).toEqual([]);
     collapse.set(true);
     await expect.poll(() => folds(root, 'b')).toEqual(['46 unchanged lines', '45 unchanged lines']);
+  });
+
+  it('shows the problems of the file as it is, asked again as it’s edited and as told, and opens the fold of one gone to', async () => {
+    const same = Array.from({ length: 50 }, (_, i) => `line ${String(i + 1)}`);
+    const asked: string[] = [];
+    const files = signal(0);
+    const problems = (text: string) => {
+      asked.push(text);
+      return Promise.resolve([
+        {
+          from: { line: 30, column: 0 },
+          to: { line: 30, column: 4 },
+          severity: 'error' as const,
+          message: 'Broken.',
+        },
+      ]);
+    };
+    const texts = { original: ['old', ...same].join('\n'), text: ['new', ...same].join('\n') };
+    const root = mount({
+      path: 'a.txt',
+      ...texts,
+      collapse: () => true,
+      onEdit: () => undefined,
+      problems,
+      elsewhere: () => files.get(),
+    });
+    const counts = (side: string) =>
+      [...root.querySelectorAll(`.cm-diff-${side} .cerebro-problems__count`)].map(
+        (c) => c.textContent,
+      );
+    await expect.poll(() => counts('b')).toEqual(['1']);
+    expect(counts('a')).toEqual([]);
+    expect(asked).toEqual([texts.text]);
+    files.set(1);
+    await expect.poll(() => asked).toEqual([texts.text, texts.text]);
+    // In the fold: its lines are shown, and it with them.
+    expect(root.querySelector('.cerebro-problem')).toBeNull();
+    await userEvent.click(root.querySelector('.cerebro-problems__arrow') as Element);
+    await expect
+      .poll(() => root.querySelector('.cm-diff-b .cerebro-problem--error')?.textContent)
+      .toBe('line');
+    expect(root.querySelector('.cm-diff-fold')).toBeNull();
+    const scroller = root.querySelector('.cm-diff-b .cm-scroller') as HTMLElement;
+    await expect
+      .poll(() => {
+        const mark = root.querySelector('.cerebro-problem')?.getBoundingClientRect();
+        const box = scroller.getBoundingClientRect();
+        return mark && mark.top >= box.top && mark.bottom <= box.bottom;
+      })
+      .toBe(true);
+    // By its key too, the app's.
+    const content = root.querySelector('.cm-diff-b .cm-content') as HTMLElement;
+    expect(runEditorAction(content, 'previousProblem')).toBe(true);
+    expect(runEditorAction(content, 'nextProblem')).toBe(true);
+    await userEvent.keyboard('x');
+    await expect.poll(() => asked.at(-1)).toContain('\nxline 30\n');
+    cleanup?.();
+    // Its sides swapped, the file's on the left.
+    const swapped = mount({ path: 'a.txt', ...texts, fileSide: 'a', problems });
+    await expect
+      .poll(() => swapped.querySelector('.cm-diff-a .cerebro-problems__count')?.textContent)
+      .toBe('1');
+    expect(asked.at(-1)).toBe(texts.original);
+    expect(swapped.querySelector('.cm-diff-b .cerebro-problems')).toBeNull();
+  });
+
+  it('finds in the side with the keyboard, opening a match’s fold, but not for a press or selecting all; replaces in the one edited', async () => {
+    const same = Array.from({ length: 50 }, (_, i) => `line ${String(i + 1)}`);
+    let edited = '';
+    const root = mount({
+      path: 'a.txt',
+      original: ['old', ...same].join('\n'),
+      text: ['new', ...same].join('\n'),
+      collapse: () => true,
+      onEdit: (text) => {
+        edited = text;
+      },
+    });
+    const content = (side: string) =>
+      root.querySelector(`.cm-diff-${side} .cm-content`) as HTMLElement;
+    const folds = () => root.querySelectorAll('.cm-diff-fold').length;
+    await expect.poll(folds).toBe(2);
+    // Below the last line, which puts the caret at the text's end, in the fold; and all selected.
+    await userEvent.click(root.querySelector('.cm-diff-b .cm-scroller') as Element, {
+      position: { x: 200, y: 280 },
+    });
+    await userEvent.keyboard('{Control>}a{/Control}');
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(folds()).toBe(2);
+    // The keyboard's side alone, by its action: the app's keys run it.
+    expect(runEditorAction(content('a'), 'find')).toBe(true);
+    expect(hasEditorAction(content('a'), 'replace')).toBe(false);
+    await userEvent.keyboard('line 40');
+    await expect.poll(folds).toBe(0);
+    const bars = () => [...root.querySelectorAll('.cerebro-find')];
+    expect(bars().map((bar) => bar.closest('.cm-diff-a') !== null)).toEqual([true]);
+    await userEvent.keyboard('{Escape}');
+    expect(bars()).toEqual([]);
+    expect(runEditorAction(content('b'), 'replace')).toBe(true);
+    await userEvent.fill(bars()[0]?.querySelector('[aria-label="Find"]') as Element, 'line 4');
+    await userEvent.fill(bars()[0]?.querySelector('[aria-label="Replace"]') as Element, 'row 4');
+    await userEvent.click(
+      [...root.querySelectorAll('.cerebro-find__button')].find(
+        (button) => button.textContent === 'Replace All',
+      ) as Element,
+    );
+    expect(edited.match(/row 4\d?/g)).toHaveLength(11);
   });
 
   it('leaves the lines of context asked for by each change, folded again as they change', async () => {

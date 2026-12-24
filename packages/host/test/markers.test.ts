@@ -3,6 +3,8 @@ import {
   baseNames,
   inheritedIn,
   markersOf,
+  methodAtPlace,
+  methodSubtypesOf,
   subtypesOf,
   supertypesOf,
   typeAtPlace,
@@ -424,5 +426,147 @@ describe('the type hierarchy', () => {
     ]);
     // Nothing found.
     expect(await subtypesOf(place('square', 1, 6), ask)).toEqual([]);
+  });
+});
+
+describe('the method hierarchy', () => {
+  /** A symbol to the end of its line `to`. */
+  const around = (s: DocumentSymbol, to: number): DocumentSymbol => ({
+    ...s,
+    range: { start: s.range.start, end: { line: to, character: 80 } },
+  });
+  const area = (line: number, character: number) => symbol('area', METHOD, line, character);
+  const letter = (i: number) => String.fromCharCode(65 + Math.max(i, 0));
+  const files = {
+    a: {
+      text: [
+        'interface Shape { area(): void }',
+        'abstract class Base implements Shape {',
+        '  abstract area(): void;',
+        '}',
+        'class Square extends Base { area() { grow(); } }',
+        'class Small extends Square {}',
+        'class Broken extends Base {}',
+        'abstract class Half extends Base {}',
+        'interface Solid extends Shape {}',
+        '',
+      ].join('\n'),
+      symbols: [
+        around(symbol('Shape', INTERFACE, 0, 10, [area(0, 18)]), 0),
+        around(symbol('Base', CLASS, 1, 15, [around(area(2, 11), 2)]), 3),
+        around(symbol('Square', CLASS, 4, 6, [around(area(4, 28), 4)]), 4),
+        around(symbol('Small', CLASS, 5, 6), 5),
+        around(symbol('Broken', CLASS, 6, 6), 6),
+        around(symbol('Half', CLASS, 7, 15), 7),
+        around(symbol('Solid', INTERFACE, 8, 10), 8),
+      ],
+    },
+    // Two ways up to Shape, and Named without the method.
+    both: {
+      text: 'class Both extends Square implements Shape, Named { area() {} }\ninterface Named {}\n',
+      symbols: [
+        around(symbol('Both', CLASS, 0, 6, [around(area(0, 52), 0)]), 0),
+        around(symbol('Named', INTERFACE, 1, 10), 1),
+      ],
+    },
+    // Each extends the one before it.
+    deep: {
+      text: Array.from(
+        { length: 12 },
+        (_, i) => `class C${letter(i)} extends C${letter(i - 1)} {}`,
+      ).join('\n'),
+      symbols: Array.from({ length: 12 }, (_, i) =>
+        around(symbol(`C${letter(i)}`, CLASS, i, 6, [around(symbol('run', METHOD, i, 20), i)]), i),
+      ),
+    },
+    // Loop and Pool extend each other, which no project that works does.
+    loop: {
+      text: 'class Loop extends Pool { run() {} }\nclass Pool extends Loop { run() {} }\n',
+      symbols: [
+        around(symbol('Loop', CLASS, 0, 6, [symbol('run', METHOD, 0, 26)]), 0),
+        around(symbol('Pool', CLASS, 1, 6, [symbol('run', METHOD, 1, 26)]), 1),
+      ],
+    },
+  };
+  const ask = fake(
+    files,
+    {
+      'a:1:31': [place('a', 0, 10)],
+      'a:4:21': [place('a', 1, 15)],
+      'a:5:20': [place('a', 4, 6)],
+      'a:6:21': [place('a', 1, 15)],
+      'a:7:28': [place('a', 1, 15)],
+      'a:8:24': [place('a', 0, 10)],
+      // A call to Base's: `area` in some other code.
+      'use:0:5': [place('a', 2, 11)],
+      // A function, in no type.
+      'a:4:37': [place('a', 9, 0)],
+      'both:0:19': [place('a', 4, 6)],
+      'both:0:37': [place('a', 0, 10)],
+      'both:0:44': [place('both', 1, 10)],
+      ...Object.fromEntries(
+        Array.from({ length: 11 }, (_, i) => [`deep:${String(i + 1)}:17`, [place('deep', i, 6)]]),
+      ),
+      'loop:0:19': [place('loop', 1, 6)],
+      'loop:1:19': [place('loop', 0, 6)],
+    },
+    {
+      'a:0:10': [place('a', 1, 15), place('a', 4, 6), place('a', 8, 10)],
+      'a:1:15': [place('a', 4, 6), place('a', 5, 6), place('a', 6, 6), place('a', 7, 15)],
+      'a:4:6': [place('a', 5, 6)],
+    },
+  );
+  const item = (name: string, kind: 'class' | 'interface', line: number, column: number) => ({
+    name,
+    kind,
+    ...place('a', line, column),
+    method: 'area',
+  });
+  const shape = {
+    ...item('Shape', 'interface', 0, 10),
+    state: 'defined',
+    at: { line: 0, column: 18 },
+  };
+  const base = { ...item('Base', 'class', 1, 15), state: 'defined', at: { line: 2, column: 11 } };
+  const square = {
+    ...item('Square', 'class', 4, 6),
+    state: 'defined',
+    at: { line: 4, column: 28 },
+  };
+
+  it('is of the method named at a place, else the one it’s in, from the topmost type that has it', async () => {
+    expect(await methodAtPlace(place('use', 0, 5), ask)).toEqual([shape, base]);
+    // In Square's area, at a call of something in no type.
+    expect(await methodAtPlace(place('a', 4, 37), ask)).toEqual([shape, base, square]);
+    expect(await methodAtPlace(place('a', 5, 10), ask)).toEqual([]);
+  });
+
+  it('goes the longest way up, so far', async () => {
+    const both = await methodAtPlace(place('both', 0, 53), ask);
+    expect(both.map(({ name }) => name)).toEqual(['Shape', 'Base', 'Square', 'Both']);
+    const deep = await methodAtPlace(place('deep', 11, 21), ask);
+    expect(deep.map(({ name }) => name).join()).toBe('CD,CE,CF,CG,CH,CI,CJ,CK,CL');
+  });
+
+  it('ends where types extend each other', async () => {
+    const found = await methodAtPlace(place('loop', 0, 26), ask);
+    expect(found.map(({ name }) => name)).toEqual(['Pool', 'Loop']);
+  });
+
+  it('goes down to a type’s subtypes: which define it, have it, and should have it', async () => {
+    expect(await methodSubtypesOf(place('a', 0, 10), 'area', ask)).toEqual([
+      base,
+      // An interface needs none.
+      { ...item('Solid', 'interface', 8, 10), state: 'inherited' },
+    ]);
+    expect(await methodSubtypesOf(place('a', 1, 15), 'area', ask)).toEqual([
+      square,
+      { ...item('Broken', 'class', 6, 6), state: 'missing' },
+      // Nor does an abstract class.
+      { ...item('Half', 'class', 7, 15), state: 'inherited' },
+    ]);
+    expect(await methodSubtypesOf(place('a', 4, 6), 'area', ask)).toEqual([
+      { ...item('Small', 'class', 5, 6), state: 'inherited' },
+    ]);
   });
 });

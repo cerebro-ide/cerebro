@@ -108,7 +108,7 @@ export const blameArgs = (options: BlameOptions): string[] => [
 ];
 
 /** What's blamed: a file's text, as the editor has it, or the file at a revision. */
-export type Blamed = { text: string } | { revision: string };
+export type Blamed = { text: string | Uint8Array } | { revision: string };
 
 /**
  * Blames a file's text against the worktree's last commit, or the file at a revision: as

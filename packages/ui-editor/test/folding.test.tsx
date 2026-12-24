@@ -9,6 +9,7 @@ import {
   FOLDS_AFTER,
   type AskFolds,
   type CodeEditorProps,
+  type DefaultFold,
   type Fold,
 } from '../src/index.js';
 import { PEEK_AFTER } from '../src/folding.js';
@@ -159,6 +160,122 @@ describe('folding', () => {
     await expect.poll(() => chevrons(root)[0]).toBe('open');
     expect(lines(root)).toEqual(text.split('\n'));
   });
+  describe('by default', () => {
+    const KINDS: DefaultFold[] = ['header', 'imports', 'documentation', 'regions'];
+    const text = [
+      '// Licence.',
+      '// More.',
+      "import a from 'a';",
+      "import b from 'b';",
+      '/**',
+      ' * Docs.',
+      ' */',
+      'function f() {',
+      '  /* Plain,',
+      '     long. */',
+      '}',
+      '// #region Setup',
+      'const z = 1;',
+      '// #endregion',
+      '',
+    ].join('\n');
+    const answer: Fold[] = [
+      { from: at(0, 0), to: at(1, 8), kind: 'comment' },
+      { from: at(2, 0), to: at(3, 18), kind: 'imports' },
+      { from: at(4, 0), to: at(6, 3), kind: 'comment' },
+      { from: at(7, 12), to: at(10, 1) },
+      { from: at(8, 2), to: at(9, 13), kind: 'comment' },
+      { from: at(11, 0), to: at(13, 13), kind: 'region', collapsedText: 'Setup' },
+      // Past the text: left out.
+      { from: at(40, 0), to: at(41, 0), kind: 'imports' },
+    ];
+    const folds = () => Promise.resolve(answer);
+    const boxes = (root: ShadowRoot) => root.querySelectorAll('.cerebro-folded').length;
+
+    it('folds the kinds asked for as the file first opens, and no others', async () => {
+      const root = mount({
+        document: new EditorDocument(text),
+        folds,
+        foldedFirst: () => KINDS,
+      });
+      await expect.poll(() => boxes(root)).toBe(4);
+      expect(lines(root)).toEqual([
+        '// Licence....',
+        "import a from 'a';...",
+        '/**...*/',
+        'function f() {',
+        '  /* Plain,',
+        '     long. */',
+        '}',
+        'Setup',
+        '',
+      ]);
+      cleanup?.();
+      const one = mount({
+        document: new EditorDocument(text),
+        folds,
+        foldedFirst: () => ['imports'],
+      });
+      await expect.poll(() => boxes(one)).toBe(1);
+      expect(lines(one)).toContain("import a from 'a';...");
+    });
+
+    it('leaves open what the caret is in, and a file opened before as it was left', async () => {
+      const document = new EditorDocument(text);
+      const onCaret = vi.fn();
+      let answered: (folds: Fold[]) => void = () => undefined;
+      let root = mount({
+        document,
+        folds: () =>
+          new Promise((resolve) => {
+            answered = resolve;
+          }),
+        foldedFirst: () => KINDS,
+        reveal: () => ({ line: 3, column: 2 }),
+        onCaret,
+      });
+      // Went to before it's answered.
+      await vi.waitFor(() => {
+        expect(onCaret).toHaveBeenLastCalledWith(at(3, 2), undefined);
+      });
+      answered(answer);
+      await expect.poll(() => boxes(root)).toBe(3);
+      expect(lines(root)).toContain("import b from 'b';");
+      await userEvent.click(root.querySelector('.cerebro-folded') as HTMLElement);
+      expect(boxes(root)).toBe(2);
+      cleanup?.();
+      root = mount({ document, folds, foldedFirst: () => KINDS });
+      await expect.poll(() => chevrons(root).filter(Boolean).length).toBeGreaterThan(3);
+      expect(boxes(root)).toBe(2);
+      cleanup?.();
+      const left = new EditorDocument(text);
+      left.start = { caret: at(0, 0), top: 0, folds: [] };
+      root = mount({ document: left, folds, foldedFirst: () => KINDS });
+      await expect.poll(() => chevrons(root).filter(Boolean).length).toBeGreaterThan(3);
+      expect(boxes(root)).toBe(0);
+    });
+
+    it('folds a file read again from disk before its first answer', async () => {
+      const document = new EditorDocument('old\n');
+      const root = mount({ document, folds, foldedFirst: () => ['imports'] });
+      document.changedOnDisk(text);
+      await expect.poll(() => boxes(root), { timeout: 5000 }).toBe(1);
+    });
+
+    it('waits for the first answer, but folds nothing once the text is edited', async () => {
+      const document = new EditorDocument(text);
+      const answers = [null, answer];
+      const later = vi.fn(() => Promise.resolve(answers.shift()));
+      const root = mount({ document, folds: later, foldedFirst: () => KINDS });
+      await expect.poll(() => later.mock.calls.length).toBe(1);
+      await userEvent.click(root.querySelector('.cm-content') as HTMLElement);
+      await userEvent.keyboard('x');
+      await expect.poll(() => later.mock.calls.length, { timeout: 5000 }).toBe(2);
+      await expect.poll(() => chevrons(root).filter(Boolean).length).toBeGreaterThan(3);
+      expect(boxes(root)).toBe(0);
+    });
+  });
+
   it('drops an answer to a text since edited, and folds left where its text is gone', async () => {
     const answers: ((folds: readonly Fold[]) => void)[] = [];
     const folds = vi.fn<AskFolds>(
