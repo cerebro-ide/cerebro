@@ -23,14 +23,7 @@ import {
 } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
 import { effect, ObservableMap, signal } from '@cerebro-ide/reactive';
-import {
-  diffSource,
-  hasEditorAction,
-  runEditorAction,
-  type DiffScroll,
-  type DiffSide,
-  type Problem,
-} from '@cerebro-ide/ui-editor';
+import { diffSource, type DiffScroll, type DiffSide } from '@cerebro-ide/ui-editor';
 import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 import '@cerebro-ide/ui-popup/styles.css';
 import { MainToolbar } from '@cerebro-ide/ui-toolbar';
@@ -46,17 +39,18 @@ import {
   FileDiff,
   setupDiffViewer,
   revisionName,
+  serverAsks,
   sideTitles,
   type DiffDocument,
   type DiffSides,
 } from './diff-viewer.js';
 import '@cerebro-ide/ui-image/styles.css';
+import { setupEditorActions } from './editor-actions.js';
 import { askedTabSize } from './editor-config.js';
 import { fileIcon } from './file-icons.js';
 import { userKeymaps } from './keymap-page.js';
-import { EDITOR_ACTIONS, keymapPlatform, PRESETS } from './keymaps.js';
+import { keymapPlatform, PRESETS } from './keymaps.js';
 import { globalSettings, settingsFor, stickyLinesMost } from './settings.js';
-import type { FileSymbol } from './structure.js';
 import { applyTheme, themeIsDark } from './theme.js';
 import './playground.css';
 
@@ -196,19 +190,8 @@ services.commands.register({
     void app.diff.jump({ env: spec.env, path: current.peek().path, ...at });
   },
 });
-// Add Review Note, as in the app, where the keyboard's on the file as it is.
-const focused = () => (document.activeElement as Element).shadowRoot?.activeElement;
-services.commands.register({
-  id: EDITOR_ACTIONS.addNote,
-  label: 'Add Review Note',
-  enabled: () => {
-    const element = focused();
-    return element ? hasEditorAction(element, 'addNote') : false;
-  },
-  run: () => {
-    runEditorAction(focused() as Element, 'addNote');
-  },
-});
+// What its editors do of an editor's actions (Find, the next problem, a review note), as in the app.
+setupEditorActions(services.commands, services.menus);
 // The list's files, as IntelliJ's Diff.PrevChange and Diff.NextChange (its names, `ActionsBundle`).
 for (const [id, label, step] of [
   ['diff.previousFile', 'Compare Previous File', -1],
@@ -281,6 +264,12 @@ function documentOf(path: string): { document: DiffDocument; read: () => Promise
         texts.set(file, text);
         void app.diff.document(file, text);
       },
+      ...serverAsks(
+        (method, params) => app.host.request(spec.project, method, params),
+        spec.env,
+        file,
+      ),
+      elsewhere: () => version.get(),
     },
     // Asked for the first time it's shown; then told as it changes.
     read: () =>
@@ -331,31 +320,6 @@ render(
             }}
             titles={sideTitles(spec.range, spec.branch, path)}
             {...(asIs ? { document: file.document } : { now: () => file.document.text() })}
-            scopes={(text) =>
-              app.host
-                .request(spec.project, 'lsp.structure', {
-                  worktree: spec.env,
-                  path: `${spec.env}/${path}`,
-                  text,
-                })
-                .then(
-                  (found) => found as FileSymbol[] | null,
-                  () => null,
-                )
-            }
-            problems={(text) =>
-              app.host
-                .request(spec.project, 'lsp.problems', {
-                  worktree: spec.env,
-                  path: `${spec.env}/${path}`,
-                  text,
-                })
-                .then(
-                  (found) => found as Problem[] | null,
-                  () => null,
-                )
-            }
-            elsewhere={() => version.get()}
             stickyLines={() => stickyLinesMost(settings)}
             swapped={spec.range?.swapped}
             annotations={annotatingDiff(

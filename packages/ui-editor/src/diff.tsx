@@ -67,9 +67,10 @@ import {
 } from './diff-notes.js';
 import { showNotes, type FileLines } from './notes.js';
 import { askingAgain } from './asking.js';
-import { problemHighlights, type AskProblems } from './problems.js';
+import { problemActions, problemHighlights, type AskProblems } from './problems.js';
 import type { AskScopes } from './scopes.js';
 import { stickyLines, type LineNumbers } from './sticky-lines.js';
+import { findAndReplace } from './find.js';
 import { fullWidth } from './width.js';
 
 export interface DiffEditorProps extends Appearance, DiffNotesProps {
@@ -392,9 +393,23 @@ export function aroundText(props: DiffEditorProps, numbers: LineNumbers): () => 
   return () => [sticky(props.stickyLines?.() ?? 0), crumbs(props.breadcrumbs?.() ?? false)];
 }
 
-/** Whether the caret was moved, nothing selected: selecting all, say, unfolds nothing. */
-export const caretMoved = (update: ViewUpdate): boolean =>
-  update.selectionSet && update.state.selection.main.empty;
+/**
+ * Whether the caret was moved to where a fold is to open for it: not by the pointer, which can't be
+ * at a folded line (pressed below the last fold, the caret goes to the text's end, in it), nor by
+ * selecting all.
+ */
+export const caretMoved = (update: ViewUpdate): boolean => {
+  const { doc, selection } = update.state;
+  const { from, to } = selection.main;
+  return (
+    update.selectionSet &&
+    !update.transactions.some((tr) => tr.isUserEvent('select.pointer')) &&
+    (from > 0 || to < doc.length)
+  );
+};
+
+/** Its keys are the app's (`runEditorAction`), but for F3 and Escape, with the find bar open. */
+export const FIND_KEYS = { find: [], replace: [] };
 
 /** Calls `open` at a right-click in a diff's editor's gutter, unless an annotation there took it. */
 export function gutterMenu(view: EditorView, open: (event: MouseEvent) => void): void {
@@ -502,7 +517,10 @@ export function DiffEditor(props: DiffEditorProps): Node {
         }),
         marks,
         spacers,
-        props.problems && side === fileSide ? problemHighlights(props.problems) : [],
+        props.problems && side === fileSide
+          ? [problemHighlights(props.problems), problemActions]
+          : [],
+        findAndReplace(onEdit !== undefined, FIND_KEYS),
         theme,
         diffTheme,
         syntaxHighlighting(highlight),

@@ -8,6 +8,8 @@ import { EditorView } from '@codemirror/view';
 import {
   DiffEditor,
   diffSource,
+  hasEditorAction,
+  runEditorAction,
   transferLine,
   type DiffControl,
   type DiffEditorProps,
@@ -328,7 +330,10 @@ describe('collapsing unchanged fragments', () => {
         return mark && mark.top >= box.top && mark.bottom <= box.bottom;
       })
       .toBe(true);
-    (root.querySelector('.cm-diff-b .cm-content') as HTMLElement).focus();
+    // By its key too, the app's.
+    const content = root.querySelector('.cm-diff-b .cm-content') as HTMLElement;
+    expect(runEditorAction(content, 'previousProblem')).toBe(true);
+    expect(runEditorAction(content, 'nextProblem')).toBe(true);
     await userEvent.keyboard('x');
     await expect.poll(() => asked.at(-1)).toContain('\nxline 30\n');
     cleanup?.();
@@ -339,6 +344,49 @@ describe('collapsing unchanged fragments', () => {
       .toBe('1');
     expect(asked.at(-1)).toBe(texts.original);
     expect(swapped.querySelector('.cm-diff-b .cerebro-problems')).toBeNull();
+  });
+
+  it('finds in the side with the keyboard, opening a match’s fold, but not for a press or selecting all; replaces in the one edited', async () => {
+    const same = Array.from({ length: 50 }, (_, i) => `line ${String(i + 1)}`);
+    let edited = '';
+    const root = mount({
+      path: 'a.txt',
+      original: ['old', ...same].join('\n'),
+      text: ['new', ...same].join('\n'),
+      collapse: () => true,
+      onEdit: (text) => {
+        edited = text;
+      },
+    });
+    const content = (side: string) =>
+      root.querySelector(`.cm-diff-${side} .cm-content`) as HTMLElement;
+    const folds = () => root.querySelectorAll('.cm-diff-fold').length;
+    await expect.poll(folds).toBe(2);
+    // Below the last line, which puts the caret at the text's end, in the fold; and all selected.
+    await userEvent.click(root.querySelector('.cm-diff-b .cm-scroller') as Element, {
+      position: { x: 200, y: 280 },
+    });
+    await userEvent.keyboard('{Control>}a{/Control}');
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(folds()).toBe(2);
+    // The keyboard's side alone, by its action: the app's keys run it.
+    expect(runEditorAction(content('a'), 'find')).toBe(true);
+    expect(hasEditorAction(content('a'), 'replace')).toBe(false);
+    await userEvent.keyboard('line 40');
+    await expect.poll(folds).toBe(0);
+    const bars = () => [...root.querySelectorAll('.cerebro-find')];
+    expect(bars().map((bar) => bar.closest('.cm-diff-a') !== null)).toEqual([true]);
+    await userEvent.keyboard('{Escape}');
+    expect(bars()).toEqual([]);
+    expect(runEditorAction(content('b'), 'replace')).toBe(true);
+    await userEvent.fill(bars()[0]?.querySelector('[aria-label="Find"]') as Element, 'line 4');
+    await userEvent.fill(bars()[0]?.querySelector('[aria-label="Replace"]') as Element, 'row 4');
+    await userEvent.click(
+      [...root.querySelectorAll('.cerebro-find__button')].find(
+        (button) => button.textContent === 'Replace All',
+      ) as Element,
+    );
+    expect(edited.match(/row 4\d?/g)).toHaveLength(11);
   });
 
   it('leaves the lines of context asked for by each change, folded again as they change', async () => {

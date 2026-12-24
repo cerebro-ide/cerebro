@@ -609,7 +609,26 @@ export interface DiffDocument {
   /** Undefined if it can't be read (a file deleted): the diff then shows what `read` gives. */
   text(): string | undefined;
   edit(text: string): void;
+  /** Its symbols and its problems, from its language server, for its side (`serverAsks`). */
+  scopes: AskScopes;
+  problems: AskProblems;
+  /** Read reactively: the problems are asked for again as what it reads changes. */
+  elsewhere(): unknown;
 }
+
+/** What a diff asks of its document's language server, through `request`: none without one. */
+export const serverAsks = (
+  request: (method: string, params: unknown) => Promise<unknown>,
+  worktree: string,
+  path: string,
+): Pick<DiffDocument, 'scopes' | 'problems'> => {
+  const ask = (method: string, text: string) =>
+    request(method, { worktree, path, text }).catch(() => null);
+  return {
+    scopes: (text) => ask('lsp.structure', text) as ReturnType<AskScopes>,
+    problems: (text) => ask('lsp.problems', text) as ReturnType<AskProblems>,
+  };
+};
 
 /**
  * A file's diff as `read` gives its two texts: "Loading…" until they're read, why if they can't
@@ -642,11 +661,6 @@ export function FileDiff(props: {
   worktree: string;
   /** The file as it is, read reactively, where neither side is it: the notes are on its lines. */
   now?: () => string | undefined;
-  /** The document's symbols, from its language server, for its side. */
-  scopes?: AskScopes;
-  /** Asks for the problems of the file as it is, and again as what `elsewhere` reads changes. */
-  problems?: AskProblems;
-  elsewhere?: () => unknown;
   /** The most sticky lines on the document's side, read reactively. */
   stickyLines?: () => number;
   /** The sides' annotations, given what's read of them (annotate-diff.ts). */
@@ -679,7 +693,7 @@ export function FileDiff(props: {
     }
     loaded.set(next);
   };
-  const { document, scopes, problems, elsewhere } = props;
+  const { document } = props;
   /** The two sides, the document's text in its place, if it has one. */
   const sides = (
     read: { original: string; text: string; from?: string },
@@ -757,13 +771,13 @@ export function FileDiff(props: {
             {...(props.navigation ? { navigation: props.navigation } : {})}
             {...(props.scrollTo ? { scrollTo: props.scrollTo } : {})}
             {...(props.focus ? { focus: true } : {})}
-            {...(untracked(() => document?.text()) === undefined
-              ? {}
-              : {
-                  ...(scopes ? { scopes } : {}),
-                  ...(problems ? { problems } : {}),
-                  ...(elsewhere ? { elsewhere } : {}),
-                })}
+            {...(document && untracked(() => document.text()) !== undefined
+              ? {
+                  scopes: document.scopes,
+                  problems: document.problems,
+                  elsewhere: () => document.elsewhere(),
+                }
+              : {})}
             stickyLines={props.stickyLines}
             within={props.within}
             annotations={props.annotations?.(state)}

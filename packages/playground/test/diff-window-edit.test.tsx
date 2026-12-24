@@ -120,12 +120,21 @@ describe('a diff window of a file as it is', () => {
   });
 
   it('shows its errors, from its project’s language servers, asked for again with the focus back', async () => {
-    const count = () => root()?.querySelector('.cm-diff-b .cerebro-problems__count')?.textContent;
-    await expect.poll(count).toBe('1');
+    const errors = () => root()?.querySelector('.cm-diff-b .cerebro-problems__count')?.textContent;
+    await expect.poll(errors).toBe('1');
     expect(problems.at(-1)).toEqual([
       '/r',
       { worktree: '/r/w', path: FILE, text: 'one\nretyped\n' },
     ]);
+    // Next Highlighted Error's key, and Find's.
+    await userEvent.click(right());
+    await userEvent.keyboard('{Control>}{End}{/Control}{F2}');
+    expect(diffSource(root()?.host as Element)).toEqual({ line: 0, column: 0 });
+    await userEvent.keyboard('{Control>}f{/Control}typed');
+    const count = () => root()?.querySelector('.cm-diff-b .cerebro-find__count')?.textContent;
+    await expect.poll(count).toBe('1/1');
+    await userEvent.keyboard('{Escape}');
+    expect(count()).toBeUndefined();
     const before = problems.length;
     window.dispatchEvent(new Event('focus'));
     await expect.poll(() => problems.length).toBe(before + 1);

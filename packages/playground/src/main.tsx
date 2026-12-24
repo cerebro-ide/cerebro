@@ -64,7 +64,6 @@ import {
   type LineSeparator,
   type Mark,
   type Place,
-  type Problem,
 } from '@cerebro-ide/ui-editor';
 import {
   alwaysSelectOpened,
@@ -120,7 +119,6 @@ import {
   StructureView,
   VIEW_MENU as STRUCTURE_VIEW,
 } from './structure-view.js';
-import type { FileSymbol } from './structure.js';
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
 import { todosFound } from './todo-words.js';
@@ -209,6 +207,7 @@ import {
   diffsInTabs,
   FileDiff,
   otherFile,
+  serverAsks,
   setupDiffViewer,
   sideTitles,
   type DiffSides,
@@ -3029,6 +3028,8 @@ function Diff(props: {
           edit: (text: string) => {
             documentRead(file)?.replace(text);
           },
+          ...serverAsks((method, params) => host.request(method, params), props.env, file),
+          elsewhere: () => changesIn(props.env),
         };
   // Read again as a commit's made, whoever made it, for HEAD's side; and with the focus back, as in a
   // diff's window, for a file that's no document: an image an agent wrote over.
@@ -3066,19 +3067,6 @@ function Diff(props: {
       titles={sideTitles(props.range, currentBranch(props.env), props.path)}
       {...(props.line === undefined ? {} : { scrollTo: { line: props.line } })}
       {...(document ? { document } : { now: () => documentRead(file)?.text.get().toString() })}
-      scopes={(text) =>
-        host.request('lsp.structure', { worktree: props.env, path: file, text }).then(
-          (found) => found as FileSymbol[] | null,
-          () => null,
-        )
-      }
-      problems={(text) =>
-        host.request('lsp.problems', { worktree: props.env, path: file, text }).then(
-          (found) => found as Problem[] | null,
-          () => null,
-        )
-      }
-      elsewhere={() => changesIn(props.env)}
       stickyLines={() => stickyLinesMost(settings)}
       swapped={props.range?.swapped}
       within={props.within}

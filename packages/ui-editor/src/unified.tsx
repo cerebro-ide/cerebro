@@ -30,6 +30,7 @@ import {
   caretMoved,
   CONTEXT,
   diffs,
+  FIND_KEYS,
   Fold,
   foldedLines,
   gutterMenu,
@@ -50,6 +51,7 @@ import { changesTo } from './document.js';
 import { kept } from './kept.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
+import { findAndReplace } from './find.js';
 import { fullWidth } from './width.js';
 import {
   cardLines,
@@ -61,7 +63,7 @@ import {
 } from './diff-notes.js';
 import { showNotes, type FileLines } from './notes.js';
 import { askingAgain } from './asking.js';
-import { problemHighlights, type AskProblems } from './problems.js';
+import { problemActions, problemHighlights, type AskProblems } from './problems.js';
 import type { AskScopes, FileScope } from './scopes.js';
 import type { Place } from './usages.js';
 
@@ -280,7 +282,9 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
         if (caretMoved(update)) queueMicrotask(reveal);
       }),
       marks,
-      props.problems ? problemHighlights(askProblems(props.problems)) : [],
+      props.problems ? [problemHighlights(askProblems(props.problems)), problemActions] : [],
+      // Not Replace: Replace All would change the removed lines too.
+      findAndReplace(false, FIND_KEYS),
       theme,
       diffTheme,
       syntaxHighlighting(highlight),

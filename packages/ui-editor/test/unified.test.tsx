@@ -8,6 +8,8 @@ import { userEvent } from 'vitest/browser';
 import { compare } from '../src/compare.js';
 import {
   diffSource,
+  hasEditorAction,
+  runEditorAction,
   UnifiedDiffEditor,
   type DiffControl,
   type DiffEditorProps,
@@ -305,6 +307,27 @@ describe('the unified diff editor', () => {
     const none = mount({ ...texts, problems: () => Promise.resolve(null) });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect((none.querySelector('.cerebro-problems') as HTMLElement).hidden).toBe(true);
+  });
+
+  it('finds in both sides’ lines, opening a match’s fold, and replaces nothing', async () => {
+    const same = Array.from({ length: 30 }, (_, i) => `line ${String(i)}`);
+    const root = mount({
+      path: 'a.txt',
+      original: ['word a', ...same, 'word c'].join('\n'),
+      text: ['word b', ...same, 'word c'].join('\n'),
+      collapse: () => true,
+      onEdit: () => undefined,
+    });
+    const content = root.querySelector('.cm-content') as HTMLElement;
+    expect(hasEditorAction(content, 'replace')).toBe(false);
+    expect(runEditorAction(content, 'find')).toBe(true);
+    await userEvent.keyboard('word');
+    const count = () => root.querySelector('.cerebro-find__count')?.textContent;
+    await expect.poll(count).toBe('1/3');
+    expect(root.querySelectorAll('.cm-diff-fold')).toHaveLength(1);
+    await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+    await expect.poll(count).toBe('3/3');
+    await expect.poll(() => root.querySelector('.cm-diff-fold')).toBeNull();
   });
 
   it('keeps the first lines of what the text is in at the top, numbered as its lines are', async () => {

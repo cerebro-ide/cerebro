@@ -6716,11 +6716,15 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   and next. An agent's change that doesn't compile shows so in its diff, without opening the file. A
   commit's side has none, for the reason its folds have no names (below). Asked again as the text
   is edited, and as other files change (in the diff's window, with the focus back).
-  - Going to one in a fold opens the fold, as the caret moved into one does by any other way
-    (IntelliJ's `CaretImpl` unfolds); selecting all doesn't.
-  - Claude's, open to change. The counts don't open the Problems window, and F2 and Shift+F2
-    don't work in a diff yet; in the unified viewer, one over several lines is marked over the
-    removed lines among them too.
+  - F2 and Shift+F2 go to the next and previous, as in an editor. Going to one in a fold opens the
+    fold, as the caret moved into one does by any other way (IntelliJ's `CaretImpl` unfolds), but
+    for the pointer and selecting all.
+  - Claude's, open to change. The counts don't open the Problems window; in the unified viewer, one
+    over several lines is marked over the removed lines among them too.
+- **Find in a diff** (Ctrl+F, added 2026-12-24): the editor's find bar, over the side with the
+  keyboard, F3 and Shift+F3 going on; a match in a fold opens it. Replace on the side that's edited,
+  side by side alone: in the unified viewer Replace All would touch the removed lines. That
+  IntelliJ's finds in one side at a time is a claim.
 - **The unified viewer,** IntelliJ's other (`UnifiedDiffViewer`), chosen on the toolbar as its
   chooser's two buttons, "Side-by-side viewer" and "Unified viewer", and kept with the settings:
   - one editor, built as IntelliJ's `UnifiedFragmentBuilder`: unchanged lines are the right's,
