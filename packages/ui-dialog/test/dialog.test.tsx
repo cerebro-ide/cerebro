@@ -287,6 +287,13 @@ describe('openDialog', () => {
     key(element().querySelector('.area') as HTMLElement, 'Enter');
     key(button('Cancel'), 'Enter');
     key(field, 'Enter', { isComposing: true });
+    // An editor's, in a shadow root: what the dialog sees is only its host.
+    const editor = document.createElement('div');
+    editor.contentEditable = 'true';
+    const host = document.createElement('div');
+    host.attachShadow({ mode: 'open' }).append(editor);
+    element().querySelector('.area')?.after(host);
+    key(editor, 'Enter', { composed: true });
     expect(handle.open).toBe(true);
     key(field, 'Enter');
     expect(await handle.result).toBe('yes');
