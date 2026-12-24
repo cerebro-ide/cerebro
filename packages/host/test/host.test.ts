@@ -2628,6 +2628,33 @@ describe('files', () => {
     ).rejects.toMatchObject({ code: ErrorCodes.InternalError });
   });
 
+  it('resets with local changes in the way saved and put back (Smart Reset), with real git', async () => {
+    const { ui } = connect(vi.fn(runGit));
+    const repo = mkdtempSync(join(tmpdir(), 'cerebro-host-smart-reset-'));
+    const run = (...args: string[]) =>
+      execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
+    const file = join(repo, 'five.txt');
+    run('init', '-q', '-b', 'main');
+    run('config', 'core.autocrlf', 'false');
+    run('config', 'user.name', 't');
+    run('config', 'user.email', 't@t');
+    writeFileSync(file, 'a\nb\nc\nd\ne\n');
+    run('add', '.');
+    run('commit', '-qm', 'first');
+    writeFileSync(file, 'a\nb\nc\nd\nE\n');
+    run('commit', '-qam', 'second');
+    const [first, second] = [run('rev-parse', 'HEAD~1'), run('rev-parse', 'HEAD')];
+    writeFileSync(file, 'A\nb\nc\nd\nE\n');
+    const keep = { path: repo, mode: 'keep', commit: first };
+    // What the page tells it by, and nothing's changed.
+    await expect(ui.request('git.reset', keep)).rejects.toThrow("Entry 'five.txt' not uptodate");
+    expect(run('rev-parse', 'HEAD')).toBe(second);
+    expect(await ui.request('git.reset', { ...keep, save: 'stash' })).toEqual({ restored: true });
+    expect(run('rev-parse', 'HEAD')).toBe(first);
+    expect(readFileSync(file, 'utf8')).toBe('A\nb\nc\nd\ne\n');
+    expect(run('stash', 'list')).toBe('');
+  });
+
   it('merges with local changes in the way saved and put back (Smart Merge), with real git', async () => {
     const { ui } = connect(vi.fn(runGit));
     const repo = mkdtempSync(join(tmpdir(), 'cerebro-host-smart-merge-'));

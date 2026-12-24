@@ -6515,9 +6515,13 @@ The next of the Git menu's actions left by the decision "Fetch and Pull". From I
   git's words. The mode chosen is kept for next time, per repository, in the page's storage
   (Cerebro's, open to change: IntelliJ keeps it in its project settings); Mixed to start with.
   - **Claims:** the short hash's 8 characters; the comments' layout.
-  - **Not yet:** IntelliJ's smart reset (when local changes would be overwritten, it offers to
-    stash or shelve them first; here git refuses, and says why); the radio buttons' mnemonics
-    (Cerebro's dialogs have none yet).
+  - **Smart Reset** (added 2026-12-24): where local changes are in Keep's way, git refuses and names
+    the first file alone ("Entry 'a.txt' not uptodate", measured). Cerebro asks as for a checkout
+    or a merge, with every file in the way: Smart Reset saves the changes as Settings' Save changes
+    says and puts them back after, Hard Reset loses them, Don't Reset leaves all as it was.
+    IntelliJ's has the same buttons (a claim, from memory). The other modes don't ask: Soft and Mixed
+    leave files as they are, and Hard says it loses them.
+  - **Not yet:** the radio buttons' mnemonics (Cerebro's dialogs have none yet).
 - **The Log's Undo Commit…** (added 2026-11-11), in the commit menu after Revert Commit, as
   IntelliJ's Git group (`GitUncommitAction`, `GitSingleCommitEditingAction`,
   `GitCommitEditingActionBase`, `GitProtectedBranches.kt`, read from its source). It's for HEAD's

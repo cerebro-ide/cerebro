@@ -11,16 +11,23 @@ import { closeAll, dialog, FakeHost, press, project, savedBefore, unsavedEdit } 
 const git = {
   done: Promise.resolve(),
   failure: undefined as Error | undefined,
+  /** Whether a Smart Reset's changes went back. */
+  restored: true,
   /** The protected branch on a remote that has the commit Undo Commit is asked for, if one has. */
   pushedTo: null as string | null,
 };
 const host = new FakeHost({
   'git.validRevision': (params: { revision: string }) => params.revision === 'HEAD~1',
-  'git.reset': async () => {
+  'git.reset': async ({ mode, save }: { mode: string; save?: string }) => {
     await git.done;
-    if (git.failure) throw git.failure;
+    if (save !== undefined) return { restored: git.restored };
+    if (git.failure && mode !== 'hard') throw git.failure;
     return null;
   },
+  'git.changes': ({ to }: { to?: string }) =>
+    (to === undefined ? ['a.txt', 'b.txt', 'mine.txt'] : ['a.txt', 'b.txt', 'theirs.txt']).map(
+      (path) => ({ path, status: 'modified' }),
+    ),
   'git.undoCommit': async () => {
     await git.done;
     if (git.failure) throw git.failure;
@@ -291,16 +298,57 @@ describe('the Log’s Reset Current Branch to Here…', () => {
   });
 
   it('says why a reset failed, in git’s words, and reads the Log again', async () => {
-    git.failure = new Error("error: Entry 'a.txt' not uptodate. Cannot merge.");
+    git.failure = new Error("error: Untracked working tree file 'a.txt' would be overwritten.");
     commands.execute('log.reset', context());
     await dialog();
     await press('Reset');
     await expect.poll(() => last()?.title).toBe('Reset failed');
     expect(last()).toMatchObject({
-      content: "error: Entry 'a.txt' not uptodate. Cannot merge.",
+      content: "error: Untracked working tree file 'a.txt' would be overwritten.",
       type: 'error',
     });
     await expect.poll(() => read.mock.calls.length).toBe(1);
+  });
+
+  it('asks about local changes in Keep’s way: saved and put back, lost, or not reset', async () => {
+    git.failure = new Error("error: Entry 'a.txt' not uptodate. Cannot merge.");
+    const keep = { path: '/r', mode: 'keep', commit: 'abc1234def5678' };
+    const asked = async () => {
+      commands.execute('log.reset', context());
+      await choose(await dialog(), 'Keep');
+      await press('Reset');
+      await expect
+        .poll(() => document.querySelector('.cerebro-dialog__title')?.textContent)
+        .toBe('Git Reset Problem');
+      return dialog();
+    };
+    const before = notifications.all.get(0);
+    const box = await asked();
+    expect(box.textContent).toContain('would be overwritten by reset.');
+    // Git names the first alone.
+    expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['a.txt', 'b.txt']);
+    await press("Don't Reset");
+    await expect.poll(() => resetting.get()).toBeUndefined();
+    expect(host.params('git.reset')).toEqual([keep]);
+    expect(last()).toBe(before);
+    await asked();
+    await press('Hard Reset');
+    await expect.poll(() => last()?.title).toBe('Reset successful');
+    expect(host.params('git.reset').at(-1)).toEqual({ ...keep, mode: 'hard' });
+    await expect.poll(() => resetting.get()).toBeUndefined();
+    await asked();
+    await press('Smart Reset');
+    await expect
+      .poll(() => host.params('git.reset').at(-1))
+      .toMatchObject({ mode: 'keep', save: expect.any(String) as string });
+    await expect.poll(() => resetting.get()).toBeUndefined();
+    git.restored = false;
+    await asked();
+    await press('Smart Reset');
+    await expect
+      .poll(() => [0, 1].map((i) => notifications.all.get(i)?.title))
+      .toEqual(['Reset successful', 'Local changes were not restored']);
+    git.restored = true;
   });
 
   it('logs what fails reading again after, and starts at Mixed when the storage fails', async () => {

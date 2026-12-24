@@ -12,7 +12,7 @@
 import { signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
-import { setCommitMessage } from './changes.js';
+import { setCommitMessage, type Change } from './changes.js';
 import { saveBeforeGit } from './documents.js';
 import { active, hostFor, type Host } from './environments.js';
 import { currentBranch, currentBranchRow, revisionField } from './git-fields.js';
@@ -21,6 +21,8 @@ import { shortenText } from './log-paths.js';
 import { notifications } from './notifications.js';
 import { PROTECTED } from './push.js';
 import { refreshAll } from './shelf.js';
+import { savingAs, smartOperationDialog } from './smart-operation.js';
+import { notRestored } from './update.js';
 
 type ResetMode = 'mixed' | 'soft' | 'hard' | 'keep';
 
@@ -127,6 +129,43 @@ function keptMode(worktree: string): ResetMode {
 }
 
 /** IntelliJ's Git Reset dialog: the mode chosen, kept for next time; undefined if cancelled. */
+/**
+ * Resets, as IntelliJ's `GitResetOperation`: where local changes are in Keep's way, asks whether to
+ * save them and put them back after (Smart Reset), lose them (Hard Reset), or not reset. Whether it
+ * was reset.
+ */
+async function resetSmartly(
+  host: Host,
+  params: { path: string; mode: ResetMode; commit: string },
+): Promise<boolean> {
+  try {
+    await host.request('git.reset', params);
+    return true;
+  } catch (error) {
+    // Git names the first alone; the others are those changed both here and by the reset.
+    const named = /Entry '(.+)' not uptodate/.exec((error as Error).message)?.[1];
+    if (named === undefined) throw error;
+    const [local, between] = (await Promise.all([
+      host.request('git.changes', { path: params.path }),
+      host.request('git.changes', { path: params.path, from: 'HEAD', to: params.commit }),
+    ])) as [Change[], Change[]];
+    const moved = new Set(between.map(({ path }) => path));
+    const files = local.map(({ path }) => path).filter((path) => moved.has(path));
+    const save = savingAs();
+    const choice = await smartOperationDialog([...new Set([named, ...files])], save, 'reset');
+    if (choice === undefined) return false;
+    if (choice === 'force') {
+      await host.request('git.reset', { ...params, mode: 'hard' });
+      return true;
+    }
+    const { restored } = (await host.request('git.reset', { ...params, save })) as {
+      restored: boolean;
+    };
+    if (!restored) notRestored('reset', save);
+    return true;
+  }
+}
+
 async function logResetDialog(context: LogCommitContext): Promise<ResetMode | undefined> {
   const { worktree, commit, head } = context;
   const mode = signal(keptMode(worktree));
@@ -266,8 +305,9 @@ export function setupReset(services: MenuServices): void {
       resetting.set('Git Reset');
       try {
         await saveBeforeGit();
-        await host.request('git.reset', { path: worktree, mode, commit: commit.hash });
-        notifications.notify({ title: 'Reset successful' });
+        if (await resetSmartly(host, { path: worktree, mode, commit: commit.hash })) {
+          notifications.notify({ title: 'Reset successful' });
+        }
       } catch (error) {
         notifications.notify({
           title: 'Reset failed',
