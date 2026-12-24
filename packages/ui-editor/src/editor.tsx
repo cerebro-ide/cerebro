@@ -1507,11 +1507,13 @@ const lonelyBrace = Decoration.mark({ class: 'cerebro-brace--unmatched' });
  * Given the focus by the element's own `focus()`, as a popup closing gives it back, the browser puts
  * the caret at the text's start. CodeMirror takes that back only within 200 ms of the focus
  * (`readSelectionRange`, 6.43): on a busy machine the caret stayed there (measured: Find Usages after
- * a popup, on macOS's CI, searched for the file's first word). So it's put back at once.
+ * a popup, on macOS's CI, searched for the file's first word). So it's put back at once; not when
+ * pressed with the mouse, which places it: CodeMirror then took a Home within the 200 ms for the
+ * browser's move, and undid it.
  */
 const keptOnFocus = EditorView.domEventObservers({
   focus: (_event, view) => {
-    view.focus();
+    if (!view.contentDOM.matches(':active')) view.focus();
   },
 });
 
