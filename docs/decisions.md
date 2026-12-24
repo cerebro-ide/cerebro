@@ -7500,10 +7500,15 @@ Ido, 2026-11-09 ("Update first, conflicts next", then "next"): IntelliJ's Confli
   any change taken. The page's two other merge options wait: resolving conflicts in import
   statements needs the language's parser, and the gutter's markers of modified lines need the
   result to show its changes since it opened.
-- **Not yet:** merging a binary file (it says to accept a side).
-  (changed 2026-11-09: the Git menu's Continue Rebase, Abort Rebase and Abort Merge, Resolve
+- **A binary file's merge** (added 2026-12-24; IntelliJ merges binary files by a side chosen too, a
+  claim, from memory): Merge… opens the merge window on both sides as a binary file's diff shows
+  them (`BinaryDiff`: an image's compared side by side, by swipe, onion skin or difference; another's,
+  each side's name and size), with Accept Left, Accept Right and Cancel. No Apply: there's no result to
+  edit. It used to say only that the file is binary. `git.mergeRevisions` gives the sides' bytes in
+  base64, swapped during a rebase as a text's are.
+- **Changed 2026-11-09:** the Git menu's Continue Rebase, Abort Rebase and Abort Merge, Resolve
   Conflicts… shown only with conflicts, and committing a merge from the Commit window are done,
-  see "Committing a merge, and the Git menu's merge and rebase actions".)
+  see "Committing a merge, and the Git menu's merge and rebase actions".
 
 ## Updating the project (2026-11-09)
 

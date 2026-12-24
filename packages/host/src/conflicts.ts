@@ -7,7 +7,14 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { decodeFile, encodeFile, isBinary, mergedEncoding, type Decoded } from './encoding.js';
+import {
+  base64,
+  decodeFile,
+  encodeFile,
+  isBinary,
+  mergedEncoding,
+  type Decoded,
+} from './encoding.js';
 import { gitBytes, type Git, type GitBytes } from './git.js';
 
 /** What a side did to a conflicted file. */
@@ -34,10 +41,11 @@ export interface Conflicts {
   commit?: { hash: string; author: string; message: string };
 }
 
-/** A conflicted file's versions: undefined for a side that deleted it, empty for no base. */
+/** A conflicted file's versions: undefined for a side that deleted it, empty for no base.
+ * A binary one's sides are in base64 (JSON carries no bytes), null for a side that deleted it. */
 export type Revisions =
   | { binary: false; base: string; yours: string | undefined; theirs: string | undefined }
-  | { binary: true };
+  | { binary: true; yours: string | null; theirs: string | null };
 
 /** Whether a file in the repository's git folder is there: a merge's or a rebase's state. */
 async function gitFile(worktree: string, name: string, run: Git): Promise<string | undefined> {
@@ -162,11 +170,16 @@ export async function mergeRevisions(
 ): Promise<Revisions> {
   const op = await operation(worktree, run);
   const versions = await stages(worktree, path, runBytes);
-  if (versions.some((bytes) => bytes && isBinary(bytes))) return { binary: true };
+  const swapped = reversed(op);
+  if (versions.some((bytes) => bytes && isBinary(bytes))) {
+    const [, ours, theirs] = versions.map(base64);
+    const sides = swapped ? [theirs, ours] : [ours, theirs];
+    return { binary: true, yours: sides[0] as string | null, theirs: sides[1] as string | null };
+  }
   const [base, ours, theirs] = versions.map((bytes) => bytes && decodeFile(bytes, chosen).text);
   // Added on both sides, there's no base: all of it is in conflict (Cerebro's choice; IntelliJ
   // takes the file with git's markers as the base).
-  const sides = reversed(op) ? { yours: theirs, theirs: ours } : { yours: ours, theirs };
+  const sides = swapped ? { yours: theirs, theirs: ours } : { yours: ours, theirs };
   return { binary: false, base: base ?? '', ...sides };
 }
 

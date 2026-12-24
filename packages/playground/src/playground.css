@@ -2516,6 +2516,13 @@ body,
   gap: 8px;
 }
 
+/* A binary file's sides: which it is, whose, and its size. */
+.playground-merge__sides {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 6px 16px;
+}
+
 .playground-merge__question {
   margin: 0;
 }

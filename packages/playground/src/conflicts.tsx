@@ -3,19 +3,23 @@
 // and `DiffBundle`). The Conflicts dialog lists the files in conflict, what each side did to them,
 // with Accept Yours, Accept Theirs and Merge…; it closes once none is left. Merge… opens the merge
 // window on each file selected: yours, the result and theirs (`MergeEditor`), with Apply
-// non-conflicting changes, Accept Left, Accept Right and Apply. Git → Resolve Conflicts… and the
+// non-conflicting changes, Accept Left, Accept Right and Apply; a binary file's shows both sides, one
+// to be accepted. Git → Resolve Conflicts… and the
 // Commit window's Merge Conflicts group open the dialog; so does Update Project, at conflicts. Its
 // files can be grouped by directory, as IntelliJ's ("Group by directory", kept).
 
 import { signal, untracked } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { openDialog } from '@cerebro-ide/ui-dialog';
+import { formatFileSize } from '@cerebro-ide/ui-image';
 import { MergeEditor, type MergeControl, type MergeLeft } from '@cerebro-ide/ui-editor';
 import { inChosen } from './chosen-encodings.js';
 import { changeContent, folderContent } from './changes.js';
+import { BinaryDiff } from './diff-viewer.js';
 import { directoryTree } from './directory-tree.js';
 import { askedTabSize } from './editor-config.js';
 import { active, currentHost, hostFor, showError, type Host } from './environments.js';
+import { isImage } from './images.js';
 import { stateOf } from './repository-state.js';
 import { settingsFor } from './settings.js';
 import { refreshAll } from './shelf.js';
@@ -35,7 +39,8 @@ export interface Conflicts {
 
 /** The host's `git.mergeRevisions`. */
 type Revisions =
-  { binary: false; base: string; yours?: string; theirs?: string } | { binary: true };
+  | { binary: false; base: string; yours?: string; theirs?: string }
+  | { binary: true; yours: string | null; theirs: string | null };
 
 /** While the dialog shows: Resolve Conflicts… can't open another. */
 export const resolving = signal(false);
@@ -194,6 +199,71 @@ async function discardChanges(action: string): Promise<boolean> {
   return sure === true;
 }
 
+/** The merge window's buttons that take a side whole; `accept` is given the button's name too. */
+const acceptButtons = (accept: (side: 'yours' | 'theirs', action: string) => void) => (
+  <div class="playground-merge__accept">
+    {(
+      [
+        ['yours', 'Accept Left'],
+        ['theirs', 'Accept Right'],
+      ] as const
+    ).map(([side, label]) => (
+      <button
+        class="cerebro-dialog__button"
+        on:click={() => {
+          accept(side, label);
+        }}
+      >
+        {label}
+      </button>
+    ))}
+  </div>
+);
+
+/**
+ * The merge window for a binary file: an image's sides compared as its diff shows them, another's
+ * named with their sizes, and one of them accepted. There's no result to edit, so no Apply.
+ */
+function chooseSide(
+  path: string,
+  title: string,
+  width: number,
+  { yours, theirs }: Extract<Revisions, { binary: true }>,
+  titles: readonly [string, string],
+): Promise<Merged | undefined> {
+  const image = isImage(path);
+  const handle = openDialog<Merged>({
+    title,
+    ...(image ? { width } : {}),
+    content: () =>
+      image ? (
+        <div class="playground-merge">
+          <BinaryDiff
+            path={path}
+            sides={{ binary: true, original: yours, text: theirs }}
+            titles={titles}
+          />
+        </div>
+      ) : (
+        <div class="playground-merge__sides">
+          {([yours, theirs] as const).map((side, i) => (
+            <>
+              <span>{i === 0 ? 'Left:' : 'Right:'}</span>
+              <span>{titles[i]}</span>
+              <span>{side === null ? 'Deleted' : formatFileSize(atob(side).length)}</span>
+            </>
+          ))}
+        </div>
+      ),
+    footer: () =>
+      acceptButtons((side) => {
+        handle.close({ side });
+      }),
+    cancelLabel: 'Cancel',
+  });
+  return handle.result;
+}
+
 /** The merge window for one file: what to resolve it with, or undefined if cancelled. */
 async function mergeFile(
   worktree: string,
@@ -206,11 +276,9 @@ async function mergeFile(
     file: path,
     ...inChosen(`${worktree}/${path}`),
   })) as Revisions;
-  if (revisions.binary) {
-    // Cerebro's words: IntelliJ's merge of binary files, a side chosen, isn't here yet.
-    showError('Cannot Show Merge Dialog', `${path} is binary: accept yours or theirs for it.`);
-    return undefined;
-  }
+  const title = `Merge Revisions for ${worktree}/${path}`;
+  const width = Math.min(window.innerWidth - 80, 1400);
+  if (revisions.binary) return chooseSide(path, title, width, revisions, paneTitles(conflicts));
   const settings = settingsFor(worktree);
   // Given as the merge editor shows, after the toolbar that reads it.
   const control = signal<MergeControl | undefined>(undefined);
@@ -225,8 +293,8 @@ async function mergeFile(
     });
   };
   const handle = openDialog<Merged>({
-    title: `Merge Revisions for ${worktree}/${path}`,
-    width: Math.min(window.innerWidth - 80, 1400),
+    title,
+    width,
     content: () => (
       <div class="playground-merge">
         <div class="playground-merge__toolbar">
@@ -284,26 +352,7 @@ async function mergeFile(
         </div>
       </div>
     ),
-    footer: () => (
-      <div class="playground-merge__accept">
-        <button
-          class="cerebro-dialog__button"
-          on:click={() => {
-            accept('yours', 'Accept Left');
-          }}
-        >
-          Accept Left
-        </button>
-        <button
-          class="cerebro-dialog__button"
-          on:click={() => {
-            accept('theirs', 'Accept Right');
-          }}
-        >
-          Accept Right
-        </button>
-      </div>
-    ),
+    footer: () => acceptButtons(accept),
     ok: {
       label: 'Apply',
       // Asked first, as IntelliJ, when changes are left unprocessed.

@@ -932,7 +932,7 @@ const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charC
  * A binary file's diff: an image's in the image diff; another's, as IntelliJ's, whether its
  * contents differ (its `DiffBundle`'s words), with neither shown.
  */
-function BinaryDiff(props: {
+export function BinaryDiff(props: {
   path: string;
   sides: Extract<DiffSides, { binary: true }>;
   titles: readonly [string, string];

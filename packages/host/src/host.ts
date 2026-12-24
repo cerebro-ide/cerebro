@@ -68,7 +68,7 @@ import {
   UnreadableFile,
   writeTextFile,
 } from './files.js';
-import { decodeFile, encodeFile, isBinary, isEncoding } from './encoding.js';
+import { base64, decodeFile, encodeFile, isBinary, isEncoding } from './encoding.js';
 import { BadQuery, searchText, todoFiles } from './search.js';
 import { LanguageServers } from './lsp.js';
 import { editorConfigOf } from './editorconfig.js';
@@ -1701,8 +1701,6 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     }
     const [original, current] = between?.swapped ? sides.reverse() : sides;
     if (sides.some((side) => side !== undefined && isBinary(side))) {
-      const base64 = (side: Uint8Array | undefined) =>
-        side === undefined ? null : Buffer.from(side).toString('base64');
       return { binary: true, original: base64(original), text: base64(current) };
     }
     const decode = (side: Uint8Array | undefined) =>

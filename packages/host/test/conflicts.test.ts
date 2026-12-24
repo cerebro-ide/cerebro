@@ -161,7 +161,7 @@ describe('merge conflicts, with real git', () => {
     });
   });
 
-  it('gives no base for a file both sides added, and nothing to merge in a binary one', async () => {
+  it('gives no base for a file both sides added, and a binary one’s sides as bytes', async () => {
     const repo = diverged();
     run(repo, 'checkout', '-q', 'feature');
     write(repo, { 'new.txt': 'feature’s\n', 'bin.dat': 'a\0b' });
@@ -176,7 +176,35 @@ describe('merge conflicts, with real git', () => {
       yours: 'main’s\n',
       theirs: 'feature’s\n',
     });
-    expect(await mergeRevisions(repo, 'bin.dat', git)).toEqual({ binary: true });
+    const base64 = (text: string) => Buffer.from(text).toString('base64');
+    const [here, there] = [base64('a\0b'), base64('a\0c')];
+    expect(await mergeRevisions(repo, 'bin.dat', git)).toEqual({
+      binary: true,
+      yours: there,
+      theirs: here,
+    });
+    // Rebased, yours is the commit replayed; a side that deleted it has none.
+    run(repo, 'merge', '--abort');
+    run(repo, 'checkout', '-q', 'feature');
+    tryRun(repo, 'rebase', 'main');
+    // Past the first commit's conflict, to the one that added it.
+    tryRun(repo, 'rebase', '--skip');
+    expect(await mergeRevisions(repo, 'bin.dat', git)).toEqual({
+      binary: true,
+      yours: here,
+      theirs: there,
+    });
+    run(repo, 'rm', '-q', '--cached', 'bin.dat');
+    const blob = run(repo, 'rev-parse', 'main:bin.dat').trim();
+    execFileSync('git', ['update-index', '--index-info'], {
+      cwd: repo,
+      input: `100644 ${blob} 2\tbin.dat\n`,
+    });
+    expect(await mergeRevisions(repo, 'bin.dat', git)).toEqual({
+      binary: true,
+      yours: null,
+      theirs: there,
+    });
   });
 
   it('accepts a side: its text, or the file gone where it deleted it', async () => {
