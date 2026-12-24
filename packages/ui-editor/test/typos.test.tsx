@@ -29,13 +29,24 @@ afterEach(async () => {
   await userEvent.cleanup();
 });
 
-function mount(path: string, text: string, typos: () => Misspelled | undefined = () => zz) {
+/** `problems` shows the counts in the corner too, with no language server's. */
+function mount(
+  path: string,
+  text: string,
+  typos: () => Misspelled | undefined = () => zz,
+  problems?: () => Promise<null>,
+) {
   const container = document.createElement('div');
   container.style.cssText = 'position: fixed; left: 0; top: 0; width: 900px; height: 500px;';
   document.documentElement.dataset['cerebroTheme'] = 'dark';
   document.body.append(container);
   const doc = new EditorDocument(text);
-  const handle = render(() => <CodeEditor path={path} document={doc} typos={typos} />, container);
+  const handle = render(
+    () => (
+      <CodeEditor path={path} document={doc} typos={typos} {...(problems ? { problems } : {})} />
+    ),
+    container,
+  );
   cleanup = () => {
     handle.dispose();
     container.remove();
@@ -206,26 +217,19 @@ describe('typos', () => {
     await expect.poll(() => root.querySelector('.cerebro-problems__ok')).not.toBeNull();
   });
 
+  it('are counted in a file that takes long to parse, to its end', async () => {
+    // About 220 kB: parsed in some 0.5 s (measured), 20 ms at a time.
+    const code = Array.from({ length: 50 }, () => 'f(a, [b, { c: d }]);'.repeat(220)).join('\n');
+    const none = () => Promise.resolve(null);
+    const { root } = mount('a.ts', `${code}\n// fuzzle\n`, undefined, none);
+    await expect
+      .poll(() => root.querySelector('.cerebro-problems')?.textContent, { timeout: 30_000 })
+      .toBe('1');
+  }, 40_000);
+
   it('are counted where no language server answers, with no tick when there are none', async () => {
-    const container = document.createElement('div');
-    document.body.append(container);
-    const doc = new EditorDocument('// fuzzle\n');
-    const handle = render(
-      () => (
-        <CodeEditor
-          path="a.ts"
-          document={doc}
-          typos={() => zz}
-          problems={() => Promise.resolve(null)}
-        />
-      ),
-      container,
-    );
-    cleanup = () => {
-      handle.dispose();
-      container.remove();
-    };
-    const root = container.querySelector('.cerebro-editor-code')?.shadowRoot as ShadowRoot;
+    const none = () => Promise.resolve(null);
+    const { root, doc } = mount('a.ts', '// fuzzle\n', undefined, none);
     const corner = () => root.querySelector<HTMLElement>('.cerebro-problems');
     await expect.poll(() => corner()?.hidden).toBe(false);
     expect(corner()?.textContent).toBe('1');
