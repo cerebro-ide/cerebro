@@ -998,7 +998,8 @@ Claude's, open to change:
   ag-charts (6,547 files) on 8 processors, with no cache: the first search took 13.9 s before and
   4.8 s after; another request meanwhile waited 1,167 ms at worst before and 4 ms after. A thread
   that ends fails what's asked of it, and the next question starts another, from the index last
-  saved. The unit tests ask it the same way but in their own thread, as threads need the built files.
+  saved. A pass counts only through what it parses: one with nothing new says at once that it's done.
+  The unit tests ask it the same way but in their own thread, as threads need the built files.
   The four and the 400 are Claude's, open to change.
 - **Kept on disk between runs** (added 2026-11-01): the parsed blobs are saved as JSON in the app's
   data folder (`index/`, a file per repository, named by a hash of its path), a second after an

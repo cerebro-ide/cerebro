@@ -217,6 +217,10 @@ describe('a worktree', () => {
       [BATCH * 2, count],
       [count, count],
     ]);
+    // Known already: nothing to count.
+    reports.length = 0;
+    await indexWorktree(index, big, git, (done, total) => reports.push([done, total]));
+    expect(reports).toEqual([[count, count]]);
   });
 
   it('follows the working tree: changed, new and deleted files', async () => {
