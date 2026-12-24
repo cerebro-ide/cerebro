@@ -59,7 +59,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Notifications (2026-11-08)](#notifications-2026-11-08): IntelliJ's balloons and the Notifications tool window's timeline, from its source and theme; a commit says how it went in one
 - [Code Style: the indent (2026-11-08)](#code-style-the-indent-2026-11-08): IntelliJ's options and defaults, a file's indent detected as IntelliJ's, shown on the status bar, with its menu
 - [Updating the project (2026-11-09)](#updating-the-project-2026-11-09): IntelliJ's Update Project (Git → Update Project…, Ctrl+T, and the Push banner's Update project…): its dialog, Merge or Rebase; fetch, then merge or rebase, local changes in the way shelved or stashed; Updating… on the status bar; how it went in IntelliJ's words, with View Commits; at conflicts, the Conflicts dialog, then on (changed 2026-11-11)
-- [Merge conflicts (2026-11-09)](#merge-conflicts-2026-11-09): IntelliJ's Conflicts dialog (Accept Yours, Accept Theirs, Merge…) and its merge window, three panes kept level, in its colours; from Git → Resolve Conflicts…, the Commit window's Merge Conflicts group, and Update Project; Resolve Simple Conflicts, Group by directory and undo in the merge window (2026-11-13)
+- [Merge conflicts (2026-11-09)](#merge-conflicts-2026-11-09): IntelliJ's Conflicts dialog (Accept Yours, Accept Theirs, Merge…) and its merge window, three panes kept level, in its colours; from Git → Resolve Conflicts…, the Commit window's Merge Conflicts group, and Update Project; Resolve Simple Conflicts, Group by directory and undo in the merge window (2026-11-13); the result's problems and typos shown (2026-12-24)
 - [The editor's Git submenu (2026-11-13)](#the-editors-git-submenu-2026-11-13): IntelliJ's `Git.ContextMenu` in the editor's context menu, its tabs' and the Project view's, after Local History: the file's actions, Resolve Conflicts, then the repository's, of the commands Cerebro has
 - [A Markdown file's preview (2026-11-13)](#a-markdown-files-preview-2026-11-13): Editor, Editor and Preview, or Preview, from three buttons at the tab bar's end, as IntelliJ's Markdown editor; the split turned round, dragged and kept
 - [A tool window's shortcut activates it (2026-11-12)](#a-tool-windows-shortcut-activates-it-2026-11-12): Alt+1, Alt+9 and the rest show the window with its content focused, or hide it if it has the focus, as IntelliJ's
@@ -4962,7 +4962,8 @@ memory, a claim.
   edit has settled, 200 lines at a time, so typing doesn't wait. The marks are still made at once, for
   what's in view. The Problems window doesn't list them, nor does the error stripe mark them: what they'd
   bury there is worse than a typo.
-- **Not yet:** a merge; names in languages whose grammar doesn't tell a declaration; a
+- **In a merge's result too** (added 2026-12-24): marked, counted and gone to (see "Merge conflicts").
+- **Not yet:** Alt+Enter in a merge; names in languages whose grammar doesn't tell a declaration; a
   project's own dictionary; other languages.
 
 ## Actions on Save (2026-12-24)
@@ -7936,6 +7937,18 @@ Ido, 2026-11-09 ("Update first, conflicts next", then "next"): IntelliJ's Confli
     changes, each pane's caret goes to the first change left, which is scrolled to, as IntelliJ's
     (`doScrollToChange`). Claude's, open to change: it's centred (CodeMirror's), where IntelliJ's
     `makeVisible` wasn't read.
+- **The result's problems** (added 2026-12-24): its errors and warnings, from the language server and
+  the project's linters, and its typos, marked in the Result as in an editor, asked again as changes
+  are taken: a name both sides declared, or an import one side dropped, shows before Apply rather
+  than after. The counts stay at the pane's top right as it scrolls; F2 and Shift+F2 go through them.
+  Claude's, open to change:
+  - Only the Result's: the two sides are what each branch already has.
+  - The keys are IntelliJ's, whatever the keymap, as undo's here: a dialog's editor gets none of the
+    app's keys.
+  - Apply doesn't ask about errors left: a merge may need another file's to be right.
+  - The server is given the file's own text back when the merge is cancelled, or it would go on
+    answering for other files with a result that was dropped.
+  - **Not yet:** Alt+Enter and its fixes there.
 - **Group by directory** (added 2026-11-13), the Conflicts dialog's checkbox under its list, as
   IntelliJ's (`OneShotMergeFlowDelegate`, `MultipleFileMergeDialog`, VcsBundle's words, read from
   its source): off to start with, and kept (IntelliJ's `GROUP_MULTIFILE_MERGE_BY_DIRECTORY`, a

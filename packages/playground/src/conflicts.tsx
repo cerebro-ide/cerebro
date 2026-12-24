@@ -12,17 +12,27 @@ import { signal, untracked } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import { formatFileSize } from '@cerebro-ide/ui-image';
-import { MergeEditor, type MergeControl, type MergeLeft } from '@cerebro-ide/ui-editor';
+import {
+  EditorDocument,
+  MergeEditor,
+  type MergeControl,
+  type MergeLeft,
+  type Problem,
+} from '@cerebro-ide/ui-editor';
 import { inChosen } from './chosen-encodings.js';
 import { changeContent, folderContent } from './changes.js';
 import { BinaryDiff } from './diff-viewer.js';
 import { directoryTree } from './directory-tree.js';
+import { documentFor } from './documents.js';
 import { askedTabSize } from './editor-config.js';
 import { active, currentHost, hostFor, showError, type Host } from './environments.js';
 import { isImage } from './images.js';
+import { lintersIn, withLinter } from './linters.js';
 import { stateOf } from './repository-state.js';
+import { changesIn } from './server-changes.js';
 import { pairsTyped, settingsFor } from './settings.js';
 import { refreshAll } from './shelf.js';
+import { misspelled } from './spelling.js';
 import { todosFound } from './todo-words.js';
 import { editorFontSize } from './viewing.js';
 
@@ -273,15 +283,21 @@ async function mergeFile(
   conflicts: Conflicts,
   path: string,
 ): Promise<Merged | undefined> {
+  const file = `${worktree}/${path}`;
   const revisions = (await host.request('git.mergeRevisions', {
     path: worktree,
     file: path,
-    ...inChosen(`${worktree}/${path}`),
+    ...inChosen(file),
   })) as Revisions;
-  const title = `Merge Revisions for ${worktree}/${path}`;
+  const title = `Merge Revisions for ${file}`;
   const width = Math.min(window.innerWidth - 80, 1400);
   if (revisions.binary) return chooseSide(path, title, width, revisions, paneTitles(conflicts));
   const settings = settingsFor(worktree);
+  /** What the file's language server says of a text of it; null without one. */
+  const serverProblems = (text: string) =>
+    host.request('lsp.problems', { worktree, path: file, text }).catch(() => null) as Promise<
+      Problem[] | null
+    >;
   // Given as the merge editor shows, after the toolbar that reads it.
   const control = signal<MergeControl | undefined>(undefined);
   const [leftTitle, rightTitle] = paneTitles(conflicts);
@@ -342,9 +358,19 @@ async function mergeFile(
             yours={revisions.yours ?? ''}
             theirs={revisions.theirs ?? ''}
             fontSize={() => editorFontSize(settings)}
-            tabSize={askedTabSize(`${worktree}/${path}`, settings)}
+            tabSize={askedTabSize(file, settings)}
             todos={todosFound}
             pairs={() => pairsTyped(settings)}
+            problems={(text, soFar) =>
+              withLinter(
+                host.request.bind(host),
+                { worktree, path: file, text },
+                serverProblems(text),
+                soFar,
+              )
+            }
+            elsewhere={() => [changesIn(worktree), lintersIn(worktree)].join()}
+            typos={() => misspelled.get()}
             control={(given) => {
               if (settings.get('diff.merge.autoApplyNonConflicting') === true) {
                 given.applyNonConflicting('all');
@@ -381,7 +407,15 @@ async function mergeFile(
     },
     confirmCancel: () => unlessChanged('Cancel Merge'),
   });
-  return handle.result;
+  const merged = await handle.result;
+  // Cancelled, nothing's written: the server is given the file's own text back, or it would go on
+  // answering for other files with the result's.
+  if (!merged) {
+    void documentFor(file).then((loaded) => {
+      if (loaded instanceof EditorDocument) void serverProblems(loaded.text.peek().toString());
+    });
+  }
+  return merged;
 }
 
 /**

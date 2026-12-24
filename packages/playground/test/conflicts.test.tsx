@@ -448,6 +448,58 @@ describe('the Conflicts dialog', () => {
     await expect.poll(rows).toHaveLength(2);
   });
 
+  it('shows what’s wrong with the result as it’s merged, the server given the file’s own text back once cancelled', async () => {
+    const problem = {
+      from: { line: 0, column: 0 },
+      to: { line: 0, column: 1 },
+      severity: 'error',
+      message: "Cannot find name 'A'.",
+    };
+    let unread = true;
+    Object.assign(host.answers, {
+      'lsp.problems': ({ text }: { text: string }) => {
+        if (text.startsWith('A')) return [problem];
+        throw new Error('No server.');
+      },
+      'fs.read': () => {
+        if (unread) throw new Error('Deleted.');
+        return { text: '<<<<<<< ours\n' };
+      },
+    });
+    const asked = () => host.params('lsp.problems').map((p) => (p as { text: string }).text);
+    const inMerge = (window: Element, selector: string) =>
+      window.querySelector('.cerebro-editor-merge')?.shadowRoot?.querySelector(selector);
+    try {
+      void resolveConflicts('/r');
+      for (const texts of [[], ['<<<<<<< ours\n']]) {
+        host.asked.length = 0;
+        await userEvent.dblClick(await row('a.ts'));
+        const window = await mergeWindow();
+        await expect.poll(asked).toEqual(['a\nb\nc\n']);
+        expect(inMerge(window, '.cerebro-problem')).toBeNull();
+        await userEvent.click(
+          [...window.querySelectorAll('.playground-merge__toolbar button')][1] as Element,
+        );
+        await expect.poll(() => inMerge(window, '.cerebro-problem--error')?.textContent).toBe('A');
+        await pressIn(window, 'Cancel');
+        await expect.poll(() => document.querySelectorAll('.cerebro-dialog')).toHaveLength(3);
+        await pressIn(
+          document.querySelectorAll('.cerebro-dialog')[2] as Element,
+          'Discard Changes and Cancel Merge',
+        );
+        await expect.poll(() => document.querySelectorAll('.cerebro-dialog')).toHaveLength(1);
+        await expect.poll(() => host.params('fs.read')).toHaveLength(1);
+        // A file that can't be read (deleted on one side) has no text to give back.
+        await expect.poll(asked).toEqual(['a\nb\nc\n', 'A\nb\nC\n', ...texts]);
+        unread = false;
+      }
+      expect(host.params('lsp.problems')[0]).toMatchObject({ worktree: '/r', path: '/r/a.ts' });
+    } finally {
+      delete host.answers['lsp.problems'];
+      delete host.answers['fs.read'];
+    }
+  });
+
   it('takes the non-conflicting changes as it opens once told to, as IntelliJ’s', async () => {
     globalSettings.layers.global.set('diff.merge.autoApplyNonConflicting', true);
     try {
