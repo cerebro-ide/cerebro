@@ -111,6 +111,8 @@ export function setupEditorAppearance({ commands, menus }: MenuServices): void {
       return `Hide ‘${title}’ Inlay Hints`;
     },
     visible: (context) => shownBy(context) !== undefined,
+    // Off with no hint pointed at, as Find Action asks.
+    enabled: (context) => shownBy(context) !== undefined,
     run: (context) => {
       set({ [(context as HintPointed).shownBy]: false });
     },

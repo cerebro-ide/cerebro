@@ -4929,6 +4929,9 @@ Claude's, open to change.
   a larger font, 24 by default, from Settings → Appearance ("Presentation mode font size"; the name and
   the 24 from memory, a claim). Increase and Decrease Font Size change that size while in it. Leaving
   Distraction Free or Zen Mode leaves it too.
+- **Find Action names a command by what it would do now** (added 2026-12-24), as the menus do: Exit
+  Presentation Mode in it, Undo Typing, Restore Tool Windows. It knew them by one name before, so the
+  way out of a mode wasn't found.
 - **Not yet:** Compact mode; hiding the toolbar, which is the window's title bar.
 
 ## The editor's tabs, as Settings say (2026-12-23)
