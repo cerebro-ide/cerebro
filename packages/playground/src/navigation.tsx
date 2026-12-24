@@ -59,6 +59,7 @@ import type { Call, Hierarchy, MethodState } from './hierarchy.js';
 import { active, currentHost, hostFor, workspace, type Host } from './environments.js';
 import { fileIcon } from './file-icons.js';
 import { icon, symbolIcon } from './icons.js';
+import type { TypoAction } from './spelling.js';
 import { changesSince, openStructure, type FileSymbol, type Inherited } from './structure.js';
 
 interface Located {
@@ -940,9 +941,12 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       asked: Asked,
       caret: Pick<Element, 'getBoundingClientRect'>,
       doc: EditorDocument,
+      /** What else can be done there, last: a typo's. */
+      others: readonly TypoAction[] = [],
     ) {
       const before = doc.text.peek();
-      const actions = (await ask<ContextAction[]>('lsp.contextActions', asked)) ?? [];
+      const found = (await ask<ContextAction[]>('lsp.contextActions', asked)) ?? [];
+      const actions: TypoAction[] = [...found, ...others];
       const items = actions.map((action) => ({
         label: action.title,
         icon: () => icon('bulb'),
@@ -957,10 +961,12 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
         items: (query) => fuzzyFilter(items, query),
       }).result;
       // Made in the text it was found for: the server's places are in it.
-      if (chosen && doc.text.peek() === before) {
+      const action = chosen?.action;
+      if (action && 'run' in action) action.run();
+      else if (action && doc.text.peek() === before) {
         const offset = (at: Position) => before.line(at.line + 1).from + at.column;
         doc.edit(
-          chosen.action.edits.map((e) => ({
+          action.edits.map((e) => ({
             from: offset(e.from),
             to: offset(e.to),
             insert: e.text,

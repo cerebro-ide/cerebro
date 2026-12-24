@@ -163,6 +163,11 @@ export function installBridge(platform: string, menu: unknown = {}): void {
     platform,
     display: { setScale: (scale: string) => void calls.push(['scale', scale]) },
     scrollbars: { jumpToSpot: () => Promise.resolve(false) },
+    spelling: {
+      misspelled: (words: readonly string[]) =>
+        words.filter((word) => /^(speling|helo|recieve)$/i.test(word)),
+      suggestions: (word: string) => (word === 'helo' ? ['hello', 'help'] : []),
+    },
     shell: {
       reveal: (path: string) => void calls.push(['reveal', path]),
       browse: (address: string) => void calls.push(['browse', address]),

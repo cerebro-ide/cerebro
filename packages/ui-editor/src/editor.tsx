@@ -149,6 +149,7 @@ import {
 import { kept } from './kept.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
+import { typoMarks, type Misspelled } from './typos.js';
 import { fullWidth } from './width.js';
 
 export interface CodeEditorProps extends Appearance {
@@ -164,6 +165,8 @@ export interface CodeEditorProps extends Appearance {
   tabSize?: () => number;
   /** What finds a TODO in a comment (`todoPattern`), read reactively. Default: TODO and FIXME. */
   todos?: (() => RegExp) | undefined;
+  /** Tells the words that are misspelled, read reactively. Default: no typos are looked for. */
+  typos?: () => Misspelled | undefined;
   /** How lines are indented, as the settings say. Read reactively. Default: 4 spaces. */
   indent?: () => Indent;
   /**
@@ -1210,6 +1213,12 @@ export const theme = EditorView.theme({
     textDecorationSkipInk: 'none',
     textUnderlineOffset: '3px',
   },
+  // A typo's wave, as a problem's.
+  '.cerebro-typo': {
+    textDecoration: `underline wavy ${variable('editor-typo')}`,
+    textDecorationSkipInk: 'none',
+    textUnderlineOffset: '3px',
+  },
   '.cerebro-problem--error': { textDecorationColor: variable('editor-error') },
   '.cerebro-problem--warning': {
     textDecorationColor: variable('editor-warning'),
@@ -1803,9 +1812,11 @@ export function CodeEditor(props: CodeEditorProps): Node {
   // The same layer, not drawn anew as another setting changes.
   const separators = methodSeparators();
   const todos = kept((pattern: RegExp | undefined) => todoMarks(language !== undefined, pattern));
+  const typos = kept((wrong: Misspelled | undefined) => (wrong ? typoMarks(wrong) : []));
   const configure = () => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
+    typos(props.typos?.()),
     editorAppearance(props),
     textSize(props.fontSize?.()),
     sticky(props.stickyLines?.() ?? 0),

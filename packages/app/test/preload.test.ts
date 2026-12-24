@@ -73,7 +73,11 @@ const run = new Function('require', 'process', 'exports', outputText) as (
   process: { platform: string },
   exports: object,
 ) => void;
-run(() => ({ ipcRenderer, contextBridge }), { platform: 'linux' }, {});
+const webFrame = {
+  isWordMisspelled: (word: string) => word === 'helo',
+  getWordSuggestions: (word: string) => [`${word}!`],
+};
+run(() => ({ ipcRenderer, contextBridge, webFrame }), { platform: 'linux' }, {});
 
 type Api = Record<string, Record<string, (...args: unknown[]) => unknown>>;
 const api = exposed['cerebro'] as Api & { app: boolean; platform: string };
@@ -88,6 +92,12 @@ describe('the preload', () => {
   it('tells the page it runs in the app, and on which platform', () => {
     expect(api.app).toBe(true);
     expect(api.platform).toBe('linux');
+  });
+
+  it('asks the page’s spell checker', () => {
+    const { misspelled, suggestions } = api['spelling'] as Api[string];
+    expect(misspelled?.(['hello', 'helo'])).toEqual(['helo']);
+    expect(suggestions?.('helo')).toEqual(['helo!']);
   });
 
   it('sends on the channels the main process listens on', () => {

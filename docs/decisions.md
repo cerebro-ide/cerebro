@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Typos (2026-12-24)](#typos-2026-12-24): misspelled words marked in comments, strings, declared names and Markdown, by Chromium's own checker; Alt+Enter's suggestions and Save to dictionary; Settings → Editor → Proofreading
 - [Actions on Save (2026-12-24)](#actions-on-save-2026-12-24): Reformat code and Optimize imports as a file's saved, or before a commit, from its language server, off to start with; and on what's selected in the Project view
 - [Files' encodings (2026-12-23)](#files-encodings-2026-12-23): told by a file's bytes, and kept as it's saved; the status bar's menu converts it, or reads it in another
 - [Find Usages in the Find window (2026-12-23)](#find-usages-in-the-find-window-2026-12-23): the lines, by folder and file, on Alt+F7; Show Usages, the popup, on Ctrl+Alt+F7
@@ -4845,6 +4846,36 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Typos (2026-12-24)
+
+WebStorm's Typo inspection, on by default: a misspelled word in what an agent (or a person) wrote is
+seen while reading it. Claude's choices, open to change; WebStorm's words and behaviour are from
+memory, a claim.
+
+- **Chromium's spell checker, which Electron has,** asked by the page through the preload
+  (`webFrame.isWordMisspelled`): no dependency, no dictionary to ship. A word took about 0.1 ms, and
+  each is asked about once (measured in the sandboxed app). Rejected: a JavaScript spell checker
+  with its dictionaries, a dependency for what's there already.
+- **American and British English together:** a word either knows is right (measured: "color" and
+  "colour" both pass). On macOS the system's checker is used, which finds the language itself.
+- **The dictionaries come from Google's server** the first time, as Electron's documentation says of
+  its checker, and are kept; Electron already did so for American English. Only the dictionaries are
+  asked for: the words are checked on the machine. Until they're there, nothing is marked; the page
+  tries for a minute, then not until its next start.
+- **What's checked:** comments, strings of several words, names where they're declared, and the prose
+  of Markdown and JSX. **Passed over:** words under four letters, in capitals or with capitals inside,
+  what looks like code (paths, addresses, `snake_case`, what's in backticks), and the names the file
+  itself has.
+- **Programmers' words** (`worktree`, `stdout`) are a list of Cerebro's own in
+  `playground/src/spelling.ts`, picked from what its own 850 files had marked and other common ones.
+- **The mark** is a green wave, apart from errors' and warnings', and the pointer on it says "Typo: In
+  word '…'". Alt+Enter offers the checker's suggestions, and Save to dictionary.
+- **Settings → Editor → Proofreading:** Check spelling, and the accepted words, for every project.
+- **Not yet:** typos in diffs and in the commit message; names in languages whose grammar doesn't
+  tell a declaration; typos in the file's counts, F2 and the Problems window; the bulb at a typo; a
+  project's own dictionary; other languages; Rename as the fix of a declared name, which changes only
+  that place now.
 
 ## Actions on Save (2026-12-24)
 
