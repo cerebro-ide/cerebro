@@ -1,7 +1,7 @@
 // Reformat Code and Optimize Imports without an editor: as files are saved, as WebStorm's Actions on
 // Save (Settings → Tools → Actions on Save), and before a commit, as its commit options'. Both ask
-// the file's language server what the editor's actions ask it, the imports first, and leave a file
-// whose server doesn't answer as it is.
+// the file's language server what the editor's actions ask it, the imports first (a plugin may format
+// in its place, as Prettier does), and leave a file whose server doesn't answer as it is.
 
 import type { Settings } from '@cerebro-ide/settings';
 import { changedLines, EditorDocument, type FormatEdit } from '@cerebro-ide/ui-editor';
@@ -9,6 +9,7 @@ import { askCommitted } from './committed.js';
 import { documentFor, onBeforeSave, textNow, type Text } from './documents.js';
 import { askEditorConfig, indentFor, tabSizeFor } from './editor-config.js';
 import { hostFor, projectOf, worktreeHolding, type Host } from './environments.js';
+import { reformatted } from './reformatters.js';
 import { settingsFor } from './settings.js';
 
 /** What's done to a file. */
@@ -81,8 +82,11 @@ async function tidied(path: string, text: string, what: Tidying): Promise<string
     };
     const parts = what.changedLines ? await changedParts(host, worktree, path, text) : undefined;
     // From the last up, so that formatting one leaves the places of those still to be.
-    for (const part of parts ?? [{}])
-      text = withEdits(text, await ask('lsp.format', { ...options, ...part }));
+    for (const part of parts ?? [undefined]) {
+      const own = await reformatted({ path, text }, part);
+      if (!own) text = withEdits(text, await ask('lsp.format', { ...options, ...part }));
+      else if ('text' in own) text = own.text;
+    }
   }
   return text;
 }

@@ -3081,6 +3081,13 @@ are open to change.
   (added 2026-12-24), as Reformat Code is ("Actions on Save"): the same dialog, though only whole files.
   A file Prettier has no parser for, or that's ignored, is passed over; one with a syntax error is said.
   The plugin API gains the view's selection (`selectedFiles`) for it.
+- **Run on 'Reformat Code' action** (added 2026-12-24), WebStorm's (its name is from memory, a claim):
+  Reformat Code formats the files Run for files names with the project's Prettier, not their language
+  server: in an editor, on files and folders, on save and before a commit. A project with Prettier
+  has its style, which a server's formatting would undo. On to start with (Claude's, open to change):
+  where there's no Prettier, or it doesn't take the file, the language server formats as before. A
+  part of a file is formatted only in the languages Prettier can (JavaScript, TypeScript, JSON: a
+  part of a style sheet or of Markdown stays as it is, measured). The plugin API gains `onReformat`.
 - **A plugin, through the plugin API alone** (`prettier-plugin.ts`), with its host half in the host
   (`prettier.format`) until plugins can bring host code of their own. The API gains settings and
   their pages, a file's settings and host, the focused editor (`fileIn`, `formatIn` in `ui-editor`:
@@ -3091,7 +3098,7 @@ are open to change.
   storage, as the settings are. One that failed to start says why, and is tried again when Apply is
   pressed.
 - **Not yet:**
-  - Run on 'Reformat Code' action, and Run on paste.
+  - Run on paste.
   - IntelliJ's Prettier status bar widget, and its check of the package's version.
   - The Plugins page's Marketplace tab, a search field, and plugins loaded from disk.
 

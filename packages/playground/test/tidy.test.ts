@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { documentFor, saveFiles } from '../src/documents.js';
 import { useProjects } from '../src/environments.js';
 import { globalSettings, settingsFor } from '../src/settings.js';
+import { onReformat } from '../src/reformatters.js';
 import { SAVE_WAITS, setupActionsOnSave, tidyFiles, tidyingIn, withEdits } from '../src/tidy.js';
 import { FakeHost, project } from './fakes.js';
 
@@ -69,6 +70,44 @@ describe('a text with a server’s edits', () => {
 });
 
 describe('files tidied', () => {
+  it('are formatted by a plugin that takes them, in their server’s place, the parts changed alone if asked', async () => {
+    host.answers['lsp.format'] = () => [edit(0, 0, 3, 'const')];
+    const format = { imports: false, format: true };
+    const asked: unknown[] = [];
+    const stops = [
+      onReformat(() => Promise.resolve(undefined)),
+      onReformat((given) => {
+        asked.push(given);
+        const { path, text } = given;
+        if (path.endsWith('.js')) throw new Error('broken');
+        if (path.endsWith('.py')) return Promise.resolve(undefined);
+        return Promise.resolve(
+          text.includes('bad') ? { refused: 'a syntax error' } : { text: `${text}// tidy\n` },
+        );
+      }),
+    ];
+    const [one, bad, other] = [
+      await file('/r/p.ts', 'let a;\nlet b;\n'),
+      await file('/r/bad.ts', 'let bad;\n'),
+      await file('/r/p.py', 'let c\n'),
+    ];
+    const failing = await file('/r/p.js', 'let d\n');
+    await tidyFiles(['/r/p.js'], format, going);
+    expect(textOf(failing)).toBe('let d\n');
+    await tidyFiles(['/r/p.ts', '/r/bad.ts', '/r/p.py'], format, going);
+    expect([one, bad, other].map(textOf)).toEqual([
+      'let a;\nlet b;\n// tidy\n',
+      'let bad;\n',
+      'const c\n',
+    ]);
+    expect(host.params('lsp.format')).toMatchObject([{ path: '/r/p.py' }]);
+    asked.length = 0;
+    host.answers['git.committed'] = () => 'let a;\n';
+    await tidyFiles(['/r/p.ts'], { ...format, changedLines: true }, going);
+    expect(asked).toMatchObject([{ path: '/r/p.ts', range: { from: 7, to: 21 } }]);
+    for (const stop of stops) stop();
+  });
+
   it('have their imports organized, then what that made formatted, with the file’s indent', async () => {
     const doc = await file('/r/a.ts', 'import b;\nlet a;\n');
     host.answers['lsp.organizeImports'] = () => [edit(0, 0, 0, '', 1)];

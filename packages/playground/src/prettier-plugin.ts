@@ -1,7 +1,8 @@
 // Prettier, as IntelliJ's plugin (prettierJS), written as a third party would: through the plugin
 // API alone. Reformat with Prettier formats the focused editor's file, or its selection, with the
 // project's own Prettier (the host runs it): from the editor's context menu, on its key
-// (Ctrl+Alt+Shift+P), and as files are saved, when Run on save is on; and the files and folders
+// (Ctrl+Alt+Shift+P), and as files are saved, when Run on save is on; wherever Reformat Code runs, in
+// the language server's place, unless Run on 'Reformat Code' action is off; and the files and folders
 // selected in the Project view, from its menu and on the same key. Its settings are on the
 // Settings dialog's Languages & Frameworks → JavaScript → Prettier page, where IntelliJ has them.
 
@@ -47,18 +48,21 @@ export function matchesGlob(glob: string, path: string): boolean {
   return globToRegExp(glob).test(path.replaceAll('\\', '/'));
 }
 
+/** What the host answers: `missing` where there's no Prettier for the file. */
+type Answer = Awaited<ReturnType<Formatter>> & { missing?: true };
+
 /** Asks the file's host to format it with Prettier. */
-function formatter(context: PluginContext): Formatter {
+function formatter(context: PluginContext): (...asked: Parameters<Formatter>) => Promise<Answer> {
   return async ({ path, text, range }) => {
     const host = context.host(path);
-    if (!host) return { refused: NO_HOST };
+    if (!host) return { refused: NO_HOST, missing: true };
     const folder = String(context.settings(path).get('prettier.package'));
     return (await host.request('prettier.format', {
       path,
       text,
       ...(range ? { from: range.from, to: range.to } : {}),
       ...(folder === '' ? {} : { package: folder }),
-    })) as Awaited<ReturnType<Formatter>>;
+    })) as Answer;
   };
 }
 
@@ -86,7 +90,7 @@ export const prettierPlugin: Plugin = {
     context.registerSetting({
       id: 'prettier.files',
       title: 'Run for files',
-      description: 'The files Run on save formats, as a glob.',
+      description: 'The files formatted on save and by Reformat Code, as a glob.',
       page: 'languages/javascript/prettier',
       type: 'string',
       default: FILES_DEFAULT,
@@ -98,6 +102,15 @@ export const prettierPlugin: Plugin = {
       page: 'languages/javascript/prettier',
       type: 'boolean',
       default: false,
+    });
+    context.registerSetting({
+      id: 'prettier.onReformat',
+      title: 'Run on ‘Reformat Code’ action',
+      description:
+        'Reformat Code formats those files with Prettier where the project has it, not with their language server.',
+      page: 'languages/javascript/prettier',
+      type: 'boolean',
+      default: true,
     });
     context.registerCommand({
       id: 'prettier.reformat',
@@ -121,10 +134,24 @@ export const prettierPlugin: Plugin = {
       group: 'c-tidy',
     });
     context.bindKey('Mod+Alt+Shift+P', 'prettier.reformat');
+    /** Whether a file is formatted by what the setting `when` turns on. */
+    const runs = (when: 'prettier.onSave' | 'prettier.onReformat', path: string) => {
+      const settings = context.settings(path);
+      return (
+        settings.get(when) === true && matchesGlob(String(settings.get('prettier.files')), path)
+      );
+    };
+    context.onReformat(async (file) => {
+      if (!runs('prettier.onReformat', file.path)) return undefined;
+      const answer = await format(file);
+      if ('text' in answer) return answer;
+      // Its language server's, where Prettier isn't the project's or doesn't take the file; but a
+      // package the settings name that isn't there is said.
+      const named = context.settings(file.path).get('prettier.package') !== '';
+      return answer.skip || (answer.missing && !named) ? undefined : { refused: answer.refused };
+    });
     context.beforeSave(async (file) => {
-      const settings = context.settings(file.path);
-      if (settings.get('prettier.onSave') !== true) return undefined;
-      if (!matchesGlob(String(settings.get('prettier.files')), file.path)) return undefined;
+      if (!runs('prettier.onSave', file.path)) return undefined;
       const answer = await format(file);
       // One it can't format is saved as it is.
       return 'text' in answer ? { text: answer.text, name: WORDS.name } : undefined;

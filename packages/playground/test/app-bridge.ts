@@ -33,6 +33,8 @@ const DEFAULTS: Record<string, (params: Record<string, unknown>) => unknown> = {
   'agent.writers': () => null,
   'fs.read': ({ path }) => ({ text: `// ${String(path)}\nconst a = 1;\n` }),
   'fs.exists': () => true,
+  // No Prettier in the project: Reformat Code is the language server's.
+  'prettier.format': () => ({ refused: 'Prettier: package is not installed', missing: true }),
   'git.diff': () => ({ original: 'a\n', text: 'b\n' }),
   'terminal.open': () => ({ id: ++terminals, buffer: '' }),
   'search.text': () => ({ matches: [], limited: false }),

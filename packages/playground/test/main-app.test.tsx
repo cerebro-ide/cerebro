@@ -4684,6 +4684,21 @@ describe('Reformat Code', () => {
       from: { line: 0, column: 0 },
       to: { line: 2, column: 0 },
     });
+    // The project's Prettier, in its place: the selection, then why it can't.
+    const before = host('/r').params('lsp.format').length;
+    answers.set('prettier.format', { text: '// /r/src/fmt.ts\nconst a = 2;\n' });
+    await userEvent.keyboard('{Control>}{Alt>}l{/Alt}{/Control}');
+    await expect.poll(() => code()?.textContent).toContain('const a = 2;');
+    expect(host('/r').params('prettier.format').at(-1)).toMatchObject({
+      path: '/r/src/fmt.ts',
+      from: 0,
+      to: 31,
+    });
+    answers.set('prettier.format', { refused: 'Prettier: a syntax error' });
+    await userEvent.keyboard('{Control>}{Alt>}l{/Alt}{/Control}');
+    await expect.poll(hint).toBe('Prettier: a syntax error');
+    expect(host('/r').params('lsp.format')).toHaveLength(before);
+    answers.delete('prettier.format');
   });
 });
 

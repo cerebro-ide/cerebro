@@ -9,6 +9,7 @@ import {
   type Editors,
   type Host,
   type Plugin,
+  type Reformat,
   type ViewContribution,
 } from '../src/index.js';
 
@@ -25,6 +26,7 @@ function setup() {
     worktree: new SettingsLayer(settings, 'worktree'),
   });
   const hooks = new Set<BeforeSave>();
+  const reformats = new Set<Reformat>();
   const selectedFiles = { any: vi.fn(() => true), format: vi.fn() };
   const editors = {
     focused: vi.fn(() => '/r/a.ts'),
@@ -34,6 +36,14 @@ function setup() {
       return {
         dispose: () => {
           hooks.delete(hook);
+        },
+      };
+    },
+    onReformat: (reformat: Reformat) => {
+      reformats.add(reformat);
+      return {
+        dispose: () => {
+          reformats.delete(reformat);
         },
       };
     },
@@ -62,6 +72,7 @@ function setup() {
     settings,
     values,
     hooks,
+    reformats,
     editors,
     selectedFiles,
     host,
@@ -145,8 +156,18 @@ describe('PluginRegistry', () => {
   });
 
   it('adds settings and their page, a step before saving, and reaches settings, hosts and editors', async () => {
-    const { plugins, settings, values, hooks, editors, selectedFiles, host, settingsOf, hostOf } =
-      setup();
+    const {
+      plugins,
+      settings,
+      values,
+      hooks,
+      reformats,
+      editors,
+      selectedFiles,
+      host,
+      settingsOf,
+      hostOf,
+    } = setup();
     const hook: BeforeSave = () => Promise.resolve(undefined);
     const formatter = () => Promise.resolve({ text: '' });
     const words = { name: 'Format', formatted: String, unchanged: 'None' };
@@ -164,6 +185,7 @@ describe('PluginRegistry', () => {
           default: false,
         });
         context.beforeSave(hook);
+        context.onReformat(formatter);
         seen.push(
           context.settings('/r/a.ts').get('format.onSave'),
           context.host('/r/a.ts'),
@@ -181,10 +203,12 @@ describe('PluginRegistry', () => {
     expect(editors.format).toHaveBeenCalledWith(formatter, words);
     expect(selectedFiles.format).toHaveBeenCalledWith(formatter, 'F');
     expect([...hooks]).toEqual([hook]);
+    expect([...reformats]).toEqual([formatter]);
     plugins.remove('cerebro.format');
     expect(settings.pages.has('format')).toBe(false);
     expect(settings.get('format.onSave')).toBeUndefined();
     expect(hooks.size).toBe(0);
+    expect(reformats.size).toBe(0);
   });
 
   it('waits for an async activation', async () => {

@@ -158,6 +158,7 @@ import { setupCredentials } from './credentials.js';
 import { terminalLink, type FilePlace } from './links.js';
 import { ChatView, chooseView, showChat, showTerminal, viewOf } from './chat.js';
 import { agentLabels, agentSessions, sessionOf, type SessionGroup } from './agents.js';
+import { onReformat } from './reformatters.js';
 import { setupQuickSwitch } from './quick-switch.js';
 import { editorOnly, setupViewing } from './viewing.js';
 import { setupEditorTabs, shownTip, shownTitle } from './editor-tabs.js';
@@ -862,6 +863,7 @@ const plugins = new PluginRegistry({
       );
     },
     beforeSave: (hook) => ({ dispose: onBeforeSave(hook) }),
+    onReformat: (reformat) => ({ dispose: onReformat(reformat) }),
   },
   selectedFiles: {
     any: () => tidySelected('format').enabled(undefined),

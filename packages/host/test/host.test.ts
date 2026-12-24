@@ -388,6 +388,7 @@ describe('Prettier', () => {
     // Without a package, the closest above the file: none here.
     expect(await ui.request('prettier.format', { ...file, package: undefined })).toEqual({
       refused: 'Prettier: package is not installed',
+      missing: true,
     });
     for (const bad of [{ from: 0 }, { to: 'end' }, { package: 3 }, { text: 3 }]) {
       await expect(ui.request('prettier.format', { ...file, ...bad })).rejects.toMatchObject({

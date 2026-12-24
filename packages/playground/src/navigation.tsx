@@ -38,6 +38,7 @@ import type {
 } from '@cerebro-ide/ui-editor';
 import { inChosen } from './chosen-encodings.js';
 import type { Blame } from './blame.js';
+import { reformatted } from './reformatters.js';
 import { diffPath } from './tab-ids.js';
 import { visionOf, type Definition } from './code-vision.js';
 import { shareEdit } from './shared-edits.js';
@@ -749,15 +750,17 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
     },
 
     /**
-     * The edits that format a file as the editor has it, or the part from `from` to `to`, from its
-     * language server, indented with `indent`; why not, if it won't.
+     * What formats a file as the editor has it, or the part from `from` to `to`: a plugin's text for
+     * it (Prettier's), or its language server's edits, indented with `indent`; why not, if it won't.
      */
     async format(
       file: { path: string; text: string },
       indent: Indent,
       tabSize: number,
       range?: { from: Position; to: Position },
-    ): Promise<FormatEdit[] | { refused: string }> {
+    ): Promise<FormatEdit[] | { text: string } | { refused: string }> {
+      const own = await reformatted(file, range);
+      if (own) return own;
       // LSP's tabSize is the indent's, in spaces; a tab's with tabs.
       const answer = await ask<FormatEdit[] | { refused: string }>('lsp.format', {
         ...file,
