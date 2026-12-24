@@ -68,6 +68,7 @@ import { openPush } from './push.js';
 import { stateOf } from './repository-state.js';
 import { SearchHistory } from './search-history.js';
 import { globalSettings } from './settings.js';
+import { tidyFiles, tidyingIn } from './tidy.js';
 
 export interface Change {
   path: string;
@@ -988,19 +989,20 @@ const skipChecks = signal<(() => void) | undefined>(undefined);
 /** How long the checks take before it's said that they run, in ms. */
 export const CHECKS_SHOWN_AFTER = 500;
 
-/** What the checks find in the files to commit; nothing once they're skipped. */
-async function checksOf(changes: Changes, files: readonly Change[]): Promise<Finding[]> {
+/** What `work` gives, or `without` once it's skipped; it's told whether it hasn't been. */
+async function skippable<T>(work: (going: () => boolean) => Promise<T>, without: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const skipped = new Promise<Finding[]>((resolve) => {
+  let going = true;
+  const skipped = new Promise<T>((resolve) => {
     timer = setTimeout(() => {
       skipChecks.set(() => {
-        resolve([]);
+        going = false;
+        resolve(without);
       });
     }, CHECKS_SHOWN_AFTER);
   });
   try {
-    const host = hostFor(changes.path) as Host;
-    return await Promise.race([commitChecks(host, changes.path, files), skipped]);
+    return await Promise.race([work(() => going), skipped]);
   } finally {
     clearTimeout(timer);
     skipChecks.set(undefined);
@@ -1037,8 +1039,15 @@ async function commit(changes: Changes): Promise<boolean> {
   committing.set(true);
   try {
     // What's committed is what's on disk: the files put in are saved first, as IntelliJ's.
-    await saveFiles(files.map((change) => `${changes.path}/${change.path}`));
-    const found = await checksOf(changes, files);
+    const paths = files.map((change) => `${changes.path}/${change.path}`);
+    const what = tidyingIn(globalSettings, 'commit');
+    if (what) {
+      const there = paths.filter((_, i) => files[i]?.status !== 'deleted');
+      await skippable((going) => tidyFiles(there, what, going), undefined);
+    }
+    await saveFiles(paths);
+    const host = hostFor(changes.path) as Host;
+    const found = await skippable(() => commitChecks(host, changes.path, files), []);
     const told = JSON.stringify(found) === JSON.stringify(changes.found.peek());
     changes.found.set(found);
     if (found.length > 0 && !told) return false;

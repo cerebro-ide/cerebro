@@ -1,0 +1,161 @@
+// Actions on Save, and Reformat Code and Optimize Imports before a commit, apart from the app.
+
+import type { EditorDocument } from '@cerebro-ide/ui-editor';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { documentFor, saveFiles } from '../src/documents.js';
+import { useProjects } from '../src/environments.js';
+import { globalSettings, settingsFor } from '../src/settings.js';
+import { SAVE_WAITS, setupActionsOnSave, tidyFiles, tidyingIn, withEdits } from '../src/tidy.js';
+import { FakeHost, project } from './fakes.js';
+
+const disk = new Map<string, string>();
+const host = new FakeHost({
+  'fs.read': ({ path }: { path: string }) => {
+    const text = disk.get(path);
+    if (text === undefined) throw new Error('not there');
+    return { text };
+  },
+  'fs.write': ({ path, text }: { path: string; text: string }) => {
+    disk.set(path, text);
+    return null;
+  },
+  'editorconfig.of': () => null,
+});
+/** An edit in one line, or up to the start of a later one. */
+const edit = (line: number, from: number, to: number, text: string, last = line) => ({
+  from: { line, column: from },
+  to: { line: last, column: to },
+  text,
+});
+const both = { imports: true, format: true };
+const going = () => true;
+
+let stop: () => void;
+beforeAll(() => {
+  useProjects([project('/r', host)]);
+  stop = setupActionsOnSave();
+});
+afterAll(() => {
+  stop();
+});
+afterEach(() => {
+  for (const id of ['save.reformatCode', 'save.optimizeImports', 'editor.useTabCharacter'])
+    globalSettings.layers.global.reset(id);
+  delete host.answers['lsp.format'];
+  delete host.answers['lsp.organizeImports'];
+  host.asked.length = 0;
+  vi.restoreAllMocks();
+});
+
+async function file(path: string, text: string): Promise<EditorDocument> {
+  disk.set(path, text);
+  return (await documentFor(path)) as EditorDocument;
+}
+const textOf = (doc: EditorDocument) => doc.text.peek().toString();
+
+describe('a text with a server’s edits', () => {
+  it('has them all, in any order, those at one place in theirs, and past its last line at its end', () => {
+    expect(
+      withEdits('one\ntwo\nthree', [
+        edit(2, 0, 5, '3'),
+        edit(0, 0, 0, 'a'),
+        edit(0, 0, 0, 'b'),
+        edit(0, 3, 0, ' ', 1),
+      ]),
+    ).toBe('abone two\n3');
+    expect(withEdits('one', [edit(1, 0, 0, '\n')])).toBe('one\n');
+  });
+});
+
+describe('files tidied', () => {
+  it('have their imports organized, then what that made formatted, with the file’s indent', async () => {
+    const doc = await file('/r/a.ts', 'import b;\nlet a;\n');
+    host.answers['lsp.organizeImports'] = () => [edit(0, 0, 0, '', 1)];
+    host.answers['lsp.format'] = () => [edit(0, 0, 3, 'const')];
+    globalSettings.layers.global.set('editor.useTabCharacter', true);
+    await tidyFiles(['/r/a.ts'], both, going);
+    expect(textOf(doc)).toBe('const a;\n');
+    expect(host.params('lsp.format')).toEqual([
+      {
+        worktree: '/r',
+        path: '/r/a.ts',
+        text: 'let a;\n',
+        tabSize: settingsFor('/r').get('editor.tabSize'),
+        insertSpaces: false,
+      },
+    ]);
+    // Not saved.
+    expect(doc.modified.peek()).toBe(true);
+    expect(disk.get('/r/a.ts')).toBe('import b;\nlet a;\n');
+  });
+
+  it('stay as they are typed into meanwhile, with no server, refused, failed, unread, or in no worktree', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const typed = await file('/r/typed.ts', 'let a;\n');
+    host.answers['lsp.format'] = () => {
+      typed.edit([{ from: 0, to: 0, insert: '// ' }]);
+      return [edit(0, 0, 3, 'const')];
+    };
+    await tidyFiles(['/r/typed.ts'], { imports: false, format: true }, going);
+    expect(textOf(typed)).toBe('// let a;\n');
+    const doc = await file('/r/b.ts', 'let b;\n');
+    host.answers['lsp.organizeImports'] = () => null;
+    host.answers['lsp.format'] = () => ({ refused: 'It doesn’t.' });
+    await tidyFiles(['/r/b.ts', '/r/gone.ts'], both, going);
+    expect(said).not.toHaveBeenCalled();
+    host.answers['lsp.format'] = () => {
+      throw new Error('server gone');
+    };
+    await tidyFiles(['/r/b.ts'], both, going);
+    expect(said).toHaveBeenCalledOnce();
+    expect(textOf(doc)).toBe('let b;\n');
+    await file('/elsewhere/c.ts', 'let c;\n');
+    host.asked.length = 0;
+    await tidyFiles(['/elsewhere/c.ts'], both, going);
+    expect(host.params('lsp.format')).toEqual([]);
+  });
+});
+
+describe('Actions on Save', () => {
+  const change = (doc: EditorDocument) => {
+    doc.edit([{ from: doc.text.peek().length, to: doc.text.peek().length, insert: '//\n' }]);
+  };
+
+  it('are off to start with: nothing is asked, and the file’s saved as it is', async () => {
+    expect(tidyingIn(globalSettings, 'save')).toBeUndefined();
+    const doc = await file('/r/off.ts', 'let a;\n');
+    change(doc);
+    await saveFiles(['/r/off.ts']);
+    expect(disk.get('/r/off.ts')).toBe('let a;\n//\n');
+    expect(host.params('lsp.format')).toEqual([]);
+  });
+
+  it('change what’s saved, as one edit undo takes back', async () => {
+    globalSettings.layers.global.set('save.optimizeImports', true);
+    host.answers['lsp.organizeImports'] = () => [edit(0, 0, 0, '', 1)];
+    const doc = await file('/r/on.ts', 'import b;\nlet a;\n');
+    const replace = vi.spyOn(doc, 'replace');
+    change(doc);
+    await saveFiles(['/r/on.ts']);
+    expect(disk.get('/r/on.ts')).toBe('let a;\n//\n');
+    expect(doc.modified.peek()).toBe(false);
+    expect(replace).toHaveBeenCalledWith('let a;\n//\n', 'Optimize Imports');
+    expect(host.params('lsp.format')).toEqual([]);
+  });
+
+  it('don’t hold the save for a server that’s slow to answer', async () => {
+    globalSettings.layers.global.set('save.reformatCode', true);
+    let finish!: () => void;
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    host.answers['lsp.format'] = () => held.then(() => [edit(0, 0, 3, 'const')]);
+    const doc = await file('/r/slow.ts', 'let a;\n');
+    change(doc);
+    const started = performance.now();
+    await saveFiles(['/r/slow.ts']);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(SAVE_WAITS - 50);
+    finish();
+    await held;
+    expect(disk.get('/r/slow.ts')).toBe('let a;\n//\n');
+    expect(textOf(doc)).toBe('let a;\n//\n');
+  });
+});

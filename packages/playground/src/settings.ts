@@ -44,6 +44,7 @@ registry.registerPage({ id: 'notifications', title: 'Notifications', order: 5.5 
 registry.registerPage({ id: 'vcs', title: 'Version Control', order: 6 });
 registry.registerPage({ id: 'vcs/commit', title: 'Commit', parent: 'vcs' });
 registry.registerPage({ id: 'vcs/git', title: 'Git', parent: 'vcs' });
+registry.registerPage({ id: 'tools/actionsOnSave', title: 'Actions on Save', parent: 'tools' });
 // Where plugins for languages put their pages (Prettier's), as IntelliJ's.
 registry.registerPage({ id: 'languages', title: 'Languages & Frameworks', order: 7 });
 registry.registerPage({ id: 'languages/javascript', title: 'JavaScript', parent: 'languages' });
@@ -464,6 +465,18 @@ registry.register({
 for (const [id, title, description, on] of [
   ['signOff', 'Sign-off commit', 'Ends the message with who signed it off.', false],
   [
+    'reformatCode',
+    'Reformat code',
+    'Before a commit, formats the files in it, by their language servers.',
+    false,
+  ],
+  [
+    'optimizeImports',
+    'Optimize imports',
+    'Before a commit, takes out the unused imports of the files in it, and puts the rest in order.',
+    false,
+  ],
+  [
     'analyzeCode',
     'Analyze code',
     'Before a commit, says which files in it have errors, by their language servers.',
@@ -479,6 +492,24 @@ for (const [id, title, description, on] of [
     type: 'boolean',
     default: on,
     scopes: ['global'],
+  });
+}
+// WebStorm's (Tools → Actions on Save), off to start with, as there.
+for (const [id, title, description] of [
+  ['reformatCode', 'Reformat code', 'Formats a file as it’s saved, by its language server.'],
+  [
+    'optimizeImports',
+    'Optimize imports',
+    'Takes out a file’s unused imports as it’s saved, and puts the rest in order.',
+  ],
+] as const) {
+  registry.register({
+    id: `save.${id}`,
+    title,
+    description,
+    page: 'tools/actionsOnSave',
+    type: 'boolean',
+    default: false,
   });
 }
 // IntelliJ's (Version Control → Git), off by default: git's own credential helpers answer instead

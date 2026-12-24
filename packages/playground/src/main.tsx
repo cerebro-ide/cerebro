@@ -4,6 +4,7 @@ import { inChosen } from './chosen-encodings.js';
 import { installAppScrollbars } from './scrollbars.js';
 import { notesPlugin } from './notes-plugin.js';
 import { prettierPlugin } from './prettier-plugin.js';
+import { setupActionsOnSave } from './tidy.js';
 import { addPlugins } from './plugins-page.js';
 import { target, type EditorPopup } from './edit.js';
 import { PluginView } from './plugin-view.js';
@@ -855,6 +856,8 @@ const plugins = new PluginRegistry({
     beforeSave: (hook) => ({ dispose: onBeforeSave(hook) }),
   },
 });
+// Before the plugins' own: Prettier, where it runs on save too, has the last word.
+setupActionsOnSave();
 await addPlugins(plugins, [notesPlugin, prettierPlugin]);
 
 // Find in Files and Replace in Files, through the host: Edit → Find, as IntelliJ's. What's found
