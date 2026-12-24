@@ -4295,7 +4295,8 @@ describe('completion', () => {
     const list = await vi.waitUntil(() =>
       editorRoot()?.querySelector<HTMLElement>('.cm-tooltip-autocomplete'),
     );
-    expect(list.querySelector('li')?.textContent).toBe('target./t');
+    // Its kind's icon, its name, and where it's from.
+    expect(list.querySelector('li')?.textContent).toBe('ftarget./t');
     // What it is, beside the list.
     await expect.poll(() => list.querySelector('.cerebro-doc')?.textContent).toBe('Aims.');
     // CodeMirror's list takes no keys for its first 75 ms.

@@ -2099,8 +2099,9 @@ Documentation").
   after the caret up to the identifier's end (`calcDefaultIdentifierEnd`: letters, digits, `_` and
   `$` here) is deleted first, for a server's item too (IntelliJ's LSP puts its insert range in after
   that). Enter leaves it.
-- **Not yet:** IntelliJ's icons for each kind (CodeMirror's glyphs show, and none for some kinds,
-  a field's); signature help; snippets and placeholders; IntelliJ's ranking
+- **Each kind's icon** (added 2026-12-24) is Structure's: its letter in a circle. What's no symbol, a
+  keyword or a file, has none, the names still lined up. Claude's choice, open to change.
+- **Not yet:** signature help; snippets and placeholders; IntelliJ's ranking
   (CodeMirror's match score, then the server's order); Smart Completion (Ctrl+Shift+Space);
   completion in Python's e2e test, which the host's test covers.
 

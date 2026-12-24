@@ -333,7 +333,7 @@ import {
 import type { Settings } from '@cerebro-ide/settings';
 import { dark, menuVisible, setupCommands, type TabContext } from './commands.js';
 import '@cerebro-ide/ui-layout/styles.css';
-import { icon } from './icons.js';
+import { icon, letterIcon } from './icons.js';
 import {
   browse,
   isMarkdown,
@@ -2977,6 +2977,7 @@ function Code(props: { path: string; env: string }) {
                     ),
                   completions: (text: string, at: { line: number; column: number }) =>
                     navigation.completions({ path: props.path, text, ...at }),
+                  completionIcon: letterIcon,
                   resolveCompletion: (item: CompletionItem) =>
                     navigation.completionDetails(props.path, item),
                   canGoToDefinition: (name: string, at: { line: number; column: number }) =>

@@ -64,6 +64,7 @@ import {
   completionKeys,
   completions,
   type AskCompletions,
+  type CompletionIcon,
   type ResolveCompletion,
 } from './completions.js';
 import { changesTo, EditorDocument, KEPT } from './document.js';
@@ -328,6 +329,8 @@ export interface CodeEditorProps extends Appearance {
    * as IntelliJ's code completion, when the document can be edited. None: no completion.
    */
   completions?: AskCompletions;
+  /** Draws the icon of a completion's kind; none: no icons. */
+  completionIcon?: CompletionIcon;
   /**
    * More of a completion, when it's had only by asking: the documentation of the one selected, shown
    * beside the list, and the other edits of the one chosen (an import).
@@ -1257,6 +1260,12 @@ export const theme = EditorView.theme({
     backgroundColor: variable('menu-highlight'),
     color: variable('text'),
   },
+  '.cerebro-completionKind': {
+    display: 'flex',
+    flex: 'none',
+    width: '16px',
+    color: variable('text-muted'),
+  },
   '.cm-completionMatchedText': {
     textDecoration: 'none',
     color: variable('accent'),
@@ -1847,7 +1856,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     props.problems ? problemHighlights(props.problems, props.onShowProblems) : [],
     bulb ?? [],
     doc && props.completions
-      ? completions(props.completions, props.resolveCompletion, props.onLink)
+      ? completions(props.completions, props.resolveCompletion, props.onLink, props.completionIcon)
       : [],
     // After the problems: below a problem's message, in the same tooltip, as IntelliJ's.
     props.documentation ? documentation(props.documentation, props.onLink) : [],
