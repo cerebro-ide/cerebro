@@ -1891,8 +1891,9 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   Version Control → Commit, for every project. The choices are Claude's, open to change; WebStorm's
   documentation ("Commit and push changes") names the options, and says nothing of what's shown.
   - **Sign-off Commit:** git's `--signoff`, off to start with.
-  - **Analyze Code:** the errors in the files committed, by their language servers; not warnings, as
-    those don't mark a file elsewhere. A file with no server has none.
+  - **Analyze Code:** the errors in the files committed, by their language servers, and ESLint's and
+    Stylelint's where the project's are run (added 2026-12-24: a rule an agent broke went by unsaid); not
+    warnings, as those don't mark a file elsewhere. A file with none of these has none.
   - **Check TODO:** the TODO comments the last commit hasn't, told by their words, so one moved isn't
     new: what an agent left to do.
   - **Both checks are on to start with:** an agent's work is what's committed here, and its errors and

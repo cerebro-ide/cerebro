@@ -1,8 +1,8 @@
 // What's checked before a commit, as WebStorm's commit checks (its documentation, "Commit and push
 // changes"): Analyze Code and Check TODO, turned on and off in the commit options, with Sign-off
 // Commit, or in Settings → Version Control → Commit. What they look at, and that both are on to
-// start with, is Claude's choice: errors in the files committed, by their language servers, and the
-// TODO comments the last commit hasn't. Reformat Code and Optimize Imports, off to start with, change
+// start with, is Claude's choice: errors in the files committed, by their language servers and
+// the project's linters, and the TODO comments the last commit hasn't. Reformat Code and Optimize Imports, off to start with, change
 // the files first (`tidy.ts`).
 
 import { todosIn } from '@cerebro-ide/ui-editor';
@@ -12,6 +12,7 @@ import { inChosen } from './chosen-encodings.js';
 import type { Change } from './changes.js';
 import type { Host } from './environments.js';
 import type { TextMatch } from './find.js';
+import { withLinter } from './linters.js';
 import { globalSettings } from './settings.js';
 import { todosFound } from './todo-words.js';
 
@@ -55,15 +56,16 @@ export function setupCommitOptions(
 
 const counted = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 
-/** A file's errors, a line each, as its language server has them; none without one. */
+/** A file's errors, a line each, as its editor would have them: its language server's and its linter's. */
 async function errorsIn(
   host: Host,
   worktree: string,
   path: string,
   text: string,
 ): Promise<TextMatch[]> {
-  const problems = (await host.request('lsp.problems', { worktree, path, text })) as
-    Problem[] | null;
+  const file = { worktree, path, text };
+  const server = host.request('lsp.problems', file) as Promise<Problem[] | null>;
+  const problems = await withLinter(host.request.bind(host), file, server, () => undefined);
   const lines = text.split(/\r?\n/);
   const found = new Map<number, TextMatch>();
   for (const { severity, message, from, to } of problems ?? []) {
