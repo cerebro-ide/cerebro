@@ -229,6 +229,40 @@ describe('the files a page or a style sheet links to', () => {
     });
   });
 
+  it('are a JSON file’s paths too, as they’re written, but not npm’s lockfile’s', async () => {
+    const { move } = await start({
+      'package.json':
+        '{ "main": "lib/main.js", "name": "lib/main.js?", "license": "LICENSE",\n"lib/main.js": 1, "bin": ["./lib/main.js", "/lib/main.js", "lib/gone.js"] }',
+      'package-lock.json': '{ "main": "lib/main.js" }',
+      'broken.json': '',
+      'app/tsconfig.json': '{ // As the rest.\n"extends": "../tsconfig.base.json", }',
+      'tsconfig.base.json': '{ "files": ["lib/main.js"] }',
+      'lib/main.js': '',
+      LICENSE: '',
+    });
+    expect(await move({ 'lib/main.js': 'lib/a "b".js', LICENSE: 'COPYING' })).toEqual({
+      'package.json': [
+        String.raw`lib/main.js → lib/a \"b\".js`,
+        String.raw`./lib/main.js → ./lib/a \"b\".js`,
+      ],
+      'tsconfig.base.json': [String.raw`lib/main.js → lib/a \"b\".js`],
+    });
+    expect(await move({ 'lib/main.js': '../main.js' })).toMatchObject({
+      'package.json': ['lib/main.js → ../main.js', './lib/main.js → ../main.js'],
+    });
+    // The file it's in moved: what it goes to stays where it is.
+    expect(await move({ 'app/tsconfig.json': 'tsconfig.app.json' })).toEqual({
+      'app/tsconfig.json': ['../tsconfig.base.json → ./tsconfig.base.json'],
+    });
+    expect(await move({ 'package.json': 'app/package.json' })).toEqual({
+      'package.json': ['lib/main.js → ../lib/main.js', './lib/main.js → ../lib/main.js'],
+    });
+    // Both, together.
+    expect(
+      await move({ 'package.json': 'a/package.json', 'lib/main.js': 'a/lib/main.js' }),
+    ).toEqual({ 'tsconfig.base.json': ['lib/main.js → a/lib/main.js'] });
+  });
+
   it('aren’t looked for in a file git still lists and that’s gone', async () => {
     const { root, move } = await start({ 'a.html': '<img src="a.png">', 'b.css': '', 'a.png': '' });
     const git = (...args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'ignore' });

@@ -6,7 +6,7 @@
 import { posix as paths } from 'node:path';
 import type { LanguageService as CSSService } from 'vscode-css-languageservice';
 import type { LanguageService as HTMLService } from 'vscode-html-languageservice';
-import type { Range } from 'vscode-languageserver/node';
+import type { Range, TextEdit } from 'vscode-languageserver/node';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
 import { regionsIn } from './html-regions.js';
 import { stylesIn } from './html-styles.js';
@@ -222,4 +222,24 @@ export function relinked(link: string, { target, root, toTarget, from, toFrom }:
   if (now === paths.relative(paths.dirname(from), paths.join(paths.dirname(from), path)))
     return link;
   return encoded(path.startsWith('./') && !now.startsWith('../') ? `./${now}` : now);
+}
+
+/** How a file's links change as files move (`moves`, from and to), it among them or not. */
+export async function movedLinks(
+  links: readonly Link[],
+  from: string,
+  within: string,
+  moves: ReadonlyMap<string, string>,
+  isFile: (path: string) => Promise<boolean>,
+): Promise<TextEdit[]> {
+  const edits: TextEdit[] = [];
+  for (const { range, path } of links) {
+    const found = await linked(path, from, within, isFile);
+    if (!found) continue;
+    const toTarget = moves.get(found.target) ?? found.target;
+    const toFrom = moves.get(from) ?? from;
+    const newText = relinked(path, { ...found, toTarget, from, toFrom });
+    if (newText !== path) edits.push({ range, newText });
+  }
+  return edits;
 }

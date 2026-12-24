@@ -2313,7 +2313,11 @@ editor, they give more. Claude's choices, open to change.
   project's packages' names out (Claude's choice, open to change).
 - **Paths in any JSON file** (added 2026-12-24), as `tsconfig.json`'s `extends` or `package.json`'s `main`:
   a Ctrl+click goes to the file, from the file's folder or in a package.
-  - **Not yet:** following these when the file they go to is renamed; a warning for one that isn't there.
+  - They change as the file they go to, or the JSON file itself, is renamed or moved, and Find Usages
+    of a file lists them. Claude's choices, open to change: only a string with a folder or an
+    extension is a path, as a word (`LICENSE`) may be anything; npm's lockfiles are left to npm.
+  - Not told where there's no such file: which strings are paths a JSON file doesn't say, and one may
+    be of what's built later (`dist/index.js`).
 - **From a class to its styles** (added 2026-12-24): Go to Declaration, a Ctrl+click and Quick Definition
   on a class or an id in HTML's and JSX's `class`, `className` and `id` go to the rules that name it, or
   list them by their selectors, as WebStorm's (from memory, a claim). JSX's strings within braces count

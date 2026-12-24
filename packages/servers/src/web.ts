@@ -45,9 +45,9 @@ import { URI } from 'vscode-uri';
 import { isFile, isThere, pathOf, uriOf } from './addresses.js';
 import { stylesIn } from './html-styles.js';
 import { webServer } from './index.js';
-import { dependencyHover, jsonTarget } from './json-links.js';
+import { dependencyHover, jsonTarget, movedPaths } from './json-links.js';
 import { projectFiles } from './project-files.js';
-import { broken, linked, linksIn, relinked, type Link } from './web-links.js';
+import { broken, linked, linksIn, movedLinks, type Link } from './web-links.js';
 
 /** Fetches a schema by its address: a file's from disk, any other over the network. */
 export type Fetch = (uri: string) => Promise<string>;
@@ -116,7 +116,7 @@ export function withChanges(action: CodeAction): CodeAction {
 }
 
 /** The kinds of file that link to others. */
-const LINKING = ['.html', '.htm', '.css', '.scss', '.less'];
+const LINKING = ['.html', '.htm', '.css', '.scss', '.less', '.json', '.jsonc'];
 
 /** The disk, as the libraries read it to complete a path: its folders' files. */
 const fileSystemProvider = {
@@ -192,7 +192,7 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
         foldingRangeProvider: true,
         // Style sheets' names: custom properties, variables, mixins, classes.
         renameProvider: { prepareProvider: true },
-        // Any file: a page or a style sheet may link to one of any kind.
+        // Any file: a page, a style sheet or a JSON file may link to one of any kind.
         workspace: {
           fileOperations: { willRename: { filters: [{ pattern: { glob: '**/*' } }] } },
         },
@@ -427,15 +427,9 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
         const text = open.get(from)?.getText() ?? (await readFile(file, 'utf8').catch(() => ''));
         const languageId = served.languageOf(file) as string;
         const document = TextDocument.create(uri, languageId, 0, text);
-        const edits: TextEdit[] = [];
-        for (const { range, path } of links(document)) {
-          const found = await linked(path, from, folder, there);
-          if (!found) continue;
-          const toTarget = moves.get(found.target) ?? found.target;
-          const toFrom = moves.get(from) ?? from;
-          const newText = relinked(path, { ...found, toTarget, from, toFrom });
-          if (newText !== path) edits.push({ range, newText });
-        }
+        const edits = isJSON(document)
+          ? await movedPaths(document, json.parseJSONDocument(document), from, moves, there)
+          : await movedLinks(links(document), from, folder, moves, there);
         if (edits.length > 0) changes[uri] = edits;
       }
     }
