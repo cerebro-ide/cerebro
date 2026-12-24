@@ -8460,7 +8460,8 @@ in the Terminal tool window, as tabs, with a + button.
 - **A tab's context menu has Rename Session and Close Tab** (added 2026-11-01). Rename Session
   asks for the name as IntelliJ's does ("Session name:", its `TerminalBundle` text), and the name
   is kept with the tabs. Closing a tab drops its name: a new tab with its number is "Local (n)"
-  again. IntelliJ's tab menu has more (Close Other Tabs, Move to Editor); left out.
+  again. Close All Tabs and Close Other Tabs came with it on 2026-12-24, as the Find window's: runs of
+  tests and scripts each leave a tab. IntelliJ's Move to Editor is left out.
 - These are Claude's choices, open to change.
 - **Find in a terminal** (added 2026-12-24), and a right-click menu: Copy, Paste, Find…, Clear Buffer.
   WebStorm's terminal has them, from memory, a claim. It's where tests and agents write the most, and

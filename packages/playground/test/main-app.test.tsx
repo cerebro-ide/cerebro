@@ -913,7 +913,12 @@ describe('the terminals', () => {
   it('are renamed and closed from a tab’s menu; the last one closed hides the window', async () => {
     const tab = (i: number) => terminal().querySelectorAll('.cerebro-tool-tab')[i] as HTMLElement;
     await userEvent.click(tab(1), { button: 'right' });
-    expect(await menuItems()).toEqual(['Rename Session…', 'Close Tab']);
+    expect(await menuItems()).toEqual([
+      'Rename Session…',
+      'Close Tab',
+      'Close All Tabs',
+      'Close Other Tabs',
+    ]);
     await userEvent.click(q('.cerebro-menu-item'));
     expect(await dialogText()).toContain('Session name:');
     await press('Cancel');
@@ -927,9 +932,34 @@ describe('the terminals', () => {
     await userEvent.click(document.querySelectorAll('.cerebro-menu-item')[1] as HTMLElement);
     await expect.poll(tabs).toHaveLength(1);
     await userEvent.click(q('.cerebro-tool-window[data-id="terminal"] [aria-label^="Close "]'));
-    await expect
-      .poll(() => document.querySelector('.cerebro-tool-window[data-id="terminal"]'))
-      .toBeNull();
+    const hidden = () =>
+      expect
+        .poll(() => document.querySelector('.cerebro-tool-window[data-id="terminal"]'))
+        .toBeNull();
+    await hidden();
+    // Its other tabs, then all of them.
+    await userEvent.click(stripe('terminal'));
+    const add = () => q('.cerebro-tool-window[data-id="terminal"] [aria-label="New Tab"]');
+    await userEvent.click(add());
+    await userEvent.click(add());
+    await expect.poll(tabs).toEqual(['Local', 'Local (2)', 'Local (3)']);
+    await userEvent.click(tab(1), { button: 'right' });
+    await userEvent.click(menuItem('Close Other Tabs'));
+    await expect.poll(tabs).toEqual(['Local (2)']);
+    await userEvent.click(tab(0), { button: 'right' });
+    expect(menuItem('Close Other Tabs').getAttribute('aria-disabled')).toBe('true');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(add());
+    await expect.poll(tabs).toHaveLength(2);
+    await userEvent.click(tab(0), { button: 'right' });
+    await userEvent.click(menuItem('Close All Tabs'));
+    await hidden();
+    // Not in Find Action, which has no tab to give them.
+    await doubleShift();
+    await userEvent.keyboard('Rename Session');
+    await expect.poll(popupItems).not.toContain('Close Tab');
+    expect(await popupItems()).not.toContain('Rename Session…');
+    await userEvent.keyboard('{Escape}');
   });
 });
 

@@ -2759,12 +2759,15 @@ interface ShellTab {
   worktree: string;
   number: number;
 }
+/** Nothing to act on in Find Action, which gives no tab. */
+const onTab = (tab: ShellTab | undefined) => tab !== undefined;
 // The Terminal tab's context menu, as IntelliJ's: Rename Session asks for a name, as its dialog
 // ("Session name:").
 services.commands.register<ShellTab>({
   id: 'terminal.renameSession',
   label: 'Rename Session',
   dialog: true,
+  enabled: onTab,
   run: async ({ worktree, number }) => {
     const shells = shellsFor(worktree);
     const name = await prompt({
@@ -2778,16 +2781,33 @@ services.commands.register<ShellTab>({
 services.commands.register<ShellTab>({
   id: 'terminal.closeTab',
   label: 'Close Tab',
+  enabled: onTab,
   run: ({ worktree, number }) => {
     shellsFor(worktree).close(number);
   },
 });
 services.menus.contribute({ menu: 'terminal/tab', item: { command: 'terminal.renameSession' } });
-services.menus.contribute({
-  menu: 'terminal/tab',
-  item: { command: 'terminal.closeTab' },
-  group: 'b',
+services.commands.register<ShellTab>({
+  id: 'terminal.closeAllTabs',
+  label: 'Close All Tabs',
+  enabled: onTab,
+  run: ({ worktree }) => {
+    const shells = shellsFor(worktree);
+    for (const n of shells.numbers) shells.close(n);
+  },
 });
+services.commands.register<ShellTab>({
+  id: 'terminal.closeOtherTabs',
+  label: 'Close Other Tabs',
+  enabled: (tab) => onTab(tab) && shellsFor(tab.worktree).numbers.length > 1,
+  run: ({ worktree, number }) => {
+    const shells = shellsFor(worktree);
+    for (const n of shells.numbers) if (n !== number) shells.close(n);
+  },
+});
+for (const command of ['terminal.closeTab', 'terminal.closeAllTabs', 'terminal.closeOtherTabs']) {
+  services.menus.contribute({ menu: 'terminal/tab', item: { command }, group: 'b' });
+}
 
 /** The Terminal tool window's tabs: the active worktree's shells. */
 function TerminalTabs() {
