@@ -115,6 +115,19 @@ describe('comparing two texts', () => {
     expect(run(['a'], ['a', '', 'c'], 'whitespacesAndEmptyLines')).toHaveLength(1);
   });
 
+  it('finds a word changed in a very long line at once', () => {
+    // 40,000 words: 20 s when each one's place was found by copying the others' (measured).
+    const words = Array.from({ length: 40_000 }, (_, i) => `w${String(i)}`);
+    const start = performance.now();
+    const [change] = compare(
+      Text.of([words.join(' ')]),
+      Text.of([words.map((word, i) => (i === 7000 ? 'x' : word)).join(' ')]),
+    );
+    expect(performance.now() - start).toBeLessThan(1500);
+    const from = words.slice(0, 7000).join(' ').length + 1;
+    expect(change?.parts).toEqual([{ fromA: from, toA: from + 5, fromB: from, toB: from + 1 }]);
+  });
+
   it('tells apart more different lines than characters below the surrogates', () => {
     const a = Array.from({ length: 56_000 }, (_, i) => `line ${String(i)}`);
     const b = [...a.slice(0, -1), 'changed'];
