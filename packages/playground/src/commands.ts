@@ -563,7 +563,9 @@ export function setupCommands(
     });
   }
   // In IntelliJ's EditSmartGroup, after Find.
-  menus.contribute({ menu: 'main/edit', item: { command: 'edit.duplicate' }, group: 's' });
+  for (const id of ['duplicate', 'sortLines', 'reverseLines']) {
+    menus.contribute({ menu: 'main/edit', item: { command: `edit.${id}` }, group: 's' });
+  }
   commands.register({
     id: 'view.mainMenu',
     label: 'Show Main &Menu',

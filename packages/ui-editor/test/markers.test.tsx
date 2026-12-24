@@ -86,6 +86,34 @@ describe('gutter markers', () => {
     expect(gutter.getBoundingClientRect().width).toBe(36);
   });
 
+  it('says what the last run of what runs found: by its shape, its colour and its words', async () => {
+    const run = (line: number, result?: Mark['result']): Mark => ({
+      line,
+      kind: 'run',
+      name: 'a',
+      ...(result ? { result } : {}),
+    });
+    const marks = [
+      run(0),
+      run(1, { passed: true }),
+      run(2, { passed: false, message: 'expected 1 to be 2' }),
+    ];
+    const root = mount({ text: TEXT, marks: () => Promise.resolve(marks) });
+    const markers = () => [...root.querySelectorAll<HTMLElement>('.cerebro-marker')];
+    await expect
+      .poll(() => markers().map(({ title }) => title))
+      .toEqual([
+        "Run 'a'",
+        "Run 'a', passed last time",
+        "Run 'a', failed last time: expected 1 to be 2",
+      ]);
+    const paths = markers().map((marker) => [...marker.querySelectorAll('path')]);
+    expect(paths.map((all) => all.length)).toEqual([1, 2, 2]);
+    expect(
+      paths.map((all) => [...new Set(all.map((path) => getComputedStyle(path).fill))]),
+    ).toEqual([['rgb(95, 173, 101)'], ['rgb(95, 173, 101)'], ['rgb(219, 92, 92)']]);
+  });
+
   it('goes where the one clicked says, and ignores a click beside them', async () => {
     const onMark = vi.fn();
     const root = mount({ text: TEXT, marks: () => Promise.resolve(MARKS), onMark });

@@ -3,6 +3,7 @@ import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { useProjects, workspace } from '../src/environments.js';
 import { scriptMarks, scriptsIn, setupNpmScripts } from '../src/npm-scripts.js';
+import { setupLastRun } from '../src/last-run.js';
 import { shellsFor } from '../src/terminals.js';
 import { closeAll, FakeHost, popupItems, project } from './fakes.js';
 
@@ -68,6 +69,7 @@ describe('Run npm Script…', () => {
     useProjects([project('/r', host)]);
     workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
     ({ runScript } = setupNpmScripts({ commands }, show));
+    setupLastRun({ commands });
   });
   afterEach(async () => {
     await closeAll();
@@ -76,6 +78,14 @@ describe('Run npm Script…', () => {
     show.mockClear();
   });
   const ran = () => vi.spyOn(shellsFor('/r'), 'run').mockImplementation(() => undefined);
+
+  it('runs none again before one has run, in no worktree or in one', () => {
+    expect(commands.isEnabled('run.again')).toBe(false);
+    expect(commands.get('run.again')?.text?.(undefined)).toBe('Run Again');
+    workspace.close('/r');
+    expect(commands.isEnabled('run.again')).toBe(false);
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+  });
 
   it('lists the packages’ scripts, the project’s own first, and runs the one chosen', async () => {
     const run = ran();
@@ -106,5 +116,9 @@ describe('Run npm Script…', () => {
       ['go', '/elsewhere', 'npm run go'],
     ]);
     expect(show).toHaveBeenCalledTimes(2);
+    // The last again.
+    commands.execute('run.again');
+    await expect.poll(() => run.mock.calls).toHaveLength(3);
+    expect(run.mock.calls[2]).toEqual(run.mock.calls[1]);
   });
 });

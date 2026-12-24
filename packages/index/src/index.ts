@@ -1,12 +1,14 @@
 export { BlobIndex, type Blob, type Definition } from './blob-index.js';
 export { languageOf, LANGUAGES, type LanguageId, type LanguageSpec } from './languages.js';
-export { styleNamesIn, styleWrittenAt, type StyleName } from './markup.js';
+export { styleNamesIn, styleWrittenAt, type StyleName, type StyleWritten } from './markup.js';
 export { selectorsIn, selectorsInPage, type Selector } from './selectors.js';
 export {
   definitions,
+  isModule,
+  styleCounts,
   styleNames,
+  styleUsages,
   symbols,
-  usageCounts,
   usages,
   type Symbol,
   type Usage,

@@ -19,7 +19,7 @@ export interface Blob {
   definitions: Definition[];
   /**
    * Identifier name → positions, flattened as line, column, line, column…; a class's or an id's in
-   * markup by its name in a selector (`.button`).
+   * markup by its name in a selector (`.button`), one's from a CSS module after `moduleKey`.
    */
   identifiers: Map<string, number[]>;
 }
@@ -30,12 +30,21 @@ interface Loaded {
   identifiers: Query;
 }
 
+/**
+ * What the names of a CSS module's classes are kept after: its path as it's imported, from the file
+ * (`./card.module.css`); its file's name alone by another path (`@/card.module.css`), which only a
+ * bundler's settings resolve.
+ */
+const moduleKey = (sheet: string): string =>
+  sheet.startsWith('.') ? sheet : sheet.slice(sheet.lastIndexOf('/') + 1);
+
 /** The classes and ids a file's markup names, with their positions. */
 function styled(source: string): Map<string, number[]> {
   const found = new Map<string, number[]>();
   let line = 0;
   let start = 0;
-  for (const { name, from } of styleNamesIn(source)) {
+  for (const { name: written, from, sheet } of styleNamesIn(source)) {
+    const name = sheet === undefined ? written : `${moduleKey(sheet)}${written}`;
     for (let end = source.indexOf('\n', start); end >= 0 && end < from;) {
       line++;
       start = end + 1;

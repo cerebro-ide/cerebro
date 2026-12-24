@@ -210,6 +210,51 @@ describe('IndexService', () => {
     });
   });
 
+  it('answers for a class taken from a CSS module by that module alone, and its rule’s usages so', async () => {
+    const site = join(root, 'modules');
+    execFileSync('git', ['init', '-q', site]);
+    mkdirSync(join(site, 'b'));
+    writeFileSync(join(site, 'a.module.css'), '.title { }\n');
+    writeFileSync(join(site, 'b', 'b.module.css'), '\n.title { }\n');
+    const text = `import a from './a.module.css';\nimport b from '@/b/b.module.css';\na.title; b.title;\n`;
+    writeFileSync(join(site, 'x.tsx'), text);
+    writeFileSync(join(site, 'y.html'), '<p class="title">');
+    // eslint-disable-next-line prefer-const -- the two refer to each other
+    let host: Connection;
+    const ui = new Connection((line) => {
+      host.receive(line);
+    });
+    host = new Connection((line) => {
+      ui.receive(line);
+    });
+    const asked = { definitions: vi.fn(() => []), usages: vi.fn(() => []) };
+    serveOn(host, { repo: site, languageServers: asked as unknown as LanguageServers });
+    const code = { worktree: site, path: `${site}/x.tsx`, text, line: 2 };
+    const a = { path: `${site}/a.module.css`, line: 0, column: 0, length: 6, name: '.title' };
+    const b = { ...a, path: `${site}/b/b.module.css`, line: 1 };
+    expect(await ui.request('lsp.definitions', { ...code, column: 3 })).toEqual([a]);
+    expect(await ui.request('lsp.definitions', { ...code, column: 12 })).toEqual([b]);
+    const used = (column: number) => [{ path: code.path, line: 2, column, length: 5 }];
+    expect(await ui.request('lsp.usages', { ...code, column: 3 })).toEqual(used(2));
+    expect(await ui.request('lsp.usages', { ...code, column: 12 })).toEqual(used(11));
+    const rule = { worktree: site, path: b.path, text: '\n.title { }\n', line: 1, column: 2 };
+    expect(await ui.request('lsp.usages', rule)).toEqual(used(11));
+    // Of a sheet that isn't there, none; markup's isn't a module's.
+    const gone = { ...code, text: `import a from './c.module.css'; a.title`, line: 0, column: 35 };
+    expect(await ui.request('lsp.usages', gone)).toEqual([]);
+    expect(await ui.request('lsp.definitions', gone)).toEqual([]);
+    const page = {
+      ...code,
+      path: `${site}/y.html`,
+      text: '<p class="title">',
+      line: 0,
+      column: 12,
+    };
+    expect(await ui.request('lsp.definitions', page)).toEqual([]);
+    expect(asked.definitions).toHaveBeenCalledTimes(2);
+    expect(asked.usages).not.toHaveBeenCalled();
+  });
+
   it('answers where a class is styled for its definition in markup; else its language server', async () => {
     const site = join(root, 'site');
     execFileSync('git', ['init', '-q', site]);

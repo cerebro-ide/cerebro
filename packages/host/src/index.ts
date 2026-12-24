@@ -351,3 +351,4 @@ export {
   type Reworded,
 } from './rebase-editor.js';
 export { resetHead, undoCommit, type ResetMode } from './reset.js';
+export { testReportOf, TestReports, type TestReport, type TestResult } from './test-reports.js';

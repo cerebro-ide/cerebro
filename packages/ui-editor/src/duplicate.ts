@@ -64,7 +64,7 @@ export function duplicateLines(state: EditorState): TransactionSpec {
 }
 
 /** The editor `element` is in, if it's one that can be changed. */
-function changeableView(element: Element): EditorView | undefined {
+export function changeableView(element: Element): EditorView | undefined {
   const editor = element.closest('.cm-editor');
   const view = editor && EditorView.findFromDOM(editor as HTMLElement);
   return view && !view.state.readOnly ? view : undefined;

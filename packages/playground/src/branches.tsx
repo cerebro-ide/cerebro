@@ -175,6 +175,11 @@ function elsewhere(branch: BranchRef): EnvironmentSpec | undefined {
 /** IntelliJ's quotes around a branch's name in an action's text (`wrapWithQuotes`). */
 const quoted = (name: string) => `'${name}'`;
 
+/** Why a branch's action is off, for its tooltip: IntelliJ's words for one tracking none. */
+const FETCHING = 'A fetch is running';
+const DETACHED = 'No branch is checked out';
+const tracksNone = (name: string) => `Tracked branch is not configured for ${quoted(name)}`;
+
 interface NamedBranch {
   name: string;
   checkout: boolean;
@@ -755,6 +760,7 @@ export function setupBranches(
     },
     enabled: (b: BranchRef | undefined) =>
       given(b) && !fetching.get() && branches.get().upstreams.has(b.name),
+    whyDisabled: (b) => (fetching.get() ? FETCHING : tracksNone(b.name)),
     run: (b) => {
       const { host, worktree } = target() as NonNullable<ReturnType<typeof target>>;
       return updateBranches([isCurrent(b) ? undefined : b.name], () => after(host, worktree));
@@ -784,6 +790,7 @@ export function setupBranches(
       text: () => `Pull into ${quoted(current())} Using ${how}`,
       visible: (b) => b.remote,
       enabled: (b: BranchRef | undefined) => given(b) && branches.get().current !== undefined,
+      whyDisabled: () => DETACHED,
       run: (b) => {
         const { worktree } = target() as NonNullable<ReturnType<typeof target>>;
         const slash = b.name.indexOf('/');
@@ -808,6 +815,7 @@ export function setupBranches(
     visible: (b) => !isCurrent(b) && !b.tag,
     // IntelliJ's: not with HEAD detached.
     enabled: (b: BranchRef | undefined) => given(b) && branches.get().current !== undefined,
+    whyDisabled: () => DETACHED,
     run: (b) => rebaseCurrent(b.name, b.name),
   });
   commands.register<BranchRef>({
@@ -1075,22 +1083,25 @@ export function setupBranches(
     if (at?.kind === 'several') return at.branches;
     return at?.kind === 'branch' ? [at] : [];
   };
+  /** Why one of the branches selected can't be deleted; undefined when all can. */
+  const keptBranch = (c: unknown) => {
+    for (const { ref, current } of branchesOf(c)) {
+      const name = branchName(ref);
+      if (current) return `${quoted(name)} is checked out`;
+      const remote = ref.startsWith('refs/remotes/');
+      if (remote && isProtected(name.slice(name.indexOf('/') + 1))) {
+        return `${quoted(name)} is protected`;
+      }
+    }
+    return undefined;
+  };
   // Not the current branch, or a protected remote one, as IntelliJ's; a tag too, and several.
   commands.register<BranchesContext | undefined>({
     id: 'log.branches.delete',
     label: 'Delete Branch',
     icon: 'delete',
-    enabled: (c) => {
-      const selected = branchesOf(c);
-      return (
-        selected.length > 0 &&
-        selected.every(({ ref, current }) => {
-          const name = branchName(ref);
-          const remote = ref.startsWith('refs/remotes/');
-          return !current && !(remote && isProtected(name.slice(name.indexOf('/') + 1)));
-        })
-      );
-    },
+    enabled: (c) => branchesOf(c).length > 0 && keptBranch(c) === undefined,
+    whyDisabled: keptBranch,
     // One after the other: each says how it went, with its own Restore.
     run: async (c) => {
       for (const { ref } of branchesOf(c)) {
@@ -1124,6 +1135,11 @@ export function setupBranches(
         selected.length > 0 &&
         selected.every(({ upstream }) => upstream !== undefined)
       );
+    },
+    whyDisabled: (c) => {
+      if (fetching.get()) return FETCHING;
+      const alone = toUpdate(c).find(({ upstream }) => upstream === undefined);
+      return alone && tracksNone(alone.current ? current() : branchName(alone.ref));
     },
     run: (c) => {
       const { refresh } = paneContext(c) as BranchesContext;
@@ -1523,6 +1539,7 @@ export function setupBranches(
     visible: (at) =>
       oneCommit(at) && refsAt(at).every(({ kind, name }) => kind === 'tag' || name === 'HEAD'),
     enabled: (at?: LogCommitContext) => oneCommit(at) && branches.get().current !== undefined,
+    whyDisabled: () => DETACHED,
     run: async (at) => {
       await rebaseCurrent(at.commit.hash, at.commit.hash.slice(0, 8));
       await at.refresh();

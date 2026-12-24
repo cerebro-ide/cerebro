@@ -8,7 +8,7 @@
 import type { CommandRegistry } from '@cerebro-ide/commands';
 import { onCleanup } from '@cerebro-ide/jsx';
 import { effect, ObservableMap, signal, type Signal } from '@cerebro-ide/reactive';
-import { MarkdownPreview } from '@cerebro-ide/ui-editor';
+import { headingLine, MarkdownPreview } from '@cerebro-ide/ui-editor';
 import { Splitter } from '@cerebro-ide/ui-layout';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
 import { tabPath } from './changes.js';
@@ -182,6 +182,8 @@ function headingOf(path: string): Signal<string | undefined> {
   return heading;
 }
 
+const tabOf = (path: string) => ({ id: path, title: path.split('/').at(-1) as string });
+
 /** A Markdown file's text and its preview, as its layout says. */
 export function MarkdownEditor(props: {
   path: string;
@@ -191,17 +193,33 @@ export function MarkdownEditor(props: {
   line: () => number;
   /** Opens a file a link names, in a tab. */
   open: (tab: { id: string; title: string }) => void;
+  /** Opens a file at a place. */
+  openAt: (at: { path: string; line: number; column: number }) => void;
+  /** A file's text, as it's edited; none where it can't be read. */
+  textOf: (path: string) => Promise<string | undefined>;
 }): Node {
   const image = imageLoader(props.path, readBytes);
-  // A web link's page opens in the browser, a file in a tab, at the heading the link names where its
-  // preview shows; any other link, nothing.
+  const openHeading = async (path: string, anchor: string) => {
+    const text = await props.textOf(path);
+    const line = text === undefined ? undefined : headingLine(text, anchor);
+    if (line === undefined) props.open(tabOf(path));
+    else props.openAt({ path, line, column: 0 });
+  };
+  // A web link's page opens in the browser, a file in a tab, at the heading the link names, in its
+  // preview where that shows, else in its text; any other link, nothing.
   const link = (address: string) => {
     if (browse(address)) return;
     const path = localPath(props.path, address);
     if (path === undefined) return;
     const anchor = /#(.+)$/.exec(address)?.[1];
-    if (isMarkdown(path) && layoutOf(path) !== 'editor') headingOf(path).set(anchor);
-    props.open({ id: path, title: path.split('/').at(-1) as string });
+    if (isMarkdown(path) && anchor !== undefined) {
+      if (layoutOf(path) === 'editor') {
+        void openHeading(path, anchor);
+        return;
+      }
+      headingOf(path).set(anchor);
+    }
+    props.open(tabOf(path));
   };
   const layout = () => layoutOf(props.path);
   const text = (

@@ -5,7 +5,7 @@ import { tagHighlighter, tags } from '@lezer/highlight';
 import { afterEach, describe, expect, it } from 'vitest';
 import { drawMarkdown, gfmParser, type MarkdownStyle } from '../src/markdown.js';
 import { MarkdownPreview, MarkdownText } from '../src/index.js';
-import { scrollFor, slug } from '../src/markdown-preview.js';
+import { headingLine, scrollFor, slug } from '../src/markdown-preview.js';
 
 const style: MarkdownStyle = {
   highlighter: tagHighlighter([{ tag: tags.keyword, class: 'kw' }]),
@@ -188,6 +188,14 @@ describe('a link in the preview', () => {
     expect(slug(' Hello, World! ')).toBe('hello-world');
     expect(slug('A tool’s window (2026-11-12)')).toBe('a-tools-window-2026-11-12');
     expect(slug('snake_case Über')).toBe('snake_case-über');
+  });
+
+  it('is found in the text by its line, as it reads, of whatever kind', () => {
+    const text =
+      '# One\n\n```\n# part\n```\n\n> ## `Part` *a* [b](c.md)\n\nPart\n====\n\n## Part\n';
+    const at = (address: string) => headingLine(text, address);
+    expect([at('one'), at('Part-a-b'), at('part'), at('gone')]).toEqual([0, 6, 8, undefined]);
+    expect(headingLine('## Caf\u00e9', 'caf%C3%A9')).toBe(0);
   });
 
   it('goes to a heading of the page; else it’s opened as the page is told', () => {

@@ -5,10 +5,11 @@ import '@cerebro-ide/ui-tooltip/styles.css';
 import '../src/styles.css';
 import { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
+import { signal } from '@cerebro-ide/reactive';
 import { SHOW_DELAY } from '@cerebro-ide/ui-tooltip';
 import { userEvent } from 'vitest/browser';
-import { afterEach, describe, expect, it } from 'vitest';
-import { MenuBar, openContextMenu } from '../src/index.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MenuBar, openContextMenu, openMenu } from '../src/index.js';
 
 const cleanups: (() => void)[] = [];
 
@@ -99,6 +100,39 @@ describe('the menu bar, with real input', () => {
 });
 
 describe('context menus, with real input', () => {
+  it('say why an item is off, where its command does, in a tooltip', async () => {
+    const commands = new CommandRegistry();
+    const menus = new MenuRegistry();
+    const allowed = signal(false);
+    const run = vi.fn();
+    commands.register<string>({
+      id: 'off',
+      label: 'Off',
+      run,
+      enabled: () => allowed.get(),
+      whyDisabled: (context) => `Not for ${context}`,
+    });
+    commands.register({ id: 'unsaid', label: 'Unsaid', run, enabled: () => false });
+    menus.contribute({ menu: 'why', item: { command: 'off' } });
+    menus.contribute({ menu: 'why', item: { command: 'unsaid' } });
+    menus.contribute({ menu: 'why/sub', item: { command: 'off' } });
+    menus.contribute({ menu: 'why', item: { submenu: 'why/sub', label: 'More' } });
+    const menu = openMenu({ commands, menus }, 'why', { x: 40, y: 40 }, { context: 'this' });
+    const item = (index: number) =>
+      document.querySelectorAll('.cerebro-menu-item')[index] as HTMLElement;
+    const said = () => document.querySelector('.cerebro-tooltip')?.textContent;
+    await userEvent.hover(item(0));
+    await expect.poll(said).toBe('Not for this');
+    // One that says nothing, a submenu, and one that's on: none.
+    for (const index of [1, 2, 0]) {
+      await userEvent.hover(item(index));
+      allowed.set(true);
+      await new Promise((resolve) => setTimeout(resolve, SHOW_DELAY + 100));
+      expect(said()).toBeUndefined();
+    }
+    menu.close();
+  });
+
   it('open on a right-click and close on a click elsewhere', async () => {
     const { services } = setup();
     const target = document.createElement('div');

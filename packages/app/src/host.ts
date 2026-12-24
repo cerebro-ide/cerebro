@@ -25,6 +25,7 @@ export const FORWARDED = [
   'sessions.transcript',
   'askpass.prompt',
   'askpass.done',
+  'tests.reported',
 ] as const;
 
 /** The host's entry point, in its package: beside this app's, or in an installed app's modules. */

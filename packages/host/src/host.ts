@@ -21,6 +21,7 @@ import { claudeVersion, findClaude } from './claude.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { projectAt, SessionHistory, titlesIn } from './session-history.js';
 import { SessionStore } from './sessions.js';
+import { TestReports } from './test-reports.js';
 import { Transcripts, TranscriptWatch, type Asked } from './transcripts.js';
 import { sessionChanges, SESSIONS } from './session-changes.js';
 import { lineWriters } from './line-writers.js';
@@ -52,7 +53,7 @@ import {
   unstash,
 } from './shelf.js';
 import { IndexService } from './index-service.js';
-import { rulesIn, styleCompletions, styleNameAt } from './style-names.js';
+import { isOf, rulesIn, styleCompletions, styleNameAt } from './style-names.js';
 import { bytesIfThere, differingFiles, foldersIn } from './folder-changes.js';
 import { filesByRipgrep, folderFiles, otherFiles } from './folder-files.js';
 import {
@@ -482,12 +483,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   });
   /** What a place's class or id is, in markup or in a style sheet's selector, by the index. */
   const styleAt = (params: unknown) => styleNameAt(fileOf(params), placeOf(params));
-  /** The rules a class or an id there goes to: its own in a style sheet, all that name it in markup. */
+  /**
+   * The rules a class or an id there goes to: its own in a style sheet, all that name it in markup, and
+   * a CSS module's where it's taken from one.
+   */
   const rulesAt = async (params: unknown) => {
     const style = styleAt(params);
     if (!style) return [];
     if (style.rule) return [{ path: fileOf(params).path, ...style.rule, name: style.name }];
-    return index.selectors(text(params, 'worktree'), style.name).catch(() => []);
+    const found = await index.selectors(text(params, 'worktree'), style.name).catch(() => []);
+    return found.filter(({ path }) => isOf(path, style.sheet));
   };
   connection.onRequest('lsp.definitions', async (params) => {
     const rules = await rulesAt(params);
@@ -522,11 +527,15 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     servers.typeDefinitions(text(params, 'worktree'), fileOf(params), placeOf(params)),
   );
   connection.onRequest('lsp.usages', async (params) => {
+    const worktree = text(params, 'worktree');
     const style = styleAt(params);
-    const used = style
-      ? await index.styled(text(params, 'worktree'), style.name).catch(() => undefined)
-      : undefined;
-    return used ?? servers.usages(text(params, 'worktree'), fileOf(params), placeOf(params));
+    if (style) {
+      // A CSS module's sheet by where its rules are, when only its file's name is known.
+      const sheet = style.sheet && ((await rulesAt(params))[0]?.path ?? style.sheet);
+      const used = await index.styled(worktree, style.name, sheet).catch(() => undefined);
+      if (used) return used;
+    }
+    return servers.usages(worktree, fileOf(params), placeOf(params));
   });
   connection.onRequest('lsp.highlights', (params) =>
     servers.highlights(text(params, 'worktree'), fileOf(params), placeOf(params)),
@@ -643,7 +652,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       `${String(line)}:${String(column)}`;
     const names = new Map(rules.map((rule) => [at(rule), rule.name]));
     const counts = await index
-      .styledCounts(worktree, new Set(names.values()))
+      .styledCounts(worktree, file.path, new Set(names.values()))
       .catch(() => new Map<string, number>());
     return found.map((definition) => {
       const usages = counts.get(names.get(at(definition)) ?? '');
@@ -2414,6 +2423,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     terminals.close(id(params));
     return null;
   });
+  // A file for a test run to write its report to, told of once it has (`tests.reported`).
+  const reports = new TestReports((report) => {
+    connection.notify('tests.reported', report);
+  });
+  connection.onRequest('tests.report', () => reports.next());
   return async () => {
     // What's under way is finished first: the saves' records and the turns' snapshots, made after
     // their answers, and the turns the agents are in, kept as they're cut short. Within a limit,
@@ -2426,6 +2440,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     clearTimeout(late);
     terminals.closeAll();
     watched.closeAll();
+    reports.close();
     hookServer.close();
     askServer.close();
     rmSync(scripts.folder, { recursive: true, force: true });

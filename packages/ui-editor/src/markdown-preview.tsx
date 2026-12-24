@@ -6,6 +6,7 @@
 
 import { onCleanup, render } from '@cerebro-ide/jsx';
 import { effect, type Signal } from '@cerebro-ide/reactive';
+import { tagHighlighter } from '@lezer/highlight';
 import { codeColours } from './colours.js';
 import { drawMarkdown, gfmParser, type MarkdownStyle } from './markdown.js';
 
@@ -51,6 +52,23 @@ export function slug(heading: string): string {
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .replace(/\s/g, '-');
+}
+
+/** The line of the heading a link's anchor names in a Markdown text, zero-based; none for none. */
+export function headingLine(text: string, address: string): number | undefined {
+  const anchor = decodeURIComponent(address).toLowerCase();
+  // A heading holds no code block, whose colours these would be.
+  const style = { highlighter: tagHighlighter([]), headings: true };
+  let from: number | undefined;
+  gfmParser.parse(text).iterate({
+    enter: ({ name, node }) => {
+      if (from !== undefined || !/^(ATX|Setext)Heading/.test(name)) return;
+      const drawn = document.createElement('div');
+      drawMarkdown(node, text, drawn, style);
+      if (slug(drawn.textContent) === anchor) from = node.from;
+    },
+  });
+  return from === undefined ? undefined : text.slice(0, from).split('\n').length - 1;
 }
 
 /** The page's look, from the theme's variables. A claim: not measured from IntelliJ's. */

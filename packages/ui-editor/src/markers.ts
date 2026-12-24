@@ -20,6 +20,8 @@ export interface Mark {
   name: string;
   /** The types where it goes, named in its tooltip. */
   owners?: readonly string[];
+  /** What the last run of what's run found: a test's. */
+  result?: { passed: boolean; message?: string };
 }
 
 /** Asks for a file's marks, given its text as the editor has it; nothing when there's no answer. */
@@ -40,6 +42,10 @@ const LABELS: Record<Mark['kind'], (name: string) => string> = {
 /** A marker's tooltip: what it says, and the types where it goes when they're known. */
 function labelOf(mark: Mark): string {
   const label = LABELS[mark.kind](mark.name);
+  if (mark.result) {
+    const { passed, message } = mark.result;
+    return `${label}, ${passed ? 'passed' : 'failed'} last time${message ? `: ${message}` : ''}`;
+  }
   return mark.owners?.length ? `${label} in ${mark.owners.join(', ')}` : label;
 }
 
@@ -61,9 +67,14 @@ const DOWN = {
 };
 
 const RUN = 'M4 2.5L11 7L4 11.5Z';
+/** What runs, moved aside, and what its last run found: a check or a cross, of Cerebro's own. */
+const RAN = 'M6 1.5L13 6L6 10.5Z';
+const PASSED = 'M0.6 10L1.5 9.1L3.1 10.7L6.4 7.4L7.3 8.3L3.1 12.5Z';
+const FAILED =
+  'M1 8.3L1.9 7.4L3.8 9.3L5.7 7.4L6.6 8.3L4.7 10.2L6.6 12.1L5.7 13L3.8 11.1L1.9 13L1 12.1L2.9 10.2Z';
 
 /** A marker's icon: a disc with I or O in it, ringed, and its arrow; a triangle for what runs. */
-function iconOf(kind: Mark['kind']): SVGSVGElement {
+function iconOf({ kind, result }: Mark): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 14 14');
   svg.setAttribute('width', '14');
@@ -78,7 +89,13 @@ function iconOf(kind: Mark['kind']): SVGSVGElement {
     [arrow, 'arrow'],
     [ring, 'mark'],
   ] as const;
-  for (const [d, part] of kind === 'run' ? ([[RUN, 'run']] as const) : parts) {
+  const run = result
+    ? ([
+        [RAN, result.passed ? 'run' : 'failed'],
+        [result.passed ? PASSED : FAILED, result.passed ? 'run' : 'failed'],
+      ] as const)
+    : ([[RUN, 'run']] as const);
+  for (const [d, part] of kind === 'run' ? run : parts) {
     const path = document.createElementNS(SVG, 'path');
     path.setAttribute('d', d);
     path.setAttribute('fill-rule', 'evenodd');
@@ -118,7 +135,7 @@ class LineMarks extends GutterMarker {
       button.dataset['marker'] = String(i);
       button.title = labelOf(mark);
       button.setAttribute('aria-label', button.title);
-      button.append(iconOf(mark.kind));
+      button.append(iconOf(mark));
       element.append(button);
     });
     return element;

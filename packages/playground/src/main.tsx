@@ -122,11 +122,14 @@ import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
 import { scriptMarks, setupNpmScripts } from './npm-scripts.js';
+import { runsOf, setupTestResults } from './test-results.js';
 import { setupTestRuns } from './test-runs.js';
+import { setupLastRun } from './last-run.js';
 import { onMoved, setupRenameFile } from './rename-file.js';
 import { committedOf, committedText } from './committed.js';
 import { setupCompareFiles } from './compare-files.js';
 import { setupGoToTest } from './go-to-test.js';
+import { setupRelatedFiles } from './related-files.js';
 import { setupFileClipboard } from './file-clipboard.js';
 import {
   OPTIONS_MENU as STRUCTURE_OPTIONS,
@@ -1139,14 +1142,18 @@ services.menus.contribute({
 // language server.
 /** Where a file's caret is: at its start until its editor says (a file just opened). */
 const caretOf = (path: string) => carets.get(path) ?? { line: 0, column: 0 };
+/** A file's text, as it's edited; none unread. */
+const textOf = async (path: string): Promise<string | undefined> => {
+  const doc = await documentFor(path);
+  return 'error' in doc ? undefined : doc.text.peek().toString();
+};
 /** The active file at its caret, as it's asked about; none unread. */
 async function atCaret(): Promise<Asked | undefined> {
   const file = activeFile() as Tab;
   // Where it is when asked: a file just opened says where its caret is while it's read.
   const caret = caretOf(file.id);
-  const doc = await documentFor(file.id);
-  if ('error' in doc) return undefined;
-  return { path: file.id, text: doc.text.peek().toString(), ...caret };
+  const text = await textOf(file.id);
+  return text === undefined ? undefined : { path: file.id, text, ...caret };
 }
 services.commands.register({
   id: 'navigate.fileStructure',
@@ -1172,11 +1179,16 @@ services.menus.contribute({
   item: { command: 'navigate.fileStructure' },
   group: 'b',
 });
-setupGoToTest(services, {
+const relatedPlaces = {
   activeFile: () => activeFile()?.id,
-  open: (path) => {
+  open: (path: string) => {
     navigation.open({ id: path, title: path.slice(path.lastIndexOf('/') + 1) });
   },
+};
+setupGoToTest(services, relatedPlaces);
+setupRelatedFiles(services, {
+  ...relatedPlaces,
+  read: atCaret,
 });
 // Type Hierarchy and Call Hierarchy, as IntelliJ's, in its order: the Hierarchy tool window, which
 // appears the first time, on the right (a claim: where IntelliJ's opens), shows the class or
@@ -1771,6 +1783,7 @@ if (currentHost()) {
     });
   setupIndexing(fromHosts);
   setupServerChanges(fromHosts);
+  setupTestResults(fromHosts);
   setupSessions((listener) => app.host.onNotification(listener), {
     moved: (project) => void environments.readWorktrees(project),
     running: sessionRunning,
@@ -2666,6 +2679,7 @@ const openTerminal = () => {
   layout.toolWindows.show('terminal');
 };
 const { runScript } = setupNpmScripts(services, openTerminal);
+setupLastRun(services);
 const { testMarks, runTests } = setupTestRuns(services, {
   activeFile: () => activeFile()?.id,
   caretLine: (path) => caretOf(path).line,
@@ -3077,7 +3091,8 @@ function Code(props: { path: string; env: string }) {
                       ? undefined
                       : (text: string) => navigation.codeVision(props.path, text, kinds);
                   },
-                  elsewhere: () => changesIn(props.env),
+                  // Both only grow, so another sum says either has changed.
+                  elsewhere: () => changesIn(props.env) + runsOf(props.path),
                   inlays: () => {
                     const kinds = inlaysShown(settings);
                     return kinds.length === 0
@@ -3128,6 +3143,8 @@ function Code(props: { path: string; env: string }) {
             text={() => state.text.get().toString()}
             line={() => topLine.get()}
             open={navigation.open}
+            openAt={navigation.openAt}
+            textOf={textOf}
           />
         ) : (
           code

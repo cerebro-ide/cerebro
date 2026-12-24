@@ -2,7 +2,8 @@
 // the menu bar's dropdowns and every context menu.
 //
 // Items show their label with the mnemonic underlined, an ellipsis for commands that open a dialog,
-// a check mark for toggles, their shortcut, and an arrow for submenus. A heading titles a group of
+// a check mark for toggles, their shortcut, and an arrow for submenus; one that's off, a tooltip with
+// why, where its command says it. A heading titles a group of
 // items; it can't be highlighted or chosen. Commands that aren't
 // registered and empty submenus are hidden. Keyboard: Up/Down/Home/End move, Enter/Space activate,
 // Right opens a submenu, Left/Escape close one, a mnemonic letter activates its item (or cycles
@@ -19,6 +20,7 @@ import {
 } from '@cerebro-ide/commands';
 import { type Child, focusedElement, render } from '@cerebro-ide/jsx';
 import { makeObservable } from '@cerebro-ide/reactive';
+import { tooltip } from '@cerebro-ide/ui-tooltip';
 
 export interface MenuServices {
   commands: CommandRegistry;
@@ -354,6 +356,14 @@ class MenuSession implements MenuHandle {
             aria-disabled={() => String(!enabled())}
             aria-haspopup={isCommand ? undefined : 'menu'}
             data-index={index}
+            ref={tooltip({
+              text: () =>
+                (isCommand &&
+                  !enabled() &&
+                  services.commands.get(entry.command)?.whyDisabled?.(on)) ||
+                '',
+              placement: 'right',
+            })}
             on:pointermove={(event) => {
               // Only a pointer that really moves takes over from the keyboard, not one the menu
               // opened under.

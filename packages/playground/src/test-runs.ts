@@ -10,9 +10,11 @@ import { fileLanguage, type Mark } from '@cerebro-ide/ui-editor';
 import { saveFiles, textNow } from './documents.js';
 import { active, hostFor, type Host } from './environments.js';
 import { isTest } from './go-to-test.js';
+import { remember } from './last-run.js';
 import { notificationsOf } from './notifications.js';
 import { managerOf, PLAIN } from './npm-scripts.js';
 import { shellsFor } from './terminals.js';
+import { awaitReport, resultOf } from './test-results.js';
 
 const notifications = notificationsOf('files');
 
@@ -20,10 +22,15 @@ const notifications = notificationsOf('files');
 export interface Test {
   name: string;
   line: number;
+  /** Whether it's a group. */
+  group: boolean;
   /** Its first line, and its last. */
   from: number;
   to: number;
-  /** A regular expression of its name and its groups', of plain characters alone. */
+  /**
+   * A regular expression of its name after its groups', of plain characters alone, whatever a
+   * runner puts between them.
+   */
   pattern: string;
 }
 
@@ -77,7 +84,8 @@ export function testsIn(path: string, text: string): Test[] {
       let base = callee;
       while (/^(CallExpression|TaggedTemplateExpression)$/.test(base.name))
         base = base.firstChild as Node;
-      if (!CALLED.test(text.slice(base.from, base.to))) return;
+      const called = text.slice(base.from, base.to);
+      if (!CALLED.test(called)) return;
       // One with a name alone is still to be written.
       if (!/^\s*,/.test(text.slice(title.to, args.to))) return;
       while (around.length && (around.at(-1) as { to: number }).to <= node.from) around.pop();
@@ -91,7 +99,14 @@ export function testsIn(path: string, text: string): Test[] {
           : callee.name === 'CallExpression'
             ? args.from
             : title.from;
-      found.push({ name, pattern, line: lineAt(at), from: lineAt(node.from), to: lineAt(node.to) });
+      found.push({
+        group: /^(describe|suite)\b|\.describe\b/.test(called),
+        name,
+        pattern,
+        line: lineAt(at),
+        from: lineAt(node.from),
+        to: lineAt(node.to),
+      });
     },
   });
   return found;
@@ -149,11 +164,19 @@ const EXEC: Readonly<Record<string, string>> = {
   bun: 'bunx',
 };
 
-/** The command that runs a file's tests, or one of them. */
-function commandFor(runner: Runner, file: string, test?: Test): string {
-  if (runner === 'jest') return `jest ${file}${test ? ` -t "${test.pattern}"` : ''}`;
+/**
+ * The command that runs a file's tests, or one of them, and writes a report beside what it prints:
+ * Playwright takes no file for one but by its environment, which each shell sets its own way.
+ */
+function commandFor(runner: Runner, file: string, test?: Test, report?: string): string {
+  if (runner === 'jest') {
+    const written = report ? ` --json "--outputFile=${report}"` : '';
+    return `jest ${file}${test ? ` -t "${test.pattern}"` : ''}${written}`;
+  }
   const at = test ? `${file}:${String(test.line + 1)}` : file;
-  return runner === 'vitest' ? `vitest run ${at}` : `playwright test ${at}`;
+  if (runner === 'playwright') return `playwright test ${at}`;
+  const written = report ? ` --reporter=default --reporter=json "--outputFile.json=${report}"` : '';
+  return `vitest run ${at}${written}`;
 }
 
 export interface TestRunsSetup {
@@ -192,9 +215,18 @@ export function setupTestRuns(
   };
   const testMarks: TestRuns['testMarks'] = async (worktree, path, text) =>
     (await how(worktree, path, text))
-      ? testsIn(path, text).map(({ name, line }) => ({ line, kind: 'run', name }))
+      ? testsIn(path, text).map((test) => {
+          const { name, line } = test;
+          const result = resultOf(path, test);
+          return { line, kind: 'run', name, ...(result ? { result } : {}) };
+        })
       : [];
-  const runTests: TestRuns['runTests'] = async (worktree, path, line) => {
+  /** Runs the test chosen of a file's, or the whole file where none is. */
+  const run = async (
+    worktree: string,
+    path: string,
+    chosen: (tests: readonly Test[]) => Test | undefined,
+  ): Promise<void> => {
     const text = await textNow(path);
     const ways = typeof text === 'string' ? await how(worktree, path, text) : undefined;
     if (!ways) {
@@ -207,14 +239,28 @@ export function setupTestRuns(
     }
     const { runner, folder, file, host } = ways;
     // By its place among them: what's saved may be formatted first, its lines moved.
-    const place = testsIn(path, text as string).findIndex((test) => test.line === line);
+    const tests = testsIn(path, text as string);
+    const place = tests.indexOf(chosen(tests) as Test);
     await saveFiles([path]);
     const test = testsIn(path, (await textNow(path)) as string)[place];
     const manager = await managerOf(host, worktree, folder);
-    const command = `${EXEC[manager] as string} ${commandFor(runner, file, test)}`;
-    shellsFor(worktree).run(path.slice(path.lastIndexOf('/') + 1), folder, command);
+    // Without a report, the tests run all the same.
+    const report =
+      runner === 'playwright'
+        ? undefined
+        : ((await host.request('tests.report').catch(() => undefined)) as string | undefined);
+    if (report) awaitReport(report, path, test);
+    const command = `${EXEC[manager] as string} ${commandFor(runner, file, test, report)}`;
+    const title = path.slice(path.lastIndexOf('/') + 1);
+    shellsFor(worktree).run(title, folder, command);
+    // By its name, as its line may be another by then; the file, once there's none of that name.
+    remember(worktree, test?.name ?? title, () =>
+      run(worktree, path, (found) => found.find(({ pattern }) => pattern === test?.pattern)),
+    );
     show();
   };
+  const runTests: TestRuns['runTests'] = (worktree, path, line) =>
+    run(worktree, path, (tests) => tests.find((test) => test.line === line));
   const target = () => {
     const file = activeFile();
     return window.cerebro && active() && file && isTest(file) ? file : undefined;

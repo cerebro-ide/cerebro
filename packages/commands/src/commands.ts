@@ -21,6 +21,8 @@ export interface CommandSpec<C = unknown> {
   run: (context: C) => unknown;
   /** Read reactively: views update when what it reads changes. */
   enabled?: (context: C) => boolean;
+  /** Why it's off, when what it acts on doesn't say so itself: menus show it as its tooltip. */
+  whyDisabled?: (context: C) => string | undefined;
   /**
    * Whether menus show it, for what it acts on: left out where it doesn't apply, as IntelliJ's
    * Add BOM for a file that has one. Read reactively. Default: shown.

@@ -143,6 +143,24 @@ describe('the host’s methods', () => {
   });
 });
 
+describe('test reports', () => {
+  it('gives a run a file to write its report to, and tells of it; stopped, its folder goes', async () => {
+    const { ui, stop } = connect();
+    const told: unknown[] = [];
+    ui.onNotification('tests.reported', (params) => {
+      told.push(params);
+    });
+    const report = (await ui.request('tests.report')) as string;
+    writeFileSync(
+      report,
+      JSON.stringify({ testResults: [{ name: '/r/a', assertionResults: [] }] }),
+    );
+    await expect.poll(() => told).toEqual([{ report, files: [{ path: '/r/a', tests: [] }] }]);
+    await stop();
+    expect(existsSync(dirname(report))).toBe(false);
+  });
+});
+
 describe('language servers', () => {
   it('asks them about a file as the UI has it, and checks what it’s given', async () => {
     const servers = {

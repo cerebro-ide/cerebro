@@ -6,7 +6,7 @@
 
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
-import { active, hostFor } from './environments.js';
+import { active, hostFor, type Host } from './environments.js';
 import { fileIcon } from './file-icons.js';
 import { notificationsOf } from './notifications.js';
 
@@ -16,7 +16,7 @@ const notifications = notificationsOf('files');
 const SCRIPTS = /^([cm]?[jt]sx?|vue|svelte)$/;
 
 /** What a file's name says of it: the name of what it's about, its language, and whether it tests it. */
-function named(path: string) {
+export function named(path: string) {
   const folders = path.split('/');
   const file = folders.pop() as string;
   const dot = file.lastIndexOf('.');
@@ -52,6 +52,43 @@ export function counterparts(path: string, paths: readonly string[]): string[] {
     .map(({ other }) => other);
 }
 
+/** A file of the active worktree, from its top. */
+export interface WorktreeFile {
+  host: Host;
+  worktree: string;
+  path: string;
+}
+
+/** The active editor's file; none in no worktree with a host. */
+export function worktreeFile(file: string | undefined): WorktreeFile | undefined {
+  const env = active();
+  const host = env && hostFor(env.id);
+  if (!host || !file?.startsWith(`${env.id}/`)) return undefined;
+  return { host, worktree: env.id, path: file.slice(env.id.length + 1) };
+}
+
+/** The only one of a worktree's files, or the one chosen from a list; none when it's closed. */
+export async function chooseFile(
+  title: string,
+  files: readonly { path: string; group?: string }[],
+): Promise<string | undefined> {
+  if (files.length === 1) return files[0]?.path;
+  const items = files.map(({ path, group }) => ({
+    path,
+    label: path.slice(path.lastIndexOf('/') + 1),
+    detail: path.slice(0, Math.max(0, path.lastIndexOf('/'))),
+    icon: () => fileIcon(path),
+    ...(group !== undefined && { group }),
+  }));
+  const chosen = await openPicker({
+    label: title,
+    header: () => <span class="playground-popup__title">{title}</span>,
+    position: 'top',
+    items: (query) => fuzzyFilter(items, query),
+  }).result;
+  return chosen?.path;
+}
+
 export interface GoToTestSetup {
   /** The active editor's file. */
   activeFile: () => string | undefined;
@@ -61,14 +98,7 @@ export interface GoToTestSetup {
 
 export function setupGoToTest(services: MenuServices, setup: GoToTestSetup): void {
   const { commands, menus, keymap } = services;
-  /** The active editor's file, from its worktree's top; none in no worktree with a host. */
-  const target = () => {
-    const env = active();
-    const host = env && hostFor(env.id);
-    const file = setup.activeFile();
-    if (!host || !file?.startsWith(`${env.id}/`)) return undefined;
-    return { host, worktree: env.id, path: file.slice(env.id.length + 1) };
-  };
+  const target = () => worktreeFile(setup.activeFile());
   commands.register({
     id: 'navigate.test',
     label: 'T&est',
@@ -78,7 +108,7 @@ export function setupGoToTest(services: MenuServices, setup: GoToTestSetup): voi
     },
     enabled: () => target() !== undefined,
     run: async () => {
-      const { host, worktree, path } = target() as NonNullable<ReturnType<typeof target>>;
+      const { host, worktree, path } = target() as WorktreeFile;
       const name = path.slice(path.lastIndexOf('/') + 1);
       const test = isTest(path);
       try {
@@ -92,27 +122,11 @@ export function setupGoToTest(services: MenuServices, setup: GoToTestSetup): voi
           });
           return;
         }
-        const open = (path: string) => {
-          setup.open(`${worktree}/${path}`);
-        };
-        if (found.length === 1) {
-          open(found[0] as string);
-          return;
-        }
-        const items = found.map((path) => ({
-          path,
-          label: path.slice(path.lastIndexOf('/') + 1),
-          detail: path.slice(0, Math.max(0, path.lastIndexOf('/'))),
-          icon: () => fileIcon(path),
-        }));
-        const title = test ? `What ${name} Tests` : `Tests of ${name}`;
-        const chosen = await openPicker({
-          label: title,
-          header: () => <span class="playground-popup__title">{title}</span>,
-          position: 'top',
-          items: (query) => fuzzyFilter(items, query),
-        }).result;
-        if (chosen) open(chosen.path);
+        const chosen = await chooseFile(
+          test ? `What ${name} Tests` : `Tests of ${name}`,
+          found.map((path) => ({ path })),
+        );
+        if (chosen !== undefined) setup.open(`${worktree}/${chosen}`);
       } catch (error) {
         notifications.notify({
           title: 'Cannot Go to Test',

@@ -2275,7 +2275,15 @@ editor, they give more. Claude's choices, open to change.
     markup names it as it's written: one put together in code isn't seen.
   - **Completion** in those attributes offers the project's classes, or ids in `id`, each with the style
     sheet it's from, before what the language server gives.
-  - **Not yet:** CSS modules' `styles.title`; in JSX, only the part of a name between hyphens is underlined, as its words go.
+  - A name with hyphens is underlined whole in JSX too, and titles Quick Definition so; its words are
+    still selected one by one there.
+  - **CSS modules** (added 2026-12-24): what code takes from a sheet it imports (`styles.title`,
+    `styles['is-open']`, from `import styles from './card.module.css'` or a `require`) goes to that
+    sheet's rule, is among the rule's usages and its count, and is completed from that sheet alone. A
+    `*.module.css`'s classes aren't offered to markup, nor its rules' usages looked for there, as a
+    bundler renames them. Imported by an alias (`@/card.module.css`), which only the bundler's settings
+    resolve, a sheet is known by its file's name, so two of one name share theirs.
+  - **Not yet:** in `.ts` files; a name a bundler camel-cases (`styles.isOpen` of `.is-open`); renaming.
 - **Not yet:**
   - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.
@@ -3692,8 +3700,8 @@ choose between the "code" the "view" or a side by side display of both". From In
   (`[text][x]`, `[x]`) goes to its address, in any case, and a reference nothing defines is the text
   it is, as CommonMark has both (fixed 2026-12-22: each was drawn as a link that went nowhere, "Ctrl+[
   and Ctrl+]" too). Another Markdown file's anchor (`guide.md#setup`) opens that file with its
-  preview at the heading (added 2026-12-23). **Not yet:** the heading in the text, where that file
-  shows only its editor: it just opens.
+  preview at the heading (added 2026-12-23); where it shows only its editor, at the heading's line in the
+  text (added 2026-12-24).
 - **Not yet:** IntelliJ's setting to turn the auto-scroll off; HTML drawn;
   IntelliJ's Find Action names ("View as Editor"…); its Split Layout menu.
 
@@ -3743,6 +3751,10 @@ and in the editor its editor action takes the key. From Show Diff's Not yet (its
   platform/platform-resources). Undo says "Undo Duplicate Entire Lines".
   - **A difference:** IntelliJ leaves the caret at its column in the copy, inside the selection;
     CodeMirror's caret is a selection's end, so it's at the copy's end on the side it was on.
+- **Sort Lines and Reverse Lines** (added 2026-12-24), after it in the Edit menu, on no key, as
+  WebStorm's (from memory, a claim): each selection's whole lines, or the whole text without one. Claude's
+  choices, open to change: sorted with A and a together, digits by digit, not as numbers; one ending at a
+  line's start leaves that line out.
 
 ## Comment with Line Comment and Block Comment (2026-11-13)
 
@@ -5232,6 +5244,12 @@ choice, open to change.
   session ended; a file renamed since opens under its new name. IntelliJ gives it no key; VS Code's
   keymaps and Sublime Text's have theirs, Ctrl+Shift+T, so Go to Test has none there, nor in
   Eclipse's and Visual Studio's, which use it for Go to Class and Go to File.
+- **Navigate → Related Files…** (added 2026-12-24; Ctrl+Alt+Home, Ctrl+Cmd+Up on macOS; in the Go To
+  menu too), WebStorm's Related Symbol: a file's tests, the files beside it with its name
+  (`card.module.css` of `card.tsx`), those it names by their paths, and those that name it, listed in
+  those groups; an only one is opened. A script's imports of scripts are left out, as Go to
+  Declaration and Find Usages have them. Paths are read as text in quotes or brackets, so an alias
+  (`@/card.css`) isn't followed.
 - **Not yet:** creating a test where there's none (an agent does); closed tabs kept between runs.
 
 ## Lines changed since the last commit, marked in the gutter (2026-12-23)
@@ -6029,11 +6047,26 @@ change.
 - **Jest takes no line, so it's given the name,** its groups' before it, as a pattern: anything but
   letters, digits and `_` is any character, and what `each` fills in is anything (measured). Another test
   whose name contains the same is run with it.
+- **Run Again** (Shift+F10, WebStorm's Run, a claim; added 2026-12-24): the last script or test run in the
+  worktree, named by the command; a test by its name, wherever it is by then, or the file once there's
+  none of that name. No key on macOS: WebStorm's Ctrl+R would be taken from the Terminal, where the shell
+  and Claude Code search their history with it.
+- **What the last run found is on each triangle** (added 2026-12-24): a check once it passed; red, with a
+  cross, once it failed, its first line of failure in the tooltip. A group's is red once any of its
+  tests failed, and checked once all have passed, but those skipped by themselves. A test not in the run stays as it was last found, and an edit changes nothing until the
+  next run; kept while the window's open. WebStorm marks them too, a claim; the drawings are Cerebro's.
+  - It's from a report the runner writes beside what it prints, so what's printed stays as it is in the
+    Terminal: Vitest's and Jest's JSON (the same form, measured), into a temporary file of the host's,
+    read once whole and removed. The command shown has it, longer for it.
+  - `--reporter=default` is given to Vitest with it, over what the project's settings name: a reporter
+    asked for on the command line replaces them all.
+  - Playwright takes a file for its report only by its environment, a claim, which each shell sets its
+    own way: its triangles don't say.
 - **One tab of the Terminal for a test file,** named after it: another of its tests is run there, in
   place of the last.
 - **A test file whose path isn't plain** (npm scripts, below) has no triangles, as a path with `[id]`
   or a space: its path is given to the shell as it is.
-- **Not yet:** the results as a tree, and passed or failed in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
+- **Not yet:** the results as a tree; Playwright's in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)
@@ -7428,8 +7461,10 @@ the `Git.Branch` actions, `GitNewBranchDialog`, `GitBrancher`'s operations and t
     read from its source): for a local branch, the current one too, as the Log's branches pane's
     Update Selected (the same code): the one checked out by Update Project, another fetched from
     the branch it tracks, there if it's checked out in another worktree. Hidden without remotes;
-    shown but off while a fetch runs, or for a branch that tracks none, as IntelliJ's. **Not
-    yet:** IntelliJ's tooltip saying why it's off ("Tracked branch is not configured for…").
+    shown but off while a fetch runs, or for a branch that tracks none, as IntelliJ's, a tooltip
+    saying why ("Tracked branch is not configured for…"; added 2026-12-24). So do Pull into Current,
+    the rebases, and the Log's branches pane's Update Selected and Delete, in their menus. A command
+    says it by `whyDisabled`, and any menu shows it.
   - **Push…** (added 2026-11-12), after Update, as IntelliJ's (`GitPushBranchAction`,
     `GitPushSource.create(branch)`, read from their source): the Push dialog for a local branch,
     the one checked out or another. For another, the host reads what it would send and pushes it by

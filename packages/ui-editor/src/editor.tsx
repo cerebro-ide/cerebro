@@ -1052,6 +1052,7 @@ export const theme = EditorView.theme({
   '.cerebro-marker__mark': { fill: 'var(--marker)' },
   // WebStorm's green (a claim: not measured), the badges' of success.
   '.cerebro-marker__run': { fill: variable('icon-badge-success') },
+  '.cerebro-marker__failed': { fill: variable('icon-error') },
   '.cerebro-marker__arrow': { fill: 'var(--marker-arrow)' },
   // The caret in the text's colour: CodeMirror's own is black, unseen on the dark theme.
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: variable('text') },
