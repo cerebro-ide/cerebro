@@ -4906,7 +4906,9 @@ describe('Annotate with Git Blame', () => {
       )
       .toContain(`blamed.ts (${hash})`);
     await expect.poll(() => annotation()?.textContent).toContain('Lovelace');
-    expect(host('/r').params('git.blame').at(-1)).toEqual({
+    // Code vision asks who wrote other files too.
+    const blames = host('/r').params('git.blame') as { file: string }[];
+    expect(blames.findLast(({ file }) => file === 'src/blamed.ts')).toEqual({
       path: '/r',
       file: 'src/blamed.ts',
       hash,

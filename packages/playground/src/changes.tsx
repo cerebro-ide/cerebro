@@ -655,36 +655,47 @@ function made(worktree: string): Changes {
 }
 
 /** The changes kept read (`keepRead`): by how many, and what stops it once none does. */
-const kept = new Map<Changes, { by: number; stop: () => void }>();
+const kept = new Map<Changes, { by: number; refresh: () => void; stop: () => void }>();
 
 /**
  * Reads the changes now, every few seconds after, and as the window gets the focus, until what it
- * returns is called: once for all that ask, the windows that list them and the names' colours.
+ * returns is called: once for all that ask, the windows that list them and the names' colours. One at
+ * a time: asked for during one, one more follows it, however many ask (the focus coming and going
+ * piled them up, and what else the host was asked, a save, waited behind them).
  */
 function keepRead(changes: Changes): () => void {
-  let reading = 0;
-  const refresh = () => {
-    reading++;
-    changes
-      .refresh()
-      .catch((error: unknown) => {
-        console.error('Reading the changes failed', error);
-      })
-      .finally(() => {
-        reading--;
-      });
-  };
-  refresh();
   let reads = kept.get(changes);
   if (!reads) {
-    // Not over one that's still running: it would be dropped for the next, and so on.
+    let reading = false;
+    let again = false;
+    const refresh = () => {
+      if (reading) {
+        again = true;
+        return;
+      }
+      reading = true;
+      changes
+        .refresh()
+        .catch((error: unknown) => {
+          console.error('Reading the changes failed', error);
+        })
+        .finally(() => {
+          reading = false;
+          if (!again) return;
+          again = false;
+          refresh();
+        });
+    };
+    // Not one more after a slow one: they'd never stop.
     const timer = setInterval(() => {
-      if (reading === 0) refresh();
+      if (!reading) refresh();
     }, REFRESH_MS);
     window.addEventListener('focus', refresh);
     reads = {
       by: 0,
+      refresh,
       stop: () => {
+        again = false;
         clearInterval(timer);
         window.removeEventListener('focus', refresh);
         kept.delete(changes);
@@ -692,7 +703,8 @@ function keepRead(changes: Changes): () => void {
     };
     kept.set(changes, reads);
   }
-  const { stop } = reads;
+  const { refresh, stop } = reads;
+  refresh();
   reads.by++;
   return () => {
     if (--reads.by === 0) stop();

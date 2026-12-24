@@ -54,7 +54,7 @@ import { userKeymaps } from './keymap-page.js';
 import { editorMouse, keymapPlatform, PRESETS } from './keymaps.js';
 import { browse } from './markdown.js';
 import { globalSettings, settingsFor, stickyLinesMost } from './settings.js';
-import { applyCompact, applyTheme, themeIsDark } from './theme.js';
+import { applyTheme, followCompact, themeIsDark } from './theme.js';
 import { editorFontSize } from './viewing.js';
 import './playground.css';
 
@@ -101,10 +101,7 @@ effect(() => {
   applyTheme(themeIsDark(globalSettings));
   return undefined;
 });
-effect(() => {
-  applyCompact(globalSettings.get('appearance.compactMode') === true);
-  return undefined;
-});
+followCompact(globalSettings);
 installAppScrollbars(app.platform === 'darwin');
 
 // The keymap chosen in Settings → Keymap, with the user's changes, as the project's window has it.

@@ -1,9 +1,10 @@
 import '@cerebro-ide/theme/themes.css';
+import { ObservableMap } from '@cerebro-ide/reactive';
 import type { Settings } from '@cerebro-ide/settings';
 import { treeRowHeight } from '@cerebro-ide/ui-tree';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from 'vitest/browser';
-import { applyCompact, applyTheme, themeIsDark } from '../src/theme.js';
+import { applyTheme, followCompact, themeIsDark } from '../src/theme.js';
 
 afterEach(() => {
   delete window.cerebro;
@@ -46,15 +47,19 @@ describe('the theme', () => {
     window.cerebro = {
       window: { setToolbarHeight: (height: number) => heights.push(height) },
     } as unknown as NonNullable<Window['cerebro']>;
-    applyCompact(true);
+    const values = new ObservableMap<string, unknown>([['appearance.compactMode', true]]);
+    const following = followCompact({ get: (id: string) => values.get(id) } as Settings);
     expect(treeRowHeight.peek()).toBe(20);
-    applyCompact(false);
+    values.set('appearance.compactMode', false);
     expect(treeRowHeight.peek()).toBe(24);
+    // Another setting's change isn't one of it.
+    values.set('appearance.theme', 'light');
     expect(heights).toEqual([35, 43]);
+    following.dispose();
   });
 
   it('shows on the page in a browser, without the app', () => {
-    applyCompact(false);
+    followCompact(settings({})).dispose();
     applyTheme(true);
     expect(document.documentElement.dataset['cerebroTheme']).toBe('dark');
   });

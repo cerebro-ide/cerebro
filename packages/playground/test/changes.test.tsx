@@ -515,6 +515,28 @@ describe('the Commit window', () => {
     watching.dispose();
   });
 
+  it('are read once more after a read, however often the focus comes meanwhile', async () => {
+    const reads = () => host.asked.filter(({ method }) => method === 'git.changes').length;
+    let release!: () => void;
+    git.holdChanges = new Promise((resolve) => (release = resolve));
+    const watching = watchChanges();
+    await expect.poll(reads).toBe(1);
+    for (let i = 0; i < 50; i++) window.dispatchEvent(new Event('focus'));
+    git.changes = [{ path: 'late.ts', status: 'modified' }];
+    release();
+    await expect.poll(() => fileStatusClass(`${wt}/late.ts`)).toBe('playground-change--modified');
+    expect(reads()).toBe(2);
+    // None once it's no longer asked for.
+    git.holdChanges = new Promise((resolve) => (release = resolve));
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(reads).toBe(3);
+    window.dispatchEvent(new Event('focus'));
+    watching.dispose();
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(reads()).toBe(3);
+  });
+
   it('takes the latest read when reads overlap, not an earlier one answered after', async () => {
     await changesView([CHANGES[0] as Change]);
     await expect.poll(rows).toHaveLength(3);

@@ -2,7 +2,7 @@
 // Windows and Linux the window controls drawn over the toolbar, and on macOS the grey of the window
 // buttons in full screen, which the page's CSS can't reach. And Compact Mode, its sizes the theme's.
 
-import { signal } from '@cerebro-ide/reactive';
+import { computed, effect, signal, type Disposable } from '@cerebro-ide/reactive';
 import type { Settings } from '@cerebro-ide/settings';
 import { treeRowHeight } from '@cerebro-ide/ui-tree';
 
@@ -32,8 +32,17 @@ export function applyTheme(dark: boolean): void {
   );
 }
 
+/** Puts Compact Mode on or off, as set, now and as that changes: not as every setting does. */
+export function followCompact(settings: Pick<Settings, 'get'>): Disposable {
+  const compact = computed(() => settings.get('appearance.compactMode') === true);
+  return effect(() => {
+    applyCompact(compact.get());
+    return undefined;
+  });
+}
+
 /** Compact Mode, on or off: what the page's CSS doesn't size itself is told its size. */
-export function applyCompact(compact: boolean): void {
+function applyCompact(compact: boolean): void {
   const root = document.documentElement;
   root.classList.toggle('cerebro-compact', compact);
   const style = getComputedStyle(root);
