@@ -84,6 +84,8 @@ describe('spelling', () => {
     };
     const rename = vi.fn(() => Promise.resolve<string | undefined>(undefined));
     const actions = typoActions(asked, rename);
+    // With nothing to rename it by, the word alone is.
+    expect(typoActions(asked)[0]).toMatchObject({ title: "Typo: Change to 'receive'" });
     // Two words aren't a name.
     expect(actions.map(({ title }) => title)).toEqual([
       "Typo: Rename to 'my_receive'",

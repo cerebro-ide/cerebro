@@ -4914,8 +4914,14 @@ memory, a claim.
   it's declared, a suggestion renames it everywhere, as Rename does, so no use of it is left behind.
 - **Settings → Editor → Proofreading:** Check spelling, and the accepted words, for every project.
 - **In a diff too** (added 2026-12-24), on the file's side alone: what an agent wrote is mostly read
-  there, and what's gone is nothing to mend. Alt+Enter isn't there yet: the file has it.
-- **Not yet:** a merge; typos in the commit message; names in languages whose grammar doesn't
+  there, and what's gone is nothing to mend. Alt+Enter offers there what it does in the file.
+- **A commit message's typos** (added 2026-12-24) are marked too, as WebStorm's commit message
+  inspection's: in the Commit window, as a commit is reworded, squashed or rebased, and in a merge's and
+  a tag's message. Read as Markdown, so what's in backticks isn't looked at. A text field can't mark a
+  part of its text, so the same text lies over it, unseen but for the waves. Alt+Enter at one changes
+  or accepts it, and the field's own undo takes it back. **Rejected:** Chromium's own marking of a
+  field, which knows neither the words accepted nor a programmer's.
+- **Not yet:** a merge; names in languages whose grammar doesn't
   tell a declaration; typos in the file's counts, F2 and the Problems window; the bulb at a typo; a
   project's own dictionary; other languages.
 
@@ -8600,8 +8606,8 @@ below, other than following IntelliJ, are Claude's and open to change.
   checked or not in a list that stays open, with All, None and Invert (IntelliJ's, from memory: a
   claim). What's left out is kept, and the button is lit while something is. Claude's choices, open to
   change: each tab has its own, so Files' types don't apply in All.
-- **Not yet:** the filter by language in Classes and Symbols, as the index has TypeScript and
-  JavaScript only; the classes and symbols of non-project files.
+- **Not yet:** the filter by language in Classes and Symbols (corrected 2026-12-24: the index has
+  Python's and shell scripts' too, not only TypeScript's and JavaScript's); the classes and symbols of non-project files.
 
 ## Search (2026-10-26)
 

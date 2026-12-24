@@ -153,18 +153,22 @@ function typos(state: EditorState, misspelled: Misspelled, from: number, to: num
   );
 }
 
+/** The typos in a file's text, or in that of its line `at` a place. */
+export function typosIn(path: string, text: string, misspelled: Misspelled, at?: number): Typo[] {
+  const language = languageFor(path);
+  if (!language) return [];
+  const state = parsed(EditorState.create({ doc: text, extensions: [language] }));
+  return typos(state, misspelled, at ?? 0, at ?? text.length);
+}
+
 /** The typo in a file's text at a place, if one's there: for its suggestions. */
-export function typoAt(
+export const typoAt = (
   path: string,
   text: string,
   pos: number,
   misspelled: Misspelled,
-): Typo | undefined {
-  const language = languageFor(path);
-  if (!language) return undefined;
-  const state = parsed(EditorState.create({ doc: text, extensions: [language] }));
-  return typos(state, misspelled, pos, pos).find((typo) => typo.from <= pos && pos <= typo.to);
-}
+): Typo | undefined =>
+  typosIn(path, text, misspelled, pos).find((typo) => typo.from <= pos && pos <= typo.to);
 
 const mark = Decoration.mark({ class: 'cerebro-typo' });
 

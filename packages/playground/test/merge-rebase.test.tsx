@@ -473,7 +473,7 @@ describe('Merge…', () => {
       'Create a merge commit even if it can be fast-forwarded',
     );
     const label = shown.querySelector('.playground-git-command__message') as HTMLElement;
-    expect(label.textContent).toBe('Commit message:');
+    expect(label.textContent.trim()).toBe('Commit message:');
     await userEvent.type(label.querySelector('textarea') as HTMLElement, 'Merged it');
     await press('Merge');
     await done;

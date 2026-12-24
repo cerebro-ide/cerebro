@@ -130,11 +130,12 @@ export function sayRefused(refused: string | undefined): void {
 
 /**
  * As WebStorm's among its context actions (their words from memory, a claim); none at no typo. A
- * typo in a name where it's declared is renamed, everywhere, and a balloon says why if it can't be.
+ * typo in a name where it's declared is renamed, everywhere, where there's a `rename`, and a balloon
+ * says why if it can't be.
  */
 export function typoActions<Asked extends { path: string; text: string } & Position>(
   asked: Asked,
-  rename: (asked: Asked, name: string) => Promise<string | undefined>,
+  rename?: (asked: Asked, name: string) => Promise<string | undefined>,
   accept: (word: string) => void = acceptWord,
 ): ContextAction[] {
   const { path, text, line, column } = asked;
@@ -150,7 +151,10 @@ export function typoActions<Asked extends { path: string; text: string } & Posit
     title: `Typo: Change to '${right}'`,
     edits: [{ from: at(typo.from), to: at(typo.to), text: right }],
   });
-  const renames = ({ text: old, from }: NonNullable<typeof name>): ContextAction[] =>
+  const renames = (
+    { text: old, from }: NonNullable<typeof name>,
+    rename: NonNullable<Parameters<typeof typoActions<Asked>>[1]>,
+  ): ContextAction[] =>
     spelling
       .suggestions(word)
       // Two words, or one with an apostrophe, aren't a name.
@@ -163,7 +167,7 @@ export function typoActions<Asked extends { path: string; text: string } & Posit
         };
       });
   return [
-    ...(name ? renames(name) : spelling.suggestions(word).map(change)),
+    ...(name && rename ? renames(name, rename) : spelling.suggestions(word).map(change)),
     {
       title: `Save '${word}' to dictionary`,
       run: () => {

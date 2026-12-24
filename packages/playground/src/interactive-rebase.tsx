@@ -20,6 +20,7 @@ import { currentBranch } from './git-fields.js';
 import type { LogCommitContext } from './git-log.js';
 import { icon } from './icons.js';
 import { abort, continueRebase } from './merge-rebase.js';
+import { withTypos } from './message-typos.js';
 import { notificationsOf } from './notifications.js';
 import {
   groupOf,
@@ -392,36 +393,45 @@ export function rebaseDialog(
                         {() =>
                           editingHash.get() === hash ? (
                             <div class="playground-rebase__editor">
-                              <textarea
-                                class="cerebro-dialog-field__input playground-rebase__message"
-                                rows={5}
-                                spellcheck={false}
-                                aria-label="Commit message"
-                                value={(editing.peek() as { text: string }).text}
-                                ref={(field) => {
-                                  queueMicrotask(() => {
-                                    field.focus();
-                                    // As IntelliJ's, the caret at the start.
-                                    field.setSelectionRange(0, 0);
-                                  });
-                                }}
-                                on:input={(event) => {
-                                  const text = (event.currentTarget as HTMLTextAreaElement).value;
-                                  editing.set({ hash, text });
-                                }}
-                                on:keydown={(event) => {
-                                  // Its keys, not the dialog's Enter and Escape.
-                                  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-                                    event.preventDefault();
-                                    event.stopPropagation();
-                                    applyEdit();
-                                  } else if (event.key === 'Escape') {
-                                    event.preventDefault();
-                                    event.stopPropagation();
-                                    void cancelEdit();
-                                  } else if (event.key === 'Enter') event.stopPropagation();
-                                }}
-                              />
+                              {withTypos(
+                                (
+                                  <textarea
+                                    class="cerebro-dialog-field__input playground-rebase__message"
+                                    rows={5}
+                                    spellcheck={false}
+                                    aria-label="Commit message"
+                                    value={(editing.peek() as { text: string }).text}
+                                    ref={(field) => {
+                                      queueMicrotask(() => {
+                                        field.focus();
+                                        // As IntelliJ's, the caret at the start.
+                                        field.setSelectionRange(0, 0);
+                                      });
+                                    }}
+                                    on:input={(event) => {
+                                      const text = (event.currentTarget as HTMLTextAreaElement)
+                                        .value;
+                                      editing.set({ hash, text });
+                                    }}
+                                    on:keydown={(event) => {
+                                      // Its keys, not the dialog's Enter and Escape.
+                                      if (
+                                        event.key === 'Enter' &&
+                                        (event.ctrlKey || event.metaKey)
+                                      ) {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                        applyEdit();
+                                      } else if (event.key === 'Escape') {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                        void cancelEdit();
+                                      } else if (event.key === 'Enter') event.stopPropagation();
+                                    }}
+                                  />
+                                ) as HTMLTextAreaElement,
+                                () => editing.get()?.text ?? '',
+                              )}
                               <div class="playground-rebase__hint">
                                 Press{' '}
                                 {formatSequence(

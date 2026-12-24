@@ -20,6 +20,7 @@ import { currentBranch } from './git-fields.js';
 import { interactivelyRebase } from './interactive-rebase.js';
 import { oneCommit, type LogCommit, type LogCommitContext } from './git-log.js';
 import { shortenText } from './log-paths.js';
+import { withTypos } from './message-typos.js';
 import { notificationsOf } from './notifications.js';
 import { PROTECTED } from './push.js';
 import { resetting } from './reset.js';
@@ -172,18 +173,23 @@ function messageDialog(title: string, label: string, first: string): Promise<str
     content: () => (
       <label class="playground-git-command__message">
         {label}
-        <textarea
-          class="cerebro-dialog-field__input playground-git-command__message-field"
-          spellcheck={false}
-          value={message.peek()}
-          ref={(field) => {
-            // As IntelliJ's, the caret at the start.
-            field.setSelectionRange(0, 0);
-          }}
-          on:input={(event) => {
-            message.set((event.currentTarget as HTMLTextAreaElement).value);
-          }}
-        />
+        {withTypos(
+          (
+            <textarea
+              class="cerebro-dialog-field__input playground-git-command__message-field"
+              spellcheck={false}
+              value={message.peek()}
+              ref={(field) => {
+                // As IntelliJ's, the caret at the start.
+                field.setSelectionRange(0, 0);
+              }}
+              on:input={(event) => {
+                message.set((event.currentTarget as HTMLTextAreaElement).value);
+              }}
+            />
+          ) as HTMLTextAreaElement,
+          () => message.get(),
+        )}
       </label>
     ),
   }).result;

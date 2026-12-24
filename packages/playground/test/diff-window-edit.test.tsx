@@ -34,6 +34,7 @@ const READING = {
   'index.definitions': [{ path: '/r/w/src/b.ts', line: 3, column: 1 }],
 };
 const reading: unknown[] = [];
+let serverFixes = true;
 /** What ESLint says of it, once it's run; and the text as it fixes it. */
 const LINT = {
   problems: [
@@ -82,6 +83,7 @@ beforeAll(async () => {
         if (method === 'eslint.lint') {
           return Promise.resolve((params as { fix?: true }).fix ? { fixed: linted } : LINT);
         }
+        if (method === 'lsp.contextActions' && !serverFixes) return Promise.resolve(null);
         if (method in READING) {
           reading.push([project, method, params]);
           if ((params as { name?: string }).name === 'retyped') {
@@ -272,6 +274,8 @@ describe('a diff window of a file as it is', () => {
   });
 
   it('corrects a typo, renames one where it’s declared, and accepts it, in its opener', async () => {
+    // None of a language server's.
+    serverFixes = false;
     const text = '// a speling\nconst speling = 1;\n';
     told(FILE, text);
     await expect.poll(() => sides()[1]).toBe('// a spelingconst speling = 1;');
@@ -284,19 +288,18 @@ describe('a diff window of a file as it is', () => {
     };
     const right5 = '{ArrowRight}'.repeat(7);
     expect(await titles(0, right5)).toEqual([
-      'Add a mark',
       "Typo: Change to 'spelling'",
       "Save 'speling' to dictionary",
     ]);
     await userEvent.keyboard('{Escape}');
-    expect((await titles(1, right5))[1]).toBe("Typo: Rename to 'spelling'");
-    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect((await titles(1, right5))[0]).toBe("Typo: Rename to 'spelling'");
+    await userEvent.keyboard('{Enter}');
     const at = { path: FILE, text, line: 1, column: 7 };
     await expect
       .poll(() => annotated.mock.calls)
       .toEqual([[{ env: '/r/w', action: 'renameTypo', given: [at, 'spelling'] }, false]]);
     await titles(0, right5);
-    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+    await userEvent.keyboard('{ArrowDown}{Enter}');
     await expect
       .poll(() => annotated.mock.lastCall)
       .toEqual([{ env: '/r/w', action: 'acceptWord', given: ['speling'] }, false]);

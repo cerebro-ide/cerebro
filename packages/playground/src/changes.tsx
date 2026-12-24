@@ -41,6 +41,7 @@ import { diffSource, selectedLines, showHintIn } from '@cerebro-ide/ui-editor';
 import { TreeModel, TreeView, type TreeRow } from '@cerebro-ide/ui-tree';
 import { copyPatch, createPatch, patchPaths, type PatchRequest } from './create-patch.js';
 import { showFolderDiffWithRef } from './diff-with-working-tree.js';
+import { withTypos } from './message-typos.js';
 import { showSelectionHistory } from './selection-history.js';
 import type { SelectInTarget } from './select-in.js';
 import { documentFor, onEdited, saveBeforeGit, saveFiles, unsavedFiles } from './documents.js';
@@ -2495,47 +2496,52 @@ function CommitPanel(props: { changes: Changes; services: MenuServices }): Node 
           {icon('services')}
         </button>
       </div>
-      <textarea
-        class={() =>
-          commitError.get() === ''
-            ? 'playground-commit__message'
-            : 'playground-commit__message playground-commit__message--invalid'
-        }
-        placeholder="Commit Message"
-        aria-label="Commit Message"
-        spellcheck={false}
-        ref={(field) => {
-          // Set from outside only when it differs: setting it moves the caret to the end.
-          const follow = effect(() => {
-            const message = changes.message.get();
-            if (field.value !== message) field.value = message;
-            return undefined;
-          });
-          onCleanup(() => {
-            follow.dispose();
-          });
-        }}
-        on:input={(event) => {
-          const typed = (event.currentTarget as HTMLTextAreaElement).value;
-          changes.message.set(typed);
-          saveDraft(changes.path, typed);
-          commitError.set('');
-        }}
-        on:keydown={(event) => {
-          // IntelliJ's Show Commit Message History, on macOS too (`VcsActions.xml`, a claim, from memory).
-          if (event.key === 'm' && event.ctrlKey && !event.altKey && !event.shiftKey) {
-            event.preventDefault();
-            event.stopPropagation();
-            void chooseMessage(changes.path, event.currentTarget as HTMLElement);
-            return;
-          }
-          // IntelliJ's: Ctrl+Enter, and on macOS Cmd+Enter too (CommitActionsPanel).
-          if (event.key !== 'Enter' || !(event.ctrlKey || (mac && event.metaKey))) return;
-          event.preventDefault();
-          event.stopPropagation();
-          void commit(changes);
-        }}
-      />
+      {withTypos(
+        (
+          <textarea
+            class={() =>
+              commitError.get() === ''
+                ? 'playground-commit__message'
+                : 'playground-commit__message playground-commit__message--invalid'
+            }
+            placeholder="Commit Message"
+            aria-label="Commit Message"
+            spellcheck={false}
+            ref={(field) => {
+              // Set from outside only when it differs: setting it moves the caret to the end.
+              const follow = effect(() => {
+                const message = changes.message.get();
+                if (field.value !== message) field.value = message;
+                return undefined;
+              });
+              onCleanup(() => {
+                follow.dispose();
+              });
+            }}
+            on:input={(event) => {
+              const typed = (event.currentTarget as HTMLTextAreaElement).value;
+              changes.message.set(typed);
+              saveDraft(changes.path, typed);
+              commitError.set('');
+            }}
+            on:keydown={(event) => {
+              // IntelliJ's Show Commit Message History, on macOS too (`VcsActions.xml`, a claim, from memory).
+              if (event.key === 'm' && event.ctrlKey && !event.altKey && !event.shiftKey) {
+                event.preventDefault();
+                event.stopPropagation();
+                void chooseMessage(changes.path, event.currentTarget as HTMLElement);
+                return;
+              }
+              // IntelliJ's: Ctrl+Enter, and on macOS Cmd+Enter too (CommitActionsPanel).
+              if (event.key !== 'Enter' || !(event.ctrlKey || (mac && event.metaKey))) return;
+              event.preventDefault();
+              event.stopPropagation();
+              void commit(changes);
+            }}
+          />
+        ) as HTMLTextAreaElement,
+        () => changes.message.get(),
+      )}
       {() =>
         commitError.get() === '' ? null : (
           <p class="playground-commit__error" role="alert">
