@@ -318,6 +318,19 @@ export class Shells {
     this.save();
   }
 
+  /**
+   * Runs a command in a shell in `dir`, in the tab with this title: the one it ran in before, what
+   * runs there stopped, or a new one.
+   */
+  run(title: string, dir: string, command: string): void {
+    const before = this.numbers.find((n) => this.names[n] === title && this.dirs[n] === dir);
+    if (before === undefined) {
+      this.add(dir);
+      this.rename(this.active, title);
+    } else this.select(before);
+    this.view(this.active)?.run(command);
+  }
+
   select(number: number): void {
     this.active = number;
     this.save();

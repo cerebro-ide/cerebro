@@ -114,6 +114,12 @@ interface Row {
 
 const WORD = /[\w.\-/~:@+%#=]/;
 
+/**
+ * How long after Ctrl+C a command is typed, in ms: at bash's prompt, one sent with it was lost, and
+ * one 100 ms after wasn't (measured).
+ */
+const AFTER_INTERRUPT = 100;
+
 export class TerminalView {
   /** Put this on the page; the terminal fills it. */
   readonly element: HTMLElement;
@@ -282,6 +288,22 @@ export class TerminalView {
    */
   submit(text: string): void {
     this.type(`${this.pasted(text)}\r`);
+  }
+
+  /**
+   * Runs a command in the shell: what runs there, or is half typed, is stopped first (Ctrl+C). In a
+   * shell not started yet it's typed as it starts.
+   */
+  run(command: string): void {
+    const enter = () => {
+      this.type(`${command}\r`);
+    };
+    if (!this.running) {
+      enter();
+      return;
+    }
+    this.type('\x03');
+    setTimeout(enter, AFTER_INTERRUPT);
   }
 
   /** Whether its process runs, or is starting: else `restart` starts it. */

@@ -153,6 +153,21 @@ describe('gutter markers', () => {
     await expect.poll(() => drawn(root)).toEqual([]);
   });
 
+  it('has a triangle on what can be run', async () => {
+    const run: Mark = { line: 1, kind: 'run', name: 'build' };
+    const onMark = vi.fn();
+    const root = mount({
+      document: new EditorDocument(TEXT),
+      marks: () => Promise.resolve([run]),
+      onMark,
+    });
+    await expect.poll(() => drawn(root)).toEqual(["2: Run 'build'"]);
+    const marker = root.querySelector('.cerebro-marker') as Element;
+    expect(marker.querySelectorAll('path')).toHaveLength(1);
+    await userEvent.click(marker);
+    expect(onMark).toHaveBeenCalledWith(run);
+  });
+
   it('keeps a line’s icons for the same answer, and redraws them for another', async () => {
     const answers: ((marks: Mark[]) => void)[] = [];
     const root = mount({

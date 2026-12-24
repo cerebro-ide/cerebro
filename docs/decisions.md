@@ -111,6 +111,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The installer (2026-12-22)](#the-installer-2026-12-22): electron-builder; NSIS for Windows, a disk image for macOS, an AppImage for Linux; unsigned for now; made and tested by a workflow run by hand
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
+- [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
@@ -5987,6 +5988,26 @@ sessions belong to the project, many to it, each knowing where it's working now.
 - **Not yet** (the design's, to come): the usage limits (the status line's alone); the
   state of sessions started outside Cerebro (no hooks of its own reach them; Session History finds
   them, 2026-12-23).
+
+## npm scripts (2026-12-24)
+
+WebStorm parity: running a project's checks and tests is how an agent's work is checked. What WebStorm
+does (a triangle beside each script, an npm window, the Run window) is from memory, a claim. Claude's
+choices, open to change.
+
+- **A triangle in the gutter of a `package.json`, beside each script,** runs it; **Run npm Script…** in
+  Find Action lists every package's in the project, the project's own first.
+- **In the Terminal, a tab for each script,** named after it, in the package's folder, not a Run window:
+  it has the shell's environment, its links and colours, and what was printed stays once it ends.
+- **Run again, it's in the same tab:** Ctrl+C first, for a server still running, then the command. The
+  command goes 100 ms after: at bash's prompt one sent with the Ctrl+C was lost, and one 100 ms later
+  wasn't (measured, with a program running, an empty prompt and a half-typed line). After Cerebro is
+  started again, the first run in a tab isn't preceded by Ctrl+C: what runs there isn't known yet.
+- **The package manager is the nearest lockfile's,** from the package's folder up to the worktree's: npm,
+  pnpm, Yarn or Bun; npm where there's none.
+- **A script whose name isn't plain** (letters, digits and `_.:@/+-`) isn't offered: a name is given to
+  the shell as it is, and quoting differs by shell.
+- **Not yet:** a window that lists them; running one with arguments; debugging; test results as a tree.
 
 ## Paired brackets and quotes (2026-12-24)
 

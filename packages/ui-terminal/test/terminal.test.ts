@@ -416,6 +416,16 @@ describe('typing', () => {
     expect(host.written()).toBe('a\rb\r\x1b[200~c\x1b[201~\r');
   });
 
+  it('runs a command, what runs there stopped first; as the shell starts, if it hasn’t', async () => {
+    const { host, view } = await started();
+    view.run('npm run a');
+    expect(host.written()).toBe('\x03');
+    await expect.poll(() => host.written()).toBe('\x03npm run a\r');
+    const fresh = fakeBackend();
+    mount(fresh.backend).run('npm run b');
+    await expect.poll(() => fresh.written()).toBe('npm run b\r');
+  });
+
   it('tells of what the program writes, and the cursor’s line without what’s dim', async () => {
     const lines: string[] = [];
     const { host, view } = await started({

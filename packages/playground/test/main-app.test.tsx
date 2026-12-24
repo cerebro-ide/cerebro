@@ -11,6 +11,7 @@ import { comparisonOf } from '../src/compare-files.js';
 import { icon } from '../src/icons.js';
 import { agentSessions } from '../src/agents.js';
 import { sessionTab } from '../src/sessions.js';
+import { shellsFor } from '../src/terminals.js';
 import { documentFor, documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
 import { readState } from '../src/repository-state.js';
@@ -2309,6 +2310,29 @@ describe('navigation in the editor', () => {
     await expect.poll(popupItems).toEqual(['// /r/src/b.ts']);
     await closeAll();
     answers.delete('index.usages');
+  });
+
+  it('runs a package.json’s script from the gutter, in a tab of the Terminal', async () => {
+    closeTabs();
+    answers.set('fs.read', { text: '{\n  "scripts": {\n    "build": "tsc"\n  }\n}\n' });
+    env().editor.open({ id: '/r/package.json', title: 'package.json' });
+    const mark = await vi.waitUntil(() =>
+      editorRoot()?.querySelector<HTMLElement>('.cerebro-marker'),
+    );
+    expect(mark.title).toBe("Run 'build'");
+    await userEvent.click(mark);
+    const tab = () =>
+      [...document.querySelectorAll('.cerebro-tool-window[data-id="terminal"] [role="tab"]')].at(
+        -1,
+      );
+    await expect.poll(() => tab()?.textContent).toBe('build');
+    await expect.poll(() => host('/r').params('terminal.open').at(-1)).toMatchObject({ cwd: '/r' });
+    await expect
+      .poll(() => host('/r').params('terminal.write').at(-1))
+      .toMatchObject({ data: 'npm run build\r' });
+    shellsFor('/r').close(shellsFor('/r').active);
+    answers.delete('fs.read');
+    closeTabs();
   });
 
   it('goes where a gutter mark says, where a click with Ctrl does, and to a method', async () => {

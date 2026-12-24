@@ -174,6 +174,7 @@ function declaredAt(places: readonly Located[], name: string, asked: Asked | und
 
 /** A gutter marker, as the host gives it: where it goes too. */
 interface Marked extends Mark {
+  kind: MarkerKind;
   targets: Located[];
 }
 
