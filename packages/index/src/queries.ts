@@ -79,3 +79,19 @@ export function usages(
   }
   return found;
 }
+
+/** How many times each of some names appears: the files gone over once, however many names. */
+export function usageCounts(
+  index: BlobIndex,
+  files: ReadonlyMap<string, string>,
+  names: ReadonlySet<string>,
+): Map<string, number> {
+  const counts = new Map([...names].map((name) => [name, 0]));
+  for (const blob of files.values()) {
+    const identifiers = index.blobs.get(blob)?.identifiers;
+    for (const [name, count] of counts) {
+      counts.set(name, count + (identifiers?.get(name)?.length ?? 0) / 2);
+    }
+  }
+  return counts;
+}

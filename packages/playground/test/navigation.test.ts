@@ -1032,6 +1032,9 @@ describe('Find Usages', () => {
       noun: ['usage', 'usages'],
       again: expect.any(Function) as unknown,
     });
+    // As long as the host says it is: a class with a hyphen, whole.
+    answers = { 'lsp.usages': [at('/r/src/u1.ts', 1, { column: 2, length: 3 })] };
+    expect(await nav.findUsages('b', asked)).toMatchObject({ matches: [{ ranges: [[2, 5]] }] });
     // By name, without a server, which its title says; and none.
     answers = { 'index.usages': [at('/r/u2.ts', 4, { column: 2 })] };
     expect(await nav.findUsages('b', asked)).toMatchObject({

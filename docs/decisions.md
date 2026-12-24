@@ -2260,8 +2260,11 @@ editor, they give more. Claude's choices, open to change.
     dependency that knows neither SCSS nor Less, where a nested `&__title` names a class written
     nowhere whole. A name put together from a variable (`.item-#{$size}`) is left out.
   - The host answers before the language server, and asks it when no rule names the class.
-  - **Not yet:** a class's usages from its rule, and completion of classes in markup; CSS modules'
-    `styles.title`; in JSX, only the part of a name between hyphens is underlined, as its words go.
+  - **And back:** a rule's usages are where markup names its class or id, by Find Usages, Ctrl+B on it
+    and the count over it. That count was the CSS server's, of the style sheet's own mentions. Other
+    rules that name it aren't among them (Claude's choice, open to change), so none means that no
+    markup names it as it's written: one put together in code isn't seen.
+  - **Not yet:** completion of classes in markup; CSS modules' `styles.title`; in JSX, only the part of a name between hyphens is underlined, as its words go.
 - **Not yet:**
   - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.

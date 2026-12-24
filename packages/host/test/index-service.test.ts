@@ -47,8 +47,8 @@ describe('IndexService', () => {
     writeFileSync(join(styled, 'a.css'), 'main .a {\n  color: red;\n}\n');
     writeFileSync(join(styled, 'b.html'), '<style>\n.a {\n}</style>');
     const service = new IndexService(git, () => 0);
-    const a = { path: `${styled}/a.css`, line: 0, column: 5, name: '.a' };
-    const b = { path: `${styled}/b.html`, line: 1, column: 0, name: '.a' };
+    const a = { path: `${styled}/a.css`, line: 0, column: 5, name: '.a', length: 2 };
+    const b = { path: `${styled}/b.html`, line: 1, column: 0, name: '.a', length: 2 };
     expect(await service.selectors(styled, '.a')).toEqual([
       { ...a, name: 'main .a', last: 2 },
       { ...b, last: 2 },
@@ -222,7 +222,16 @@ describe('IndexService', () => {
     host = new Connection((line) => {
       ui.receive(line);
     });
-    const asked = { definitions: vi.fn(() => []), definitionSpans: vi.fn(() => null) };
+    writeFileSync(join(site, 'b.html'), '<p class="a">');
+    const asked = {
+      definitions: vi.fn(() => []),
+      definitionSpans: vi.fn(() => null),
+      usages: vi.fn(() => []),
+      codeVision: vi.fn(() => [
+        { name: 'p', line: 0, column: 0, usages: 5 },
+        { name: '.a', line: 1, column: 0, usages: 5 },
+      ]),
+    };
     serveOn(host, { repo: site, languageServers: asked as unknown as LanguageServers });
     const at = (column: number, worktree = site) => ({
       worktree,
@@ -232,7 +241,9 @@ describe('IndexService', () => {
       column,
     });
     const styled = { path: `${site}/a.css`, line: 1, column: 0 };
-    expect(await ui.request('lsp.definitions', at(10))).toEqual([{ ...styled, name: '.a' }]);
+    expect(await ui.request('lsp.definitions', at(10))).toEqual([
+      { ...styled, length: 2, name: '.a' },
+    ]);
     expect(await ui.request('lsp.definitionSpans', at(10))).toEqual([
       { ...styled, first: 1, last: 2 },
     ]);
@@ -242,5 +253,25 @@ describe('IndexService', () => {
     expect(await ui.request('lsp.definitionSpans', at(1))).toBeNull();
     expect(await ui.request('lsp.definitions', at(10, join(root, 'missing')))).toEqual([]);
     expect(asked.definitions).toHaveBeenCalledTimes(2);
+    // Its uses in markup, from there or from its rule; the rule goes to itself, for its usages to show.
+    const rule = { ...at(1), path: `${site}/a.css`, text: 'p { }\n.a {\n}\n' };
+    const used = [{ path: `${site}/b.html`, line: 0, column: 10, length: 1 }];
+    expect(await ui.request('lsp.usages', at(10))).toEqual(used);
+    expect(await ui.request('lsp.usages', rule)).toEqual(used);
+    expect(await ui.request('lsp.definitions', rule)).toEqual([
+      { ...styled, length: 2, name: '.a' },
+    ]);
+    expect(asked.usages).not.toHaveBeenCalled();
+    expect(await ui.request('lsp.usages', at(1))).toEqual([]);
+    expect(await ui.request('lsp.usages', at(10, join(root, 'missing')))).toEqual([]);
+    expect(asked.usages).toHaveBeenCalledTimes(2);
+    // Counted over the rule as its usages show, where they can be.
+    const counts = async (worktree: string, usages = true) => {
+      const found = await ui.request('lsp.codeVision', { ...rule, worktree, usages });
+      return (found as { usages: number }[]).map((each) => each.usages);
+    };
+    expect(await counts(site)).toEqual([5, 1]);
+    expect(await counts(join(root, 'missing'))).toEqual([5, 5]);
+    expect(await counts(site, false)).toEqual([5, 5]);
   });
 });

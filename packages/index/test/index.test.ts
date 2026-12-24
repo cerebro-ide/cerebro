@@ -10,6 +10,7 @@ import {
   indexWorktree,
   languageOf,
   symbols,
+  usageCounts,
   usages,
   type Git,
 } from '../src/index.js';
@@ -79,8 +80,18 @@ describe('BlobIndex', () => {
       definitions: [{ ...selector, column: 0 }],
       identifiers: new Map(),
     });
-    expect(index.parse('<style>.a { }</style>', 'html').definitions).toEqual([
-      { ...selector, column: 7 },
+    expect(index.parse('<style>.a { }</style>\n\n<p class="a b"><p class="a">', 'html')).toEqual({
+      definitions: [{ ...selector, column: 7 }],
+      identifiers: new Map([
+        ['.a', [2, 10, 2, 25]],
+        ['.b', [2, 12]],
+      ]),
+    });
+    // With the code's own names.
+    const { identifiers } = index.parse('const a = <p\n  className="a" />;', 'tsx');
+    expect([identifiers.get('a'), identifiers.get('.a')]).toEqual([
+      [0, 6],
+      [1, 13],
     ]);
   });
 
@@ -262,6 +273,12 @@ describe('a worktree', () => {
       { path: 'src/shape.ts', line: 0, column: 13 },
     ]);
     expect(usages(index, files, 'nothing')).toEqual([]);
+    expect(usageCounts(index, files, new Set(['Shape', 'nothing']))).toEqual(
+      new Map([
+        ['Shape', 3],
+        ['nothing', 0],
+      ]),
+    );
   });
 });
 

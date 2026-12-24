@@ -8,6 +8,8 @@ export interface Selector {
   /** Where it's named, zero-based. */
   line: number;
   column: number;
+  /** How long it is there, its mark with it: less than its name's, for a nested `&`'s. */
+  length: number;
   /** Its rule's last line. */
   last: number;
   /** The selector it's in, as written: `.main .button:hover`; its name where that's a nested `&`'s. */
@@ -77,6 +79,7 @@ export function selectorsIn(source: string): Selector[] {
               ...names.map((name) => ({
                 name,
                 ...place,
+                length: match[0].length,
                 last: 0,
                 selector: written.includes('&') ? name : written,
               })),

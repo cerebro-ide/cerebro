@@ -52,7 +52,7 @@ import {
   unstash,
 } from './shelf.js';
 import { IndexService } from './index-service.js';
-import { styleNameAt } from './style-names.js';
+import { rulesIn, styleNameAt } from './style-names.js';
 import { bytesIfThere, differingFiles, foldersIn } from './folder-changes.js';
 import { filesByRipgrep, folderFiles, otherFiles } from './folder-files.js';
 import {
@@ -480,26 +480,32 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     servers.open(text(params, 'worktree'), fileOf(params));
     return null;
   });
-  /** The rules that style the class or id a place in markup names, by the index; none without. */
-  const styledBy = async (params: unknown) => {
-    const { path, text: source } = fileOf(params);
-    const { line, column } = placeOf(params);
-    const start = source.split('\n', line).reduce((sum, each) => sum + each.length + 1, 0);
-    const name = styleNameAt(path, source, start + column);
-    if (name === undefined) return [];
-    return index.selectors(text(params, 'worktree'), name).catch(() => []);
+  /** What a place's class or id is, in markup or in a style sheet's selector, by the index. */
+  const styleAt = (params: unknown) => styleNameAt(fileOf(params), placeOf(params));
+  /** The rules a class or an id there goes to: its own in a style sheet, all that name it in markup. */
+  const rulesAt = async (params: unknown) => {
+    const style = styleAt(params);
+    if (!style) return [];
+    if (style.rule) return [{ path: fileOf(params).path, ...style.rule, name: style.name }];
+    return index.selectors(text(params, 'worktree'), style.name).catch(() => []);
   };
   connection.onRequest('lsp.definitions', async (params) => {
-    const styled = await styledBy(params);
-    if (styled.length > 0) {
-      return styled.map(({ path, line, column, name }) => ({ path, line, column, name }));
+    const rules = await rulesAt(params);
+    if (rules.length > 0) {
+      return rules.map(({ path, line, column, length, name }) => ({
+        path,
+        line,
+        column,
+        length,
+        name,
+      }));
     }
     return servers.definitions(text(params, 'worktree'), fileOf(params), placeOf(params));
   });
   connection.onRequest('lsp.definitionSpans', async (params) => {
-    const styled = await styledBy(params);
-    if (styled.length > 0) {
-      return styled.map(({ path, line, column, last }) => ({
+    const rules = await rulesAt(params);
+    if (rules.length > 0) {
+      return rules.map(({ path, line, column, last }) => ({
         path,
         line,
         column,
@@ -515,9 +521,13 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('lsp.typeDefinitions', (params) =>
     servers.typeDefinitions(text(params, 'worktree'), fileOf(params), placeOf(params)),
   );
-  connection.onRequest('lsp.usages', (params) =>
-    servers.usages(text(params, 'worktree'), fileOf(params), placeOf(params)),
-  );
+  connection.onRequest('lsp.usages', async (params) => {
+    const style = styleAt(params);
+    const used = style
+      ? await index.styled(text(params, 'worktree'), style.name).catch(() => undefined)
+      : undefined;
+    return used ?? servers.usages(text(params, 'worktree'), fileOf(params), placeOf(params));
+  });
   connection.onRequest('lsp.highlights', (params) =>
     servers.highlights(text(params, 'worktree'), fileOf(params), placeOf(params)),
   );
@@ -608,13 +618,25 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('lsp.inlays', (params) =>
     servers.inlays(text(params, 'worktree'), fileOf(params)),
   );
-  connection.onRequest('lsp.codeVision', (params) =>
-    servers.codeVision(
-      text(params, 'worktree'),
-      fileOf(params),
-      (params as { usages?: unknown }).usages === true,
-    ),
-  );
+  connection.onRequest('lsp.codeVision', async (params) => {
+    const worktree = text(params, 'worktree');
+    const file = fileOf(params);
+    const counted = (params as { usages?: unknown }).usages === true;
+    const found = await servers.codeVision(worktree, file, counted);
+    const rules = counted ? rulesIn(file) : [];
+    if (!found || rules.length === 0) return found;
+    // A rule's by the markup that names it, as its usages show: its server counts its own file's.
+    const at = ({ line, column }: { line: number; column: number }) =>
+      `${String(line)}:${String(column)}`;
+    const names = new Map(rules.map((rule) => [at(rule), rule.name]));
+    const counts = await index
+      .styledCounts(worktree, new Set(names.values()))
+      .catch(() => new Map<string, number>());
+    return found.map((definition) => {
+      const usages = counts.get(names.get(at(definition)) ?? '');
+      return usages === undefined ? definition : { ...definition, usages };
+    });
+  });
   connection.onRequest('lsp.prepareTypes', (params) =>
     servers.prepareTypes(text(params, 'worktree'), fileOf(params), placeOf(params)),
   );

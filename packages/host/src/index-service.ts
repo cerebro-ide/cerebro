@@ -15,6 +15,7 @@ import {
   selectorsIn,
   selectorsInPage,
   symbols,
+  usageCounts,
   usages,
   type IndexedWorktree,
   type Selector,
@@ -138,8 +139,27 @@ export class IndexService {
         (each) => each.line === line && each.column === column,
       );
       // A file changed since it was indexed may no longer have it there: its line alone.
-      return { path, line, column, name: rule?.selector ?? name, last: rule?.last ?? line };
+      return {
+        path,
+        line,
+        column,
+        name: rule?.selector ?? name,
+        length: rule?.length ?? name.length,
+        last: rule?.last ?? line,
+      };
     });
+  }
+
+  /** Where markup names a class or an id (`.button`, `#main`). */
+  async styled(worktree: string, name: string) {
+    const found = await this.usages(worktree, name);
+    return found.map((usage) => ({ ...usage, length: name.length - 1 }));
+  }
+
+  /** How many times markup names each of some classes and ids. */
+  async styledCounts(worktree: string, names: ReadonlySet<string>) {
+    const { index, files } = await this.files(worktree);
+    return usageCounts(index, files, names);
   }
 
   async usages(worktree: string, name: string) {

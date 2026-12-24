@@ -66,6 +66,8 @@ interface Located {
   column: number;
   name?: string;
   kind?: string;
+  /** How long it is there, where it isn't its name's own word: a class's in a selector or markup. */
+  length?: number;
   /** A usage that writes to it. */
   write?: true;
   /** What's highlighted in the file as it's opened there: a function's every call. */
@@ -164,7 +166,7 @@ function declaredAt(places: readonly Located[], name: string, asked: Asked | und
         place.path === asked.path &&
         place.line === asked.line &&
         place.column <= asked.column &&
-        asked.column <= place.column + name.length,
+        asked.column <= place.column + (place.length ?? name.length),
     )
   );
 }
@@ -463,7 +465,8 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
             : ''
           : (read[i]?.[j] as string);
         const found = (files.get(path)?.get(line) as Located[]).sort((a, b) => a.column - b.column);
-        const ranges = found.map(({ column: at }): [number, number] => {
+        const ranges = found.map(({ column: at, length }): [number, number] => {
+          if (length !== undefined) return [at, at + length];
           const word = /^[\p{L}\p{N}_$]*/u.exec(text.slice(at)) as RegExpExecArray;
           return [at, at + word[0].length];
         });

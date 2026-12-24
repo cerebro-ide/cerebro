@@ -3,6 +3,7 @@
 
 import { Language, Parser, Query, type Tree } from 'web-tree-sitter';
 import { LANGUAGES, type GrammarId, type LanguageId } from './languages.js';
+import { styleNamesIn } from './markup.js';
 import { selectorsIn, selectorsInPage } from './selectors.js';
 
 export interface Definition {
@@ -16,7 +17,10 @@ export interface Definition {
 
 export interface Blob {
   definitions: Definition[];
-  /** Identifier name → positions, flattened as line, column, line, column… */
+  /**
+   * Identifier name → positions, flattened as line, column, line, column…; a class's or an id's in
+   * markup by its name in a selector (`.button`).
+   */
   identifiers: Map<string, number[]>;
 }
 
@@ -24,6 +28,22 @@ interface Loaded {
   parser: Parser;
   tags: Query;
   identifiers: Query;
+}
+
+/** The classes and ids a file's markup names, with their positions. */
+function styled(source: string): Map<string, number[]> {
+  const found = new Map<string, number[]>();
+  let line = 0;
+  let start = 0;
+  for (const { name, from } of styleNamesIn(source)) {
+    for (let end = source.indexOf('\n', start); end >= 0 && end < from;) {
+      line++;
+      start = end + 1;
+      end = source.indexOf('\n', start);
+    }
+    found.set(name, [...(found.get(name) ?? []), line, from - start]);
+  }
+  return found;
 }
 
 export class BlobIndex {
@@ -62,7 +82,7 @@ export class BlobIndex {
           line,
           column,
         })),
-        identifiers: new Map(),
+        identifiers: language === 'html' ? styled(source) : new Map<string, number[]>(),
       };
     }
     const { parser, tags, identifiers } = this.languages.get(language) as Loaded;
@@ -82,7 +102,10 @@ export class BlobIndex {
           });
         }
       }
-      const ids = new Map<string, number[]>();
+      const ids =
+        language === 'tsx' || language === 'javascript'
+          ? styled(source)
+          : new Map<string, number[]>();
       for (const { node } of identifiers.captures(tree.rootNode)) {
         let positions = ids.get(node.text);
         if (!positions) ids.set(node.text, (positions = []));
