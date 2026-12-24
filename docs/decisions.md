@@ -3538,8 +3538,8 @@ themes. A package of its own, `ui-notifications`. Claude's choices, open to chan
   sessions have their own two settings there.
 - **Where each kind shows** (added 2026-12-24): Settings → Notifications lists what they're about
   (commits, update and fetch, push, branches and tags, merge and rebase, shelf and patches, the log,
-  files and code, agent sessions), each as a balloon, in the tool window only, or not at all.
-  WebStorm lists its notification groups with a popup type and Show in tool window. Nine kinds, each
+  files and code, npm packages, agent sessions), each as a balloon, in the tool window only, or not at all.
+  WebStorm lists its notification groups with a popup type and Show in tool window. Ten kinds, each
   a source file's, rather than a group per message, and no Sticky to choose: a notification says
   itself whether it stays, as failures do (Claude's choices, open to change).
   - **A notification's menu,** the ⋮ by a balloon's × and in the timeline: Show in Tool Window Only,
@@ -6320,15 +6320,20 @@ choices, open to change.
   pnpm, Yarn or Bun; npm where there's none.
 - **A script whose name isn't plain** (letters, digits and `_.:@/+-`) isn't offered: a name is given to
   the shell as it is, and quoting differs by shell.
-- **Packages that aren't installed are told of** (added 2026-12-24), as a worktree is first shown: one
-  just made, by a session or by hand, has none, so its tests, checks and types can't work. A
+- **Packages that aren't installed are told of** (added 2026-12-24), as a worktree is shown: one
+  just made, by a session or by hand, has none, so its tests, checks and types can't work. So are
+  those out of date, as after a checkout or a pull: npm's lockfile is compared with what npm wrote
+  down of what it installed (`node_modules/.package-lock.json`); in this repository the two agree but
+  for optional packages of other systems, which aren't counted, and reading both took 5 ms
+  (measured). It's looked at again as the branch or the files change, said once, and taken back once
+  they're installed. A
   notification offers `npm install`, or the lockfile's manager's, in a tab of the Terminal; **Install
   npm Packages** in Find Action does it any time. Nothing is installed unasked: an install runs the
   packages' own scripts. It isn't said where a folder above has a `node_modules`, as Node finds
   packages there, nor with Yarn's `.pnp.cjs`. Settings → Notifications → npm packages says whether it
   shows.
 - **Not yet:** a window that lists them; running one with arguments; debugging; test results as a tree;
-  telling of packages installed but older than `package.json` or the lockfile asks for.
+  telling of packages out of date with another manager's lockfile than npm's.
 
 ## Paired brackets and quotes (2026-12-24)
 

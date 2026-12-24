@@ -52,6 +52,7 @@ import {
   unshelved,
   unstash,
 } from './shelf.js';
+import { packagesLacking } from './npm-packages.js';
 import { IndexService } from './index-service.js';
 import { isOf, rulesIn, styleCompletions, styleNameAt } from './style-names.js';
 import { bytesIfThere, differingFiles, foldersIn } from './folder-changes.js';
@@ -746,6 +747,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // Whether a file that couldn't be read was deleted: the page closes its tabs, as IntelliJ.
   connection.onRequest('fs.exists', (params) => exists(text(params, 'path')));
   connection.onRequest('fs.kind', (params) => kindOf(text(params, 'path')));
+  // What an install would bring of a folder's npm packages.
+  connection.onRequest('npm.lacking', (params) => packagesLacking(text(params, 'path')));
   // What the .editorconfig files above a file say of it, for its editor and as it's saved.
   connection.onRequest('editorconfig.of', (params) => editorConfigOf(text(params, 'path')));
   // Rename and Move in the Project view: a file or folder, over a file only when asked.

@@ -1,10 +1,8 @@
 // A package.json's scripts, run from the gutter beside each and by Run npm Script…, as WebStorm's
 // (from memory, a claim): in the Terminal, a tab for each, in the package's folder, with the package
 // manager whose lockfile is there. A shell's tab, so it's the user's environment, and it stays with
-// what was printed once the script ends. A project whose packages aren't installed, as in a worktree
-// just made, is told of, and they're installed the same way.
+// what was printed once the script ends.
 
-import { effect, untracked, type Disposable } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import type { Mark } from '@cerebro-ide/ui-editor';
 import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup';
@@ -12,7 +10,6 @@ import { saveFiles } from './documents.js';
 import { active, currentHost, hostFor, type Host } from './environments.js';
 import { icon } from './icons.js';
 import { remember } from './last-run.js';
-import { notificationsOf } from './notifications.js';
 import { shellsFor } from './terminals.js';
 
 /** A script, and the line its name is on, zero-based. */
@@ -105,84 +102,6 @@ async function run(worktree: string, path: string, name: string): Promise<void> 
   const folder = path.slice(0, path.lastIndexOf('/'));
   const manager = await managerOf(hostFor(worktree) as Host, worktree, folder);
   shellsFor(worktree).run(name, folder, `${manager} run ${name}`);
-}
-
-/** What a package.json has that an install brings. */
-const NEEDS = ['dependencies', 'devDependencies', 'workspaces'];
-
-/**
- * Whether a worktree's package.json has packages to install, and none are: in its folder or, as Node
- * looks for them, in one above it; nor by Yarn's Plug'n'Play.
- */
-async function lacksPackages(host: Host, worktree: string): Promise<boolean> {
-  let has: Record<string, object | undefined>;
-  try {
-    const { text } = (await host.request('fs.read', { path: `${worktree}/package.json` })) as {
-      text: string;
-    };
-    has = JSON.parse(text) as typeof has;
-  } catch {
-    // There's none, or it isn't JSON.
-    return false;
-  }
-  if (!NEEDS.some((key) => Object.keys(has[key] ?? {}).length > 0)) return false;
-  const places = [`${worktree}/.pnp.cjs`];
-  for (let at = worktree; at.includes('/'); at = at.slice(0, at.lastIndexOf('/'))) {
-    places.push(`${at}/node_modules`);
-  }
-  const there = await Promise.all(places.map((path) => host.request('fs.exists', { path })));
-  return !there.includes(true);
-}
-
-/**
- * Install npm Packages, and a notification that offers it as a worktree whose packages aren't
- * installed is first shown. `show` shows the Terminal.
- */
-export function setupNpmInstall(
-  { commands }: Pick<MenuServices, 'commands'>,
-  show: () => void,
-): Disposable {
-  const install = async (worktree: string) => {
-    const manager = await managerOf(hostFor(worktree) as Host, worktree, worktree);
-    const command = `${manager} install`;
-    shellsFor(worktree).run(command, worktree, command);
-    show();
-  };
-  const enabled = () => window.cerebro !== undefined && currentHost() !== undefined;
-  commands.register({
-    id: 'npm.install',
-    label: 'Install npm Packages',
-    enabled,
-    run: () => install((active() as { id: string }).id),
-  });
-  const { notify, expire } = notificationsOf('packages');
-  const asked = new Set<string>();
-  const offer = async (worktree: string, name: string) => {
-    const host = hostFor(worktree) as Host;
-    if (!(await lacksPackages(host, worktree))) return;
-    const manager = await managerOf(host, worktree, worktree);
-    const offered = notify({
-      title: 'Packages aren’t installed',
-      content: `${name} has a package.json, and no node_modules.`,
-      display: 'sticky',
-      actions: [
-        {
-          label: `Run '${manager} install'`,
-          run: () => {
-            expire(offered);
-            void install(worktree);
-          },
-        },
-      ],
-    });
-  };
-  return effect(() => {
-    const worktree = active();
-    if (!worktree || !enabled() || asked.has(worktree.id)) return;
-    asked.add(worktree.id);
-    // One whose host goes meanwhile isn't told of.
-    void untracked(() => offer(worktree.id, worktree.name)).catch(() => undefined);
-  });
 }
 
 /**
