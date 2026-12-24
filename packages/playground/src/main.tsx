@@ -235,6 +235,7 @@ import {
 } from './navigation.js';
 import { changesIn, setupServerChanges } from './server-changes.js';
 import { progress, setupIndexing } from './indexing.js';
+import { setupInspectCode } from './inspect-code.js';
 import { MainToolbar, ToolbarButton, ToolbarDropdown } from '@cerebro-ide/ui-toolbar';
 import '@cerebro-ide/ui-toolbar/styles.css';
 import '@cerebro-ide/ui-image/styles.css';
@@ -993,6 +994,9 @@ const inFindWindow = (occurrences: Occurrences, newTab: boolean) => {
   showOccurrences(occurrences, newTab);
   layout.toolWindows.show('find');
 };
+setupInspectCode(services, (found) => {
+  inFindWindow(found, false);
+});
 /** Find Usages: in the Find window, or why there are none, at the caret. */
 const findUsages = async (name: string, asked: Asked) => {
   // Run in an editor, by its key or a menu over it.

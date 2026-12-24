@@ -1282,6 +1282,31 @@ describe('a commit’s checks', () => {
     answers.delete('git.changes');
     answers.delete('fs.read');
   });
+
+  it('are asked of every uncommitted file by Inspect Uncommitted Files, in the Find window too', async () => {
+    answers.set('git.changes', [{ path: 'src/odd.ts', status: 'modified' }]);
+    answers.set('lsp.problems', [
+      {
+        from: { line: 0, column: 0 },
+        to: { line: 0, column: 3 },
+        severity: 'warning',
+        message: 'Odd.',
+      },
+    ]);
+    fileReads('/r/src/odd.ts', 'let a;\n');
+    try {
+      await doubleShift();
+      await userEvent.keyboard('Inspect Uncommitted Files');
+      await expect.poll(popupItems).toContain('Inspect Uncommitted Files');
+      await userEvent.keyboard('{Enter}');
+      await expect
+        .poll(() => document.querySelector('.cerebro-tool-window[data-id="find"]')?.textContent)
+        .toContain('1 warning in 1 uncommitted file');
+      await userEvent.click(stripe('find'));
+    } finally {
+      for (const method of ['git.changes', 'lsp.problems', 'fs.read']) answers.delete(method);
+    }
+  });
 });
 
 describe('Git → Current File → Show History', () => {

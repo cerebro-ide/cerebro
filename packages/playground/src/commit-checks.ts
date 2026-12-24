@@ -62,22 +62,26 @@ export function setupCommitOptions(
   }
 }
 
-const counted = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
+/** "1 error", "2 errors". */
+export const counted = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 
-/** A file's errors, a line each, as its editor would have them: its language server's and its linter's. */
-async function errorsIn(
+/** A file's problems, as its editor would have them; null where nothing here tells any. */
+export function problemsOf(
   host: Host,
   worktree: string,
   path: string,
   text: string,
-): Promise<TextMatch[]> {
+): Promise<readonly Problem[] | null> {
   const file = { worktree, path, text };
   const server = host.request('lsp.problems', file) as Promise<Problem[] | null>;
-  const problems = await withLinter(host.request.bind(host), file, server, () => undefined);
+  return withLinter(host.request.bind(host), file, server, () => undefined);
+}
+
+/** The lines problems are on, each once, with what they say. */
+export function linesOf(path: string, text: string, problems: readonly Problem[]): TextMatch[] {
   const lines = text.split(/\r?\n/);
   const found = new Map<number, TextMatch>();
-  for (const { severity, message, from, to } of problems ?? []) {
-    if (severity !== 'error') continue;
+  for (const { message, from, to } of problems) {
     const line = lines[from.line] ?? '';
     const before = found.get(from.line);
     const end = to.line === from.line ? to.column : line.length;
@@ -90,6 +94,21 @@ async function errorsIn(
     });
   }
   return [...found.values()];
+}
+
+/** A file's errors, a line each: its language server's and its linter's. */
+async function errorsIn(
+  host: Host,
+  worktree: string,
+  path: string,
+  text: string,
+): Promise<TextMatch[]> {
+  const problems = (await problemsOf(host, worktree, path, text)) ?? [];
+  return linesOf(
+    path,
+    text,
+    problems.filter(({ severity }) => severity === 'error'),
+  );
 }
 
 /** A file's TODO comments that the last commit hasn't, by their words: one moved isn't new. */

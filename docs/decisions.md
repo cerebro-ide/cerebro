@@ -79,6 +79,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
 - [ESLint and Stylelint (2026-12-24)](#eslint-and-stylelint-2026-12-24): the project's own, asked about first: their problems with the language server's in editors, diffs and the Problems window; their fixes on Alt+Enter, by a command and on save
+- [Inspect Uncommitted Files (2026-12-24)](#inspect-uncommitted-files-2026-12-24): the errors and warnings of every file changed since the last commit, in the Find window
 - [Typos (2026-12-24)](#typos-2026-12-24): misspelled words marked in comments, strings, declared names and Markdown, by Chromium's own checker; Alt+Enter's suggestions and Save to dictionary; Settings → Editor → Proofreading
 - [Actions on Save (2026-12-24)](#actions-on-save-2026-12-24): Reformat code and Optimize imports as a file's saved, or before a commit, from its language server, off to start with; and on what's selected in the Project view
 - [Files' encodings (2026-12-23)](#files-encodings-2026-12-23): told by a file's bytes, and kept as it's saved; the status bar's menu converts it, or reads it in another
@@ -4903,6 +4904,23 @@ change.
 - **Not yet:** a folder's or
   the whole project's problems; the package or configuration named in Settings; Yarn's Plug'n'Play;
   the code style taken from ESLint's rules; both linters on one file.
+
+## Inspect Uncommitted Files (2026-12-24)
+
+WebStorm's Inspect Code with its Uncommitted Files scope, from memory, a claim. An agent's work is over
+several files, and what's wrong in them was told one open editor at a time, or, its errors alone, once one
+committed. Claude's choices, open to change.
+
+- **In the Code menu and Find Action:** every file changed since the last commit, new ones too, is asked
+  about as its editor would: its language server, and the project's ESLint or Stylelint where it's run.
+  Errors and warnings are listed in the Find window by file, a line each with its message, and Rerun
+  asks again. A server's hints aren't listed, as the editor draws no wave for them.
+- **What isn't known is said:** "2 errors in 4 uncommitted files; 1 file can't be inspected", for one no
+  server or linter answers about. With nothing found a balloon says so, and of how many files.
+- Eight files at a time (a guess), the status bar showing how far it is; a click there stops it, as
+  with Reformat Code on a folder, whose pass over files it shares. What was found by then is shown.
+- **Not here:** the scope chosen in a dialog, and the whole project, which is the Problems window's
+  Project Errors tab and waits for Ido.
 
 ## Typos (2026-12-24)
 
