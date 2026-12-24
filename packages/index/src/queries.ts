@@ -64,6 +64,23 @@ export function definitions(
   return symbols(index, files, name, Infinity).filter((s) => s.name === name);
 }
 
+/** The classes (`.`) or ids (`#`) that style sheets have rules for, by name, each with their files. */
+export function styleNames(
+  index: BlobIndex,
+  files: ReadonlyMap<string, string>,
+  mark: '.' | '#',
+): Map<string, string[]> {
+  const found = new Map<string, string[]>();
+  for (const [path, blob] of files) {
+    for (const { kind, name } of index.blobs.get(blob)?.definitions ?? []) {
+      if (kind !== 'selector' || !name.startsWith(mark)) continue;
+      const paths = found.get(name) ?? [];
+      if (paths.at(-1) !== path) found.set(name, [...paths, path]);
+    }
+  }
+  return new Map([...found].sort(([a], [b]) => a.localeCompare(b)));
+}
+
 /** Where a name appears: every identifier with exactly that name, by path and position. */
 export function usages(
   index: BlobIndex,

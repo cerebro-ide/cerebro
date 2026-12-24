@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { styleNamesIn } from '../src/index.js';
+import { styleNamesIn, styleWrittenAt } from '../src/index.js';
 
 const names = (text: string) => [...styleNamesIn(text)].map(({ name }) => name);
 
@@ -26,5 +26,19 @@ describe('styleNamesIn', () => {
     expect(names('<p class="a')).toEqual([]);
     expect(names('<p class={`a')).toEqual([]);
     expect(names('<p class={a ')).toEqual([]);
+  });
+});
+
+describe('styleWrittenAt', () => {
+  it('is where the name before a place starts, in an attribute that names them', () => {
+    const text = '<p class="btn ca" id="" title="x">';
+    const at = (part: string) => styleWrittenAt(text, text.indexOf(part) + part.length);
+    expect(at('btn ca')).toEqual({ mark: '.', from: text.indexOf('ca') });
+    expect(at('btn ')).toEqual({ mark: '.', from: text.indexOf('ca') });
+    expect(at('id="')).toEqual({ mark: '#', from: text.indexOf('" title') });
+    expect(at('title="')).toBeUndefined();
+    // Not closed yet; and one within braces.
+    expect(styleWrittenAt('\n<p class="a bt', 15)).toEqual({ mark: '.', from: 13 });
+    expect(styleWrittenAt("<p class={on ? 'bt' : ''}>", 18)).toEqual({ mark: '.', from: 16 });
   });
 });

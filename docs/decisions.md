@@ -2264,7 +2264,9 @@ editor, they give more. Claude's choices, open to change.
     and the count over it. That count was the CSS server's, of the style sheet's own mentions. Other
     rules that name it aren't among them (Claude's choice, open to change), so none means that no
     markup names it as it's written: one put together in code isn't seen.
-  - **Not yet:** completion of classes in markup; CSS modules' `styles.title`; in JSX, only the part of a name between hyphens is underlined, as its words go.
+  - **Completion** in those attributes offers the project's classes, or ids in `id`, each with the style
+    sheet it's from, before what the language server gives.
+  - **Not yet:** CSS modules' `styles.title`; in JSX, only the part of a name between hyphens is underlined, as its words go.
 - **Not yet:**
   - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.

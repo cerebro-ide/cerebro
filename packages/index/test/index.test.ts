@@ -9,6 +9,7 @@ import {
   BATCH,
   indexWorktree,
   languageOf,
+  styleNames,
   symbols,
   usageCounts,
   usages,
@@ -93,6 +94,23 @@ describe('BlobIndex', () => {
       [0, 6],
       [1, 13],
     ]);
+  });
+
+  it('gives the classes or ids style sheets have, by name, each file once', () => {
+    index.add('one', () => '.b { } .a, #c { } .a { }', 'css');
+    index.add('two', () => '.a { }', 'css');
+    index.add('code', () => 'class A {}', 'typescript');
+    const files = new Map([
+      ['1.css', 'one'],
+      ['2.css', 'two'],
+      ['a.ts', 'code'],
+      ['new.css', 'not parsed'],
+    ]);
+    expect([...styleNames(index, files, '.')]).toEqual([
+      ['.a', ['1.css', '2.css']],
+      ['.b', ['1.css']],
+    ]);
+    expect([...styleNames(index, files, '#')]).toEqual([['#c', ['1.css']]]);
   });
 
   it('parses TSX and JavaScript', () => {

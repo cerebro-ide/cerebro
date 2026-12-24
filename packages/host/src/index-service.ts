@@ -14,6 +14,7 @@ import {
   saveIndex,
   selectorsIn,
   selectorsInPage,
+  styleNames,
   symbols,
   usageCounts,
   usages,
@@ -148,6 +149,12 @@ export class IndexService {
         last: rule?.last ?? line,
       };
     });
+  }
+
+  /** The classes (`.`) or ids (`#`) the worktree's style sheets have rules for, with their files. */
+  async styleNames(worktree: string, mark: '.' | '#') {
+    const { index, files } = await this.files(worktree);
+    return styleNames(index, files, mark);
   }
 
   /** Where markup names a class or an id (`.button`, `#main`). */

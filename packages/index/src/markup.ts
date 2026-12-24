@@ -37,15 +37,40 @@ export interface StyleName {
   to: number;
 }
 
-/** Those a file's markup names, in order. */
-export function* styleNamesIn(text: string): Generator<StyleName> {
+/** The strings a file's markup names classes or ids in, in order, each with its names' mark. */
+function* valuesIn(text: string): Generator<{ mark: '.' | '#'; from: number; to: number }> {
   for (const attribute of text.matchAll(ATTRIBUTE)) {
     const mark = attribute[1] === 'id' ? '#' : '.';
-    for (const { from, to } of stringsFrom(text, attribute.index + attribute[0].length)) {
-      for (const { 0: word, index } of text.slice(from, to).matchAll(/\S+/g)) {
-        const at = from + index;
-        yield { name: `${mark}${word}`, from: at, to: at + word.length };
-      }
+    for (const string of stringsFrom(text, attribute.index + attribute[0].length)) {
+      yield { mark, ...string };
     }
   }
+}
+
+/** Those a file's markup names, in order. */
+export function* styleNamesIn(text: string): Generator<StyleName> {
+  for (const { mark, from, to } of valuesIn(text)) {
+    for (const { 0: word, index } of text.slice(from, to).matchAll(/\S+/g)) {
+      const at = from + index;
+      yield { name: `${mark}${word}`, from: at, to: at + word.length };
+    }
+  }
+}
+
+/** An attribute's string up to where it's being written, on its line: not closed yet, it may be. */
+const WRITTEN = /(?<![-\w.$])(class|className|id)\s*=\s*(?:"[^"\n]*|'[^'\n]*)$/;
+
+/** Where a class or an id is being written at `offset`: its mark, and where it starts. */
+export function styleWrittenAt(
+  text: string,
+  offset: number,
+): { mark: '.' | '#'; from: number } | undefined {
+  const line = text.slice(text.lastIndexOf('\n', offset - 1) + 1, offset);
+  const attribute = WRITTEN.exec(line)?.[1];
+  const inside = attribute
+    ? { mark: attribute === 'id' ? ('#' as const) : ('.' as const) }
+    : [...valuesIn(text)].find(({ from, to }) => from <= offset && offset <= to);
+  if (!inside) return undefined;
+  const [written] = /[^\s"'`]*$/.exec(line) as RegExpExecArray;
+  return { mark: inside.mark, from: offset - written.length };
 }

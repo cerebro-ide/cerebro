@@ -223,10 +223,12 @@ describe('IndexService', () => {
       ui.receive(line);
     });
     writeFileSync(join(site, 'b.html'), '<p class="a">');
+    let given: { incomplete: boolean; items: object[] } | null = null;
     const asked = {
       definitions: vi.fn(() => []),
       definitionSpans: vi.fn(() => null),
       usages: vi.fn(() => []),
+      completions: vi.fn(() => Promise.resolve(given)),
       codeVision: vi.fn(() => [
         { name: 'p', line: 0, column: 0, usages: 5 },
         { name: '.a', line: 1, column: 0, usages: 5 },
@@ -265,6 +267,16 @@ describe('IndexService', () => {
     expect(await ui.request('lsp.usages', at(1))).toEqual([]);
     expect(await ui.request('lsp.usages', at(10, join(root, 'missing')))).toEqual([]);
     expect(asked.usages).toHaveBeenCalledTimes(2);
+    // What can go there: the style sheets' classes, before what its server gives.
+    const complete = async (column: number, worktree = site) => {
+      const list = await ui.request('lsp.completions', at(column, worktree));
+      return list && (list as { items: { label: string }[] }).items.map(({ label }) => label);
+    };
+    expect(await complete(10)).toEqual(['a']);
+    given = { incomplete: true, items: [{ label: 'p' }] };
+    expect(await complete(10)).toEqual(['a', 'p']);
+    expect(await complete(1)).toEqual(['p']);
+    expect(await complete(10, join(root, 'missing'))).toEqual(['p']);
     // Counted over the rule as its usages show, where they can be.
     const counts = async (worktree: string, usages = true) => {
       const found = await ui.request('lsp.codeVision', { ...rule, worktree, usages });

@@ -52,7 +52,7 @@ import {
   unstash,
 } from './shelf.js';
 import { IndexService } from './index-service.js';
-import { rulesIn, styleNameAt } from './style-names.js';
+import { rulesIn, styleCompletions, styleNameAt } from './style-names.js';
 import { bytesIfThere, differingFiles, foldersIn } from './folder-changes.js';
 import { filesByRipgrep, folderFiles, otherFiles } from './folder-files.js';
 import {
@@ -553,9 +553,19 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const { options, range } = formatOf(params);
     return servers.format(text(params, 'worktree'), fileOf(params), options, range);
   });
-  connection.onRequest('lsp.completions', (params) =>
-    servers.completions(text(params, 'worktree'), fileOf(params), placeOf(params)),
-  );
+  connection.onRequest('lsp.completions', async (params) => {
+    const worktree = text(params, 'worktree');
+    const [file, { path, ...at }] = [fileOf(params), placeOf(params)];
+    const [found, styles] = await Promise.all([
+      servers.completions(worktree, file, { path, ...at }),
+      styleCompletions(file, at, (mark) => index.styleNames(worktree, mark)).catch(() => []),
+    ]);
+    if (styles.length === 0) return found;
+    return {
+      incomplete: found?.incomplete ?? false,
+      items: [...styles, ...(found?.items ?? [])],
+    };
+  });
   // The item as the server gave it, kept by the UI: only the server reads it.
   connection.onRequest('lsp.prepareCalls', (params) =>
     servers.prepareCalls(text(params, 'worktree'), fileOf(params), placeOf(params)),
