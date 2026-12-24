@@ -738,9 +738,17 @@ describe('Annotate with Git Blame', () => {
     annotate('annotate.close')?.run({ file: at.id });
     // The commit before that changed the file, at its path there; where it's not, the line as is.
     host.answers['git.fileAt'] = () => null;
-    const context = { file: '/r/a.ts', worktree: '/r', line: 3, text: 'a\n' };
+    const context = {
+      file: '/r/a.ts',
+      worktree: '/r',
+      annotated: { path: 'a.ts', hash: 'HEAD' },
+      line: 3,
+      text: 'a\n',
+    };
+    const reads = host.params('git.fileAt').length;
     await annotate('annotate.previousRevision')?.run({ ...context, commit: ada });
     expect(open).toHaveBeenLastCalledWith(revisionTab('a.ts', bob.hash), 3);
+    expect(host.params('git.fileAt')).toHaveLength(reads + 1);
     annotate('annotate.close')?.run({ file: revisionTab('a.ts', bob.hash).id });
     // Where git can't say: likewise.
     delete host.answers['git.fileAt'];
