@@ -83,6 +83,9 @@ describe('npm packages that aren’t installed', () => {
     open('/w/gone');
     open('/w/has');
     await expect.poll(asked).toBe(3);
+    // The fake host answers in microtasks: the answer's been taken once a timer runs.
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(shown()).toEqual([first]);
     // A checkout, whose lockfile asks for others.
     lacking['/w/has'] = ['a', 'b', 'c', 'd', 'e'];
     (active() as { branch: string }).branch = 'feat/other';
