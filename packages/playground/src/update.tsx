@@ -21,6 +21,13 @@ import { globalSettings, save } from './settings.js';
 import { refreshAll } from './shelf.js';
 
 type UpdateMethod = 'merge' | 'rebase';
+/** What's chosen: Branch Default does as git's configuration says for the branch. */
+type Method = UpdateMethod | 'branchDefault';
+const METHODS: Readonly<Record<Method, string>> = {
+  merge: 'Merge',
+  rebase: 'Rebase',
+  branchDefault: 'Branch Default',
+};
 
 interface NoUpstream {
   kind: 'noUpstream';
@@ -69,10 +76,10 @@ const UNFINISHED = {
 } as const;
 
 /** Asks how to update, as IntelliJ's Update Project dialog; undefined when cancelled. */
-async function askMethod(): Promise<UpdateMethod | 'reset' | undefined> {
-  const method = signal(globalSettings.get('git.updateMethod') as UpdateMethod);
+async function askMethod(): Promise<Method | 'reset' | undefined> {
+  const method = signal(globalSettings.get('git.updateMethod') as Method);
   const silent = signal(false);
-  const handle = openDialog<UpdateMethod | 'reset'>({
+  const handle = openDialog<Method | 'reset'>({
     title: 'Update Project',
     width: 480,
     ok: { accept: () => method.peek() },
@@ -88,7 +95,7 @@ async function askMethod(): Promise<UpdateMethod | 'reset' | undefined> {
     ),
     content: () => [
       <div role="radiogroup" aria-label="Update method">
-        {(['merge', 'rebase'] as const).map((value) => (
+        {(Object.keys(METHODS) as Method[]).map((value) => (
           <label class="playground-rollback__option">
             <input
               type="radio"
@@ -98,7 +105,7 @@ async function askMethod(): Promise<UpdateMethod | 'reset' | undefined> {
                 method.set(value);
               }}
             />
-            {value === 'merge' ? 'Merge' : 'Rebase'}
+            {METHODS[value]}
           </label>
         ))}
       </div>,
@@ -370,7 +377,7 @@ async function resetToUpstream(
 async function takeUpstream(
   host: Host,
   worktree: string,
-  method: UpdateMethod,
+  method: Method,
   save: 'shelve' | 'stash',
   from?: UpdateFrom,
 ): Promise<NoUpstream | undefined> {
@@ -411,7 +418,7 @@ export async function updateProject(
   const method = from
     ? (given ?? 'rebase')
     : globalSettings.get('vcs.showUpdateOptions') === false
-      ? (globalSettings.get('git.updateMethod') as UpdateMethod)
+      ? (globalSettings.get('git.updateMethod') as Method)
       : await askMethod();
   if (method === undefined) return;
   const saveChanges = globalSettings.get('git.saveChanges') as 'shelve' | 'stash';

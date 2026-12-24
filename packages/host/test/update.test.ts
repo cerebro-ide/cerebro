@@ -7,6 +7,7 @@ import {
   acceptSide,
   continueUpdate,
   git,
+  type Git,
   listShelves,
   listStashes,
   savedMessage,
@@ -96,6 +97,36 @@ describe('updating the project, with real git', () => {
     commit(repo, 'mine');
     expect(await update(repo, rebase, git, git)).toMatchObject({ kind: 'updated', commits: 1 });
     expect(subjects(repo)).toEqual(['mine', 'theirs', 'first']);
+  });
+
+  it('merges or rebases as git’s configuration says, by Branch Default', async () => {
+    const { repo, upstream } = cloned();
+    const by = { ...merge, method: 'branchDefault' } as const;
+    /** Whether it rebased: no merge commit on top. */
+    const rebased = async (name: string) => {
+      upstream(name);
+      commit(repo, `mine ${name}`);
+      expect(await update(repo, by, git, git)).toMatchObject({ kind: 'updated' });
+      return run(repo, 'log', '-1', '--format=%p').trim().split(' ').length === 1;
+    };
+    // Set here, whatever the machine's own says.
+    run(repo, 'config', 'pull.rebase', 'false');
+    expect(await rebased('one')).toBe(false);
+    run(repo, 'config', 'pull.rebase', 'true');
+    expect(await rebased('two')).toBe(true);
+    // The branch's own first.
+    run(repo, 'config', 'branch.main.rebase', 'no');
+    expect(await rebased('three')).toBe(false);
+    run(repo, 'config', 'branch.main.rebase', 'merges');
+    run(repo, 'config', 'pull.rebase', 'false');
+    expect(await rebased('four')).toBe(true);
+    // Neither: a merge, git's own default.
+    const bare: Git = (cwd, args, env, input) =>
+      args[0] === 'config' ? Promise.reject(new Error('not set')) : git(cwd, args, env, input);
+    upstream('five');
+    commit(repo, 'mine five');
+    await update(repo, by, bare, git);
+    expect(run(repo, 'log', '-1', '--format=%p').trim().split(' ')).toHaveLength(2);
   });
 
   it('updates from another remote branch when asked (Pull’s with --rebase), without an upstream', async () => {

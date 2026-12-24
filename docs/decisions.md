@@ -7571,12 +7571,13 @@ are from its source (`GitUpdateProcess`, `GitMergeUpdater`, `GitRebaseUpdater`,
   either: its Ctrl+T is Go to Symbol in Workspace (Cerebro's choice, open to change). And the Push
   dialog's banner, when the remote has diverged, has IntelliJ's Update project…, which closes the
   dialog and updates.
-- **The dialog,** IntelliJ's "Update Project": Merge or Rebase (the setting's value to start with;
+- **The dialog,** IntelliJ's "Update Project": Merge, Rebase or Branch Default (the setting's value to start with;
   the choice is kept), with Don't show again. After that, it updates with the setting's method
   without asking, until Version Control → "Show options before update" is ticked again (IntelliJ's
   Show options before: Update, on its Confirmation page).
-- **Settings,** IntelliJ's, with its defaults: Version Control → Git's "Update method" (Merge or
-  Rebase; IntelliJ's Branch Default isn't there yet) and "Clean working tree using" (Shelve, or
+- **Settings,** IntelliJ's, with its defaults: Version Control → Git's "Update method" (Merge,
+  Rebase, or since 2026-12-24 Branch Default: as git pulls the branch, by its
+  `branch.<name>.rebase`, else `pull.rebase`, else a merge) and "Clean working tree using" (Shelve, or
   Stash). Global, as Use credential helper is (Cerebro's choice, open to change: IntelliJ keeps
   them by project).
 - **What it does,** as IntelliJ's `GitUpdateProcess`, in the host (`update.ts`):
@@ -7633,7 +7634,7 @@ are from its source (`GitUpdateProcess`, `GitMergeUpdater`, `GitRebaseUpdater`,
   main or master. Tracking is ticked to start with only for the same name's: a side branch updated
   from main shouldn't push there from then on. It's set once the fetch has gone through. Reset to
   the Remote Branch asks it too. Claude's choices, open to change.
-- **Not yet:** Branch Default, the warning before rebasing published commits, and several repositories at once. (Unshelving a
+- **Not yet:** the warning before rebasing published commits, and several repositories at once. (Unshelving a
   hunk whose lines moved, left out before, applies since 2026-11-13: decision "The shelf and the stash".)
 
 ## Reformat Code (2026-11-04)

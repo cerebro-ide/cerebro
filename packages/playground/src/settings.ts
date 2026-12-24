@@ -553,6 +553,7 @@ registry.register({
   options: [
     { value: 'merge', label: 'Merge' },
     { value: 'rebase', label: 'Rebase' },
+    { value: 'branchDefault', label: 'Branch Default' },
   ],
   scopes: ['global'],
 });

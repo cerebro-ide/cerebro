@@ -135,6 +135,7 @@ describe('Update Project', () => {
     expect(await radios()).toEqual([
       ['Merge', true],
       ['Rebase', false],
+      ['Branch Default', false],
     ]);
     await userEvent.click(shown.querySelectorAll('input[type="radio"]')[1] as HTMLElement);
     await press('OK');
@@ -148,7 +149,13 @@ describe('Update Project', () => {
     expect(await radios()).toEqual([
       ['Merge', false],
       ['Rebase', true],
+      ['Branch Default', false],
     ]);
+    await userEvent.click((await dialog()).querySelectorAll('input[type="radio"]')[2] as Element);
+    await press('OK');
+    await expect
+      .poll(() => host.params('git.update')[1])
+      .toEqual({ path: '/r', method: 'branchDefault', save: 'shelve' });
   });
 
   it('saves the documents first, as IntelliJ’s `VcsUpdateTask`', async () => {

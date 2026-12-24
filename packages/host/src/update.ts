@@ -235,13 +235,29 @@ async function fetched(
 }
 
 /**
+ * How git pulls the checked-out branch, as IntelliJ's Branch Default: its own `branch.<name>.rebase`,
+ * else `pull.rebase`; a merge unless they say to rebase, in any of the ways git has.
+ */
+async function branchDefault(worktree: string, run: Git): Promise<UpdateMethod> {
+  const branch = (await run(worktree, ['symbolic-ref', '--short', 'HEAD'])).trim();
+  const read = (key: string) =>
+    run(worktree, ['config', '--get', key]).then(
+      (value) => value.trim().toLowerCase(),
+      // Not set.
+      () => undefined,
+    );
+  const rebase = (await read(`branch.${branch}.rebase`)) ?? (await read('pull.rebase')) ?? 'false';
+  return ['false', 'no', 'off', '0'].includes(rebase) ? 'merge' : 'rebase';
+}
+
+/**
  * Updates the checked-out branch from its upstream, or from another remote branch (Pull's with
  * `--rebase`, as IntelliJ's); `remote` runs git's remote commands.
  */
 export async function update(
   worktree: string,
   options: {
-    method: UpdateMethod;
+    method: UpdateMethod | 'branchDefault';
     save: SaveChanges;
     from?: UpdateFrom;
     now?: Date;
@@ -255,8 +271,10 @@ export async function update(
     (await run(worktree, ['rev-list', '--count', `HEAD..${upstream}`])).trim(),
   );
   if (commits === 0) return { kind: 'nothing' };
+  const method =
+    options.method === 'branchDefault' ? await branchDefault(worktree, run) : options.method;
   const resume: Resume = {
-    method: options.method,
+    method,
     before: (await run(worktree, ['rev-parse', 'HEAD'])).trim(),
     commits,
   };
@@ -265,7 +283,7 @@ export async function update(
   // A rebase with local changes tries a fast-forward first, which needs nothing saved
   // (IntelliJ's `tryFastForwardMergeForRebaseUpdaters`).
   if (
-    options.method === 'rebase' &&
+    method === 'rebase' &&
     changes.length > 0 &&
     (await run(worktree, ['merge', '--ff-only', upstream]).then(
       () => true,
@@ -274,14 +292,14 @@ export async function update(
   ) {
     return updated(worktree, resume, run);
   }
-  if (await inTheWay(worktree, options.method, changes, upstream, run)) {
+  if (await inTheWay(worktree, method, changes, upstream, run)) {
     const message = savedMessage(options.now ?? new Date());
     resume.saved = await save(worktree, changes, options.save, message, run);
   }
   try {
     await run(
       worktree,
-      options.method === 'merge' ? ['merge', '--no-stat', '-v', upstream] : ['rebase', upstream],
+      method === 'merge' ? ['merge', '--no-stat', '-v', upstream] : ['rebase', upstream],
     );
   } catch (error) {
     if ((await unfinished(worktree, run)) !== undefined) return stopped(resume);

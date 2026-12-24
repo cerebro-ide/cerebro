@@ -1054,13 +1054,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('git.update', (params) => {
     const worktree = text(params, 'path');
     const p = params as { method?: unknown; save?: unknown };
-    if (p.method !== 'merge' && p.method !== 'rebase') {
-      throw new ResponseError(ErrorCodes.InvalidParams, 'method must be merge or rebase');
+    if (p.method !== 'merge' && p.method !== 'rebase' && p.method !== 'branchDefault') {
+      throw new ResponseError(
+        ErrorCodes.InvalidParams,
+        'method must be merge, rebase or branchDefault',
+      );
     }
     if (p.save !== 'shelve' && p.save !== 'stash') {
       throw new ResponseError(ErrorCodes.InvalidParams, 'save must be shelve or stash');
     }
-    const method: UpdateMethod = p.method;
+    const method: UpdateMethod | 'branchDefault' = p.method;
     const save: SaveChanges = p.save;
     const options = { method, save, ...updateFrom(params) };
     return recording(worktree, options.from ? 'Pull' : 'Update Project', git, () =>
