@@ -47,7 +47,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Quick fixes: Alt+Enter (2026-11-03)](#quick-fixes-altenter-2026-11-03): the language server's fixes at the caret, listed as IntelliJ's Show Context Actions, made as one edit; each keymap's keys
 - [Code completion (2026-11-03)](#code-completion-2026-11-03): the language server's completions as one types and on Ctrl+Space, an import with them, undone as one; each keymap's keys
 - [Quick Documentation (2026-11-03)](#quick-documentation-2026-11-03): the language server's hover, on the pointer resting on a symbol and on Ctrl+Q; its Markdown drawn as DOM, the definition highlighted; each keymap's keys; a symbol's link shows its documentation in place; the Documentation tool window, following the caret (changed 2026-12-23)
-- [JSON, CSS and HTML: a language server of Cerebro's own (2026-11-04)](#json-css-and-html-a-language-server-of-cerebros-own-2026-11-04): Microsoft's libraries behind LSP; schemas from the file or SchemaStore; plain text and per-file edits for Cerebro's client
+- [JSON, CSS and HTML: a language server of Cerebro's own (2026-11-04)](#json-css-and-html-a-language-server-of-cerebros-own-2026-11-04): Microsoft's libraries behind LSP; schemas from the file or SchemaStore; per-file edits for Cerebro's client
 - [Parameter Info (2026-11-04)](#parameter-info-2026-11-04): what's called at the caret, above it, on Ctrl+P and as arguments are typed; Escape passes a list not shown
 - [The Git Log (2026-11-04)](#the-git-log-2026-11-04): the Git tool window's commits of every branch and tag, with IntelliJ's graph and ref colours, a page at a time; the selected commit's files, diffs and details; the branches pane, the Branch filter and Refresh; the text, User, Date and Paths filters; a toolbar that keeps to its width (changed 2026-11-07); a commit's right-click menu (changed 2026-11-11); Go To Hash/Branch/Tag (2026-11-11); Go to Parent and Child Commit (2026-11-11); the branches pane's toolbar (2026-11-12); the Log follows the refs (2026-11-12); refs that don't fit as one mark (2026-11-13); a merge's files, those it changes against every parent, as IntelliJ's (changed 2026-11-13), and Show Changes to Parents (2026-11-13); Compare Before with Local for a rename (2026-11-13); Graph Options (2026-11-13), with Collapse and Expand Linear Branches (2026-12-21); Create Patch… (2026-11-13), from the Commit window and the Shelf too (2026-11-13); Open on GitHub in a commit's menu (2026-11-16), and for a file, opened or its link copied (2026-11-16); the graph laid out as IntelliJ's, the whole graph at once, with long edges cut short (changed 2026-12-18), and View Options' Long Edges (2026-12-18)
 - [The Switcher (2026-11-04)](#the-switcher-2026-11-04): Ctrl+Tab's popup of tool windows and open tabs, as IntelliJ's; letting Ctrl go opens the one selected; IntelliJ's mnemonics
@@ -2156,7 +2156,15 @@ Documentation").
   that). Enter leaves it.
 - **Each kind's icon** (added 2026-12-24) is Structure's: its letter in a circle. What's no symbol, a
   keyword or a file, has none, the names still lined up. Claude's choice, open to change.
-- **Not yet:** signature help; snippets and placeholders; IntelliJ's ranking
+- **A completion with places to fill in** (added 2026-12-24) has the caret in the first: between an
+  attribute's quotes in HTML, before a CSS property's `;` (its values listed at once, as VS Code's),
+  on `rgb(…)`'s first number, inside a JSON key's value, in a Bash `if`'s condition. Tab goes on to the
+  next, Shift+Tab back, and Tab past the last goes after it; Escape, or the caret moved out, ends it.
+  The servers are told snippets are taken: HTML, CSS, JSON and Bash send them, the last none of its
+  templates otherwise; TypeScript 7's and basedpyright's sent none with places where tried. CodeMirror
+  puts them in, from its own template, which LSP's is turned into. A choice is its first, and a place
+  written twice isn't filled in the second time by the first's name (Claude's choices, open to change).
+- **Not yet:** a snippet's choices offered; IntelliJ's ranking
   (CodeMirror's match score, then the server's order); Smart Completion (Ctrl+Shift+Space);
   completion in Python's e2e test, which the host's test covers.
 
@@ -2248,8 +2256,9 @@ editor, they give more. Claude's choices, open to change.
   that fix, one failed with "Unable to load schema from '/nodemon.json'" (measured).
 - **Answered as the client takes them:** the libraries write completions as snippets (`"name":
   "$1"`), and the CSS fixes as versioned edits, whatever the client says it takes. VS Code takes
-  both. The server turns them into plain text, and into edits per file, when the client doesn't
-  take them, as Cerebro's doesn't.
+  both. The server turns the edits into ones per file, as Cerebro's client takes them. It sends the
+  snippets as they are (changed 2026-12-24: they were turned into plain text until Cerebro's editor
+  took them).
 - **HTML's indent** (added 2026-11-16) is CodeMirror's, except that the children of `html`,
   `body`, `thead`, `tbody` and `tfoot` aren't indented, as IntelliJ's HTML code style has it by
   default (`HTML_DO_NOT_INDENT_CHILDREN_OF`, read from its source). Found as Move Statement's tests
@@ -2346,7 +2355,6 @@ editor, they give more. Claude's choices, open to change.
     resolve, a sheet is known by its file's name, so two of one name share theirs.
   - **Not yet:** in `.ts` files; a name a bundler camel-cases (`styles.isOpen` of `.is-open`); renaming.
 - **Not yet:**
-  - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.
 
 ## Parameter Info (2026-11-04)

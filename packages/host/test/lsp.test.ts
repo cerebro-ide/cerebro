@@ -495,6 +495,13 @@ describe('completions', () => {
       { label: 'b', documentation: '*Two*' },
     ]);
     // A server that tells no more of them: none to ask; a list on its own: all there is.
+    // A snippet, after which VS Code would ask again.
+    const command = { title: 'Suggest', command: 'editor.action.triggerSuggest' };
+    const css = { label: 'color', insertText: 'color: $0;', insertTextFormat: 2, command };
+    expect(completionsOf([css, { ...css, command: { command: 'x' } }], false).items).toEqual([
+      { label: 'color', insert: 'color: $0;', snippet: true, asksAgain: true },
+      { label: 'color', insert: 'color: $0;', snippet: true },
+    ]);
     expect(completionsOf([items[0]], false)).toEqual({
       incomplete: false,
       items: [{ label: 'alpha', kind: 'property', detail: 'number', sortText: '11' }],

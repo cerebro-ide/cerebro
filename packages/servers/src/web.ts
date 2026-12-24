@@ -25,15 +25,12 @@ import {
 import {
   createConnection,
   DiagnosticSeverity,
-  InsertTextFormat,
   MarkupKind,
   StreamMessageReader,
   StreamMessageWriter,
   TextDocuments,
   TextDocumentSyncKind,
   type CodeAction,
-  type CompletionItem,
-  type CompletionList,
   type Diagnostic,
   type FormattingOptions,
   type Range,
@@ -70,33 +67,6 @@ export function catalogSchemas(text: string): SchemaConfiguration[] {
   return (schemas ?? []).flatMap(({ url, fileMatch }) =>
     url && fileMatch?.length ? [{ uri: url, fileMatch }] : [],
   );
-}
-
-/**
- * A snippet as the text it puts in: each placeholder's text (a choice's first), no tab stops. The
- * libraries write snippets whatever the client takes (VS Code takes them).
- */
-export function plainText(snippet: string): string {
-  let text = snippet;
-  // Innermost first, until none is left.
-  for (let last = ''; last !== text;) {
-    last = text;
-    text = text
-      .replace(/\$\{\d+\|([^,|]*)[^|]*\|\}/g, '$1')
-      .replace(/\$\{\d+:((?:[^${}\\]|\\.)*)\}/g, '$1');
-  }
-  // An escaped `$` isn't a tab stop.
-  return text.replace(/\\([$}\\])|\$\{\d+\}|\$\d+/g, (_, escaped?: string) => escaped ?? '');
-}
-
-/** A completion as plain text, for a client that takes no snippets. */
-export function withoutSnippet(item: CompletionItem): CompletionItem {
-  if (item.insertTextFormat !== InsertTextFormat.Snippet) return item;
-  const plain: CompletionItem = { ...item, insertTextFormat: InsertTextFormat.PlainText };
-  if (item.insertText !== undefined) plain.insertText = plainText(item.insertText);
-  if (item.textEdit)
-    plain.textEdit = { ...item.textEdit, newText: plainText(item.textEdit.newText) };
-  return plain;
 }
 
 /**
@@ -159,7 +129,6 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
   const isJSON = (document: TextDocument) =>
     document.languageId === 'json' || document.languageId === 'jsonc';
   const served = webServer();
-  let snippets = false;
   let folders: string[] = [];
   const links = (document: TextDocument): Link[] =>
     linksIn(document, { html, css, sheet: sheets[document.languageId] });
@@ -174,9 +143,8 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     return { service: css, sheet: styles.sheet, parsed: css.parseStylesheet(styles.sheet) };
   };
 
-  connection.onInitialize(({ capabilities, workspaceFolders }) => {
+  connection.onInitialize(({ workspaceFolders }) => {
     folders = (workspaceFolders ?? []).map(({ uri }) => pathOf(uri));
-    snippets = capabilities.textDocument?.completion?.completionItem?.snippetSupport === true;
     return {
       capabilities: {
         textDocumentSync: TextDocumentSyncKind.Incremental,
@@ -304,17 +272,11 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     const document = documents.get(textDocument.uri);
     if (!document) return null;
     const at = sheetAt(textDocument.uri, position);
-    let list: CompletionList | null;
-    if (isJSON(document)) {
-      list = await json.doComplete(document, position, json.parseJSONDocument(document));
-    } else if (at) {
-      list = await at.service.doComplete2(at.sheet, position, at.parsed, completing);
-    } else {
-      const parsed = html.parseHTMLDocument(document);
-      list = await html.doComplete2(document, position, parsed, completing);
-    }
-    if (!list || snippets) return list;
-    return { ...list, items: list.items.map(withoutSnippet) };
+    // Snippets, whatever the client takes, as the libraries write them: the host takes them.
+    if (isJSON(document))
+      return json.doComplete(document, position, json.parseJSONDocument(document));
+    if (at) return at.service.doComplete2(at.sheet, position, at.parsed, completing);
+    return html.doComplete2(document, position, html.parseHTMLDocument(document), completing);
   });
 
   connection.onDocumentSymbol(({ textDocument }) => {

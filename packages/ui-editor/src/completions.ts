@@ -6,7 +6,9 @@
 // deleted first, `calcDefaultIdentifierEnd`). A server that gives those only when asked
 // (TypeScript's) is asked again once it's chosen; its edits join the completion's in the undo history, as
 // one change. What the one selected is and what its comments say shows beside the list, as
-// IntelliJ's documentation popup, asked for as it's selected where the server gives it only then.
+// IntelliJ's documentation popup, asked for as it's selected where the server gives it only then. One
+// with places to fill in (a snippet) has the caret in the first, Tab going on to the next, as a live
+// template's in IntelliJ.
 
 import {
   acceptCompletion,
@@ -15,6 +17,7 @@ import {
   currentCompletions,
   moveCompletionSelection,
   pickedCompletion,
+  snippet,
   startCompletion,
   type Completion,
   type CompletionContext,
@@ -28,10 +31,12 @@ import {
   type EditorState,
   type Extension,
   type Text,
+  type Transaction,
 } from '@codemirror/state';
 import { keymap, type EditorView } from '@codemirror/view';
 import { documentationView, highlighterOf, type OpenLink } from './documentation.js';
 import { joinedToLast } from './history.js';
+import { snippetTemplate } from './snippet-template.js';
 import type { Place } from './usages.js';
 import { actionKeys } from './actions.js';
 
@@ -56,6 +61,10 @@ export interface CompletionItem {
   /** The edit that puts it in; else `insert` (or the label) replaces the word before the caret. */
   edit?: CompletionEdit;
   insert?: string;
+  /** Its text is a snippet, as LSP writes one: places to fill in, `$1`, `${2:named}`. */
+  snippet?: boolean;
+  /** Once it's in, what can go at the caret is asked: a CSS property's values. */
+  asksAgain?: boolean;
   /** Edits elsewhere that it needs (an import). */
   extraEdits?: readonly CompletionEdit[];
   /** What it is and what its comments say, as Markdown, when given with it. */
@@ -114,7 +123,7 @@ function acceptReplacing(view: EditorView): boolean {
 const offset = (text: Text, at: Place) => text.line(at.line + 1).from + at.column;
 
 /** A completion waiting for its other edits, by a key of its own: the changes made since. */
-const waitFor = StateEffect.define<object>();
+const waitFor = StateEffect.define<{ key: object; since: ChangeSet }>();
 const doneWaiting = StateEffect.define<object>();
 const waiting = StateField.define<ReadonlyMap<object, ChangeSet>>({
   create: () => new Map(),
@@ -125,7 +134,7 @@ const waiting = StateField.define<ReadonlyMap<object, ChangeSet>>({
     }
     for (const effect of tr.effects) {
       // From the text before the completion went in: what the server's places are in.
-      if (effect.is(waitFor)) next = new Map(next).set(effect.value, tr.changes);
+      if (effect.is(waitFor)) next = new Map(next).set(effect.value.key, effect.value.since);
       if (effect.is(doneWaiting)) {
         const left = new Map(next);
         left.delete(effect.value);
@@ -157,29 +166,44 @@ function apply(
   const main = item.edit
     ? { ...edit(item.edit), to: Math.max(offset(before, item.edit.to), to) }
     : { from, to, insert: item.insert ?? item.label };
-  const changes = ChangeSet.of([main, ...(item.extraEdits ?? []).map(edit)], before.length);
-  const key = {};
-  const asks = item.extraEdits === undefined && item.resolve !== undefined && resolve;
-  view.dispatch({
-    changes,
-    selection: { anchor: changes.mapPos(main.to, 1) },
-    userEvent: 'input.complete',
-    annotations: pickedCompletion.of(completion),
-    ...(asks ? { effects: waitFor.of(key) } : {}),
+  const alongside = (edits: readonly CompletionEdit[], since: ChangeSet) => ({
+    changes: ChangeSet.of(edits.map(edit), before.length).map(since),
+    annotations: joinedToLast.of(true),
   });
-  if (!asks) return;
-  void resolve(item).then(
-    (details) => {
-      const since = view.state.field(waiting).get(key) as ChangeSet;
-      view.dispatch({
-        changes: ChangeSet.of((details?.edits ?? []).map(edit), before.length).map(since),
-        effects: doneWaiting.of(key),
-        annotations: joinedToLast.of(true),
-      });
-    },
-    () => {
-      view.dispatch({ effects: doneWaiting.of(key) });
-    },
+  const { state } = view;
+  const put = (tr: Transaction) => {
+    view.dispatch(tr);
+    if (item.extraEdits) view.dispatch(alongside(item.extraEdits, tr.changes));
+    else if (item.resolve !== undefined && resolve) {
+      const key = {};
+      view.dispatch({ effects: waitFor.of({ key, since: tr.changes }) });
+      void resolve(item).then(
+        (details) => {
+          const since = view.state.field(waiting).get(key) as ChangeSet;
+          view.dispatch({
+            ...alongside(details?.edits ?? [], since),
+            effects: doneWaiting.of(key),
+          });
+        },
+        () => {
+          view.dispatch({ effects: doneWaiting.of(key) });
+        },
+      );
+    }
+    if (item.asksAgain) startCompletion(view);
+  };
+  if (item.snippet) {
+    const { from, to, insert } = main;
+    snippet(snippetTemplate(insert))({ state, dispatch: put }, completion, from, to);
+    return;
+  }
+  put(
+    state.update({
+      changes: main,
+      selection: { anchor: main.from + main.insert.length },
+      userEvent: 'input.complete',
+      annotations: pickedCompletion.of(completion),
+    }),
   );
 }
 

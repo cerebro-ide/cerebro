@@ -15,10 +15,8 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 import {
   CATALOG,
   catalogSchemas,
-  plainText,
   serveWeb,
   withChanges,
-  withoutSnippet,
   type Fetch,
   type WebOptions,
 } from '../src/web.js';
@@ -41,8 +39,8 @@ interface Problem {
   source?: string;
 }
 
-/** The server, in this process, and a client of it that takes no snippets unless told. */
-async function start(options: WebOptions = { catalog: null }, snippetSupport = false) {
+/** The server, in this process, and a client of it. */
+async function start(options: WebOptions = { catalog: null }) {
   const toServer = new PassThrough();
   const toClient = new PassThrough();
   serveWeb(toServer, toClient, options);
@@ -64,7 +62,7 @@ async function start(options: WebOptions = { catalog: null }, snippetSupport = f
   await client.sendRequest('initialize', {
     processId: null,
     rootUri: null,
-    capabilities: { textDocument: { completion: { completionItem: { snippetSupport } } } },
+    capabilities: {},
   });
   void client.sendNotification('initialized', {});
   let version = 0;
@@ -126,17 +124,14 @@ describe('JSON', () => {
     expect(JSON.stringify(hover)).toContain('What it’s called');
   });
 
-  it('completes a schema’s keys, as plain text unless the client takes snippets', async () => {
+  it('completes a schema’s keys, as snippets', async () => {
     writeFileSync(
       join(root, 'keys.schema.json'),
       JSON.stringify({ type: 'object', properties: { name: { type: 'string' } } }),
     );
     const text = '{\n  "$schema": "./keys.schema.json",\n  \n}\n';
-    const plain = await start();
-    const { uri } = await plain.open('keys.json', 'json', text);
-    expect(texts(await plain.ask('textDocument/completion', uri, 2, 2))).toContain('"name": ""');
-    const snippets = await start({ catalog: null }, true);
-    await snippets.open('keys.json', 'json', text);
+    const snippets = await start();
+    const { uri } = await snippets.open('keys.json', 'json', text);
     expect(texts(await snippets.ask('textDocument/completion', uri, 2, 2))).toContain(
       '"name": "$1"',
     );
@@ -318,7 +313,7 @@ describe('CSS', () => {
     expect(await server.ask('textDocument/prepareRename', uri, 0, 3)).toBeNull();
   });
 
-  it('says what a property is, and completes properties, as plain text', async () => {
+  it('says what a property is, and completes properties', async () => {
     const server = await start();
     const { uri } = await server.open('c.less', 'less', '.a { width: 1px; }\n');
     const hover = await server.ask<{ contents: { value: string } }>(
@@ -330,7 +325,7 @@ describe('CSS', () => {
     expect(hover.contents.value).toContain('width');
     const typed = await server.open('d.css', 'css', '.a { colo }\n');
     expect(texts(await server.ask('textDocument/completion', typed.uri, 0, 9))).toContain(
-      'color: ;',
+      'color: $0;',
     );
   });
 });
@@ -411,7 +406,7 @@ describe('HTML', () => {
     const server = await start();
     const { uri, problems } = await server.open('s2.html', 'html', '<p style="">x</p>\n');
     expect(problems).toEqual([]);
-    expect(texts(await server.ask('textDocument/completion', uri, 0, 10))).toContain('color: ;');
+    expect(texts(await server.ask('textDocument/completion', uri, 0, 10))).toContain('color: $0;');
   });
 
   it('finds no problems in what isn’t CSS: another language, a template, an entity', async () => {
@@ -547,22 +542,6 @@ describe('folding', () => {
   });
 });
 
-describe('withoutSnippet', () => {
-  it('puts in plain text, where it’s put or as its edit, and leaves plain text alone', () => {
-    const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
-    expect(withoutSnippet({ label: 'a', insertText: 'a($1)', insertTextFormat: 2 })).toEqual({
-      label: 'a',
-      insertText: 'a()',
-      insertTextFormat: 1,
-    });
-    expect(
-      withoutSnippet({ label: 'b', textEdit: { range, newText: 'b: $0' }, insertTextFormat: 2 }),
-    ).toEqual({ label: 'b', textEdit: { range, newText: 'b: ' }, insertTextFormat: 1 });
-    const plain = { label: 'c', insertText: '$1' };
-    expect(withoutSnippet(plain)).toBe(plain);
-  });
-});
-
 describe('withChanges', () => {
   it('gives an action’s edits by file, leaving out what isn’t an edit to a file’s text', () => {
     const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } };
@@ -585,13 +564,5 @@ describe('withChanges', () => {
       }),
     ).toEqual({ title: 'Fix', edit: { changes: { 'file:///a.css': [{ range, newText: 'x' }] } } });
     expect(withChanges({ title: 'None' })).toEqual({ title: 'None', edit: { changes: {} } });
-  });
-});
-
-describe('plainText', () => {
-  it('puts in a snippet’s text: placeholders’ text, a choice’s first, no tab stops', () => {
-    expect(plainText('"name": "$1"')).toBe('"name": ""');
-    expect(plainText('width: $0;')).toBe('width: ;');
-    expect(plainText('${1:a ${2:b}} ${3|x,y|} ${4} \\$5 \\}')).toBe('a b x  $5 }');
   });
 });

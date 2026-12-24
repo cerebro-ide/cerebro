@@ -664,6 +664,28 @@ describe('CodeEditor', () => {
     expect(document.text.get().toString()).toBe('    line');
   });
 
+  it('keeps its caret when given the focus back, the page then busy a while', async () => {
+    const root = mount({ path: 'a.ts', text: 'export function run() {}' });
+    const content = root.querySelector('.cm-content') as HTMLElement;
+    const view = EditorView.findFromDOM(content) as EditorView;
+    view.focus();
+    view.dispatch({ selection: { anchor: 16 } });
+    // As a popup's field takes it, and the popup gives it back.
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
+    field.select();
+    await expect.poll(() => view.hasFocus).toBe(false);
+    await new Promise((done) => setTimeout(done, 50));
+    content.focus();
+    field.remove();
+    // Longer than CodeMirror's 200 ms for telling the browser's move of the caret from the user's.
+    const start = performance.now();
+    while (performance.now() - start < 300);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(view.state.selection.main.head).toBe(16);
+  });
+
   it('reveals a position without taking the focus, when asked', async () => {
     const field = document.createElement('input');
     document.body.append(field);
