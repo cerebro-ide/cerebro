@@ -87,6 +87,16 @@ function* meant(path: string, from: string): Generator<string> {
   yield* [partial, partial + extension, `${path}/_index.scss`, `${path}/index.scss`, `${path}.css`];
 }
 
+/** The folders a file's in, the nearest first, up to `within`. */
+function above(from: string, within: string): string[] {
+  const folders = [paths.dirname(from)];
+  for (let at = paths.dirname(from); at.length > within.length;) {
+    at = paths.dirname(at);
+    folders.push(at);
+  }
+  return folders;
+}
+
 /**
  * The file a link goes to, from the file it's in, and the folder it's from; undefined for one to no
  * file there. One from the root (`/`) is from the nearest folder above that has it: which one the
@@ -99,18 +109,32 @@ export async function linked(
   isFile: (path: string) => Promise<boolean>,
 ): Promise<{ target: string; root: string } | undefined> {
   const path = decoded(link);
-  const folders = [paths.dirname(from)];
-  if (path.startsWith('/')) {
-    for (let at = paths.dirname(from); at.length > within.length; at = paths.dirname(at)) {
-      folders.push(paths.dirname(at));
-    }
-  }
-  for (const folder of folders) {
+  for (const folder of path.startsWith('/') ? above(from, within) : [paths.dirname(from)]) {
     for (const target of meant(paths.join(folder, path), from)) {
       if (await isFile(target)) return { target, root: folder };
     }
   }
   return undefined;
+}
+
+/**
+ * Whether a link that goes to no file is a mistake. Not one from the root, which a server may answer
+ * from anywhere; nor one without an extension, as an app's route is; nor one into a package that a
+ * bundler looks up. Sass's and Less's aren't told: theirs are from the style sheet they make.
+ */
+export async function broken(
+  link: string,
+  from: string,
+  within: string,
+  isThere: (path: string) => Promise<boolean>,
+): Promise<boolean> {
+  if (PREPROCESSED.test(from) || link.startsWith('/') || !/\.[a-z]\w*$/i.test(link)) return false;
+  const [first] = decoded(link).split('/') as [string];
+  if (first.startsWith('.')) return true;
+  for (const folder of above(from, within)) {
+    if (await isThere(paths.join(folder, 'node_modules', first))) return false;
+  }
+  return true;
 }
 
 /** Where the file a link goes to (from the folder `root`), and the file it's in, are and will be. */

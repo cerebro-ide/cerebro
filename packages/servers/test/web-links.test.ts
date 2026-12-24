@@ -16,6 +16,12 @@ import { URI } from 'vscode-uri';
 import { webServer } from '../src/index.js';
 import { serveWeb } from '../src/web.js';
 
+interface Problem {
+  range: { start: { line: number; character: number } };
+  message: string;
+  severity: number;
+}
+
 let clients: MessageConnection[] = [];
 let roots: string[] = [];
 
@@ -46,6 +52,18 @@ async function start(files: Record<string, string>) {
   client.listen();
   const uri = (name: string) => URI.file(join(root, name)).toString();
   const nameOf = (of: string) => of.slice(uri('').length).replace(/^\//, '');
+  const said = new Map<string, string[]>();
+  client.onNotification(
+    'textDocument/publishDiagnostics',
+    (params: { uri: string; diagnostics: Problem[] }) => {
+      said.set(
+        nameOf(params.uri),
+        params.diagnostics.map(({ range: { start }, message, severity }) =>
+          [start.line, start.character, severity, message].join(' '),
+        ),
+      );
+    },
+  );
   await client.sendRequest('initialize', {
     processId: null,
     capabilities: {},
@@ -88,7 +106,10 @@ async function start(files: Record<string, string>) {
     );
     return found && !Array.isArray(found) ? nameOf(found.uri) : found;
   };
-  return { root, open, move, goTo };
+  /** The problems said of a file, last. */
+  const problems = (name: string) => said.get(name);
+  const changed = () => client.sendNotification('workspace/didChangeWatchedFiles', { changes: [] });
+  return { root, open, move, goTo, problems, changed };
 }
 
 describe('the files a page or a style sheet links to', () => {
@@ -228,5 +249,31 @@ describe('the files a page or a style sheet links to', () => {
     expect(await goTo('a.json', 'a.png')).toBeNull();
     await open('../beside.css');
     expect(await goTo('../beside.css', 'beside')).not.toBeNull();
+  });
+
+  it('are said where there’s no such file, until there is', async () => {
+    const { root, open, problems, changed } = await start({
+      'site/index.html':
+        '<img src="img/a.png"><a href="docs/">\n<a href="about"></a><img src="/b.png"><script src="here.js"></script>',
+      'site/here.js': '',
+      'site/a.css':
+        '@import "kit/all.css";\n@import "./none.css";\n@import "tailwind";\nb { colr: red }\n',
+      'node_modules/kit/package.json': '{}',
+      'a.scss': 'b { background: url(none.png) }\n',
+      'a.json': '{ "a": "none.png" }',
+    });
+    for (const name of ['site/index.html', 'site/a.css', 'a.scss', 'a.json']) await open(name);
+    await expect
+      .poll(() => problems('site/index.html'))
+      .toEqual(["0 10 2 Cannot resolve file 'a.png'"]);
+    await expect
+      .poll(() => problems('site/a.css'))
+      .toEqual(["3 4 2 Unknown property: 'colr'", "1 9 2 Cannot resolve file 'none.css'"]);
+    await expect.poll(() => problems('a.scss')).toEqual([]);
+    await expect.poll(() => problems('a.json')).toEqual([]);
+    mkdirSync(join(root, 'site/img'));
+    writeFileSync(join(root, 'site/img/a.png'), '');
+    await changed();
+    await expect.poll(() => problems('site/index.html')).toEqual([]);
   });
 });

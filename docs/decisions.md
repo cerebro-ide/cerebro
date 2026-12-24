@@ -2282,12 +2282,15 @@ editor, they give more. Claude's choices, open to change.
   - One from the root (`/css/main.css`) goes to the nearest folder above the page that has it, as
     which folder the site is served from, the files don't say. A bundler's `public` folder isn't
     looked in.
+  - One that goes to no file is a warning, "Cannot resolve file 'main.css'" (added 2026-12-24), said
+    again as files come and go. Not one from the root or without an extension, which a server or an
+    app's routes may answer, nor into a package in `node_modules`, nor any in Sass and Less, whose
+    `url()`s are from the style sheet they make.
   - Left alone: links to no file there, those with a template's or Sass's marks (`{`), those of a page
     with a `<base>`, and a bundler's `~module`.
   - On this repository a rename takes 1.3 s to ask the first time, the servers starting, and 50 ms
     after (measured).
-  - **Not yet:** `srcset`, `composes: a from './b.css'`, links to a folder; problems for links that go
-    nowhere; paths completed.
+  - **Not yet:** `srcset`, `composes: a from './b.css'`, links to a folder; paths completed.
 - **From a class to its styles** (added 2026-12-24): Go to Declaration, a Ctrl+click and Quick Definition
   on a class or an id in HTML's and JSX's `class`, `className` and `id` go to the rules that name it, or
   list them by their selectors, as WebStorm's (from memory, a claim). JSX's strings within braces count

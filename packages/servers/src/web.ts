@@ -19,6 +19,7 @@ import {
 } from 'vscode-json-languageservice';
 import {
   createConnection,
+  DiagnosticSeverity,
   InsertTextFormat,
   StreamMessageReader,
   StreamMessageWriter,
@@ -38,7 +39,7 @@ import { URI } from 'vscode-uri';
 import { stylesIn } from './html-styles.js';
 import { webServer } from './index.js';
 import { projectFiles } from './project-files.js';
-import { linked, linksIn, relinked, type Link } from './web-links.js';
+import { broken, linked, linksIn, relinked, type Link } from './web-links.js';
 
 /** Fetches a schema by its address: a file's from disk, any other over the network. */
 export type Fetch = (uri: string) => Promise<string>;
@@ -112,8 +113,9 @@ const LINKING = ['.html', '.htm', '.css', '.scss', '.less'];
 /** An address's path, the same however a client writes it (a Windows drive's case and colon). */
 const pathOf = (uri: string) => URI.parse(URI.parse(uri).toString()).path;
 const uriOf = (path: string) => URI.from({ scheme: 'file', path });
-const isFile = async (path: string) =>
-  (await stat(uriOf(path).fsPath).catch(() => undefined))?.isFile() === true;
+const statOf = (path: string) => stat(uriOf(path).fsPath).catch(() => undefined);
+const isFile = async (path: string) => (await statOf(path))?.isFile() === true;
+const isThere = async (path: string) => (await statOf(path)) !== undefined;
 
 export interface WebOptions {
   fetch?: Fetch;
@@ -185,7 +187,29 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     };
   });
 
-  /** Sends a file's problems: JSON's, against its schema, style sheets', and the CSS's in HTML. */
+  /** The folder a file's in, of those opened, or the root. */
+  const folderOf = (path: string) => folders.find((folder) => path.startsWith(`${folder}/`)) ?? '/';
+
+  /** The links to files that aren't there, as IntelliJ says it. */
+  const brokenLinks = async (document: TextDocument): Promise<Diagnostic[]> => {
+    const from = pathOf(document.uri);
+    const folder = folderOf(from);
+    const found = await Promise.all(
+      links(document).map(async ({ range, path }): Promise<Diagnostic[]> => {
+        if (await linked(path, from, folder, isThere)) return [];
+        if (!(await broken(path, from, folder, isThere))) return [];
+        const message = `Cannot resolve file '${path.slice(path.lastIndexOf('/') + 1)}'`;
+        const { Warning: severity } = DiagnosticSeverity;
+        return [{ range, severity, message, source: document.languageId }];
+      }),
+    );
+    return found.flat();
+  };
+
+  /**
+   * Sends a file's problems: JSON's, against its schema, style sheets', the CSS's in HTML, and links
+   * to files that aren't there.
+   */
   const validate = async (document: TextDocument) => {
     // The document changes in place as it's edited: its version as it was, here.
     const { version } = document;
@@ -208,6 +232,7 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
           .filter(({ range }) => styles.has(range.start));
       }
     }
+    if (!isJSON(document)) diagnostics.push(...(await brokenLinks(document)));
     // Only for the text it was worked out from.
     if (documents.get(document.uri)?.version !== version) return;
     void connection.sendDiagnostics({ uri: document.uri, version, diagnostics });
@@ -227,6 +252,11 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
 
   documents.onDidChangeContent(({ document }) => {
     void validate(document);
+  });
+
+  // A file linked to may have come or gone.
+  connection.onDidChangeWatchedFiles(() => {
+    for (const document of documents.all()) if (!isJSON(document)) void validate(document);
   });
 
   connection.onHover(({ textDocument, position }) => {
@@ -290,9 +320,6 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     format(textDocument.uri, range, options),
   );
 
-  /** The folder a file's in, of those opened. */
-  const folderOf = (path: string) => folders.find((folder) => path.startsWith(`${folder}/`));
-
   connection.onDefinition(async ({ textDocument, position }) => {
     const document = documents.get(textDocument.uri);
     if (!document || isJSON(document)) return null;
@@ -303,7 +330,7 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     );
     if (link) {
       const from = pathOf(document.uri);
-      const found = await linked(link.path, from, folderOf(from) ?? '/', isFile);
+      const found = await linked(link.path, from, folderOf(from), isFile);
       if (!found) return null;
       const start = { line: 0, character: 0 };
       return { uri: uriOf(found.target).toString(), range: { start, end: start } };
