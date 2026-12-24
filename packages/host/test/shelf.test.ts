@@ -14,6 +14,8 @@ import {
   acceptSide,
   clearStashes,
   deleteShelf,
+  listAllShelves,
+  restoreShelf,
   renameShelf,
   dropStash,
   EMPTY_TREE,
@@ -202,6 +204,42 @@ describe('the shelf', () => {
     expect(read(repo, 'a.txt')).toBe('shelved');
   });
 
+  it('keeps what’s deleted for a week, to restore or delete for good', async () => {
+    const repo = repository('deleted');
+    const DAY = 24 * 60 * 60 * 1000;
+    const aside = async (text: string) => {
+      writeFileSync(join(repo, 'a.txt'), text);
+      return shelve(repo, await listChanges(repo), text, git);
+    };
+    const all = async () =>
+      (await listAllShelves(repo, git)).map((s) => [s.message, s.deleted] as const);
+    const one = await aside('one');
+    const at = Date.now();
+    await deleteShelf(repo, one, git, () => at);
+    expect(await all()).toEqual([['one', at]]);
+    expect(await listShelves(repo, git)).toEqual([]);
+    // Not on the shelf, it can't be unshelved; restored, it can.
+    await expect(unshelve(repo, one, git)).rejects.toThrow('No shelved changes');
+    await restoreShelf(repo, one, git);
+    expect(await all()).toEqual([['one', undefined]]);
+    await expect(restoreShelf(repo, one, git)).rejects.toThrow(`No deleted shelved changes ${one}`);
+    await unshelve(repo, one, git);
+    expect(await all()).toEqual([['one', expect.any(Number)]]);
+    // Deleted there, for good.
+    await deleteShelf(repo, one, git);
+    expect(await all()).toEqual([]);
+    await expect(deleteShelf(repo, one, git)).rejects.toThrow(`No shelved changes ${one}`);
+    // Older than a week, it goes as another is deleted.
+    const old = await aside('old');
+    await deleteShelf(repo, old, git, () => at);
+    const kept = await aside('kept');
+    await deleteShelf(repo, kept, git, () => at + 6 * DAY);
+    expect(await all()).toHaveLength(2);
+    const last = await aside('last');
+    await deleteShelf(repo, last, git, () => at + 8 * DAY);
+    expect((await all()).map(([message]) => message).sort()).toEqual(['kept', 'last']);
+  });
+
   it('says why when git can’t merge a list either, nothing changed', async () => {
     const repo = repository('no-merge');
     writeFileSync(join(repo, 'a.txt'), 'shelved');
@@ -296,6 +334,12 @@ describe('the shelf', () => {
     expect(await listChangesBetween(repo, base, commit)).toEqual([
       { path: 'a.txt', status: 'modified' },
     ]);
+    // Those taken are a list of their own, recently deleted.
+    const [taken] = (await listAllShelves(repo, git)).filter((s) => s.deleted !== undefined);
+    expect(taken).toMatchObject({ message: 'Aside', base });
+    expect(
+      (await listChangesBetween(repo, base, taken?.commit as string)).map((c) => c.path).sort(),
+    ).toEqual(['moved.txt', 'new.txt']);
     await unshelve(repo, id, git, ['a.txt']);
     expect(read(repo, 'a.txt')).toBe('changed');
     expect(await listShelves(repo, git)).toEqual([]);

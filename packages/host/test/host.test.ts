@@ -1212,30 +1212,38 @@ describe('ignored files and rolling back', () => {
     expect(
       await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Aside' }),
     ).toEqual([{ path: 'b.txt', status: 'untracked' }]);
-    const [shelf] = (await ui.request('git.shelves', { path: dir })) as { id: string }[];
+    /** Those on the shelf, not the recently deleted. */
+    const lists = async () =>
+      (
+        (await ui.request('git.shelves', { path: dir })) as { id: string; deleted?: number }[]
+      ).filter((s) => s.deleted === undefined);
+    const [shelf] = await lists();
     await ui.request('git.unshelve', { path: dir, id: shelf?.id, files: ['a.txt'] });
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('changed');
     await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Again' });
-    const [again] = (await ui.request('git.shelves', { path: dir })) as { id: string }[];
+    const [again] = await lists();
     await ui.request('git.renameShelf', { path: dir, id: again?.id, message: 'Renamed' });
-    expect(await ui.request('git.shelves', { path: dir })).toMatchObject([{ message: 'Renamed' }]);
+    expect(await lists()).toMatchObject([{ message: 'Renamed' }]);
     // Without files, all of it.
     expect(await ui.request('git.unshelve', { path: dir, id: again?.id })).toBe('done');
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('changed');
-    expect(await ui.request('git.shelves', { path: dir })).toEqual([]);
+    expect(await lists()).toEqual([]);
     await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Third' });
-    const [third] = (await ui.request('git.shelves', { path: dir })) as { id: string }[];
+    const [third] = await lists();
     // In conflict with the file as it is: on the shelf until said to be resolved.
     writeFileSync(join(dir, 'a.txt'), 'since');
     expect(await ui.request('git.unshelve', { path: dir, id: third?.id })).toBe('conflicts');
-    expect(await ui.request('git.shelves', { path: dir })).toHaveLength(1);
+    expect(await lists()).toHaveLength(1);
     await ui.request('git.acceptSide', { path: dir, files: ['a.txt'], side: 'theirs' });
     expect(await ui.request('git.unshelved', { path: dir, id: third?.id })).toBeNull();
-    expect(await ui.request('git.shelves', { path: dir })).toEqual([]);
+    expect(await lists()).toEqual([]);
     await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Fourth' });
-    const [fourth] = (await ui.request('git.shelves', { path: dir })) as { id: string }[];
+    const [fourth] = await lists();
     await ui.request('git.deleteShelf', { path: dir, id: fourth?.id });
-    expect(await ui.request('git.shelves', { path: dir })).toEqual([]);
+    expect(await lists()).toEqual([]);
+    expect(await ui.request('git.restoreShelf', { path: dir, id: fourth?.id })).toBeNull();
+    expect(await lists()).toMatchObject([{ message: 'Fourth' }]);
+    await ui.request('git.deleteShelf', { path: dir, id: fourth?.id });
     // The stash, with and without a message.
     writeFileSync(join(dir, 'a.txt'), 'stashed');
     await ui.request('git.stash', { path: dir, message: 'Mine', includeUntracked: true });

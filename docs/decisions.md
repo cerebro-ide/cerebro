@@ -1719,7 +1719,8 @@ aside, and back.
   checkbox, and a Comment that names the shelved list. It starts with the files right-clicked
   checked, or else those going into the commit. Shelving keeps the files' changes and takes them
   back to their last commit; added and untracked files are deleted, as IntelliJ's. Unshelve…
-  (Ctrl/Cmd+Shift+U) applies them again and takes the list off the shelf; Delete deletes it.
+  (Ctrl/Cmd+Shift+U) applies them again and takes the list off the shelf; Delete deletes it (kept a
+  week, see Recently Deleted below).
 - **Kept as git commits, not IntelliJ's patch files** (Claude's choice, open to change): each
   shelved list is a commit of the last commit's files with the shelved ones as they were, made
   through a temporary index (the real one is untouched), kept by a ref under
@@ -1814,9 +1815,19 @@ aside, and back.
     open the same dialog, and stay on the shelf or in the stash, said so.
   - The merge window calls the sides "Local Changes" and "Changes put back" when nothing is under
     way (it said IntelliJ's "Your version" and "Changes from server"; no server is involved).
+- **Recently Deleted, and the shelf's View Options** (added 2026-12-24), as IntelliJ's (their names
+  and what they do from memory: claims):
+  - A list deleted, or unshelved, is kept for a week, by a ref under
+    `refs/worktree/cerebro/shelf-deleted/`; those there longer go as the next one comes. Some files
+    unshelved from a list are a list of their own there.
+  - View Options, in the shelf's toolbar: Show, Recently Deleted (off to start with), a group last in
+    the tree, the latest deleted first, whose lists have Restore, Show Diff and Delete, for good; and
+    Group By, Directory (off to start with, as the tab was), a folder standing for its files.
+  - Delete no longer asks, as Undo in its notification puts the list back; deleting for good asks.
+  - With nothing else on the shelf the tab shows only while the recently deleted do; Show Shelf
+    turns them on then (Claude's choices, open to change).
 - **Not yet:** IntelliJ's Unshelve dialog's options (it asks to confirm
-  instead); Unstash's View; the Shelf toolbar's View Options (Group By, Show Recently Deleted),
-  which the shelf's tree would need grouping and a bin for.
+  instead); Unstash's View.
 
 ## Committing from the Commit tool window (2026-11-02)
 

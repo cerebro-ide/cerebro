@@ -41,8 +41,9 @@ import {
   clearStashes,
   deleteShelf,
   renameShelf,
+  restoreShelf,
   dropStash,
-  listShelves,
+  listAllShelves,
   listStashes,
   shelve,
   stash,
@@ -1816,7 +1817,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     await recording(worktree, 'Shelve Changes', git, () => shelve(worktree, changes, message, git));
     return listChanges(worktree, git);
   });
-  connection.onRequest('git.shelves', (params) => listShelves(text(params, 'path'), git));
+  connection.onRequest('git.shelves', (params) => listAllShelves(text(params, 'path'), git));
   /** A shelved list's id, and some of its files, if given. */
   const shelvedOf = (params: unknown) => {
     const id = named(params, 'id', SHELF_ID);
@@ -1948,6 +1949,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       () => null,
     );
   });
+  connection.onRequest('git.restoreShelf', (params) =>
+    restoreShelf(text(params, 'path'), named(params, 'id', SHELF_ID), git).then(() => null),
+  );
   connection.onRequest('git.deleteShelf', (params) =>
     deleteShelf(text(params, 'path'), named(params, 'id', SHELF_ID), git).then(() => null),
   );

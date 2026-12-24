@@ -19,6 +19,13 @@ import { applyDiff, withIndexCopy } from './patch.js';
 /** Where a worktree's shelved lists are kept, a ref each. */
 export const SHELF = 'refs/worktree/cerebro/shelf/';
 
+/**
+ * Where those deleted or unshelved are kept for a week, as IntelliJ's Recently Deleted: each by its
+ * id, then when it was deleted.
+ */
+const DELETED = 'refs/worktree/cerebro/shelf-deleted/';
+const KEPT_FOR = 7 * 24 * 60 * 60 * 1000;
+
 /** Shelved lists are commits; git wants a name for them, whoever the user is. */
 const IDENTITY = ['-c', 'user.name=Cerebro', '-c', 'user.email=cerebro@localhost'];
 
@@ -35,6 +42,8 @@ export interface Shelf {
   message: string;
   /** When it was shelved, in milliseconds. */
   time: number;
+  /** When it was deleted or unshelved: it's off the shelf, kept a while. */
+  deleted?: number;
 }
 
 /** A stash, as `git stash list` gives it. */
@@ -110,23 +119,47 @@ export async function shelve(
   }
 }
 
-/** The worktree's shelved lists, the latest first. */
-export async function listShelves(worktree: string, run: Git): Promise<Shelf[]> {
+/** The worktree's shelved lists, those recently deleted too, the latest first. */
+export async function listAllShelves(worktree: string, run: Git): Promise<Shelf[]> {
   const output = await run(worktree, [
     'for-each-ref',
     '--format=%(refname)%09%(objectname)%09%(parent)%09%(subject)',
     SHELF,
+    DELETED,
   ]);
   return output
     .split('\n')
     .filter(Boolean)
     .map((line) => {
       const [ref, commit, parent, message] = line.split('\t') as [string, string, string, string];
-      const id = ref.slice(SHELF.length);
-      return { id, commit, base: parent || EMPTY_TREE, message, time: Number(id.split('-')[0]) };
+      const gone = ref.startsWith(DELETED);
+      const [id, deleted] = ref.slice((gone ? DELETED : SHELF).length).split('/') as [
+        string,
+        string,
+      ];
+      return {
+        id,
+        commit,
+        base: parent || EMPTY_TREE,
+        message,
+        time: Number(id.split('-')[0]),
+        ...(gone ? { deleted: Number(deleted) } : {}),
+      };
     })
     .sort((a, b) => b.time - a.time);
 }
+
+/** The lists on the worktree's shelf, the latest first. */
+export const listShelves = async (worktree: string, run: Git): Promise<Shelf[]> =>
+  (await listAllShelves(worktree, run)).filter((shelf) => shelf.deleted === undefined);
+
+/** The ref keeping a list. */
+const refOf = ({ id, deleted }: Pick<Shelf, 'id' | 'deleted'>) =>
+  deleted === undefined ? `${SHELF}${id}` : `${DELETED}${id}/${String(deleted)}`;
+
+/** Makes and deletes refs, all or none. */
+const updateRefs = (worktree: string, changes: readonly string[], run: Git) =>
+  run(worktree, ['update-ref', '--stdin'], undefined, `${changes.join('\n')}\n`);
 
 /** A shelved list, by its id; an error if there's none. */
 async function shelfOf(worktree: string, id: string, run: Git): Promise<Shelf> {
@@ -249,9 +282,24 @@ async function mergeInto(
   });
 }
 
+/** A list's commit made again with another tree or message, on the same last commit. */
+async function commitAgain(
+  worktree: string,
+  { base }: Shelf,
+  tree: string,
+  message: string,
+  run: Git,
+): Promise<string> {
+  const parents = base === EMPTY_TREE ? [] : ['-p', base];
+  return (
+    await run(worktree, [...IDENTITY, 'commit-tree', tree, ...parents, '-m', message])
+  ).trim();
+}
+
 /**
  * A shelved list without `files`: they're as on its last commit in its commit made again, kept
- * under its ref. False if nothing's left, for it to leave the shelf.
+ * under its ref, and are a list of their own among the recently deleted. False if nothing's left,
+ * for it to leave the shelf.
  */
 async function keepRest(
   worktree: string,
@@ -262,11 +310,18 @@ async function keepRest(
   const tree = await treeWith(worktree, shelf.commit, shelf.base, files, run);
   const before = (await run(worktree, ['rev-parse', `${shelf.base}^{tree}`])).trim();
   if (tree === before) return false;
-  const parents = shelf.base === EMPTY_TREE ? [] : ['-p', shelf.base];
-  const commit = (
-    await run(worktree, [...IDENTITY, 'commit-tree', tree, ...parents, '-m', shelf.message])
-  ).trim();
-  await run(worktree, ['update-ref', `${SHELF}${shelf.id}`, commit, shelf.commit]);
+  const commit = await commitAgain(worktree, shelf, tree, shelf.message, run);
+  const taken = await treeWith(worktree, shelf.base, shelf.commit, files, run);
+  const now = Date.now();
+  const part = { id: `${String(now)}-${String(++shelves)}`, deleted: now };
+  await updateRefs(
+    worktree,
+    [
+      `update ${refOf(shelf)} ${commit} ${shelf.commit}`,
+      `create ${refOf(part)} ${await commitAgain(worktree, shelf, taken, shelf.message, run)}`,
+    ],
+    run,
+  );
   return true;
 }
 
@@ -283,18 +338,45 @@ export async function renameShelf(
 ): Promise<void> {
   const shelf = await shelfOf(worktree, id, run);
   const tree = (await run(worktree, ['rev-parse', `${shelf.commit}^{tree}`])).trim();
-  const parents = shelf.base === EMPTY_TREE ? [] : ['-p', shelf.base];
-  const commit = (
-    await run(worktree, [...IDENTITY, 'commit-tree', tree, ...parents, '-m', message])
-  ).trim();
+  const commit = await commitAgain(worktree, shelf, tree, message, run);
   // Only if it's still the one read.
   await run(worktree, ['update-ref', `${SHELF}${id}`, commit, shelf.commit]);
 }
 
-/** Deletes a shelved list. */
-export async function deleteShelf(worktree: string, id: string, run: Git): Promise<void> {
-  await shelfOf(worktree, id, run);
-  await run(worktree, ['update-ref', '-d', `${SHELF}${id}`]);
+/**
+ * Takes a list off the shelf, kept among the recently deleted for a week; one that's there is gone
+ * for good. Those there longer go too.
+ */
+export async function deleteShelf(
+  worktree: string,
+  id: string,
+  run: Git,
+  now: () => number = Date.now,
+): Promise<void> {
+  const all = await listAllShelves(worktree, run);
+  const shelf = all.find((s) => s.id === id);
+  if (!shelf) throw new Error(`No shelved changes ${id}`);
+  const deleted = now();
+  const old = all.filter((s) => s !== shelf && deleted - (s.deleted ?? deleted) > KEPT_FOR);
+  await updateRefs(
+    worktree,
+    [
+      ...(shelf.deleted === undefined ? [`create ${refOf({ id, deleted })} ${shelf.commit}`] : []),
+      ...[shelf, ...old].map((s) => `delete ${refOf(s)} ${s.commit}`),
+    ],
+    run,
+  );
+}
+
+/** Puts a recently deleted list back on the shelf, as IntelliJ's Restore. */
+export async function restoreShelf(worktree: string, id: string, run: Git): Promise<void> {
+  const shelf = (await listAllShelves(worktree, run)).find((s) => s.id === id);
+  if (shelf?.deleted === undefined) throw new Error(`No deleted shelved changes ${id}`);
+  await updateRefs(
+    worktree,
+    [`create ${refOf({ id })} ${shelf.commit}`, `delete ${refOf(shelf)} ${shelf.commit}`],
+    run,
+  );
 }
 
 /** The worktree's stashes, the latest first; none before the first commit. */
