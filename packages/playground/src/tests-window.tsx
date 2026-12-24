@@ -3,7 +3,7 @@
 // and how long it took, and beside it what the one selected failed with, its places links. It opens
 // as a run ends, beside the Terminal the run is in, on the first that failed. A double click or Enter
 // goes to a test; Next and Previous Occurrence go through those that failed. The toolbar runs it all
-// again, or those that failed alone, and hides what passed or was ignored.
+// again, with coverage if asked (test-coverage.ts), or those that failed alone, and hides what passed or was ignored.
 
 import { onCleanup } from '@cerebro-ide/jsx';
 import { effect, signal, untracked, type Signal } from '@cerebro-ide/reactive';
@@ -153,6 +153,7 @@ const failedTests = ({ files }: TestRun) =>
 const TOOLBAR = [
   ['tests.rerun', 'rerun'],
   ['tests.rerunFailed', 'rerunFailed'],
+  ['tests.rerunCovered', 'rerunCovered'],
   ['tests.show.passed', 'passed'],
   ['tests.show.ignored', 'ignored'],
   ['tests.expandAll', 'expandAll'],
@@ -165,6 +166,12 @@ export function setupTestsWindow({ commands }: Pick<MenuServices, 'commands'>): 
     label: 'Rerun Tests',
     enabled: () => runShown() !== undefined,
     run: () => runShown()?.again(),
+  });
+  commands.register({
+    id: 'tests.rerunCovered',
+    label: 'Rerun Tests with Coverage',
+    enabled: () => runShown() !== undefined,
+    run: () => runShown()?.again(true),
   });
   commands.register({
     id: 'tests.rerunFailed',

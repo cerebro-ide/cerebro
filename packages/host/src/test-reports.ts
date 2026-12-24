@@ -8,6 +8,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
+import { lineCoverageOf, type FileCoverage } from './line-coverage.js';
 
 /** A test, by its groups' names and its own, a space between; without `passed`, it wasn't run. */
 export interface TestResult {
@@ -85,6 +86,29 @@ export function testReportOf(report: string, text: string): TestReport {
   };
 }
 
+/** Where a run writes what it says. */
+export interface AskedReport {
+  /** The file for its tests' results. */
+  report: string;
+  /** The folder for which lines it ran, where that's asked for. */
+  coverage?: string;
+}
+
+/** A file's lines, and its text as they ran: what's edited since is told by it. */
+export interface CoveredFile extends FileCoverage {
+  text: string;
+}
+
+/** The lines a run ran, by the report it was asked to write. */
+export interface CoverageReport {
+  report: string;
+  files: CoveredFile[];
+}
+
+/** How often, and for how long after a run's report, its coverage is looked for, in ms. */
+const LOOK_EVERY = 200;
+const LOOK_FOR = 60_000;
+
 /** Gives test runs the files to write their reports to, and tells of each as it's written. */
 export class TestReports {
   #folder: Promise<string> | undefined;
@@ -92,16 +116,28 @@ export class TestReports {
   #watcher: FSWatcher | undefined;
   /** Those not written yet. */
   readonly #awaited = new Set<string>();
+  /** The folders for the coverage of those not written yet, by their reports. */
+  readonly #coverage = new Map<string, string>();
   #count = 0;
+  #closed = false;
 
-  constructor(private readonly told: (report: TestReport) => void) {}
+  constructor(
+    private readonly told: (report: TestReport) => void,
+    private readonly covered: (report: CoverageReport) => void,
+  ) {}
 
-  /** A file for a run's report: none yet, in a folder made the first time. */
-  async next(): Promise<string> {
+  /**
+   * A file for a run's report, and a folder for its coverage if it's `covered`: neither there yet, in
+   * a folder made the first time.
+   */
+  async next(covered: boolean): Promise<AskedReport> {
     this.#folder ??= this.#make();
-    const file = join(await this.#folder, `${String(++this.#count)}.json`);
-    this.#awaited.add(file);
-    return file;
+    const folder = join(await this.#folder, String(++this.#count));
+    const report = `${folder}.json`;
+    this.#awaited.add(report);
+    if (!covered) return { report };
+    this.#coverage.set(report, folder);
+    return { report, coverage: folder };
   }
 
   async #make(): Promise<string> {
@@ -129,9 +165,41 @@ export class TestReports {
     this.#awaited.delete(file);
     await rm(file, { force: true });
     this.told(found);
+    const folder = this.#coverage.get(file);
+    if (folder !== undefined) void this.#cover(file, folder);
+  }
+
+  /**
+   * The coverage of the run whose report this is: Vitest writes it after the report, in the folder,
+   * which it makes anew, and Jest before (measured). Looked for, as a folder made anew isn't watched.
+   */
+  async #cover(report: string, folder: string): Promise<void> {
+    this.#coverage.delete(report);
+    let files: FileCoverage[] | undefined;
+    for (let waited = 0; !files && !this.#closed && waited < LOOK_FOR; waited += LOOK_EVERY) {
+      if (waited > 0) await new Promise((resolve) => setTimeout(resolve, LOOK_EVERY));
+      // Not there yet, or not whole.
+      files = await readFile(join(folder, 'coverage-final.json'), 'utf8')
+        .then(lineCoverageOf)
+        .catch(() => undefined);
+    }
+    // None: a run whose coverage failed says so in the Terminal.
+    if (!files || this.#closed) return;
+    await rm(folder, { recursive: true, force: true });
+    const read = await Promise.all(
+      files.map(({ path, ...lines }) =>
+        readFile(path, 'utf8').then(
+          (text) => [{ path, ...lines, text }],
+          // One made as it ran, or gone since.
+          () => [],
+        ),
+      ),
+    );
+    this.covered({ report, files: read.flat() });
   }
 
   close(): void {
+    this.#closed = true;
     this.#watcher?.close();
     this.#awaited.clear();
     if (this.#made !== undefined) rmSync(this.#made, { recursive: true, force: true });

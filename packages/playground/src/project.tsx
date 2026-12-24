@@ -41,6 +41,7 @@ import {
   sortBy,
   SORTS,
 } from './project-view.js';
+import { coverageShare } from './test-coverage.js';
 
 export interface FileNode {
   path: string;
@@ -474,6 +475,10 @@ export function ProjectTree(props: {
               node.path === env.id && hostFor(env.id) && (
                 <span class="playground-project__location">{node.path}</span>
               ),
+              () => {
+                const share = coverageShare(env.id, node.path);
+                return share && <span class="playground-project__location">{share}</span>;
+              },
               () =>
                 fileDetails.get() &&
                 node.modified !== undefined && (

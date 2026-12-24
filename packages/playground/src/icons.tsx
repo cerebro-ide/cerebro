@@ -98,6 +98,8 @@ const PATHS: Record<string, string> = {
   tests: 'M2.5 2.5h11v11h-11zM5 8l2 2 4-4.5',
   rerun: 'M13 8a5 5 0 1 1-1.5-3.5M12 2v2.8H9.2M7 6l3 2-3 2z',
   rerunFailed: 'M12.5 7a5 5 0 1 0-4.5 6M12 2v2.8H9.2M10 10l4 4M14 10l-4 4',
+  // A triangle beside lines, some shorter: what ran of a text.
+  rerunCovered: 'M2.5 4l5 4-5 4zM10 4h3.5M10 8h2M10 12h3.5',
   passed: 'M3.5 8.5l3 3 6-7',
   failed: 'M4 4l8 8M12 4l-8 8',
   ignored: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM4.1 11.9l7.8-7.8',

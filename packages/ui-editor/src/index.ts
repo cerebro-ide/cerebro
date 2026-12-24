@@ -165,6 +165,7 @@ export {
 } from './markdown-preview.js';
 export type { Named } from './markdown.js';
 export type { BookmarkMark } from './bookmarks.js';
+export type { LineCoverage } from './line-coverage.js';
 export { CHANGES_AFTER, changedLines, type ChangedLines, type Committed } from './changed-lines.js';
 export type { LineNote, NoteEvents, NotePlace } from './notes.js';
 export { followLines } from './diff-notes.js';

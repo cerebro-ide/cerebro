@@ -11,6 +11,7 @@ import { comparisonOf } from '../src/compare-files.js';
 import { icon } from '../src/icons.js';
 import { agentSessions } from '../src/agents.js';
 import { sessionTab } from '../src/sessions.js';
+import { awaitCoverage } from '../src/test-coverage.js';
 import { awaitReport } from '../src/test-results.js';
 import { shellsFor } from '../src/terminals.js';
 import { documentFor, documentRead } from '../src/documents.js';
@@ -5863,6 +5864,18 @@ describe('saving', () => {
 
 // After the Switcher's: the window stays known, and they list them all.
 describe('the Tests tool window', () => {
+  it('has the lines a run with coverage ran marked in the editor', async () => {
+    const path = '/r/src/a.ts';
+    env().editor.open({ id: path, title: 'a.ts' });
+    const first = await vi.waitUntil(() => editorRoot()?.querySelector('.cm-line')?.textContent);
+    const bars = () => editorRoot()?.querySelectorAll('.cerebro-coverage').length;
+    expect(bars()).toBe(0);
+    awaitCoverage('/t/c.json', env().id);
+    const lines = { text: first, covered: [0], partial: [], missed: [] };
+    notify('/r', 'tests.covered', { report: '/t/c.json', files: [{ path, ...lines }] });
+    await expect.poll(bars).toBe(1);
+  });
+
   it('shows what a test run found beside the Terminal, for the worktree in front', async () => {
     const window = () => document.querySelector('.cerebro-tool-window[data-id="tests"]');
     const asked = { targets: [], again: vi.fn(), only: vi.fn() };

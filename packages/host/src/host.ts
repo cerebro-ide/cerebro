@@ -2423,11 +2423,19 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     terminals.close(id(params));
     return null;
   });
-  // A file for a test run to write its report to, told of once it has (`tests.reported`).
-  const reports = new TestReports((report) => {
-    connection.notify('tests.reported', report);
-  });
-  connection.onRequest('tests.report', () => reports.next());
+  // Where a test run writes its report, told of once it has (`tests.reported`), and with `coverage`
+  // the lines it ran (`tests.covered`).
+  const reports = new TestReports(
+    (report) => {
+      connection.notify('tests.reported', report);
+    },
+    (coverage) => {
+      connection.notify('tests.covered', coverage);
+    },
+  );
+  connection.onRequest('tests.report', (params) =>
+    reports.next((params as { coverage?: boolean } | undefined)?.coverage === true),
+  );
   return async () => {
     // What's under way is finished first: the saves' records and the turns' snapshots, made after
     // their answers, and the turns the agents are in, kept as they're cut short. Within a limit,

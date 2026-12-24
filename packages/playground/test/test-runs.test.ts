@@ -156,7 +156,7 @@ it('later', () => {});
 `;
     files = { [path]: text, '/r/package.json': declaring('vitest') };
     let count = 0;
-    host.answers['tests.report'] = () => `/t/${String(++count)}.json`;
+    host.answers['tests.report'] = () => ({ report: `/t/${String(++count)}.json` });
     const listeners: ((method: string, params: unknown) => void)[] = [];
     const ended = vi.fn();
     setupTestResults((listener) => listeners.push(listener), ended);
@@ -339,6 +339,10 @@ it('later', () => {});
     await expect
       .poll(() => run.mock.calls)
       .toEqual([['y.test.ts', '/r', 'npx vitest run y.test.ts']]);
+    commands.execute('test.coverFile');
+    // Nowhere to write it: they run all the same.
+    await expect.poll(() => run.mock.calls).toHaveLength(2);
+    run.mock.calls.pop();
     files = { [file]: TEST };
     await runs.runTests('/r', file);
     // Nor for a file that can't be read.

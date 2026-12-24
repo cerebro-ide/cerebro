@@ -1,10 +1,39 @@
-import { existsSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { testReportOf, TestReports, type TestReport } from '../src/index.js';
+import {
+  lineCoverageOf,
+  testReportOf,
+  TestReports,
+  type CoverageReport,
+  type TestReport,
+} from '../src/index.js';
 
 const tests = (...assertionResults: object[]) =>
   JSON.stringify({ testResults: [{ name: '/r/a.test.ts', message: '', assertionResults }] });
+
+/** Vitest's, of a function whose first `if` was never taken and whose other isn't called. */
+const at = (line?: number) => ({ start: line === undefined ? {} : { line, column: 0 } });
+const COVERAGE = JSON.stringify({
+  '/r/sum.ts': {
+    path: '/r/sum.ts',
+    statementMap: { 0: at(5), 1: at(2), 2: at(3), 3: at(8), 4: at(8), 5: at(9) },
+    s: { 0: 1, 1: 1, 2: 0, 3: 1, 4: 0, 5: 0 },
+    branchMap: {
+      0: { loc: at(2), locations: [at(2), at()] },
+      1: { loc: at(5), locations: [at(5), at(5)] },
+    },
+    b: { 0: [0, 1], 1: [2, 1] },
+  },
+});
+
+describe('the lines a run ran', () => {
+  it('are those covered, those with a branch not taken, and those missed', () => {
+    expect(lineCoverageOf(COVERAGE)).toEqual([
+      { path: '/r/sum.ts', covered: [4, 7], partial: [1], missed: [2, 8] },
+    ]);
+  });
+});
 
 describe('a test run’s report', () => {
   it('says of each test whether it passed, how long it took, and what it failed with', () => {
@@ -64,14 +93,21 @@ describe('a test run’s report', () => {
 
 describe('reports awaited', () => {
   const told: TestReport[] = [];
-  const reports = new TestReports((report) => told.push(report));
+  const covered: CoverageReport[] = [];
+  const made = () =>
+    new TestReports(
+      (report) => told.push(report),
+      (coverage) => covered.push(coverage),
+    );
   afterEach(() => {
     told.length = 0;
+    covered.length = 0;
   });
 
   it('are told of once each is written whole, and removed; and none once closed', async () => {
-    const first = await reports.next();
-    const second = await reports.next();
+    const reports = made();
+    const { report: first } = await reports.next(false);
+    const { report: second } = await reports.next(false);
     expect(second).not.toBe(first);
     const text = tests({ ancestorTitles: [], title: 'a', fullName: 'a', status: 'passed' });
     // Half of it, as a look between two writes finds it.
@@ -88,8 +124,44 @@ describe('reports awaited', () => {
     expect(existsSync(dirname(first))).toBe(false);
   });
 
+  it('are followed by the lines run, where they’re asked for, once written whole', async () => {
+    const reports = made();
+    const text = tests({ ancestorTitles: [], title: 'a', fullName: 'a', status: 'passed' });
+    const [asked, never] = [await reports.next(true), await reports.next(true)];
+    const folder = asked.coverage as string;
+    writeFileSync(asked.report, text);
+    await expect.poll(() => told).toHaveLength(1);
+    // As Vitest does, after its report.
+    mkdirSync(folder);
+    const file = join(folder, 'coverage-final.json');
+    // Of a file that's there, and of one that isn't.
+    const ran = join(dirname(folder), 'sum.ts');
+    writeFileSync(ran, 'text');
+    const sum = (JSON.parse(COVERAGE) as Record<string, object>)['/r/sum.ts'];
+    const written = JSON.stringify({ a: sum, b: { ...sum, path: ran } });
+    writeFileSync(file, written.slice(0, 40));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(covered).toEqual([]);
+    writeFileSync(file, written);
+    await expect
+      .poll(() => covered)
+      .toEqual([
+        {
+          report: asked.report,
+          files: [{ ...lineCoverageOf(COVERAGE)[0], path: ran, text: 'text' }],
+        },
+      ]);
+    expect(existsSync(folder)).toBe(false);
+    // Closed as it's looked for: not told of.
+    writeFileSync(never.report, text);
+    await expect.poll(() => told).toHaveLength(2);
+    reports.close();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(covered).toHaveLength(1);
+  });
+
   it('close with none asked for', () => {
-    const none = new TestReports(() => undefined);
+    const none = made();
     expect(() => {
       none.close();
     }).not.toThrow();

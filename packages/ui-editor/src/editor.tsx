@@ -149,6 +149,7 @@ import {
 import { kept } from './kept.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
+import { lineCoverage, type LineCoverage } from './line-coverage.js';
 import { typoMarks, type Misspelled } from './typos.js';
 import { fullWidth } from './width.js';
 
@@ -252,6 +253,8 @@ export interface CodeEditorProps extends Appearance {
   onFold?: (folds: FoldedPart[]) => void;
   /** The bookmarks, on their lines (zero-based), shown in a gutter before the line numbers. */
   bookmarks?: () => readonly BookmarkMark[];
+  /** The lines the tests ran, marked beside the line numbers, read reactively; none without. */
+  coverage?: () => LineCoverage | undefined;
   /** Where the bookmarks are once an edit has moved them, as IntelliJ's follow their lines. */
   onBookmarksMoved?: (lines: number[]) => void;
   /**
@@ -869,6 +872,11 @@ export const theme = EditorView.theme({
     boxShadow: variable('shadow'),
     overflow: 'hidden',
   },
+  // Which lines the tests ran: a bar the line's height.
+  '.cerebro-coverage__line': { display: 'block', width: '4px', height: '100%' },
+  '.cerebro-coverage__line--covered': { backgroundColor: variable('icon-badge-success') },
+  '.cerebro-coverage__line--partial': { backgroundColor: variable('icon-warning') },
+  '.cerebro-coverage__line--missed': { backgroundColor: variable('icon-error') },
   // A bookmark's icon, as IntelliJ's (its colour a claim, not measured).
   '.cerebro-bookmarks .cm-gutterElement': { display: 'flex', alignItems: 'center' },
   '.cerebro-bookmark': {
@@ -1813,6 +1821,8 @@ export function CodeEditor(props: CodeEditorProps): Node {
   const separators = methodSeparators();
   const todos = kept((pattern: RegExp | undefined) => todoMarks(language !== undefined, pattern));
   const typos = kept((wrong: Misspelled | undefined) => (wrong ? typoMarks(wrong) : []));
+  const covering = new Compartment();
+  const covered = kept((lines: LineCoverage | undefined) => (lines ? lineCoverage(lines) : []));
   const configure = () => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
@@ -1860,6 +1870,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     annotating.of([]),
     props.bookmarks ? bookmarks((lines) => props.onBookmarksMoved?.(lines)) : [],
     numbering.of(numbersShown(props, numbers)),
+    covering.of(covered(props.coverage?.())),
     highlightActiveLineGutter(),
     props.noteEvents ? reviewNotes(props.noteEvents) : [],
     props.marks
@@ -2074,6 +2085,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       effects: [
         settings.reconfigure(configure()),
         numbering.reconfigure(numbersShown(props, numbers)),
+        covering.reconfigure(covered(props.coverage?.())),
         keyed.reconfigure(actions()),
       ],
     });

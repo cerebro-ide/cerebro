@@ -113,7 +113,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Settings in Find Action (2026-12-24)](#settings-in-find-action-2026-12-24): found after the actions; on or off turned there, any other opened in Settings
-- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's and Jest's, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests
+- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's and Jest's, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests; Run with Coverage, its lines marked in the editor
 - [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
@@ -6119,7 +6119,24 @@ change.
   - A failure is shown without its trace's calls in `node_modules` and in Node, which were nine of
     Vitest's ten (measured). Vitest's report has no comparison of the two values; its Terminal does.
   - A test is gone to by its name in the file as it is by then, or the file is opened.
-- **Not yet:** the tree while the tests run; a run stopped from it; Playwright's in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
+- **Run with Coverage** (added 2026-12-24), as WebStorm's, from memory, a claim: which lines an agent's
+  tests ran is seen on the code itself. Rerun Tests with Coverage in the Tests tool window, Run … with
+  Coverage in the Project view's menu, and Run Tests in File with Coverage in Find Action.
+  - A bar beside the line numbers: green where a line ran, yellow where one of its branches wasn't
+    taken, red where it didn't run. The Project view says how much of each file and folder ran ("66%
+    lines covered", rounded down). Hide Coverage Data, in Find Action, takes both away; so does the
+    window's end, and another run with coverage puts its own in their place.
+  - **Only a line that's still as it ran is marked.** The host sends each file's text with its lines,
+    and the editor compares: a line edited since, by a person or an agent, says nothing until the next
+    run. Rejected: marks at the lines' numbers alone, which would be on the wrong lines after an edit.
+  - It's from the JSON report that Vitest and Jest both write (Istanbul's form, measured), into the
+    host's temporary folder: the project's own `coverage` folder isn't touched. The project's
+    reporters for coverage are replaced for that run, so its table isn't printed.
+  - Vitest writes none for a run with a failure unless it's told to (measured), so it is.
+  - Vitest's needs `@vitest/coverage-v8` or its like in the project; without it Vitest asks in the
+    Terminal whether to install it. Playwright measures none, a claim, and a balloon says so.
+  - Rerun Failed Tests runs without: the coverage of a few tests would replace that of them all.
+- **Not yet:** the tree while the tests run; a run stopped from it; Playwright's in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage in a diff, and of another tool's report opened; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)

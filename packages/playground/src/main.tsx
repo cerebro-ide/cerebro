@@ -123,6 +123,7 @@ import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
 import { scriptMarks, setupNpmScripts } from './npm-scripts.js';
 import { runsOf, setupTestResults } from './test-results.js';
+import { coverageOf, setupTestCoverage } from './test-coverage.js';
 import { setupTestRuns } from './test-runs.js';
 import { setupTestsWindow, TestsView } from './tests-window.js';
 import { setupLastRun } from './last-run.js';
@@ -1786,6 +1787,7 @@ if (currentHost()) {
     });
   setupIndexing(fromHosts);
   setupServerChanges(fromHosts);
+  setupTestCoverage(services.commands, fromHosts);
   setupTestResults(fromHosts, (worktree) => {
     if (workspace.active?.id !== worktree) return;
     if (!layout.toolWindows.windows.has('tests')) {
@@ -3022,6 +3024,7 @@ function Code(props: { path: string; env: string }) {
             }}
             annotate={() => annotationFor(props.path)}
             bookmarks={() => bookmarkMarks(props.env, props.path)}
+            coverage={() => coverageOf(props.env, props.path)}
             onGutterMenu={(line) => {
               gutterLine = line;
             }}

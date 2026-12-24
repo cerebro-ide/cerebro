@@ -43,8 +43,8 @@ export interface AskedRun {
   worktree: string;
   /** The files and folders run, and which of a file's tests; all of them with none. */
   targets: readonly { path: string; tests: readonly Named[] }[];
-  /** Runs the same again. */
-  again: () => Promise<void>;
+  /** Runs the same again, with coverage if it was, or as said. */
+  again: (covered?: boolean) => Promise<void>;
   /** Runs those tests of files that have these names. */
   only: (failed: readonly { path: string; names: readonly string[] }[]) => Promise<void>;
 }
