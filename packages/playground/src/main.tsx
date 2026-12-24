@@ -4,6 +4,8 @@ import { inChosen } from './chosen-encodings.js';
 import { installAppScrollbars } from './scrollbars.js';
 import { notesPlugin } from './notes-plugin.js';
 import { prettierPlugin } from './prettier-plugin.js';
+import { setupActionsOnSave } from './tidy.js';
+import { setupTidyFiles, tidyingFiles, tidySelected } from './tidy-files.js';
 import { addPlugins } from './plugins-page.js';
 import { target, type EditorPopup } from './edit.js';
 import { PluginView } from './plugin-view.js';
@@ -649,13 +651,17 @@ services.menus.contribute({
   group: 'c',
   order: 1,
 });
-setupOptimizeImports(services.commands, async (path) =>
-  navigation.organizeImports({
-    path,
-    // Shown in the editor, so read.
-    text: ((await documentFor(path)) as EditorDocument).text.peek().toString(),
-  }),
+setupOptimizeImports(
+  services.commands,
+  async (path) =>
+    navigation.organizeImports({
+      path,
+      // Shown in the editor, so read.
+      text: ((await documentFor(path)) as EditorDocument).text.peek().toString(),
+    }),
+  tidySelected('imports'),
 );
+setupTidyFiles(services);
 setupConflicts(services);
 setupMergeRebase(services);
 setupTag(services);
@@ -855,6 +861,8 @@ const plugins = new PluginRegistry({
     beforeSave: (hook) => ({ dispose: onBeforeSave(hook) }),
   },
 });
+// Before the plugins' own: Prettier, where it runs on save too, has the last word.
+setupActionsOnSave();
 await addPlugins(plugins, [notesPlugin, prettierPlugin]);
 
 // Find in Files and Replace in Files, through the host: Edit → Find, as IntelliJ's. What's found
@@ -1827,6 +1835,23 @@ status.add({
   tooltip: () => 'Pulling the branch',
   hidden: () => pullingFrom.get() === undefined,
   progress: () => 'indeterminate',
+});
+// Reformat Code or Optimize Imports in a folder, under way: how far, and a click stops it.
+status.add({
+  id: 'tidy',
+  side: 'left',
+  order: 2,
+  text: () => tidyingFiles.get()?.name ?? '',
+  tooltip: () => {
+    const under = tidyingFiles.get();
+    return under ? `${String(under.done)} of ${String(under.total)} files; click to stop` : '';
+  },
+  command: 'project.stopTidying',
+  hidden: () => tidyingFiles.get() === undefined,
+  progress: () => {
+    const under = tidyingFiles.get();
+    return under && under.done / Math.max(under.total, 1);
+  },
 });
 // The Push dialog's Fetch, as IntelliJ's "Fetching Remote Commits…".
 status.add({

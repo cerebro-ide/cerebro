@@ -1979,7 +1979,13 @@ describe('Commit', () => {
     const options = () => document.querySelector('[aria-label="Show Commit Options"]') as Element;
     try {
       await userEvent.click(options());
-      expect(await menuItems()).toEqual(['Sign-off Commit', 'Analyze Code', 'Check TODO']);
+      expect(await menuItems()).toEqual([
+        'Sign-off Commit',
+        'Reformat Code',
+        'Optimize Imports',
+        'Analyze Code',
+        'Check TODO',
+      ]);
       const flip = async (item: string) => {
         await userEvent.click(menuItem(item));
         // What was found is of other checks.
@@ -2014,6 +2020,63 @@ describe('Commit', () => {
         globalSettings.layers.global.reset(`commit.${id}`);
       }
     }
+  });
+
+  describe('changing the files first, as its options ask', () => {
+    /** Each test's worktree is its own. */
+    const app = () => `${wt}/src/main/app.ts`;
+    const edit = { from: { line: 0, column: 0 }, to: { line: 0, column: 3 }, text: 'const' };
+    afterEach(() => {
+      for (const id of ['reformatCode', 'optimizeImports'])
+        globalSettings.layers.global.reset(`commit.${id}`);
+      delete host.answers['editorconfig.of'];
+      delete host.answers['lsp.format'];
+      delete host.answers['lsp.organizeImports'];
+    });
+    const start = async () => {
+      git.disk[app()] = 'let a = 1;\n';
+      await changesView();
+      await expect.poll(rows).toHaveLength(9);
+      await userEvent.type(message(), 'm');
+      await userEvent.click(commitButton());
+    };
+
+    it('formats them and organizes their imports, saved before they’re checked and committed', async () => {
+      for (const id of ['reformatCode', 'optimizeImports'])
+        globalSettings.layers.global.set(`commit.${id}`, true);
+      host.answers['lsp.organizeImports'] = () => [];
+      host.answers['editorconfig.of'] = () => null;
+      host.answers['lsp.format'] = ({ path }: { path: string }) => (path === app() ? [edit] : null);
+      await start();
+      await expect.poll(() => host.params('git.commit')).toHaveLength(1);
+      expect(git.disk[app()]).toBe('const a = 1;\n');
+      expect(host.params('lsp.problems')).toContainEqual(
+        expect.objectContaining({ path: app(), text: 'const a = 1;\n' }),
+      );
+      // Not the one deleted.
+      expect(host.params('lsp.format')).not.toContainEqual(
+        expect.objectContaining({ path: `${wt}/README.md` }),
+      );
+    });
+
+    it('leaves them as they are once skipped, whatever’s answered later', async () => {
+      globalSettings.layers.global.set('commit.reformatCode', true);
+      host.answers['editorconfig.of'] = () => null;
+      let finish!: () => void;
+      const held = new Promise<void>((resolve) => (finish = resolve));
+      host.answers['lsp.format'] = () => held.then(() => [edit]);
+      await start();
+      await expect
+        .poll(found, { timeout: CHECKS_SHOWN_AFTER + 1000 })
+        .toEqual(['Checking the files… Skip']);
+      await userEvent.click(button('Skip'));
+      await expect.poll(() => host.params('git.commit')).toHaveLength(1);
+      finish();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const doc = (await documentFor(app())) as EditorDocument;
+      expect(doc.text.peek().toString()).toBe('let a = 1;\n');
+      expect(git.disk[app()]).toBe('let a = 1;\n');
+    });
   });
 
   it('has nothing to check in a file that isn’t text', async () => {

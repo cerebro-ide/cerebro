@@ -10,7 +10,8 @@
 // its Update project… updates instead.
 // How it went is a notification, as IntelliJ's GitPushResultNotification: "Pushed 2 commits to
 // origin/main", "Pushed main to new branch origin/main", "Force pushed main to origin/main",
-// "Everything is up to date", or "Push rejected" or "Push failed", which stay.
+// "Everything is up to date", or "Push rejected" or "Push failed", which stay; a rejected push's
+// has Update project… and Force push….
 
 import { onCleanup } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
@@ -18,7 +19,7 @@ import { batch, computed, effect, signal, untracked, type Signal } from '@cerebr
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
-import { notificationIcon } from '@cerebro-ide/ui-notifications';
+import { notificationIcon, type NotificationAction } from '@cerebro-ide/ui-notifications';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import {
   active,
@@ -984,44 +985,83 @@ export async function openPush(
   keepPushTags(worktree, tags);
   // A force push expects the remote's branch where it was seen, else where it was fetched.
   const lease = state.divergence.peek()?.lease;
-  const force =
-    accepted === 'force' ? { force: true, ...(lease === undefined ? {} : { lease }) } : {};
-  pushing.set(true);
-  try {
-    const pushed = (await host.request('git.push', {
-      path: worktree,
-      remote,
-      target,
-      setUpstream: state.setUpstream.peek() && otherThanUpstream(out, target),
-      ...(tags === undefined ? {} : { tags }),
-      ...force,
-      ...up,
-    })) as Pushed;
-    notifications.notify({ title: pushedText(pushed, out.branch as string), group: 'push' });
-  } catch (error) {
-    const { message } = error as Error;
-    pushFailed(
-      message,
-      // A force push's when the remote's branch wasn't where it was expected.
-      message.includes('(stale info)')
-        ? `Force-with-lease push ${out.branch as string} to ${where} was rejected`
-        : `Push to ${where} was rejected`,
-    );
-  } finally {
-    pushing.set(false);
-  }
+  const setUpstream = state.setUpstream.peek() && otherThanUpstream(out, target);
+  const push = async (force: { force?: true; lease?: string | undefined }) => {
+    pushing.set(true);
+    try {
+      const pushed = (await host.request('git.push', {
+        path: worktree,
+        remote,
+        target,
+        setUpstream,
+        ...(tags === undefined ? {} : { tags }),
+        ...force,
+        ...up,
+      })) as Pushed;
+      notifications.notify({ title: pushedText(pushed, out.branch as string), group: 'push' });
+    } catch (error) {
+      const { message } = error as Error;
+      pushFailed(
+        message,
+        // A force push's when the remote's branch wasn't where it was expected.
+        message.includes('(stale info)')
+          ? `Force-with-lease push ${out.branch as string} to ${where} was rejected`
+          : `Push to ${where} was rejected`,
+        [
+          // It updates the branch checked out: not another one pushed.
+          ...(what.source === undefined
+            ? [{ label: 'Update project…', run: () => void updateProject(worktree) }]
+            : []),
+          ...(isProtected(target)
+            ? []
+            : [{ label: 'Force push…', run: () => void replaceRemote() }]),
+        ],
+      );
+    } finally {
+      pushing.set(false);
+    }
+  };
+  /**
+   * Force pushes after a rejection, asking first: what's there now is fetched, so what it replaces is
+   * counted, and it's replaced only while it's still there.
+   */
+  const replaceRemote = async () => {
+    if (pushing.peek()) return;
+    const at = { path: worktree, remote, target };
+    pushing.set(true);
+    let now: PushDivergence | undefined;
+    try {
+      await host.request('git.fetchTarget', at);
+      now = ((await host.request('git.divergence', { ...at, checkRemote: true })) ?? undefined) as
+        PushDivergence | undefined;
+    } catch (error) {
+      pushFailed((error as Error).message, '');
+      return;
+    } finally {
+      pushing.set(false);
+    }
+    if (await confirmForcePush(worktree, out, now)) await push({ force: true, lease: now?.lease });
+  };
+  await push(
+    accepted === 'force' ? { force: true, ...(lease === undefined ? {} : { lease }) } : {},
+  );
 }
 
 /**
  * A push that failed, in IntelliJ's words: "Push rejected", saying what was, when git refused a
- * ref; else "Push failed", with git's. Either stays.
+ * ref, with `actions` to go on with; else "Push failed", with git's. Either stays.
  */
-function pushFailed(message: string, rejection: string): void {
+function pushFailed(
+  message: string,
+  rejection: string,
+  actions: readonly NotificationAction[] = [],
+): void {
   const rejected = message.includes('[rejected]');
   notifications.notify({
     title: rejected ? 'Push rejected' : 'Push failed',
     content: rejected ? rejection : message,
     type: rejected ? 'warning' : 'error',
+    ...(rejected ? { actions } : {}),
     display: 'sticky',
     group: 'push',
   });

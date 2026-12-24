@@ -2,7 +2,8 @@
 // changes"): Analyze Code and Check TODO, turned on and off in the commit options, with Sign-off
 // Commit, or in Settings → Version Control → Commit. What they look at, and that both are on to
 // start with, is Claude's choice: errors in the files committed, by their language servers, and the
-// TODO comments the last commit hasn't.
+// TODO comments the last commit hasn't. Reformat Code and Optimize Imports, off to start with, change
+// the files first (`tidy.ts`).
 
 import { todosIn } from '@cerebro-ide/ui-editor';
 import type { Problem } from '@cerebro-ide/ui-editor';
@@ -30,6 +31,8 @@ export function setupCommitOptions(
 ): void {
   for (const [option, label, group] of [
     ['signOff', 'Sign-off Commit', 'a'],
+    ['reformatCode', 'Reformat Code', 'b'],
+    ['optimizeImports', 'Optimize Imports', 'b'],
     ['analyzeCode', 'Analyze Code', 'b'],
     ['checkTodo', 'Check TODO', 'b'],
   ] as const) {
@@ -43,7 +46,7 @@ export function setupCommitOptions(
         changed();
       },
     });
-    if (option === 'analyzeCode') {
+    if (option === 'reformatCode') {
       menus.contribute({ menu: COMMIT_OPTIONS, item: { heading: 'Commit Checks' }, group });
     }
     menus.contribute({ menu: COMMIT_OPTIONS, item: { command: `changes.${option}` }, group });

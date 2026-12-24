@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Actions on Save (2026-12-24)](#actions-on-save-2026-12-24): Reformat code and Optimize imports as a file's saved, or before a commit, from its language server, off to start with; and on what's selected in the Project view
 - [Files' encodings (2026-12-23)](#files-encodings-2026-12-23): told by a file's bytes, and kept as it's saved; the status bar's menu converts it, or reads it in another
 - [Find Usages in the Find window (2026-12-23)](#find-usages-in-the-find-window-2026-12-23): the lines, by folder and file, on Alt+F7; Show Usages, the popup, on Ctrl+Alt+F7
 - [Every file's diff in one tab (2026-12-23)](#every-files-diff-in-one-tab-2026-12-23): Show All Diffs in the Commit window, Agent Changes and the Log: a whole change read down one page
@@ -1869,8 +1870,10 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   in the message, for the messages of the last 25 commits made in Cerebro in the repository, from any
   of its worktrees. The one chosen replaces the message, which undo brings back. The key and the
   number are claims, from memory.
+  - **Reformat Code and Optimize Imports** (added 2026-12-24), off to start with: they change the
+    files before the checks look at them; see "Actions on Save".
 - **Not yet:** partial commits (lines or chunks) and changelists; the commit options' Author, and the
-  checks that change files (Reformat Code, Optimize Imports) or run tests.
+  check that runs tests.
 
 ## Changing keys on the Keymap page (2026-11-01)
 
@@ -3346,9 +3349,16 @@ words and behaviour are from its source (`VcsPushDialog`, `PushLog`, `GitPushRes
   IntelliJ's Show Details does this; here it's no button, but always there with a commit selected
   (Claude's choice, open to change). With the repository's row selected there's none; with several
   commits, each's (added 2026-12-24), under what they changed together, as in the Log.
+- **A rejected push goes on from its notification** (added 2026-12-24). IntelliJ's has Force push…
+  and Force push anyway (from memory, a claim); here, Claude's choices, open to change:
+  - Update project…, as the dialog's banner's; not for a branch that isn't checked out, which it
+    doesn't update.
+  - Force push…, not to a protected branch. It fetches first, then asks as the dialog's does, so the
+    commits it replaces are counted, and replaces them only while they're still what's there
+    (`--force-with-lease`). So one action does for a push rejected and a force push whose remote
+    moved, and none overwrites commits that weren't counted, as Force push anyway would.
 - **Not yet:** several repositories at once (asking for credentials: done, see "Logging in to
-  remotes"). IntelliJ's actions on a
-  rejected push's notification (Force push…, Force push anyway).
+  remotes").
 
 ## Notifications (2026-11-08)
 
@@ -4392,8 +4402,7 @@ actions). Claude's choices, open to change.
   Ctrl+R Ctrl+G and Ctrl+Alt+O. VS Code's shortcut sheets don't list it, so its keymaps keep
   IntelliJ's.
 - **In the Code menu** after Reformat Code since "The editor's actions as commands" (2026-11-16).
-- **Not yet:** a folder or several files at once (IntelliJ's dialog); Optimize Imports on save or
-  before a commit.
+- **A folder or several files at once,** on save, or before a commit: see "Actions on Save".
 
 ## The Structure tool window (2026-11-14)
 
@@ -4720,6 +4729,46 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## Actions on Save (2026-12-24)
+
+WebStorm's Settings → Tools → Actions on Save, and the two commit options like it: what an agent
+leaves untidy is tidied without asking for it. Claude's choices, open to change; what WebStorm does
+is from memory, a claim.
+
+- **Reformat code and Optimize imports,** each off to start with, on a page of their own; a project
+  can have its own, as with other settings. The same two are in the commit options, and in Settings
+  → Version Control → Commit, for every project: before a commit, the files in it are changed, saved,
+  and then checked, so the checks see what's committed.
+- **What the editor's actions do,** from the file's language server (`tidy.ts`): the imports first,
+  then what that made formatted, with the file's Code Style and `.editorconfig`. One change, which
+  undo takes back. A file with no server, or whose server doesn't format, is left as it is, and so is
+  one typed into meanwhile.
+- **On every save,** the one made when idle too, as Prettier's Run on save. Prettier's runs after
+  these, so where both are on it has the last word.
+- **A save waits two seconds at most** for a language server, which may be starting: then the file's
+  saved as it is. The two seconds are a guess. A commit waits as long as it takes, with Skip.
+- **On files and folders too** (added 2026-12-24): Reformat Code… and Optimize Imports… in the
+  Project view's menu, and by their keys while the view has the focus, for all that's selected in it.
+  - They're the editor's own commands, as Rename is, so a keymap gives each its keys once.
+  - A dialog asks first: whether folders' folders are included, whether only what changed since the
+    last commit is, and, for Reformat Code, whether imports are optimized too. A folder's files are
+    those Go to File lists, without what git ignores; a file selected by itself is taken regardless.
+  - Eight files are asked about at a time (a guess), the status bar says how far it is, and a click
+    there stops it, what's done staying done. 300 small TypeScript files, imports and format, took
+    3.6 s (measured in the app, one run).
+  - What changed is saved, and Undo in one of the files offers to undo it in all, as for Rename. A
+    file that stays as it is isn't kept as an open document, since those are read again every few
+    seconds.
+- **Only the lines changed since the last commit,** as WebStorm's "Changed lines" (added 2026-12-24),
+  so a file never formatted doesn't change all over with an agent's few lines: Reformat changed lines
+  only, for saves and for commits apart, in Settings, off to start with; and Only changes since the
+  last commit in the Project view's dialog, which takes only the files changed too.
+  - The lines are those the gutter marks. The server is asked for one part after another, the last
+    first, each as the ones after it left the file.
+  - A file the last commit hasn't, or a folder without git, is formatted whole. A server that can't
+    format a part of a file changes nothing then. Imports are optimized in the whole file.
+- **Not yet:** only some kinds of files (its file masks and scopes), Rearrange Code, and Code Cleanup.
 
 ## Files' encodings (2026-12-23)
 
@@ -7557,8 +7606,8 @@ change.
   - Visual Studio: Ctrl+K Ctrl+D and Ctrl+K Ctrl+F, with their one-Ctrl forms and Ctrl+Alt+Enter;
     on macOS, the same with Cmd.
 - **Not yet:**
-  - Formatting on save, IntelliJ's Reformat File dialog (optimize imports, rearrange), and
-    formatting as one types.
+  - IntelliJ's Reformat File dialog (optimize imports, rearrange), and formatting as one types.
+    Formatting on save: see "Actions on Save".
   - Prettier: a plugin, later (backlog).
 
 ## File Structure (2026-11-04)

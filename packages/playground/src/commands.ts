@@ -30,6 +30,7 @@ import { openFolder } from './projects.js';
 import { searchEverywhere, type Result, type SearchTab } from './search-everywhere.js';
 import { isTextField, setupEdit, target } from './edit.js';
 import { setupEditorActions } from './editor-actions.js';
+import { tidySelected } from './tidy-files.js';
 import { projectTarget } from './project.js';
 import { fileIcon } from './file-icons.js';
 import { icon } from './icons.js';
@@ -540,7 +541,7 @@ export function setupCommands(
     run: () => undefined,
   });
   setupEdit(commands);
-  setupEditorActions(commands, menus);
+  setupEditorActions(commands, menus, { format: tidySelected('format') });
   for (const id of ['undo', 'redo', 'cut', 'copy', 'paste']) {
     menus.contribute({
       menu: 'main/edit',

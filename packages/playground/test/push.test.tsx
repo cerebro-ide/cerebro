@@ -880,6 +880,100 @@ describe('Push', () => {
       });
     });
 
+    describe('once rejected', () => {
+      const labels = () => last()?.actions.map((action) => action.label);
+      const act = (label: string) =>
+        last()
+          ?.actions.find((a) => a.label === label)
+          ?.run();
+      const confirm = () =>
+        userEvent.click(
+          [...newest().querySelectorAll('.cerebro-dialog__button')].find(
+            (b) => b.textContent === 'Force Push',
+          ) as HTMLElement,
+        );
+      const rejected = async () => {
+        git.pushed = new Error(' ! [rejected]        HEAD -> fix (fetch first)');
+        commands.execute('vcs.push');
+        await dialog();
+        await press('Push');
+        await expect.poll(() => last()?.title).toBe('Push rejected');
+        host.asked.length = 0;
+      };
+
+      it('force pushes from its notification, what’s there now fetched and counted first', async () => {
+        toFeature();
+        await rejected();
+        expect(labels()).toEqual(['Update project…', 'Force push…']);
+        act('Force push…');
+        await dialog();
+        expect(newest().querySelector('.playground-force p')?.textContent).toMatch(
+          /It replaces 1 commit on the remote\./,
+        );
+        // Asked for while another push is under way: that one goes on alone.
+        pushing.set(true);
+        act('Force push…');
+        pushing.set(false);
+        expect(host.params('git.fetchTarget')).toHaveLength(1);
+        // Cancelled: nothing pushed.
+        await userEvent.keyboard('{Escape}');
+        expect(host.params('git.push')).toEqual([]);
+        git.pushed = 1;
+        act('Force push…');
+        await dialog();
+        await confirm();
+        await expect
+          .poll(() => host.params('git.push'))
+          .toEqual([
+            {
+              path: '/r',
+              remote: 'origin',
+              target: 'fix',
+              setUpstream: false,
+              force: true,
+              lease: 'theirs',
+            },
+          ]);
+        await expect.poll(() => last()?.title).toBe('Force pushed main to origin/fix');
+      });
+
+      it('says why when what’s there can’t be fetched, and pushes nothing', async () => {
+        toFeature();
+        await rejected();
+        git.fetchFails = new Error('fatal: unable to access the remote');
+        act('Force push…');
+        await expect.poll(last).toMatchObject({
+          title: 'Push failed',
+          content: 'fatal: unable to access the remote',
+          actions: [],
+        });
+        expect(pushing.get()).toBe(false);
+        expect(host.params('git.push')).toEqual([]);
+        // No divergence left: it asks without a count.
+        await rejected();
+        git.fetchFails = undefined;
+        vi.spyOn(host.answers, 'git.fetchTarget').mockResolvedValue(null);
+        act('Force push…');
+        await dialog();
+        expect(newest().querySelector('.playground-force p')?.textContent).toMatch(
+          /It may overwrite commits at the remote\./,
+        );
+      });
+
+      it('offers only an update to a protected branch, and none for a branch not checked out', async () => {
+        await rejected();
+        expect(labels()).toEqual(['Update project…']);
+        act('Update project…');
+        await expect.poll(() => texts('.cerebro-dialog__title')).toEqual(['Update Project']);
+        await closeAll();
+        toFeature();
+        void openPush('/r', { source: 'other' });
+        await dialog();
+        await press('Push');
+        await expect.poll(labels).toEqual(['Force push…']);
+      });
+    });
+
     it('doesn’t check a branch the push makes, and drops what was checked for another target', async () => {
       git.outgoing = { ...git.outgoing, isNew: true };
       commands.execute('vcs.push');

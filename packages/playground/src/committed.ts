@@ -6,8 +6,21 @@ import { computed, effect, signal } from '@cerebro-ide/reactive';
 import type { Settings } from '@cerebro-ide/settings';
 import type { Committed } from '@cerebro-ide/ui-editor';
 import { inChosen } from './chosen-encodings.js';
-import { hostFor } from './environments.js';
+import { hostFor, type Host } from './environments.js';
 import { stateOf } from './repository-state.js';
+
+/** The text of the file at `path`, from the worktree's top, as last committed; null where it isn't. */
+export async function askCommitted(
+  host: Host,
+  worktree: string,
+  path: string,
+): Promise<string | null> {
+  return (await host.request('git.committed', {
+    path: worktree,
+    file: path,
+    ...inChosen(`${worktree}/${path}`),
+  })) as string | null;
+}
 
 /**
  * The text of the file at `path`, from the worktree's top, as last committed: undefined until it's
@@ -22,18 +35,17 @@ export function committedText(
   let asked = 0;
   const reading = effect(() => {
     // Not read yet, or no git repository.
-    if (refs.get() === undefined) return undefined;
+    const host = hostFor(worktree);
+    if (refs.get() === undefined || !host) return undefined;
     const mine = ++asked;
-    hostFor(worktree)
-      ?.request('git.committed', { path: worktree, file: path, ...inChosen(`${worktree}/${path}`) })
-      .then(
-        (found) => {
-          if (mine === asked) text.set((found as string | null) ?? undefined);
-        },
-        (error: unknown) => {
-          console.error('Reading the file as last committed failed', error);
-        },
-      );
+    askCommitted(host, worktree, path).then(
+      (found) => {
+        if (mine === asked) text.set(found ?? undefined);
+      },
+      (error: unknown) => {
+        console.error('Reading the file as last committed failed', error);
+      },
+    );
     return undefined;
   });
   return {
