@@ -1,5 +1,6 @@
 import '@cerebro-ide/theme/themes.css';
 import '../src/styles.css';
+import { EditorView } from '@codemirror/view';
 import { render } from '@cerebro-ide/jsx';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -95,8 +96,12 @@ it('shows no bulb on a removed line among a problem’s in the unified viewer', 
   const bulb = () => root.querySelector('.cerebro-bulb');
   await userEvent.click(lineOf(root, 'const size'), start);
   await expect.poll(bulb).not.toBeNull();
-  await userEvent.click(lineOf(root, 'gone();'), start);
+  // By the keyboard: on a busy machine the press came so long after the mouse that the problem's
+  // tooltip had opened, over this line.
+  await userEvent.keyboard('{ArrowUp}');
   await expect.poll(bulb).toBeNull();
+  const view = EditorView.findFromDOM(lineOf(root, 'gone();')) as EditorView;
+  expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe('gone();');
   await new Promise((resolve) => setTimeout(resolve, 2 * BULB_AFTER));
   expect(bulb()).toBeNull();
   expect(vi.mocked(asks.hasContextActions).mock.calls).toEqual([
