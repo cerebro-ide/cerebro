@@ -1194,6 +1194,11 @@ body,
   color: var(--cerebro-icon-error);
 }
 
+.playground-tests__folder {
+  margin-right: 8px;
+  color: var(--cerebro-text-muted);
+}
+
 .playground-tests__output {
   flex: none;
   overflow: auto;

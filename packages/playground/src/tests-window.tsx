@@ -31,6 +31,8 @@ interface TestNode {
   duration: number;
   children: TestNode[];
   path: string;
+  /** A file's folder in the worktree, where there are several. */
+  folder?: string;
   /** A group's or a test's name after its groups'. */
   name?: string;
   failure?: string;
@@ -137,12 +139,16 @@ const runShown = () => {
   const env = active();
   return env && lastRuns.get(env.id);
 };
-/** The names of the tests that failed in the file that was run. */
-const failedNames = ({ path, files }: TestRun): string[] =>
+/** The files with tests that failed, and their names; none of one that couldn't run, but the file. */
+const failedTests = ({ files }: TestRun) =>
   files
-    .filter((file) => file.path === path)
-    .flatMap(({ tests }) => tests.filter(({ passed }) => passed === false))
-    .map(({ name }) => name);
+    .map(({ path, tests, failure }) => ({
+      path,
+      failure,
+      names: tests.filter(({ passed }) => passed === false).map(({ name }) => name),
+    }))
+    .filter(({ names, failure }) => failure !== undefined || names.length > 0)
+    .map(({ path, names }) => ({ path, names }));
 
 const TOOLBAR = [
   ['tests.rerun', 'rerun'],
@@ -165,11 +171,11 @@ export function setupTestsWindow({ commands }: Pick<MenuServices, 'commands'>): 
     label: 'Rerun Failed Tests',
     enabled: () => {
       const run = runShown();
-      return run !== undefined && failedNames(run).length > 0;
+      return run !== undefined && failedTests(run).length > 0;
     },
     run: () => {
       const run = runShown() as TestRun;
-      return run.only(failedNames(run));
+      return run.only(failedTests(run));
     },
   });
   for (const [state, label] of SHOWN) {
@@ -217,7 +223,11 @@ export function TestsView(props: { services: MenuServices; open: OpenLine }) {
 
 function Run(props: { run: TestRun; services: MenuServices; open: OpenLine }) {
   const { run, services, open } = props;
-  const files = run.files.map(fileNode);
+  const files = run.files.map((file) => {
+    const inWorktree = file.path.startsWith(`${run.worktree}/`);
+    const folder = file.path.slice(run.worktree.length + 1).replace(/\/?[^/]*$/, '');
+    return { ...fileNode(file), ...(inWorktree && run.files.length > 1 ? { folder } : {}) };
+  });
   const model = new TreeModel<TestNode>({
     children: (node) =>
       (node?.children ?? files).filter((child) => untracked(() => isShown(child))),
@@ -297,11 +307,12 @@ function Run(props: { run: TestRun; services: MenuServices; open: OpenLine }) {
           model={model}
           label="Tests"
           openParents={({ name }) => name !== undefined}
-          row={({ state, title, duration }) => [
+          row={({ state, title, folder, duration }) => [
             <span class={`playground-tests__state playground-tests__state--${state}`} title={state}>
               {icon(state)}
             </span>,
             <span class="playground-occurrences__name">{title}</span>,
+            folder ? <span class="playground-tests__folder">{folder}</span> : null,
             state === 'ignored' ? null : (
               <span class="playground-occurrences__count">{took(duration)}</span>
             ),

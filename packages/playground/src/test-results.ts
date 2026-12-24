@@ -41,13 +41,12 @@ interface Named {
 /** A run asked for, and how to run it again. */
 export interface AskedRun {
   worktree: string;
-  path: string;
-  /** What of the file was run; all of it with none. */
-  ran: readonly Named[];
+  /** The files and folders run, and which of a file's tests; all of them with none. */
+  targets: readonly { path: string; tests: readonly Named[] }[];
   /** Runs the same again. */
   again: () => Promise<void>;
-  /** Runs those of the file's tests that have these names. */
-  only: (names: readonly string[]) => Promise<void>;
+  /** Runs those tests of files that have these names. */
+  only: (failed: readonly { path: string; names: readonly string[] }[]) => Promise<void>;
 }
 
 /** A run that ended, with what it found. */
@@ -92,28 +91,38 @@ function reported({ report, files }: TestReport): AskedRun | undefined {
   const run = awaited.get(report);
   if (!run) return undefined;
   awaited.delete(report);
-  const { path, ran } = run;
-  /** Whether a test was asked for: the others are in the report too, as not run. */
-  const asked = (name: string) => ran.length === 0 || ran.some((test) => isOf(test, name));
-  // A runner given `a.test.ts` runs `aa.test.ts` too, and may follow a link to the folder.
-  const name = slashed(path).slice(slashed(path).lastIndexOf('/'));
-  const own =
-    files.find((file) => slashed(file.path) === slashed(path)) ??
-    files.find((file) => slashed(file.path).endsWith(name));
+  const found = files.map((file) => {
+    const path = slashed(file.path);
+    const target =
+      run.targets.find((each) => slashed(each.path) === path) ??
+      // As the editor has it, whatever link the runner followed: by its name, where it's no other's.
+      run.targets.find(
+        (each) =>
+          path.endsWith(each.path.slice(each.path.lastIndexOf('/'))) &&
+          !files.some((other) => slashed(other.path) === slashed(each.path)),
+      );
+    /** Whether a test was asked for: the others are in the report too, as not run. */
+    const asked = (name: string) =>
+      !target?.tests.length || target.tests.some((test) => isOf(test, name));
+    return { file: { ...file, path: target?.path ?? path }, asked };
+  });
+  for (const { file, asked } of found) keep(file, asked);
   lastRuns.set(run.worktree, {
     ...run,
-    files: files.map((file) => ({
+    files: found.map(({ file, asked }) => ({
       ...file,
-      // As the editor has it, whatever link the runner followed.
-      path: file === own ? path : file.path,
       tests: file.tests.filter(({ name, passed }) => passed !== undefined || asked(name)),
     })),
   });
-  if (!own) return run;
+  return run;
+}
+
+/** Keeps a file's results, for the gutter. */
+function keep({ path, tests }: FileFound, asked: (name: string) => boolean): void {
   const before = results.get(path);
   // One no longer there goes.
   const found = new Map<string, Result | undefined>();
-  for (const { name, passed, failure } of own.tests) {
+  for (const { name, passed, failure } of tests) {
     if (passed !== undefined) {
       const message = failure?.split('\n', 1)[0];
       found.set(name, { passed, ...(message ? { message } : {}) });
@@ -123,7 +132,6 @@ function reported({ report, files }: TestReport): AskedRun | undefined {
   }
   results.set(path, found);
   runs.set(path, runsOf(path) + 1);
-  return run;
 }
 
 /** Listens to the hosts, and tells of each run that ended, by its worktree. */

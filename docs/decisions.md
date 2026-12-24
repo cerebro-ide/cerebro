@@ -6109,6 +6109,11 @@ change.
     than 20 of them, as a shell's line has an end (the number's a guess). Show Passed and Show Ignored
     are kept; both are on, so a run that passed says what it ran.
   - A file that couldn't be loaded says why: its runner reports no tests for it (measured).
+  - **A folder's tests** (added 2026-12-24): Run Tests in the Project view's menu, on a folder or the
+    worktree's own, and Run '…' on a test file. A folder is its runner's to look through, in the
+    package nearest above it; every file's results are in the tree, and in its gutter. Rerun Failed
+    Tests then names those of up to 20 files, or runs it all again; Jest takes one pattern for them all,
+    so another file's test of the same name is run too.
   - A failure is shown without its trace's calls in `node_modules` and in Node, which were nine of
     Vitest's ten (measured). Vitest's report has no comparison of the two values; its Terminal does.
   - A test is gone to by its name in the file as it is by then, or the file is opened.

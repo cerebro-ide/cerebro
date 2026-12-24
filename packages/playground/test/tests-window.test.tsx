@@ -53,7 +53,7 @@ const TESTS = [
   test([], 'top', passed),
 ];
 const ran = (...files: FileFound[]) => {
-  lastRuns.set('/r', { worktree: '/r', path: '/r/a.test.ts', ran: [], again, only, files });
+  lastRuns.set('/r', { worktree: '/r', targets: [], again, only, files });
 };
 
 let dispose: (() => void) | undefined;
@@ -159,7 +159,7 @@ describe('the Tests tool window', () => {
     commands.execute('tests.rerun');
     expect(again).toHaveBeenCalledTimes(1);
     commands.execute('tests.rerunFailed');
-    expect(only).toHaveBeenCalledWith(['g fails']);
+    expect(only).toHaveBeenCalledWith([{ path: '/r/a.test.ts', names: ['g fails'] }]);
     commands.execute('tests.show.passed');
     commands.execute('tests.show.ignored');
     expect(commands.get('tests.show.passed')?.checked?.(undefined)).toBe(false);
@@ -183,17 +183,24 @@ describe('the Tests tool window', () => {
     expect(text('.playground-tests__failure')).toBe('Cannot find module');
     await userEvent.dblClick(row('/r/a.test.ts'));
     await expect.poll(() => opened).toHaveLength(1);
-    expect(commands.isEnabled('tests.rerunFailed')).toBe(false);
+    // Rerun with what failed: the file, whole.
+    commands.execute('tests.rerunFailed');
+    expect(only).toHaveBeenLastCalledWith([{ path: '/r/a.test.ts', names: [] }]);
     ran(
       { path: '/r/a.test.ts', tests: [test(['g'], 'adds', passed)] },
-      { path: '/r/b.test.ts', tests: [], failure: 'No' },
-      { path: '/r/c.test.ts', tests: [], failure: 'No' },
+      { path: '/r/lib/b.test.ts', tests: [], failure: 'No' },
+      { path: '/elsewhere/c.test.ts', tests: [], failure: 'No' },
     );
+    // Several are told apart by their folders.
+    await expect
+      .poll(rows)
+      .toEqual(['passed: a.test.ts2 ms', 'failed: b.test.tslib0 ms', 'failed: c.test.ts0 ms']);
     expect(text('.playground-tests__summary')).toBe(
       'Tests passed: 1 of 1 tests – 2 ms; 2 files couldn’t run',
     );
     ran({ path: '/r/a.test.ts', tests: [test(['g'], 'adds', passed)] });
     await expect.poll(rows).toEqual(['passed: a.test.ts2 ms', 'passed: g2 ms']);
+    expect(commands.isEnabled('tests.rerunFailed')).toBe(false);
     ran();
     await expect.poll(rows).toEqual([]);
   });

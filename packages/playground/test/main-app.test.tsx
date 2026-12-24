@@ -5865,7 +5865,7 @@ describe('saving', () => {
 describe('the Tests tool window', () => {
   it('shows what a test run found beside the Terminal, for the worktree in front', async () => {
     const window = () => document.querySelector('.cerebro-tool-window[data-id="tests"]');
-    const asked = { path: '/r/a.test.ts', ran: [], again: vi.fn(), only: vi.fn() };
+    const asked = { targets: [], again: vi.fn(), only: vi.fn() };
     const file = { path: '/r/a.test.ts', tests: [], failure: 'No such module' };
     awaitReport('/t/other.json', { ...asked, worktree: '/other' });
     notify('/r', 'tests.reported', { report: '/t/other.json', files: [file] });

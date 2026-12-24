@@ -7,14 +7,15 @@
 
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { fileLanguage, type Mark } from '@cerebro-ide/ui-editor';
-import { saveFiles, textNow } from './documents.js';
+import { saveAll, saveFiles, textNow } from './documents.js';
 import { active, hostFor, type Host } from './environments.js';
 import { isTest } from './go-to-test.js';
 import { remember } from './last-run.js';
 import { notificationsOf } from './notifications.js';
 import { managerOf, PLAIN } from './npm-scripts.js';
+import { projectTargets } from './project.js';
 import { shellsFor } from './terminals.js';
-import { awaitReport, isOf, resultOf } from './test-results.js';
+import { awaitReport, isOf, resultOf, type AskedRun } from './test-results.js';
 
 const notifications = notificationsOf('files');
 
@@ -164,23 +165,60 @@ const EXEC: Readonly<Record<string, string>> = {
   bun: 'bunx',
 };
 
-/**
- * The command that runs a file's tests, or some of them, and writes a report beside what it prints:
- * Playwright takes no file for one but by its environment, which each shell sets its own way.
- */
-function commandFor(runner: Runner, file: string, tests: readonly Test[], report?: string): string {
-  if (runner === 'jest') {
-    const written = report ? ` --json "--outputFile=${report}"` : '';
-    const only = tests.map(({ pattern }) => pattern).join('|');
-    return `jest ${file}${only ? ` -t "${only}"` : ''}${written}`;
-  }
-  const at = tests.map(({ line }) => `${file}:${String(line + 1)}`).join(' ') || file;
-  if (runner === 'playwright') return `playwright test ${at}`;
-  const written = report ? ` --reporter=default --reporter=json "--outputFile.json=${report}"` : '';
-  return `vitest run ${at}${written}`;
+/** A file or a folder run, and the tests of a file that are: all of them with none. */
+interface Target {
+  path: string;
+  tests: readonly Test[];
 }
 
-/** The most tests one command names, or it runs the whole file: a shell's line has an end. */
+/** What's run, and what runs it. */
+interface Way {
+  host: Host;
+  runner: Runner;
+  /** The folder it runs in. */
+  folder: string;
+}
+
+/**
+ * A path as a runner is given it, from the folder it runs in: a folder's ends with a slash, and is
+ * nothing where it's the folder itself, or one it's in.
+ */
+function givenAs({ folder }: Way, path: string, isFolder: boolean): string {
+  return path.startsWith(`${folder}/`)
+    ? `${path.slice(folder.length + 1)}${isFolder ? '/' : ''}`
+    : '';
+}
+
+/**
+ * The command that runs files' tests, or some of them, and writes a report beside what it prints:
+ * Playwright takes no file for one but by its environment, which each shell sets its own way.
+ */
+function commandFor(
+  runner: Runner,
+  targets: readonly { file: string; tests: readonly Test[] }[],
+  report?: string,
+): string {
+  if (runner === 'jest') {
+    const written = report ? `--json "--outputFile=${report}"` : '';
+    // One pattern for every file: none, where all of one's are run.
+    const all = targets.some(({ tests }) => tests.length === 0);
+    const only = all ? [] : targets.flatMap(({ tests }) => tests.map(({ pattern }) => pattern));
+    const named = only.length > 0 ? `-t "${only.join('|')}"` : '';
+    return words('jest', ...targets.map(({ file }) => file), named, written);
+  }
+  const at = targets.flatMap(({ file, tests }) =>
+    tests.length > 0 ? tests.map(({ line }) => `${file}:${String(line + 1)}`) : [file],
+  );
+  if (runner === 'playwright') return words('playwright test', ...at);
+  const written = report ? `--reporter=default --reporter=json "--outputFile.json=${report}"` : '';
+  return words('vitest run', ...at, written);
+}
+
+const words = (...parts: string[]) => parts.filter((part) => part !== '').join(' ');
+
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+
+/** The most tests, or files, one command names, or it runs them all: a shell's line has an end. */
 const MOST = 20;
 
 export interface TestRunsSetup {
@@ -201,7 +239,7 @@ export interface TestRuns {
 }
 
 export function setupTestRuns(
-  { commands, keymap }: Pick<MenuServices, 'commands' | 'keymap'>,
+  { commands, menus, keymap }: MenuServices,
   { activeFile, caretLine, show }: TestRunsSetup,
 ): TestRuns {
   /**
@@ -214,8 +252,8 @@ export function setupTestRuns(
     if (!isTest(path) && !importedIn(text)) return undefined;
     // A folder that can't be read, one just deleted, says nothing of what runs its tests.
     const found = await runnerOf(host, worktree, path, text).catch(() => undefined);
-    const file = found && path.slice(found.folder.length + 1);
-    return file && PLAIN.test(file) ? { ...found, file, host } : undefined;
+    const way = found && { ...found, host };
+    return way && PLAIN.test(givenAs(way, path, false)) ? way : undefined;
   };
   const testMarks: TestRuns['testMarks'] = async (worktree, path, text) =>
     (await how(worktree, path, text))
@@ -225,54 +263,120 @@ export function setupTestRuns(
           return { line, kind: 'run', name, ...(result ? { result } : {}) };
         })
       : [];
-  /** Runs the tests chosen of a file's, or the whole file where none are. */
-  const run = async (
+  const notFound = (what: string) => {
+    notifications.notify({
+      type: 'information',
+      title: 'No Test Runner Found',
+      content: `Neither Vitest, Playwright nor Jest was found for this ${what}.`,
+    });
+  };
+  /** Runs files or folders in a tab of the Terminal, and awaits what's found; `again` runs the same. */
+  const launch = async (
     worktree: string,
-    path: string,
-    chosen: (tests: readonly Test[]) => readonly Test[],
+    way: Way,
+    title: string,
+    targets: readonly (Target & { file: string })[],
+    again: () => Promise<void>,
   ): Promise<void> => {
-    const text = await textNow(path);
-    const ways = typeof text === 'string' ? await how(worktree, path, text) : undefined;
-    if (!ways) {
-      notifications.notify({
-        type: 'information',
-        title: 'No Test Runner Found',
-        content: 'Neither Vitest, Playwright nor Jest was found for this file.',
-      });
-      return;
-    }
-    const { runner, folder, file, host } = ways;
-    // By their places among them: what's saved may be formatted first, its lines moved.
-    const before = testsIn(path, text as string);
-    const places = chosen(before).map((test) => before.indexOf(test));
-    await saveFiles([path]);
-    const after = testsIn(path, (await textNow(path)) as string);
-    const tests = places.length > MOST ? [] : places.map((place) => after[place] as Test);
+    const { host, runner, folder } = way;
     const manager = await managerOf(host, worktree, folder);
     // Without a report, the tests run all the same.
     const report =
       runner === 'playwright'
         ? undefined
         : ((await host.request('tests.report').catch(() => undefined)) as string | undefined);
-    // By their names, as their lines may be others by then; the file, once there's none of them.
-    const again = () =>
-      run(worktree, path, (now) =>
-        tests.flatMap((test) => now.find(({ pattern }) => pattern === test.pattern) ?? []),
-      );
-    const only = (names: readonly string[]) =>
-      run(worktree, path, (now) =>
-        now.filter((test) => !test.group && names.some((name) => isOf(test, name))),
-      );
-    if (report) awaitReport(report, { worktree, path, ran: tests, again, only });
-    const command = `${EXEC[manager] as string} ${commandFor(runner, file, tests, report)}`;
-    const title = path.slice(path.lastIndexOf('/') + 1);
+    const only: AskedRun['only'] = (failed) =>
+      failed.length > MOST || failed.some(({ path }) => !PLAIN.test(givenAs(way, path, false)))
+        ? again()
+        : runFiles(
+            worktree,
+            way,
+            failed.map(({ path, names }) => ({
+              path,
+              chosen: (now) =>
+                now.filter((test) => !test.group && names.some((name) => isOf(test, name))),
+            })),
+          );
+    if (report) awaitReport(report, { worktree, targets, again, only });
+    const command = `${EXEC[manager] as string} ${commandFor(runner, targets, report)}`;
     shellsFor(worktree).run(title, folder, command);
-    const [first, ...others] = tests;
+    const [first, ...others] = targets.flatMap(({ tests }) => tests);
     remember(worktree, first && others.length === 0 ? first.name : title, again);
     show();
   };
-  const runTests: TestRuns['runTests'] = (worktree, path, line) =>
-    run(worktree, path, (tests) => tests.filter((test) => test.line === line).slice(0, 1));
+  /** Runs the tests chosen of each file's, or the whole file where none are. */
+  const runFiles = async (
+    worktree: string,
+    way: Way,
+    files: readonly { path: string; chosen: (tests: readonly Test[]) => readonly Test[] }[],
+  ): Promise<void> => {
+    const testsNow = async (path: string) => {
+      const text = await textNow(path);
+      return typeof text === 'string' ? testsIn(path, text) : [];
+    };
+    // By their places among them: what's saved may be formatted first, its lines moved.
+    const places = await Promise.all(
+      files.map(async ({ path, chosen }) => {
+        const tests = await testsNow(path);
+        return chosen(tests).map((test) => tests.indexOf(test));
+      }),
+    );
+    await saveFiles(files.map(({ path }) => path));
+    const many = places.flat().length > MOST;
+    const targets = await Promise.all(
+      files.map(async ({ path }, i) => {
+        const tests = await testsNow(path);
+        const chosen = (places[i] as number[]).map((place) => tests[place] as Test);
+        return { path, file: givenAs(way, path, false), tests: many ? [] : chosen };
+      }),
+    );
+    // By their names, as their lines may be others by then; the file, once there's none of them.
+    const again = () =>
+      runFiles(
+        worktree,
+        way,
+        targets.map(({ path, tests }) => ({
+          path,
+          chosen: (now) =>
+            tests.flatMap((test) => now.find(({ pattern }) => pattern === test.pattern) ?? []),
+        })),
+      );
+    const title =
+      targets.length === 1
+        ? nameOf((targets[0] as Target).path)
+        : `${String(targets.length)} test files`;
+    await launch(worktree, way, title, targets, again);
+  };
+  /** Runs a folder's tests, those of the folders in it too. */
+  const runFolder = async (worktree: string, path: string): Promise<void> => {
+    const host = hostFor(worktree) as Host;
+    const found = await runnerOf(host, worktree, `${path}/.`, '').catch(() => undefined);
+    const way = found && { ...found, host };
+    const file = way && givenAs(way, path, true);
+    if (file === undefined || (file !== '' && !PLAIN.test(file))) {
+      notFound('folder');
+      return;
+    }
+    await saveAll();
+    await launch(
+      worktree,
+      way as Way,
+      `Tests in ${nameOf(path)}`,
+      [{ path, file, tests: [] }],
+      () => runFolder(worktree, path),
+    );
+  };
+  const runTests: TestRuns['runTests'] = async (worktree, path, line) => {
+    const text = await textNow(path);
+    const way = typeof text === 'string' ? await how(worktree, path, text) : undefined;
+    if (!way) {
+      notFound('file');
+      return;
+    }
+    await runFiles(worktree, way, [
+      { path, chosen: (tests) => tests.filter((test) => test.line === line).slice(0, 1) },
+    ]);
+  };
   const target = () => {
     const file = activeFile();
     return window.cerebro && active() && file && isTest(file) ? file : undefined;
@@ -299,5 +403,34 @@ export function setupTestRuns(
     },
   });
   keymap?.bindDefault('Ctrl+Shift+F10', 'test.runAtCaret');
+  /** The folder or the test file selected alone in the Project view, in its worktree. */
+  const selected = (context: unknown) => {
+    const env = active();
+    const nodes = projectTargets(context as { tabMenu?: true } | undefined);
+    const node = nodes?.length === 1 ? nodes[0] : undefined;
+    if (!window.cerebro || !env || !node) return undefined;
+    if (node.path !== env.id && !node.path.startsWith(`${env.id}/`)) return undefined;
+    return node.kind === 'directory' || isTest(node.path) ? { env, node } : undefined;
+  };
+  commands.register({
+    id: 'test.runSelected',
+    label: 'Run Tests',
+    text: (context) => {
+      const node = selected(context)?.node;
+      return node?.kind === 'file' ? `Run '${node.name}'` : 'Run Tests';
+    },
+    enabled: (context) => selected(context) !== undefined,
+    visible: (context) => selected(context) !== undefined,
+    run: (context) => {
+      const { env, node } = selected(context) as NonNullable<ReturnType<typeof selected>>;
+      return node.kind === 'file' ? runTests(env.id, node.path) : runFolder(env.id, node.path);
+    },
+  });
+  menus.contribute({
+    menu: 'project/node',
+    item: { command: 'test.runSelected' },
+    group: 'e-open',
+    order: -2,
+  });
   return { testMarks, runTests };
 }
