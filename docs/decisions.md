@@ -8785,8 +8785,10 @@ below, other than following IntelliJ, are Claude's and open to change.
   checked or not in a list that stays open, with All, None and Invert (IntelliJ's, from memory: a
   claim). What's left out is kept, and the button is lit while something is. Claude's choices, open to
   change: each tab has its own, so Files' types don't apply in All.
-- **Not yet:** the filter by language in Classes and Symbols (corrected 2026-12-24: the index has
-  Python's and shell scripts' too, not only TypeScript's and JavaScript's); the classes and symbols of non-project files.
+- **Classes and Symbols are filtered by language** (added 2026-12-24), by the same button, each by its
+  own choices: those the index has some of. The host leaves the files out before it cuts the list to
+  its first 200, so a rarer language's aren't pushed out by the others'.
+- **Not yet:** the classes and symbols of non-project files.
 
 ## Search (2026-10-26)
 

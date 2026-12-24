@@ -21,6 +21,7 @@ import {
   usages,
   type IndexedWorktree,
   type Selector,
+  type SymbolsAsked,
 } from '@cerebro-ide/index';
 import type { Git } from './git.js';
 
@@ -118,9 +119,9 @@ export class IndexService {
     return items.map((item) => ({ ...item, path: `${worktree}/${item.path}` }));
   }
 
-  async symbols(worktree: string, query: string, kinds?: readonly string[]) {
+  async symbols(worktree: string, query: string, asked?: SymbolsAsked) {
     const { index, files } = await this.files(worktree);
-    return IndexService.absolute(worktree, symbols(index, files, query, undefined, kinds));
+    return IndexService.absolute(worktree, symbols(index, files, query, asked));
   }
 
   async definitions(worktree: string, name: string) {

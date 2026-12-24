@@ -398,10 +398,16 @@ describe('symbols ranking', () => {
       'ModeSwitch@a.ts',
       'DarkMode@a.ts',
     ]);
-    expect(symbols(index, files, 'mode', 1)).toHaveLength(1);
+    expect(symbols(index, files, 'mode', { limit: 1 })).toHaveLength(1);
     // Only some kinds: past the limit's cut, not after it.
-    expect(symbols(index, files, 'mode', 1, ['class']).map((s) => s.name)).toEqual(['Mode']);
-    expect(symbols(index, files, 'mode', 200, ['function'])).toEqual([]);
+    expect(
+      symbols(index, files, 'mode', { limit: 1, kinds: ['class'] }).map((s) => s.name),
+    ).toEqual(['Mode']);
+    expect(symbols(index, files, 'mode', { kinds: ['function'] })).toEqual([]);
+    // Nor of some files.
+    expect(symbols(index, files, 'mode', { limit: 1, without: ['a.ts'] })).toMatchObject([
+      { name: 'Mode', path: 'b.ts' },
+    ]);
     // The same name twice in one file: by line.
     index.add(
       'rank-c',

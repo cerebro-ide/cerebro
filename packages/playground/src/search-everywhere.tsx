@@ -6,14 +6,14 @@
 // Go to File, Go to Class, Go to Symbol and Find Action open it on their own tab, as IntelliJ's do.
 
 import { ModifierTaps } from '@cerebro-ide/commands';
-import { signal } from '@cerebro-ide/reactive';
+import { effect, signal, untracked } from '@cerebro-ide/reactive';
 import { languageName } from '@cerebro-ide/ui-editor';
 import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup';
 import { active, hostFor } from './environments.js';
 import { choiceOf, placeOf, Preview, SEARCH_DELAY, type Place, type TextMatch } from './find.js';
 import { icon } from './icons.js';
 import { placed } from './links.js';
-import { listed, SearchFilter } from './search-filter.js';
+import { endingsLeftOut, listed, SearchFilter } from './search-filter.js';
 
 export type SearchTab = 'all' | 'classes' | 'files' | 'symbols' | 'actions' | 'text';
 
@@ -143,7 +143,15 @@ export async function searchEverywhere(
     text.set([]);
     if (!host || worktree === undefined || q.trim() === '') return;
     const index = (target: typeof classes, kinds?: string[]) => {
-      void host.request('index.symbols', { worktree, query: q, ...(kinds ? { kinds } : {}) }).then(
+      // As All's are the kinds', each tab's filter is its own.
+      const without = shown === 'classes' || shown === 'symbols' ? endingsLeftOut(shown) : [];
+      const asking = {
+        worktree,
+        query: q,
+        ...(kinds ? { kinds } : {}),
+        ...(without.length > 0 ? { without } : {}),
+      };
+      void host.request('index.symbols', asking).then(
         (found) => {
           if (asked === latest) target.set((found as Definition[]).map(definition));
         },
@@ -270,6 +278,14 @@ export async function searchEverywhere(
     if (right && results[0]?.at) sources.toRight();
     for (const result of results) result.run();
   };
+  // Asked again as its filter changes: the host leaves them out before it cuts the list.
+  let filtered: string | undefined;
+  const refiltering = effect(() => {
+    const now = [...endingsLeftOut('classes'), '', ...endingsLeftOut('symbols')].join();
+    if (filtered !== undefined && now !== filtered) untracked(search);
+    filtered = now;
+    return undefined;
+  });
   const chosen = await openPicker<Result>({
     label: 'Search Everywhere',
     query: typed,
@@ -337,6 +353,7 @@ export async function searchEverywhere(
       run: open,
     },
   }).result;
+  refiltering.dispose();
   window.removeEventListener('keyup', onKeyUp);
   clearTimeout(timer);
   if (chosen) open([chosen]);

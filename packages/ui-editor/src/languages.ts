@@ -175,16 +175,16 @@ export function languageName(path: string): string {
 }
 
 /**
- * Each language once, by its name, with its first extension, Plain Text's `txt` among them, by
- * name: what a new scratch file can be.
+ * Each language once, by its name, with its extensions, the first what a new scratch file of it gets;
+ * Plain Text's `txt` among them, by name.
  */
-export function languages(): { name: string; extension: string }[] {
-  const named = new Map([['Plain Text', 'txt']]);
+export function languages(): { name: string; extension: string; extensions: string[] }[] {
+  const named = new Map([['Plain Text', ['txt']]]);
   for (const { name, extensions } of LANGUAGES) {
-    if (!named.has(name)) named.set(name, extensions.split(' ')[0] as string);
+    named.set(name, [...(named.get(name) ?? []), ...extensions.split(' ')]);
   }
   return [...named]
-    .map(([name, extension]) => ({ name, extension }))
+    .map(([name, extensions]) => ({ name, extension: extensions[0] as string, extensions }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

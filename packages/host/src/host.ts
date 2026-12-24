@@ -424,15 +424,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     return null;
   });
   connection.onRequest('index.symbols', (params) => {
-    // Only of these kinds, when given: Search Everywhere's Classes.
-    const { kinds } = params as { kinds?: unknown };
-    if (
-      kinds !== undefined &&
-      !(Array.isArray(kinds) && kinds.every((k) => typeof k === 'string'))
-    ) {
-      throw new ResponseError(ErrorCodes.InvalidParams, 'kinds must be strings');
-    }
-    return index.symbols(text(params, 'worktree'), text(params, 'query'), kinds);
+    const strings = (name: 'kinds' | 'without') => {
+      const given = (params as Record<string, unknown>)[name];
+      if (given === undefined) return undefined;
+      if (Array.isArray(given) && given.every((one) => typeof one === 'string')) return given;
+      throw new ResponseError(ErrorCodes.InvalidParams, `${name} must be strings`);
+    };
+    return index.symbols(text(params, 'worktree'), text(params, 'query'), {
+      kinds: strings('kinds'),
+      without: strings('without'),
+    });
   });
   connection.onRequest('index.definitions', (params) =>
     index.definitions(text(params, 'worktree'), text(params, 'name')),

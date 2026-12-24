@@ -23,7 +23,15 @@ const DEFINITIONS = [
 const held = new Map<string, () => void>();
 let failing = false;
 const host = new FakeHost({
-  'index.symbols': async ({ query, kinds }: { query: string; kinds?: string[] }) => {
+  'index.symbols': async ({
+    query,
+    kinds,
+    without = [],
+  }: {
+    query: string;
+    kinds?: string[];
+    without?: string[];
+  }) => {
     if (failing) throw new Error('index gone');
     await new Promise<void>((resolve) => {
       if (query === 'held') held.set(query, resolve);
@@ -31,7 +39,9 @@ const host = new FakeHost({
     });
     return DEFINITIONS.filter(
       (d) => d.name.toLowerCase().includes(query.toLowerCase()) || query === 'held',
-    ).filter((d) => !kinds || kinds.includes(d.kind));
+    )
+      .filter((d) => !kinds || kinds.includes(d.kind))
+      .filter((d) => !without.some((end) => d.path.endsWith(end)));
   },
   'search.text': async ({ query }: { query: string }) => {
     if (failing) throw new Error('rg gone');
@@ -217,9 +227,7 @@ describe('Search Everywhere', () => {
     await userEvent.keyboard('{Escape}');
     expect(popups()).toHaveLength(1);
     expect(document.activeElement).toBe(search());
-    await userEvent.keyboard('{Tab}');
-    expect(button().hidden).toBe(true);
-    await userEvent.keyboard('{Tab}');
+    await userEvent.keyboard('{Tab}{Tab}');
     await userEvent.clear(search());
     await userEvent.type(search(), 'd');
     expect(rows()).toEqual(['widget.ts', 'window.ts', 'README.md']);
@@ -227,8 +235,9 @@ describe('Search Everywhere', () => {
     // Typed: its list too.
     await userEvent.keyboard('mark{Enter}');
     expect(first().querySelectorAll('.cerebro-popup-item')).toHaveLength(2);
-    expect(kept()).toEqual({ all: [], files: ['Markdown'] });
-    expect(readLeftOut()).toEqual({ all: [], files: ['Markdown'] });
+    const none = { all: [], files: [], classes: [], symbols: [] };
+    expect(kept()).toEqual({ ...none, files: ['Markdown'] });
+    expect(readLeftOut()).toEqual({ ...none, files: ['Markdown'] });
     // It still applies where it can't be kept.
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('full');
@@ -237,11 +246,44 @@ describe('Search Everywhere', () => {
     expect(first().querySelectorAll('.cerebro-popup-item')).toHaveLength(3);
     vi.restoreAllMocks();
     // Kept wrong, or of what there's none of now: nothing.
-    const none = { all: [], files: [] };
     for (const text of ['{', 'null', '{"all":1,"files":["Cobol"]}']) {
       localStorage.setItem('cerebro.search.filter', text);
       expect(readLeftOut()).toEqual(none);
     }
+    localStorage.clear();
+  });
+
+  it('leaves languages out of Classes and of Symbols, each by its own filter', async () => {
+    const button = () => document.querySelector('.playground-search__filter') as HTMLElement;
+    const choose = async (label: string) => {
+      await userEvent.click(button());
+      await userEvent.keyboard(`${label}{Enter}{Escape}`);
+      expect(document.activeElement).toBe(search());
+    };
+    await open('classes', 'wi');
+    const classes = ['Widget src/widget.ts:3', 'Window /lib/dom.d.ts:1'];
+    await expect.poll(rows).toEqual(classes);
+    await choose('Python');
+    await expect
+      .poll(() => host.params('index.symbols').at(-1))
+      .toMatchObject({
+        kinds: expect.arrayContaining(['class']) as unknown,
+        without: ['.py', '.pyi', '.pyw'],
+      });
+    await expect.poll(rows).toEqual(classes);
+    await choose('TypeScript');
+    await expect.poll(rows).toEqual([]);
+    // Symbols has its own, and Actions none.
+    await userEvent.keyboard('{Tab}{Tab}');
+    await expect.poll(() => rows().length).toBe(3);
+    expect(host.params('index.symbols').at(-1)).toEqual({ worktree: '/r', query: 'wi' });
+    await userEvent.keyboard('{Tab}');
+    expect(button().hidden).toBe(true);
+    // As it was, for the others: what it leaves out is kept.
+    await userEvent.keyboard('{Shift>}{Tab}{Tab}{Tab}{/Shift}');
+    await choose('Python');
+    await choose('TypeScript');
+    await expect.poll(rows).toEqual(classes);
     localStorage.clear();
   });
 
