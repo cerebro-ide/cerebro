@@ -145,7 +145,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Annotate with Git Blame (2026-11-09)](#annotate-with-git-blame-2026-11-09): who last changed each line and when, in a column of the gutter before the line numbers, as IntelliJ's; from the gutter's menu and Git → Current File; its menu's Close Annotations, Show Diff, View (columns, Colors, Names, Show Diff On Hover), Copy Revision Number, Annotate Revision, Annotate Previous Revision and Options; a click shows the commit in the Log
 - [Reformat Code (2026-11-04)](#reformat-code-2026-11-04): the file, or the selection, formatted by its language server on Ctrl+Alt+L, undone as one, with IntelliJ's hint of the lines changed; JSON, CSS and HTML by Cerebro's server; each keymap's keys
 - [File Structure (2026-11-04)](#file-structure-2026-11-04): the file's symbols in a popup on Ctrl+F12, as a tree, narrowed as one types; bash's flat symbols nested by the host; JSON, CSS and HTML's from Cerebro's server; each keymap's keys
-- [Rename (2026-11-04)](#rename-2026-11-04): in place on Shift+F6, as IntelliJ's; the servers' edits in every file, saved; Next and Previous Highlighted Error in the keymaps
+- [Rename (2026-11-04)](#rename-2026-11-04): in place on Shift+F6, as IntelliJ's, the file's other uses changing as it's typed (2026-12-24); the servers' edits in every file, saved; Next and Previous Highlighted Error in the keymaps
 - [Local History (2026-11-03)](#local-history-2026-11-03): IntelliJ's Show History (a file's or a folder's), Revert and Put Label; records kept as a chain of worktree snapshots
 - [Saving: one save at a time (2026-11-03)](#saving-one-save-at-a-time-2026-11-03): saves run one after another; a file's read while it's saved isn't a change on disk; on Windows, a save waits for git to let go of the file
 - [The shelf and the stash (2026-11-03)](#the-shelf-and-the-stash-2026-11-03): IntelliJ's Shelve and Unshelve, git's stash; Shelf and Stash tabs in the Commit window; the Git menu; Create Patch from the shelf (2026-11-13)
@@ -8277,6 +8277,10 @@ Code and folding). Claude's choices, open to change.
   to rename, a hint at the caret says why: IntelliJ's words ("Cannot perform refactoring. Caret
   should be positioned at the name of element to be refactored."), or the server's ("You cannot
   rename this element.", TypeScript's).
+- **The file's other uses change as it's typed** (added 2026-12-24), as IntelliJ's: those the
+  language server gives as the symbol's in the file (`lsp.highlights`, the usages shown at the
+  caret), where they're the name as it's written. Other files' change once it's entered. All are put
+  back before the server is asked to rename, so its edits are of the text as it was.
 - **One change, undone as one:** the typing in the box isn't kept in the undo history. The name is
   put back, and the server's edits are made in each file's document as one edit, as Replace in
   Files does. They're saved, labelled "Rename" in the Local History.
@@ -8318,7 +8322,6 @@ Code and folding). Claude's choices, open to change.
   - macOS System Shortcuts: Ctrl+, and F2; Ctrl+Shift+, (written Ctrl+Shift+<) and Shift+F2.
   - Sublime Text (both): none.
 - **Not yet:**
-  - The other places the name is in the file don't change as it's typed, as IntelliJ's do.
   - Renaming files, and IntelliJ's Rename dialog (Shift+F6 again), with its options for comments
     and strings.
 

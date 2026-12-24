@@ -1,10 +1,11 @@
 // Rename as IntelliJ's in-place rename (Shift+F6): the name at the caret is boxed and selected, and
 // the new one is typed over it. Enter, or the caret leaving the box, renames it everywhere it's
-// used, through what's given (a language server, in the app); Escape puts the name back. Where
-// there's nothing to rename, a hint says why. The typing isn't kept in the undo history: the rename
+// used, through what's given (a language server, in the app); Escape puts the name back. The file's
+// other uses of the name change as it's typed. Where there's nothing to rename, a hint says why. The typing isn't kept in the undo history: the rename
 // is one change, which undo takes back.
 
 import {
+  type ChangeDesc,
   Prec,
   StateEffect,
   StateField,
@@ -21,7 +22,7 @@ import {
   WidgetType,
 } from '@codemirror/view';
 import { hinted, showHint } from './hint.js';
-import { placeAt, type Place } from './usages.js';
+import { placeAt, type AskUsages, type Place } from './usages.js';
 import { actionKeys } from './actions.js';
 
 /** The name at a place that Rename renames: where it is, and what it is. */
@@ -43,12 +44,20 @@ export type Rename = (at: Place, name: string) => Promise<string | undefined>;
 export const NOTHING_TO_RENAME =
   'Cannot perform refactoring. Caret should be positioned at the name of element to be refactored.';
 
-/** A rename being typed: where the name is now, what it was, and where it was asked. */
-interface Session {
+/** Where a name is in the text. */
+interface Range {
   from: number;
   to: number;
+}
+
+/**
+ * A rename being typed: where the name is now, what it was, where it was asked, and the other places
+ * it's in the file, which change with it.
+ */
+interface Session extends Range {
   name: string;
   at: Place;
+  others: readonly Range[];
 }
 
 const start = StateEffect.define<Session>();
@@ -65,6 +74,12 @@ class EmptyName extends WidgetType {
   }
 }
 
+/** A name's place after a change. Typed at either end, it's still the name. */
+const mapped = ({ from, to }: Range, changes: ChangeDesc): Range => ({
+  from: changes.mapPos(from, -1),
+  to: changes.mapPos(to, 1),
+});
+
 const session = StateField.define<Session | null>({
   create: () => null,
   update(value, tr) {
@@ -72,9 +87,12 @@ const session = StateField.define<Session | null>({
       if (effect.is(start)) return effect.value;
       if (effect.is(end)) return null;
     }
-    // Typed at either end, it's still the name.
     return value && tr.docChanged
-      ? { ...value, from: tr.changes.mapPos(value.from, -1), to: tr.changes.mapPos(value.to, 1) }
+      ? {
+          ...value,
+          ...mapped(value, tr.changes),
+          others: value.others.map((other) => mapped(other, tr.changes)),
+        }
       : value;
   },
   provide: (field) =>
@@ -99,8 +117,26 @@ function offsetOf(state: EditorState, at: Place): number | undefined {
   return at.column <= line.length ? line.from + at.column : undefined;
 }
 
-/** Rename, through `ask` and `rename` (`renameKeys` has the keys). */
-export function renaming(ask: AskRenaming, rename: Rename): Extension {
+/** Whether both ends of a range are in the text. */
+const isRange = (range: { from?: number | undefined; to?: number | undefined }): range is Range =>
+  range.from !== undefined && range.to !== undefined;
+
+/** What's typed in the box, typed in the name's other places too, in the same change. */
+const mirrored = EditorState.transactionFilter.of((tr) => {
+  const current = tr.startState.field(session);
+  if (!current || !tr.docChanged || tr.effects.some((e) => e.is(end))) return tr;
+  const box = mapped(current, tr.changes);
+  const typed = tr.newDoc.sliceString(box.from, box.to);
+  if (typed === tr.startState.sliceDoc(current.from, current.to)) return tr;
+  const changes = current.others.map((other) => ({ ...mapped(other, tr.changes), insert: typed }));
+  return [tr, { changes, sequential: true }];
+});
+
+/**
+ * Rename, through `ask` and `rename` (`renameKeys` has the keys). `usages`: where the name is in the
+ * file, to change as it's typed; none, and only the name at the caret does.
+ */
+export function renaming(ask: AskRenaming, rename: Rename, usages?: AskUsages): Extension {
   /** Ends the rename: the name put back, then renamed everywhere if it's another. */
   const finish = (view: EditorView, renamed: boolean) => {
     const current = view.state.field(session);
@@ -108,7 +144,11 @@ export function renaming(ask: AskRenaming, rename: Rename): Extension {
     const typed = view.state.sliceDoc(current.from, current.to);
     view.dispatch({
       effects: end.of(null),
-      changes: { from: current.from, to: current.to, insert: current.name },
+      changes: [current, ...current.others].map(({ from, to }) => ({
+        from,
+        to,
+        insert: current.name,
+      })),
       annotations: Transaction.addToHistory.of(false),
     });
     if (!renamed || typed === current.name || typed === '') return;
@@ -120,7 +160,7 @@ export function renaming(ask: AskRenaming, rename: Rename): Extension {
   const begin = (view: EditorView) => {
     const { state } = view;
     const at = placeAt(state, state.selection.main.head);
-    void ask(at).then((found) => {
+    void Promise.all([ask(at), usages?.(at)]).then(([found, used]) => {
       if (view.state.doc !== state.doc) return;
       if (!found || 'refused' in found) {
         showHint(view, found?.refused ?? NOTHING_TO_RENAME);
@@ -129,8 +169,17 @@ export function renaming(ask: AskRenaming, rename: Rename): Extension {
       const from = offsetOf(state, found.from);
       const to = offsetOf(state, found.to);
       if (from === undefined || to === undefined) return;
+      // Those that are the name as it's written, not a string's or an alias's.
+      const others = (used ?? []).flatMap((usage) => {
+        const other = { from: offsetOf(state, usage.from), to: offsetOf(state, usage.to) };
+        return isRange(other) &&
+          state.sliceDoc(other.from, other.to) === found.name &&
+          (other.to <= from || other.from >= to)
+          ? [other]
+          : [];
+      });
       view.dispatch({
-        effects: start.of({ from, to, name: found.name, at }),
+        effects: start.of({ from, to, name: found.name, at, others }),
         selection: { anchor: from, head: to },
       });
     });
@@ -156,6 +205,7 @@ export function renaming(ask: AskRenaming, rename: Rename): Extension {
   );
   return [
     session,
+    mirrored,
     hinted,
     plugin,
     // The typing isn't undone on its own: the rename is.

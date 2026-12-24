@@ -99,6 +99,58 @@ describe('rename', () => {
     expect(doc.text.peek().toString()).toBe(TEXT);
   });
 
+  it('changes the file’s other uses as it’s typed, and puts them back before it’s renamed', async () => {
+    const doc = new EditorDocument('// tally\n' + TEXT.slice(1) + "say('tally');\n");
+    const before = doc.text.peek().toString();
+    const text = () => doc.text.peek().toString();
+    const use = (line: number, from: number, to: number) => ({
+      from: { line, column: from },
+      to: { line, column: to },
+      write: false,
+    });
+    const asked: string[] = [];
+    const { root } = await editing(
+      {
+        renaming: () => Promise.resolve(TALLY),
+        usages: () =>
+          Promise.resolve([
+            use(3, 6, 11),
+            use(4, 0, 5),
+            use(4, 8, 13),
+            // Not the name as it's written (its quotes with it), nor in the text.
+            use(5, 4, 11),
+            use(5, 4, 99),
+            use(99, 0, 5),
+          ]),
+        onRename: () => {
+          asked.push(text());
+          return Promise.resolve(undefined);
+        },
+      },
+      doc,
+    );
+    await userEvent.keyboard('{Shift>}{F6}{/Shift}');
+    await expect.poll(() => boxed(root)).toBe('tally');
+    await userEvent.keyboard('co');
+    expect(text()).toBe("// tally\n\n\nconst co = 1;\nco + co;\nsay('tally');\n");
+    expect(boxed(root)).toBe('co');
+    // Typed away, and typed again: still each of its places.
+    await userEvent.keyboard('{Backspace}{Backspace}');
+    expect(text()).toBe("// tally\n\n\nconst  = 1;\n + ;\nsay('tally');\n");
+    await userEvent.keyboard('n');
+    expect(text()).toBe("// tally\n\n\nconst n = 1;\nn + n;\nsay('tally');\n");
+    // Changed elsewhere meanwhile: only that.
+    doc.edit([{ from: 0, to: 2, insert: '//!' }]);
+    expect(text()).toBe("//! tally\n\n\nconst n = 1;\nn + n;\nsay('tally');\n");
+    await userEvent.keyboard('{Escape}');
+    expect(text()).toBe(before.replace('//', '//!'));
+    // Entered: put back before the rename is asked for, which is of the text as it was.
+    await userEvent.keyboard('{Shift>}{F6}{/Shift}');
+    await expect.poll(() => boxed(root)).toBe('tally');
+    await userEvent.keyboard('count{Enter}');
+    expect(asked).toEqual([before.replace('//', '//!')]);
+  });
+
   it('puts the name back on Escape, and renames nothing for the same name or none', async () => {
     const rename = vi.fn<Rename>(() => Promise.resolve(undefined));
     const { doc, root } = await editing({
