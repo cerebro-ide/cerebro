@@ -1298,6 +1298,7 @@ describe('ignored files and rolling back', () => {
     return { dir, ui, stop };
   };
 
+  // Many git commands one after another: 0.7 s alone, over 5 s in full runs on a busy machine (measured).
   it('shelves, lists, unshelves and deletes shelved changes', async () => {
     const { dir, ui, stop } = changed();
     // Only the files named; what's left is given back.
@@ -1353,7 +1354,7 @@ describe('ignored files and rolling back', () => {
     }
     await stop();
     rmSync(dir, { recursive: true, force: true });
-  });
+  }, 15_000);
 
   it('stashes, unstashes, on a new branch too, and drops stashes', async () => {
     const { dir, ui, stop } = changed();
