@@ -187,7 +187,7 @@ describe('updating the project, with real git', () => {
     expect(run(repo, 'status', '--porcelain')).toBe(' M shared.txt\n?? new.txt\n');
   });
 
-  it('keeps the changes saved when they don’t go back over the update', async () => {
+  it('merges the changes back in conflict with the update, keeping them saved', async () => {
     const { repo, upstream } = cloned();
     upstream('theirs', 'shared.txt', 'ONE\ntwo\nthree\n');
     writeFileSync(join(repo, 'shared.txt'), 'uno\ntwo\nthree\n');
@@ -195,7 +195,11 @@ describe('updating the project, with real git', () => {
     expect((await listShelves(repo, git)).map((s) => s.message)).toEqual([
       expect.stringMatching(/^Uncommitted changes before Update at /) as string,
     ]);
-    expect(readFileSync(join(repo, 'shared.txt'), 'utf8')).toBe('ONE\ntwo\nthree\n');
+    // Theirs is what was saved.
+    expect(readFileSync(join(repo, 'shared.txt'), 'utf8')).toBe(
+      '<<<<<<< Local changes\nONE\n=======\nuno\n>>>>>>> Shelved changes\ntwo\nthree\n',
+    );
+    expect(run(repo, 'status', '--porcelain')).toBe('UU shared.txt\n');
   });
 
   it('stops at a merge’s conflicts, then won’t update until they’re resolved', async () => {

@@ -22,7 +22,7 @@ import { notifications } from './notifications.js';
 import { PROTECTED } from './push.js';
 import { refreshAll } from './shelf.js';
 import { savingAs, smartOperationDialog } from './smart-operation.js';
-import { notRestored } from './update.js';
+import { restoredWithConflicts } from './update.js';
 
 type ResetMode = 'mixed' | 'soft' | 'hard' | 'keep';
 
@@ -161,7 +161,7 @@ async function resetSmartly(
     const { restored } = (await host.request('git.reset', { ...params, save })) as {
       restored: boolean;
     };
-    if (!restored) notRestored('reset', save);
+    if (!restored) await restoredWithConflicts(params.path, 'reset', save);
     return true;
   }
 }

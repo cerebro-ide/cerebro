@@ -1726,7 +1726,8 @@ aside, and back.
   `refs/worktree/cerebro/shelf/`, where Cerebro keeps its refs. Git keeps it from
   garbage collection, other worktrees don't see it, and renames and binary files come back
   whole (`git diff --binary -M`, then `git apply`; renames measured, binary files a claim). If it doesn't apply (a file changed since in the
-  same place), nothing changes and the list stays shelved (measured, in the host's tests).
+  same place), it's merged into the files instead (see below; until 2026-12-24 nothing changed and
+  the list stayed shelved).
   `git apply -C1` (changed 2026-11-13, from `-C2` the same day): a hunk applies where its lines
   moved to, with one line around it rather than three if it must; without it, git anchored a hunk
   at line 1 to the file's start, so a line added above it failed the unshelve (measured, git 2.43;
@@ -1797,7 +1798,23 @@ aside, and back.
     IntelliJ's (a claim).
   - Below the stashes, Apply (the default) and Pop for the stash selected, as the menu's; Ctrl+Enter
     (and Cmd+Enter on macOS) applies, as IntelliJ's, whose key is the Commit window's.
-- **Not yet:** merging when an unshelve or unstash conflicts (it fails, and says why); IntelliJ's Unshelve dialog's options (it asks to confirm
+- **Conflicts are merged** (added 2026-12-24), as IntelliJ's (its merge for a shelved patch that
+  doesn't apply, and `UnstashConflictResolver`: claims, not checked): the Conflicts dialog opens over
+  the files in conflict, as for a merge. Claude's choices, open to change:
+  - **Git merges a shelved list too** (`git merge-recursive`, as `git stash apply` does), from the
+    list's last commit, with the files as they are on disk as the local side: uncommitted changes
+    are merged with, not in the way (measured, in the host's tests). `git apply --3way` was
+    rejected: its documentation says it implies `--index`, which wants the files to match it. It
+    works on a copy of the index; the real one is given the files in conflict alone.
+  - **A list leaves the shelf once its conflicts are resolved**, as it does when it applies. Closed
+    with some left, it stays, said in a notification, and other lists chosen with it aren't tried.
+  - **A stash popped with conflicts is kept**, as git keeps it, also once they're resolved, which a
+    notification says. One that uncommitted changes are in the way of still fails with git's words.
+  - **A Smart Checkout's, Merge's and Reset's changes, and an update's,** put back with conflicts
+    open the same dialog, and stay on the shelf or in the stash, said so.
+  - The merge window calls the sides "Local Changes" and "Changes put back" when nothing is under
+    way (it said IntelliJ's "Your version" and "Changes from server"; no server is involved).
+- **Not yet:** IntelliJ's Unshelve dialog's options (it asks to confirm
   instead); Unstash's View; the Shelf toolbar's View Options (Group By, Show Recently Deleted),
   which the shelf's tree would need grouping and a bin for.
 

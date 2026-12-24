@@ -33,7 +33,7 @@ const git = {
   continued: { kind: 'updated', files: 1, commits: 1, range: RANGE, restored: true } as unknown,
 };
 const host = new FakeHost({
-  'git.state': () => ({ conflicts: false }),
+  'git.state': () => ({ conflicts: git.conflicted.length > 0 }),
   'git.update': async () => {
     await git.hold;
     if (git.updated instanceof Error) throw git.updated;
@@ -343,6 +343,25 @@ describe('Update Project', () => {
     expect(last()?.content).toBe('Before update your uncommitted changes were saved to stash.');
     last()?.actions[0]?.run();
     expect(shown).toEqual(['vcs.showShelf', 'vcs.showStash']);
+  });
+
+  it('resolves the conflicts of local changes put back, which stay saved', async () => {
+    const went = { kind: 'updated', files: 1, commits: 1, range: RANGE, restored: false };
+    git.conflicted = ['a.ts'];
+    git.updated = went;
+    silently();
+    commands.execute('vcs.update');
+    expect((await dialog()).textContent).toContain(
+      'Your uncommitted changes, put back after update, conflict with the files:',
+    );
+    await press('Close');
+    await expect.poll(() => last()?.title).toBe('Local changes were restored with conflicts');
+    expect(last()?.content).toBe('Before update your uncommitted changes were saved to shelf.');
+    await expect.poll(() => commands.isEnabled('vcs.update')).toBe(true);
+    commands.execute('vcs.update');
+    await dialog();
+    await press('Accept Yours');
+    await expect.poll(() => last()?.title).toBe('Local changes were merged back');
   });
 
   it('shows the Conflicts dialog at conflicts, and carries on once none is left', async () => {

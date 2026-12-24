@@ -5653,6 +5653,14 @@ describe('the window’s projects', () => {
     await userEvent.keyboard('{Escape}');
   });
 
+  it('have Quick Switch Scheme by its key', async () => {
+    await userEvent.keyboard('{Control>}`{/Control}');
+    await expect
+      .poll(() => document.querySelector('.cerebro-menu')?.textContent)
+      .toMatch(/^Switch1. Theme/);
+    await userEvent.keyboard('{Escape}');
+  });
+
   it('are listed in the Project popup, with the recent ones, which open', async () => {
     await userEvent.click(q('[aria-label^="Project:"]'));
     await expect.poll(popupItems).toEqual(['Open…', 'r', 'n', 'x']);

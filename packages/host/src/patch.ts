@@ -74,6 +74,35 @@ export const applyDiff = (
   );
 
 /**
+ * Gives `use` the environment of a throwaway copy of the worktree's index, for git to work on
+ * without the index itself touched; gone after it.
+ */
+export async function withIndexCopy<T>(
+  worktree: string,
+  run: Git,
+  use: (env: Readonly<Record<string, string>>) => Promise<T>,
+): Promise<T> {
+  const temporary = await mkdtemp(join(tmpdir(), 'cerebro-patch-'));
+  try {
+    const env = { GIT_INDEX_FILE: join(temporary, 'index') };
+    const index = (await run(worktree, ['rev-parse', '--git-path', 'index'])).trim();
+    // A repository with nothing added yet has no index (measured): the copy starts empty. The
+    // copy keeps the index's times: git takes a file whose size and time in seconds match its
+    // entry as unchanged unless the index is no older than it ("racy git"), so a copy made later
+    // hid a change to the same size in the second of the checkout (measured, git 2.43).
+    const original = resolve(worktree, index);
+    if (existsSync(original)) {
+      await copyFile(original, env.GIT_INDEX_FILE);
+      const { atime, mtime } = await stat(original);
+      await utimes(env.GIT_INDEX_FILE, atime, mtime);
+    }
+    return await use(env);
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+}
+
+/**
  * The patch, as its files' bytes, of what `from..to` changed in `paths` (all of them, if none), or without `to`, the
  * working tree's changes since `from`; its paths relative to `options.base`. A base in the
  * repository keeps to what's under it (git's `--relative`), so changes outside it aren't in the
@@ -132,25 +161,10 @@ export async function createPatch(
     );
   const untracked = working ? (options.untracked ?? []) : [];
   if (untracked.length === 0) return await patch();
-  const temporary = await mkdtemp(join(tmpdir(), 'cerebro-patch-'));
-  try {
-    const env = { GIT_INDEX_FILE: join(temporary, 'index') };
-    const index = (await run(worktree, ['rev-parse', '--git-path', 'index'])).trim();
-    // A repository with nothing added yet has no index (measured): the copy starts empty. The
-    // copy keeps the index's times: git takes a file whose size and time in seconds match its
-    // entry as unchanged unless the index is no older than it ("racy git"), so a copy made later
-    // hid a change to the same size in the second of the checkout (measured, git 2.43).
-    const original = resolve(worktree, index);
-    if (existsSync(original)) {
-      await copyFile(original, env.GIT_INDEX_FILE);
-      const { atime, mtime } = await stat(original);
-      await utimes(env.GIT_INDEX_FILE, atime, mtime);
-    }
+  return withIndexCopy(worktree, run, async (env) => {
     await run(worktree, ['add', '-N', '--', ...untracked], env);
-    return await patch(env);
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
+    return patch(env);
+  });
 }
 
 /** A side of a change: the file at a path as a commit has it. */

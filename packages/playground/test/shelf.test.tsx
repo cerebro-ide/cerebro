@@ -37,6 +37,8 @@ const git = {
   failing: undefined as string | undefined,
   /** The next read of the shelf held until it resolves. */
   holdShelves: undefined as Promise<void> | undefined,
+  /** The files in conflict: unshelving and unstashing say so while there are any. */
+  conflicted: [] as string[],
 };
 const fails = (method: string) => {
   if (git.failing === method) throw new Error(`${method} failed`);
@@ -45,8 +47,20 @@ const done = (method: string) => () => {
   fails(method);
   return null;
 };
+/** Puts changes back: with conflicts, if there are to be. */
+const back = (method: string) => () => {
+  fails(method);
+  return git.conflicted.length > 0 ? 'conflicts' : 'done';
+};
 const host = new FakeHost({
   'git.state': () => ({ conflicts: false }),
+  'git.conflicts': () => ({
+    files: git.conflicted.map((path) => ({ path, yours: 'modified', theirs: 'modified' })),
+  }),
+  'git.acceptSide': () => {
+    git.conflicted = [];
+    return null;
+  },
   'git.changes': ({ from, to }: { from?: string; to?: string }) => {
     fails('git.changes');
     return from === undefined ? git.changes : (git.files[`${from}..${String(to)}`] ?? []);
@@ -66,11 +80,12 @@ const host = new FakeHost({
     return git.stashes;
   },
   'git.shelve': done('git.shelve'),
-  'git.unshelve': done('git.unshelve'),
+  'git.unshelve': back('git.unshelve'),
+  'git.unshelved': done('git.unshelved'),
   'git.deleteShelf': done('git.deleteShelf'),
   'git.renameShelf': done('git.renameShelf'),
   'git.stash': done('git.stash'),
-  'git.unstash': done('git.unstash'),
+  'git.unstash': back('git.unstash'),
   'git.dropStash': done('git.dropStash'),
   'git.clearStashes': done('git.clearStashes'),
   'git.branches': () => {
@@ -462,6 +477,37 @@ describe('the Shelf tab', () => {
     await expect.poll(() => reads('git.shelves')).toBe(read + 3);
   });
 
+  it('resolves the conflicts of a list unshelved, which then leaves the shelf', async () => {
+    git.shelves = [SHELF, { ...SHELF, id: 's2', message: 'Other' }];
+    await showTab('Shelf');
+    await userEvent.click(row('shelf:s1'));
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(row('shelf:s2'));
+    await userEvent.keyboard('{/Shift}');
+    // Closed with some left: the list stays, and the next isn't tried.
+    git.conflicted = ['src/a.ts'];
+    commands.execute('shelf.unshelveSilently', FROM_SHELF);
+    expect((await dialog()).textContent).toContain(
+      'The changes shelved as “Half done” conflict with the files:',
+    );
+    const read = reads('git.shelves');
+    await press('Close');
+    await expect.poll(() => reads('git.shelves')).toBe(read + 1);
+    expect(notifications.all.get(0)).toMatchObject({
+      title: 'Unshelved with conflicts',
+      content: 'There are pending unresolved conflicts. “Half done” is still on the shelf.',
+    });
+    expect(host.params('git.unshelve')).toHaveLength(1);
+    expect(host.params('git.unshelved')).toEqual([]);
+    // Resolved: it leaves the shelf, and the next is unshelved.
+    commands.execute('shelf.unshelveSilently', FROM_SHELF);
+    await dialog();
+    await press('Accept Theirs');
+    await expect.poll(() => host.params('git.unshelve')).toHaveLength(3);
+    expect(host.params('git.unshelved')).toEqual([{ path: wt, id: 's1' }]);
+    expect(host.params('git.unshelve')[2]).toEqual({ path: wt, id: 's2' });
+  });
+
   it('makes a patch of a list, or of a file in it, under the list’s message, as IntelliJ’s', async () => {
     await showTab('Shelf');
     await userEvent.click(row('shelf:s1'));
@@ -700,6 +746,33 @@ describe('the Stash tab', () => {
     await userEvent.click(row('stash:h0'));
     await userEvent.keyboard('{Enter}{/Control}');
     expect(host.params('git.unstash')).toHaveLength(3);
+  });
+
+  it('resolves the conflicts of a stash put back, saying it’s kept', async () => {
+    await showTab('Stash');
+    await userEvent.click(row('stash:h1'));
+    const title = () => notifications.all.get(0)?.title;
+    const pop = async (command: string, press_: string) => {
+      git.conflicted = ['src/a.ts'];
+      const read = reads('git.stashes');
+      commands.execute(command, FROM_STASH);
+      expect((await dialog()).textContent).toContain(
+        'The changes stashed as “Older” conflict with the files:',
+      );
+      await press(press_);
+      await expect.poll(() => reads('git.stashes')).toBe(read + 1);
+    };
+    await pop('stash.apply', 'Close');
+    expect(title()).toBe('Unstashed with conflicts');
+    // Applied, it's kept as asked: nothing to say. Popped, it's kept as git does.
+    const before = notifications.all.length;
+    await pop('stash.apply', 'Accept Yours');
+    expect(notifications.all.length).toBe(before);
+    await pop('stash.pop', 'Accept Yours');
+    expect(notifications.all.get(0)).toMatchObject({
+      title: 'Unstashed',
+      content: 'It had conflicts, so “Older” is still in the stash.',
+    });
   });
 
   it('applies by Cmd+Enter on macOS too', async () => {

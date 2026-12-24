@@ -30,10 +30,12 @@ import {
 import { diffTab, type Range } from './tab-ids.js';
 import { copyPatch, createPatch, patchPaths } from './create-patch.js';
 import { branchNameError } from './branch-name.js';
+import { resolveConflicts } from './conflicts.js';
 import { saveBeforeGit } from './documents.js';
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
 import { folderIcon } from './file-icons.js';
 import { icon } from './icons.js';
+import { notifications } from './notifications.js';
 import { readState } from './repository-state.js';
 
 /** A shelved list, as the host gives it. */
@@ -469,17 +471,49 @@ async function confirm(title: string, text: string, label: string): Promise<bool
   );
 }
 
-/** Asks a host for something that changes the worktree, then reads it all again. */
-/** Asks the host for each change in turn, until one fails, said so; then reads the lists again. */
-async function change(worktree: string, title: string, method: string, ...each: object[]) {
+/** Runs something that changes the worktree, said if it fails; then reads the lists again. */
+async function changing(worktree: string, title: string, run: (host: Host) => Promise<unknown>) {
+  const host = hostFor(worktree);
   try {
-    for (const params of each)
-      await hostFor(worktree)?.request(method, { path: worktree, ...params });
+    if (host) await run(host);
   } catch (error) {
     fail(title)(error);
   }
   await refreshAll(worktree);
 }
+
+/** Asks the host for each change to the worktree in turn, until one fails. */
+const change = (worktree: string, title: string, method: string, ...each: object[]) =>
+  changing(worktree, title, async (host) => {
+    for (const params of each) await host.request(method, { path: worktree, ...params });
+  });
+
+/** Says that changes put back with conflicts are still where they were: `kept`. */
+const stillThere = (title: string, kept: string) => {
+  notifications.notify({ title, content: kept, type: 'warning' });
+};
+const WITH_CONFLICTS = 'There are pending unresolved conflicts.';
+
+/**
+ * Applies a stash. Where it conflicts with the files, the Conflicts dialog, as IntelliJ's
+ * (`UnstashConflictResolver`); git then keeps a stash popped, which is said.
+ */
+const applyStash = (
+  worktree: string,
+  { ref, message }: Stash,
+  options: { pop: boolean; reinstateIndex: boolean; branch?: string },
+) =>
+  changing(worktree, 'Couldn’t Unstash', async (host) => {
+    const went = await host.request('git.unstash', { path: worktree, ref, ...options });
+    if (went !== 'conflicts') return;
+    const resolved = await resolveConflicts(
+      worktree,
+      `The changes stashed as “${message}” conflict with the files:`,
+    );
+    const kept = `“${message}” is still in the stash.`;
+    if (!resolved) stillThere('Unstashed with conflicts', `${WITH_CONFLICTS} ${kept}`);
+    else if (options.pop) stillThere('Unstashed', `It had conflicts, so ${kept}`);
+  });
 
 /** What's shelved in these lists, as the questions about them say it. */
 function whose(shelves: readonly Shelf[]): string {
@@ -671,12 +705,7 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
       label,
       enabled: (c) => selectedStash(c) !== undefined,
       run: async (c) => {
-        const { ref } = selectedStash(c) as Stash;
-        await change(worktree(), 'Couldn’t Unstash', 'git.unstash', {
-          ref,
-          pop,
-          reinstateIndex: false,
-        });
+        await applyStash(worktree(), selectedStash(c) as Stash, { pop, reinstateIndex: false });
       },
     });
   };
@@ -847,16 +876,26 @@ async function stash(): Promise<void> {
 
 /**
  * Unshelves what's taken, the documents saved first, as IntelliJ's Unshelve and Unshelve Silently:
- * whole lists, or some files of them.
+ * whole lists, or some files of them. Where one conflicts with the files, the Conflicts dialog, as
+ * IntelliJ's merge: it leaves the shelf once they're resolved, and else stays, the rest not tried.
  */
 async function unshelveTaken(path: string, taken: ReturnType<typeof toUnshelve>): Promise<void> {
   await saveBeforeGit();
-  await change(
-    path,
-    'Couldn’t Unshelve',
-    'git.unshelve',
-    ...taken.map(({ shelf, files }) => ({ id: shelf.id, ...(files ? { files } : {}) })),
-  );
+  await changing(path, 'Couldn’t Unshelve', async (host) => {
+    for (const { shelf, files } of taken) {
+      const params = { path, id: shelf.id, ...(files ? { files } : {}) };
+      if ((await host.request('git.unshelve', params)) !== 'conflicts') continue;
+      const resolved = await resolveConflicts(path, `${whose([shelf])} conflict with the files:`);
+      if (!resolved) {
+        stillThere(
+          'Unshelved with conflicts',
+          `${WITH_CONFLICTS} “${shelf.message}” is still on the shelf.`,
+        );
+        return;
+      }
+      await host.request('git.unshelved', params);
+    }
+  });
 }
 
 /** Drops a stash, once agreed: the Stash tab's Drop and Unstash's. Whether it was agreed. */
@@ -1028,12 +1067,11 @@ async function unstash(): Promise<void> {
       </div>
     ),
   }).result;
-  const chosenRef = ref.peek();
-  if (chosen === undefined || chosenRef === undefined) return;
+  const applied = stashes.peek().find((stash) => stash.ref === ref.peek());
+  if (chosen === undefined || applied === undefined) return;
   // As IntelliJ's `GitUnstash`, a `GitRepositoryAction`; the stash list's Apply and Pop don't.
   await saveBeforeGit();
-  await change(path, 'Couldn’t Unstash', 'git.unstash', {
-    ref: chosenRef,
+  await applyStash(path, applied, {
     pop: pop.peek(),
     reinstateIndex: reinstateIndex.peek(),
     ...(branching() ? { branch: branch.peek() } : {}),

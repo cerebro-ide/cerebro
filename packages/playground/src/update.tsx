@@ -121,8 +121,39 @@ const DURING = {
  * (`GitPreservingProcess`): View saved changes… shows the shelf, or the stashes.
  */
 export function notRestored(operation: string, saveChanges: 'shelve' | 'stash'): void {
+  stillSaved('Local changes were not restored', operation, saveChanges);
+}
+
+/**
+ * When what was saved before an operation couldn't be put back as it was: merged into the files with
+ * conflicts, the Conflicts dialog, as IntelliJ's (`UnstashConflictResolver`), and what was saved is
+ * kept, said so; else as `notRestored`.
+ */
+export async function restoredWithConflicts(
+  worktree: string,
+  operation: string,
+  saveChanges: 'shelve' | 'stash',
+): Promise<void> {
+  const state = await hostFor(worktree)?.request('git.state', { path: worktree });
+  if (!(state as { conflicts: boolean } | undefined)?.conflicts) {
+    notRestored(operation, saveChanges);
+    return;
+  }
+  const resolved = await resolveConflicts(
+    worktree,
+    `Your uncommitted changes, put back after ${operation}, conflict with the files:`,
+  );
+  stillSaved(
+    resolved ? 'Local changes were merged back' : 'Local changes were restored with conflicts',
+    operation,
+    saveChanges,
+  );
+}
+
+/** Says that what was saved before an operation still is, View saved changes… showing where. */
+function stillSaved(title: string, operation: string, saveChanges: 'shelve' | 'stash'): void {
   notifications.notify({
-    title: 'Local changes were not restored',
+    title,
     content: `Before ${operation} your uncommitted changes were saved to ${saveChanges === 'shelve' ? 'shelf' : 'stash'}.`,
     type: 'warning',
     display: 'sticky',
@@ -138,7 +169,11 @@ export function notRestored(operation: string, saveChanges: 'shelve' | 'stash'):
 }
 
 /** Says how an update went, as IntelliJ's notifications. */
-function report(worktree: string, updated: Updated, saveChanges: 'shelve' | 'stash'): void {
+async function report(
+  worktree: string,
+  updated: Updated,
+  saveChanges: 'shelve' | 'stash',
+): Promise<void> {
   const notify = notifications.notify.bind(notifications);
   const failed = (title: string, content: string) => {
     notify({ title, content, type: 'error', display: 'sticky', group: 'update' });
@@ -172,7 +207,7 @@ function report(worktree: string, updated: Updated, saveChanges: 'shelve' | 'sta
           },
         ],
       });
-      if (!updated.restored) notRestored('update', saveChanges);
+      if (!updated.restored) await restoredWithConflicts(worktree, 'update', saveChanges);
       return;
     case 'conflicts': {
       // IntelliJ's `notifyUnresolvedRemain`, its Resolve… showing the dialog again.
@@ -239,7 +274,7 @@ async function resetToUpstream(host: Host, worktree: string, save: 'shelve' | 's
     went = (await host.request('git.resetToUpstream', { ...params, losing: head })) as Reset;
   }
   if (went.kind !== 'reset') {
-    report(worktree, went, save);
+    await report(worktree, went, save);
     return;
   }
   notifications.notify({
@@ -247,7 +282,7 @@ async function resetToUpstream(host: Host, worktree: string, save: 'shelve' | 's
     content: went.lost === 0 ? '' : `${plural(went.lost, 'local commit')} dropped`,
     group: 'update',
   });
-  if (!went.restored) notRestored('update', save);
+  if (!went.restored) await restoredWithConflicts(worktree, 'update', save);
 }
 
 /** Merges the upstream, or another remote branch, or rebases on it, through its conflicts to its end. */
@@ -274,7 +309,7 @@ async function takeUpstream(
       resume: updated.resume,
     })) as Updated;
   }
-  report(worktree, updated, save);
+  await report(worktree, updated, save);
 }
 
 /**

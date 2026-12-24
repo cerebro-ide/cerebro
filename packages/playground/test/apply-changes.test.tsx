@@ -421,7 +421,7 @@ describe('the Conflicts dialog, for a cherry-pick or a revert', () => {
     expect(describeConflicts(conflicts)).toBe(
       'Conflicts during revert of commit abc1234 made by Them\nFix the thing',
     );
-    expect(paneTitles(conflicts)).toEqual(['Your version', 'Changes from server']);
+    expect(paneTitles(conflicts)).toEqual(['Local Changes', 'Changes put back']);
     expect(describeConflicts({ operation: 'revert', files: [] })).toBe(
       'The following files have conflicts:',
     );

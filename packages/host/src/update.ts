@@ -162,14 +162,14 @@ async function save(
   return { how };
 }
 
-/** Puts saved changes back; says whether it could. */
+/** Puts saved changes back; says whether it could: not at conflicts, which leave them saved too. */
 export function restore(worktree: string, saved: Saved, run: Git): Promise<boolean> {
   return (
     saved.how === 'shelve'
       ? unshelve(worktree, saved.id, run)
       : unstash(worktree, 'stash@{0}', { pop: true, reinstateIndex: true }, run)
   ).then(
-    () => true,
+    (how) => how === 'done',
     () => false,
   );
 }

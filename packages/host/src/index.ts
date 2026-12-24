@@ -148,6 +148,7 @@ export {
   shelve,
   stash,
   unshelve,
+  unshelved,
   unstash,
   type Shelf,
   type Stash,

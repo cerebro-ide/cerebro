@@ -47,6 +47,7 @@ import {
   shelve,
   stash,
   unshelve,
+  unshelved,
   unstash,
 } from './shelf.js';
 import { IndexService } from './index-service.js';
@@ -1816,16 +1817,25 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     return listChanges(worktree, git);
   });
   connection.onRequest('git.shelves', (params) => listShelves(text(params, 'path'), git));
-  connection.onRequest('git.unshelve', async (params) => {
-    const worktree = text(params, 'path');
+  /** A shelved list's id, and some of its files, if given. */
+  const shelvedOf = (params: unknown) => {
     const id = named(params, 'id', SHELF_ID);
-    // Some of its files, if given.
     const some =
       (params as { files?: unknown }).files === undefined ? undefined : [...files(params)];
     if (some?.length === 0) {
       throw new ResponseError(ErrorCodes.InvalidParams, 'files must be a list of paths');
     }
-    await recording(worktree, 'Unshelve', git, () => unshelve(worktree, id, git, some));
+    return { id, some };
+  };
+  // 'conflicts' leaves the list on the shelf: `git.unshelved` takes it off, once they're resolved.
+  connection.onRequest('git.unshelve', (params) => {
+    const worktree = text(params, 'path');
+    const { id, some } = shelvedOf(params);
+    return recording(worktree, 'Unshelve', git, () => unshelve(worktree, id, git, some));
+  });
+  connection.onRequest('git.unshelved', async (params) => {
+    const { id, some } = shelvedOf(params);
+    await unshelved(text(params, 'path'), id, git, some);
     return null;
   });
   // A commit's files' Cherry-Pick or Revert Selected Changes, recorded as IntelliJ's activities are
@@ -1958,7 +1968,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       ),
     ).then(() => null),
   );
-  connection.onRequest('git.unstash', async (params) => {
+  connection.onRequest('git.unstash', (params) => {
     const worktree = text(params, 'path');
     const ref = named(params, 'ref', STASH_REF);
     const options = {
@@ -1969,8 +1979,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
         ? {}
         : { branch: text(params, 'branch') }),
     };
-    await recording(worktree, 'Unstash Changes', git, () => unstash(worktree, ref, options, git));
-    return null;
+    return recording(worktree, 'Unstash Changes', git, () => unstash(worktree, ref, options, git));
   });
   // Local History: a worktree's records, a file's versions in them, and reverting to one.
   // After the saves' records: in the order they were asked for.
