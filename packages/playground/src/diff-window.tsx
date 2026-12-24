@@ -56,6 +56,7 @@ import { editorMouse, keymapPlatform, PRESETS } from './keymaps.js';
 import { browse } from './markdown.js';
 import { globalSettings, settingsFor, stickyLinesMost } from './settings.js';
 import { setupSpelling } from './spelling.js';
+import { followCoverage } from './test-coverage.js';
 import { applyTheme, followCompact, themeIsDark } from './theme.js';
 import { editorFontSize } from './viewing.js';
 import './playground.css';
@@ -109,6 +110,7 @@ effect(() => {
 });
 followCompact(globalSettings);
 setupSpelling();
+followCoverage();
 installAppScrollbars(app.platform === 'darwin');
 
 // The keymap chosen in Settings → Keymap, with the user's changes, as the project's window has it.

@@ -170,6 +170,9 @@ describe('tests run from the Project view', () => {
       { path: '/r/src/b.ts', ...lines, covered: [0, 3, 4], missed: [] },
       { path: '/r/src/types.ts', text: '', covered: [], partial: [], missed: [] },
     ];
+    const heard: unknown[] = [];
+    const diff = new BroadcastChannel('cerebro.coverage');
+    diff.onmessage = ({ data }: MessageEvent<unknown>) => heard.push(data);
     // Another window's says nothing here.
     tell('tests.covered', { report: '/t/9.json', files });
     expect(commands.isEnabled(HIDE)).toBe(false);
@@ -179,9 +182,21 @@ describe('tests run from the Project view', () => {
     expect(share('/r')).toBe('85% lines covered');
     expect(share('/r/package.json')).toBeUndefined();
     expect(coverageOf('/r', '/r/a.ts')).toEqual(lines);
+    // A diff's window asks for a file's.
+    const changed = { kind: 'changed', worktree: '/r' };
+    await expect.poll(() => heard).toEqual([changed]);
+    const told = { kind: 'told', path: '/r/a.ts', lines };
+    diff.postMessage(told);
+    for (const path of ['/r/none.ts', '/r/a.ts']) {
+      diff.postMessage({ kind: 'ask', worktree: '/r', path });
+    }
+    diff.postMessage({ kind: 'ask', worktree: '/other', path: '/r/a.ts' });
+    await expect.poll(() => heard).toEqual([changed, told]);
     commands.execute(HIDE);
     await expect.poll(() => share('/r/a.ts')).toBeUndefined();
     expect(coverageOf('/r', '/r/a.ts')).toBeUndefined();
+    await expect.poll(() => heard).toEqual([changed, told, changed]);
+    diff.close();
     // Again as it was, or without; a folder's, by Jest.
     tell('tests.reported', { report: '/t/1.json', files: [] });
     for (const [again, given] of [

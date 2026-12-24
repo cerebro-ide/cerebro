@@ -6129,6 +6129,10 @@ change.
   - **Only a line that's still as it ran is marked.** The host sends each file's text with its lines,
     and the editor compares: a line edited since, by a person or an agent, says nothing until the next
     run. Rejected: marks at the lines' numbers alone, which would be on the wrong lines after an edit.
+  - **In a diff too** (added 2026-12-24), on the file's side: whether what an agent changed was run by
+    its tests is a question of the review. Of any revision shown, the lines that are as they ran are
+    marked. A diff's own window asks the project's window, on a `BroadcastChannel`: both are the app's
+    pages, so neither the host nor the preload needs to know.
   - It's from the JSON report that Vitest and Jest both write (Istanbul's form, measured), into the
     host's temporary folder: the project's own `coverage` folder isn't touched. The project's
     reporters for coverage are replaced for that run, so its table isn't printed.
@@ -6136,7 +6140,7 @@ change.
   - Vitest's needs `@vitest/coverage-v8` or its like in the project; without it Vitest asks in the
     Terminal whether to install it. Playwright measures none, a claim, and a balloon says so.
   - Rerun Failed Tests runs without: the coverage of a few tests would replace that of them all.
-- **Not yet:** the tree while the tests run; a run stopped from it; Playwright's in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage in a diff, and of another tool's report opened; a runner known only through a
+- **Not yet:** the tree while the tests run; a run stopped from it; Playwright's in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)

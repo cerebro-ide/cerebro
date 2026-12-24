@@ -4,7 +4,13 @@ import { render } from '@cerebro-ide/jsx';
 import { signal } from '@cerebro-ide/reactive';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { CodeEditor, EditorDocument, type LineCoverage } from '../src/index.js';
+import {
+  CodeEditor,
+  DiffEditor,
+  EditorDocument,
+  UnifiedDiffEditor,
+  type LineCoverage,
+} from '../src/index.js';
 
 let cleanup: (() => void) | undefined;
 afterEach(async () => {
@@ -74,6 +80,58 @@ describe('the lines a run ran', () => {
       ['one', 'Covered b', true],
       ['four', 'Not cover', true],
     ]);
+  });
+
+  it.each([
+    ['a diff', DiffEditor],
+    ['a unified diff', UnifiedDiffEditor],
+  ] as const)('are marked in %s, on the file’s side, as it’s edited too', async (_, Diff) => {
+    const container = document.createElement('div');
+    container.style.cssText = 'position: fixed; inset: 0;';
+    document.body.append(container);
+    const swapped = signal(false);
+    const handle = render(
+      () => () => {
+        const [original, text] = ['one\nold\nfour', 'one\ntwo\n\nfour\nnew'];
+        return (
+          <Diff
+            path="a.txt"
+            {...(swapped.get()
+              ? { original: text, text: original, fileSide: 'a' as const }
+              : { original, text, onEdit: () => undefined })}
+            coverage={() => ({ ...COVERAGE, text: RAN })}
+          />
+        );
+      },
+      container,
+    );
+    cleanup = () => {
+      handle.dispose();
+      container.remove();
+    };
+    const root = () => container.querySelector('.cerebro-editor-diff')?.shadowRoot as ShadowRoot;
+    const marked = () => {
+      const top = (element: Element) => Math.round(element.getBoundingClientRect().top);
+      const lines = [...root().querySelectorAll('.cm-line')];
+      return [...root().querySelectorAll<HTMLElement>('.cerebro-coverage__line')]
+        .filter((bar) => bar.offsetHeight > 0)
+        .map((bar) => [
+          bar.title.slice(0, 9),
+          lines.filter((line) => top(line) === top(bar)).map((line) => line.textContent),
+        ]);
+    };
+    const on = (title: string, text: string): unknown => [
+      title,
+      expect.arrayContaining([text]) as unknown,
+    ];
+    const all = [on('Covered b', 'one'), on('Covered, ', 'two'), on('Not cover', 'four')];
+    await expect.poll(marked).toEqual(all);
+    const two = [...root().querySelectorAll('.cm-line')].find((line) => line.textContent === 'two');
+    await userEvent.click(two as Element);
+    await userEvent.keyboard('x');
+    await expect.poll(marked).toEqual([all[0], all[2]]);
+    swapped.set(true);
+    await expect.poll(marked).toEqual(all);
   });
 
   it('are marked once where two of the same become one', async () => {

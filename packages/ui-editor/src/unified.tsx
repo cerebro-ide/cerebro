@@ -53,6 +53,7 @@ import { shownFile } from './format.js';
 import { languageFor } from './languages.js';
 import { pairing } from './pairs.js';
 import { todoMarks } from './todos.js';
+import { lineCoverage, type FileAmong, type LineCoverage } from './line-coverage.js';
 import { typoMarks, type Misspelled } from './typos.js';
 import { readsFile } from './diff-reading.js';
 import { findAndReplace } from './find.js';
@@ -129,8 +130,8 @@ class LineNumber extends GutterMarker {
 
 /** The texts were compared again: the numbers are redrawn. */
 const renumber = StateEffect.define();
-const renumbered = (update: ViewUpdate) =>
-  update.transactions.some((t) => t.effects.some((e) => e.is(renumber)));
+const renumbers = (tr: Transaction) => tr.effects.some((e) => e.is(renumber));
+const renumbered = (update: ViewUpdate) => update.transactions.some(renumbers);
 
 /** The unified text made again after an edit: not the user's, and not refused. */
 const rebuilt = Annotation.define<boolean>();
@@ -256,6 +257,14 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
   const typos = kept((wrong: Misspelled | undefined) =>
     wrong ? typoMarks(wrong, (line) => unified.lines[line]?.[fileSide] !== undefined) : [],
   );
+  const among: FileAmong = {
+    text: () => (fileSide === 'a' ? a : b),
+    at: (line) => unified.lines.findIndex((numbers) => numbers[fileSide] === line),
+    again: renumbers,
+  };
+  const covered = kept((lines: LineCoverage | undefined) =>
+    lines ? lineCoverage(lines, among) : [],
+  );
   const configure = (): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
@@ -263,6 +272,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     props.pairs ? pairing(props.pairs()) : [],
     textSize(props.fontSize?.()),
     appearance(props, numbers),
+    covered(props.coverage?.()),
     around(),
   ];
   /** Both sides' annotations, those that are annotated, asked of each side's text. */

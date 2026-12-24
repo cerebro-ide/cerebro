@@ -34,6 +34,7 @@ import { imageType } from './images.js';
 import { notesInDiff, settleNotes } from './review-notes.js';
 import { globalSettings, pairsTyped } from './settings.js';
 import { misspelled } from './spelling.js';
+import { coverageOf } from './test-coverage.js';
 import { todosFound } from './todo-words.js';
 
 /** The settings, kept between sessions. */
@@ -432,6 +433,8 @@ export interface DiffViewerProps {
   /** What it says of its code at a place. */
   reading?: DiffReading;
   elsewhere?: () => unknown;
+  /** The lines of that side the tests ran (`DiffEditorProps`). */
+  coverage?: DiffEditorProps['coverage'];
   /** The most sticky lines on that side, read reactively. */
   stickyLines?: (() => number) | undefined;
   /** The sides' annotations, and their gutters' menu (`DiffEditorProps`). */
@@ -531,6 +534,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
       tabSize: props.tabSize,
       todos: todosFound,
       typos: () => misspelled.get(),
+      ...(props.coverage ? { coverage: props.coverage } : {}),
       pairs: () => pairsTyped(globalSettings),
       collapse: () => collapse.get() && contextLines() !== undefined,
       context: () => contextLines() ?? 0,
@@ -836,6 +840,7 @@ export function FileDiff(props: {
                   elsewhere: () => document.elsewhere(),
                 }
               : {})}
+            coverage={() => coverageOf(worktree, file)}
             stickyLines={props.stickyLines}
             within={props.within}
             annotations={props.annotations?.(state)}

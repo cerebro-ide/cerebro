@@ -3,7 +3,7 @@
 // taken, red where it didn't run. Only a line that's still as it ran has one: one edited since, by
 // whomever, says nothing until the next run.
 
-import { RangeSet, StateField, Text, type EditorState, type Extension } from '@codemirror/state';
+import { RangeSet, StateField, Text, type Extension, type Transaction } from '@codemirror/state';
 import { gutter, GutterMarker } from '@codemirror/view';
 import { compare } from './compare.js';
 
@@ -44,11 +44,20 @@ const MARKERS = {
 
 type Marks = RangeSet<GutterMarker>;
 
+/** A file's text among an editor's lines, where that isn't all there is in it (a unified diff). */
+export interface FileAmong {
+  text: () => Text;
+  /** The editor's line of one of the file's, both from 0; below 0 where it isn't there. */
+  at: (line: number) => number;
+  /** Whether a transaction laid them out anew. */
+  again: (tr: Transaction) => boolean;
+}
+
 /** The marks of the lines that are still as they ran, wherever they are by now. */
-function marksOf(state: EditorState, coverage: LineCoverage): Marks {
+function marksOf(doc: Text, coverage: LineCoverage, file?: FileAmong): Marks {
   const ran = Text.of(coverage.text.split(/\r\n?|\n/));
   const kinds = new Map(KINDS.flatMap((kind) => coverage[kind].map((line) => [line, kind])));
-  const changes = compare(ran, state.doc, 'none', 'lines');
+  const changes = compare(ran, file ? file.text() : doc, 'none', 'lines');
   const marks = [];
   let next = 0;
   /** How much further down a line is than it was. */
@@ -60,16 +69,18 @@ function marksOf(state: EditorState, coverage: LineCoverage): Marks {
     const kind = kinds.get(line);
     const changed = changes[next];
     if (!kind || (changed && changed.start1 <= line)) continue;
-    marks.push(MARKERS[kind].range(state.doc.line(line + moved + 1).from));
+    const at = file ? file.at(line + moved) : line + moved;
+    if (at >= 0) marks.push(MARKERS[kind].range(doc.line(at + 1).from));
   }
   return RangeSet.of(marks);
 }
 
-/** The gutter of a file's coverage. */
-export function lineCoverage(coverage: LineCoverage): Extension {
+/** The gutter of a file's coverage; `file`, where its lines are among others. */
+export function lineCoverage(coverage: LineCoverage, file?: FileAmong): Extension {
   const marks = StateField.define<Marks>({
-    create: (state) => marksOf(state, coverage),
+    create: ({ doc }) => marksOf(doc, coverage, file),
     update(value, tr) {
+      if (file?.again(tr)) return marksOf(tr.state.doc, coverage, file);
       if (!tr.docChanged) return value;
       const kept = [];
       let last = -1;

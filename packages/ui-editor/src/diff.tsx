@@ -57,6 +57,7 @@ import { nameFolds, namesAt } from './fold-names.js';
 import { kept } from './kept.js';
 import { shownFile } from './format.js';
 import { languageFor } from './languages.js';
+import { lineCoverage, type LineCoverage } from './line-coverage.js';
 import { pairing, type Pairs } from './pairs.js';
 import { todoMarks } from './todos.js';
 import { typoMarks, type Misspelled } from './typos.js';
@@ -95,6 +96,11 @@ export interface DiffEditorProps extends Appearance, DiffNotesProps {
    * nothing to mend. Default: no typos are looked for.
    */
   typos?: (() => Misspelled | undefined) | undefined;
+  /**
+   * The lines of the file's side the tests ran, marked beside its line numbers, read reactively:
+   * those that are as they ran, whichever text of the file this is. Default: none.
+   */
+  coverage?: (() => LineCoverage | undefined) | undefined;
   /** Puts in the closing one as a bracket or a quote's typed, read reactively. Default: neither. */
   pairs?: (() => Pairs) | undefined;
   /** Scrolling one side scrolls the other, read reactively. Default: true. */
@@ -476,6 +482,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
   const around = aroundText(props, (n) => [String(n + (fileSide === 'a' ? firstA : firstB))]);
   const todos = kept((pattern: RegExp | undefined) => todoMarks(language !== undefined, pattern));
   const typos = kept((wrong: Misspelled | undefined) => (wrong ? typoMarks(wrong) : []));
+  const covered = kept((lines: LineCoverage | undefined) => (lines ? lineCoverage(lines) : []));
   const configure = (side: Side): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
@@ -483,6 +490,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
     props.pairs ? pairing(props.pairs()) : [],
     textSize(props.fontSize?.()),
     appearance(props, numbers[side]),
+    side === fileSide ? covered(props.coverage?.()) : [],
     side === fileSide ? around() : [],
   ];
   /** The side last focused, as IntelliJ's current one: the right one to start with. */
