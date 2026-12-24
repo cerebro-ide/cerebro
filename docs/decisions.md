@@ -1781,9 +1781,10 @@ aside, and back.
   rename's both paths, and they leave the list, which keeps the rest, or leaves the shelf when none
   are left (the host's `git.unshelve` with `files`: the list's commit made again with them as on
   its last commit). IntelliJ removes them from the list only with "Remove successfully applied
-  files from the shelf" on (off to start with); Cerebro has no such option, and always did take
-  what it unshelved off the shelf (Claude's choice, open to change). The question says which:
-  "2 files of the changes shelved as “X” will be applied to the files, and leave the list."
+  files from the shelf" on (off to start with); Cerebro's dialog has that
+  option (added 2026-12-24), on to start with, as what it unshelved always left the shelf (Claude's
+  choice, open to change). It's kept for the next time, and Unshelve Silently goes by it. The
+  question says what goes: "2 files of the changes shelved as “X” will be applied to the files."
 - **A stash's staged and untracked files** (added 2026-12-04), as IntelliJ's Stash tab
   (`GitStashProvider.toChangeObjects`, `GitStashOperations.loadStashChanges`, read from their
   source): under the stash's own files, a group for each commit git keeps with it that has some,
@@ -1826,8 +1827,8 @@ aside, and back.
   - Delete no longer asks, as Undo in its notification puts the list back; deleting for good asks.
   - With nothing else on the shelf the tab shows only while the recently deleted do; Show Shelf
     turns them on then (Claude's choices, open to change).
-- **Not yet:** IntelliJ's Unshelve dialog's options (it asks to confirm
-  instead); Unstash's View.
+- **Not yet:** the files' checkboxes in IntelliJ's Unshelve dialog (those selected on the shelf are
+  taken instead); Unstash's View.
 
 ## Committing from the Commit tool window (2026-11-02)
 

@@ -1841,7 +1841,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('git.unshelve', (params) => {
     const worktree = text(params, 'path');
     const { id, some } = shelvedOf(params);
-    return recording(worktree, 'Unshelve', git, () => unshelve(worktree, id, git, some));
+    const keep = (params as { keep?: unknown }).keep === true;
+    return recording(worktree, 'Unshelve', git, () => unshelve(worktree, id, git, some, keep));
   });
   connection.onRequest('git.unshelved', async (params) => {
     const { id, some } = shelvedOf(params);

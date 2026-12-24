@@ -365,6 +365,9 @@ describe('the Commit window’s tabs', () => {
 });
 
 describe('the Shelf tab', () => {
+  /** What Unshelve's dialog says it will do. */
+  const unshelving = async () => (await dialog()).querySelector('.playground-form p')?.textContent;
+
   it('expands a list to its files, read once, which open their diff', async () => {
     await showTab('Shelf');
     await userEvent.dblClick(row('shelf:s1'));
@@ -438,16 +441,16 @@ describe('the Shelf tab', () => {
     await expect.poll(() => row('shelf:s1:src/c.ts')).not.toBeNull();
     await userEvent.click(row('shelf:s1:src/c.ts'));
     commands.execute('shelf.unshelve');
-    expect(await dialogText()).toBe(
-      '1 file of the changes shelved as “Half done” will be applied to the files, and leave the list.',
+    expect(await unshelving()).toBe(
+      '1 file of the changes shelved as “Half done” will be applied to the files.',
     );
     await press('Cancel');
     await userEvent.keyboard('{Control>}');
     await userEvent.click(row('shelf:s1:src/a.ts'));
     await userEvent.keyboard('{/Control}');
     commands.execute('shelf.unshelve');
-    expect(await dialogText()).toBe(
-      '2 files of the changes shelved as “Half done” will be applied to the files, and leave the list.',
+    expect(await unshelving()).toBe(
+      '2 files of the changes shelved as “Half done” will be applied to the files.',
     );
     await press('Cancel');
     expect(host.params('git.unshelve')).toEqual([]);
@@ -462,8 +465,8 @@ describe('the Shelf tab', () => {
     await userEvent.click(row('shelf:s1'));
     await userEvent.keyboard('{/Control}');
     commands.execute('shelf.unshelve', FROM_SHELF);
-    expect(await dialogText()).toBe(
-      'The changes shelved as “Half done” will be applied to the files, and leave the shelf.',
+    expect(await unshelving()).toBe(
+      'The changes shelved as “Half done” will be applied to the files.',
     );
     await press('Unshelve');
     await expect.poll(() => host.params('git.unshelve')).toHaveLength(2);
@@ -508,6 +511,39 @@ describe('the Shelf tab', () => {
     await expect.poll(() => host.params('git.unshelve')).toHaveLength(3);
     expect(host.params('git.unshelved')).toEqual([{ path: wt, id: 's1' }]);
     expect(host.params('git.unshelve')[2]).toEqual({ path: wt, id: 's2' });
+  });
+
+  it('keeps what’s unshelved on the shelf where asked to, from then on', async () => {
+    await showTab('Shelf');
+    await userEvent.click(row('shelf:s1'));
+    const option = async () =>
+      (await dialog()).querySelector('input[type="checkbox"]') as HTMLInputElement;
+    commands.execute('shelf.unshelve', FROM_SHELF);
+    expect((await option()).checked).toBe(true);
+    await userEvent.click(await option());
+    // Cancelled, it's as it was.
+    await press('Cancel');
+    commands.execute('shelf.unshelve', FROM_SHELF);
+    expect((await option()).checked).toBe(true);
+    await userEvent.click(await option());
+    await press('Unshelve');
+    const kept = { path: wt, id: 's1', keep: true };
+    await expect.poll(() => host.params('git.unshelve')).toEqual([kept]);
+    expect(readShelfOptions().keep).toBe(true);
+    // Unshelved silently too; and on the shelf still once its conflicts are resolved.
+    git.conflicted = ['src/a.ts'];
+    commands.execute('shelf.unshelveSilently', FROM_SHELF);
+    await dialog();
+    const read = reads('git.shelves');
+    await press('Accept Theirs');
+    await expect.poll(() => reads('git.shelves')).toBe(read + 1);
+    expect(host.params('git.unshelve')).toEqual([kept, kept]);
+    expect(host.params('git.unshelved')).toEqual([]);
+    commands.execute('shelf.unshelve', FROM_SHELF);
+    expect((await option()).checked).toBe(false);
+    await userEvent.click(await option());
+    await press('Unshelve');
+    await expect.poll(() => readShelfOptions().keep).toBe(false);
   });
 
   it('makes a patch of a list, or of a file in it, under the list’s message, as IntelliJ’s', async () => {
@@ -664,7 +700,7 @@ describe('the Shelf tab', () => {
     // Off again, the tab goes.
     commands.execute('shelf.showDeleted', FROM_SHELF);
     await expect.poll(tabs).not.toContain('Shelf');
-    expect(readShelfOptions()).toEqual({ byDirectory: false, showDeleted: false });
+    expect(readShelfOptions()).toEqual({ byDirectory: false, showDeleted: false, keep: false });
   });
 
   it('groups a list’s files by directory, a folder standing for its files', async () => {
@@ -711,9 +747,9 @@ describe('the Shelf tab', () => {
 
   it('starts with the View Options off where what’s kept can’t be read', () => {
     localStorage.setItem('cerebro.shelf.view', '{');
-    expect(readShelfOptions()).toEqual({ byDirectory: false, showDeleted: false });
+    expect(readShelfOptions()).toEqual({ byDirectory: false, showDeleted: false, keep: false });
     localStorage.removeItem('cerebro.shelf.view');
-    expect(readShelfOptions()).toEqual({ byDirectory: false, showDeleted: false });
+    expect(readShelfOptions()).toEqual({ byDirectory: false, showDeleted: false, keep: false });
   });
 
   it('renames a list in its row, as IntelliJ’s: Enter keeps it; Escape or leaving doesn’t', async () => {
@@ -759,9 +795,7 @@ describe('the Shelf tab', () => {
     expect(commands.isEnabled('shelf.createPatch', FROM_SHELF)).toBe(false);
     expect(commands.isEnabled('shelf.rename', FROM_SHELF)).toBe(false);
     commands.execute('shelf.unshelve', FROM_SHELF);
-    expect(await dialogText()).toBe(
-      'The changes of 2 shelved lists will be applied to the files, and leave the shelf.',
-    );
+    expect(await unshelving()).toBe('The changes of 2 shelved lists will be applied to the files.');
     await press('Unshelve');
     await expect
       .poll(() => host.params('git.unshelve'))
@@ -777,8 +811,8 @@ describe('the Shelf tab', () => {
     await userEvent.click(row('shelf:s2'));
     await userEvent.keyboard('{/Control}');
     commands.execute('shelf.unshelve', FROM_SHELF);
-    expect(await dialogText()).toBe(
-      'The changes selected in 2 shelved lists will be applied to the files, and leave the shelf.',
+    expect(await unshelving()).toBe(
+      'The changes selected in 2 shelved lists will be applied to the files.',
     );
     await press('Unshelve');
     await expect.poll(() => host.params('git.unshelve')).toHaveLength(4);

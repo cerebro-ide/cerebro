@@ -1224,7 +1224,10 @@ describe('ignored files and rolling back', () => {
     const [again] = await lists();
     await ui.request('git.renameShelf', { path: dir, id: again?.id, message: 'Renamed' });
     expect(await lists()).toMatchObject([{ message: 'Renamed' }]);
-    // Without files, all of it.
+    // Without files, all of it; kept on the shelf where asked to.
+    const kept = { path: dir, id: again?.id, keep: true };
+    expect(await ui.request('git.unshelve', kept)).toBe('done');
+    expect(await lists()).toMatchObject([{ message: 'Renamed' }]);
     expect(await ui.request('git.unshelve', { path: dir, id: again?.id })).toBe('done');
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('changed');
     expect(await lists()).toEqual([]);
