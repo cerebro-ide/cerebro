@@ -6711,6 +6711,16 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
     each other character. That they give IntelliJ's results on every text is a claim: its own
     algorithm (`ByWord`'s inner-fragment matching) isn't reproduced.
   - Kept between sessions with the toggles; a diff open is compared again as they change.
+- **The errors and warnings of the file as it is** (added 2026-12-24), as its editor shows them: in
+  the text, on that side's error stripe, and counted in its corner, with the arrows to the previous
+  and next. An agent's change that doesn't compile shows so in its diff, without opening the file. A
+  commit's side has none, for the reason its folds have no names (below). Asked again as the text
+  is edited, and as other files change (in the diff's window, with the focus back).
+  - Going to one in a fold opens the fold, as the caret moved into one does by any other way
+    (IntelliJ's `CaretImpl` unfolds); selecting all doesn't.
+  - Claude's, open to change. The counts don't open the Problems window, and F2 and Shift+F2
+    don't work in a diff yet; in the unified viewer, one over several lines is marked over the
+    removed lines among them too.
 - **The unified viewer,** IntelliJ's other (`UnifiedDiffViewer`), chosen on the toolbar as its
   chooser's two buttons, "Side-by-side viewer" and "Unified viewer", and kept with the settings:
   - one editor, built as IntelliJ's `UnifiedFragmentBuilder`: unchanged lines are the right's,

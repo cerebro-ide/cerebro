@@ -385,8 +385,24 @@ describe('a diff tab', () => {
         ? [{ name: 'Shape', from: shape, to: { line: 20, column: 3 }, at: shape, children: [] }]
         : [],
     );
+    // And its errors show in it.
+    answers.set('lsp.problems', ({ path }: { path: string }) =>
+      path === '/r/src/folded.ts'
+        ? [{ from: shape, to: { line: 0, column: 4 }, severity: 'error', message: 'Broken.' }]
+        : [],
+    );
+    const errors = () =>
+      document
+        .querySelector('.cerebro-editor-tab-content--active .cerebro-editor-diff')
+        ?.shadowRoot?.querySelector('.cm-diff-b .cerebro-problems__count--error')?.textContent;
     const folded = diffTab('src/folded.ts');
     env().editor.open(folded);
+    await expect.poll(errors).toBe('1');
+    expect(host('/r').params('lsp.problems')).toContainEqual({
+      worktree: '/r',
+      path: '/r/src/folded.ts',
+      text: `${same}new\n`,
+    });
     await expect.poll(folds).toEqual(['Shape']);
     expect(host('/r').params('lsp.structure')).toContainEqual({
       worktree: '/r',
@@ -395,8 +411,11 @@ describe('a diff tab', () => {
     });
     env().editor.close(env().editor.activeGroup.id, folded.id);
     answers.set('lsp.structure', new Error('no server'));
+    answers.set('lsp.problems', new Error('no server'));
     env().editor.open(diffTab('src/unnamed.ts'));
     await expect.poll(folds).toEqual(['']);
+    expect(errors()).toBeUndefined();
+    answers.delete('lsp.problems');
     env().editor.close(env().editor.activeGroup.id, diffTab('src/unnamed.ts').id);
     answers.delete('lsp.structure');
     // Unread, what git has.

@@ -64,6 +64,7 @@ import {
   type LineSeparator,
   type Mark,
   type Place,
+  type Problem,
 } from '@cerebro-ide/ui-editor';
 import {
   alwaysSelectOpened,
@@ -3071,6 +3072,13 @@ function Diff(props: {
           () => null,
         )
       }
+      problems={(text) =>
+        host.request('lsp.problems', { worktree: props.env, path: file, text }).then(
+          (found) => found as Problem[] | null,
+          () => null,
+        )
+      }
+      elsewhere={() => changesIn(props.env)}
       stickyLines={() => stickyLinesMost(settings)}
       swapped={props.range?.swapped}
       within={props.within}

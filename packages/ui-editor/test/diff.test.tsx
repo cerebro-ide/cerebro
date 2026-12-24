@@ -280,6 +280,67 @@ describe('collapsing unchanged fragments', () => {
     await expect.poll(() => folds(root, 'b')).toEqual(['46 unchanged lines', '45 unchanged lines']);
   });
 
+  it('shows the problems of the file as it is, asked again as it’s edited and as told, and opens the fold of one gone to', async () => {
+    const same = Array.from({ length: 50 }, (_, i) => `line ${String(i + 1)}`);
+    const asked: string[] = [];
+    const files = signal(0);
+    const problems = (text: string) => {
+      asked.push(text);
+      return Promise.resolve([
+        {
+          from: { line: 30, column: 0 },
+          to: { line: 30, column: 4 },
+          severity: 'error' as const,
+          message: 'Broken.',
+        },
+      ]);
+    };
+    const texts = { original: ['old', ...same].join('\n'), text: ['new', ...same].join('\n') };
+    const root = mount({
+      path: 'a.txt',
+      ...texts,
+      collapse: () => true,
+      onEdit: () => undefined,
+      problems,
+      elsewhere: () => files.get(),
+    });
+    const counts = (side: string) =>
+      [...root.querySelectorAll(`.cm-diff-${side} .cerebro-problems__count`)].map(
+        (c) => c.textContent,
+      );
+    await expect.poll(() => counts('b')).toEqual(['1']);
+    expect(counts('a')).toEqual([]);
+    expect(asked).toEqual([texts.text]);
+    files.set(1);
+    await expect.poll(() => asked).toEqual([texts.text, texts.text]);
+    // In the fold: its lines are shown, and it with them.
+    expect(root.querySelector('.cerebro-problem')).toBeNull();
+    await userEvent.click(root.querySelector('.cerebro-problems__arrow') as Element);
+    await expect
+      .poll(() => root.querySelector('.cm-diff-b .cerebro-problem--error')?.textContent)
+      .toBe('line');
+    expect(root.querySelector('.cm-diff-fold')).toBeNull();
+    const scroller = root.querySelector('.cm-diff-b .cm-scroller') as HTMLElement;
+    await expect
+      .poll(() => {
+        const mark = root.querySelector('.cerebro-problem')?.getBoundingClientRect();
+        const box = scroller.getBoundingClientRect();
+        return mark && mark.top >= box.top && mark.bottom <= box.bottom;
+      })
+      .toBe(true);
+    (root.querySelector('.cm-diff-b .cm-content') as HTMLElement).focus();
+    await userEvent.keyboard('x');
+    await expect.poll(() => asked.at(-1)).toContain('\nxline 30\n');
+    cleanup?.();
+    // Its sides swapped, the file's on the left.
+    const swapped = mount({ path: 'a.txt', ...texts, fileSide: 'a', problems });
+    await expect
+      .poll(() => swapped.querySelector('.cm-diff-a .cerebro-problems__count')?.textContent)
+      .toBe('1');
+    expect(asked.at(-1)).toBe(texts.original);
+    expect(swapped.querySelector('.cm-diff-b .cerebro-problems')).toBeNull();
+  });
+
   it('leaves the lines of context asked for by each change, folded again as they change', async () => {
     const context = signal(2);
     const root = mount({

@@ -23,6 +23,9 @@ const SHAPE = {
 };
 let told: (path: string, text: string | null) => void = () => undefined;
 const FILE = '/r/w/src/a.ts';
+/** The problems asked for, by project. */
+const problems: unknown[] = [];
+const FIRST_WORD = { from: { line: 0, column: 0 }, to: { line: 0, column: 3 } };
 // At a line, as Show Diff opens it from the editor's caret: its first, not the change at its second.
 const SPEC: DiffSpec = { project: '/r', env: '/r/w', path: 'src/a.ts', line: 0 };
 
@@ -35,6 +38,15 @@ beforeAll(async () => {
       // As on disk: the document has its edits, unsaved.
       request: (project: string, method: string, params: unknown) => {
         if (method === 'sessions.list') return Promise.reject(new Error('gone'));
+        if (method === 'lsp.problems') {
+          problems.push([project, params]);
+          // No language server's, the first time.
+          return problems.length === 1
+            ? Promise.reject(new Error('none'))
+            : Promise.resolve([
+                { ...FIRST_WORD, severity: 'error', message: `Broken ${String(problems.length)}.` },
+              ]);
+        }
         if (method !== 'lsp.structure') {
           return Promise.resolve({ original, text: 'one\nsaved\n' });
         }
@@ -105,6 +117,18 @@ describe('a diff window of a file as it is', () => {
   it('shows the document as it’s changed elsewhere (its file’s tab)', async () => {
     told(FILE, 'one\nretyped\n');
     await expect.poll(sides).toEqual(['onetwo', 'oneretyped']);
+  });
+
+  it('shows its errors, from its project’s language servers, asked for again with the focus back', async () => {
+    const count = () => root()?.querySelector('.cm-diff-b .cerebro-problems__count')?.textContent;
+    await expect.poll(count).toBe('1');
+    expect(problems.at(-1)).toEqual([
+      '/r',
+      { worktree: '/r/w', path: FILE, text: 'one\nretyped\n' },
+    ]);
+    const before = problems.length;
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => problems.length).toBe(before + 1);
   });
 
   it('names what its folds are in, from its project’s language servers', async () => {

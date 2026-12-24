@@ -261,6 +261,52 @@ describe('the unified diff editor', () => {
     await expect.poll(() => names(left)).toEqual(['', 'from', '']);
   });
 
+  it('shows the problems of the file as it is on its lines among both sides’, opening the fold of one gone to', async () => {
+    const same = Array.from({ length: 30 }, (_, i) => `line ${String(i)}`);
+    const texts = {
+      path: 'a.txt',
+      original: ['old', 'older', ...same].join('\n'),
+      text: ['new', ...same].join('\n'),
+    };
+    const at = (line: number, column: number) => ({ line, column });
+    const asked: string[] = [];
+    const problems = (text: string) => {
+      asked.push(text);
+      return Promise.resolve([
+        { from: at(0, 0), to: at(0, 3), severity: 'warning' as const, message: 'Unwise.' },
+        // To the text's end, given as the line after its last.
+        {
+          from: at(text.split('\n').length - 1, 5),
+          to: at(text.split('\n').length, 0),
+          severity: 'warning' as const,
+          message: 'Unended.',
+        },
+      ]);
+    };
+    const marked = (root: ShadowRoot) =>
+      [...root.querySelectorAll('.cerebro-problem')].map((mark) => [
+        mark.textContent,
+        mark.closest('.cm-diff-deleted') !== null,
+      ]);
+    const root = mount({ ...texts, collapse: () => true, problems });
+    await expect.poll(() => marked(root)).toEqual([['new', false]]);
+    expect(asked).toEqual([texts.text]);
+    expect(root.querySelectorAll('.cm-diff-fold')).toHaveLength(1);
+    // The one before the first, around: in the fold at the end.
+    await userEvent.click(root.querySelector('.cerebro-problems__arrow') as Element);
+    await expect.poll(() => marked(root).map(([text]) => text)).toContain('29');
+    expect(root.querySelector('.cm-diff-fold')).toBeNull();
+    cleanup?.();
+    const left = mount({ ...texts, fileSide: 'a', problems });
+    await expect.poll(() => marked(left)[0]).toEqual(['old', true]);
+    expect(asked.at(-1)).toBe(texts.original);
+    cleanup?.();
+    // No answer: none shown, nor said to be none.
+    const none = mount({ ...texts, problems: () => Promise.resolve(null) });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((none.querySelector('.cerebro-problems') as HTMLElement).hidden).toBe(true);
+  });
+
   it('keeps the first lines of what the text is in at the top, numbered as its lines are', async () => {
     // An added line, one unchanged, and forty more; `Shape` starts at the right's first, `area` at
     // its second.

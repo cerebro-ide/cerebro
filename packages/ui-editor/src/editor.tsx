@@ -123,7 +123,7 @@ import { editorAppearance, numbersShown, type Appearance } from './appearance.js
 import { colourMarkers, colourPreviews } from './colour-previews.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
-import { askAgain } from './asking.js';
+import { askingAgain } from './asking.js';
 import { codeVision, type AskVision } from './code-vision.js';
 import { inlayHints, type AskInlays, type InlayLink } from './inlays.js';
 import { methodSeparators } from './method-separators.js';
@@ -1988,14 +1988,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     });
     return undefined;
   });
-  let askedFor = props.elsewhere?.();
-  const askingAgain = effect(() => {
-    const now = props.elsewhere?.();
-    if (now === askedFor) return undefined;
-    askedFor = now;
-    view.dispatch({ effects: askAgain.of(null) });
-    return undefined;
-  });
+  const elsewhere = askingAgain(view, props.elsewhere);
   // Annotations shown or closed, or asked of another.
   const annotations = effect(() => {
     const ask = props.annotate?.();
@@ -2132,7 +2125,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     noting.dispose();
     marking.dispose();
     following.dispose();
-    askingAgain.dispose();
+    elsewhere.dispose();
     view.destroy();
   });
   return container;

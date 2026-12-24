@@ -3,6 +3,7 @@
 // hasn't (another file changed), an answer for a text since edited dropped.
 
 import { StateEffect, type Extension } from '@codemirror/state';
+import { effect } from '@cerebro-ide/reactive';
 import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
 
 /** The answers may have changed though the text hasn't: all that's asked is asked again. */
@@ -12,6 +13,21 @@ export const askAgain = StateEffect.define();
 export const isAsked = (update: ViewUpdate): boolean =>
   update.docChanged ||
   update.transactions.some((tr) => tr.effects.some((effect) => effect.is(askAgain)));
+
+/** Asks all again in `view` each time what `elsewhere` reads changes. */
+export function askingAgain(
+  view: EditorView,
+  elsewhere: (() => unknown) | undefined,
+): { dispose: () => void } {
+  let asked = elsewhere?.();
+  return effect(() => {
+    const now = elsewhere?.();
+    if (now === asked) return undefined;
+    asked = now;
+    view.dispatch({ effects: askAgain.of(null) });
+    return undefined;
+  });
+}
 
 /**
  * Asks `ask` of the editor's text, as the editor opens, `after` ms after its last edit and after

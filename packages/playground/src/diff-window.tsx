@@ -29,6 +29,7 @@ import {
   runEditorAction,
   type DiffScroll,
   type DiffSide,
+  type Problem,
 } from '@cerebro-ide/ui-editor';
 import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 import '@cerebro-ide/ui-popup/styles.css';
@@ -342,6 +343,19 @@ render(
                   () => null,
                 )
             }
+            problems={(text) =>
+              app.host
+                .request(spec.project, 'lsp.problems', {
+                  worktree: spec.env,
+                  path: `${spec.env}/${path}`,
+                  text,
+                })
+                .then(
+                  (found) => found as Problem[] | null,
+                  () => null,
+                )
+            }
+            elsewhere={() => version.get()}
             stickyLines={() => stickyLinesMost(settings)}
             swapped={spec.range?.swapped}
             annotations={annotatingDiff(
