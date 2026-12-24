@@ -14,14 +14,19 @@ const FILES = 3000;
 // Paths as git writes them, with `/` on every OS.
 const gitPath = (...parts: string[]) => join(...parts).replaceAll('\\', '/');
 
-beforeAll(async () => {
-  execFileSync('git', ['init', '-q', '-b', 'main', repo]);
+/** Writes the files, each its own, `run` a method of all of them. */
+function write(run: string): void {
   for (let i = 0; i < FILES; i++) {
     writeFileSync(
       join(repo, `module${String(i)}.ts`),
-      `export class Module${String(i)} { run() { return ${String(i)}; } }\n`,
+      `export class Module${String(i)} { ${run}() { return ${String(i)}; } }\n`,
     );
   }
+}
+
+beforeAll(async () => {
+  execFileSync('git', ['init', '-q', '-b', 'main', repo]);
+  write('run');
   running = await launch({ CEREBRO_REPO: repo });
 });
 
@@ -56,7 +61,9 @@ it('counts in the status bar while it indexes', async () => {
       characterData: true,
     });
   });
-  // Indexed again, the same way the page asks, once the last indexing is no longer reused.
+  // Changed, as only what the index doesn't have is counted; and indexed again, the same way the
+  // page asks, once the last indexing is no longer reused.
+  write('walk');
   await expect
     .poll(
       () =>

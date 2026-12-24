@@ -42,7 +42,7 @@ import type { Blame } from './blame.js';
 import { reformatted } from './reformatters.js';
 import { diffPath } from './tab-ids.js';
 import { visionOf, type Definition } from './code-vision.js';
-import { shareEdit } from './shared-edits.js';
+import { saveShared } from './shared-edits.js';
 import { settingsFor, type VisionKind } from './settings.js';
 import {
   documentFor,
@@ -675,8 +675,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       });
       if (!answer) return 'No language server answered the rename.';
       if ('refused' in answer) return answer.refused;
-      const { failed, before } = await editFiles(answer, 'Rename');
-      shareEdit('Rename', before);
+      const { failed } = await editFiles(answer, 'Rename', saveShared);
       return failed.length > 0
         ? `Not renamed in ${failed.map((f) => `${relative(f.path)}: ${f.error}`).join(', ')}`
         : undefined;

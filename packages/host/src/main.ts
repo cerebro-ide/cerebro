@@ -15,6 +15,7 @@ import { askPassClient } from './askpass.js';
 import { serveLinter } from './lint-worker.js';
 import { rebaseEditor } from './rebase-editor.js';
 import { serve } from './host.js';
+import { indexThread } from './index-thread.js';
 import { LanguageServers } from './lsp.js';
 import { shellEnvironment } from './shell-environment.js';
 import { watchEventLoop } from './slow.js';
@@ -54,6 +55,7 @@ if (process.argv[2] === 'askpass') {
   const host = serve(process.stdin, process.stdout, {
     repo: process.env['CEREBRO_REPO'] ?? process.cwd(),
     languageServers: new LanguageServers(servers(process.env['CEREBRO_LANGUAGE_SERVERS'])),
+    startIndex: indexThread,
     ...(indexCache ? { indexCache } : {}),
     ...(scratches ? { scratches } : {}),
     ...(sessions ? { sessions } : {}),

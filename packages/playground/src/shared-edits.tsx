@@ -25,20 +25,33 @@ const KEPT = 20;
 /** The latest first. */
 const edits: SharedEdit[] = [];
 
-/**
- * A change named `name` was made and saved in files whose texts were `before`: with more than one,
- * it's undone in them all.
- */
-export function shareEdit(name: string, before: ReadonlyMap<string, Text>): void {
-  if (before.size < 2) return;
-  const files = new Map(
+/** The files' texts as they are now, beside those `before`. */
+const sidesOf = (before: ReadonlyMap<string, Text>): SharedEdit['files'] =>
+  new Map(
     [...before].map(([path, text]) => [
       path,
       { before: text, after: (documentRead(path) as EditorDocument).text.peek() },
     ]),
   );
-  edits.unshift({ name, files, undone: false });
-  edits.splice(KEPT);
+
+/**
+ * Saves a change named `name`, just made in files whose texts were `before`, `label` in the Local
+ * History: with more than one, it's undone in them all, from before they're saved, as Undo may be
+ * asked for meanwhile.
+ */
+export async function saveShared(
+  name: string,
+  before: ReadonlyMap<string, Text>,
+  label = name,
+): Promise<void> {
+  const edit: SharedEdit = { name, files: sidesOf(before), undone: false };
+  if (before.size > 1) {
+    edits.unshift(edit);
+    edits.splice(KEPT);
+  }
+  await saveFiles([...before.keys()], label);
+  // As saving left them: it may format them.
+  if (!edit.undone) edit.files = sidesOf(before);
 }
 
 /** What Undo or Redo of a shared change does from a file's editor. */

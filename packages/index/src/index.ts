@@ -14,5 +14,14 @@ export {
   type SymbolsAsked,
   type Usage,
 } from './queries.js';
-export { BATCH, indexWorktree, type Git, type IndexedWorktree, type Progress } from './worktree.js';
+export {
+  BATCH,
+  indexWorktree,
+  type Git,
+  type IndexedWorktree,
+  type ParsingFor,
+  type Progress,
+} from './worktree.js';
+export { parsingThreads, THREADED, type Parsing, type Source } from './parsing.js';
+export { answerOn, Thread, type ThreadPort } from './thread.js';
 export { indexVersion, loadIndex, saveIndex } from './cache.js';

@@ -20,6 +20,7 @@ import {
   symbols,
   usages,
   type IndexedWorktree,
+  type ParsingFor,
   type Selector,
   type SymbolsAsked,
 } from '@cerebro-ide/index';
@@ -51,6 +52,8 @@ export class IndexService {
     private readonly cache?: string,
     /** A folder's files when it isn't in a git repository (a folder opened without git). */
     private readonly outside?: (folder: string) => Promise<string[]>,
+    /** What parses a large first indexing; without it, this thread does. */
+    private readonly threads?: ParsingFor,
   ) {}
 
   private saving: ReturnType<typeof setTimeout> | undefined;
@@ -90,6 +93,7 @@ export class IndexService {
         this.git,
         (done, total) => this.progress?.(worktree, done, total),
         this.outside,
+        this.threads,
       );
       const pass: { at: number | undefined; indexed: Promise<IndexedWorktree> } = {
         at: undefined,

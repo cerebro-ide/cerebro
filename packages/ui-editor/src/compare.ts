@@ -82,8 +82,13 @@ function parts(a: string, b: string, highlight: HighlightPolicy, ignore: IgnoreP
   } else {
     const tokensA = a.match(TOKENS) ?? [];
     const tokensB = b.match(TOKENS) ?? [];
-    const starts = (tokens: readonly string[]) =>
-      tokens.reduce<number[]>((at, token, i) => [...at, (at[i] as number) + token.length], [0]);
+    // Pushed to, not copied at each token: a rewritten block of 2,000 lines took seconds.
+    const starts = (tokens: readonly string[]) => {
+      const at = [0];
+      let end = 0;
+      for (const token of tokens) at.push((end += token.length));
+      return at;
+    };
     const [atA, atB] = [starts(tokensA), starts(tokensB)];
     found = diff(...encode(tokensA, tokensB)).map((c) => ({
       fromA: atA[c.fromA] as number,

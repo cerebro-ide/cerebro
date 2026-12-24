@@ -19,9 +19,9 @@ import {
   type PickerItem,
 } from '@cerebro-ide/ui-popup';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
-import { shareEdit } from './shared-edits.js';
+import { saveShared } from './shared-edits.js';
 import { target } from './edit.js';
-import { documentFor, saveFiles, type Text } from './documents.js';
+import { documentFor, type Text } from './documents.js';
 import type { Occurrences } from './find-window.js';
 import { active, hostFor } from './environments.js';
 import { icon } from './icons.js';
@@ -161,10 +161,8 @@ export async function replaceLines(
     doc.edit(edits);
     before.set(path, text);
   }
-  // Labelled in the Local History, as IntelliJ labels it.
-  await saveFiles([...before.keys()], 'Replace in Files');
-  // As the editors' Undo names it.
-  shareEdit('Replace', before);
+  // As the editors' Undo names it, and labelled in the Local History, as IntelliJ labels it.
+  await saveShared('Replace', before, 'Replace in Files');
   return { replaced, skipped };
 }
 

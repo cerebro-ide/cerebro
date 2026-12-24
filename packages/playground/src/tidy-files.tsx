@@ -3,7 +3,7 @@
 // focus. A dialog asks first which files, since a folder's may be many; then each file's language
 // server is asked what the editor's actions ask it (`tidyFiles`), the status bar says how far it
 // is, and a click there stops it. What changed is saved, and undone in every file as one
-// (`shareEdit`). A plugin's formatter is run on them the same way (Reformat with Prettier).
+// (`saveShared`). A plugin's formatter is run on them the same way (Reformat with Prettier).
 
 import type { Formatter } from '@cerebro-ide/plugin-api';
 import { signal } from '@cerebro-ide/reactive';
@@ -11,13 +11,12 @@ import { openDialog } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import type { Change } from './changes.js';
 import type { TabContext } from './commands.js';
-import { saveFiles } from './documents.js';
 import type { Elsewhere } from './editor-actions.js';
 import { active, hostFor, projectOf, type Host } from './environments.js';
 import { EDITOR_ACTIONS } from './keymaps.js';
 import { notificationsOf } from './notifications.js';
 import { projectTargets, type FileNode } from './project.js';
-import { shareEdit } from './shared-edits.js';
+import { saveShared } from './shared-edits.js';
 import { changeFiles, tidying, type Changing } from './tidy.js';
 
 const notifications = notificationsOf('files');
@@ -160,11 +159,10 @@ async function run(paths: readonly string[], changing: Changing): Promise<void> 
   const { name } = changing;
   const { result, done, stopped } = await goingThrough(name, paths.length, async (going, step) => {
     const changed = await changeFiles(paths, changing, going, step);
-    await saveFiles([...changed.before.keys()], name);
+    await saveShared(name, changed.before);
     return changed;
   });
   const { before, failed } = result;
-  shareEdit(name, before);
   const [first] = failed;
   notifications.notify({
     title: stopped ? `${name} stopped` : name,

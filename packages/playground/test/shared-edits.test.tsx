@@ -1,22 +1,25 @@
 import { CommandRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
 import { CodeEditor, type EditorDocument } from '@cerebro-ide/ui-editor';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { documentFor, editFiles, setupSaving } from '../src/documents.js';
 import { setupEdit } from '../src/edit.js';
 import { useProjects } from '../src/environments.js';
 import { notifications } from '../src/notifications.js';
-import { shareEdit } from '../src/shared-edits.js';
+import { saveShared } from '../src/shared-edits.js';
 import { FakeHost, project } from './fakes.js';
 
 const disk = new Map<string, string>();
 let refused: string | undefined;
+/** What a file's writing waits for. */
+let held: Promise<void> | undefined;
 const written: { path: string; label?: string }[] = [];
 const host = new FakeHost({
   'fs.read': ({ path }: { path: string }) => ({ text: disk.get(path) }),
-  'fs.write': ({ path, text, label }: { path: string; text: string; label?: string }) => {
+  'fs.write': async ({ path, text, label }: { path: string; text: string; label?: string }) => {
     if (path === refused) throw new Error('EACCES');
+    await held;
     disk.set(path, text);
     written.push({ path, ...(label === undefined ? {} : { label }) });
     return null;
@@ -65,18 +68,21 @@ async function editor(name: string): Promise<void> {
   await userEvent.click(root?.querySelector('.cm-content') as HTMLElement);
 }
 
-/** Three files of `one`, the first's editor open, renamed to `two` in all. */
-async function renamed(): Promise<void> {
+/** Three files of `one`, the first's editor open, renamed to `two` in all; `meanwhile`, as they're saved. */
+async function renamed(meanwhile?: () => Promise<void>): Promise<void> {
   test++;
   for (const name of FILES) disk.set(at(name), 'one');
   await editor('a');
   const from = { line: 0, column: 0 };
   const edits = [{ from, to: { line: 0, column: 3 }, text: 'two' }];
-  const { before } = await editFiles(
+  const saved = editFiles(
     FILES.map((name) => ({ path: at(name), edits })),
     'Rename',
+    saveShared,
   );
-  shareEdit('Rename', before);
+  await meanwhile?.();
+  await saved;
+  if (meanwhile) return;
   expect(texts()).toEqual(['two', 'two', 'two']);
   written.length = 0;
 }
@@ -115,6 +121,24 @@ describe('a change made in several files', () => {
     commands.execute('edit.undo');
     await press('All Files');
     await expect.poll(texts).toEqual(['one', 'one', 'one']);
+  });
+
+  it('is undone in them all while they’re still being saved', async () => {
+    let release = (): void => undefined;
+    held = new Promise((resolve) => (release = resolve));
+    onTestFinished(() => {
+      release();
+      held = undefined;
+    });
+    await renamed(async () => {
+      await expect.poll(() => text('undo')).toBe('&Undo Rename');
+      commands.execute('edit.undo');
+      expect(dialog()?.textContent).toContain('Undo Rename in 3 files?');
+      await press('All Files');
+      release();
+    });
+    await expect.poll(texts).toEqual(['one', 'one', 'one']);
+    expect(text('redo')).toBe('&Redo Rename');
   });
 
   it('is undone in this file alone, if chosen', async () => {
@@ -160,7 +184,7 @@ describe('a change made in several files', () => {
     const to = { line: 0, column: 3 };
     const edits = [{ from: { line: 0, column: 0 }, to, text: 'two' }];
     const files = names.map((name) => ({ path: at(name), edits }));
-    shareEdit('Rename', (await editFiles(files, 'Rename')).before);
+    await editFiles(files, 'Rename', saveShared);
     for (const name of ['b', 'c']) {
       ((await documentFor(at(name))) as EditorDocument).replace('other');
     }
@@ -184,7 +208,7 @@ describe('a change made in several files', () => {
     await editor('a');
     const to = { line: 0, column: 3 };
     const edits = [{ from: { line: 0, column: 0 }, to, text: 'two' }];
-    shareEdit('Rename', (await editFiles([{ path: at('a'), edits }], 'Rename')).before);
+    await editFiles([{ path: at('a'), edits }], 'Rename', saveShared);
     commands.execute('edit.undo');
     expect(dialog()).toBeNull();
   });

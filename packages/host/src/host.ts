@@ -53,10 +53,10 @@ import {
   unstash,
 } from './shelf.js';
 import { packagesLacking } from './npm-packages.js';
-import { IndexService } from './index-service.js';
+import { indexHere, IndexThread, type StartIndex } from './index-thread.js';
 import { isOf, rulesIn, styleCompletions, styleNameAt } from './style-names.js';
 import { bytesIfThere, differingFiles, foldersIn } from './folder-changes.js';
-import { filesByRipgrep, folderFiles, otherFiles } from './folder-files.js';
+import { folderFiles, otherFiles } from './folder-files.js';
 import { mappedPlaces, sourceMaps } from './source-maps.js';
 import {
   createEntry,
@@ -243,6 +243,8 @@ export interface HostOptions {
   rg?: string;
   /** A folder to keep the index in between runs, a file per repository; without it, none is kept. */
   indexCache?: string;
+  /** Starts the index's thread; without it, the index is in this one (the tests). */
+  startIndex?: StartIndex;
   /** The folder of the scratch files, the app's rather than a repository's, as IntelliJ's. */
   scratches?: string;
   /** A folder to keep the agents' sessions in, a file per repository; without it, none is kept. */
@@ -411,17 +413,20 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const ignored = await ignoredAmong(folder, entries.map(shownName), git);
     return entries.map((e) => (ignored.has(shownName(e)) ? { ...e, ignored: true } : e));
   });
-  const index = new IndexService(
-    git,
-    Date.now,
+  const index = new IndexThread(
+    options.startIndex ?? indexHere,
+    {
+      cache:
+        options.indexCache === undefined ? undefined : repoFile(options.indexCache, options.repo),
+      rg: options.rg,
+    },
     (worktree, done, total) => {
       connection.notify('index.progress', { worktree, done, total });
     },
-    options.indexCache === undefined ? undefined : repoFile(options.indexCache, options.repo),
-    (folder) => filesByRipgrep(folder, options.rg),
   );
   connection.onRequest('index.warm', (params) => {
-    index.warm(text(params, 'worktree'));
+    // One that fails is tried again by the first search.
+    void index.ask('warm', text(params, 'worktree')).catch(() => undefined);
     return null;
   });
   connection.onRequest('index.symbols', (params) => {
@@ -431,16 +436,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       if (Array.isArray(given) && given.every((one) => typeof one === 'string')) return given;
       throw new ResponseError(ErrorCodes.InvalidParams, `${name} must be strings`);
     };
-    return index.symbols(text(params, 'worktree'), text(params, 'query'), {
+    return index.ask('symbols', text(params, 'worktree'), text(params, 'query'), {
       kinds: strings('kinds'),
       without: strings('without'),
     });
   });
   connection.onRequest('index.definitions', (params) =>
-    index.definitions(text(params, 'worktree'), text(params, 'name')),
+    index.ask('definitions', text(params, 'worktree'), text(params, 'name')),
   );
   connection.onRequest('index.usages', (params) =>
-    index.usages(text(params, 'worktree'), text(params, 'name')),
+    index.ask('usages', text(params, 'worktree'), text(params, 'name')),
   );
   // Language servers: precise navigation, given the file as the UI has it, and a place in it.
   // null when no server answers (none for the language, or still loading): the UI falls back to
@@ -498,7 +503,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const style = styleAt(params);
     if (!style) return [];
     if (style.rule) return [{ path: fileOf(params).path, ...style.rule, name: style.name }];
-    const found = await index.selectors(text(params, 'worktree'), style.name).catch(() => []);
+    const found = await index
+      .ask('selectors', text(params, 'worktree'), style.name)
+      .catch(() => []);
     return found.filter(({ path }) => isOf(path, style.sheet));
   };
   connection.onRequest('lsp.definitions', async (params) => {
@@ -539,7 +546,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (style) {
       // A CSS module's sheet by where its rules are, when only its file's name is known.
       const sheet = style.sheet && ((await rulesAt(params))[0]?.path ?? style.sheet);
-      const used = await index.styled(worktree, style.name, sheet).catch(() => undefined);
+      const used = await index.ask('styled', worktree, style.name, sheet).catch(() => undefined);
       if (used) return used;
     }
     return servers.usages(worktree, fileOf(params), placeOf(params));
@@ -577,7 +584,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const [file, { path, ...at }] = [fileOf(params), placeOf(params)];
     const [found, styles] = await Promise.all([
       servers.completions(worktree, file, { path, ...at }),
-      styleCompletions(file, at, (mark) => index.styleNames(worktree, mark)).catch(() => []),
+      styleCompletions(file, at, (mark) => index.ask('styleNames', worktree, mark)).catch(() => []),
     ]);
     if (styles.length === 0) return found;
     return {
@@ -669,7 +676,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       `${String(line)}:${String(column)}`;
     const names = new Map(rules.map((rule) => [at(rule), rule.name]));
     const counts = await index
-      .styledCounts(worktree, file.path, new Set(names.values()))
+      .ask('styledCounts', worktree, file.path, new Set(names.values()))
       .catch(() => new Map<string, number>());
     return found.map((definition) => {
       const usages = counts.get(names.get(at(definition)) ?? '');
