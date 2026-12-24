@@ -1403,7 +1403,12 @@ IntelliJ's; choices of Claude's where IntelliJ doesn't decide, open to change.
     IntelliJ's (`SwitcherRecentLocations`, when there are tool windows). It reads "Recent
     Locations", with its key, or with Show edited only "Recently Edited Locations", without it;
     chosen, it opens Recent Locations so. Delete leaves it.
-  - **Not yet:** selecting several.
+  - **Several selected** (added 2026-12-24), in the Switcher and Recent Files, within one list:
+    Shift with Up, Down, Page Up or Page Down, or with a click, from one to another; Ctrl or Cmd
+    with a click, one more or one less. Enter, or letting Ctrl go, opens them all, and Delete closes
+    them all. Recent Locations' item opens a popup, so it's never one of several. That IntelliJ's
+    works so is a claim. In the Switcher, a click with the Ctrl it was opened with still chooses
+    that one.
   - Claude's choice, open to change: matching as the pickers match (the folder after the name),
     rather than IntelliJ's `SpeedSearchComparator`.
 - **Recent Locations** (added 2026-11-16), as IntelliJ's (Ctrl+Shift+E, Cmd+Shift+E on macOS;
@@ -8044,6 +8049,13 @@ below, other than following IntelliJ, are Claude's and open to change.
     IntelliJ's keys are VS Code's New File and Open.
   - Go to Symbol's own popup is gone. Its "Name matches" header is gone too, since everything
     here is matched by name.
+- **Several at once** (added 2026-12-24): files, classes, symbols and lines of text can be selected
+  together, and Enter opens them all, in the right split with Shift+Enter. The keys and clicks are
+  the Switcher's; that IntelliJ's works so is a claim. Claude's choices, open to change:
+  - an action can't be one of several: it runs alone;
+  - results that come in later leave what's selected as it is, and a new query drops it;
+  - while several are selected, the pointer moving over the list doesn't move the highlight, which
+    it otherwise does.
 - **"… more" in All** (added 2026-11-01), after a kind with more than it lists, as IntelliJ's
   (its source: `SearchEverywhereUI`, `SEResultsListFactory`). Choosing it lists 15 more of that kind
   (IntelliJ's `MULTIPLE_CONTRIBUTORS_ELEMENTS_LIMIT`) and keeps the popup open. A new query or

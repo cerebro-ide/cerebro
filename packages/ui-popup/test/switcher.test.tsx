@@ -159,6 +159,86 @@ describe('the Switcher', () => {
     expect(labels('right')).toEqual(['a.ts', 'b.ts', 'c.ts']);
   });
 
+  describe('several selected', () => {
+    const row = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>('.cerebro-switcher .cerebro-popup-item')].find(
+        (r) => r.querySelector('.cerebro-popup-item__label')?.textContent === label,
+      ) as HTMLElement;
+    const click = (label: string, init: MouseEventInit) =>
+      row(label).dispatchEvent(new MouseEvent('click', { bubbles: true, ...init }));
+    const all = () =>
+      [...document.querySelectorAll('.cerebro-switcher [aria-selected="true"]')].map(
+        (r) => r.querySelector('.cerebro-popup-item__label')?.textContent,
+      );
+    /** A Switcher that takes several, all but Commit. */
+    const several = (options: Partial<SwitcherOptions<SwitcherItem>> = {}) => {
+      const ran: string[][] = [];
+      const handle = switcher({
+        several: {
+          can: (item) => item.label !== 'Commit',
+          run: (items) => void ran.push(items.map((item) => item.label)),
+        },
+        ...options,
+      });
+      return { handle, ran };
+    };
+
+    it('selects from one to another with Shift and the arrows, and Enter opens them all', async () => {
+      const { handle, ran } = several();
+      expect(document.querySelector('[data-side="right"]')?.ariaMultiSelectable).toBe('true');
+      await userEvent.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}');
+      expect(all()).toEqual(['b.ts', 'c.ts']);
+      await userEvent.keyboard('{Shift>}{ArrowUp}{ArrowUp}{/Shift}');
+      expect(all()).toEqual(['a.ts', 'b.ts']);
+      await userEvent.keyboard('{Enter}');
+      expect(await handle.result).toBeUndefined();
+      expect(ran).toEqual([['a.ts', 'b.ts']]);
+    });
+
+    it('opens them all as the modifier it opened with goes, a click with it held choosing one', async () => {
+      let { handle, ran } = several({ held: ['Control'] });
+      await userEvent.keyboard('{Control>}{Shift>}{ArrowDown}{/Shift}{/Control}');
+      expect(await handle.result).toBeUndefined();
+      expect(ran).toEqual([['b.ts', 'c.ts']]);
+      ({ handle, ran } = several({ held: ['Control'] }));
+      click('a.ts', { ctrlKey: true });
+      expect(await handle.result).toBe(FILES[0]);
+      expect(ran).toEqual([]);
+    });
+
+    it('selects one more or one less with Ctrl or Cmd and a click, and a range with Shift, in one list', () => {
+      several();
+      click('a.ts', { ctrlKey: true });
+      expect(all()).toEqual(['a.ts', 'b.ts']);
+      click('b.ts', { metaKey: true });
+      expect(all()).toEqual(['a.ts']);
+      click('c.ts', { shiftKey: true });
+      expect(all()).toEqual(['b.ts', 'c.ts']);
+      // The other list's: these alone. Commit can't be one of several.
+      click('Project', { ctrlKey: true });
+      click('Commit', { ctrlKey: true });
+      expect(all()).toEqual(['Project']);
+      click('a.ts', { shiftKey: true });
+      expect(all()).toEqual(['a.ts']);
+      click('b.ts', { shiftKey: true });
+      expect(all()).toEqual(['a.ts', 'b.ts']);
+    });
+
+    it('closes them all with Delete, and goes back to one with an arrow', async () => {
+      const closed: string[] = [];
+      several({
+        initial: { side: 'right', index: 0 },
+        close: (item) => closed.push(item.label) > 0,
+      });
+      await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}{Delete}');
+      expect(closed).toEqual(['a.ts', 'b.ts']);
+      expect(labels('right')).toEqual(['c.ts']);
+      expect(all()).toEqual(['c.ts']);
+      await userEvent.keyboard('{ArrowLeft}{Shift>}{ArrowDown}{/Shift}{ArrowUp}');
+      expect(all()).toEqual(['Commit']);
+    });
+  });
+
   it('chooses an item by its mnemonic, with the modifiers held as it opened', async () => {
     let handle = switcher({ held: ['Control'] });
     await userEvent.keyboard('{Control>}');

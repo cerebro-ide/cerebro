@@ -116,6 +116,25 @@ describe('the Switcher’s command', () => {
     expect(area.groups).toHaveLength(1);
   });
 
+  it('opens the tabs selected together, all of them, and tool windows; not Recent Locations', async () => {
+    area = new EditorArea();
+    area.open({ id: '/r/a.ts', title: 'a.ts' });
+    area.open({ id: '/r/b.ts', title: 'b.ts' });
+    opened.length = 0;
+    commands.execute('view.switcher');
+    await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}{Enter}');
+    await expect.poll(() => opened.map((tab) => tab.title)).toEqual(['a.ts', 'b.ts']);
+    for (const id of ['plain', 'more']) tools.hide(id);
+    commands.execute('view.recentFiles');
+    await userEvent.keyboard('{ArrowLeft}{Shift>}{ArrowDown}{ArrowDown}{/Shift}');
+    expect([...document.querySelectorAll('.cerebro-popup-item[aria-selected="true"]')].length).toBe(
+      2,
+    );
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => tools.isVisible('more')).toBe(true);
+    expect(document.querySelector('.cerebro-switcher')).toBeNull();
+  });
+
   it('gives no mnemonic once 0-9 and A-Z are taken', () => {
     const many = new ToolWindows();
     for (let i = 0; i < 40; i++)

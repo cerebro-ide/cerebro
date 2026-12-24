@@ -1,7 +1,8 @@
 // Popups with a search field over a list, as IntelliJ's Search Everywhere, Go to File and branch
 // popup: typing filters the list, Up and Down move through it (wrapping), Page Up and Page Down
-// jump, Enter chooses, Escape closes. They aren't modal: a press outside or leaving the window
-// closes them. Keys go to the open one wherever the focus is, and don't reach the app's shortcuts.
+// jump, Enter chooses, Escape closes. Several can be selected where the caller takes several. They
+// aren't modal: a press outside or leaving the window closes them. Keys go to the open one wherever
+// the focus is, and don't reach the app's shortcuts.
 //
 // The caller gives the items for each query, so it decides how to search (fuzzyFilter for a list in
 // hand, the host for a repo's files). Items may be grouped, with a header over each group.
@@ -10,6 +11,7 @@ import { type Child, focusedElement, onCleanup, render } from '@cerebro-ide/jsx'
 import { computed, makeObservable, signal, type Signal } from '@cerebro-ide/reactive';
 import { takeStrayKeys } from './keys.js';
 import { SearchHistoryButton, showSearchHistory, showsHistory } from './history.js';
+import { PAGE, rangeEnd, rangeOf, type Several, toggled } from './several.js';
 
 export interface PickerItem {
   label: string;
@@ -92,6 +94,11 @@ export interface PickerOptions<T extends PickerItem> {
    * `items` then reads. (`items` itself mustn't start one: it runs as a computed value.)
    */
   onQueryChange?: (query: string) => void;
+  /**
+   * Lets several items be selected (see `several.ts`): Enter then gives them to `run`, the popup
+   * closed with no item.
+   */
+  several?: Several<T>;
   /** Presses inside this element don't close the popup; it handles them (the button it opened from). */
   owner?: Element;
   /** Above the search field: a title, and what was found, as Find in Files'. */
@@ -141,9 +148,6 @@ export interface PickerHandle<T> {
  */
 const DRAWN = 200;
 
-/** Rows a Page Up or Page Down moves. */
-const PAGE = 10;
-
 /** The space between a popup and the window's top edge, or the element it opens below. */
 const GAP = 4;
 
@@ -173,6 +177,11 @@ class PickerState {
   query = '';
   /** The highlighted item's index; -1 for none. */
   index = 0;
+  /**
+   * The items selected together, by what they read as (`rowKey`), as others may come in among them:
+   * none while one's highlighted alone.
+   */
+  selected: ReadonlySet<string> = new Set();
   /** How many rows are drawn, of as many items: more as the list is gone down. */
   drawn = DRAWN;
 
@@ -251,6 +260,13 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
   // Set as the popup is drawn, in the constructor.
   private field!: HTMLInputElement;
   private list!: HTMLElement;
+  /** The items selected together that are listed, in the list's order. */
+  private readonly together = computed(() => {
+    const { selected } = this.state;
+    return selected.size === 0 ? [] : this.items.get().filter((item) => selected.has(rowKey(item)));
+  });
+  /** Where a range of items selected together starts. */
+  private anchor = 0;
   /** A submenu open beside a row: presses outside are its to handle. */
   private submenuOpen = false;
 
@@ -377,8 +393,29 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
     }
   };
 
-  /** Highlights the item at `index`, scrolling it into view; the first with what's over it. */
+  /** Selects the items from the first selected to the one at `to`, those that can be. */
+  private extend(to: number, several: Several<T>): void {
+    if (this.together.get().length === 0) this.anchor = this.state.index;
+    const range = rangeOf(this.items.get(), this.anchor, to, several);
+    this.highlight(to);
+    this.state.selected = new Set(range.map(rowKey));
+  }
+
+  /** Selects the item at `index` too, or no longer: the first alone, where none was. */
+  private toggle(index: number, { can }: Several<T>): void {
+    const item = this.items.get()[index] as T;
+    if (!can(item)) return;
+    const selected = toggled(this.state.selected, rowKey(item));
+    this.highlight(index);
+    this.anchor = index;
+    this.state.selected = selected;
+  }
+
+  /**
+   * Highlights the item at `index`, alone, scrolling it into view; the first with what's over it.
+   */
   private highlight(index: number): void {
+    this.state.selected = new Set();
     if (index >= this.state.drawn) this.state.drawn = index + DRAWN;
     this.state.index = index;
     if (index === 0) this.list.scrollTop = 0;
@@ -428,6 +465,7 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
     const last = Math.min(length, this.state.drawn) - 1;
     const { index } = this.state;
     const { field } = this;
+    const { several } = this.options;
     if (
       event.key === 'ArrowRight' &&
       this.items.get()[index]?.submenu &&
@@ -455,13 +493,25 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
         go(Math.max(index - PAGE, 0));
       },
       Enter: () => {
-        this.choose(index);
+        const together = this.together.get();
+        const [first, second] = together;
+        if (second) {
+          this.finish(undefined);
+          several?.run(together);
+        } else if (first) this.finish(first);
+        else this.choose(index);
       },
       Escape: () => {
         this.close();
       },
       Tab: () => undefined,
     };
+    const end = several && rangeEnd(event, index, length);
+    if (several && end !== undefined) {
+      event.preventDefault();
+      this.extend(end, several);
+      return;
+    }
     const action = keys[event.key];
     if (!action) return;
     event.preventDefault();
@@ -492,6 +542,10 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
   private row(item: T, at: number): Row<T> {
     const { state } = this;
     const index = signal(at);
+    const key = rowKey(item);
+    /** Whether it's shown selected: among several, or highlighted alone. */
+    const shown = () =>
+      this.together.get().length > 0 ? state.selected.has(key) : state.index === index.get();
     const fragment = new DocumentFragment();
     const rendered = render(
       () => (
@@ -502,23 +556,31 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
               item.more && 'cerebro-popup-item--more',
               item.disabled && 'cerebro-popup-item--disabled',
               item.body && 'cerebro-popup-item--body',
-              state.index === index.get() && 'cerebro-popup-item--highlighted',
+              shown() && 'cerebro-popup-item--highlighted',
             )
           }
           role="option"
           {...(item.disabled ? { 'aria-disabled': 'true' } : {})}
-          aria-selected={() => String(state.index === index.get())}
+          aria-selected={() => String(shown())}
           data-index={() => index.get()}
           on:pointermove={(event) => {
-            // Only a pointer that really moves takes over from the keyboard.
-            if (pointerMoved(event)) state.index = index.peek();
+            // Only a pointer that really moves takes over from the keyboard; not from several
+            // selected, or on its way to a range's end.
+            const extending = this.options.several !== undefined && event.shiftKey;
+            if (pointerMoved(event) && !extending && this.together.peek().length === 0) {
+              state.index = index.peek();
+            }
           }}
           on:mousedown={(event) => {
             // Keeps the focus in the search field.
             event.preventDefault();
           }}
-          on:click={() => {
-            this.choose(index.peek());
+          on:click={(event) => {
+            const at = index.peek();
+            const { several } = this.options;
+            if (several && (event.ctrlKey || event.metaKey)) this.toggle(at, several);
+            else if (several && event.shiftKey) this.extend(at, several);
+            else this.choose(at);
           }}
         >
           <span
@@ -647,6 +709,7 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
         class="cerebro-popup__list"
         id="cerebro-popup-list"
         role="listbox"
+        {...(options.several ? { 'aria-multiselectable': 'true' } : {})}
         on:scroll={() => {
           this.drawMore();
         }}

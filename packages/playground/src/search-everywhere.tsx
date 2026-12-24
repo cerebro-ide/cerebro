@@ -262,6 +262,10 @@ export async function searchEverywhere(
     if (taps.keyup(event) === 'Shift Shift' && hasOthers()) toggle();
   };
   window.addEventListener('keyup', onKeyUp);
+  const open = (results: readonly Result[]) => {
+    if (right && results[0]?.at) sources.toRight();
+    for (const result of results) result.run();
+  };
   const chosen = await openPicker<Result>({
     label: 'Search Everywhere',
     query: typed,
@@ -323,9 +327,13 @@ export async function searchEverywhere(
       select(next.id);
       return true;
     },
+    // Files and places: an action runs alone.
+    several: {
+      can: (item) => item.at !== undefined,
+      run: open,
+    },
   }).result;
   window.removeEventListener('keyup', onKeyUp);
   clearTimeout(timer);
-  if (right && chosen?.at) sources.toRight();
-  chosen?.run();
+  if (chosen) open([chosen]);
 }

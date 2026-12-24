@@ -266,6 +266,33 @@ describe('Search Everywhere', () => {
     await expect.poll(() => ran.slice(before)).toEqual(['to the right', 'Undo']);
   });
 
+  it('opens all those selected, in the right split with Shift+Enter; actions run one at a time', async () => {
+    const file = (name: string): Result => ({
+      ...result(name),
+      at: { path: `/r/${name}`, line: 0, column: 0 },
+    });
+    vi.spyOn(sources, 'files').mockReturnValue(['w1.ts', 'w2.ts', 'w3.ts'].map(file));
+    const chosen = () =>
+      [...document.querySelectorAll('.cerebro-popup-item[aria-selected="true"]')].length;
+    let done = searchEverywhere(sources, 'files', 'w');
+    await popupItems();
+    await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}{Enter}');
+    await done;
+    expect(ran.splice(0)).toEqual(['w1.ts', 'w2.ts']);
+    done = searchEverywhere(sources, 'files', 'w');
+    await popupItems();
+    await userEvent.keyboard('{Shift>}{ArrowDown}{ArrowDown}{Enter}{/Shift}');
+    await done;
+    expect(ran.splice(0)).toEqual(['to the right', 'w1.ts', 'w2.ts', 'w3.ts']);
+    done = searchEverywhere(sources, 'actions');
+    await popupItems();
+    await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}');
+    expect(chosen()).toBe(1);
+    await userEvent.keyboard('{Enter}');
+    await done;
+    expect(ran).toEqual(['Undo']);
+  });
+
   it('opens a file at the line written after its name, as tools and agents write a place', async () => {
     const widget = {
       ...result('widget.ts'),

@@ -7,6 +7,9 @@
 // Right between them, Delete or Backspace closes the selected item, and an item's mnemonic (with
 // the modifiers held, if any) chooses it.
 //
+// With `several`, items of one list can be selected together (see `several.ts`): choosing opens them
+// all, and Delete closes them all.
+//
 // With `search` (Recent Files'), typing narrows both lists, as IntelliJ's speed search
 // (`SwitcherSpeedSearch`): each item by its name, or its name and the folder shown; the best
 // match is selected, in the list that has the selection first; a name's matched characters are in
@@ -14,13 +17,14 @@
 // forgets it before it closes the popup. The popup keeps its size meanwhile.
 //
 // From IntelliJ's source (Switcher.kt, SwitcherActions.kt, SwitcherSpeedSearch.kt): all of the
-// above.
+// above, but how several are selected, which is a claim.
 
 import { type Child, focusedElement, render } from '@cerebro-ide/jsx';
 import { makeObservable } from '@cerebro-ide/reactive';
 import { takeStrayKeys } from './keys.js';
 import { match } from './match.js';
 import { highlighted } from './popup.js';
+import { PAGE, rangeEnd, rangeOf, type Several, toggled } from './several.js';
 
 export interface SwitcherItem {
   label: string;
@@ -52,6 +56,8 @@ export interface SwitcherOptions<T extends SwitcherItem> {
   held?: readonly Modifier[];
   /** Closes an item, as Delete asks; returns whether it went from the list. */
   close?: (item: T) => boolean;
+  /** Lets several items be selected: chosen, they're given to its `run`, and the result's none. */
+  several?: Several<T>;
   /** At the header's end, after the title: Recent Files' "Show edited only". */
   header?: () => Child;
   /** What each list says when it's empty. */
@@ -79,9 +85,6 @@ export interface SwitcherHandle<T> {
   replace(right: readonly T[], index: number, left?: readonly T[]): void;
 }
 
-/** Rows a Page Up or Page Down moves. */
-const PAGE = 10;
-
 const FLAG: Record<Modifier, 'ctrlKey' | 'altKey' | 'metaKey'> = {
   Control: 'ctrlKey',
   Alt: 'altKey',
@@ -99,6 +102,8 @@ class SwitcherState<T> {
   right: readonly T[];
   side: SwitcherSide;
   index: number;
+  /** The items selected together, in the selected side's list: none while one is alone. */
+  together: ReadonlySet<T> = new Set();
   /** What's typed, for speed search. */
   query = '';
 
@@ -138,6 +143,8 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
   private readonly dispose: () => void;
   private readonly releaseKeys: () => void;
   private readonly held: readonly Modifier[];
+  /** Where a range of items selected together starts. */
+  private anchor = 0;
 
   constructor(private readonly options: SwitcherOptions<T>) {
     this.result = new Promise((resolve) => {
@@ -204,7 +211,48 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
     return listOf(this.state)[this.state.index];
   }
 
+  /** What choosing or closing takes: the items selected together, or the one selected. */
+  private chosen(): readonly T[] {
+    const { together } = this.state;
+    const list = listOf(this.state);
+    return together.size > 0
+      ? list.filter((item) => together.has(item))
+      : list.slice(this.state.index).slice(0, 1);
+  }
+
+  /** Closes, opening what's selected. */
+  private choose(): void {
+    const items = this.chosen();
+    if (items.length > 1) {
+      this.close();
+      this.options.several?.run(items);
+    } else this.finish(items[0]);
+  }
+
+  /** Selects the items from where the range starts to the one at `to` in `side`'s list. */
+  private extend(side: SwitcherSide, to: number, several: Several<T>): void {
+    const { state } = this;
+    if (state.side !== side) this.anchor = to;
+    else if (state.together.size === 0) this.anchor = state.index;
+    this.select(side, to);
+    state.together = new Set(rangeOf(listOf(state), this.anchor, to, several));
+  }
+
+  /** Selects the item at `index` too, or no longer. */
+  private toggle(side: SwitcherSide, index: number, { can }: Several<T>): void {
+    const { state } = this;
+    const item = listOf(state, side)[index] as T;
+    if (!can(item)) return;
+    // The one selected alone is one of several, as another joins it.
+    const before = state.side === side ? new Set(this.chosen().filter(can)) : new Set<T>();
+    this.select(side, index);
+    this.anchor = index;
+    state.together = toggled(before, item);
+  }
+
+  /** Selects the item at `index` alone. */
   private select(side: SwitcherSide, index: number): void {
+    this.state.together = new Set();
     this.state.side = side;
     this.state.index = index;
     this.element
@@ -239,13 +287,16 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
   }
 
   private closeSelected(): void {
-    const item = this.selected();
-    if (!item || !this.options.close?.(item)) return;
     const { state } = this;
-    const list = listOf(state).filter((other) => other !== item);
-    if (state.side === 'left') state.left = state.left.filter((other) => other !== item);
-    else state.right = state.right.filter((other) => other !== item);
-    if (list.length > 0) this.select(state.side, Math.min(state.index, list.length - 1));
+    const gone = this.chosen().filter((item) => this.options.close?.(item));
+    const [first] = gone;
+    if (!first) return;
+    const at = listOf(state).indexOf(first);
+    const stays = (item: T) => !gone.includes(item);
+    const list = listOf(state).filter(stays);
+    if (state.side === 'left') state.left = state.left.filter(stays);
+    else state.right = state.right.filter(stays);
+    if (list.length > 0) this.select(state.side, Math.min(at, list.length - 1));
     else this.cross(state.side === 'left' ? 'right' : 'left');
   }
 
@@ -288,7 +339,7 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
   }
 
   /** Whether exactly the modifiers held as it opened are down (Shift aside). */
-  private heldDown(event: KeyboardEvent): boolean {
+  private heldDown(event: KeyboardEvent | MouseEvent): boolean {
     return (['Control', 'Alt', 'Meta'] as const).every(
       (modifier) => event[FLAG[modifier]] === this.held.includes(modifier),
     );
@@ -299,6 +350,13 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
     event.stopPropagation();
     if (this.options.onKey?.(event) === true || (this.options.search && this.searchKey(event))) {
       event.preventDefault();
+      return;
+    }
+    const { several } = this.options;
+    const end = several && rangeEnd(event, this.state.index, listOf(this.state).length);
+    if (several && end !== undefined) {
+      event.preventDefault();
+      this.extend(this.state.side, end, several);
       return;
     }
     const keys: Record<string, () => void> = {
@@ -327,7 +385,7 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
         this.select(this.state.side, Math.max(this.state.index - PAGE, 0));
       },
       Enter: () => {
-        this.finish(this.selected());
+        this.choose();
       },
       Escape: () => {
         this.close();
@@ -356,7 +414,7 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
   };
 
   private readonly onKeyUp = (event: KeyboardEvent) => {
-    if (this.held.includes(event.key as Modifier)) this.finish(this.selected());
+    if (this.held.includes(event.key as Modifier)) this.choose();
   };
 
   private readonly onBlur = () => {
@@ -382,6 +440,7 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
       <div
         class={`cerebro-switcher__list cerebro-switcher__list--${side}`}
         role="listbox"
+        {...(options.several ? { 'aria-multiselectable': 'true' } : {})}
         data-side={side}
       >
         {() => {
@@ -398,7 +457,9 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
 
   private row(side: SwitcherSide, item: T, index: number): Child {
     const { state } = this;
-    const selected = () => state.side === side && state.index === index;
+    const selected = () =>
+      state.side === side &&
+      (state.together.size > 0 ? state.together.has(item) : state.index === index);
     return (
       <div
         class={() =>
@@ -417,8 +478,13 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
           // Keeps the focus in the Switcher.
           event.preventDefault();
         }}
-        on:click={() => {
-          this.finish(item);
+        on:click={(event) => {
+          const { several } = this.options;
+          // Ctrl held since it opened isn't one held for the click.
+          const joins = !this.heldDown(event) && (event.ctrlKey || event.metaKey);
+          if (several && joins) this.toggle(side, index, several);
+          else if (several && event.shiftKey) this.extend(side, index, several);
+          else this.finish(item);
         }}
       >
         <span class="cerebro-popup-item__icon">{item.icon?.()}</span>
