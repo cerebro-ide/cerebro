@@ -23,11 +23,13 @@ import { type Child, focusedElement, render } from '@cerebro-ide/jsx';
 import { makeObservable } from '@cerebro-ide/reactive';
 import { takeStrayKeys } from './keys.js';
 import { match } from './match.js';
-import { highlighted } from './popup.js';
+import { highlighted, labelClass } from './popup.js';
 import { PAGE, rangeEnd, rangeOf, type Several, toggled } from './several.js';
 
 export interface SwitcherItem {
   label: string;
+  /** A class for the label, read reactively: a changed file's colour. */
+  labelClass?: () => string | undefined;
   /** Shown muted after the label: a file's folder, when another file has its name. */
   detail?: string;
   icon?: () => Child;
@@ -488,7 +490,7 @@ class Switcher<T extends SwitcherItem> implements SwitcherHandle<T> {
         }}
       >
         <span class="cerebro-popup-item__icon">{item.icon?.()}</span>
-        <span class="cerebro-popup-item__label">
+        <span class={() => labelClass(item)}>
           {highlighted(
             item.label,
             state.query === '' ? undefined : match(state.query, item.label)?.indices,

@@ -78,6 +78,7 @@ import {
   setupProjectOptions,
   type FileNode,
 } from './project.js';
+import { fileStatusClass } from './file-status.js';
 import { askProblems, hasErrors, ProblemsView, setupProblems } from './problems.js';
 import { fileManagerLabel, fileManagerName, setupSelectIn } from './select-in.js';
 import { CommitTabs, CommitWindow, setupShelf, showCommitTab } from './shelf.js';
@@ -150,6 +151,7 @@ import {
   tabIcon,
   tabPath,
   setupChanges,
+  watchChanges,
   showTurn,
 } from './changes.js';
 import { allDiffsOf, diffPath, diffRange, diffTab, revisionOf, type Range } from './tab-ids.js';
@@ -673,6 +675,7 @@ setupApplyChanges(services);
 setupOpenOnGitHub(services, { activeTab: () => editor()?.activeGroup.active });
 setupRemotes(services);
 watchState();
+watchChanges();
 setupHistory(services, { activeTab: () => editor()?.activeGroup.active });
 setupCompareFiles(services, { activeTab: () => editor()?.activeGroup.active, open: openTab });
 setupDelete(services, { reload: reloadAll });
@@ -3328,6 +3331,7 @@ render(
                 )
               }
               hasErrors={(tab) => hasErrors(tab.id)}
+              titleClass={(tab) => fileStatusClass(tab.id)}
               detail={(tab) => {
                 // A session's: where it's working.
                 const session = agentSessions.get(sessionOf(tab.id) ?? '');

@@ -8818,6 +8818,17 @@ The POC's second step: the worktree's changed files, each opening its diff in an
   shadow root. Diff colours and the status colours are theme tokens, not measured. (Changed
   2026-11-11: two editors and a divider, in IntelliJ's colours, each side scrolling by itself, as
   IntelliJ's; see "The diff viewer, as IntelliJ's".)
+- **Files' names are in their change's colour everywhere** (added 2026-12-24), as WebStorm's (from
+  memory, a claim): in the Project view, on the editor's tabs, in Go to File, Recent Files and the
+  Switcher, not only in the Commit window. So the active worktree's changes are read every 2 seconds
+  whatever shows, once for all that ask (`keepRead`; `git status` took 20 ms on 10,000 files with
+  2,000 changed), and not again while a slow read runs. Commands that go by them (Shelve Changes, Show
+  Diff) know them before the Commit window has shown.
+  - A folder with changed files in it is coloured too with Settings → Version Control → "Highlight
+    directories that contain modified files in the Project tree", off to start with (IntelliJ's words
+    and default from memory, a claim).
+  - **Not yet:** an ignored file's tab in its colour; the colours of other worktrees than the active
+    one's, which are as last read.
 - **A diff tab** is the file's path marked `diff:`; it reads both sides through the host when it
   shows (`git.diff`), so it's current each time it's switched to.
 - **From a diff to the code** (added 2026-11-02, the next stage's second item): Jump to Source (F4,

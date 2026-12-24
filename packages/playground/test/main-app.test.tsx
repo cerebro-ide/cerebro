@@ -4507,6 +4507,47 @@ describe('Go to Test', () => {
   });
 });
 
+describe('files’ names', () => {
+  it('are in the colour of what git says of them, in the Project view and on their tabs', async () => {
+    answers.set('git.changes', [
+      { path: 'src/a.ts', status: 'modified' },
+      { path: 'gone.ts', status: 'deleted' },
+    ]);
+    env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
+    env().editor.open({ id: '/r/src/b.ts', title: 'b.ts' });
+    window.dispatchEvent(new Event('focus'));
+    const title = (id: string) =>
+      document.querySelector(`[data-tab="${id}"] .cerebro-editor-tab__title`)?.classList;
+    await expect.poll(() => title('/r/src/a.ts')).toContain('playground-change--modified');
+    expect(title('/r/src/b.ts')).not.toContain('playground-change--modified');
+    // Go to File's too.
+    answers.set('git.files', ['src/a.ts', 'src/b.ts']);
+    await userEvent.keyboard('{Control>}{Shift>}n{/Shift}{/Control}');
+    await popupItems();
+    await userEvent.keyboard('.ts');
+    const changed = () =>
+      [...document.querySelectorAll('.cerebro-popup .playground-change--modified')].map(
+        (label) => label.textContent,
+      );
+    await expect.poll(changed).toEqual(['a.ts']);
+    await userEvent.keyboard('{Escape}');
+    answers.delete('git.files');
+    // And Recent Files'.
+    await userEvent.keyboard('{Control>}e{/Control}');
+    const recent = () =>
+      [...document.querySelectorAll('.cerebro-switcher .playground-change--modified')].map(
+        (label) => label.textContent,
+      );
+    await expect.poll(recent).toEqual(['a.ts']);
+    await userEvent.keyboard('{Escape}');
+    // Committed: as any other.
+    answers.delete('git.changes');
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => title('/r/src/a.ts')).not.toContain('playground-change--modified');
+    closeTabs();
+  });
+});
+
 describe('File Structure', () => {
   const caret = () => carets.get('/r/src/s.ts');
 

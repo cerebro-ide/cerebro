@@ -632,6 +632,14 @@ registry.register({
   default: false,
   scopes: ['global'],
 });
+registry.register({
+  id: 'vcs.changedFolders',
+  title: 'Highlight directories that contain modified files in the Project tree',
+  page: 'vcs',
+  type: 'boolean',
+  default: false,
+  scopes: ['global'],
+});
 // IntelliJ's Show options before: Update (Version Control → Confirmation); its Update Project
 // dialog's Don't show again turns it off.
 registry.register({

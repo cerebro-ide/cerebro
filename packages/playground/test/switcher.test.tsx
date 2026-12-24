@@ -5,6 +5,7 @@ import { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
 import { EditorArea, ToolWindows, type Tab } from '@cerebro-ide/layout';
 import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
+import { setFileStatuses } from '../src/file-status.js';
 import { fileIcon } from '../src/file-icons.js';
 import { icon } from '../src/icons.js';
 import { setupSwitcher } from '../src/switcher.js';
@@ -114,6 +115,18 @@ describe('the Switcher’s command', () => {
     await userEvent.keyboard('{ArrowLeft}{Shift>}{Enter}{/Shift}');
     await expect.poll(() => tools.isVisible('plain')).toBe(true);
     expect(area.groups).toHaveLength(1);
+  });
+
+  it('has a changed file’s name in its colour', () => {
+    area = new EditorArea();
+    area.open({ id: '/r/a.ts', title: 'a.ts' });
+    area.open({ id: '/r/b.ts', title: 'b.ts' });
+    setFileStatuses('/r', [{ path: 'a.ts', status: 'modified' }]);
+    commands.execute('view.switcher');
+    expect(
+      [...document.querySelectorAll('.playground-change--modified')].map((m) => m.textContent),
+    ).toEqual(['a.ts']);
+    setFileStatuses('/r', []);
   });
 
   it('opens the tabs selected together, all of them, and tool windows; not Recent Locations', async () => {
