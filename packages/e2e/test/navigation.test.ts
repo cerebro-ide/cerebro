@@ -226,6 +226,12 @@ it('selects the opened file in the Project tool window, opening the folders down
 
 it('selects the file in a place chosen from Select In, by its number', async () => {
   await open('b.ts');
+  // Unchanged, as its name's colour says: a changed file is in the Commit window too. An earlier
+  // test's edit, taken back, may have been read (every 2 seconds) before it was.
+  const name = page().locator('.cerebro-editor-tab--active .cerebro-editor-tab__title');
+  await expect
+    .poll(() => name.getAttribute('class'), { timeout: 15_000 })
+    .not.toContain('playground-change');
   await page().keyboard.press('Alt+F1');
   await page().locator('.cerebro-menu-heading', { hasText: 'Select In' }).waitFor();
   // The file manager and Terminal are listed, not chosen: one would open the system's.
