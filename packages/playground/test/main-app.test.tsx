@@ -2349,6 +2349,12 @@ describe('navigation in the editor', () => {
       .poll(() => host('/r').params('terminal.write').at(-1))
       .toMatchObject({ data: expect.stringContaining('vitest run src/sum.test.ts:2\r') as string });
     expect(shellsFor('/r').numbers.map((n) => shellsFor('/r').titleOf(n))).toContain('sum.test.ts');
+    // By its key, at the caret, which is in none: the file.
+    await userEvent.click(editorRoot()?.querySelector('.cm-line') as HTMLElement);
+    await userEvent.keyboard('{Control>}{Shift>}{F10}{/Shift}{/Control}');
+    await expect
+      .poll(() => host('/r').params('terminal.write').at(-1))
+      .toMatchObject({ data: expect.stringMatching(/vitest run src\/sum\.test\.ts\r$/) as string });
     shellsFor('/r').close(shellsFor('/r').active);
     answers.delete('fs.read');
     closeTabs();

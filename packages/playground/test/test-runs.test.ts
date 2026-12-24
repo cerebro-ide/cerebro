@@ -17,7 +17,16 @@ describe('a test file’s tests', () => {
 });
 it('other', () => {});
 `;
-    expect(testsIn('a.test.ts', text)).toEqual([
+    const found = testsIn('a.test.ts', text);
+    expect(found.map(({ from, to }) => [from, to])).toEqual([
+      [0, 4],
+      [1, 1],
+      [2, 2],
+      [3, 3],
+      [3, 3],
+      [5, 5],
+    ]);
+    expect(found.map(({ name, line, pattern }) => ({ name, line, pattern }))).toEqual([
       { name: 'a (group)', line: 0, pattern: 'a..group.' },
       { name: "doesn't", line: 1, pattern: 'a..group..*doesn.t' },
       { name: 'has ${n} of %i $name', line: 2, pattern: 'a..group..*has..*.of..*..*' },
@@ -54,6 +63,7 @@ describe('running tests', () => {
   const show = vi.fn();
   let files: Record<string, string> = {};
   let file: string | undefined;
+  let caret = 0;
   const host = new FakeHost({
     'fs.read': ({ path }: { path: string }) => {
       if (!(path in files)) throw new Error('ENOENT');
@@ -73,7 +83,7 @@ describe('running tests', () => {
   beforeAll(() => {
     useProjects([project('/r', host)]);
     workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
-    runs = setupTestRuns({ commands }, { activeFile: () => file, show });
+    runs = setupTestRuns({ commands }, { activeFile: () => file, caretLine: () => caret, show });
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -127,6 +137,32 @@ describe('running tests', () => {
     expect(await marks('/elsewhere/x.test.ts')).toEqual([]);
     expect(await marks('/r/gone/x.test.ts')).toEqual([]);
     expect(await runs.testMarks('/none', '/none/x.test.ts', TEST)).toEqual([]);
+  });
+
+  it('runs the test at the caret, the innermost, or the file outside them all', async () => {
+    const run = ran();
+    vi.stubGlobal('cerebro', {});
+    expect(commands.isEnabled('test.runAtCaret')).toBe(false);
+    file = '/r/c.test.ts';
+    files = { [file]: TEST, '/r/package.json': declaring('vitest') };
+    for (const [line, at] of [
+      [1, ':2'],
+      [2, ':1'],
+      [3, ''],
+    ] as const) {
+      run.mockClear();
+      caret = line;
+      commands.execute('test.runAtCaret');
+      await expect.poll(() => run.mock.calls.at(-1)?.[2]).toBe(`npx vitest run c.test.ts${at}`);
+    }
+    // One that can't be read runs nothing.
+    run.mockClear();
+    files = {};
+    file = '/r/d.test.ts';
+    const said = vi.spyOn(notifications, 'notify');
+    commands.execute('test.runAtCaret');
+    await expect.poll(() => said.mock.calls).toHaveLength(1);
+    expect(run).not.toHaveBeenCalled();
   });
 
   it('runs the active file by its command, and says when nothing is known to run it', async () => {

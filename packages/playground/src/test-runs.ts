@@ -1,4 +1,5 @@
-// A test file's tests, run from the gutter beside each and by Run Tests in File, as WebStorm's (from
+// A test file's tests, run from the gutter beside each and by Run Tests in File and
+// Run Test at Caret, as WebStorm's (from
 // memory, a claim): Vitest's, Playwright's and Jest's, in the Terminal, in a tab for each test file.
 //
 // Vitest and Playwright are given the test's line, `a.test.ts:12`, and Jest, which takes none, its
@@ -19,6 +20,9 @@ const notifications = notificationsOf('files');
 export interface Test {
   name: string;
   line: number;
+  /** Its first line, and its last. */
+  from: number;
+  to: number;
   /** A regular expression of its name and its groups', of plain characters alone. */
   pattern: string;
 }
@@ -55,6 +59,7 @@ const isScript = (path: string) => /\.[cm]?[jt]sx?$/.test(path);
 /** The tests of a script's text and their groups, in its order. */
 export function testsIn(path: string, text: string): Test[] {
   const found: Test[] = [];
+  const lineAt = (offset: number) => text.slice(0, offset).split('\n').length - 1;
   /** The groups and tests around what's read, outermost first. */
   const around: { to: number; pattern: string }[] = [];
   const language = isScript(path) ? fileLanguage(path) : undefined;
@@ -86,7 +91,7 @@ export function testsIn(path: string, text: string): Test[] {
           : callee.name === 'CallExpression'
             ? args.from
             : title.from;
-      found.push({ name, pattern, line: text.slice(0, at).split('\n').length - 1 });
+      found.push({ name, pattern, line: lineAt(at), from: lineAt(node.from), to: lineAt(node.to) });
     },
   });
   return found;
@@ -154,6 +159,8 @@ function commandFor(runner: Runner, file: string, test?: Test): string {
 export interface TestRunsSetup {
   /** The active editor's file. */
   activeFile: () => string | undefined;
+  /** The line of the caret in a file, zero-based. */
+  caretLine: (path: string) => number;
   /** Shows the Terminal. */
   show: () => void;
 }
@@ -167,8 +174,8 @@ export interface TestRuns {
 }
 
 export function setupTestRuns(
-  { commands }: Pick<MenuServices, 'commands'>,
-  { activeFile, show }: TestRunsSetup,
+  { commands, keymap }: Pick<MenuServices, 'commands' | 'keymap'>,
+  { activeFile, caretLine, show }: TestRunsSetup,
 ): TestRuns {
   /**
    * How a file's tests are run. Its path is given to the shell as it is, so one that isn't plain
@@ -218,5 +225,21 @@ export function setupTestRuns(
     enabled: () => target() !== undefined,
     run: () => runTests((active() as { id: string }).id, target() as string),
   });
+  commands.register({
+    id: 'test.runAtCaret',
+    label: 'Run Test at Caret',
+    enabled: () => target() !== undefined,
+    run: async () => {
+      const path = target() as string;
+      const text = await textNow(path);
+      const caret = caretLine(path);
+      // The innermost: a group's tests come after it. In none: the file, as WebStorm's.
+      const around = testsIn(path, typeof text === 'string' ? text : '')
+        .filter(({ from, to }) => from <= caret && caret <= to)
+        .at(-1);
+      await runTests((active() as { id: string }).id, path, around?.line);
+    },
+  });
+  keymap?.bindDefault('Ctrl+Shift+F10', 'test.runAtCaret');
   return { testMarks, runTests };
 }

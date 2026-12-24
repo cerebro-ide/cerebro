@@ -2673,6 +2673,7 @@ const openTerminal = () => {
 const { runScript } = setupNpmScripts(services, openTerminal);
 const { testMarks, runTests } = setupTestRuns(services, {
   activeFile: () => activeFile()?.id,
+  caretLine: (path) => caretOf(path).line,
   show: openTerminal,
 });
 
@@ -3067,14 +3068,13 @@ function Code(props: { path: string; env: string }) {
                     navigation.completionDetails(props.path, item),
                   canGoToDefinition: (name: string, at: { line: number; column: number }) =>
                     navigation.hasDefinition(name, asked(state, at)),
-                  marks: async (text: string) => {
+                  marks: (text: string) => {
                     const scripts = scriptMarks(props.path, text);
-                    if (scripts) return scripts;
-                    const [tests, others] = await Promise.all([
+                    if (scripts) return Promise.resolve(scripts);
+                    return Promise.all([
                       testMarks(props.env, props.path, text),
                       navigation.markers(props.path, text),
-                    ]);
-                    return [...tests, ...(others ?? [])];
+                    ]).then(([tests, others]) => [...tests, ...(others ?? [])]);
                   },
                   codeVision: () => {
                     const kinds = visionShown(settings);

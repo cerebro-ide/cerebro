@@ -5998,7 +5998,10 @@ change.
 
 - **A triangle beside each test and group** (`test`, `it`, `describe`, `suite`, and `.only`, `.each(…)`
   and the like) of a JavaScript or TypeScript test file: one named as a test, or that imports a runner.
-  It runs that one. **Run Tests in File,** in Find Action, runs the whole file.
+  It runs that one. **Run Test at Caret** (Ctrl+Shift+F10; Ctrl+Shift+R on macOS; WebStorm's keys for
+  Run context configuration, from memory) runs the innermost one the caret is in, and the whole file
+  outside them all; **Run Tests in File,** in Find Action, runs the file. VS Code's keymap on Linux and
+  Sublime Text's on macOS use those keys for something else, so it has none there.
 - **Which runner:** the one the file imports from (Vitest, Playwright, Jest); else the first the nearest
   `package.json` that names one does; else the one whose settings' file is found. It runs where its
   settings are, else in the nearest package, by the lockfile's package manager. With none found there are
@@ -6014,8 +6017,7 @@ change.
   place of the last.
 - **A test file whose path isn't plain** (npm scripts, below) has no triangles, as a path with `[id]`
   or a space: its path is given to the shell as it is.
-- **Not yet:** the results as a tree, and passed or failed in the gutter; debugging; the test at the
-  caret by a key; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
+- **Not yet:** the results as a tree, and passed or failed in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)

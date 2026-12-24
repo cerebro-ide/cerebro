@@ -119,6 +119,7 @@ export const INTELLIJ: KeymapPreset = {
     'class.goTo': ['Ctrl+N'],
     'file.goTo': ['Ctrl+Shift+N'],
     'navigate.test': ['Ctrl+Shift+T'],
+    'test.runAtCaret': ['Ctrl+Shift+F10'],
     'search.everywhere': ['Shift Shift'],
     'action.find': ['Ctrl+Shift+A'],
     'find.inFiles': ['Ctrl+Shift+F'],
@@ -325,6 +326,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'symbol.goTo': ['Meta+Alt+O'],
     'class.goTo': ['Meta+O'],
     'navigate.test': ['Meta+Shift+T'],
+    'test.runAtCaret': ['Ctrl+Shift+R'],
     'file.goTo': ['Meta+Shift+O'],
     'search.everywhere': ['Shift Shift'],
     'action.find': ['Meta+Shift+A'],
@@ -523,6 +525,7 @@ export const VSCODE_LINUX: KeymapPreset['bindings'] = {
   [EDITOR_ACTIONS.format]: ['Ctrl+Shift+I', 'Ctrl+K Ctrl+F'],
   // Peek Definition, its nearest.
   [EDITOR_ACTIONS.quickDefinition]: ['Ctrl+Shift+F10'],
+  'test.runAtCaret': [],
   // Ctrl+Shift+Up and Down are its Scroll up and down; it has no Move Statement.
   [EDITOR_ACTIONS.moveStatementUp]: [],
   [EDITOR_ACTIONS.moveStatementDown]: [],
@@ -1317,6 +1320,7 @@ export const SUBLIME_MAC: KeymapPreset = {
     [EDITOR_ACTIONS.methodUp]: [],
     [EDITOR_ACTIONS.quickDefinition]: ['Alt+Space'],
     'bookmarks.toggle': ['Meta+F2', 'Ctrl+Shift+R'],
+    'test.runAtCaret': [],
     'bookmarks.next': ['F2', 'Ctrl+R'],
     'bookmarks.previous': ['Shift+F2'],
     'bookmarks.show': [],
