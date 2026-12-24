@@ -32,7 +32,8 @@ import {
   type Range,
   type TextEdit,
 } from 'vscode-languageserver/node';
-import { TextDocument } from 'vscode-languageserver-textdocument';
+import { TextDocument, type Position } from 'vscode-languageserver-textdocument';
+import { stylesIn } from './html-styles.js';
 
 /** Fetches a schema by its address: a file's from disk, any other over the network. */
 export type Fetch = (uri: string) => Promise<string>;
@@ -119,8 +120,9 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     // A schema's `$ref` to another beside it.
     workspaceContext: { resolveRelativePath: (path, resource) => new URL(path, resource).href },
   });
+  const css = getCSSLanguageService();
   const sheets: Readonly<Record<string, CSSService>> = {
-    css: getCSSLanguageService(),
+    css,
     scss: getSCSSLanguageService(),
     less: getLESSLanguageService(),
   };
@@ -128,6 +130,16 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
   const isJSON = (document: TextDocument) =>
     document.languageId === 'json' || document.languageId === 'jsonc';
   let snippets = false;
+  /** The style sheet at a place, its file's or an HTML file's own CSS, and the service for it. */
+  const sheetAt = (uri: string, position: Position) => {
+    const document = documents.get(uri);
+    if (!document || isJSON(document)) return undefined;
+    const own = sheets[document.languageId];
+    if (own) return { service: own, sheet: document, parsed: own.parseStylesheet(document) };
+    const styles = stylesIn(html, document);
+    if (!styles?.has(position)) return undefined;
+    return { service: css, sheet: styles.sheet, parsed: css.parseStylesheet(styles.sheet) };
+  };
 
   connection.onInitialize(({ capabilities }) => {
     snippets = capabilities.textDocument?.completion?.completionItem?.snippetSupport === true;
@@ -150,7 +162,7 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     };
   });
 
-  /** Sends a file's problems: JSON's, against its schema, and style sheets'; HTML has none. */
+  /** Sends a file's problems: JSON's, against its schema, style sheets', and the CSS's in HTML. */
   const validate = async (document: TextDocument) => {
     // The document changes in place as it's edited: its version as it was, here.
     const { version } = document;
@@ -164,6 +176,14 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
       });
     } else if (sheet) {
       diagnostics = sheet.doValidation(document, sheet.parseStylesheet(document));
+    } else {
+      const styles = stylesIn(html, document);
+      if (styles) {
+        // But what's said of the rule around an attribute's: an empty one is no problem.
+        diagnostics = css
+          .doValidation(styles.sheet, css.parseStylesheet(styles.sheet))
+          .filter(({ range }) => styles.has(range.start));
+      }
     }
     // Only for the text it was worked out from.
     if (documents.get(document.uri)?.version !== version) return;
@@ -189,21 +209,21 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
   connection.onHover(({ textDocument, position }) => {
     const document = documents.get(textDocument.uri);
     if (!document) return null;
-    const sheet = sheets[document.languageId];
     if (isJSON(document)) return json.doHover(document, position, json.parseJSONDocument(document));
-    if (sheet) return sheet.doHover(document, position, sheet.parseStylesheet(document));
+    const at = sheetAt(textDocument.uri, position);
+    if (at) return at.service.doHover(at.sheet, position, at.parsed);
     return html.doHover(document, position, html.parseHTMLDocument(document));
   });
 
   connection.onCompletion(async ({ textDocument, position }) => {
     const document = documents.get(textDocument.uri);
     if (!document) return null;
-    const sheet = sheets[document.languageId];
+    const at = sheetAt(textDocument.uri, position);
     let list: CompletionList | null;
     if (isJSON(document)) {
       list = await json.doComplete(document, position, json.parseJSONDocument(document));
-    } else if (sheet) {
-      list = sheet.doComplete(document, position, sheet.parseStylesheet(document));
+    } else if (at) {
+      list = at.service.doComplete(at.sheet, position, at.parsed);
     } else {
       list = html.doComplete(document, position, html.parseHTMLDocument(document));
     }
@@ -248,52 +268,45 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
   );
 
   connection.onDefinition(({ textDocument, position }) => {
-    const document = documents.get(textDocument.uri);
-    const sheet = document && sheets[document.languageId];
-    if (!document || !sheet) return null;
-    return sheet.findDefinition(document, position, sheet.parseStylesheet(document));
+    const at = sheetAt(textDocument.uri, position);
+    if (!at) return null;
+    return at.service.findDefinition(at.sheet, position, at.parsed);
   });
 
   connection.onReferences(({ textDocument, position }) => {
-    const document = documents.get(textDocument.uri);
-    const sheet = document && sheets[document.languageId];
-    if (!document || !sheet) return null;
-    return sheet.findReferences(document, position, sheet.parseStylesheet(document));
+    const at = sheetAt(textDocument.uri, position);
+    if (!at) return null;
+    return at.service.findReferences(at.sheet, position, at.parsed);
   });
 
   connection.onDocumentHighlight(({ textDocument, position }) => {
     const document = documents.get(textDocument.uri);
     if (!document || isJSON(document)) return null;
-    const sheet = sheets[document.languageId];
-    if (sheet) {
-      return sheet.findDocumentHighlights(document, position, sheet.parseStylesheet(document));
+    const at = sheetAt(textDocument.uri, position);
+    if (at) {
+      return at.service.findDocumentHighlights(at.sheet, position, at.parsed);
     }
     return html.findDocumentHighlights(document, position, html.parseHTMLDocument(document));
   });
 
   connection.onPrepareRename(({ textDocument, position }) => {
-    const document = documents.get(textDocument.uri);
-    const sheet = document && sheets[document.languageId];
-    if (!document || !sheet) return null;
-    return sheet.prepareRename(document, position, sheet.parseStylesheet(document)) ?? null;
+    const at = sheetAt(textDocument.uri, position);
+    if (!at) return null;
+    return at.service.prepareRename(at.sheet, position, at.parsed) ?? null;
   });
 
   connection.onRenameRequest(({ textDocument, position, newName }) => {
-    const document = documents.get(textDocument.uri);
-    const sheet = document && sheets[document.languageId];
-    if (!document || !sheet) return null;
-    return sheet.doRename(document, position, newName, sheet.parseStylesheet(document));
+    const at = sheetAt(textDocument.uri, position);
+    if (!at) return null;
+    return at.service.doRename(at.sheet, position, newName, at.parsed);
   });
 
   connection.onCodeAction(({ textDocument, range, context }) => {
-    const document = documents.get(textDocument.uri);
-    const sheet = document && sheets[document.languageId];
-    if (!document || !sheet) return null;
+    const at = sheetAt(textDocument.uri, range.start);
+    if (!at) return null;
     // Its types are LSP 3.17's, where a problem's message is only text, as the client's are.
     const asked = context as Parameters<CSSService['doCodeActions2']>[2];
-    return sheet
-      .doCodeActions2(document, range, asked, sheet.parseStylesheet(document))
-      .map(withChanges);
+    return at.service.doCodeActions2(at.sheet, range, asked, at.parsed).map(withChanges);
   });
 
   documents.listen(connection);

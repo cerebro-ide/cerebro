@@ -335,6 +335,86 @@ describe('HTML', () => {
     expect(texts(await server.ask('textDocument/completion', typed.uri, 0, 3))).toContain('div');
   });
 
+  const styled = [
+    '<style>',
+    '  .a { colr: red; --x: 1px; }',
+    '</style>',
+    '<p style="width: var(--x)">x</p>',
+    '<style type="text/css">.b { height: var(--x); }</style>',
+    '',
+  ].join('\n');
+
+  it('has the CSS inside it answered as a style sheet’s, at the file’s places', async () => {
+    const server = await start();
+    const { uri, problems } = await server.open('s1.html', 'html', styled);
+    expect(messages(problems)).toEqual([[1, "Unknown property: 'colr'"]]);
+    const actions = await server.client.sendRequest<{ title: string }[]>(
+      'textDocument/codeAction',
+      {
+        textDocument: { uri },
+        range: { start: { line: 1, character: 8 }, end: { line: 1, character: 8 } },
+        context: { diagnostics: problems },
+      },
+    );
+    expect(actions[0]?.title).toBe("Rename to 'color'");
+    const hover = await server.ask<{ contents: { value: string } }>(
+      'textDocument/hover',
+      uri,
+      3,
+      12,
+    );
+    expect(hover.contents.value).toContain('width');
+    // From an attribute to what a `<style>` defines, and its uses in both.
+    const defined = { start: { line: 1, character: 18 }, end: { line: 1, character: 21 } };
+    const definition = await server.ask<{ range: unknown }>('textDocument/definition', uri, 3, 22);
+    expect(definition.range).toEqual(defined);
+    const lines = (list: { range: { start: { line: number } } }[]) =>
+      list.map((one) => one.range.start.line);
+    const context = { context: { includeDeclaration: true } };
+    expect(lines(await server.ask('textDocument/references', uri, 1, 19, context))).toEqual([
+      1, 3, 4,
+    ]);
+    expect(lines(await server.ask('textDocument/documentHighlight', uri, 1, 19))).toEqual([
+      1, 3, 4,
+    ]);
+    const edit = await server.ask<{ changes: Record<string, unknown[]> }>(
+      'textDocument/rename',
+      uri,
+      3,
+      22,
+      { newName: '--y' },
+    );
+    expect(edit.changes[uri]).toHaveLength(3);
+    // The element's own, still HTML's.
+    expect(await server.ask('textDocument/documentHighlight', uri, 3, 1)).toHaveLength(2);
+  });
+
+  it('completes properties in a style attribute, an empty one no problem', async () => {
+    const server = await start();
+    const { uri, problems } = await server.open('s2.html', 'html', '<p style="">x</p>\n');
+    expect(problems).toEqual([]);
+    expect(texts(await server.ask('textDocument/completion', uri, 0, 10))).toContain('color: ;');
+  });
+
+  it('finds no problems in what isn’t CSS: another language, a template, an entity', async () => {
+    const server = await start();
+    const { problems } = await server.open(
+      's3.html',
+      'html',
+      [
+        '<style type="text/less">.a { .b(); colr: 1 }</style>',
+        '<style lang="scss">$a: 1; .a { colr: $a }</style>',
+        '<style>.a { {{ rules }} }</style>',
+        '<p style="{% if a %}colr: red{% endif %}">x</p>',
+        '<p style="font-family: &quot;A&quot;">x</p>',
+        '<p style=colr:red style>x</p>',
+        '<p title="colr: red">x</p>',
+        '<p style="colr: red',
+      ].join('\n'),
+    );
+    expect(problems).toEqual([]);
+  });
+
   it('answers nothing it has no answer for: navigation outside style sheets, unknown files', async () => {
     const server = await start();
     const { uri } = await server.open('e.html', 'html', '<div></div>\n');

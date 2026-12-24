@@ -2228,9 +2228,15 @@ editor, they give more. Claude's choices, open to change.
   default (`HTML_DO_NOT_INDENT_CHILDREN_OF`, read from its source). Found as Move Statement's tests
   indented `<body>`'s children where IntelliJ's don't. It's the setting's default only: Settings
   has no HTML code style yet.
+- **CSS inside HTML** (added 2026-12-24), in `<style>` and in `style` attributes, has all a style
+  sheet's has: problems and their fixes, hover, completion, a variable's definition, usages and
+  renaming, across the file's styles. As VS Code's HTML server does it, the CSS service gets the file
+  with all else blank, so its answers are at the file's places (`html-styles.ts`). A style holding a
+  template's marks (`{{`, `{%`, `<%`, `<?`, `${`) or an entity is left alone, rather than give false
+  problems.
 - **Not yet:**
-  - CSS and JavaScript inside HTML (`<style>`, `<script>`), which VS Code's HTML server serves
-    by handing them to the other services.
+  - JavaScript inside HTML (`<script>`): the TypeScript server doesn't read HTML. A class's styles
+    from a `class` attribute.
   - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.
 

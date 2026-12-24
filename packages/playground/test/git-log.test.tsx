@@ -1211,9 +1211,9 @@ describe('a commit’s pane', () => {
     await dialog();
     await press('Close');
     await expect.poll(() => notifications.all.get(0)?.title).toBe('Applied with conflicts');
-    for (const method of ['git.applyChanges', 'git.conflicts', 'git.acceptSide']) {
-      delete host.answers[method];
-    }
+    delete host.answers['git.applyChanges'];
+    delete host.answers['git.conflicts'];
+    delete host.answers['git.acceptSide'];
   });
 
   it('shows a file’s history up to the commit, in a tab of its own, as IntelliJ’s', async () => {
