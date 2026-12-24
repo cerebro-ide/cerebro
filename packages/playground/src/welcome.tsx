@@ -17,7 +17,7 @@ import { installAppScrollbars } from './scrollbars.js';
 import type { RecentProject } from './bridge.js';
 import { openFolder, openProject } from './projects.js';
 import { globalSettings } from './settings.js';
-import { applyCompact, applyTheme, themeIsDark } from './theme.js';
+import { applyTheme, followCompact, themeIsDark } from './theme.js';
 import './playground.css';
 
 // The Welcome window is only the app's (boot.ts).
@@ -30,10 +30,7 @@ effect(() => {
   applyTheme(themeIsDark(globalSettings));
   return undefined;
 });
-effect(() => {
-  applyCompact(globalSettings.get('appearance.compactMode') === true);
-  return undefined;
-});
+followCompact(globalSettings);
 installAppScrollbars(app.platform === 'darwin');
 
 const recent = signal<RecentProject[]>(await bridge.recent());
