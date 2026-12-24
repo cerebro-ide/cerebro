@@ -232,6 +232,9 @@ describe('the Structure tool window’s menus', () => {
       { heading: 'Sort' },
       { command: 'structure.sortAlphabetically' },
       { separator: true },
+      { heading: 'Group' },
+      { command: 'structure.groupByType' },
+      { separator: true },
       { heading: 'Show' },
       { command: 'structure.showFields' },
       { command: 'structure.showInherited' },
@@ -246,6 +249,7 @@ describe('the Structure tool window’s menus', () => {
     expect(
       [
         'structure.sortAlphabetically',
+        'structure.groupByType',
         'structure.showFields',
         'structure.showInherited',
         'structure.autoscrollToSource',
@@ -253,6 +257,7 @@ describe('the Structure tool window’s menus', () => {
       ].map((id) => [commands.get(id)?.label, checked(id)]),
     ).toEqual([
       ['Alphabetically', false],
+      ['Methods by Defining Type', false],
       ['Fields', true],
       ['Inherited', false],
       ['Navigate with Single Click', true],
@@ -311,6 +316,45 @@ describe('the Structure tool window’s menus', () => {
     commands.execute('structure.showInherited');
     await expect.poll(() => rows(container)).toHaveLength(5);
     expect(readStructureSettings().inherited).toBe(false);
+  });
+
+  it('groups what’s inherited by the base it’s from, after a type’s own, when chosen', async () => {
+    const show = vi.fn();
+    const from = (name: string, owner: string, line: number): FileSymbol => ({
+      ...symbol(name, 'method', line),
+      inherited: { path: '/r/b.ts', owner },
+    });
+    const members = [from('walk', 'Base', 3), from('area', 'Far', 9), from('Eat', 'Base', 4)];
+    const container = mountFound({
+      show,
+      inherited: () => Promise.resolve([{ at: { line: 2, column: 6 }, members }]),
+    });
+    await expect.poll(() => rows(container)).toHaveLength(5);
+    expect(commands.isEnabled('structure.groupByType')).toBe(false);
+    commands.execute('structure.showInherited');
+    await expect.poll(() => rows(container)).toHaveLength(8);
+    commands.execute('structure.groupByType');
+    const grouped = ['b', 'C', 'y', 'X', 'Base', 'walk', 'Eat', 'Far', 'area', 'a'];
+    await expect.poll(() => rows(container)).toEqual(grouped);
+    expect(container.querySelector('.playground-structure__owner')).toBeNull();
+    expect(readStructureSettings().byType).toBe(true);
+    // A base's row is a heading; a member goes to its place.
+    const row = (name: string) =>
+      [...container.querySelectorAll<HTMLElement>('.playground-structure__inherited')].find(
+        (one) => one.textContent === name,
+      ) as HTMLElement;
+    await userEvent.click(row('Base'));
+    await userEvent.click(row('Eat'));
+    await expect
+      .poll(() => show.mock.calls)
+      .toEqual([[{ path: '/r/b.ts', line: 4, column: 6 }, false]]);
+    commands.execute('structure.sortAlphabetically');
+    await expect
+      .poll(() => rows(container))
+      .toEqual(['a', 'b', 'C', 'X', 'y', 'Base', 'Eat', 'walk', 'Far', 'area']);
+    for (const id of ['sortAlphabetically', 'groupByType', 'showInherited'])
+      commands.execute(`structure.${id}`);
+    await expect.poll(() => rows(container)).toHaveLength(5);
   });
 
   it('collapses and expands all', async () => {
@@ -394,6 +438,7 @@ describe('readStructureSettings', () => {
       fromSource: false,
       fields: true,
       inherited: false,
+      byType: false,
     });
     localStorage.removeItem('cerebro.structure');
     expect(readStructureSettings()).toEqual({
@@ -402,6 +447,7 @@ describe('readStructureSettings', () => {
       fromSource: false,
       fields: true,
       inherited: false,
+      byType: false,
     });
   });
 });

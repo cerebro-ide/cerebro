@@ -1,7 +1,8 @@
 // Prettier, as IntelliJ's plugin (prettierJS), written as a third party would: through the plugin
 // API alone. Reformat with Prettier formats the focused editor's file, or its selection, with the
 // project's own Prettier (the host runs it): from the editor's context menu, on its key
-// (Ctrl+Alt+Shift+P), and as files are saved, when Run on save is on. Its settings are on the
+// (Ctrl+Alt+Shift+P), and as files are saved, when Run on save is on; and the files and folders
+// selected in the Project view, from its menu and on the same key. Its settings are on the
 // Settings dialog's Languages & Frameworks → JavaScript → Prettier page, where IntelliJ has them.
 
 import type { FormatWords, Formatter, Plugin, PluginContext } from '@cerebro-ide/plugin-api';
@@ -101,9 +102,10 @@ export const prettierPlugin: Plugin = {
     context.registerCommand({
       id: 'prettier.reformat',
       label: 'Reformat with Prettier',
-      enabled: () => context.editors.focused() !== undefined,
+      enabled: () => context.editors.focused() !== undefined || context.selectedFiles.any(),
       run: () => {
-        context.editors.format(format, WORDS);
+        if (context.editors.focused() !== undefined) context.editors.format(format, WORDS);
+        else context.selectedFiles.format(format, WORDS.name);
       },
     });
     // Last in the editor's context menu, as IntelliJ adds it (`anchor="last"`).
@@ -111,6 +113,12 @@ export const prettierPlugin: Plugin = {
       menu: 'editor/content',
       item: { command: 'prettier.reformat' },
       group: 'z',
+    });
+    // With Reformat Code there. A dialog asks which files, only there: so the ellipsis is the menu's.
+    context.contributeMenu({
+      menu: 'project/node',
+      item: { command: 'prettier.reformat', label: 'Reformat with Prettier…' },
+      group: 'c-tidy',
     });
     context.bindKey('Mod+Alt+Shift+P', 'prettier.reformat');
     context.beforeSave(async (file) => {

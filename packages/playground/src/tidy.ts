@@ -88,7 +88,7 @@ async function tidied(path: string, text: string, what: Tidying): Promise<string
 }
 
 /** Undo's name for it. */
-export const nameOf = (what: Tidying) => (what.format ? 'Reformat Code' : 'Optimize Imports');
+const nameOf = (what: Tidying) => (what.format ? 'Reformat Code' : 'Optimize Imports');
 
 /** What settings under `page` ask for; undefined for nothing. */
 export function tidyingIn(settings: Settings, page: 'save' | 'commit'): Tidying | undefined {
@@ -103,7 +103,13 @@ export function tidyingIn(settings: Settings, page: 'save' | 'commit'): Tidying 
 /** How many files are asked about at once: a folder's may be thousands. A guess. */
 const AT_ONCE = 8;
 
-/** What tidying files did. */
+/** A change made in each of several files: its name, for undo, and a file's text with it made. */
+export interface Changing {
+  name: string;
+  change: (path: string, text: string) => Promise<string>;
+}
+
+/** What it did. */
 export interface Tidied {
   /** The texts before, of those it changed. */
   before: Map<string, Text>;
@@ -111,14 +117,28 @@ export interface Tidied {
   failed: { path: string; error: string }[];
 }
 
-/**
- * Tidies files in their documents, for undo to take back; not saved. One typed into meanwhile, or
- * that fails, stays as it is, as do all still being asked about once `going` says no; `each` is
- * called as each is done. One that can't be read (an image, one deleted) isn't tidied, nor said.
- */
-export async function tidyFiles(
+/** Tidying, as a change to several files. */
+export const tidying = (what: Tidying): Changing => ({
+  name: nameOf(what),
+  change: (path, text) => tidied(path, text, what),
+});
+
+/** `changeFiles`, tidying them. */
+export const tidyFiles = (
   paths: readonly string[],
   what: Tidying,
+  going: () => boolean,
+  each?: () => void,
+): Promise<Tidied> => changeFiles(paths, tidying(what), going, each);
+
+/**
+ * Changes files in their documents, for undo to take back; not saved. One typed into meanwhile, or
+ * that fails, stays as it is, as do all still being asked about once `going` says no; `each` is
+ * called as each is done. One that can't be read (an image, one deleted) isn't changed, nor said.
+ */
+export async function changeFiles(
+  paths: readonly string[],
+  { name, change }: Changing,
   going: () => boolean,
   each?: () => void,
 ): Promise<Tidied> {
@@ -128,16 +148,16 @@ export async function tidyFiles(
     const asked = await textNow(path);
     if (typeof asked !== 'string') return;
     try {
-      const text = await tidied(path, asked, what);
+      const text = await change(path, asked);
       if (text === asked || !going()) return;
       const doc = await documentFor(path);
       if ('error' in doc) return;
       const now = doc.text.peek();
       if (now.toString() !== asked) return;
-      doc.replace(text, nameOf(what));
+      doc.replace(text, name);
       before.set(path, now);
     } catch (error) {
-      console.error(`Tidying ${path} failed`, error);
+      console.error(`${name} in ${path} failed`, error);
       failed.push({ path, error: (error as Error).message });
     }
   };

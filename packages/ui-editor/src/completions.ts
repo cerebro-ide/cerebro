@@ -246,14 +246,36 @@ function source(
   };
 }
 
+/** What draws a completion's kind (`CompletionItem.kind`); undefined for one with no icon. */
+export type CompletionIcon = (kind: string | undefined) => Node | undefined;
+
 /** Completion, from `ask`: the list as one types (`completionKeys` has the keys). */
 export function completions(
   ask: AskCompletions,
   resolve: ResolveCompletion | undefined,
   link: OpenLink | undefined,
+  icon: CompletionIcon = () => undefined,
 ): Extension {
   return [
-    autocompletion({ override: [source(ask, resolve, link)], defaultKeymap: false }),
+    autocompletion({
+      override: [source(ask, resolve, link)],
+      defaultKeymap: false,
+      // CodeMirror's are glyphs of the font, and none for some kinds.
+      icons: false,
+      addToOptions: [
+        {
+          // Before the label. One with no icon keeps its place, for the names to line up.
+          position: 20,
+          render: ({ type }) => {
+            const place = document.createElement('span');
+            place.className = 'cerebro-completionKind';
+            const drawn = icon(type);
+            if (drawn) place.append(drawn);
+            return place;
+          },
+        },
+      ],
+    }),
     waiting,
   ];
 }

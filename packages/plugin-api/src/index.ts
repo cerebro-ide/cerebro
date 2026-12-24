@@ -6,6 +6,7 @@ export {
   type Editors,
   type Formatter,
   type FormatWords,
+  type SelectedFiles,
   type Host,
   type Plugin,
   type PluginContext,

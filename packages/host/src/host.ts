@@ -68,7 +68,7 @@ import {
   UnreadableFile,
   writeTextFile,
 } from './files.js';
-import { decodeFile, encodeFile, isBinary, isEncoding } from './encoding.js';
+import { base64, decodeFile, encodeFile, isBinary, isEncoding } from './encoding.js';
 import { BadQuery, searchText, todoFiles } from './search.js';
 import { LanguageServers } from './lsp.js';
 import { editorConfigOf } from './editorconfig.js';
@@ -1350,13 +1350,15 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   });
   // The branches popup's, as IntelliJ's: each that changes files recorded in the Local History.
   /**
-   * A checkout, recorded in the Local History as `label`, as IntelliJ's Smart Checkout dialog's
-   * answer asks about local changes in its way: `force` overwrites them; `save` ('stash' or
-   * 'shelve') saves them and puts them back after, and answers whether they went back.
+   * A checkout or reset, recorded in the Local History as `label`, as the answer to IntelliJ's smart
+   * operation dialog asks about local changes in its way: `force` overwrites them; `save` ('stash'
+   * or 'shelve') saves them, by the operation's name, and puts them back after, and answers whether
+   * they went back.
    */
-  const checkingOut = async (
+  const smartly = async (
     params: unknown,
     label: string,
+    operation: 'Checkout' | 'Reset',
     run: (force: boolean) => Promise<void>,
   ): Promise<{ restored: boolean } | null> => {
     const worktree = text(params, 'path');
@@ -1364,7 +1366,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (p.save === 'stash' || p.save === 'shelve') {
       const how = p.save;
       const restored = await recording(worktree, label, git, () =>
-        preserving(worktree, how, 'Checkout', new Date(), git, () => run(false)),
+        preserving(worktree, how, operation, new Date(), git, () => run(false)),
       );
       return { restored };
     }
@@ -1375,7 +1377,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     const worktree = text(params, 'path');
     const branch = text(params, 'branch');
     const remote = (params as { remote?: unknown }).remote === true;
-    return checkingOut(params, `Checkout ${branch}`, (force) =>
+    return smartly(params, `Checkout ${branch}`, 'Checkout', (force) =>
       checkout(worktree, branch, remote, git, force),
     );
   });
@@ -1396,7 +1398,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('git.checkoutRevision', async (params) => {
     const worktree = text(params, 'path');
     const reference = text(params, 'reference');
-    return checkingOut(params, `Checkout ${reference}`, (force) =>
+    return smartly(params, `Checkout ${reference}`, 'Checkout', (force) =>
       checkoutDetached(worktree, reference, git, force),
     );
   });
@@ -1409,7 +1411,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       checkout: p.checkout === true,
       overwrite: p.overwrite === true,
     };
-    return checkingOut(params, `New Branch ${branch.name}`, (force) =>
+    return smartly(params, `New Branch ${branch.name}`, 'Checkout', (force) =>
       createBranch(worktree, branch, git, force),
     );
   });
@@ -1449,7 +1451,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     await restoreTag(text(params, 'path'), text(params, 'name'), text(params, 'hash'), git);
     return null;
   });
-  // Git → Reset HEAD…'s and the Log's reset, recorded in Local History as IntelliJ's ("Git reset").
+  // Git → Reset HEAD…'s and the Log's reset, recorded in Local History as IntelliJ's ("Git reset");
+  // with `save`, a Smart Reset.
   connection.onRequest('git.reset', async (params) => {
     const worktree = text(params, 'path');
     const p = params as { mode?: unknown; commit?: unknown };
@@ -1458,8 +1461,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     }
     const mode = p.mode;
     const commit = typeof p.commit === 'string' ? p.commit : undefined;
-    await recording(worktree, 'Git reset', git, () => resetHead(worktree, mode, commit, git));
-    return null;
+    return smartly(params, 'Git reset', 'Reset', () => resetHead(worktree, mode, commit, git));
   });
   connection.onRequest('git.renameBranch', async (params) => {
     await renameBranch(text(params, 'path'), text(params, 'from'), text(params, 'to'), git);
@@ -1701,8 +1703,6 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     }
     const [original, current] = between?.swapped ? sides.reverse() : sides;
     if (sides.some((side) => side !== undefined && isBinary(side))) {
-      const base64 = (side: Uint8Array | undefined) =>
-        side === undefined ? null : Buffer.from(side).toString('base64');
       return { binary: true, original: base64(original), text: base64(current) };
     }
     const decode = (side: Uint8Array | undefined) =>

@@ -17,7 +17,7 @@ import { fuzzyFilter, openPicker, type PickerHandle, type PickerItem } from '@ce
 import { compareWithCurrent } from './compare-branches.js';
 import { showDiffWithWorkingTree } from './diff-with-working-tree.js';
 import { isProtected, openPush, pushTag, pushing } from './push.js';
-import { globalSettings } from './settings.js';
+import { savingAs, smartOperationDialog } from './smart-operation.js';
 import { showUnmergedCommits } from './unmerged-commits.js';
 import { notRestored, updateProject } from './update.js';
 import { resolveConflicts } from './conflicts.js';
@@ -276,9 +276,6 @@ function branchDialog(
   }).result;
 }
 
-/** How Settings' Save changes says local changes are saved, for Smart Checkout and Merge. */
-const savingAs = () => globalSettings.get('git.saveChanges') as 'shelve' | 'stash';
-
 /**
  * The files git names in "Your local changes to the following files would be overwritten by
  * checkout" (or merge), one per line after a tab (IntelliJ's
@@ -293,40 +290,6 @@ function overwritten(message: string, operation: 'checkout' | 'merge'): string[]
     files.push(line.slice(1));
   }
   return files;
-}
-
-/**
- * IntelliJ's `GitSmartOperationDialog` for a checkout or merge: the files in the way, and Smart
- * Checkout (saved as `save` says, and put back), Force Checkout (a checkout's only), or Don't
- * Checkout.
- */
-function smartOperationDialog(
-  files: readonly string[],
-  save: 'shelve' | 'stash',
-  operation: 'checkout' | 'merge',
-): Promise<'smart' | 'force' | undefined> {
-  const [saved, restored] = save === 'shelve' ? ['shelve', 'unshelve'] : ['stash', 'unstash'];
-  const named = operation === 'checkout' ? 'Checkout' : 'Merge';
-  return openDialog<'smart' | 'force'>({
-    title: `Git ${named} Problem`,
-    width: 520,
-    content: () => [
-      <p class="cerebro-selectable">
-        Your local changes to the following files would be overwritten by {operation}.
-        <br />
-        Cerebro IDE can {saved} the changes, {operation} and {restored} them after that.
-      </p>,
-      <ul class="playground-rollback__files">
-        {files.map((file) => (
-          <li>{file}</li>
-        ))}
-      </ul>,
-    ],
-    ok: { label: `Smart ${named}`, accept: () => 'smart' },
-    // IntelliJ's merge has none (`GitMergeOperation` passes no force button).
-    choices: operation === 'checkout' ? [{ label: 'Force Checkout', accept: () => 'force' }] : [],
-    cancelLabel: `Don't ${named}`,
-  }).result;
 }
 
 /** How a merge went. */

@@ -16,6 +16,7 @@ export {
 } from './editor.js';
 export {
   type AskCompletions,
+  type CompletionIcon,
   type CompletionEdit,
   type CompletionItem,
   type CompletionList,

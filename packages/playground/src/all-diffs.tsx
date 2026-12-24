@@ -3,7 +3,8 @@
 // (a claim, from memory: none of its pages was read); this one's details are Claude's, open to
 // change. One toolbar over them all, the diff viewer's: Next Difference goes on to the next file,
 // and the settings are every diff's. Each file's name stays at the top as its diff scrolls by, and
-// folds it. A diff is made as it's scrolled near, so many files open at once.
+// folds it; a session's file can be marked as reviewed there, which folds it too, so what's left to
+// read is what's open. A diff is made as it's scrolled near, so many files open at once.
 
 import { onCleanup, render } from '@cerebro-ide/jsx';
 import { effect, signal, untracked, type Signal } from '@cerebro-ide/reactive';
@@ -15,6 +16,7 @@ import { changeContent, isDirectory, REFRESH_MS, type Change } from './changes.j
 import { BEFORE_SESSION, DiffToolbar, diffIn, diffViewer, type DiffMoves } from './diff-viewer.js';
 import type { Host } from './environments.js';
 import { icon } from './icons.js';
+import { flipReviewed, isReviewed, type Reviewed, type SessionChange } from './reviewed.js';
 import type { Range } from './tab-ids.js';
 
 /** How far from what shows a diff is made, before it's scrolled to. */
@@ -24,6 +26,8 @@ const NEAR = '600px';
 interface Section {
   path: string;
   change: Signal<Change>;
+  /** Whether a session's is marked as reviewed; no other can be. */
+  reviewed: () => boolean;
   element: HTMLElement;
   folded: Signal<boolean>;
   fold: (away: boolean) => void;
@@ -34,14 +38,17 @@ interface Section {
   dispose: () => void;
 }
 
+/** The session whose changes these are, if they're one's. */
+const sessionOf = (range?: Range) =>
+  range?.from.startsWith(BEFORE_SESSION) ? range.from.slice(BEFORE_SESSION.length) : undefined;
+
 /** Reads the files that differ: a session's are its own, whatever else changed since it started. */
 async function readFiles(host: Host, worktree: string, range?: Range): Promise<Change[]> {
-  const found = range?.from.startsWith(BEFORE_SESSION)
-    ? host.request('agent.changes', {
-        path: worktree,
-        session: range.from.slice(BEFORE_SESSION.length),
-      })
-    : host.request('git.changes', { path: worktree, ...range });
+  const session = sessionOf(range);
+  const found =
+    session !== undefined
+      ? host.request('agent.changes', { path: worktree, session })
+      : host.request('git.changes', { path: worktree, ...range });
   // A folder git doesn't look in (another repository) has no diff.
   return ((await found) as Change[]).filter((change) => !isDirectory(change));
 }
@@ -58,6 +65,7 @@ export function AllDiffs(props: {
   diff: (path: string, within: (diff: DiffControl) => void) => Node;
 }): Node {
   const { host, worktree, range } = props;
+  const session = sessionOf(range);
   const sections = signal<readonly Section[] | undefined>(undefined);
   const failed = signal<string | undefined>(undefined);
   /** The file the keyboard is in, or was last. */
@@ -79,8 +87,17 @@ export function AllDiffs(props: {
   const section = (change: Change): Section => {
     const { path } = change;
     const now = signal(change);
-    // A deleted file's text is all of it: folded to start with.
-    const folded = signal(change.status === 'deleted');
+    /** The mark it can have: a session's file's, for its content as it is. */
+    const mark = (): Reviewed | undefined =>
+      session === undefined
+        ? undefined
+        : { session, path, content: (now.get() as SessionChange).content };
+    const reviewed = () => {
+      const file = mark();
+      return file !== undefined && isReviewed(worktree, file);
+    };
+    // A deleted file's text is all of it: folded to start with, as one reviewed is.
+    const folded = signal(change.status === 'deleted' || untracked(reviewed));
     const control = signal<DiffControl | undefined>(undefined);
     let diff: { dispose: () => void } | undefined;
     const body = document.createElement('div');
@@ -88,8 +105,12 @@ export function AllDiffs(props: {
     body.className = 'playground-all-diffs__unmade';
     // At once, not in an effect: what's shown again may be given the keyboard next.
     const fold = (away: boolean) => {
+      // Read to its middle: it's still at the top, folded, not some file further on.
+      const top = (frame.parentElement as HTMLElement).getBoundingClientRect().top;
+      const { top: from, bottom: to } = frame.getBoundingClientRect();
       folded.set(away);
       body.hidden = away;
+      if (away && from < top && to > top) frame.scrollIntoView({ block: 'start' });
     };
     body.hidden = folded.peek();
     const frame = document.createElement('section');
@@ -117,6 +138,18 @@ export function AllDiffs(props: {
             </span>
             {() => changeContent(now.get(), true)}
           </button>
+          {session === undefined ? null : (
+            <label class="playground-all-diffs__reviewed">
+              <input
+                type="checkbox"
+                checked={reviewed}
+                on:change={() => {
+                  flipReviewed(worktree, [mark() as Reviewed]);
+                }}
+              />
+              Reviewed
+            </label>
+          )}
           {() =>
             now.get().status === 'deleted' ? null : (
               <button
@@ -137,9 +170,21 @@ export function AllDiffs(props: {
       ],
       frame,
     );
+    // Marked, here or in Agent Changes, it folds; changed again, or the mark taken off, it's to be read.
+    let was = untracked(reviewed);
+    const marking = effect(() => {
+      const is = reviewed();
+      if (is === was) return undefined;
+      was = is;
+      untracked(() => {
+        fold(is);
+      });
+      return undefined;
+    });
     const self: Section = {
       path,
       change: now,
+      reviewed,
       element: frame,
       folded,
       fold,
@@ -161,6 +206,7 @@ export function AllDiffs(props: {
       },
       dispose: () => {
         near.unobserve(frame);
+        marking.dispose();
         diff?.dispose();
         drawn.dispose();
       },
@@ -208,11 +254,13 @@ export function AllDiffs(props: {
     });
   }
 
-  /** The file `by` after the current one; the first, with none. */
+  /** The next file after the current one, or before it, but those reviewed; the first, with none. */
   const beside = (by: 1 | -1): Section | undefined => {
     const all = sections.get() ?? [];
     const at = current.get();
-    return all[(at ? all.indexOf(at) : -1) + by];
+    let i = (at ? all.indexOf(at) : -1) + by;
+    while (all[i]?.reviewed()) i += by;
+    return all[i];
   };
   /** The current file's diff, unless it's folded away. */
   const shown = () => {

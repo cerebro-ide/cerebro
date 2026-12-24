@@ -12,7 +12,8 @@
 // Click (to source, on) and Always Select Opened Element (from source, off: a second after the
 // caret moves, the innermost symbol holding it selected, without showing it again). View Options'
 // Show has WebStorm's two for JavaScript, by its documentation: Fields (on, a claim), and Inherited
-// (off, a claim), each type's members from its bases after its own, in grey. A symbol with lines
+// (off, a claim), each type's members from its bases after its own, in grey. Its Group heading has
+// Methods by Defining Type (off, a claim): those under each base's name. A symbol with lines
 // changed since the last commit has its name in the colour of changed files' names, one all new in
 // new files'. Kept in the browser's storage, one for every project (IntelliJ keeps them per
 // project): Claude's choice, open to change.
@@ -53,6 +54,7 @@ export function readStructureSettings(): {
   fromSource: boolean;
   fields: boolean;
   inherited: boolean;
+  byType: boolean;
 } {
   try {
     const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as {
@@ -61,6 +63,7 @@ export function readStructureSettings(): {
       fromSource?: unknown;
       fields?: unknown;
       inherited?: unknown;
+      byType?: unknown;
     };
     return {
       alphabetical: stored.alphabetical === true,
@@ -68,6 +71,7 @@ export function readStructureSettings(): {
       fromSource: stored.fromSource === true,
       fields: stored.fields !== false,
       inherited: stored.inherited === true,
+      byType: stored.byType === true,
     };
   } catch {
     return {
@@ -76,6 +80,7 @@ export function readStructureSettings(): {
       fromSource: false,
       fields: true,
       inherited: false,
+      byType: false,
     };
   }
 }
@@ -86,6 +91,7 @@ const toSource = signal(settings.toSource);
 const fromSource = signal(settings.fromSource);
 const fields = signal(settings.fields);
 const inherited = signal(settings.inherited);
+const byType = signal(settings.byType);
 
 function saveSettings() {
   try {
@@ -97,6 +103,7 @@ function saveSettings() {
         fromSource: fromSource.peek(),
         fields: fields.peek(),
         inherited: inherited.peek(),
+        byType: byType.peek(),
       }),
     );
   } catch {
@@ -129,6 +136,17 @@ export function setupStructureView(services: MenuServices): void {
     });
   }
   commands.register({
+    id: 'structure.groupByType',
+    label: 'Methods by Defining Type',
+    checked: () => byType.get(),
+    // Only what's inherited has another type.
+    enabled: () => inherited.get(),
+    run: () => {
+      byType.set(!byType.peek());
+      saveSettings();
+    },
+  });
+  commands.register({
     id: 'structure.expandAll',
     label: 'Expand All',
     icon: 'expandAll',
@@ -146,6 +164,8 @@ export function setupStructureView(services: MenuServices): void {
   });
   menus.contribute({ menu: VIEW_MENU, item: { heading: 'Sort' } });
   menus.contribute({ menu: VIEW_MENU, item: { command: 'structure.sortAlphabetically' } });
+  menus.contribute({ menu: VIEW_MENU, item: { heading: 'Group' }, group: 'a2' });
+  menus.contribute({ menu: VIEW_MENU, item: { command: 'structure.groupByType' }, group: 'a2' });
   menus.contribute({ menu: VIEW_MENU, item: { heading: 'Show' }, group: 'b' });
   for (const command of ['structure.showFields', 'structure.showInherited']) {
     menus.contribute({ menu: VIEW_MENU, item: { command }, group: 'b' });
@@ -182,6 +202,8 @@ export interface StructureViewProps {
 interface SymbolNode {
   key: string;
   symbol: FileSymbol;
+  /** A base's row, Methods by Defining Type on: what's inherited from it, `symbol` its name alone. */
+  members?: SymbolNode[];
 }
 
 const FIELDS = new Set(['field', 'property']);
@@ -194,6 +216,34 @@ const nodes = (symbols: readonly FileSymbol[], parent: string): SymbolNode[] =>
   symbols
     .map((symbol, index) => ({ key: `${parent}/${String(index)}`, symbol }))
     .filter(({ symbol }) => fields.peek() || !FIELDS.has(symbol.kind ?? ''));
+
+/** What's in a symbol: its own, then what it inherits, by the bases that's from if so chosen. */
+function within({ key, symbol, members }: SymbolNode): SymbolNode[] {
+  if (members) return members;
+  const all = nodes(symbol.children, key);
+  if (!byType.peek()) return all;
+  const bases = new Map<string, SymbolNode & { members: SymbolNode[] }>();
+  const own: SymbolNode[] = [];
+  for (const node of all) {
+    const from = node.symbol.inherited;
+    if (!from) {
+      own.push(node);
+      continue;
+    }
+    const base = `${key}/${from.path}:${from.owner}`;
+    let group = bases.get(base);
+    if (!group) {
+      group = {
+        key: base,
+        symbol: { ...node.symbol, name: from.owner, kind: 'class', children: [] },
+        members: [],
+      };
+      bases.set(base, group);
+    }
+    group.members.push({ ...node, key: `${base}/${node.key}` });
+  }
+  return [...own, ...bases.values()];
+}
 
 /** As Java's `compareToIgnoreCase`, which IntelliJ's sorter uses: not by the locale. */
 export function compareIgnoringCase(a: string, b: string): number {
@@ -307,35 +357,48 @@ function Tree(
 ) {
   const sorted = (list: SymbolNode[]) =>
     alphabetical.peek()
-      ? list.sort((a, b) => compareIgnoringCase(a.symbol.name, b.symbol.name))
+      ? // The bases stay after what's a type's own.
+        [...list].sort(
+          (a, b) =>
+            Number(a.members !== undefined) - Number(b.members !== undefined) ||
+            compareIgnoringCase(a.symbol.name, b.symbol.name),
+        )
       : list;
   const model = new TreeModel<SymbolNode>({
-    children: (node) =>
-      Promise.resolve(
-        sorted(node ? nodes(node.symbol.children, node.key) : nodes(props.found, '')),
-      ),
+    children: (node) => Promise.resolve(sorted(node ? within(node) : nodes(props.found, ''))),
     key: (node) => node.key,
-    isLeaf: (node) => nodes(node.symbol.children, node.key).length === 0,
+    isLeaf: (node) => within(node).length === 0,
   });
   shownTree.set(model);
-  // Sorted otherwise, or its fields shown or not: read again, what's expanded and selected kept.
+  const expand = (
+    list: readonly SymbolNode[],
+    which: (node: SymbolNode) => boolean = () => true,
+  ) => {
+    for (const node of list) {
+      const inside = within(node);
+      if (inside.length === 0) continue;
+      if (which(node)) model.expand(node);
+      expand(inside, which);
+    }
+  };
+  // Sorted or grouped otherwise, or its fields shown or not: read again, what's expanded and selected
+  // kept, the bases open as they come.
   let first = true;
   const relisting = effect(() => {
     alphabetical.get();
     fields.get();
-    if (!first) void model.refresh();
+    byType.get();
+    if (!first) {
+      expand(nodes(props.found, ''), (node) => node.members !== undefined);
+      void model.refresh();
+    }
     first = false;
     return undefined;
   });
-  const expand = (list: readonly SymbolNode[]) => {
-    for (const node of list) {
-      if (node.symbol.children.length === 0) continue;
-      model.expand(node);
-      expand(nodes(node.symbol.children, node.key));
-    }
-  };
   expand(nodes(props.found, ''));
   const go = (node: SymbolNode, focus: boolean) => {
+    // A base's row is a heading: where the base is isn't known.
+    if (node.members) return;
     props.show({ path: node.symbol.inherited?.path ?? props.path, ...node.symbol.at }, focus);
   };
   // Autoscroll to Source: the selected symbol shown, the focus left in the tree; not one
@@ -388,7 +451,8 @@ function Tree(
       row={(node) => [
         symbolIcon(node.symbol.kind),
         <span class={() => nameClass(node.symbol)}>{node.symbol.name}</span>,
-        node.symbol.inherited ? (
+        // Under its base's row, or that row: said already.
+        node.symbol.inherited && !byType.peek() ? (
           <span class="playground-structure__owner">{node.symbol.inherited.owner}</span>
         ) : null,
       ]}

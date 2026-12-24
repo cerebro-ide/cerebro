@@ -537,6 +537,14 @@ body,
   text-align: start;
 }
 
+.playground-all-diffs__reviewed {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-end: 8px;
+  color: var(--cerebro-text-muted);
+}
+
 .playground-all-diffs__fold {
   display: flex;
 }
@@ -2514,6 +2522,13 @@ body,
 .playground-merge__accept {
   display: flex;
   gap: 8px;
+}
+
+/* A binary file's sides: which it is, whose, and its size. */
+.playground-merge__sides {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 6px 16px;
 }
 
 .playground-merge__question {

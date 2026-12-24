@@ -2099,8 +2099,9 @@ Documentation").
   after the caret up to the identifier's end (`calcDefaultIdentifierEnd`: letters, digits, `_` and
   `$` here) is deleted first, for a server's item too (IntelliJ's LSP puts its insert range in after
   that). Enter leaves it.
-- **Not yet:** IntelliJ's icons for each kind (CodeMirror's glyphs show, and none for some kinds,
-  a field's); signature help; snippets and placeholders; IntelliJ's ranking
+- **Each kind's icon** (added 2026-12-24) is Structure's: its letter in a circle. What's no symbol, a
+  keyword or a file, has none, the names still lined up. Claude's choice, open to change.
+- **Not yet:** signature help; snippets and placeholders; IntelliJ's ranking
   (CodeMirror's match score, then the server's order); Smart Completion (Ctrl+Shift+Space);
   completion in Python's e2e test, which the host's test covers.
 
@@ -3076,6 +3077,10 @@ are open to change.
   save (autosave, explicit save invoked with Ctrl+S or by selecting File | Save All)". What it
   formats is an edit undo takes back; text typed while Prettier runs is saved as typed, unformatted.
   A file Prettier can't format is saved as it is.
+- **On files and folders,** Reformat with Prettier… in the Project view's menu and on its key there
+  (added 2026-12-24), as Reformat Code is ("Actions on Save"): the same dialog, though only whole files.
+  A file Prettier has no parser for, or that's ignored, is passed over; one with a syntax error is said.
+  The plugin API gains the view's selection (`selectedFiles`) for it.
 - **A plugin, through the plugin API alone** (`prettier-plugin.ts`), with its host half in the host
   (`prettier.format`) until plugins can bring host code of their own. The API gains settings and
   their pages, a file's settings and host, the focused editor (`fileIn`, `formatIn` in `ui-editor`:
@@ -3086,8 +3091,7 @@ are open to change.
   storage, as the settings are. One that failed to start says why, and is tried again when Apply is
   pressed.
 - **Not yet:**
-  - Run on 'Reformat Code' action, Run on paste, and Reformat with Prettier on a file or folder in
-    the Project tool window.
+  - Run on 'Reformat Code' action, and Run on paste.
   - IntelliJ's Prettier status bar widget, and its check of the package's version.
   - The Plugins page's Marketplace tab, a search field, and plugins loaded from disk.
 
@@ -4449,7 +4453,9 @@ to change.
   - File Structure (Ctrl+F12) has Inherited members, off each time it opens; its key again turns it
     on and off (IntelliJ's from memory, a claim), what's highlighted staying so.
   - File Structure's symbols have the same colours (added 2026-12-23).
-- **Not yet:** Group Methods by Defining Type, for the inherited.
+  - View Options' Group heading, over Methods by Defining Type (added 2026-12-24; off, a claim): what
+    a type inherits is under a row for each base, after its own; on only with Inherited shown. That
+    row goes nowhere: the host says a member's place, not its base's.
 
 ## Scratch files (2026-11-14)
 
@@ -4856,7 +4862,11 @@ an agent's work, or any change, from top to bottom without opening each file.
 - **It follows the files** where one side is as they are now; a file's diff and the caret in it stay
   as others come and go. Switching the viewer keeps the file at the top (without that it jumped three
   files on, measured).
-- **Not yet:** a window of its own; a file marked reviewed from it.
+- **A session's files can be marked as reviewed** (added 2026-12-24), by a checkbox beside each name:
+  the same marks as Agent Changes'. A file marked folds, and Next and Previous Difference pass it
+  over, so what's open is what's left to read; it unfolds when the mark goes, as it does when the agent
+  changes the file again. A file folded while it's read to its middle stays at the top.
+- **Not yet:** a window of its own.
 
 ## Full Screen, Distraction Free and Zen modes (2026-12-23)
 
@@ -6505,9 +6515,13 @@ The next of the Git menu's actions left by the decision "Fetch and Pull". From I
   git's words. The mode chosen is kept for next time, per repository, in the page's storage
   (Cerebro's, open to change: IntelliJ keeps it in its project settings); Mixed to start with.
   - **Claims:** the short hash's 8 characters; the comments' layout.
-  - **Not yet:** IntelliJ's smart reset (when local changes would be overwritten, it offers to
-    stash or shelve them first; here git refuses, and says why); the radio buttons' mnemonics
-    (Cerebro's dialogs have none yet).
+  - **Smart Reset** (added 2026-12-24): where local changes are in Keep's way, git refuses and names
+    the first file alone ("Entry 'a.txt' not uptodate", measured). Cerebro asks as for a checkout
+    or a merge, with every file in the way: Smart Reset saves the changes as Settings' Save changes
+    says and puts them back after, Hard Reset loses them, Don't Reset leaves all as it was.
+    IntelliJ's has the same buttons (a claim, from memory). The other modes don't ask: Soft and Mixed
+    leave files as they are, and Hard says it loses them.
+  - **Not yet:** the radio buttons' mnemonics (Cerebro's dialogs have none yet).
 - **The Log's Undo Commit…** (added 2026-11-11), in the commit menu after Revert Commit, as
   IntelliJ's Git group (`GitUncommitAction`, `GitSingleCommitEditingAction`,
   `GitCommitEditingActionBase`, `GitProtectedBranches.kt`, read from its source). It's for HEAD's
@@ -7494,10 +7508,15 @@ Ido, 2026-11-09 ("Update first, conflicts next", then "next"): IntelliJ's Confli
   any change taken. The page's two other merge options wait: resolving conflicts in import
   statements needs the language's parser, and the gutter's markers of modified lines need the
   result to show its changes since it opened.
-- **Not yet:** merging a binary file (it says to accept a side).
-  (changed 2026-11-09: the Git menu's Continue Rebase, Abort Rebase and Abort Merge, Resolve
+- **A binary file's merge** (added 2026-12-24; IntelliJ merges binary files by a side chosen too, a
+  claim, from memory): Merge… opens the merge window on both sides as a binary file's diff shows
+  them (`BinaryDiff`: an image's compared side by side, by swipe, onion skin or difference; another's,
+  each side's name and size), with Accept Left, Accept Right and Cancel. No Apply: there's no result to
+  edit. It used to say only that the file is binary. `git.mergeRevisions` gives the sides' bytes in
+  base64, swapped during a rebase as a text's are.
+- **Changed 2026-11-09:** the Git menu's Continue Rebase, Abort Rebase and Abort Merge, Resolve
   Conflicts… shown only with conflicts, and committing a merge from the Commit window are done,
-  see "Committing a merge, and the Git menu's merge and rebase actions".)
+  see "Committing a merge, and the Git menu's merge and rebase actions".
 
 ## Updating the project (2026-11-09)
 

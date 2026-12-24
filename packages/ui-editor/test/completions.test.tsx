@@ -71,6 +71,27 @@ async function shown(root: ShadowRoot) {
 }
 
 describe('completions', () => {
+  it('have their kinds’ icons before their names, which line up where one has none', async () => {
+    const item = (label: string, kind?: string) => ({ label, ...(kind ? { kind } : {}) });
+    const items = [item('area', 'field'), item('arguments', 'keyword'), item('array')];
+    const { root } = await editing('a', {
+      completions: () => Promise.resolve(list(items)),
+      completionIcon: (kind) => {
+        if (kind !== 'field') return undefined;
+        const drawn = document.createElement('i');
+        drawn.textContent = kind;
+        return drawn;
+      },
+    });
+    await userEvent.keyboard('r');
+    await shown(root);
+    const places = [...root.querySelectorAll('.cerebro-completionKind')];
+    expect(places.map((place) => place.textContent)).toEqual(['field', '', '']);
+    const labels = [...root.querySelectorAll('.cm-completionLabel')];
+    expect(new Set(labels.map((label) => label.getBoundingClientRect().left)).size).toBe(1);
+    expect(root.querySelector('.cm-completionIcon')).toBeNull();
+  });
+
   it('lists what can go at the caret as a name is typed, and Enter puts the one chosen in', async () => {
     const ask = vi.fn(() =>
       Promise.resolve(
@@ -95,7 +116,6 @@ describe('completions', () => {
       ['tally', 'number'],
       ['target', './a'],
     ]);
-    expect(root.querySelector('.cm-completionIcon-function')).not.toBeNull();
     // Asked once, at the caret: a whole list is filtered as one types.
     expect(ask).toHaveBeenCalledTimes(1);
     expect(ask).toHaveBeenCalledWith('const x = 1;\nt', { line: 1, column: 1 });

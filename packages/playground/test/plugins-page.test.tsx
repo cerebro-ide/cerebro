@@ -37,6 +37,7 @@ function registry() {
       settings,
       settingsOf: () => values,
       hostOf: () => undefined,
+      selectedFiles: { any: () => false, format: () => undefined },
       editors: {
         focused: () => undefined,
         format: () => undefined,

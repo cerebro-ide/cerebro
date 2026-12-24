@@ -135,3 +135,7 @@ export function mergedEncoding(sides: readonly Decoded[], base?: Decoded): strin
   const versions = base ? [...sides, base] : sides;
   return versions.find(({ encoding }) => encoding !== 'utf-8')?.encoding ?? 'utf-8';
 }
+
+/** A side's bytes in base64, as the page is given them (JSON carries no bytes); null for none. */
+export const base64 = (side: Uint8Array | undefined): string | null =>
+  side === undefined ? null : Buffer.from(side).toString('base64');

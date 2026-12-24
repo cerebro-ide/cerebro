@@ -594,15 +594,57 @@ describe('the Conflicts dialog', () => {
     expect(await rows()).toHaveLength(3);
   });
 
-  it('says a binary file can’t be merged here', async () => {
-    state.revisions = { binary: true };
-    void resolveConflicts('/r');
+  it('merges a binary file by a side accepted, its images compared', async () => {
+    const png = btoa('\x89PNG');
+    state.files = [
+      { path: 'a.png', yours: 'modified', theirs: 'modified' },
+      { path: 'b.dat', yours: 'modified', theirs: 'modified' },
+    ];
+    state.revisions = { binary: true, yours: png, theirs: btoa('\x89PNGs') };
+    const done = resolveConflicts('/r');
     await dialog();
-    await userEvent.click(button('Merge…'));
-    await expect.poll(() => document.querySelectorAll('.cerebro-dialog')).toHaveLength(2);
-    expect(document.querySelectorAll('.cerebro-dialog')[1]?.textContent).toContain(
-      'a.ts is binary: accept yours or theirs for it.',
-    );
+    const opened = async () => {
+      await userEvent.click(button('Merge…'));
+      await expect.poll(() => document.querySelectorAll('.cerebro-dialog')).toHaveLength(2);
+      return document.querySelectorAll('.cerebro-dialog')[1] as HTMLElement;
+    };
+    let window = await opened();
+    expect(window.textContent).toContain('Merge Revisions for /r/a.png');
+    const compared = window.querySelector('.cerebro-image-diff') as HTMLElement;
+    expect(compared.textContent).toContain('Changes from main');
+    expect(compared.textContent).toContain('Changes from origin/main');
+    expect(compared.textContent).toContain('Files contents are different');
+    // Cancelled, nothing is resolved.
+    await pressIn(window, 'Cancel');
+    await expect.poll(() => document.querySelectorAll('.cerebro-dialog')).toHaveLength(1);
+    expect(await rows()).toHaveLength(2);
+    window = await opened();
+    await pressIn(window, 'Accept Right');
+    await expect
+      .poll(() => host.params('git.acceptSide'))
+      .toEqual([{ path: '/r', files: ['a.png'], side: 'theirs' }]);
+    await expect.poll(() => document.querySelectorAll('.cerebro-dialog')).toHaveLength(1);
+    // Not an image: each side's name and size, or that it's deleted.
+    state.revisions = { binary: true, yours: png, theirs: null };
+    window = await opened();
+    expect(window.querySelector('.cerebro-image-diff')).toBeNull();
+    expect(
+      [...window.querySelectorAll('.playground-merge__sides > span')].map((s) => s.textContent),
+    ).toEqual([
+      'Left:',
+      'Changes from main',
+      '4 B',
+      'Right:',
+      'Changes from origin/main',
+      'Deleted',
+    ]);
+    await pressIn(window, 'Accept Left');
+    expect(await done).toBe(true);
+    expect(host.params('git.acceptSide')[1]).toEqual({
+      path: '/r',
+      files: ['b.dat'],
+      side: 'yours',
+    });
   });
 
   it('shows nothing when no file is in conflict, nor without a host, nor while one shows', async () => {

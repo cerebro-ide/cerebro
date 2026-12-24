@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { icon, symbolIcon } from '../src/icons.js';
+import { icon, letterIcon, symbolIcon } from '../src/icons.js';
 
 describe('icons', () => {
   it('draw their glyph, or a square for a name they don’t have', () => {
@@ -17,5 +17,6 @@ describe('icons', () => {
     const path = (node: Node) => (node as Element).querySelector('path')?.getAttribute('d');
     expect(path(symbolIcon('file'))).toBe(path(icon('structure')));
     expect(path(symbolIcon(undefined))).toBe(path(icon('structure')));
+    expect([letterIcon('keyword'), letterIcon(undefined)]).toEqual([undefined, undefined]);
   });
 });

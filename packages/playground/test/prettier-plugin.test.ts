@@ -7,6 +7,7 @@ import {
   type Editors,
   type Formatter,
   type FormatWords,
+  type SelectedFiles,
   type Host,
 } from '@cerebro-ide/plugin-api';
 import { Settings, SettingsLayer, SettingsRegistry } from '@cerebro-ide/settings';
@@ -27,6 +28,7 @@ async function setup(answer: unknown = { text: 'formatted' }) {
   let hook: BeforeSave | undefined;
   let focused: string | undefined;
   const format = vi.fn<Editors['format']>();
+  const selectedFiles = { any: vi.fn(() => false), format: vi.fn<SelectedFiles['format']>() };
   const request = vi.fn<Host['request']>(() => Promise.resolve(answer));
   let host: Host | undefined = { request };
   const plugins = new PluginRegistry({
@@ -37,6 +39,7 @@ async function setup(answer: unknown = { text: 'formatted' }) {
     settings,
     settingsOf: () => values,
     hostOf: () => host,
+    selectedFiles,
     editors: {
       focused: () => focused,
       format,
@@ -55,6 +58,7 @@ async function setup(answer: unknown = { text: 'formatted' }) {
     values,
     request,
     format,
+    selectedFiles,
     hook: () => hook as BeforeSave,
     focus: (path: string | undefined) => {
       focused = path;
@@ -113,6 +117,20 @@ describe('the Prettier plugin', () => {
     });
     noHost();
     expect(await formatter({ path: '/r/a.ts', text: 'x' })).toEqual({ refused: NO_HOST });
+  });
+
+  it('reformats what’s selected in the Project view, no editor focused', async () => {
+    const { commands, menus, format, selectedFiles } = await setup();
+    expect(menus.entries('project/node')).toEqual([
+      { command: 'prettier.reformat', label: 'Reformat with Prettier…' },
+    ]);
+    selectedFiles.any.mockReturnValue(true);
+    expect(commands.isEnabled('prettier.reformat')).toBe(true);
+    commands.execute('prettier.reformat');
+    expect(format).not.toHaveBeenCalled();
+    const [formatter, name] = selectedFiles.format.mock.calls[0] as [Formatter, string];
+    expect(name).toBe('Reformat Code With Prettier');
+    expect(await formatter({ path: '/r/a.ts', text: 'x' })).toEqual({ text: 'formatted' });
   });
 
   it('formats what’s saved when Run on save is on, for the files Run for files names', async () => {

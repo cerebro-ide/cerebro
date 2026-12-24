@@ -220,9 +220,12 @@ const SYMBOL_LETTERS: Record<string, string> = {
 };
 
 /** A symbol's icon, by its LSP kind: its letter in a circle; the structure's icon for another. */
-export function symbolIcon(kind: string | undefined): Node {
+export const symbolIcon = (kind: string | undefined): Node => letterIcon(kind) ?? icon('structure');
+
+/** A symbol's letter in a circle, by its LSP kind; none for what's no symbol (a keyword). */
+export function letterIcon(kind: string | undefined): Node | undefined {
   const letter = kind === undefined ? undefined : SYMBOL_LETTERS[kind];
-  if (letter === undefined) return icon('structure');
+  if (letter === undefined) return undefined;
   return (
     <svg viewBox="1.5 1.5 13 13" width="16" height="16" aria-hidden="true">
       <circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="0.95" />

@@ -5,7 +5,7 @@ import { installAppScrollbars } from './scrollbars.js';
 import { notesPlugin } from './notes-plugin.js';
 import { prettierPlugin } from './prettier-plugin.js';
 import { setupActionsOnSave } from './tidy.js';
-import { setupTidyFiles, tidyingFiles, tidySelected } from './tidy-files.js';
+import { formatSelected, setupTidyFiles, tidyingFiles, tidySelected } from './tidy-files.js';
 import { addPlugins } from './plugins-page.js';
 import { target, type EditorPopup } from './edit.js';
 import { PluginView } from './plugin-view.js';
@@ -333,7 +333,7 @@ import {
 import type { Settings } from '@cerebro-ide/settings';
 import { dark, menuVisible, setupCommands, type TabContext } from './commands.js';
 import '@cerebro-ide/ui-layout/styles.css';
-import { icon } from './icons.js';
+import { icon, letterIcon } from './icons.js';
 import {
   browse,
   isMarkdown,
@@ -859,6 +859,12 @@ const plugins = new PluginRegistry({
       );
     },
     beforeSave: (hook) => ({ dispose: onBeforeSave(hook) }),
+  },
+  selectedFiles: {
+    any: () => tidySelected('format').enabled(undefined),
+    format: (formatter, name) => {
+      formatSelected(formatter, name).run(undefined);
+    },
   },
 });
 // Before the plugins' own: Prettier, where it runs on save too, has the last word.
@@ -2971,6 +2977,7 @@ function Code(props: { path: string; env: string }) {
                     ),
                   completions: (text: string, at: { line: number; column: number }) =>
                     navigation.completions({ path: props.path, text, ...at }),
+                  completionIcon: letterIcon,
                   resolveCompletion: (item: CompletionItem) =>
                     navigation.completionDetails(props.path, item),
                   canGoToDefinition: (name: string, at: { line: number; column: number }) =>

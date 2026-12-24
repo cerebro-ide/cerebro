@@ -5,7 +5,7 @@ import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
 import type { DiffControl } from '@cerebro-ide/ui-editor';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { AllDiffs } from '../src/all-diffs.js';
 import type { Change } from '../src/changes.js';
@@ -250,6 +250,53 @@ describe('every file’s diff in one tab', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(made).toEqual([]);
+  });
+
+  it('marks a session’s files as reviewed, which folds them and passes them over', async () => {
+    const session = (contents: Record<string, string>) =>
+      Object.entries(contents).map(([path, content]) => ({ path, status: 'modified', content }));
+    const box = (path: string) =>
+      file(path).querySelector('input[type="checkbox"]') as HTMLInputElement;
+    const folded = () =>
+      files().filter(
+        (path) => file(path as string).querySelector('[aria-expanded="false"]') !== null,
+      );
+    onTestFinished(() => {
+      localStorage.removeItem('cerebro.reviewed:/r');
+    });
+    changes = session({ 'a.ts': 'a1', 'b.ts': 'b1', 'c.ts': 'c1' }) as Change[];
+    mount({ from: `${BEFORE_SESSION}s1` });
+    await expect.poll(() => made).toContain('b.ts');
+    // Read to its middle and marked: folded, it's still at the top.
+    list().scrollTop = file('b.ts').offsetTop - list().offsetTop + 200;
+    await expect.poll(atTop).toBe('b.ts');
+    await userEvent.click(box('b.ts'));
+    expect(box('b.ts').checked).toBe(true);
+    expect(folded()).toEqual(['b.ts']);
+    await expect.poll(atTop).toBe('b.ts');
+    // Next Difference passes it over.
+    list().scrollTop = 0;
+    await userEvent.click(file('a.ts').querySelector('.playground-all-diffs__name') as Element);
+    await userEvent.click(button('diff.nextDifference'));
+    await expect.poll(inFile).toBe('c.ts');
+    // Changed since, it's to be read again.
+    changes = session({ 'a.ts': 'a1', 'b.ts': 'b2', 'c.ts': 'c1' }) as Change[];
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => box('b.ts').checked).toBe(false);
+    expect(folded()).toEqual(['a.ts']);
+    // Opened again, one reviewed starts folded.
+    await userEvent.click(box('c.ts'));
+    dispose();
+    document.body.replaceChildren();
+    mount({ from: `${BEFORE_SESSION}s1` });
+    await expect.poll(folded).toEqual(['c.ts']);
+  });
+
+  it('has no mark for changes that aren’t a session’s', async () => {
+    changes = modified('a.ts');
+    mount();
+    await expect.poll(files).toEqual(['a.ts']);
+    expect(document.querySelector('input')).toBeNull();
   });
 
   it('is a tab named by what it shows, which its id says', () => {
