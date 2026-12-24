@@ -404,6 +404,53 @@ it('later', () => {});
     expect(await again()).toEqual(["Run 'again.test.ts' Again", 'npx vitest run again.test.ts']);
   });
 
+  it('runs the tests of the package files are in, and gives what they found', async () => {
+    const run = ran();
+    files = {
+      '/r/package.json': declaring('jest'),
+      '/r/p/a/package.json': declaring('vitest'),
+      '/r/p/a/src/x.ts': '',
+      '/r/p/b/y.ts': '',
+    };
+    const folders = ['/r/p/a/src', '/r/p/a', '/r/p', '/r'];
+    const list = host.answers['fs.list'] as (params: { path: string }) => unknown;
+    host.answers['fs.list'] = (params: { path: string }) => {
+      if (!folders.includes(params.path)) throw new Error('ENOENT');
+      return list(params);
+    };
+    host.answers['tests.report'] = () => ({ report: '/t/p.json' });
+    let tell: (method: string, params: unknown) => void = () => undefined;
+    setupTestResults((listener) => (tell = listener), vi.fn());
+    const found = async (paths: string[]) => {
+      run.mockClear();
+      const ended = runs.runPackage('/r', paths);
+      await expect.poll(() => run.mock.calls).toHaveLength(1);
+      tell('tests.reported', { report: '/t/p.json', files: [{ path: '/r/t.ts', tests: [] }] });
+      expect((await ended)?.files.map(({ path }) => path)).toEqual(['/r/t.ts']);
+      return run.mock.calls[0]?.slice(0, 2);
+    };
+    try {
+      expect(await found(['/r/p/a/src/x.ts'])).toEqual(['Tests in a', '/r/p/a']);
+      // Its folder deleted with it.
+      expect(await found(['/r/p/a/old/z.ts'])).toEqual(['Tests in a', '/r/p/a']);
+      expect(await found(['/r/p/a/src/x.ts', '/r/p/b/y.ts'])).toEqual(['Tests in r', '/r']);
+      expect(await found(['/r/x.ts'])).toEqual(['Tests in r', '/r']);
+      // Without a report, nothing's known of them.
+      delete host.answers['tests.report'];
+      expect(await runs.runPackage('/r', ['/r/x.ts'])).toBeUndefined();
+      // Nothing to run them, or to read: not said, as a project may have none.
+      const said = notifications.all.length;
+      files = { '/r/x.ts': '' };
+      expect(await runs.runPackage('/r', ['/r/x.ts'])).toBeUndefined();
+      folders.length = 0;
+      expect(await runs.runPackage('/r', ['/r/x.ts'])).toBeUndefined();
+      expect(notifications.all.length).toBe(said);
+    } finally {
+      host.answers['fs.list'] = list;
+      delete host.answers['tests.report'];
+    }
+  });
+
   it('runs the active file by its command, and says when nothing is known to run it', async () => {
     const run = ran();
     vi.stubGlobal('cerebro', {});

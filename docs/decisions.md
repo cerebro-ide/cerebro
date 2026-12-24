@@ -1900,6 +1900,15 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
     what it put off are what one would want to know first. What they find is told above the buttons
     ("2 errors", "1 new TODO item"), each with Review, which lists them in the Find window, an error with its message, and Commit
     turns to Commit Anyway. It checks again, and commits unless it finds something not told yet.
+  - **Run Tests** (added 2026-12-24), off to start with, as it may take minutes: WebStorm's has one choose
+    what to run; here it's the tests of the package the files committed are in, or of the nearest
+    around them all, so that nothing has to be chosen and one package's commit doesn't wait for the
+    others'. They run as a folder's do, in the Terminal, on what's on disk: what isn't committed too.
+    - They run once the other checks have nothing new to say, as those take seconds. "2 failed tests"
+      stops the commit, and Review shows the Tests tool window. Commit Anyway doesn't run them again,
+      unless a file in the commit has changed since.
+    - Where nothing's known to run them, the commit goes on without a word: a project may have none. A
+      run stopped in the Terminal writes no report, so the commit waits until Skip.
   - A language server may still be loading, up to 30 seconds: after half a second it's said that the
     files are being checked, with Skip to commit without waiting.
 - **Commit Message History** (added 2026-12-23), as WebStorm's: a button beside the options', and Ctrl+M
@@ -1914,7 +1923,7 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   the committer (git's `--author`). Claude's, open to change: a dialog, as menus hold no fields; it's
   shown above the buttons, with Reset, so a commit isn't by someone else unseen; and it's for one
   commit. A name alone is found by git among the authors, or the commit fails, saying so.
-- **Not yet:** partial commits (lines or chunks) and changelists; the check that runs tests.
+- **Not yet:** partial commits (lines or chunks) and changelists.
 
 ## Changing keys on the Keymap page (2026-11-01)
 

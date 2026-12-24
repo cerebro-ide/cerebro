@@ -24,6 +24,8 @@ import {
   toShelve,
   type Turn,
 } from '../src/changes.js';
+import type { RunPackage } from '../src/commit-checks.js';
+import type { FileFound } from '../src/test-results.js';
 import { allDiffsTab, diffPath, diffRange, diffTab } from '../src/tab-ids.js';
 import { DiffWithWorkingTree, setupDiffWithWorkingTree } from '../src/diff-with-working-tree.js';
 import { formatBriefDate, formatCommitDate } from '../src/dates.js';
@@ -239,6 +241,9 @@ let shown = 0;
 let revealed = 0;
 /** What a commit's checks found, reviewed. */
 const reviewed: Occurrences[] = [];
+/** Runs a package's tests before a commit. */
+const runTests = vi.fn<RunPackage>();
+const showTests = vi.fn();
 let activeTab: string | undefined;
 let dispose: (() => void) | undefined;
 
@@ -262,6 +267,7 @@ beforeAll(() => {
     openAt: (at) => void placed.push(at),
     showHistory: (paths) => void histories.push(paths),
     showOccurrences: (found) => void reviewed.push(found),
+    tests: { run: runTests, show: showTests },
   });
   setupDiffWithWorkingTree(services, () => {
     revealed++;
@@ -2069,6 +2075,68 @@ describe('Commit', () => {
     }
   });
 
+  it('runs the package’s tests, where asked to, once the rest has nothing new to say', async () => {
+    const app = `${wt}/src/main/app.ts`;
+    git.disk[app] = '// TODO new\n';
+    const test = (passed?: boolean) => ({
+      name: 'a',
+      groups: [],
+      title: 'a',
+      ...(passed === undefined ? {} : { passed }),
+    });
+    let files: FileFound[] = [
+      { path: 'a', tests: [test(false), test(true), test(), test(false)] },
+      { path: 'b', tests: [], failure: 'No such module' },
+      { path: 'c', tests: [test(true)] },
+    ];
+    const again = () => Promise.resolve();
+    runTests.mockImplementation((worktree) =>
+      Promise.resolve({ worktree, targets: [], again, only: again, files }),
+    );
+    globalSettings.layers.global.set('commit.runTests', true);
+    try {
+      await changesView();
+      await expect.poll(rows).toHaveLength(9);
+      await userEvent.type(message(), 'm');
+      await userEvent.click(commitButton());
+      await expect.poll(found).toEqual(['1 new TODO item Review']);
+      expect(runTests).not.toHaveBeenCalled();
+      await userEvent.click(button('Commit Anyway'));
+      await expect.poll(found).toEqual(['1 new TODO item Review', '3 failed tests Review']);
+      expect(runTests.mock.calls[0]?.[0]).toBe(wt);
+      expect(runTests.mock.calls[0]?.[1]).toContain(app);
+      expect(host.params('git.commit')).toEqual([]);
+      reviewed.length = 0;
+      document.querySelectorAll<HTMLElement>('.playground-commit__found button')[1]?.click();
+      expect(showTests).toHaveBeenCalledOnce();
+      expect(reviewed).toEqual([]);
+      // A file changed since: run again.
+      git.disk[app] = '// TODO new\nlet a;\n';
+      files = files.slice(1);
+      await userEvent.click(button('Commit Anyway'));
+      await expect.poll(found).toEqual(['1 new TODO item Review', '1 failed test Review']);
+      expect(runTests).toHaveBeenCalledTimes(2);
+      // The same: committed, and they aren't.
+      await userEvent.click(button('Commit Anyway'));
+      await expect.poll(() => host.params('git.commit')).toHaveLength(1);
+      expect(runTests).toHaveBeenCalledTimes(2);
+      // Nothing to run them with, and no other check.
+      runTests.mockResolvedValue(undefined);
+      for (const id of ['checkTodo', 'analyzeCode']) {
+        globalSettings.layers.global.set(`commit.${id}`, false);
+      }
+      await userEvent.type(message(), 'n');
+      await userEvent.click(commitButton());
+      await expect.poll(() => host.params('git.commit')).toHaveLength(2);
+      expect(runTests).toHaveBeenCalledTimes(3);
+    } finally {
+      runTests.mockReset();
+      for (const id of ['checkTodo', 'analyzeCode', 'runTests']) {
+        globalSettings.layers.global.reset(`commit.${id}`);
+      }
+    }
+  });
+
   it('turns its checks and the sign-off on and off in the commit options', async () => {
     git.disk[`${wt}/src/main/new.ts`] = '// TODO new\n';
     await changesView();
@@ -2086,6 +2154,7 @@ describe('Commit', () => {
         'Optimize Imports',
         'Analyze Code',
         'Check TODO',
+        'Run Tests',
       ]);
       const flip = async (item: string) => {
         await userEvent.click(menuItem(item));

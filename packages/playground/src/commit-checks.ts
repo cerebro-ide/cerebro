@@ -3,7 +3,8 @@
 // Commit, or in Settings → Version Control → Commit. What they look at, and that both are on to
 // start with, is Claude's choice: errors in the files committed, by their language servers and
 // the project's linters, and the TODO comments the last commit hasn't. Reformat Code and Optimize Imports, off to start with, change
-// the files first (`tidy.ts`).
+// the files first (`tidy.ts`). Run Tests, off to start with too, runs their package's tests, once
+// the other checks have nothing new to say.
 
 import { todosIn } from '@cerebro-ide/ui-editor';
 import type { Problem } from '@cerebro-ide/ui-editor';
@@ -14,13 +15,22 @@ import type { Host } from './environments.js';
 import type { TextMatch } from './find.js';
 import { withLinter } from './linters.js';
 import { globalSettings } from './settings.js';
+import type { TestRun } from './test-results.js';
 import { todosFound } from './todo-words.js';
 
 /** What a check found: its count, "2 errors", and the lines. */
 export interface Finding {
   title: string;
   matches: readonly TextMatch[];
+  /** Of tests that failed: the files they were run on, as they were. They're in the Tests window. */
+  tested?: string;
 }
+
+/** Runs the tests of the package files are in; undefined where nothing's known to run them. */
+export type RunPackage = (
+  worktree: string,
+  paths: readonly string[],
+) => Promise<TestRun | undefined>;
 
 /** The commit options' menu, from the button beside Commit. */
 export const COMMIT_OPTIONS = 'changes/commitOptions';
@@ -36,6 +46,7 @@ export function setupCommitOptions(
     ['optimizeImports', 'Optimize Imports', 'b'],
     ['analyzeCode', 'Analyze Code', 'b'],
     ['checkTodo', 'Check TODO', 'b'],
+    ['runTests', 'Run Tests', 'b'],
   ] as const) {
     const setting = `commit.${option}`;
     commands.register({
@@ -114,15 +125,46 @@ async function newTodos(
     .map((todo) => ({ path, line: todo.line, text: todo.text, ranges: [todo.range] }));
 }
 
-/** Runs the checks that are on, on the files to commit as they're saved. */
+/** The tests of the files' package that failed, as a finding; one whose file couldn't run is one. */
+async function failedTests(
+  run: RunPackage,
+  worktree: string,
+  files: readonly Change[],
+  tested: string,
+): Promise<Finding[]> {
+  const ran = await run(
+    worktree,
+    files.map(({ path }) => `${worktree}/${path}`),
+  );
+  const failed = (ran?.files ?? []).reduce(
+    (sum, { tests, failure }) =>
+      sum +
+      (tests.filter(({ passed }) => passed === false).length || (failure === undefined ? 0 : 1)),
+    0,
+  );
+  return failed > 0 ? [{ title: counted(failed, 'failed test'), matches: [], tested }] : [];
+}
+
+/** Whether the checks found the same. */
+export const sameFound = (a: readonly Finding[], b: readonly Finding[]): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Runs the checks that are on, on the files to commit as they're saved. `told` is what they found
+ * before, if it's been said.
+ */
 export async function commitChecks(
   host: Host,
   worktree: string,
   files: readonly Change[],
+  told: readonly Finding[],
+  run: RunPackage,
 ): Promise<Finding[]> {
   const analyze = globalSettings.get('commit.analyzeCode') === true;
   const todo = globalSettings.get('commit.checkTodo') === true;
-  if (!analyze && !todo) return [];
+  const test = globalSettings.get('commit.runTests') === true && files.length > 0;
+  if (!analyze && !todo && !test) return [];
+  const texts: (string | undefined)[] = [];
   const errors: TextMatch[][] = [];
   const todos: TextMatch[][] = [];
   await Promise.all(
@@ -134,6 +176,7 @@ export async function commitChecks(
         // An image, or a file too large to read: nothing in it to check.
         () => undefined,
       );
+      texts[i] = text;
       if (text === undefined) return;
       [errors[i], todos[i]] = await Promise.all([
         analyze ? errorsIn(host, worktree, path, text) : [],
@@ -144,10 +187,20 @@ export async function commitChecks(
   const errorLines = errors.flat();
   const todoLines = todos.flat();
   const count = errorLines.reduce((sum, { ranges }) => sum + ranges.length, 0);
-  return [
+  const found = [
     ...(count > 0 ? [{ title: counted(count, 'error'), matches: errorLines }] : []),
     ...(todoLines.length > 0
       ? [{ title: counted(todoLines.length, 'new TODO item'), matches: todoLines }]
       : []),
+  ];
+  const others = told.filter(({ tested }) => tested === undefined);
+  // What's found at once is told first: the tests may take minutes.
+  if (!test || (found.length > 0 && !sameFound(found, others))) return found;
+  const tested = JSON.stringify(files.map(({ path, status }, i) => [path, status, texts[i]]));
+  // Committed anyway: not run again on the same files.
+  const before = told.filter((finding) => finding.tested === tested);
+  return [
+    ...found,
+    ...(before.length > 0 ? before : await failedTests(run, worktree, files, tested)),
   ];
 }

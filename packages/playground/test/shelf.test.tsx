@@ -165,6 +165,7 @@ beforeAll(() => {
     openAt: () => undefined,
     showHistory: () => undefined,
     showOccurrences: () => undefined,
+    tests: { run: () => Promise.resolve(undefined), show: () => undefined },
   });
   setupShelf(services, {
     open,

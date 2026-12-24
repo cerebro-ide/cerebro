@@ -673,6 +673,12 @@ setupChanges(services, {
   showOccurrences: (found) => {
     inFindWindow(found, true);
   },
+  tests: {
+    run: (worktree, paths) => runPackage(worktree, paths),
+    show: () => {
+      layout.toolWindows.show('tests');
+    },
+  },
 });
 setupShelf(services, {
   open: openTab,
@@ -2742,7 +2748,7 @@ const openTerminal = () => {
 const { runScript } = setupNpmScripts(services, openTerminal);
 setupLastRun(services);
 setupTestsWindow(services);
-const { testMarks, runTests } = setupTestRuns(services, {
+const { testMarks, runTests, runPackage } = setupTestRuns(services, {
   activeFile: () => activeFile()?.id,
   caretLine: (path) => caretOf(path).line,
   show: openTerminal,

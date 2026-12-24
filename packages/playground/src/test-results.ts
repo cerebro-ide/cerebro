@@ -65,8 +65,8 @@ const namesOf = ({ pattern, group }: Named) => new RegExp(`^${pattern}${group ? 
 /** Whether a test's run had this name, or was in this group. */
 export const isOf = (test: Named, name: string): boolean => namesOf(test).test(name);
 
-/** The runs, by the report each was asked to write. */
-const awaited = new Map<string, AskedRun>();
+/** The runs, by the report each was asked to write, and who waits for what each finds. */
+const awaited = new Map<string, { run: AskedRun; ended: (run: TestRun) => void }>();
 /**
  * By file, then by a test's name after its groups', undefined for one not run yet; another map as a
  * run changes it.
@@ -75,9 +75,11 @@ const results = new ObservableMap<string, ReadonlyMap<string, Result | undefined
 /** How many runs each file's results are from. */
 const runs = new ObservableMap<string, number>();
 
-/** Has a report's results be this run's, once it's written. */
-export function awaitReport(report: string, run: AskedRun): void {
-  awaited.set(report, run);
+/** Has a report's results be this run's, and gives them, once it's written: never, for one stopped. */
+export function awaitReport(report: string, run: AskedRun): Promise<TestRun> {
+  return new Promise((ended) => {
+    awaited.set(report, { run, ended });
+  });
 }
 
 /** Another number once a run of the file's tests has ended. Read reactively. */
@@ -90,8 +92,9 @@ const slashed = (path: string) => path.replaceAll('\\', '/');
 
 /** Keeps what a run found, and says which it was: none, if it wasn't this window's. */
 function reported({ report, files }: TestReport): AskedRun | undefined {
-  const run = awaited.get(report);
-  if (!run) return undefined;
+  const asked = awaited.get(report);
+  if (!asked) return undefined;
+  const { run, ended } = asked;
   awaited.delete(report);
   const found = files.map((file) => {
     const path = slashed(file.path);
@@ -109,13 +112,15 @@ function reported({ report, files }: TestReport): AskedRun | undefined {
     return { file: { ...file, path: target?.path ?? path }, asked };
   });
   for (const { file, asked } of found) keep(file, asked, run.silent);
-  lastRuns.set(run.worktree, {
+  const done: TestRun = {
     ...run,
     files: found.map(({ file, asked }) => ({
       ...file,
       tests: file.tests.filter(({ name, passed }) => passed !== undefined || asked(name)),
     })),
-  });
+  };
+  lastRuns.set(run.worktree, done);
+  ended(done);
   return run;
 }
 
