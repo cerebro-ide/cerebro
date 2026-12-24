@@ -135,6 +135,18 @@ describe('Parameter Info', () => {
     await expect.poll(() => info(root)).not.toBeNull();
   });
 
+  it('shows once a call’s ( is typed, its ) put in with it', async () => {
+    const ask = vi.fn<AskSignatures>(() => Promise.resolve(ADD));
+    const document = new EditorDocument('');
+    const pairs = () => ({ brackets: true, quotes: true });
+    const root = mount({ document, parameterInfo: ask, pairs });
+    await userEvent.click(root.querySelector('.cm-content') as HTMLElement);
+    await userEvent.keyboard('add(');
+    expect(document.text.get().toString()).toBe('add()');
+    await expect.poll(() => info(root), { timeout: PARAMETERS_AFTER * 3 }).not.toBeNull();
+    expect(ask).toHaveBeenLastCalledWith({ line: 0, column: 4 });
+  });
+
   it('stays hidden after Escape, though a , was typed while it showed', async () => {
     const ask = vi.fn<AskSignatures>(() => Promise.resolve(ADD));
     const root = mount({ document: new EditorDocument(TEXT), parameterInfo: ask });

@@ -153,6 +153,17 @@ describe('the diff editor', () => {
     await expect.poll(() => right.querySelector('.cm-diff-word-inserted')?.textContent).toBe('!');
   });
 
+  it('puts in the closing bracket as one’s typed, where asked to', async () => {
+    const onEdit = vi.fn();
+    const pairs = () => ({ brackets: true, quotes: true });
+    const root = mount({ path: 'a.ts', original: '', text: '', onEdit, pairs });
+    await userEvent.click(sides(root)[1]?.querySelector('.cm-line') as Element);
+    await userEvent.keyboard('f(');
+    expect(onEdit).toHaveBeenLastCalledWith('f()');
+    await userEvent.keyboard('1)');
+    expect(onEdit).toHaveBeenLastCalledWith('f(1)');
+  });
+
   it('merges into the right side: typed into, or taking the left’s change by its arrow', async () => {
     const onEdit = vi.fn();
     const root = mount({ path: 'a.txt', original: 'disk\nsame', text: 'memory\nsame', onEdit });

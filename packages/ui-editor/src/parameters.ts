@@ -84,13 +84,13 @@ const shown = StateField.define<Tooltip | null>({
   provide: (field) => showTooltip.from(field),
 });
 
-/** Whether an edit typed a call's `(` or a `,`. */
+/** Whether an edit typed a call's `(`, its `)` put in with it or not, or a `,`. */
 function typedOpener(update: ViewUpdate): boolean {
   return update.transactions.some((tr) => {
     if (!tr.isUserEvent('input.type')) return false;
     let typed = false;
     tr.changes.iterChanges((_from, _to, _at, _end, text) => {
-      if (/[(,]$/.test(text.toString())) typed = true;
+      if (/(?:[(,]|\(\))$/.test(text.toString())) typed = true;
     });
     return typed;
   });

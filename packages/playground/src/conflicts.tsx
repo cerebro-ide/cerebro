@@ -21,7 +21,7 @@ import { askedTabSize } from './editor-config.js';
 import { active, currentHost, hostFor, showError, type Host } from './environments.js';
 import { isImage } from './images.js';
 import { stateOf } from './repository-state.js';
-import { settingsFor } from './settings.js';
+import { pairsTyped, settingsFor } from './settings.js';
 import { refreshAll } from './shelf.js';
 import { todosFound } from './todo-words.js';
 import { editorFontSize } from './viewing.js';
@@ -344,6 +344,7 @@ async function mergeFile(
             fontSize={() => editorFontSize(settings)}
             tabSize={askedTabSize(`${worktree}/${path}`, settings)}
             todos={todosFound}
+            pairs={() => pairsTyped(settings)}
             control={(given) => {
               if (settings.get('diff.merge.autoApplyNonConflicting') === true) {
                 given.applyNonConflicting('all');

@@ -4,7 +4,7 @@
 
 import { Settings, SettingsLayer, SettingsRegistry, type Scope } from '@cerebro-ide/settings';
 import type { TabPolicy } from '@cerebro-ide/layout';
-import type { LineSeparator } from '@cerebro-ide/ui-editor';
+import type { LineSeparator, Pairs } from '@cerebro-ide/ui-editor';
 import { sessionOf } from './agents.js';
 import { PRESETS } from './keymaps.js';
 
@@ -911,6 +911,12 @@ export const tabPolicy = (): TabPolicy => ({
   afterClose: globalSettings.get('editor.tabs.afterClose') as TabPolicy['afterClose'],
   // A session's: closing it by itself would put an agent at work out of sight.
   stays: (id) => sessionOf(id) !== undefined,
+});
+
+/** What's put in with its closing one as it's typed, as Settings' Smart Keys says. */
+export const pairsTyped = (settings: Settings): Pairs => ({
+  brackets: settings.get('editor.pairBrackets') as boolean,
+  quotes: settings.get('editor.pairQuotes') as boolean,
 });
 
 /** The most sticky lines an editor shows, as the settings say: 0 when they aren't shown. */

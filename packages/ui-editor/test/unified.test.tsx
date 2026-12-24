@@ -337,6 +337,18 @@ describe('the unified diff editor', () => {
     await expect.poll(() => root.querySelector('.cm-diff-fold')).toBeNull();
   });
 
+  it('puts in the closing bracket as one’s typed, and types over it once compared again', async () => {
+    const onEdit = vi.fn();
+    const pairs = () => ({ brackets: true, quotes: true });
+    const root = mount({ path: 'a.ts', original: 'a\nb', text: 'a\nb', onEdit, pairs });
+    await userEvent.click(root.querySelectorAll('.cm-line')[1] as Element);
+    await userEvent.keyboard('{End}(');
+    expect(onEdit).toHaveBeenLastCalledWith('a\nb()');
+    await expect.poll(() => root.querySelectorAll('.cm-diff-deleted')).toHaveLength(1);
+    await userEvent.keyboard('1)');
+    expect(onEdit).toHaveBeenLastCalledWith('a\nb(1)');
+  });
+
   it('keeps the first lines of what the text is in at the top, numbered as its lines are', async () => {
     // An added line, one unchanged, and forty more; `Shape` starts at the right's first, `area` at
     // its second.

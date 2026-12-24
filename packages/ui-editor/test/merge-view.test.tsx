@@ -86,6 +86,16 @@ describe('the merge editor', () => {
     expect(colour.backgroundColor).toBe('rgb(56, 85, 112)');
   });
 
+  it('puts in the closing bracket as one’s typed in the result, where asked to', async () => {
+    const pairs = () => ({ brackets: true, quotes: true });
+    const { result, control } = mount({ path: 'a.ts', base: '', yours: '', theirs: '', pairs });
+    await userEvent.click(result.querySelector('.cm-line') as HTMLElement);
+    await userEvent.keyboard('f(1)');
+    expect(control.text()).toBe('f(1)');
+    await userEvent.keyboard('(');
+    expect(control.text()).toBe('f(1)()');
+  });
+
   it('is modified once its result changes, by a change taken or typed, and stays so', async () => {
     const taken = mount({ path: 'a.txt', base, yours: 'A\nb\nc\nd\ne\n', theirs: base });
     taken.control.applyNonConflicting('all');

@@ -5986,7 +5986,9 @@ Claude's choices, open to change.
   an empty pair, and with a selection the pair goes around it. An apostrophe within a word stays alone.
 - **Settings → Editor → General → Smart Keys:** Insert paired brackets and Insert pair quote, both on
   to start with.
-- **Not yet:** in a diff's edited side and a merge's result; the page's other settings (surrounding a
+- **In a diff's edited side and a merge's result too,** as in an editor.
+- **Parameter Info** still shows after a call's `(`, now that its `)` comes with it.
+- **Not yet:** the page's other settings (surrounding a
   selection as a choice of its own, a tag's closing one, which CodeMirror always puts in).
 
 ## Tabs kept open when switching (2026-12-22)
