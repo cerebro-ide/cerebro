@@ -14,6 +14,7 @@ import { openDialog } from '@cerebro-ide/ui-dialog';
 import { resolveConflicts } from './conflicts.js';
 import { saveBeforeGit } from './documents.js';
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
+import { branchField } from './git-options.js';
 import { viewCommits, type HashRange } from './git-log.js';
 import { notifications } from './notifications.js';
 import { globalSettings, save } from './settings.js';
@@ -21,11 +22,16 @@ import { refreshAll } from './shelf.js';
 
 type UpdateMethod = 'merge' | 'rebase';
 
+interface NoUpstream {
+  kind: 'noUpstream';
+  branch: string;
+}
+
 /** What stops an update, or leaves nothing to do. */
 type NotUpdated =
   | { kind: 'unfinished'; state: 'merge' | 'rebase' | 'unmerged' }
   | { kind: 'detached' }
-  | { kind: 'noUpstream'; branch: string }
+  | NoUpstream
   | { kind: 'nothing' };
 
 /** How an update went: the host's `git.update`. */
@@ -39,6 +45,13 @@ type Reset =
   | NotUpdated
   | { kind: 'losing'; upstream: string; head: string; commits: { hash: string; subject: string }[] }
   | { kind: 'reset'; upstream: string; lost: number; restored: boolean };
+
+/** A remote branch to update from in the upstream's place; `track`: made the upstream first. */
+interface UpdateFrom {
+  remote: string;
+  branch: string;
+  track?: boolean;
+}
 
 /** While an update runs. */
 export const updating = signal(false);
@@ -108,6 +121,64 @@ async function askMethod(): Promise<UpdateMethod | 'reset' | undefined> {
   if (silent.peek()) globalSettings.layers.global.set('vcs.showUpdateOptions', false);
   save(globalSettings, ['global']);
   return chosen;
+}
+
+/**
+ * Asks which remote branch to update a branch without an upstream from, as IntelliJ's (its words are
+ * from memory, a claim); undefined when cancelled, null with none to choose from. The one of the same
+ * name to start with, else main or master; tracked from then on if it's the same name's, as an
+ * update from main needn't make Push go there.
+ */
+async function chooseUpstream(
+  host: Host,
+  worktree: string,
+  current: string,
+): Promise<UpdateFrom | undefined | null> {
+  const [{ remotes }, branches] = (await Promise.all([
+    host.request('git.tracking', { path: worktree }),
+    host.request('git.branches', { worktree }),
+  ])) as [{ remotes: string[] }, { ref: string }[]];
+  /** Each remote's branches, by their names here; a remote's own name may have slashes. */
+  const offered = new Map(
+    remotes.flatMap((remote) => {
+      const prefix = `refs/remotes/${remote}/`;
+      return branches.flatMap(({ ref }): [string, UpdateFrom][] => {
+        const branch = ref.slice(prefix.length);
+        return ref.startsWith(prefix) && branch !== 'HEAD'
+          ? [[`${remote}/${branch}`, { remote, branch }]]
+          : [];
+      });
+    }),
+  );
+  if (offered.size === 0) return null;
+  const names = [...offered.keys()].sort();
+  const named = (branch: string) => names.find((name) => offered.get(name)?.branch === branch);
+  const same = named(current);
+  const chosen = signal(same ?? named('main') ?? named('master') ?? '');
+  const track = signal(same !== undefined);
+  return openDialog<UpdateFrom>({
+    title: 'Choose Upstream Branch',
+    width: 480,
+    ok: {
+      label: 'Update',
+      enabled: () => offered.has(chosen.get()),
+      accept: () => ({ ...(offered.get(chosen.peek()) as UpdateFrom), track: track.peek() }),
+    },
+    content: () => [
+      <p>{current} has no tracked branch. Update it from:</p>,
+      branchField(chosen, () => names),
+      <label class="playground-rollback__option playground-update__silent">
+        <input
+          type="checkbox"
+          checked={() => track.get()}
+          on:change={(event) => {
+            track.set((event.currentTarget as HTMLInputElement).checked);
+          }}
+        />
+        Set as the tracked branch
+      </label>,
+    ],
+  }).result;
 }
 
 /** What the Conflicts dialog says over the list during an update, as IntelliJ's. */
@@ -242,10 +313,15 @@ async function report(
 
 /**
  * Resets a worktree's branch to its upstream, local changes kept; asks first when commits the upstream
- * hasn't would be lost, naming them.
+ * hasn't would be lost, naming them. Or to `from`. A branch without an upstream is given back.
  */
-async function resetToUpstream(host: Host, worktree: string, save: 'shelve' | 'stash') {
-  const params = { path: worktree, save };
+async function resetToUpstream(
+  host: Host,
+  worktree: string,
+  save: 'shelve' | 'stash',
+  from?: UpdateFrom,
+): Promise<NoUpstream | undefined> {
+  const params = { path: worktree, save, ...(from ? { from } : {}) };
   let went = (await host.request('git.resetToUpstream', params)) as Reset;
   // Asked again if HEAD has moved meanwhile.
   while (went.kind === 'losing') {
@@ -270,12 +346,13 @@ async function resetToUpstream(host: Host, worktree: string, save: 'shelve' | 's
       ],
       ok: { label: 'Reset', accept: () => true },
     }).result;
-    if (!sure) return;
+    if (!sure) return undefined;
     went = (await host.request('git.resetToUpstream', { ...params, losing: head })) as Reset;
   }
+  if (went.kind === 'noUpstream') return went;
   if (went.kind !== 'reset') {
     await report(worktree, went, save);
-    return;
+    return undefined;
   }
   notifications.notify({
     title: `Reset to ${went.upstream}`,
@@ -283,16 +360,20 @@ async function resetToUpstream(host: Host, worktree: string, save: 'shelve' | 's
     group: 'update',
   });
   if (!went.restored) await restoredWithConflicts(worktree, 'update', save);
+  return undefined;
 }
 
-/** Merges the upstream, or another remote branch, or rebases on it, through its conflicts to its end. */
+/**
+ * Merges the upstream, or another remote branch, or rebases on it, through its conflicts to its end.
+ * A branch without an upstream is given back.
+ */
 async function takeUpstream(
   host: Host,
   worktree: string,
   method: UpdateMethod,
   save: 'shelve' | 'stash',
-  from?: { remote: string; branch: string },
-): Promise<void> {
+  from?: UpdateFrom,
+): Promise<NoUpstream | undefined> {
   let updated = (await host.request('git.update', {
     path: worktree,
     method,
@@ -309,7 +390,9 @@ async function takeUpstream(
       resume: updated.resume,
     })) as Updated;
   }
+  if (updated.kind === 'noUpstream') return updated;
   await report(worktree, updated, save);
+  return undefined;
 }
 
 /**
@@ -335,8 +418,16 @@ export async function updateProject(
   updating.set(true);
   try {
     await saveBeforeGit();
-    if (method === 'reset') await resetToUpstream(host, worktree, saveChanges);
-    else await takeUpstream(host, worktree, method, saveChanges, from);
+    const go = (at?: UpdateFrom) =>
+      method === 'reset'
+        ? resetToUpstream(host, worktree, saveChanges, at)
+        : takeUpstream(host, worktree, method, saveChanges, at);
+    const alone = await go(from);
+    if (alone) {
+      const chosen = await chooseUpstream(host, worktree, alone.branch);
+      if (chosen) await go(chosen);
+      else if (chosen === null) await report(worktree, alone, saveChanges);
+    }
   } catch (error) {
     // Git's words: the fetch failed, or the merge or rebase couldn't start.
     notifications.notify({

@@ -7580,8 +7580,8 @@ are from its source (`GitUpdateProcess`, `GitMergeUpdater`, `GitRebaseUpdater`,
   Stash). Global, as Use credential helper is (Cerebro's choice, open to change: IntelliJ keeps
   them by project).
 - **What it does,** as IntelliJ's `GitUpdateProcess`, in the host (`update.ts`):
-  - it won't start during a merge or a rebase, or with files unmerged; nor in a detached HEAD, nor
-    on a branch with no upstream;
+  - it won't start during a merge or a rebase, or with files unmerged; nor in a detached HEAD; on a
+    branch with no upstream it asks for one (below);
   - it fetches the upstream's remote, all of it, as IntelliJ's, with the same login as Push (see
     "Logging in to remotes"); with nothing new upstream, it stops there;
   - local changes in the way are saved first under IntelliJ's message ("Uncommitted changes before
@@ -7599,7 +7599,7 @@ are from its source (`GitUpdateProcess`, `GitMergeUpdater`, `GitRebaseUpdater`,
 - **How it went,** in IntelliJ's words: "2 files updated in 1 commit", with View Commits (below);
   "Nothing to update"; "Cannot update" with why ("You have unfinished merge. These
   conflicts must be resolved before update.", and its rebase's and unmerged files' words, "main has
-  no tracked branch"); "Cannot Update: No Current Branch"; "Update failed" with git's words. When
+  no tracked branch" where there's no remote branch to choose); "Cannot Update: No Current Branch"; "Update failed" with git's words. When
   saved changes didn't go back over the update: "Local changes were not restored", "Before update
   your uncommitted changes were saved to shelf." (or stash), with View saved changes…, which shows
   the Commit window's Shelf or Stash tab. Errors stay, as IntelliJ's sticky balloons.
@@ -7627,8 +7627,13 @@ are from its source (`GitUpdateProcess`, `GitMergeUpdater`, `GitRebaseUpdater`,
   while it asks, it asks again. Local changes are kept, saved and put back only where they're in the
   way (`git reset --keep`, then as Smart Reset). The details are Claude's, open to change; Don't show
   again went from the dialog's foot to under the two ways to update, to make room.
-- **Not yet:** Branch Default, Choose upstream branch (on "no tracked branch"),
-  the warning before rebasing published commits, and several repositories at once. (Unshelving a
+- **Choose Upstream Branch** (added 2026-12-24), on a branch with no tracked branch, as IntelliJ's
+  (that it asks; its look and words are Claude's): the remote branch to update from, suggested as
+  it's typed, and Set as the tracked branch. It starts with the remote branch of the same name, else
+  main or master. Tracking is ticked to start with only for the same name's: a side branch updated
+  from main shouldn't push there from then on. It's set once the fetch has gone through. Reset to
+  the Remote Branch asks it too. Claude's choices, open to change.
+- **Not yet:** Branch Default, the warning before rebasing published commits, and several repositories at once. (Unshelving a
   hunk whose lines moved, left out before, applies since 2026-11-13: decision "The shelf and the stash".)
 
 ## Reformat Code (2026-11-04)

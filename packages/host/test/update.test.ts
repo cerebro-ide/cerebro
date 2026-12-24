@@ -113,6 +113,24 @@ describe('updating the project, with real git', () => {
     expect(await update(repo, { ...rebase, from }, git, git)).toEqual({ kind: 'nothing' });
   });
 
+  it('makes the remote branch chosen the upstream when asked, updating or resetting', async () => {
+    const { repo, upstream } = cloned();
+    upstream('theirs');
+    const tracked = (branch: string) =>
+      run(repo, 'for-each-ref', '--format=%(upstream:short)', `refs/heads/${branch}`).trim();
+    const from = { remote: 'origin', branch: 'main', track: true };
+    run(repo, 'checkout', '-q', '--no-track', '-b', 'alone');
+    expect(await update(repo, { ...merge, from }, git, git)).toMatchObject({ kind: 'updated' });
+    expect(tracked('alone')).toBe('origin/main');
+    run(repo, 'checkout', '-q', '--no-track', '-b', 'other', 'HEAD~1');
+    const save = 'shelve' as const;
+    expect(
+      await resetToUpstream(repo, { save, from: { ...from, track: false } }, git, git),
+    ).toMatchObject({ kind: 'reset', upstream: 'origin/main' });
+    expect(tracked('other')).toBe('');
+    expect(subjects(repo)[0]).toBe('theirs');
+  });
+
   it('merges another remote branch when asked (the branches popup’s Pull into Current Using Merge)', async () => {
     const { repo, upstream } = cloned();
     upstream('theirs');

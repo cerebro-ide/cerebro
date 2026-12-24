@@ -85,6 +85,7 @@ import {
   type Resume,
   type SaveChanges,
   type Saved,
+  type UpdateFrom,
   type UpdateMethod,
 } from './update.js';
 import { blame, lastCommitOf, MOVEMENTS, type BlameOptions } from './blame.js';
@@ -1041,6 +1042,15 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('git.unmerged', (params) => unmerged(text(params, 'path'), git));
   // Update Project: the branch from its upstream, merged or rebased, local changes in the way saved
   // meanwhile (shelved or stashed).
+  /** The remote branch an update is from, if not the upstream: Pull's with --rebase, or one chosen. */
+  const updateFrom = (params: unknown): { from?: UpdateFrom } => {
+    const from = (params as { from?: unknown }).from as Partial<UpdateFrom> | undefined;
+    if (from === undefined) return {};
+    if (typeof from.remote !== 'string' || typeof from.branch !== 'string') {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'from must name a remote and a branch');
+    }
+    return { from: { remote: from.remote, branch: from.branch, track: from.track === true } };
+  };
   connection.onRequest('git.update', (params) => {
     const worktree = text(params, 'path');
     const p = params as { method?: unknown; save?: unknown };
@@ -1050,23 +1060,10 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (p.save !== 'shelve' && p.save !== 'stash') {
       throw new ResponseError(ErrorCodes.InvalidParams, 'save must be shelve or stash');
     }
-    // Pull's with --rebase: from the remote branch chosen.
-    const from = (params as { from?: unknown }).from as
-      { remote?: unknown; branch?: unknown } | undefined;
-    if (
-      from !== undefined &&
-      (typeof from.remote !== 'string' || typeof from.branch !== 'string')
-    ) {
-      throw new ResponseError(ErrorCodes.InvalidParams, 'from must name a remote and a branch');
-    }
     const method: UpdateMethod = p.method;
     const save: SaveChanges = p.save;
-    const options = {
-      method,
-      save,
-      ...(from ? { from: { remote: from.remote as string, branch: from.branch as string } } : {}),
-    };
-    return recording(worktree, from ? 'Pull' : 'Update Project', git, () =>
+    const options = { method, save, ...updateFrom(params) };
+    return recording(worktree, options.from ? 'Pull' : 'Update Project', git, () =>
       update(worktree, options, git, remote),
     );
   });
@@ -1077,7 +1074,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (save !== 'shelve' && save !== 'stash') {
       throw new ResponseError(ErrorCodes.InvalidParams, 'save must be shelve or stash');
     }
-    const options = { save, ...(typeof losing === 'string' ? { losing } : {}) } as const;
+    const options = {
+      save,
+      ...(typeof losing === 'string' ? { losing } : {}),
+      ...updateFrom(params),
+    } as const;
     return recording(worktree, 'Git reset', git, () =>
       resetToUpstream(worktree, options, git, remote),
     );

@@ -22,10 +22,15 @@ import {
 /** HEAD before and after an update. */
 const RANGE = { start: 'a1', end: 'b2' };
 
+/** A branch without an upstream: updates only from a branch chosen. */
+const ALONE = { kind: 'noUpstream', branch: 'side' };
+
 const git = {
   updated: { kind: 'nothing' } as unknown,
   /** How resetting to the upstream goes, each time it's asked. */
   reset: [] as unknown[],
+  remotes: [] as string[],
+  branches: [] as string[],
   /** Held until it resolves: an update under way. */
   hold: undefined as Promise<void> | undefined,
   /** The files in conflict, and how the update goes on once none is. */
@@ -34,8 +39,9 @@ const git = {
 };
 const host = new FakeHost({
   'git.state': () => ({ conflicts: git.conflicted.length > 0 }),
-  'git.update': async () => {
+  'git.update': async ({ from }: { from?: unknown }) => {
     await git.hold;
+    if (from && git.updated === ALONE) return { kind: 'nothing' };
     if (git.updated instanceof Error) throw git.updated;
     return git.updated;
   },
@@ -53,6 +59,8 @@ const host = new FakeHost({
     git.conflicted = [];
     return null;
   },
+  'git.tracking': () => ({ remotes: git.remotes }),
+  'git.branches': () => git.branches.map((ref) => ({ ref })),
   'git.shelves': () => [],
   'git.stashes': () => [],
 });
@@ -81,6 +89,8 @@ beforeEach(() => {
   workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
   git.updated = { kind: 'nothing' };
   git.hold = undefined;
+  git.remotes = [];
+  git.branches = [];
   git.conflicted = [];
   shown.length = 0;
 });
@@ -155,6 +165,85 @@ describe('Update Project', () => {
       { path: '/r', method: 'rebase', save: 'shelve', from: { remote: 'upstream', branch: 'dev' } },
     ]);
     expect(document.querySelector('.cerebro-dialog')).toBeNull();
+  });
+
+  it('asks which remote branch to update a branch without an upstream from', async () => {
+    git.updated = ALONE;
+    git.remotes = ['origin', 'team/fork'];
+    git.branches = [
+      'refs/heads/side',
+      'refs/remotes/origin/HEAD',
+      'refs/remotes/origin/main',
+      'refs/remotes/team/fork/side',
+    ];
+    silently();
+    const ask = async () => {
+      await expect.poll(() => commands.isEnabled('vcs.update')).toBe(true);
+      host.asked.length = 0;
+      commands.execute('vcs.update');
+      const box = await dialog();
+      await expect.poll(() => box.textContent).toContain('side has no tracked branch.');
+      return {
+        field: box.querySelector('input[aria-label="Branch"]') as HTMLInputElement,
+        track: box.querySelector('input[type="checkbox"]') as HTMLInputElement,
+      };
+    };
+    // The one of its name, tracked from then on.
+    let { field, track } = await ask();
+    expect([field.value, track.checked]).toEqual(['team/fork/side', true]);
+    await userEvent.fill(field, 'origin/HEAD');
+    await expect
+      .poll(async () =>
+        [...(await dialog()).querySelectorAll('button')].find((b) => b.textContent === 'Update'),
+      )
+      .toMatchObject({ disabled: true });
+    await userEvent.fill(field, 'team/fork/side');
+    await press('Update');
+    await expect.poll(() => last()?.title).toBe('Nothing to update');
+    expect(host.params('git.update')).toEqual([
+      { path: '/r', method: 'merge', save: 'shelve' },
+      {
+        path: '/r',
+        method: 'merge',
+        save: 'shelve',
+        from: { remote: 'team/fork', branch: 'side', track: true },
+      },
+    ]);
+    // Without one, main, not tracked unless asked.
+    git.branches.pop();
+    ({ field, track } = await ask());
+    expect([field.value, track.checked]).toEqual(['origin/main', false]);
+    await userEvent.click(track);
+    await press('Update');
+    await expect
+      .poll(() => host.params('git.update')[1])
+      .toMatchObject({ from: { remote: 'origin', branch: 'main', track: true } });
+    git.branches = ['refs/remotes/origin/master'];
+    expect((await ask()).field.value).toBe('origin/master');
+    await press('Cancel');
+    git.branches = ['refs/remotes/origin/dev'];
+    expect((await ask()).field.value).toBe('');
+    await press('Cancel');
+    await expect.poll(() => commands.isEnabled('vcs.update')).toBe(true);
+    expect(host.params('git.update')).toHaveLength(1);
+  });
+
+  it('asks it for Reset to the Remote Branch too', async () => {
+    git.remotes = ['origin'];
+    git.branches = ['refs/remotes/origin/side'];
+    git.reset = [ALONE, { kind: 'nothing' }];
+    commands.execute('vcs.update');
+    await dialog();
+    await press('Reset to the Remote Branch');
+    await expect.poll(async () => (await dialog()).textContent).toContain('no tracked branch');
+    await press('Update');
+    await expect
+      .poll(() => host.params('git.resetToUpstream')[1])
+      .toEqual({
+        path: '/r',
+        save: 'shelve',
+        from: { remote: 'origin', branch: 'side', track: true },
+      });
   });
 
   it('does nothing when the dialog is cancelled', async () => {

@@ -190,6 +190,13 @@ const stopped = (resume: Resume): Updated => ({
   resume,
 });
 
+/** A remote branch to update from in the upstream's place; `track`: made the upstream first. */
+export interface UpdateFrom {
+  remote: string;
+  branch: string;
+  track?: boolean;
+}
+
 /**
  * The upstream's name, or the remote branch's given, its remote just fetched; or what stops an update
  * before it starts.
@@ -198,7 +205,7 @@ async function fetched(
   worktree: string,
   run: Git,
   remote: Git,
-  from?: { remote: string; branch: string },
+  from?: UpdateFrom,
 ): Promise<string | NotStarted> {
   const state = await unfinished(worktree, run);
   if (state) return { kind: 'unfinished', state };
@@ -223,6 +230,7 @@ async function fetched(
   await remote(worktree, ['fetch', '--quiet', '--end-of-options', upstreamRemote], {
     GIT_TERMINAL_PROMPT: '0',
   });
+  if (from?.track) await run(worktree, ['branch', `--set-upstream-to=${upstream}`, branch]);
   return upstream;
 }
 
@@ -235,7 +243,7 @@ export async function update(
   options: {
     method: UpdateMethod;
     save: SaveChanges;
-    from?: { remote: string; branch: string };
+    from?: UpdateFrom;
     now?: Date;
   },
   run: Git,
@@ -294,17 +302,17 @@ export async function continueUpdate(worktree: string, resume: Resume, run: Git)
 }
 
 /**
- * Resets the checked-out branch to its upstream, just fetched (Update Project's Reset to the Remote
- * Branch). Commits it would lose are given back instead, unless `losing` is the HEAD they were agreed
+ * Resets the checked-out branch to its upstream, or `from`, just fetched (Update Project's Reset to
+ * the Remote Branch). Commits it would lose are given back instead, unless `losing` is the HEAD they were agreed
  * to be lost from. Local changes are kept: saved, as `save` says, only if they're in the way.
  */
 export async function resetToUpstream(
   worktree: string,
-  options: { save: SaveChanges; losing?: string; now?: Date },
+  options: { save: SaveChanges; losing?: string; from?: UpdateFrom; now?: Date },
   run: Git,
   remote: Git,
 ): Promise<ResetToUpstream> {
-  const ref = await fetched(worktree, run, remote);
+  const ref = await fetched(worktree, run, remote, options.from);
   if (typeof ref !== 'string') return ref;
   const [head, to, name] = (
     await Promise.all([
