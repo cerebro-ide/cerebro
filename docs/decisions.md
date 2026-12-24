@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [Typos (2026-12-24)](#typos-2026-12-24): misspelled words marked in comments, strings, declared names and Markdown, by Chromium's own checker; Alt+Enter's suggestions and Save to dictionary; Settings → Editor → Proofreading
 - [Actions on Save (2026-12-24)](#actions-on-save-2026-12-24): Reformat code and Optimize imports as a file's saved, or before a commit, from its language server, off to start with; and on what's selected in the Project view
 - [Files' encodings (2026-12-23)](#files-encodings-2026-12-23): told by a file's bytes, and kept as it's saved; the status bar's menu converts it, or reads it in another
 - [Find Usages in the Find window (2026-12-23)](#find-usages-in-the-find-window-2026-12-23): the lines, by folder and file, on Alt+F7; Show Usages, the popup, on Ctrl+Alt+F7
@@ -112,7 +113,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Settings in Find Action (2026-12-24)](#settings-in-find-action-2026-12-24): found after the actions; on or off turned there, any other opened in Settings
-- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's and Jest's, one, a group or a whole file, in the file's tab of the Terminal
+- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's and Jest's, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests
 - [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
@@ -4846,6 +4847,36 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## Typos (2026-12-24)
+
+WebStorm's Typo inspection, on by default: a misspelled word in what an agent (or a person) wrote is
+seen while reading it. Claude's choices, open to change; WebStorm's words and behaviour are from
+memory, a claim.
+
+- **Chromium's spell checker, which Electron has,** asked by the page through the preload
+  (`webFrame.isWordMisspelled`): no dependency, no dictionary to ship. A word took about 0.1 ms, and
+  each is asked about once (measured in the sandboxed app). Rejected: a JavaScript spell checker
+  with its dictionaries, a dependency for what's there already.
+- **American and British English together:** a word either knows is right (measured: "color" and
+  "colour" both pass). On macOS the system's checker is used, which finds the language itself.
+- **The dictionaries come from Google's server** the first time, as Electron's documentation says of
+  its checker, and are kept; Electron already did so for American English. Only the dictionaries are
+  asked for: the words are checked on the machine. Until they're there, nothing is marked; the page
+  tries for a minute, then not until its next start.
+- **What's checked:** comments, strings of several words, names where they're declared, and the prose
+  of Markdown and JSX. **Passed over:** words under four letters, in capitals or with capitals inside,
+  what looks like code (paths, addresses, `snake_case`, what's in backticks), and the names the file
+  itself has.
+- **Programmers' words** (`worktree`, `stdout`) are a list of Cerebro's own in
+  `playground/src/spelling.ts`, picked from what its own 850 files had marked and other common ones.
+- **The mark** is a green wave, apart from errors' and warnings', and the pointer on it says "Typo: In
+  word '…'". Alt+Enter offers the checker's suggestions, and Save to dictionary. In a name where
+  it's declared, a suggestion renames it everywhere, as Rename does, so no use of it is left behind.
+- **Settings → Editor → Proofreading:** Check spelling, and the accepted words, for every project.
+- **Not yet:** typos in diffs and in the commit message; names in languages whose grammar doesn't
+  tell a declaration; typos in the file's counts, F2 and the Problems window; the bulb at a typo; a
+  project's own dictionary; other languages.
+
 ## Actions on Save (2026-12-24)
 
 WebStorm's Settings → Tools → Actions on Save, and the two commit options like it: what an agent
@@ -5068,7 +5099,10 @@ WebStorm parity, Claude's choices, open to change. How an editor looks, for one 
 - **The same pieces as the diffs' Appearance** (decision "The diff viewer, as IntelliJ's"). An
   editor's guides are its file's indent apart, as the status bar says it, and run on beside the code
   vision over a line; a diff's stay a tab size apart, broken at the room it leaves.
-- **Not yet:** the scheme's colour for the guide the caret is in; whitespace by place (leading,
+- **The guide of the caret's block** is in a brighter colour (added 2026-12-24), in an editor: the block
+  its line opens or closes, else the innermost around it, so it's seen how far a block goes. IntelliJ
+  marks one only with the caret in the guide's own column, a claim; the two colours are Claude's.
+- **Not yet:** whitespace by place (leading,
   inner, trailing); the rest of WebStorm's submenu.
 
 ## Annotate in a diff (2026-12-23)
@@ -6066,7 +6100,24 @@ change.
   place of the last.
 - **A test file whose path isn't plain** (npm scripts, below) has no triangles, as a path with `[id]`
   or a space: its path is given to the shell as it is.
-- **Not yet:** the results as a tree; Playwright's in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
+- **The Tests tool window** (added 2026-12-24), after WebStorm's Run window, from memory, a claim: the
+  worktree's last run as a tree of its files, groups and tests, each with whether it passed and how long
+  it took, and beside it what the one selected failed with, its places links.
+  - It opens as a run ends, on the first test that failed, beside the Terminal rather than in place of
+    it: the Terminal is where the run prints, and may be in use. The focus stays where it was.
+  - Rerun Tests, and **Rerun Failed Tests**: those alone, by their names, or the whole file for more
+    than 20 of them, as a shell's line has an end (the number's a guess). Show Passed and Show Ignored
+    are kept; both are on, so a run that passed says what it ran.
+  - A file that couldn't be loaded says why: its runner reports no tests for it (measured).
+  - **A folder's tests** (added 2026-12-24): Run Tests in the Project view's menu, on a folder or the
+    worktree's own, and Run '…' on a test file. A folder is its runner's to look through, in the
+    package nearest above it; every file's results are in the tree, and in its gutter. Rerun Failed
+    Tests then names those of up to 20 files, or runs it all again; Jest takes one pattern for them all,
+    so another file's test of the same name is run too.
+  - A failure is shown without its trace's calls in `node_modules` and in Node, which were nine of
+    Vitest's ten (measured). Vitest's report has no comparison of the two values; its Terminal does.
+  - A test is gone to by its name in the file as it is by then, or the file is opened.
+- **Not yet:** the tree while the tests run; a run stopped from it; Playwright's in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)

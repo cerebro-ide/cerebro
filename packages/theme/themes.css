@@ -66,6 +66,8 @@
   --cerebro-editor-brace-unmatched: #5e3838;
   /* TODO comments: from memory of IntelliJ's themes, a claim. */
   --cerebro-editor-todo: #8bb33d;
+  /* A typo's wave: a green, from memory of IntelliJ's, a claim. */
+  --cerebro-editor-typo: #659c6b;
   /* Their marks on the scrollbar: the same attributes' ERROR_STRIPE_COLOR (IslandSchemeDark.xml). */
   --cerebro-editor-usage-stripe: #5b786a;
   --cerebro-editor-usage-stripe-write: #ba6387;
@@ -138,6 +140,7 @@
   /* Whitespace shown, and indent guides: IslandSchemeDark.xml's WHITESPACES and INDENT_GUIDE. */
   --cerebro-whitespace: #6f737a;
   --cerebro-indent-guide: #323438;
+  --cerebro-indent-guide-caret: #5a5d63;
   /* Changes, in a diff and in the merge window, from IntelliJ's Darcula scheme
      (DefaultColorSchemesManager.xml), and the band of unchanged lines folded in a diff, its
      Islands Dark scheme's DIFF_SEPARATORS_BACKGROUND; the line where a change has none, and the
@@ -330,6 +333,8 @@
   --cerebro-editor-brace-unmatched: #ffcccc;
   /* TODO comments: from memory of IntelliJ's themes, a claim. */
   --cerebro-editor-todo: #008dde;
+  /* A typo's wave: a green, from memory of IntelliJ's, a claim. */
+  --cerebro-editor-typo: #5fa364;
   /* Their marks on the scrollbar: the same attributes' ERROR_STRIPE_COLOR (expUI_lightScheme.xml). */
   --cerebro-editor-usage-stripe: #d0a1ff;
   --cerebro-editor-usage-stripe-write: #f0a8d2;
@@ -396,6 +401,7 @@
      (DefaultColorSchemesManager.xml) and expUI_lightScheme.xml's INDENT_GUIDE. */
   --cerebro-whitespace: #adadad;
   --cerebro-indent-guide: #ebecf0;
+  --cerebro-indent-guide-caret: #a8adbd;
   /* Changes, in a diff and in the merge window, from IntelliJ's light schemes (the New UI's
      modified and DIFF_SEPARATORS_BACKGROUND, the Default scheme's others); the line where a change
      has none, and the controls' hover, not measured. */

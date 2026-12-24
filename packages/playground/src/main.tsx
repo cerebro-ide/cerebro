@@ -124,6 +124,7 @@ import { setupDelete } from './delete-file.js';
 import { scriptMarks, setupNpmScripts } from './npm-scripts.js';
 import { runsOf, setupTestResults } from './test-results.js';
 import { setupTestRuns } from './test-runs.js';
+import { setupTestsWindow, TestsView } from './tests-window.js';
 import { setupLastRun } from './last-run.js';
 import { onMoved, setupRenameFile } from './rename-file.js';
 import { committedOf, committedText } from './committed.js';
@@ -139,6 +140,7 @@ import {
 } from './structure-view.js';
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
+import { misspelled, setupSpelling, typoActions } from './spelling.js';
 import { todosFound } from './todo-words.js';
 import { setupTodos, TODO_FILTER, TodoTabs, TodoView } from './todo.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
@@ -1185,6 +1187,7 @@ const relatedPlaces = {
     navigation.open({ id: path, title: path.slice(path.lastIndexOf('/') + 1) });
   },
 };
+setupSpelling();
 setupGoToTest(services, relatedPlaces);
 setupRelatedFiles(services, {
   ...relatedPlaces,
@@ -1783,7 +1786,15 @@ if (currentHost()) {
     });
   setupIndexing(fromHosts);
   setupServerChanges(fromHosts);
-  setupTestResults(fromHosts);
+  setupTestResults(fromHosts, (worktree) => {
+    if (workspace.active?.id !== worktree) return;
+    if (!layout.toolWindows.windows.has('tests')) {
+      // Beside the Terminal, which the tests ran in.
+      const place = { anchor: 'bottom', slot: 'secondary' } as const;
+      layout.toolWindows.register({ id: 'tests', title: 'Tests', ...place, icon: 'tests' });
+    }
+    layout.toolWindows.show('tests');
+  });
   setupSessions((listener) => app.host.onNotification(listener), {
     moved: (project) => void environments.readWorktrees(project),
     running: sessionRunning,
@@ -2680,6 +2691,7 @@ const openTerminal = () => {
 };
 const { runScript } = setupNpmScripts(services, openTerminal);
 setupLastRun(services);
+setupTestsWindow(services);
 const { testMarks, runTests } = setupTestRuns(services, {
   activeFile: () => activeFile()?.id,
   caretLine: (path) => caretOf(path).line,
@@ -2812,6 +2824,7 @@ function Content(props: { id: string }) {
   if (props.id === 'hierarchy') {
     return <HierarchyView services={services} open={navigation.openAt} />;
   }
+  if (props.id === 'tests') return <TestsView services={services} open={navigation.openAt} />;
   if (props.id === 'documentation') {
     return (
       <DocumentationWindow
@@ -3043,7 +3056,15 @@ function Code(props: { path: string; env: string }) {
                   onContextActions: (
                     at: { line: number; column: number },
                     caret: Pick<Element, 'getBoundingClientRect'>,
-                  ) => void navigation.contextActions(asked(state, at), caret, state),
+                  ) => {
+                    const here = asked(state, at);
+                    void navigation.contextActions(
+                      here,
+                      caret,
+                      state,
+                      typoActions(here, (at, name) => navigation.rename(at, name)),
+                    );
+                  },
                   hasContextActions: (at: { line: number; column: number }) =>
                     navigation.hasContextActions(asked(state, at)),
                   usages: (at: { line: number; column: number }) =>
@@ -3127,6 +3148,7 @@ function Code(props: { path: string; env: string }) {
             stickyLines={() => stickyLinesMost(settings)}
             tabSize={() => tabSizeFor(props.path, settings)}
             todos={todosFound}
+            typos={() => misspelled.get()}
             indent={indent}
             detectIndent={() =>
               detecting(settings) && !declined.has(props.path) && !indentSaid(props.path)

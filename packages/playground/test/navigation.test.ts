@@ -952,6 +952,21 @@ describe('context actions', () => {
     place.remove();
   });
 
+  it('lists what else can be done there last, and runs it', async () => {
+    const doc = new EditorDocument('walk()\n');
+    answers = { 'lsp.contextActions': [fix] };
+    const place = caret();
+    const run = vi.fn();
+    const here = { path: '/r/a.py', text: 'walk()\n', line: 0, column: 2 };
+    const done = nav.contextActions(here, place, doc, [{ title: 'Save', run }]);
+    expect(await popupItems()).toEqual(['from lib import walk', 'Save']);
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    await done;
+    expect(run).toHaveBeenCalledOnce();
+    expect(doc.content()).toBe('walk()\n');
+    place.remove();
+  });
+
   it('makes none in text changed since, or when none is chosen', async () => {
     const doc = new EditorDocument('walk()\n');
     const here = { path: '/r/a.py', text: 'walk()\n', line: 0, column: 2 };

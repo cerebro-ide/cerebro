@@ -115,4 +115,46 @@ describe('indent guides', () => {
     view?.destroy();
     expect(await guides(doc, fold(0, doc.length))).toHaveLength(0);
   });
+
+  it('marks the guide of the block the caret is in, in an editor', async () => {
+    const lines = ['f {', '  if {', '    b', '', '    c', '  }', '  d', '}', ''];
+    /** The marked guide's column, and its lines, with the caret at the end of a line. */
+    const marked = async (doc: string, caret: number) => {
+      const editor = (view ??= new EditorView({
+        parent: document.body,
+        extensions: [
+          editorAppearance({ indentGuides: () => true }),
+          EditorView.theme({ '&': { maxHeight: '300px' }, '.cm-scroller': { overflow: 'auto' } }),
+        ],
+      }));
+      editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: doc } });
+      editor.dispatch({ selection: { anchor: editor.state.doc.line(caret).to } });
+      await frame();
+      await frame();
+      const [left, top] = [editor.coordsAtPos(0)?.left ?? 0, editor.documentTop];
+      const found = [...editor.dom.querySelectorAll('.cm-indentGuide--caret')].map((guide) => {
+        const box = guide.getBoundingClientRect();
+        return {
+          column: Math.round((box.left - left) / editor.defaultCharacterWidth),
+          line: editor.state.doc.lineAt(editor.lineBlockAtHeight(box.top - top + 2).from).number,
+        };
+      });
+      return `${[...new Set(found.map(({ column }) => column))].join()}: ${found.map(({ line }) => line).join()}`;
+    };
+    const at = (caret: number) => marked(lines.join('\n'), caret);
+    // The block a line opens or closes, else the one around it.
+    expect(await at(1)).toBe('0: 2,3,4,5,6,7');
+    expect(await at(2)).toBe('2: 3,4,5');
+    expect(await at(4)).toBe('2: 3,4,5');
+    expect(await at(6)).toBe('2: 3,4,5');
+    expect(await at(7)).toBe('0: 2,3,4,5,6,7');
+    // In none.
+    expect(await at(9)).toBe(': ');
+    expect(await marked('\n', 1)).toBe(': ');
+    // As far as is drawn, of a long one.
+    const long = await marked(`f {\n${'  a\n'.repeat(500)}}`, 1);
+    expect(long).toMatch(/^0: 2,3,4,/);
+    const colour = view?.dom.querySelector('.cm-indentGuide--caret') as Element;
+    expect(getComputedStyle(colour).backgroundColor).toBe('rgb(90, 93, 99)');
+  });
 });

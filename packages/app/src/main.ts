@@ -29,6 +29,7 @@ import { keepDumps } from './dumps.js';
 import { installMenu } from './menu.js';
 import { installPasswords, PasswordStore } from './passwords.js';
 import { installScrollbars } from './scrollbars.js';
+import { installSpelling } from './spelling.js';
 import { installShell } from './shell.js';
 import { installSystemNotifications } from './system-notifications.js';
 import { ProjectStore, ProjectWindows, projectName, type ProjectWindow } from './projects.js';
@@ -338,6 +339,7 @@ export function start(userData = process.env['CEREBRO_USER_DATA']): void {
     // macOS's alone: elsewhere there's no Dock, and each window has its icon (window.ts).
     app.dock?.setIcon(DOCK_ICON);
     allowCallStacks(session.defaultSession);
+    installSpelling();
     windows = installProjects(
       hosts,
       new ProjectStore(join(app.getPath('userData'), 'projects.json')),

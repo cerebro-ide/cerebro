@@ -62,13 +62,58 @@ function guideIndents(view: EditorView): (number: number) => number {
   };
 }
 
+/** A guide along the lines of a block: its column, and its first and last lines with text. */
+interface BlockGuide {
+  column: number;
+  from: number;
+  to: number;
+}
+
+/**
+ * The guide of the innermost block the caret is in: the one its line opens or closes, else the one
+ * around it. Looked for no further than `until`, the last line drawn.
+ */
+function caretGuide(state: EditorState, step: number, until: number): BlockGuide | undefined {
+  const { doc, tabSize } = state;
+  const at = doc.lineAt(state.selection.main.head).number;
+  const blank = (n: number) => doc.line(n).text.trim() === '';
+  const indent = (n: number) => indentOf(doc.line(n).text, tabSize);
+  /** The next line with text by `way`, from `n` on. */
+  const next = (n: number, way: 1 | -1): number | undefined => {
+    while (n >= 1 && n <= doc.lines) {
+      if (!blank(n)) return n;
+      n += way;
+    }
+    return undefined;
+  };
+  const above = next(at - 1, -1);
+  const below = next(at + 1, 1);
+  const around = [below, above].filter((n) => n !== undefined);
+  const own = blank(at) ? Math.min(...around.map(indent)) : indent(at);
+  // The first of the steps its own indent reaches: where a block it opens or closes has its guide.
+  const opened = Math.ceil(own / step) * step;
+  const inside = around.find((n) => indent(n) > opened);
+  const column = inside === undefined ? (Math.ceil(own / step) - 1) * step : opened;
+  if (column < 0) return undefined;
+  const ends = ([-1, 1] as const).map((way) => {
+    let last = inside ?? at;
+    for (let n = next(last, way); n !== undefined && indent(n) > column; n = next(n + way, way)) {
+      last = n;
+      if (last > until) break;
+    }
+    return last;
+  });
+  return { column, from: ends[0] as number, to: ends[1] as number };
+}
+
 /**
  * IntelliJ's indent guides: a thin line at each indentation step a line is indented past, from the
- * line's start, every `stepOf` columns apart; `through` what's drawn over a line too. Drawn as a layer over the text, so a change's colour doesn't hide them
- * (they're in the indentation alone), and only on a line's first row: wrapped, its next rows start
- * at the edge.
+ * line's start, every `stepOf` columns apart. Drawn as a layer over the text, so a change's colour
+ * doesn't hide them (they're in the indentation alone), and only on a line's first row: wrapped, its
+ * next rows start at the edge. `inEditor`, not in a diff: through what's drawn over a line too, and
+ * the caret's block's in a colour of its own.
  */
-const guides = (stepOf: (state: EditorState) => number, through: boolean): Extension => [
+const guides = (stepOf: (state: EditorState) => number, inEditor: boolean): Extension => [
   layer({
     above: true,
     class: 'cm-indentGuides',
@@ -76,6 +121,7 @@ const guides = (stepOf: (state: EditorState) => number, through: boolean): Exten
       update.docChanged ||
       update.viewportChanged ||
       update.geometryChanged ||
+      (inEditor && update.selectionSet) ||
       update.startState.facet(indentUnit) !== update.state.facet(indentUnit),
     markers(view) {
       const line = view.contentDOM.querySelector('.cm-line');
@@ -91,6 +137,8 @@ const guides = (stepOf: (state: EditorState) => number, through: boolean): Exten
         view.scrollDOM.scrollLeft;
       const top = view.documentTop - scroller.top + view.scrollDOM.scrollTop;
       const indentOfLine = guideIndents(view);
+      const last = view.state.doc.lineAt(view.viewport.to).number;
+      const caret = inEditor ? caretGuide(view.state, step, last) : undefined;
       const markers: RectangleMarker[] = [];
       for (const whole of view.viewportLineBlocks) {
         // A line with a widget over it (code vision, a diff's room) is several, its text one of them.
@@ -98,13 +146,14 @@ const guides = (stepOf: (state: EditorState) => number, through: boolean): Exten
         const block = parts.find((part) => part.type === BlockType.Text);
         // A fold's band, or a widget alone: no text to guide.
         if (!block) continue;
-        const from = through ? whole.top : block.top;
+        const from = inEditor ? whole.top : block.top;
         const number = view.state.doc.lineAt(block.from).number;
         const indent = indentOfLine(number);
         for (let column = 0; column < indent; column += step) {
+          const ofCaret = column === caret?.column && number >= caret.from && number <= caret.to;
           markers.push(
             new RectangleMarker(
-              'cm-indentGuide',
+              ofCaret ? 'cm-indentGuide cm-indentGuide--caret' : 'cm-indentGuide',
               left + column * width,
               top + from,
               1,
@@ -118,6 +167,9 @@ const guides = (stepOf: (state: EditorState) => number, through: boolean): Exten
   }),
   EditorView.theme({
     '.cm-indentGuides .cm-indentGuide': { backgroundColor: variable('indent-guide') },
+    '.cm-indentGuides .cm-indentGuide--caret': {
+      backgroundColor: variable('indent-guide-caret'),
+    },
   }),
 ];
 

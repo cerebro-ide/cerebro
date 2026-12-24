@@ -42,6 +42,12 @@ registry.registerPage({ id: 'editor/font', title: 'Font', parent: 'editor', orde
 // IntelliJ's Code Style, for every language (IntelliJ has a page per language too).
 registry.registerPage({ id: 'editor/codeStyle', title: 'Code Style', parent: 'editor', order: 3 });
 registry.registerPage({ id: 'editor/inlays', title: 'Inlay Hints', parent: 'editor', order: 4 });
+registry.registerPage({
+  id: 'editor/spelling',
+  title: 'Proofreading',
+  parent: 'editor',
+  order: 4.5,
+});
 registry.registerPage({ id: 'editor/todo', title: 'TODO', parent: 'editor', order: 5 });
 registry.registerPage({ id: 'keymap', title: 'Keymap', order: 3 });
 // The plugins, theirs to turn on or off, after Keymap as IntelliJ's.
@@ -517,6 +523,26 @@ for (const [kind, title, description] of VISION_KINDS) {
     default: true,
   });
 }
+// WebStorm's Typo inspection and its Proofreading page's accepted words (from memory, a claim).
+registry.register({
+  id: 'editor.spelling.check',
+  title: 'Check spelling',
+  description:
+    'Underlines words an English dictionary lacks in comments, strings, names where they’re declared, and Markdown.',
+  page: 'editor/spelling',
+  type: 'boolean',
+  default: true,
+  scopes: ['global'],
+});
+registry.register({
+  id: 'editor.spelling.words',
+  title: 'Accepted words',
+  description: 'Never typos, in either case. Save to dictionary, at a typo, adds one.',
+  page: 'editor/spelling',
+  type: 'string',
+  default: '',
+  scopes: ['global'],
+});
 // WebStorm's page (its documentation, "TODO comments"), of words here where its are patterns.
 registry.register({
   id: 'editor.todoWords',

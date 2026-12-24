@@ -1,9 +1,9 @@
-import { CommandRegistry } from '@cerebro-ide/commands';
+import { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { useProjects, workspace } from '../src/environments.js';
 import { setupLastRun } from '../src/last-run.js';
 import { shellsFor } from '../src/terminals.js';
-import { runsOf, setupTestResults } from '../src/test-results.js';
+import { lastRuns, runsOf, setupTestResults, type FileFound } from '../src/test-results.js';
 import { setupTestRuns, testsIn, type TestRuns } from '../src/test-runs.js';
 import { notifications } from '../src/notifications.js';
 import { FakeHost, project } from './fakes.js';
@@ -85,7 +85,10 @@ describe('running tests', () => {
   beforeAll(() => {
     useProjects([project('/r', host)]);
     workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
-    runs = setupTestRuns({ commands }, { activeFile: () => file, caretLine: () => caret, show });
+    runs = setupTestRuns(
+      { commands, menus: new MenuRegistry() },
+      { activeFile: () => file, caretLine: () => caret, show },
+    );
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -155,7 +158,8 @@ it('later', () => {});
     let count = 0;
     host.answers['tests.report'] = () => `/t/${String(++count)}.json`;
     const listeners: ((method: string, params: unknown) => void)[] = [];
-    setupTestResults((listener) => listeners.push(listener));
+    const ended = vi.fn();
+    setupTestResults((listener) => listeners.push(listener), ended);
     const reported = (report: string, name: string, tests: object[]) => {
       for (const listener of listeners) {
         listener('lsp.changed', { worktree: '/r' });
@@ -174,12 +178,13 @@ it('later', () => {});
     const before = runsOf(path);
     reported('/t/1.json', path, [
       { name: 'g adds', passed: true },
-      { name: 'g adds two', passed: false, message: 'no' },
+      { name: 'g adds two', passed: false, failure: 'no\n    at m.test.ts:3:1' },
       { name: 'g is 1', passed: true },
       { name: 'g is 2', passed: false },
       { name: 'later' },
     ]);
     expect(runsOf(path)).toBe(before + 1);
+    expect(ended.mock.calls).toEqual([['/r']]);
     expect(await marks()).toEqual([
       ['g', 'no'],
       ['adds', true],
@@ -187,6 +192,14 @@ it('later', () => {});
       ['is %i', 'failed'],
       ['later', undefined],
     ]);
+    // Those that failed alone, by their names: what each filled in is of one test.
+    await lastRuns.get('/r')?.only([{ path, names: ['g adds two', 'g is 1', 'g is 2'] }]);
+    expect(run.mock.calls.at(-1)?.[2]).toMatch(
+      /^npx vitest run s\/m\.test\.ts:3 s\/m\.test\.ts:4 --/,
+    );
+    await lastRuns.get('/r')?.again();
+    expect(run.mock.calls.at(-1)?.[2]).toMatch(/^npx vitest run s\/m\.test\.ts --/);
+    count = 1;
     // `later` was skipped by itself: it's not waited for.
     // One run again: the others are as they were. By its name, where a link's followed.
     await runs.runTests('/r', path, 2);
@@ -196,6 +209,10 @@ it('later', () => {});
       { name: 'g is 1' },
       { name: 'later' },
     ]);
+    // The last run has what was asked for alone, in the file as the editor has it.
+    const shown = (files: readonly FileFound[] = []) =>
+      files.map((each) => [each.path, each.tests.map(({ name }) => name)]);
+    expect(shown(lastRuns.get('/r')?.files)).toEqual([[path, ['g adds two']]]);
     const now = [
       ['g', true],
       ['adds', true],
@@ -232,6 +249,12 @@ it('later', () => {});
     reported('/t/2.json', path, [{ name: 'later', passed: true }]);
     reported(`/t/${String(count)}.json`, '/r/s/other.test.ts', [{ name: 'later', passed: true }]);
     expect(await marks()).toEqual(now);
+    // Too many for a line of a shell: the file.
+    files[path] = Array.from({ length: 21 }, (_, n) => `it('t${String(n)}', () => {});\n`).join('');
+    const every = Array.from({ length: 21 }, (_, n) => `t${String(n)}`);
+    await lastRuns.get('/r')?.only([{ path, names: every }]);
+    expect(run.mock.calls.at(-1)?.[2]).toMatch(/^npx vitest run s\/m\.test\.ts --/);
+    count = 6;
     // Jest's report is the same; Playwright is given none.
     files['/r/package.json'] = declaring('jest');
     await runs.runTests('/r', path);
@@ -241,6 +264,19 @@ it('later', () => {});
       'npx jest s/m.test.ts --json "--outputFile=/t/7.json"',
       'npx playwright test s/m.test.ts',
     ]);
+    // Jest takes one pattern, of them all.
+    reported('/t/7.json', path, [{ name: 't0', passed: false }]);
+    await lastRuns.get('/r')?.only([{ path, names: ['t0', 't1'] }]);
+    expect(run.mock.calls.at(-1)?.[2]).toMatch(/^npx jest s\/m\.test\.ts -t "t0\|t1" --json /);
+    // One gone since is still asked of its runner, which says so.
+    files = { '/r/package.json': declaring('jest') };
+    await lastRuns.get('/r')?.only([{ path, names: ['t0'] }]);
+    expect(run.mock.calls.at(-1)?.[2]).toMatch(/^npx jest s\/m\.test\.ts --json /);
+    // Files whose paths a shell may read otherwise, or outside where it runs: all of it again.
+    for (const other of ['/r/s/[id].test.ts', '/elsewhere/x.test.ts']) {
+      await lastRuns.get('/r')?.only([{ path: other, names: ['t0'] }]);
+      expect(run.mock.calls.at(-1)?.[2]).toMatch(/^npx jest s\/m\.test\.ts -/);
+    }
     delete host.answers['tests.report'];
   });
 

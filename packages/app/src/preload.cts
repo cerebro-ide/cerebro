@@ -109,6 +109,14 @@ electron.contextBridge.exposeInMainWorld('cerebro', {
       electron.ipcRenderer.send(BROWSE, address);
     },
   },
+  /** The page's spell checker, which only the preload can ask. */
+  spelling: {
+    /** Which of these words it doesn't know; none until it has its dictionaries. */
+    misspelled: (words: readonly string[]): string[] =>
+      words.filter((word) => electron.webFrame.isWordMisspelled(word)),
+    /** What a misspelled word may be, the likeliest first. */
+    suggestions: (word: string): string[] => electron.webFrame.getWordSuggestions(word),
+  },
   window: {
     /**
      * Colours the window as the theme: its background, its controls on Windows and Linux, and the

@@ -99,6 +99,13 @@ declare global {
         /** Opens a web page (`http:`, `https:`) in the system's browser; ignores any other address. */
         browse(address: string): void;
       };
+      /** The app's spell checker. */
+      spelling: {
+        /** Which of these words it doesn't know; none until it has its dictionaries. */
+        misspelled(words: readonly string[]): string[];
+        /** What a misspelled word may be, the likeliest first. */
+        suggestions(word: string): string[];
+      };
       window: {
         setColours(frame: string, text: string, fullScreenButtons: string): void;
         /** The toolbar's height, for the window's controls over it. */

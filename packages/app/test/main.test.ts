@@ -142,6 +142,7 @@ vi.mock('../src/menu.js', () => menu);
 vi.mock('../src/colours.js', () => ({ installWindowColours: vi.fn() }));
 vi.mock('../src/shell.js', () => ({ installShell: vi.fn() }));
 vi.mock('../src/scrollbars.js', () => ({ installScrollbars: vi.fn() }));
+vi.mock('../src/spelling.js', () => ({ installSpelling: vi.fn() }));
 const passwords = vi.hoisted(() => ({
   installPasswords: vi.fn(),
   PasswordStore: vi.fn(function (this: { file: string }, file: string) {
