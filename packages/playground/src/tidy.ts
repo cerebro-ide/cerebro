@@ -5,7 +5,7 @@
 
 import type { Settings } from '@cerebro-ide/settings';
 import type { FormatEdit } from '@cerebro-ide/ui-editor';
-import { documentFor, onBeforeSave } from './documents.js';
+import { documentFor, onBeforeSave, textNow, type Text } from './documents.js';
 import { askEditorConfig, indentFor, tabSizeFor } from './editor-config.js';
 import { hostFor, worktreeHolding } from './environments.js';
 import { settingsFor } from './settings.js';
@@ -64,7 +64,7 @@ async function tidied(path: string, text: string, what: Tidying): Promise<string
 }
 
 /** Undo's name for it. */
-const nameOf = (what: Tidying) => (what.format ? 'Reformat Code' : 'Optimize Imports');
+export const nameOf = (what: Tidying) => (what.format ? 'Reformat Code' : 'Optimize Imports');
 
 /** What settings under `page` ask for; undefined for nothing. */
 export function tidyingIn(settings: Settings, page: 'save' | 'commit'): Tidying | undefined {
@@ -75,28 +75,59 @@ export function tidyingIn(settings: Settings, page: 'save' | 'commit'): Tidying 
   return what.imports || what.format ? what : undefined;
 }
 
+/** How many files are asked about at once: a folder's may be thousands. A guess. */
+const AT_ONCE = 8;
+
+/** What tidying files did. */
+export interface Tidied {
+  /** The texts before, of those it changed. */
+  before: Map<string, Text>;
+  /** Those that couldn't be asked about, and why. */
+  failed: { path: string; error: string }[];
+}
+
 /**
  * Tidies files in their documents, for undo to take back; not saved. One typed into meanwhile, or
- * that fails, stays as it is, as do all still being asked about once `going` says no.
+ * that fails, stays as it is, as do all still being asked about once `going` says no; `each` is
+ * called as each is done. One that can't be read (an image, one deleted) isn't tidied, nor said.
  */
 export async function tidyFiles(
   paths: readonly string[],
   what: Tidying,
   going: () => boolean,
-): Promise<void> {
-  await Promise.all(
-    paths.map(async (path) => {
+  each?: () => void,
+): Promise<Tidied> {
+  const before = new Map<string, Text>();
+  const failed: Tidied['failed'] = [];
+  const one = async (path: string) => {
+    const asked = await textNow(path);
+    if (typeof asked !== 'string') return;
+    try {
+      const text = await tidied(path, asked, what);
+      if (text === asked || !going()) return;
       const doc = await documentFor(path);
       if ('error' in doc) return;
-      const asked = doc.text.peek();
-      try {
-        const text = await tidied(path, asked.toString(), what);
-        if (going() && doc.text.peek() === asked) doc.replace(text, nameOf(what));
-      } catch (error) {
-        console.error(`Tidying ${path} failed`, error);
+      const now = doc.text.peek();
+      if (now.toString() !== asked) return;
+      doc.replace(text, nameOf(what));
+      before.set(path, now);
+    } catch (error) {
+      console.error(`Tidying ${path} failed`, error);
+      failed.push({ path, error: (error as Error).message });
+    }
+  };
+  const left = paths.values();
+  await Promise.all(
+    Array.from({ length: AT_ONCE }, async () => {
+      // Shared by them all: each takes the next.
+      for (const path of left) {
+        if (!going()) return;
+        await one(path);
+        each?.();
       }
     }),
   );
+  return { before, failed };
 }
 
 /** Tidies each file as it's saved, as the settings say. */

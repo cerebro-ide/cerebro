@@ -116,6 +116,22 @@ describe('files tidied', () => {
   });
 });
 
+describe('files not tidied', () => {
+  it('are those deleted as they’re asked about, and all once it’s stopped', async () => {
+    disk.set('/r/brief.ts', 'let a;\n');
+    host.answers['lsp.format'] = () => {
+      disk.delete('/r/brief.ts');
+      return [edit(0, 0, 3, 'const')];
+    };
+    const format = { imports: false, format: true };
+    const done = vi.fn();
+    const { before, failed } = await tidyFiles(['/r/brief.ts'], format, going, done);
+    expect([before.size, failed, done.mock.calls.length]).toEqual([0, [], 1]);
+    await tidyFiles(['/r/brief.ts'], format, () => false, done);
+    expect(done).toHaveBeenCalledOnce();
+  });
+});
+
 describe('Actions on Save', () => {
   const change = (doc: EditorDocument) => {
     doc.edit([{ from: doc.text.peek().length, to: doc.text.peek().length, insert: '//\n' }]);

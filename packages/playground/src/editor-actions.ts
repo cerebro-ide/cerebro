@@ -130,14 +130,25 @@ export function runInEditor(action: EditorAction, context?: unknown): boolean {
   return element !== undefined && runEditorAction(element, action);
 }
 
-/** Registers the editor's actions as commands, in the menus. */
-export function setupEditorActions(commands: CommandRegistry, menus: MenuRegistry): void {
+/** What an action does where no editor has it: Reformat Code's, on the Project view's selection. */
+export interface Elsewhere {
+  enabled: (context: unknown) => boolean;
+  run: (context: unknown) => void;
+}
+
+/** Registers the editor's actions as commands, in the menus; some do something `elsewhere` too. */
+export function setupEditorActions(
+  commands: CommandRegistry,
+  menus: MenuRegistry,
+  elsewhere: Partial<Record<EditorAction, Elsewhere>> = {},
+): void {
   for (const [action, label] of Object.entries(LABELS) as [EditorAction, string][]) {
     commands.register({
       id: EDITOR_ACTIONS[action],
       label,
       dialog: action === 'find' || action === 'replace',
-      enabled: (context) => editorHas(action, context),
+      enabled: (context) =>
+        editorHas(action, context) || elsewhere[action]?.enabled(context) === true,
       // A toggle's state, in that editor: Column Selection Mode's, IntelliJ's one toggle among them.
       ...(action === 'toggleColumnMode'
         ? {
@@ -148,7 +159,7 @@ export function setupEditorActions(commands: CommandRegistry, menus: MenuRegistr
           }
         : {}),
       run: (context) => {
-        runInEditor(action, context);
+        if (!runInEditor(action, context)) elsewhere[action]?.run(context);
       },
     });
   }

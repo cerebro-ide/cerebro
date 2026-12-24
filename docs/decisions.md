@@ -78,7 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
-- [Actions on Save (2026-12-24)](#actions-on-save-2026-12-24): Reformat code and Optimize imports as a file's saved, or before a commit, from its language server; off to start with
+- [Actions on Save (2026-12-24)](#actions-on-save-2026-12-24): Reformat code and Optimize imports as a file's saved, or before a commit, from its language server, off to start with; and on what's selected in the Project view
 - [Files' encodings (2026-12-23)](#files-encodings-2026-12-23): told by a file's bytes, and kept as it's saved; the status bar's menu converts it, or reads it in another
 - [Find Usages in the Find window (2026-12-23)](#find-usages-in-the-find-window-2026-12-23): the lines, by folder and file, on Alt+F7; Show Usages, the popup, on Ctrl+Alt+F7
 - [Every file's diff in one tab (2026-12-23)](#every-files-diff-in-one-tab-2026-12-23): Show All Diffs in the Commit window, Agent Changes and the Log: a whole change read down one page
@@ -4402,8 +4402,7 @@ actions). Claude's choices, open to change.
   Ctrl+R Ctrl+G and Ctrl+Alt+O. VS Code's shortcut sheets don't list it, so its keymaps keep
   IntelliJ's.
 - **In the Code menu** after Reformat Code since "The editor's actions as commands" (2026-11-16).
-- **Not yet:** a folder or several files at once (IntelliJ's dialog). On save, or before a commit:
-  see "Actions on Save".
+- **A folder or several files at once,** on save, or before a commit: see "Actions on Save".
 
 ## The Structure tool window (2026-11-14)
 
@@ -4749,8 +4748,20 @@ is from memory, a claim.
   these, so where both are on it has the last word.
 - **A save waits two seconds at most** for a language server, which may be starting: then the file's
   saved as it is. The two seconds are a guess. A commit waits as long as it takes, with Skip.
-- **Not yet:** only the lines changed (WebStorm's "Changed lines"), only some kinds of files,
-  Rearrange Code, and Code Cleanup.
+- **On files and folders too** (added 2026-12-24): Reformat Code… and Optimize Imports… in the
+  Project view's menu, and by their keys while the view has the focus, for all that's selected in it.
+  - They're the editor's own commands, as Rename is, so a keymap gives each its keys once.
+  - A dialog asks first: whether folders' folders are included, whether only files changed since the
+    last commit are, and, for Reformat Code, whether imports are optimized too. A folder's files are
+    those Go to File lists, without what git ignores; a file selected by itself is taken regardless.
+  - Eight files are asked about at a time (a guess), the status bar says how far it is, and a click
+    there stops it, what's done staying done. 300 small TypeScript files, imports and format, took
+    3.6 s (measured in the app, one run).
+  - What changed is saved, and Undo in one of the files offers to undo it in all, as for Rename. A
+    file that stays as it is isn't kept as an open document, since those are read again every few
+    seconds.
+- **Not yet:** only the lines changed (WebStorm's "Changed lines"), only some kinds of files (its
+  file masks and scopes), Rearrange Code, and Code Cleanup.
 
 ## Files' encodings (2026-12-23)
 

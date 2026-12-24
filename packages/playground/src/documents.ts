@@ -113,6 +113,29 @@ function watchEdits(path: string, doc: EditorDocument): void {
   });
 }
 
+/** Reads a file into a document of its own, or says why it can't be read. */
+function readFrom(host: Host, path: string): Promise<Loaded> {
+  return host.request('fs.read', reading(path)).then(
+    async (result) => {
+      const { text, encoding } = result as { text: string; encoding?: string };
+      const joined = /[\r\n]/.test(text) ? undefined : await separator(path);
+      return new EditorDocument(text, joined, encoding);
+    },
+    (error: unknown) => ({ error: (error as Error).message }),
+  );
+}
+
+/**
+ * A file's text as it is now, edits not saved with it, or why it can't be read. Unlike `documentFor`
+ * it keeps no document, which would be read again every few seconds: for a look at many files.
+ */
+export async function textNow(path: string): Promise<string | { error: string }> {
+  const host = hostFor(path);
+  const kept = documents.get(path);
+  const doc = await (kept ?? (host ? readFrom(host, path) : documentFor(path)));
+  return 'error' in doc ? doc : doc.text.peek().toString();
+}
+
 /**
  * A file's document, read the first time it's asked for, or why it can't be read; in a browser, a
  * document of the sample text, which isn't saved (empty without one).
@@ -121,16 +144,7 @@ export function documentFor(path: string, sample?: () => string): Promise<Loaded
   let loaded = documents.get(path);
   if (!loaded) {
     const host = hostFor(path);
-    loaded = host
-      ? host.request('fs.read', reading(path)).then(
-          async (result) => {
-            const { text, encoding } = result as { text: string; encoding?: string };
-            const joined = /[\r\n]/.test(text) ? undefined : await separator(path);
-            return new EditorDocument(text, joined, encoding);
-          },
-          (error: unknown) => ({ error: (error as Error).message }),
-        )
-      : Promise.resolve(new EditorDocument(sample?.() ?? ''));
+    loaded = host ? readFrom(host, path) : Promise.resolve(new EditorDocument(sample?.() ?? ''));
     // A file that couldn't be read is tried again the next time.
     void loaded.then((result) => {
       if (result instanceof EditorDocument) {
