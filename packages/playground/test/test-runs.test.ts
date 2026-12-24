@@ -162,9 +162,9 @@ it('later', () => {});
 `;
     files = { [path]: text, '/r/package.json': declaring('vitest') };
     let count = 0;
-    host.answers['tests.report'] = ({ playwright }: { playwright: boolean }) => {
+    host.answers['tests.report'] = ({ reporter }: { reporter?: string }) => {
       const run = `/t/${String(++count)}`;
-      return { report: `${run}.json`, ...(playwright ? { reporter: `${run}.cjs` } : {}) };
+      return { report: `${run}.json`, ...(reporter ? { reporter: `${run}.cjs` } : {}) };
     };
     const listeners: ((method: string, params: unknown) => void)[] = [];
     const ended = vi.fn();
@@ -302,6 +302,58 @@ it('later', () => {});
       await lastRuns.get('/r')?.only([{ path: other, names: ['t0'] }]);
       expect(run.mock.calls.at(-1)?.[2]).toMatch(/^npx jest s\/m\.test\.ts -/);
     }
+    delete host.answers['tests.report'];
+  });
+
+  it('gives Node a name, and its reporter; and tsx, where the project has it', async () => {
+    const run = ran();
+    const listeners: ((method: string, params: unknown) => void)[] = [];
+    setupTestResults(
+      (listener) => listeners.push(listener),
+      () => undefined,
+    );
+    const path = '/r/n.test.ts';
+    const text = `import { it } from 'node:test';\n${TEST}it('b', () => {});\n`;
+    files = { [path]: text, '/r/package.json': declaring('vitest') };
+    const last = () => run.mock.calls.at(-1)?.[2];
+    // Without a report too; it's what the file imports, whatever else is there.
+    await runs.runTests('/r', path);
+    expect(last()).toBe('node --test n.test.ts');
+    const asked = vi.fn(({ coverage }: { coverage: boolean }) => ({
+      report: '/t/n.json',
+      reporter: 'file:///t/n.cjs',
+      ...(coverage ? { coverage: '/t/n' } : {}),
+    }));
+    host.answers['tests.report'] = asked;
+    const reporter =
+      '--test-reporter=spec --test-reporter-destination=stdout "--test-reporter=file:///t/n.cjs" --test-reporter-destination=stdout';
+    await runs.runTests('/r', path);
+    const tell = (...tests: object[]) => {
+      for (const listener of listeners) {
+        listener('tests.reported', { report: '/t/n.json', files: [{ path, tests }] });
+      }
+    };
+    tell({ name: 'g x y', passed: true }, { name: 'b', passed: true });
+    files['/r/package.json'] = declaring('tsx');
+    await runs.runTests('/r', path, 2, true);
+    expect(last()).toBe(
+      `node --import tsx --test --test-name-pattern "^(g.*x.y)$" ${reporter} --experimental-test-coverage n.test.ts`,
+    );
+    expect(asked.mock.lastCall).toEqual([{ coverage: true, reporter: 'node' }]);
+    // It says nothing of the others: they're as they were.
+    tell({ name: 'g x y', passed: false });
+    const marks = await runs.testMarks('/r', path, text);
+    expect(marks.map(({ name, result }) => [name, result?.passed])).toEqual([
+      ['g', false],
+      ['x y', false],
+      ['b', true],
+    ]);
+    // A file that imports none, by the package's script; its `require`, too.
+    files = { '/r/c.test.js': TEST, '/r/package.json': '{ "scripts": { "test": "node --test" } }' };
+    await runs.runTests('/r', '/r/c.test.js');
+    expect(last()).toBe(`node --test ${reporter} c.test.js`);
+    files = { '/r/c.js': `const { it } = require('node:test');\n${TEST}` };
+    expect(await runs.testMarks('/r', '/r/c.js', files['/r/c.js'] as string)).toHaveLength(2);
     delete host.answers['tests.report'];
   });
 

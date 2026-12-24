@@ -1,15 +1,17 @@
 // What a test run found, for the gutter and the Tests tool window: Vitest and Jest write a report beside what they print
 // (Jest's JSON, which Vitest's `json` reporter writes too), into a file given to them here, in a
 // folder of the host's own, and each is read once it's written whole, told of, and removed (their
-// form measured with Vitest 5.0.5 and the Jest of 2026-12-24); Playwright by a reporter given to it
-// (playwright-report.ts).
+// form measured with Vitest 5.0.5 and the Jest of 2026-12-24); Playwright and Node's own runner by a
+// reporter given to them (playwright-report.ts, node-test-report.ts).
 
 import { rmSync, watch, type FSWatcher } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
-import { lineCoverageOf, type FileCoverage } from './line-coverage.js';
+import { hasCode, lineCoverageOf, type FileCoverage } from './line-coverage.js';
+import { NODE_REPORTER, nodeFiles, type NodeWritten } from './node-test-report.js';
 import {
   PLAYWRIGHT_REPORTER,
   playwrightFiles,
@@ -70,7 +72,8 @@ const OUTSIDE = /[\\/]node_modules[\\/]|\(?node:/;
 
 /** What a report's text says; throws for one not written whole. */
 export function testReportOf(report: string, text: string): TestReport {
-  const written = JSON.parse(text) as Written | PlaywrightWritten;
+  const written = JSON.parse(text) as Written | PlaywrightWritten | NodeWritten;
+  if ('events' in written) return { report, files: nodeFiles(written, failureOf) };
   if ('tests' in written) return { report, files: playwrightFiles(written, failureOf) };
   const { testResults = [] } = written;
   return {
@@ -103,7 +106,7 @@ export interface AskedReport {
   report: string;
   /** The folder for which lines it ran, where that's asked for. */
   coverage?: string;
-  /** Playwright's reporter, which writes the report, where that's asked for. */
+  /** The reporter that writes the report, as its runner is given it, where that's asked for. */
   reporter?: string;
 }
 
@@ -141,23 +144,28 @@ export class TestReports {
 
   /**
    * A file for a run's report, and a folder for its coverage if it's asked for: neither there yet, in
-   * a folder made the first time. For Playwright, the reporter that writes the report too.
+   * a folder made the first time. For Playwright and Node, the reporter that writes the report too.
    */
   async next(
-    asked: { coverage?: boolean; playwright?: boolean } | undefined,
+    asked: { coverage?: boolean; reporter?: 'playwright' | 'node' } | undefined,
   ): Promise<AskedReport> {
     this.#folder ??= this.#make();
     const folder = join(await this.#folder, String(++this.#count));
     const report = `${folder}.json`;
     this.#awaited.add(report);
-    if (asked?.playwright) {
-      const reporter = reporterOf(report);
-      await writeFile(reporter, PLAYWRIGHT_REPORTER);
-      return { report, reporter };
+    const given: AskedReport = { report };
+    if (asked?.reporter) {
+      const file = reporterOf(report);
+      const forNode = asked.reporter === 'node';
+      await writeFile(file, forNode ? NODE_REPORTER : PLAYWRIGHT_REPORTER);
+      // Node imports it, which on Windows takes no path.
+      given.reporter = forNode ? pathToFileURL(file).href : file;
     }
-    if (!asked?.coverage) return { report };
-    this.#coverage.set(report, folder);
-    return { report, coverage: folder };
+    if (asked?.coverage) {
+      this.#coverage.set(report, folder);
+      given.coverage = folder;
+    }
+    return given;
   }
 
   async #make(): Promise<string> {
@@ -207,9 +215,15 @@ export class TestReports {
     if (!files || this.#closed) return;
     await rm(folder, { recursive: true, force: true });
     const read = await Promise.all(
-      files.map(({ path, ...lines }) =>
+      files.map(({ path, covered, partial, missed }) =>
         readFile(path, 'utf8').then(
-          (text) => [{ path, ...lines, text }],
+          (text) => {
+            const coded = hasCode(text);
+            const [ran, partly, not] = [covered, partial, missed].map((lines) =>
+              lines.filter(coded),
+            ) as [number[], number[], number[]];
+            return [{ path, covered: ran, partial: partly, missed: not, text }];
+          },
           // One made as it ran, or gone since.
           () => [],
         ),

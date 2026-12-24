@@ -113,7 +113,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Settings in Find Action (2026-12-24)](#settings-in-find-action-2026-12-24): found after the actions; on or off turned there, any other opened in Settings
-- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's and Jest's, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests; Run with Coverage, its lines marked in the editor
+- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's, Jest's and Node's own, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests; Run with Coverage, its lines marked in the editor
 - [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
@@ -6072,8 +6072,9 @@ change.
   Run context configuration, from memory) runs the innermost one the caret is in, and the whole file
   outside them all; **Run Tests in File,** in Find Action, runs the file. VS Code's keymap on Linux and
   Sublime Text's on macOS use those keys for something else, so it has none there.
-- **Which runner:** the one the file imports from (Vitest, Playwright, Jest); else the first the nearest
-  `package.json` that names one does; else the one whose settings' file is found. It runs where its
+- **Which runner:** the one the file imports from (Vitest, Playwright, Jest, `node:test`); else the
+  first the nearest `package.json` that names one does, Node's by a script with `node --test`; else the
+  one whose settings' file is found. It runs where its
   settings are, else in the nearest package, by the lockfile's package manager. With none found there are
   no triangles.
 - **Vitest and Playwright are given the test's line** (`a.test.ts:12`), which is exact and has nothing
@@ -6083,6 +6084,14 @@ change.
 - **Jest takes no line, so it's given the name,** its groups' before it, as a pattern: anything but
   letters, digits and `_` is any character, and what `each` fills in is anything (measured). Another test
   whose name contains the same is run with it.
+- **Node's own runner** (added 2026-12-24), measured with 24.22.1. It takes no line, so it's given the
+  name with its groups', whole, as a pattern; a Node older than that may match a test's own name alone,
+  a claim. A folder's are its `*.test.*` and `*.spec.*` files; the package's own folder is Node's to look
+  through. Where the project has `tsx`, Node is given it (`--import tsx`).
+  - Results are from a reporter of Cerebro's beside `spec`, as Playwright's. What it isn't asked for it
+    says nothing of, so those stay as last found. A file that can't be loaded says what it printed.
+  - Its coverage counts blank lines and comments as run: those aren't marked, nor a line that only
+    closes others, for any runner.
 - **Run Again** (Shift+F10, WebStorm's Run, a claim; added 2026-12-24): the last script or test run in the
   worktree, named by the command; a test by its name, wherever it is by then, or the file once there's
   none of that name. No key on macOS: WebStorm's Ctrl+R would be taken from the Terminal, where the shell
@@ -6144,7 +6153,7 @@ change.
   - Vitest's needs `@vitest/coverage-v8` or its like in the project; without it Vitest asks in the
     Terminal whether to install it. Playwright measures none, a claim, and a balloon says so.
   - Rerun Failed Tests runs without: the coverage of a few tests would replace that of them all.
-- **Not yet:** the tree while the tests run; a run stopped from it; debugging; Node's own runner, Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
+- **Not yet:** the tree while the tests run; a run stopped from it; debugging; Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)

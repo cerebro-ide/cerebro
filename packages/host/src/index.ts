@@ -351,7 +351,7 @@ export {
   type Reworded,
 } from './rebase-editor.js';
 export { resetHead, undoCommit, type ResetMode } from './reset.js';
-export { lineCoverageOf, type FileCoverage } from './line-coverage.js';
+export { hasCode, lineCoverageOf, type FileCoverage } from './line-coverage.js';
 export {
   testReportOf,
   TestReports,

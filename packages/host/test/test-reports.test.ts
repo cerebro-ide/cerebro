@@ -1,8 +1,11 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  hasCode,
   lineCoverageOf,
   testReportOf,
   TestReports,
@@ -33,6 +36,16 @@ describe('the lines a run ran', () => {
     expect(lineCoverageOf(COVERAGE)).toEqual([
       { path: '/r/sum.ts', covered: [4, 7], partial: [1], missed: [2, 8] },
     ]);
+  });
+});
+
+describe('a line with code', () => {
+  it('is none that’s blank, closes others, or is a comment’s', () => {
+    const none = ['', '  ', '  });', '}', '// a', '/* a', '/** a */', ' * a', ' */', '*'];
+    const code = ['a();', '} else {', '/* a */ b();', '*next() {', 'return 1; // a'];
+    const lines = [...none, ...code];
+    expect(lines.filter((_, line) => hasCode(lines.join('\n'))(line))).toEqual(code);
+    expect(hasCode('a')(1)).toBe(false);
   });
 });
 
@@ -140,7 +153,8 @@ describe('reports awaited', () => {
     const file = join(folder, 'coverage-final.json');
     // Of a file that's there, and of one that isn't.
     const ran = join(dirname(folder), 'sum.ts');
-    writeFileSync(ran, 'text');
+    const ofNine = 'text\n'.repeat(9);
+    writeFileSync(ran, ofNine);
     const sum = (JSON.parse(COVERAGE) as Record<string, object>)['/r/sum.ts'];
     const written = JSON.stringify({ a: sum, b: { ...sum, path: ran } });
     writeFileSync(file, written.slice(0, 40));
@@ -152,7 +166,7 @@ describe('reports awaited', () => {
       .toEqual([
         {
           report: asked.report,
-          files: [{ ...lineCoverageOf(COVERAGE)[0], path: ran, text: 'text' }],
+          files: [{ ...lineCoverageOf(COVERAGE)[0], path: ran, text: ofNine }],
         },
       ]);
     expect(existsSync(folder)).toBe(false);
@@ -166,7 +180,7 @@ describe('reports awaited', () => {
 
   it('are Playwright’s by the reporter it’s given, which goes with its report', async () => {
     const reports = made();
-    const { report, reporter = '' } = await reports.next({ playwright: true });
+    const { report, reporter = '' } = await reports.next({ reporter: 'playwright' });
     type Reporter = new () => {
       onBegin: (config: unknown, suite: unknown) => void;
       onError: (error: unknown) => void;
@@ -233,6 +247,94 @@ describe('reports awaited', () => {
     expect(files({ tests: [one], errors: [] })[0]?.tests[0]?.title).toBe('x');
     expect(files({ tests: [], errors: [] })).toEqual([]);
     reports.close();
+  });
+
+  it('are Node’s by the reporter it’s given, with the lines run', async () => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-node-')));
+    const at = (name: string) => join(folder, name);
+    const SOURCE = `export function sign(n) {
+  // Of a number.
+  if (n > 0) return 'plus';
+  return n < 0
+    ? 'minus'
+    : 'zero';
+}
+export function never() {
+  return 1;
+}
+`;
+    writeFileSync(at('sign.mjs'), SOURCE);
+    writeFileSync(
+      at('a.test.mjs'),
+      `import { before, describe, it, test } from 'node:test';
+import { sign } from './sign.mjs';
+describe('sign', () => {
+  it('of a plus', () => sign(1));
+  describe('others', () => {
+    it('fails', () => { throw new Error(sign(0)); });
+    it('throws a value', () => { throw { odd: 1 }; });
+    it.skip('later', () => {});
+    it('to do', { todo: true }, () => { throw 1; });
+  });
+});
+test('parent', (t) => t.test('sub', () => {}));
+describe('broken', () => {
+  before(() => { throw new Error('not up'); });
+  it('never', () => {});
+});
+`,
+    );
+    writeFileSync(at('none.test.mjs'), `import './gone.mjs';`);
+    writeFileSync(at('exits.test.mjs'), 'process.exit(3);');
+    writeFileSync(at('empty.test.mjs'), '');
+    const reports = made();
+    const { report, reporter = '' } = await reports.next({ reporter: 'node', coverage: true });
+    const args = ['--test', `--test-reporter=${reporter}`, '--test-reporter-destination=stdout'];
+    const files = ['a', 'none', 'exits', 'empty'].map((name) => `${name}.test.mjs`);
+    // Within Vitest, which Node's runner takes for one of its own.
+    const env = { ...process.env };
+    delete env['NODE_TEST_CONTEXT'];
+    delete env['NODE_V8_COVERAGE'];
+    await new Promise((resolve) => {
+      execFile(
+        process.execPath,
+        [...args, '--experimental-test-coverage', ...files],
+        { cwd: folder, env },
+        resolve,
+      );
+    });
+    await expect.poll(() => covered).toHaveLength(1);
+    expect(told.map((each) => each.report)).toEqual([report]);
+    const found = new Map(told[0]?.files.map((file) => [file.path, file]));
+    expect([...found.keys()].sort()).toEqual(files.map(at).sort());
+    const inA = found.get(at('a.test.mjs'))?.tests ?? [];
+    expect(
+      inA.map(({ name, groups, title, passed, failure }) => [
+        name,
+        groups,
+        title,
+        passed,
+        failure?.split('\n')[0],
+      ]),
+    ).toEqual([
+      ['sign of a plus', ['sign'], 'of a plus', true, undefined],
+      ['sign others fails', ['sign', 'others'], 'fails', false, 'Error: zero'],
+      ['sign others throws a value', ['sign', 'others'], 'throws a value', false, '{ odd: 1 }'],
+      ['sign others later', ['sign', 'others'], 'later', undefined, undefined],
+      ['sign others to do', ['sign', 'others'], 'to do', undefined, undefined],
+      ['parent', [], 'parent', true, undefined],
+      ['parent sub', ['parent'], 'sub', true, undefined],
+      ['broken', [], 'broken', false, 'Error: not up'],
+      ['broken never', ['broken'], 'never', false, expect.any(String)],
+    ]);
+    expect(inA[0]?.duration).toEqual(expect.any(Number));
+    expect(found.get(at('none.test.mjs'))?.failure).toMatch(/^Error.*Cannot find module/);
+    expect(found.get(at('exits.test.mjs'))?.failure).toBe('test failed');
+    expect(found.get(at('empty.test.mjs'))).toEqual({ path: at('empty.test.mjs'), tests: [] });
+    const lines = covered[0]?.files.find(({ path }) => path === at('sign.mjs'));
+    expect(lines).toMatchObject({ covered: [0, 2, 3, 5, 7], partial: [4], missed: [8] });
+    reports.close();
+    rmSync(folder, { recursive: true });
   });
 
   it('close with none asked for', () => {
