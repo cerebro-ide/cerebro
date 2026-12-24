@@ -115,7 +115,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Settings in Find Action (2026-12-24)](#settings-in-find-action-2026-12-24): found after the actions; on or off turned there, any other opened in Settings
-- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's, Jest's and Node's own, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests; Run with Coverage, its lines marked in the editor
+- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's, Jest's, Mocha's and Node's own, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests; Run with Coverage, its lines marked in the editor
 - [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
@@ -6311,8 +6311,22 @@ change.
       its tree comes in larger pieces and says nothing of what's still to run (measured).
     - Jest's shows at its end: a reporter given by its command takes the place of the project's own, a
       claim. The gutter's marks change at the end, for every runner.
-- **Not yet:** Jest's tree while its tests run; debugging; Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
-  file of one's own that re-exports `test`, where the package has two.
+- **Mocha too** (added 2026-12-24), where a package declares it, has its settings (`.mocharc.*`), or a
+  file imports it. Measured with Mocha 11.8.2 and 12.0.3, one file at a time and in parallel.
+  - A reporter given by its command would take the place of the project's own, so it's given a file to
+    load (`--require`) that listens beside it. It wraps Mocha's own `run`, which isn't an API made for
+    that: a version that changes it runs its tests as before, and only the Tests window says nothing.
+  - Mocha adds the files its settings name to those it's given. The listener leaves the others out, so
+    Run Test runs that file alone.
+  - Its projects name their tests as they like, so any script in a `test` or `tests` folder is taken
+    for one. A folder is run whole there, and elsewhere by its files' names (`*.test.*`, `*.spec.*`).
+  - TypeScript is loaded with the project's tsx, where it has one and no settings that say how.
+  - It measures no coverage, and a balloon says so. Rejected: running it under `c8`, which the project
+    may not have.
+- **Not yet:** Jest's tree while its tests run; debugging; Python's and Go's; Mocha's `context` and
+  `specify`, and what a package's script gives it (`-r ts-node/register`); coverage from another tool's
+  report, opened; a runner known only through a file of one's own that re-exports `test`, where the
+  package has two.
 
 ## npm scripts (2026-12-24)
 

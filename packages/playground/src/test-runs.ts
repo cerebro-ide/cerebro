@@ -1,9 +1,10 @@
 // A test file's tests, run from the gutter beside each and by Run Tests in File and Run Test at
-// Caret, as WebStorm's (from memory, a claim): Vitest's, Playwright's, Jest's and those of Node's own
-// runner, in the Terminal, in a tab for each test file.
+// Caret, as WebStorm's (from memory, a claim): Vitest's, Playwright's, Jest's, Mocha's and those of
+// Node's own runner, in the Terminal, in a tab for each test file.
 //
-// Vitest and Playwright are given the test's line, `a.test.ts:12`, and Jest and Node, which take none,
-// its name. All measured with Vitest 5, Node 24, and the Playwright and Jest of 2026-12-24.
+// Vitest and Playwright are given the test's line, `a.test.ts:12`, and Jest, Mocha and Node, which take
+// none, its name. All measured with Vitest 5, Node 24, and the Playwright, Jest and Mocha of
+// 2026-12-24.
 
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { fileLanguage, type Mark } from '@cerebro-ide/ui-editor';
@@ -44,13 +45,14 @@ export interface Test {
   pattern: string;
 }
 
-type Runner = 'vitest' | 'playwright' | 'jest' | 'node';
+type Runner = 'vitest' | 'playwright' | 'jest' | 'mocha' | 'node';
 
 /** What each is imported from, in a test file. */
 const IMPORTED: readonly (readonly [RegExp, Runner])[] = [
   [/\bfrom\s*['"]vitest['"]/, 'vitest'],
   [/\bfrom\s*['"](@playwright|playwright)\/test['"]/, 'playwright'],
   [/\bfrom\s*['"]@jest\/globals['"]/, 'jest'],
+  [/\b(from\s*|require\()['"]mocha['"]/, 'mocha'],
   [/\b(from\s*|require\()['"]node:test['"]/, 'node'],
 ];
 
@@ -65,6 +67,7 @@ const RUNNERS: readonly { runner: Runner; declared: RegExp; config?: RegExp }[] 
     declared: /"@playwright\/test"/,
     config: /^playwright\.config\.\w+$/,
   },
+  { runner: 'mocha', declared: /"mocha"/, config: /^\.mocharc\.\w+$/ },
   // A script's.
   { runner: 'node', declared: /\b(node|tsx)\b[^"&|;]*\s--test\b/ },
 ];
@@ -170,9 +173,13 @@ async function runnerOf(
   const at =
     levels.find(({ configured }) => configured.includes(runner)) ??
     levels.find(({ manifest }) => manifest !== undefined);
+  const settings = at?.configured.includes(runner) === true;
   // Node runs TypeScript by itself from 22.18, but for what tsx is there for: other syntax, paths.
-  const tsx = runner === 'node' && levels.some(({ manifest }) => manifest?.includes('"tsx"'));
-  return { runner, folder: at?.folder ?? worktree, tsx };
+  // Mocha's settings say it themselves.
+  const tsx =
+    (runner === 'node' || (runner === 'mocha' && !settings)) &&
+    levels.some(({ manifest }) => manifest?.includes('"tsx"'));
+  return { runner, folder: at?.folder ?? worktree, settings, tsx };
 }
 
 /** How each package manager runs a package's program. */
@@ -182,6 +189,12 @@ const EXEC: Readonly<Record<string, string>> = {
   yarn: 'yarn',
   bun: 'bunx',
 };
+
+/** A folder's files named as tests, for a runner that finds none by itself. */
+const NAMED_TESTS = '**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts}';
+
+/** A path in a folder of tests, whose files Mocha's projects name as they like. */
+const IN_TESTS = /(^|\/)tests?\//;
 
 /** A file or a folder run, and the tests of a file that are: all of them with none. */
 interface Target {
@@ -195,7 +208,9 @@ interface Way {
   runner: Runner;
   /** The folder it runs in. */
   folder: string;
-  /** Whether Node is given the project's tsx, for TypeScript. */
+  /** Whether its settings are there. */
+  settings: boolean;
+  /** Whether Node or Mocha is given the project's tsx, for TypeScript. */
   tsx: boolean;
 }
 
@@ -214,13 +229,13 @@ interface Asked {
   report: string;
   /** The folder for its coverage, for a run with it. */
   coverage?: string;
-  /** The runner's reporter, which writes what's found so far, and Playwright's and Node's all of it. */
+  /** The runner's reporter, which writes what's found so far, and all of it but for Vitest. */
   reporter?: string;
 }
 
 /** The command that runs files' tests, or some of them, and writes a report beside what it prints. */
 function commandFor(
-  { runner, tsx }: Way,
+  { runner, settings, tsx }: Way,
   manager: string,
   targets: readonly { file: string; tests: readonly Test[] }[],
   asked?: Asked,
@@ -229,7 +244,8 @@ function commandFor(
   // One pattern for every file, of those that take a name: none, where all of one's are run.
   const all = targets.some(({ tests }) => tests.length === 0);
   const names = (all ? [] : targets.flatMap(({ tests }) => tests))
-    .map(({ pattern }) => pattern)
+    // Mocha has a group's name before its tests', whole.
+    .map(({ pattern, group }) => (runner === 'mocha' && group ? `${pattern} .*` : pattern))
     .join('|');
   if (runner === 'node') {
     return words(
@@ -242,9 +258,7 @@ function commandFor(
         ? `--test-reporter=spec --test-reporter-destination=stdout "--test-reporter=${reporter}" --test-reporter-destination=stdout`
         : '',
       coverage ? '--experimental-test-coverage' : '',
-      ...targets.map(({ file }) =>
-        file.endsWith('/') ? `"${file}**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts}"` : file,
-      ),
+      ...targets.map(({ file }) => (file.endsWith('/') ? `"${file}${NAMED_TESTS}"` : file)),
     );
   }
   const exec = EXEC[manager] as string;
@@ -255,6 +269,21 @@ function commandFor(
       ? `--coverage --coverageReporters=json "--coverageDirectory=${coverage}"`
       : '';
     return words(exec, 'jest', ...targets.map(({ file }) => file), named, written, measured);
+  }
+  if (runner === 'mocha') {
+    return words(
+      exec,
+      'mocha',
+      ...targets.map(({ file }) => {
+        if (!file.endsWith('/')) return file;
+        // Those its settings name, less those elsewhere, which its reporter leaves out.
+        if (settings) return '';
+        return IN_TESTS.test(file) ? `${file} --recursive` : `"${file}${NAMED_TESTS}"`;
+      }),
+      names && `-g "^(${names})$"`,
+      tsx ? '--require tsx' : '',
+      reporter ? `--require "${reporter}"` : '',
+    );
   }
   const at = targets.flatMap(({ file, tests }) =>
     tests.length > 0 ? tests.map(({ line }) => `${file}:${String(line + 1)}`) : [file],
@@ -320,10 +349,12 @@ export function setupTestRuns(
   const how = async (worktree: string, path: string, text: string) => {
     const host = hostFor(worktree);
     if (!host || !path.startsWith(`${worktree}/`) || !isScript(path)) return undefined;
-    if (!isTest(path) && !importedIn(text)) return undefined;
+    const known = isTest(path) || importedIn(text) !== undefined;
+    if (!known && !IN_TESTS.test(path.slice(worktree.length))) return undefined;
     // A folder that can't be read, one just deleted, says nothing of what runs its tests.
     const found = await runnerOf(host, worktree, path, text).catch(() => undefined);
     const way = found && { ...found, host };
+    if (!known && way?.runner !== 'mocha') return undefined;
     return way && PLAIN.test(givenAs(way, path, false)) ? way : undefined;
   };
   const testMarks: TestRuns['testMarks'] = async (worktree, path, text) =>
@@ -338,7 +369,7 @@ export function setupTestRuns(
     notifications.notify({
       type: 'information',
       title: 'No Test Runner Found',
-      content: `Neither Vitest, Playwright, Jest nor Node’s own runner was found for this ${what}.`,
+      content: `None of Vitest, Playwright, Jest, Mocha and Node’s own runner was found for this ${what}.`,
     });
   };
   /**
@@ -354,11 +385,12 @@ export function setupTestRuns(
     rerun: (covered: boolean) => Promise<unknown>,
   ): Promise<Begun | undefined> => {
     const { host, runner, folder } = way;
-    if (covered && runner === 'playwright') {
+    const unmeasured = { playwright: 'Playwright', mocha: 'Mocha' }[runner as string];
+    if (covered && unmeasured) {
       notifications.notify({
         type: 'information',
-        title: 'No Coverage from Playwright',
-        content: 'Playwright doesn’t measure which lines its tests run.',
+        title: `No Coverage from ${unmeasured}`,
+        content: `${unmeasured} doesn’t measure which lines its tests run.`,
       });
       return undefined;
     }
@@ -372,6 +404,8 @@ export function setupTestRuns(
         coverage: covered,
         // One given to Jest by its command would take the place of those its project names.
         ...(runner === 'jest' ? {} : { reporter: runner }),
+        // Those its settings name are run too, but for this.
+        ...(runner === 'mocha' ? { only: targets.map(({ path }) => path) } : {}),
       })
       .catch(() => undefined)) as Asked | undefined;
     const only: AskedRun['only'] = (failed) =>
@@ -393,7 +427,7 @@ export function setupTestRuns(
       awaitReport(asked.report, {
         worktree,
         targets,
-        silent: runner === 'node',
+        silent: runner === 'node' || runner === 'mocha',
         again,
         only,
       });

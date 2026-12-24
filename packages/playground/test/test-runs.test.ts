@@ -361,6 +361,40 @@ it('later', () => {});
     delete host.answers['tests.report'];
   });
 
+  it('gives Mocha names, a group’s with its tests, and what listens beside its reporter', async () => {
+    const run = ran();
+    const last = () => run.mock.calls.at(-1)?.[2];
+    const path = '/r/test/m.js';
+    files = { [path]: TEST, '/r/package.json': declaring('mocha') };
+    await runs.runTests('/r', path);
+    expect(last()).toBe('npx mocha test/m.js');
+    await runs.runTests('/r', path, 0);
+    expect(last()).toBe('npx mocha test/m.js -g "^(g .*)$"');
+    const asked = vi.fn(() => ({ report: '/t/m.json', reporter: '/t/m.cjs' }));
+    host.answers['tests.report'] = asked;
+    files['/r/package.json'] = '{ "devDependencies": { "mocha": "1", "tsx": "1" } }';
+    await runs.runTests('/r', path, 1);
+    expect(last()).toBe('npx mocha test/m.js -g "^(g.*x.y)$" --require tsx --require "/t/m.cjs"');
+    // Its settings name files too: the listener leaves out those not asked for.
+    expect(asked.mock.lastCall).toEqual([{ coverage: false, reporter: 'mocha', only: [path] }]);
+    // They say how TypeScript is loaded.
+    files['/r/.mocharc.yml'] = '';
+    await runs.runTests('/r', path);
+    expect(last()).toBe('npx mocha test/m.js --require "/t/m.cjs"');
+    delete host.answers['tests.report'];
+  });
+
+  it('marks a file of any name in a folder of tests, where Mocha runs them', async () => {
+    const marks = async (path: string, text = TEST) =>
+      (await runs.testMarks('/r', path, text)).length;
+    files = { '/r/test/m.js': TEST, '/r/package.json': declaring('mocha') };
+    expect(await marks('/r/test/m.js')).toBe(2);
+    expect(await marks('/r/lib/m.js')).toBe(0);
+    expect(await marks('/r/lib/m.js', `const { it } = require('mocha');\n${TEST}`)).toBe(2);
+    files['/r/package.json'] = declaring('jest');
+    expect(await marks('/r/test/m.js')).toBe(0);
+  });
+
   it('runs the test at the caret, the innermost, or the file outside them all', async () => {
     const run = ran();
     vi.stubGlobal('cerebro', {});
