@@ -1514,8 +1514,12 @@ describe('the Log’s branches pane', () => {
         upstream: 'refs/remotes/origin/main',
       });
     const on = (context: unknown) => commands.isEnabled('log.branches.update', context);
+    const why = (context: unknown) => commands.get('log.branches.update')?.whyDisabled?.(context);
     // Off for a branch that tracks none, a directory, or nothing selected.
     expect(on(ref('refs/heads/side'))).toBe(false);
+    expect(why(ref('refs/heads/side'))).toBe("Tracked branch is not configured for 'side'");
+    expect(why(head('main'))).toBe("Tracked branch is not configured for 'main'");
+    expect(why(at(undefined))).toBeUndefined();
     expect(on(at(undefined))).toBe(false);
     expect(on(tracking('side'))).toBe(true);
     expect(on(at({ kind: 'head', branch: 'main', upstream: 'refs/remotes/origin/main' }))).toBe(
@@ -1553,6 +1557,9 @@ describe('the Log’s branches pane', () => {
     git.updated = {};
     const running = run('log.branches.update', tracking('side'));
     expect(on(tracking('side'))).toBe(false);
+    expect(why(tracking('side'))).toBe('A fetch is running');
+    const feature = { name: 'feature', remote: false };
+    expect(commands.get('git.branch.update')?.whyDisabled?.(feature)).toBe('A fetch is running');
     await running;
     expect(on(tracking('side'))).toBe(true);
     // Off without a remote.
@@ -1624,8 +1631,11 @@ describe('the Log’s branches pane', () => {
     });
     const on = (context: unknown) => commands.isEnabled('log.branches.delete', context);
     expect([on(undefined), on(at(undefined)), on(head('main'))]).toEqual([false, false, false]);
+    const why = (context: unknown) => commands.get('log.branches.delete')?.whyDisabled?.(context);
     expect(on(ref('refs/heads/main', true))).toBe(false);
+    expect(why(ref('refs/heads/main', true))).toBe("'main' is checked out");
     expect(on(ref('refs/remotes/origin/main'))).toBe(false);
+    expect(why(ref('refs/remotes/origin/main'))).toBe("'origin/main' is protected");
     expect(on(ref('refs/remotes/origin/side'))).toBe(true);
     expect(on(ref('refs/heads/feature'))).toBe(true);
     await run('log.branches.delete', ref('refs/heads/feature'));
@@ -1889,6 +1899,9 @@ describe('Update', () => {
     const shown = (b: BranchRef) => update.visible?.(b);
     expect(on('feature')).toBe(true);
     expect(on('side')).toBe(false);
+    expect(update.whyDisabled?.({ name: 'side', remote: false })).toBe(
+      "Tracked branch is not configured for 'side'",
+    );
     // Without a branch, as Find Action asks: off.
     expect(commands.isEnabled('git.branch.update')).toBe(false);
     expect(shown({ name: 'origin/side', remote: true })).toBe(false);
@@ -2000,6 +2013,9 @@ describe('Pull into Current', () => {
     git.current = undefined;
     await popup();
     expect(commands.isEnabled('git.branch.pullRebase', side)).toBe(false);
+    for (const id of ['git.branch.pullRebase', 'git.branch.rebase', 'log.rebaseOnto']) {
+      expect(commands.get(id)?.whyDisabled?.(side)).toBe('No branch is checked out');
+    }
   });
 });
 

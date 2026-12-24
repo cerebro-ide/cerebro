@@ -7455,8 +7455,10 @@ the `Git.Branch` actions, `GitNewBranchDialog`, `GitBrancher`'s operations and t
     read from its source): for a local branch, the current one too, as the Log's branches pane's
     Update Selected (the same code): the one checked out by Update Project, another fetched from
     the branch it tracks, there if it's checked out in another worktree. Hidden without remotes;
-    shown but off while a fetch runs, or for a branch that tracks none, as IntelliJ's. **Not
-    yet:** IntelliJ's tooltip saying why it's off ("Tracked branch is not configured for…").
+    shown but off while a fetch runs, or for a branch that tracks none, as IntelliJ's, a tooltip
+    saying why ("Tracked branch is not configured for…"; added 2026-12-24). So do Pull into Current,
+    the rebases, and the Log's branches pane's Update Selected and Delete, in their menus. A command
+    says it by `whyDisabled`, and any menu shows it.
   - **Push…** (added 2026-11-12), after Update, as IntelliJ's (`GitPushBranchAction`,
     `GitPushSource.create(branch)`, read from their source): the Push dialog for a local branch,
     the one checked out or another. For another, the host reads what it would send and pushes it by
