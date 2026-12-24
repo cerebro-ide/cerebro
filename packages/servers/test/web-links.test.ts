@@ -106,10 +106,26 @@ async function start(files: Record<string, string>) {
     );
     return found && !Array.isArray(found) ? nameOf(found.uri) : found;
   };
+  /** What completes a file's text at its end, by what it puts in. */
+  const complete = async (name: string) => {
+    const lines = (files[name] as string).split('\n');
+    const { items } = await client.sendRequest<{ items: { textEdit: { newText: string } }[] }>(
+      'textDocument/completion',
+      {
+        textDocument: { uri: uri(name) },
+        // Before what ends the path.
+        position: {
+          line: lines.length - 1,
+          character: (lines.at(-1) as string).search(/["')]*>?$/),
+        },
+      },
+    );
+    return items.map(({ textEdit }) => textEdit.newText);
+  };
   /** The problems said of a file, last. */
   const problems = (name: string) => said.get(name);
   const changed = () => client.sendNotification('workspace/didChangeWatchedFiles', { changes: [] });
-  return { root, open, move, goTo, problems, changed };
+  return { root, open, move, goTo, complete, problems, changed };
 }
 
 describe('the files a page or a style sheet links to', () => {
@@ -275,5 +291,27 @@ describe('the files a page or a style sheet links to', () => {
     writeFileSync(join(root, 'site/img/a.png'), '');
     await changed();
     await expect.poll(() => problems('site/index.html')).toEqual([]);
+  });
+
+  it('are completed from the folder they’re in, or from the root the folder opened', async () => {
+    const { open, complete } = await start({
+      'site/a.html': '<img src="img/">',
+      'site/b.html': '<img src="/">',
+      'site/c.html': '<img src="none/">',
+      'site/a.css': 'b { background: url(img/) }\ni { background: url("")',
+      'site/a.scss': '@use ""',
+      'site/_sizes.scss': '',
+      'site/img/logo.png': '',
+      'site/img/deep/a.png': '',
+    });
+    const of = async (name: string) => {
+      await open(name);
+      return (await complete(name)).sort();
+    };
+    expect(await of('site/a.html')).toEqual(['deep/', 'logo.png']);
+    expect(await of('site/b.html')).toEqual(['site/']);
+    expect(await of('site/c.html')).toEqual([]);
+    expect(await of('site/a.css')).toEqual(expect.arrayContaining(['a.html', 'img/']));
+    expect(await of('site/a.scss')).toEqual(expect.arrayContaining(['img/', 'sizes']));
   });
 });

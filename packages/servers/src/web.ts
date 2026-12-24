@@ -3,7 +3,8 @@
 // JSON files are checked against the schema they name (`$schema`) or SchemaStore's for their name,
 // as VS Code's and IntelliJ's are.
 
-import { readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { posix as paths } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
@@ -12,7 +13,11 @@ import {
   getSCSSLanguageService,
   type LanguageService as CSSService,
 } from 'vscode-css-languageservice';
-import { getLanguageService as getHTMLService } from 'vscode-html-languageservice';
+import { FileType } from 'vscode-css-languageservice/lib/umd/cssLanguageTypes.js';
+import {
+  getLanguageService as getHTMLService,
+  type FileSystemProvider,
+} from 'vscode-html-languageservice';
 import {
   getLanguageService as getJSONService,
   type SchemaConfiguration,
@@ -117,6 +122,18 @@ const statOf = (path: string) => stat(uriOf(path).fsPath).catch(() => undefined)
 const isFile = async (path: string) => (await statOf(path))?.isFile() === true;
 const isThere = async (path: string) => (await statOf(path)) !== undefined;
 
+/** The disk, as the libraries read it to complete a path: its folders' files. */
+const fileSystemProvider = {
+  readDirectory: async (uri: string): Promise<[string, FileType][]> => {
+    const entries = await readdir(URI.parse(uri).fsPath, { withFileTypes: true });
+    return entries.map((entry) => [
+      entry.name,
+      entry.isDirectory() ? FileType.Directory : FileType.File,
+    ]);
+  },
+  // `stat` too, by their types, for what isn't used here: links are resolved by `linked`.
+} as FileSystemProvider;
+
 export interface WebOptions {
   fetch?: Fetch;
   /** Where SchemaStore's catalog is, or none to do without it. */
@@ -136,13 +153,13 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     // A schema's `$ref` to another beside it.
     workspaceContext: { resolveRelativePath: (path, resource) => new URL(path, resource).href },
   });
-  const css = getCSSLanguageService();
+  const css = getCSSLanguageService({ fileSystemProvider });
   const sheets: Readonly<Record<string, CSSService>> = {
     css,
-    scss: getSCSSLanguageService(),
-    less: getLESSLanguageService(),
+    scss: getSCSSLanguageService({ fileSystemProvider }),
+    less: getLESSLanguageService({ fileSystemProvider }),
   };
-  const html = getHTMLService();
+  const html = getHTMLService({ fileSystemProvider });
   const isJSON = (document: TextDocument) =>
     document.languageId === 'json' || document.languageId === 'jsonc';
   const served = webServer();
@@ -168,7 +185,7 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
       capabilities: {
         textDocumentSync: TextDocumentSyncKind.Incremental,
         hoverProvider: true,
-        completionProvider: { triggerCharacters: ['"', ':', '.', '-', '<', ' '] },
+        completionProvider: { triggerCharacters: ['"', ':', '.', '-', '<', ' ', '/'] },
         definitionProvider: true,
         referencesProvider: true,
         documentHighlightProvider: true,
@@ -189,6 +206,15 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
 
   /** The folder a file's in, of those opened, or the root. */
   const folderOf = (path: string) => folders.find((folder) => path.startsWith(`${folder}/`)) ?? '/';
+
+  /** Where a path being completed is: one from the root, in the folder opened. */
+  const completing = {
+    resolveReference: (ref: string, uri: string) => {
+      const from = pathOf(uri);
+      const folder = ref.startsWith('/') ? folderOf(from) : paths.dirname(from);
+      return uriOf(paths.join(folder, ref)).toString();
+    },
+  };
 
   /** The links to files that aren't there, as IntelliJ says it. */
   const brokenLinks = async (document: TextDocument): Promise<Diagnostic[]> => {
@@ -276,9 +302,10 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     if (isJSON(document)) {
       list = await json.doComplete(document, position, json.parseJSONDocument(document));
     } else if (at) {
-      list = at.service.doComplete(at.sheet, position, at.parsed);
+      list = await at.service.doComplete2(at.sheet, position, at.parsed, completing);
     } else {
-      list = html.doComplete(document, position, html.parseHTMLDocument(document));
+      const parsed = html.parseHTMLDocument(document);
+      list = await html.doComplete2(document, position, parsed, completing);
     }
     if (!list || snippets) return list;
     return { ...list, items: list.items.map(withoutSnippet) };
