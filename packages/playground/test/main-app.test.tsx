@@ -2339,6 +2339,8 @@ describe('navigation in the editor', () => {
     closeTabs();
     const text = "import { it } from 'vitest';\nit('adds', () => {});\n\n\n\n\n";
     answers.set('fs.read', { text });
+    // With no language server's marks beside them.
+    answers.set('lsp.markers', null);
     env().editor.open({ id: '/r/src/sum.test.ts', title: 'sum.test.ts' });
     const mark = await vi.waitUntil(() =>
       editorRoot()?.querySelector<HTMLElement>('.cerebro-marker'),
@@ -2356,6 +2358,7 @@ describe('navigation in the editor', () => {
       .poll(() => host('/r').params('terminal.write').at(-1))
       .toMatchObject({ data: expect.stringMatching(/vitest run src\/sum\.test\.ts\r$/) as string });
     shellsFor('/r').close(shellsFor('/r').active);
+    answers.delete('lsp.markers');
     answers.delete('fs.read');
     closeTabs();
   });
