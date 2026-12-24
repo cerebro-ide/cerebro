@@ -14,7 +14,7 @@ import { remember } from './last-run.js';
 import { notificationsOf } from './notifications.js';
 import { managerOf, PLAIN } from './npm-scripts.js';
 import { shellsFor } from './terminals.js';
-import { awaitReport, resultOf } from './test-results.js';
+import { awaitReport, isOf, resultOf } from './test-results.js';
 
 const notifications = notificationsOf('files');
 
@@ -165,19 +165,23 @@ const EXEC: Readonly<Record<string, string>> = {
 };
 
 /**
- * The command that runs a file's tests, or one of them, and writes a report beside what it prints:
+ * The command that runs a file's tests, or some of them, and writes a report beside what it prints:
  * Playwright takes no file for one but by its environment, which each shell sets its own way.
  */
-function commandFor(runner: Runner, file: string, test?: Test, report?: string): string {
+function commandFor(runner: Runner, file: string, tests: readonly Test[], report?: string): string {
   if (runner === 'jest') {
     const written = report ? ` --json "--outputFile=${report}"` : '';
-    return `jest ${file}${test ? ` -t "${test.pattern}"` : ''}${written}`;
+    const only = tests.map(({ pattern }) => pattern).join('|');
+    return `jest ${file}${only ? ` -t "${only}"` : ''}${written}`;
   }
-  const at = test ? `${file}:${String(test.line + 1)}` : file;
+  const at = tests.map(({ line }) => `${file}:${String(line + 1)}`).join(' ') || file;
   if (runner === 'playwright') return `playwright test ${at}`;
   const written = report ? ` --reporter=default --reporter=json "--outputFile.json=${report}"` : '';
   return `vitest run ${at}${written}`;
 }
+
+/** The most tests one command names, or it runs the whole file: a shell's line has an end. */
+const MOST = 20;
 
 export interface TestRunsSetup {
   /** The active editor's file. */
@@ -221,11 +225,11 @@ export function setupTestRuns(
           return { line, kind: 'run', name, ...(result ? { result } : {}) };
         })
       : [];
-  /** Runs the test chosen of a file's, or the whole file where none is. */
+  /** Runs the tests chosen of a file's, or the whole file where none are. */
   const run = async (
     worktree: string,
     path: string,
-    chosen: (tests: readonly Test[]) => Test | undefined,
+    chosen: (tests: readonly Test[]) => readonly Test[],
   ): Promise<void> => {
     const text = await textNow(path);
     const ways = typeof text === 'string' ? await how(worktree, path, text) : undefined;
@@ -238,29 +242,37 @@ export function setupTestRuns(
       return;
     }
     const { runner, folder, file, host } = ways;
-    // By its place among them: what's saved may be formatted first, its lines moved.
-    const tests = testsIn(path, text as string);
-    const place = tests.indexOf(chosen(tests) as Test);
+    // By their places among them: what's saved may be formatted first, its lines moved.
+    const before = testsIn(path, text as string);
+    const places = chosen(before).map((test) => before.indexOf(test));
     await saveFiles([path]);
-    const test = testsIn(path, (await textNow(path)) as string)[place];
+    const after = testsIn(path, (await textNow(path)) as string);
+    const tests = places.length > MOST ? [] : places.map((place) => after[place] as Test);
     const manager = await managerOf(host, worktree, folder);
     // Without a report, the tests run all the same.
     const report =
       runner === 'playwright'
         ? undefined
         : ((await host.request('tests.report').catch(() => undefined)) as string | undefined);
-    if (report) awaitReport(report, path, test);
-    const command = `${EXEC[manager] as string} ${commandFor(runner, file, test, report)}`;
+    // By their names, as their lines may be others by then; the file, once there's none of them.
+    const again = () =>
+      run(worktree, path, (now) =>
+        tests.flatMap((test) => now.find(({ pattern }) => pattern === test.pattern) ?? []),
+      );
+    const only = (names: readonly string[]) =>
+      run(worktree, path, (now) =>
+        now.filter((test) => !test.group && names.some((name) => isOf(test, name))),
+      );
+    if (report) awaitReport(report, { worktree, path, ran: tests, again, only });
+    const command = `${EXEC[manager] as string} ${commandFor(runner, file, tests, report)}`;
     const title = path.slice(path.lastIndexOf('/') + 1);
     shellsFor(worktree).run(title, folder, command);
-    // By its name, as its line may be another by then; the file, once there's none of that name.
-    remember(worktree, test?.name ?? title, () =>
-      run(worktree, path, (found) => found.find(({ pattern }) => pattern === test?.pattern)),
-    );
+    const [first, ...others] = tests;
+    remember(worktree, first && others.length === 0 ? first.name : title, again);
     show();
   };
   const runTests: TestRuns['runTests'] = (worktree, path, line) =>
-    run(worktree, path, (tests) => tests.find((test) => test.line === line));
+    run(worktree, path, (tests) => tests.filter((test) => test.line === line).slice(0, 1));
   const target = () => {
     const file = activeFile();
     return window.cerebro && active() && file && isTest(file) ? file : undefined;

@@ -113,7 +113,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Settings in Find Action (2026-12-24)](#settings-in-find-action-2026-12-24): found after the actions; on or off turned there, any other opened in Settings
-- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's and Jest's, one, a group or a whole file, in the file's tab of the Terminal
+- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's and Jest's, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests
 - [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
@@ -6100,7 +6100,19 @@ change.
   place of the last.
 - **A test file whose path isn't plain** (npm scripts, below) has no triangles, as a path with `[id]`
   or a space: its path is given to the shell as it is.
-- **Not yet:** the results as a tree; Playwright's in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
+- **The Tests tool window** (added 2026-12-24), after WebStorm's Run window, from memory, a claim: the
+  worktree's last run as a tree of its files, groups and tests, each with whether it passed and how long
+  it took, and beside it what the one selected failed with, its places links.
+  - It opens as a run ends, on the first test that failed, beside the Terminal rather than in place of
+    it: the Terminal is where the run prints, and may be in use. The focus stays where it was.
+  - Rerun Tests, and **Rerun Failed Tests**: those alone, by their names, or the whole file for more
+    than 20 of them, as a shell's line has an end (the number's a guess). Show Passed and Show Ignored
+    are kept; both are on, so a run that passed says what it ran.
+  - A file that couldn't be loaded says why: its runner reports no tests for it (measured).
+  - A failure is shown without its trace's calls in `node_modules` and in Node, which were nine of
+    Vitest's ten (measured). Vitest's report has no comparison of the two values; its Terminal does.
+  - A test is gone to by its name in the file as it is by then, or the file is opened.
+- **Not yet:** the tree while the tests run; a run stopped from it; Playwright's in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)

@@ -124,6 +124,7 @@ import { setupDelete } from './delete-file.js';
 import { scriptMarks, setupNpmScripts } from './npm-scripts.js';
 import { runsOf, setupTestResults } from './test-results.js';
 import { setupTestRuns } from './test-runs.js';
+import { setupTestsWindow, TestsView } from './tests-window.js';
 import { setupLastRun } from './last-run.js';
 import { onMoved, setupRenameFile } from './rename-file.js';
 import { committedOf, committedText } from './committed.js';
@@ -1785,7 +1786,15 @@ if (currentHost()) {
     });
   setupIndexing(fromHosts);
   setupServerChanges(fromHosts);
-  setupTestResults(fromHosts);
+  setupTestResults(fromHosts, (worktree) => {
+    if (workspace.active?.id !== worktree) return;
+    if (!layout.toolWindows.windows.has('tests')) {
+      // Beside the Terminal, which the tests ran in.
+      const place = { anchor: 'bottom', slot: 'secondary' } as const;
+      layout.toolWindows.register({ id: 'tests', title: 'Tests', ...place, icon: 'tests' });
+    }
+    layout.toolWindows.show('tests');
+  });
   setupSessions((listener) => app.host.onNotification(listener), {
     moved: (project) => void environments.readWorktrees(project),
     running: sessionRunning,
@@ -2682,6 +2691,7 @@ const openTerminal = () => {
 };
 const { runScript } = setupNpmScripts(services, openTerminal);
 setupLastRun(services);
+setupTestsWindow(services);
 const { testMarks, runTests } = setupTestRuns(services, {
   activeFile: () => activeFile()?.id,
   caretLine: (path) => caretOf(path).line,
@@ -2814,6 +2824,7 @@ function Content(props: { id: string }) {
   if (props.id === 'hierarchy') {
     return <HierarchyView services={services} open={navigation.openAt} />;
   }
+  if (props.id === 'tests') return <TestsView services={services} open={navigation.openAt} />;
   if (props.id === 'documentation') {
     return (
       <DocumentationWindow

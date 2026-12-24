@@ -11,6 +11,7 @@ import { comparisonOf } from '../src/compare-files.js';
 import { icon } from '../src/icons.js';
 import { agentSessions } from '../src/agents.js';
 import { sessionTab } from '../src/sessions.js';
+import { awaitReport } from '../src/test-results.js';
 import { shellsFor } from '../src/terminals.js';
 import { documentFor, documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
@@ -5857,6 +5858,26 @@ describe('saving', () => {
     await userEvent.click(code() as HTMLElement);
     await userEvent.keyboard('{Control>}s{/Control}');
     await expect.poll(tabs).not.toContain('/r/src/a.ts');
+  });
+});
+
+// After the Switcher's: the window stays known, and they list them all.
+describe('the Tests tool window', () => {
+  it('shows what a test run found beside the Terminal, for the worktree in front', async () => {
+    const window = () => document.querySelector('.cerebro-tool-window[data-id="tests"]');
+    const asked = { path: '/r/a.test.ts', ran: [], again: vi.fn(), only: vi.fn() };
+    const file = { path: '/r/a.test.ts', tests: [], failure: 'No such module' };
+    awaitReport('/t/other.json', { ...asked, worktree: '/other' });
+    notify('/r', 'tests.reported', { report: '/t/other.json', files: [file] });
+    expect(window()).toBeNull();
+    // Shown again for each run, wherever it was left.
+    for (const report of ['/t/1.json', '/t/2.json']) {
+      awaitReport(report, { ...asked, worktree: env().id });
+      notify('/r', 'tests.reported', { report, files: [file] });
+      await expect.poll(() => window()?.textContent).toContain('No such module');
+      await userEvent.click(window()?.querySelector('[aria-label^="Hide"]') as Element);
+      await expect.poll(window).toBeNull();
+    }
   });
 });
 

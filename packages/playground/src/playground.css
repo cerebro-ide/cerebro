@@ -1169,6 +1169,57 @@ body,
   color: var(--cerebro-error);
 }
 
+/* The Tests tool window: the run in a line after its toolbar, each test's state, and what failed. */
+.playground-tests__summary {
+  overflow: hidden;
+  margin-left: 8px;
+  color: var(--cerebro-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playground-tests__state {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--cerebro-text-muted);
+}
+
+.playground-tests__state--passed {
+  color: var(--cerebro-icon-badge-success);
+}
+
+.playground-tests__state--failed {
+  color: var(--cerebro-icon-error);
+}
+
+.playground-tests__output {
+  flex: none;
+  overflow: auto;
+  box-sizing: border-box;
+  max-width: 80%;
+  padding: 4px 12px;
+  outline: none;
+}
+
+.playground-tests__failed {
+  padding: 4px 0;
+  font-weight: 600;
+}
+
+.playground-tests__failure {
+  margin: 0 0 12px;
+  font-family: var(--cerebro-font-mono);
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+.playground-tests__failure .playground-link {
+  font: inherit;
+  text-align: start;
+}
+
 /* A bookmark's mnemonic, as IntelliJ's icon: the character on a square (a claim: drawn after it),
    in the editor's font. */
 /* A file's or a folder's bookmark's mnemonic and its own icon, side by side (IntelliJ's row icon). */

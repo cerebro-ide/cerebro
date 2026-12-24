@@ -1,4 +1,4 @@
-// What a test run found, for the gutter: Vitest and Jest write a report beside what they print
+// What a test run found, for the gutter and the Tests tool window: Vitest and Jest write a report beside what they print
 // (Jest's JSON, which Vitest's `json` reporter writes too), into a file given to them here, in a
 // folder of the host's own, and each is read once it's written whole, told of, and removed (their
 // form measured with Vitest 5.0.5 and the Jest of 2026-12-24).
@@ -12,40 +12,75 @@ import { stripVTControlCharacters } from 'node:util';
 /** A test, by its groups' names and its own, a space between; without `passed`, it wasn't run. */
 export interface TestResult {
   name: string;
+  /** The groups it's in, the outermost first, and its own name. */
+  groups: string[];
+  title: string;
   passed?: boolean;
-  /** The first line of what it failed with. */
-  message?: string;
+  /** How long it took, in ms. */
+  duration?: number;
+  /** What it failed with, and where in the project. */
+  failure?: string;
 }
 
 /** A run's report, by the file it was asked to write: the tests of each file. */
 export interface TestReport {
   report: string;
-  files: { path: string; tests: TestResult[] }[];
+  files: {
+    path: string;
+    tests: TestResult[];
+    /** Why none of its tests ran: it couldn't be loaded. */
+    failure?: string;
+  }[];
 }
 
 interface Written {
   testResults?: {
     name: string;
-    assertionResults: { fullName: string; status: string; failureMessages?: string[] | null }[];
+    message?: string;
+    assertionResults: {
+      ancestorTitles: string[];
+      title: string;
+      fullName: string;
+      status: string;
+      duration?: number | null;
+      failureMessages?: string[] | null;
+    }[];
   }[];
 }
+
+/** The most kept of a failure, in characters: one may print a whole page (a guess). */
+const MOST = 20_000;
+
+/** A failure as it's shown: without its colours, and the calls of its trace outside the project. */
+const failureOf = (text: string): string =>
+  stripVTControlCharacters(text)
+    .split('\n')
+    .filter((line) => !/^\s+at /.test(line) || (/:\d+:\d+/.test(line) && !OUTSIDE.test(line)))
+    .join('\n')
+    .trim()
+    .slice(0, MOST);
+const OUTSIDE = /[\\/]node_modules[\\/]|\(?node:/;
 
 /** What a report's text says; throws for one not written whole. */
 export function testReportOf(report: string, text: string): TestReport {
   const { testResults = [] } = JSON.parse(text) as Written;
   return {
     report,
-    files: testResults.map(({ name, assertionResults }) => ({
+    files: testResults.map(({ name, message, assertionResults }) => ({
       path: name,
-      tests: assertionResults.map(({ fullName, status, failureMessages }) => {
-        if (status !== 'passed' && status !== 'failed') return { name: fullName };
-        const first = stripVTControlCharacters(failureMessages?.[0] ?? '').split('\n')[0] as string;
+      tests: assertionResults.map((test) => {
+        const named = { name: test.fullName, groups: test.ancestorTitles, title: test.title };
+        if (test.status !== 'passed' && test.status !== 'failed') return named;
+        const failure = failureOf((test.failureMessages ?? []).join('\n\n'));
         return {
-          name: fullName,
-          passed: status === 'passed',
-          ...(first ? { message: first } : {}),
+          ...named,
+          passed: test.status === 'passed',
+          ...(typeof test.duration === 'number' ? { duration: test.duration } : {}),
+          ...(failure ? { failure } : {}),
         };
       }),
+      // Jest's says its tests' failures too, which each has.
+      ...(message && assertionResults.length === 0 ? { failure: failureOf(message) } : {}),
     })),
   };
 }
