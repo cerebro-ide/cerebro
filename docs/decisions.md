@@ -4921,8 +4921,13 @@ memory, a claim.
   part of its text, so the same text lies over it, unseen but for the waves. Alt+Enter at one changes
   or accepts it, and the field's own undo takes it back. **Rejected:** Chromium's own marking of a
   field, which knows neither the words accepted nor a programmer's.
-- **Not yet:** a merge; names in languages whose grammar doesn't
-  tell a declaration; typos in the file's counts, F2 and the Problems window; the bulb at a typo; a
+- **Counted in the editor's corner** (added 2026-12-24), after the errors and warnings, by a green wave
+  of Cerebro's own drawing, so the tick means there are none; F2 goes to them when there's nothing
+  worse, and the bulb shows at one. For this the whole file is gone through as it opens and once an
+  edit has settled, 200 lines at a time, so typing doesn't wait. The marks are still made at once, for
+  what's in view. The Problems window doesn't list them, nor does the error stripe mark them: what they'd
+  bury there is worse than a typo.
+- **Not yet:** a merge; names in languages whose grammar doesn't tell a declaration; a
   project's own dictionary; other languages.
 
 ## Actions on Save (2026-12-24)

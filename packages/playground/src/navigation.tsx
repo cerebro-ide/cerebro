@@ -920,9 +920,9 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       return withEslint(host.request.bind(host), file, server as Promise<Problem[] | null>, soFar);
     },
 
-    /** Whether anything can be done at the caret: the bulb's question. */
-    async hasContextActions(asked: Asked): Promise<boolean> {
-      if (eslintActions(asked).length > 0) return true;
+    /** Whether anything can be done at the caret, `others` too: the bulb's question. */
+    async hasContextActions(asked: Asked, others: readonly ContextAction[] = []): Promise<boolean> {
+      if (others.length > 0 || eslintActions(asked).length > 0) return true;
       return ((await ask<ContextAction[]>('lsp.contextActions', asked)) ?? []).length > 0;
     },
 

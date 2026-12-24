@@ -6,9 +6,12 @@
 // only when it's of several words; what holds a mark no prose has (`a.b`, `x/y`, `#id`, `x2`) is passed
 // over, as are words in backticks, in capitals or of mixed case, of fewer than four letters, and
 // those the file's own code has for names.
+//
+// Those in view are marked at once; the whole file is gone through a little at a time, for their count
+// in the editor's corner, Next Highlighted Error and the bulb (problems.ts, bulb.ts).
 
-import { syntaxTree } from '@codemirror/language';
-import { EditorState, type Extension } from '@codemirror/state';
+import { ensureSyntaxTree, language, syntaxTree } from '@codemirror/language';
+import { EditorState, StateEffect, StateField, type Extension } from '@codemirror/state';
 import {
   Decoration,
   hoverTooltip,
@@ -72,7 +75,7 @@ function proseWords(text: string, at: number): Typo[] {
 }
 
 /** The words to look up between two places in a file, in order. */
-function wordsIn(state: EditorState, from: number, to: number): Typo[] {
+function wordsIn(state: EditorState, tree: Tree, from: number, to: number): Typo[] {
   const found: Typo[] = [];
   const add = (node: SyntaxNodeRef) => {
     // Only what's between the two: a long comment's, or a string's, may go on past them.
@@ -91,7 +94,7 @@ function wordsIn(state: EditorState, from: number, to: number): Typo[] {
     upTo(end);
     return words;
   };
-  syntaxTree(state).iterate({
+  tree.iterate({
     from,
     to,
     enter: (node) => {
@@ -123,8 +126,7 @@ function wordsIn(state: EditorState, from: number, to: number): Typo[] {
 
 /** The names a file's code uses, in lower case, by its tree: collected once for each. */
 const usedNames = new WeakMap<Tree, ReadonlySet<string>>();
-function namesIn(state: EditorState): ReadonlySet<string> {
-  const tree = syntaxTree(state);
+function namesIn(state: EditorState, tree: Tree): ReadonlySet<string> {
   let names = usedNames.get(tree);
   if (!names) {
     const found = new Set<string>();
@@ -143,11 +145,17 @@ function namesIn(state: EditorState): ReadonlySet<string> {
 }
 
 /** The typos between two places. */
-function typos(state: EditorState, misspelled: Misspelled, from: number, to: number): Typo[] {
-  const words = wordsIn(state, from, to);
+function typos(
+  state: EditorState,
+  misspelled: Misspelled,
+  from: number,
+  to: number,
+  tree = syntaxTree(state),
+): Typo[] {
+  const words = wordsIn(state, tree, from, to);
   const wrong = misspelled([...new Set(words.map(({ word }) => word))]);
   if (wrong.size === 0) return [];
-  const names = namesIn(state);
+  const names = namesIn(state, tree);
   return words.filter(
     ({ word, name }) => wrong.has(word) && (name !== undefined || !names.has(word.toLowerCase())),
   );
@@ -155,9 +163,9 @@ function typos(state: EditorState, misspelled: Misspelled, from: number, to: num
 
 /** The typos in a file's text, or in that of its line `at` a place. */
 export function typosIn(path: string, text: string, misspelled: Misspelled, at?: number): Typo[] {
-  const language = languageFor(path);
-  if (!language) return [];
-  const state = parsed(EditorState.create({ doc: text, extensions: [language] }));
+  const support = languageFor(path);
+  if (!support) return [];
+  const state = parsed(EditorState.create({ doc: text, extensions: [support] }));
   return typos(state, misspelled, at ?? 0, at ?? text.length);
 }
 
@@ -170,13 +178,89 @@ export const typoAt = (
 ): Typo | undefined =>
   typosIn(path, text, misspelled, pos).find((typo) => typo.from <= pos && pos <= typo.to);
 
+/** How long after an edit the whole file is gone through, in ms (a claim: as its problems are). */
+export const TYPOS_AFTER = 300;
+/** How much is done at once, for the typing between not to wait: lines looked in, and ms of parsing. */
+const LINES = 200;
+const PARSING = 20;
+
+const setTypos = StateEffect.define<readonly Typo[]>();
+
+/** The whole file's typos, moved along with edits; one that's edited goes. */
+const typosField = StateField.define<readonly Typo[]>({
+  create: () => [],
+  update(found, tr) {
+    for (const effect of tr.effects) if (effect.is(setTypos)) return effect.value;
+    if (!tr.docChanged || found.length === 0) return found;
+    return found
+      .filter(({ from, to }) => !tr.changes.touchesRange(from, to))
+      .map((typo) => ({
+        ...typo,
+        from: tr.changes.mapPos(typo.from, 1),
+        to: tr.changes.mapPos(typo.to, -1),
+      }));
+  },
+});
+
+const NONE: readonly Typo[] = [];
+
+/** The file's typos, as last gone through, in order; none where they aren't looked for. */
+export const typosOf = (state: EditorState): readonly Typo[] =>
+  state.field(typosField, false) ?? NONE;
+
+/** Goes through the file as it opens and once an edit has settled, a few lines at a time. */
+const wholeFile = (misspelled: Misspelled, isWithin: (state: EditorState, typo: Typo) => boolean) =>
+  ViewPlugin.define((view) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const start = (after: number) => {
+      clearTimeout(timer);
+      if (!view.state.facet(language)) return;
+      const found: Typo[] = [];
+      /** From a line on, of a text an edit hasn't changed: that starts again. */
+      const from = (line: number) => {
+        const { state } = view;
+        const { doc } = state;
+        const tree = ensureSyntaxTree(state, doc.length, PARSING);
+        if (!tree) {
+          timer = setTimeout(from, 0, line);
+          return;
+        }
+        const last = Math.min(line + LINES - 1, doc.lines);
+        found.push(
+          ...typos(state, misspelled, doc.line(line).from, doc.line(last).to, tree).filter((typo) =>
+            isWithin(state, typo),
+          ),
+        );
+        if (last < doc.lines) timer = setTimeout(from, 0, last + 1);
+        else if (found.length > 0 || typosOf(state).length > 0) {
+          view.dispatch({ effects: setTypos.of(found) });
+        }
+      };
+      timer = setTimeout(from, after, 1);
+    };
+    start(0);
+    return {
+      update(update) {
+        if (update.docChanged) start(TYPOS_AFTER);
+      },
+      destroy() {
+        clearTimeout(timer);
+      },
+    };
+  });
+
 const mark = Decoration.mark({ class: 'cerebro-typo' });
 
 /**
  * The typos in the part of the text that's drawn, underlined, each saying what it is on hover; those
  * on the lines `within` takes alone, if it's given.
  */
-export function typoMarks(misspelled: Misspelled, within?: (line: number) => boolean): Extension {
+export function typoMarks(
+  misspelled: Misspelled,
+  within: (line: number) => boolean = () => true,
+): Extension {
+  const isWithin = (state: EditorState, typo: Typo) =>
+    within(state.doc.lineAt(typo.from).number - 1);
   const plugin = ViewPlugin.define(
     (view) => ({
       found: seen(view),
@@ -194,10 +278,9 @@ export function typoMarks(misspelled: Misspelled, within?: (line: number) => boo
   );
   function seen(view: EditorView) {
     const { from, to } = view.viewport;
-    const found = typos(view.state, misspelled, from, to);
-    const all = within
-      ? found.filter((typo) => within(view.state.doc.lineAt(typo.from).number - 1))
-      : found;
+    const all = typos(view.state, misspelled, from, to).filter((typo) =>
+      isWithin(view.state, typo),
+    );
     return { all, marks: Decoration.set(all.map((typo) => mark.range(typo.from, typo.to))) };
   }
   const tooltip = hoverTooltip((view, pos, side) => {
@@ -216,5 +299,5 @@ export function typoMarks(misspelled: Misspelled, within?: (line: number) => boo
       },
     };
   });
-  return [plugin, tooltip];
+  return [typosField, wholeFile(misspelled, isWithin), plugin, tooltip];
 }

@@ -17,6 +17,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import { problemsAt } from './problems.js';
+import { typosOf, type Typo } from './typos.js';
 import { placeAt, type Place } from './usages.js';
 
 /** Asks whether anything can be done at a place. */
@@ -68,16 +69,17 @@ class Bulb extends GutterMarker {
   }
 }
 
-/** The problems the caret is at, and its line's start: a problem may be several lines long. */
+/** The problems and typos the caret is at, and its line's start: a problem may be several lines long. */
 interface Here {
-  problems: ReturnType<typeof problemsAt>;
+  problems: readonly (Typo | ReturnType<typeof problemsAt>[number])[];
   line: number;
 }
 const NOWHERE: Here = { problems: [], line: 0 };
-const hereIn = (state: EditorState): Here => ({
-  problems: problemsAt(state),
-  line: state.doc.lineAt(state.selection.main.head).from,
-});
+const hereIn = (state: EditorState): Here => {
+  const { head } = state.selection.main;
+  const typos = typosOf(state).filter(({ from, to }) => from <= head && head <= to);
+  return { problems: [...problemsAt(state), ...typos], line: state.doc.lineAt(head).from };
+};
 
 /** Whether the caret is at the same problems: an edit, or another answer, makes them others. */
 const same = (a: Here, b: Here) =>
@@ -136,7 +138,7 @@ export function contextActionsBulb(
             // Moved off them or edited since: a later question answers.
             if (!any || last !== here) return;
             const bulb = new Bulb(
-              here.problems.some((p) => p.severity === 'error'),
+              problemsAt(state).some((p) => p.severity === 'error'),
               show,
             );
             const markers = RangeSet.of([bulb.range(here.line)]);

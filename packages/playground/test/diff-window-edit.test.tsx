@@ -325,6 +325,9 @@ describe('a diff window of a file as it is', () => {
       "Save 'speling' to dictionary",
     ]);
     await userEvent.keyboard('{Escape}');
+    // Its bulb, with the errors' counts.
+    await expect.poll(() => root()?.querySelector('.cm-diff-b .cerebro-bulb')).not.toBeNull();
+    expect(root()?.querySelector('.cerebro-problems__count--typo')?.textContent).toBe('2');
     expect((await titles(1, right5))[0]).toBe("Typo: Rename to 'spelling'");
     await userEvent.keyboard('{Enter}');
     const at = { path: FILE, text, line: 1, column: 7 };

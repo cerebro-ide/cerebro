@@ -703,7 +703,7 @@ export const serverAsks = (
       },
       hasContextActions: async (place) => {
         const asked = { path, ...at(place) };
-        if (eslintActions(asked, worktree).length > 0) return true;
+        if (typoActions(asked).length > 0 || eslintActions(asked, worktree).length > 0) return true;
         const found = (await ask('lsp.contextActions', asked)) as ContextAction[] | null;
         return (found ?? []).length > 0;
       },

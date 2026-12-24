@@ -1439,6 +1439,12 @@ export const theme = EditorView.theme({
     strokeLinecap: 'round',
     strokeLinejoin: 'round',
   },
+  '.cerebro-problemIcon__typo': {
+    fill: 'none',
+    stroke: variable('editor-typo'),
+    strokeWidth: '1.5',
+    strokeLinecap: 'round',
+  },
   '.cerebro-problemIcon__chevron': {
     fill: 'none',
     stroke: variable('icon'),

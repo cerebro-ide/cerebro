@@ -5,8 +5,8 @@
 //   light theme has a background instead, as IntelliJ's); unused code greyed, deprecated code
 //   struck out. Its message shows with the pointer over it.
 // - **On the error stripe** (`stripe.ts`): a mark for each error and warning, errors on top.
-// - **In the editor's corner:** how many errors and warnings there are, or a tick for none, with
-//   arrows to the previous and next; F2 and Shift+F2 go there too.
+// - **In the editor's corner:** how many errors, warnings and typos (typos.ts) there are, or a tick
+//   for none, with arrows to the previous and next; F2 and Shift+F2 go there too.
 
 import { editorActions } from './actions.js';
 import { isAsked } from './asking.js';
@@ -27,6 +27,7 @@ import {
 } from '@codemirror/view';
 import { JUMP } from './leaves.js';
 import { errorStripe, stripeMarks, type StripeMark } from './stripe.js';
+import { typosOf } from './typos.js';
 import type { Place } from './usages.js';
 
 /** How bad a problem is: an error, a warning, a weak warning, or a hint (shown by its tags alone). */
@@ -199,14 +200,14 @@ const tooltip = hoverTooltip((view, pos, side) => {
 
 /**
  * The problem to go to from the caret, forward or back, wrapping around: errors only when there
- * are some, as IntelliJ goes to the worst first (a claim); none when there are none.
+ * are some, as IntelliJ goes to the worst first (a claim), and typos when there's nothing else;
+ * none when there are none.
  */
 function nextProblem(state: EditorState, forward: boolean): number | undefined {
   const problems = state.field(problemsField).filter((p) => p.severity !== 'hint');
   const errors = problems.filter((p) => p.severity === 'error');
-  const starts = [...new Set((errors.length > 0 ? errors : problems).map((p) => p.from))].sort(
-    (a, b) => a - b,
-  );
+  const worst = [errors, problems, typosOf(state)].find((some) => some.length > 0) ?? [];
+  const starts = [...new Set(worst.map((p) => p.from))].sort((a, b) => a - b);
   if (starts.length === 0) return undefined;
   const head = state.selection.main.head;
   return forward
@@ -264,6 +265,10 @@ const ICONS = {
     ],
   ],
   ok: [['path', { d: 'M3 8.5L6 11.5L12.5 5', class: 'cerebro-problemIcon__ok' }]],
+  // A wave, as under the word: of Cerebro's own.
+  typo: [
+    ['path', { d: 'M1.5 9.5Q3.7 5 5.8 8T10.2 8T14.5 6.5', class: 'cerebro-problemIcon__typo' }],
+  ],
   up: [['path', { d: 'M4.5 9.75L8 6.25L11.5 9.75', class: 'cerebro-problemIcon__chevron' }]],
   down: [['path', { d: 'M11.5 6.25L8 9.75L4.5 6.25', class: 'cerebro-problemIcon__chevron' }]],
 } as const satisfies Record<string, readonly (readonly [string, Record<string, string>])[]>;
@@ -297,7 +302,7 @@ export function problemIcon(severity: 'error' | 'warning' | 'weak'): SVGSVGEleme
 
 /**
  * IntelliJ's inspection widget, in the editor's top right corner: the count of errors and of
- * warnings (weak ones counted with them), or a tick for none, and arrows to the previous and next.
+ * warnings (weak ones counted with them), then of typos, or a tick for none, and arrows to the previous and next.
  * Not shown before the first answer.
  */
 const widget = (onShow: (() => void) | undefined) =>
@@ -319,18 +324,21 @@ const widget = (onShow: (() => void) | undefined) =>
       });
       return button;
     };
-    const draw = (problems: readonly Placed[]) => {
+    const draw = (state: EditorState) => {
+      const problems = state.field(problemsField);
+      const typos = typosOf(state).length;
       const errors = problems.filter((p) => p.severity === 'error').length;
       const warnings = problems.filter(
         (p) => p.severity === 'warning' || p.severity === 'weak',
       ).length;
       const counts: Node[] = [];
-      const count = (name: 'error' | 'warning', n: number, title: string) => {
+      const count = (name: 'error' | 'warning' | 'typo', n: number, title: string) => {
         const item = document.createElement('span');
         item.className = `cerebro-problems__count cerebro-problems__count--${name}`;
         item.title = title;
         item.append(icon(name), String(n));
-        if (onShow) {
+        // The Problems tool window lists no typos.
+        if (onShow && name !== 'typo') {
           item.classList.add('cerebro-problems__count--opens');
           item.addEventListener('click', onShow);
         }
@@ -345,6 +353,7 @@ const widget = (onShow: (() => void) | undefined) =>
           `${String(warnings)} ${warnings === 1 ? 'warning' : 'warnings'}`,
         );
       }
+      if (typos > 0) count('typo', typos, `${String(typos)} ${typos === 1 ? 'typo' : 'typos'}`);
       if (counts.length === 0) {
         const ok = document.createElement('span');
         ok.className = 'cerebro-problems__ok';
@@ -360,10 +369,10 @@ const widget = (onShow: (() => void) | undefined) =>
     };
     return {
       update(update: ViewUpdate) {
-        const problems = update.state.field(problemsField);
-        if (!update.transactions.some((tr) => tr.effects.some((e) => e.is(setProblems)))) return;
-        element.hidden = false;
-        draw(problems);
+        const effects = update.transactions.flatMap((tr) => tr.effects);
+        const answered = effects.some((e) => e.is(setProblems));
+        if (answered) element.hidden = false;
+        if (answered || typosOf(update.startState) !== typosOf(update.state)) draw(update.state);
       },
       destroy() {
         element.remove();

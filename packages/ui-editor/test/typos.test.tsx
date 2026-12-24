@@ -2,7 +2,7 @@ import '@cerebro-ide/theme/themes.css';
 import '../src/styles.css';
 import { render } from '@cerebro-ide/jsx';
 import { signal } from '@cerebro-ide/reactive';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import {
   CodeEditor,
@@ -11,6 +11,7 @@ import {
   typoAt,
   UnifiedDiffEditor,
   type Misspelled,
+  type Problem,
 } from '../src/index.js';
 
 /** A dictionary that knows no word with `zz`, and what it was asked. */
@@ -135,6 +136,74 @@ describe('typos', () => {
       name: { text: 'myFuzzle', from: 6 },
     });
     expect([at(20), at(3), at(12, 'a.unknown')]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('are counted over the whole file, gone to by F2, and have the bulb', async () => {
+    const lines = Array.from({ length: 450 }, (_, i) => `let a${String(i)};`);
+    lines[2] = '// fuzzle';
+    lines[440] = '// wuzzle';
+    const container = document.createElement('div');
+    container.style.cssText = 'position: fixed; left: 0; top: 0; width: 900px; height: 500px;';
+    document.body.append(container);
+    const doc = new EditorDocument(lines.join('\n'));
+    const dictionary = signal<Misspelled | undefined>(zz);
+    const problems = signal<Problem[]>([]);
+    const shown = vi.fn();
+    const has = vi.fn(() => Promise.resolve(true));
+    const handle = render(
+      () => (
+        <CodeEditor
+          path="a.ts"
+          document={doc}
+          typos={() => dictionary.get()}
+          problems={() => Promise.resolve(problems.get())}
+          onShowProblems={shown}
+          marks={() => Promise.resolve([])}
+          hasContextActions={has}
+          onContextActions={vi.fn()}
+        />
+      ),
+      container,
+    );
+    cleanup = () => {
+      handle.dispose();
+      container.remove();
+    };
+    const root = container.querySelector('.cerebro-editor-code')?.shadowRoot as ShadowRoot;
+    const count = () => root.querySelector<HTMLElement>('.cerebro-problems__count');
+    await expect.poll(() => count()?.title).toBe('2 typos');
+    await userEvent.click(count() as HTMLElement);
+    expect(shown).not.toHaveBeenCalled();
+    const line = () => root.querySelector('.cm-activeLine')?.textContent;
+    await userEvent.click(root.querySelector('.cm-line') as HTMLElement);
+    await userEvent.keyboard('{F2}');
+    await expect.poll(line).toBe('// fuzzle');
+    await expect.poll(() => root.querySelector('.cerebro-bulb')).not.toBeNull();
+    expect(root.querySelector('.cerebro-bulb--error')).toBeNull();
+    expect(has).toHaveBeenCalledWith({ line: 2, column: 3 });
+    await userEvent.keyboard('{F2}');
+    await expect.poll(line).toBe('// wuzzle');
+    // Edited, it's gone; one before another moves it along.
+    await userEvent.keyboard('{Control>}{Delete}{/Control}');
+    await expect.poll(() => count()?.title).toBe('1 typo');
+    doc.edit([{ from: 0, to: 0, insert: '// new\n' }]);
+    await userEvent.keyboard('{F2}');
+    await expect.poll(line).toBe('// fuzzle');
+    await userEvent.keyboard('{Home}{Shift>}{End}{/Shift}{Delete}');
+    await expect.poll(() => root.querySelector('.cerebro-problems__ok')).not.toBeNull();
+    // Gone through again with none left: as it was.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(root.querySelector('.cerebro-problems__ok')).not.toBeNull();
+    // One the code turns out to have for a name isn't one any more.
+    await userEvent.keyboard('// fuzzle');
+    await expect.poll(() => count()?.title).toBe('1 typo');
+    doc.edit([{ from: 0, to: 0, insert: 'fuzzle();\n' }]);
+    await expect.poll(() => root.querySelector('.cerebro-problems__ok')).not.toBeNull();
+    doc.edit([{ from: 0, to: 'fuzzle();'.length, insert: '' }]);
+    // Not looked for any more: none counted.
+    await expect.poll(() => count()?.title).toBe('1 typo');
+    dictionary.set(undefined);
+    await expect.poll(() => root.querySelector('.cerebro-problems__ok')).not.toBeNull();
   });
 
   it.each([

@@ -3118,8 +3118,10 @@ function Code(props: { path: string; env: string }) {
                       typoActions(here, (at, name) => navigation.rename(at, name)),
                     );
                   },
-                  hasContextActions: (at: { line: number; column: number }) =>
-                    navigation.hasContextActions(asked(state, at)),
+                  hasContextActions: (at: { line: number; column: number }) => {
+                    const here = asked(state, at);
+                    return navigation.hasContextActions(here, typoActions(here));
+                  },
                   usages: (at: { line: number; column: number }) =>
                     navigation.usages(asked(state, at)),
                   documentation: (at: { line: number; column: number }) =>
