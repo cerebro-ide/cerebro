@@ -860,6 +860,24 @@ describe('rename', () => {
     rmSync(`${root}/a.md`);
   });
 
+  it('takes a place two servers change from the one whose files link, which keeps how it’s written', async () => {
+    // As TypeScript's changes a tsconfig.json's files, and the JSON server its paths.
+    const web: ServerSpec = { ...fake('linked'), links: true, languageOf: () => undefined };
+    const servers = pool([fake('named'), web]);
+    writeFileSync(file.path, file.text);
+    const to = `${root}/b.fake`;
+    const line = (n: number) => ({ from: { line: n, column: 0 }, to: { line: n, column: 1 } });
+    expect(await servers.willRename(root, file.path, to)).toEqual([
+      {
+        path: `${root}/guide.md`,
+        edits: [
+          { ...line(0), text: uriOf(to) },
+          { ...line(1), text: 'b.fake' },
+        ],
+      },
+    ]);
+  });
+
   it('says why a server won’t rename, and nothing when it’s gone', async () => {
     const fails = pool([fake('fails')]);
     expect(await fails.renaming(root, file, at(0, 0))).toEqual({ refused: 'Not here.' });

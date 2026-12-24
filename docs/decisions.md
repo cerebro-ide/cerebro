@@ -2316,6 +2316,8 @@ editor, they give more. Claude's choices, open to change.
   - They change as the file they go to, or the JSON file itself, is renamed or moved, and Find Usages
     of a file lists them. Claude's choices, open to change: only a string with a folder or an
     extension is a path, as a word (`LICENSE`) may be anything; npm's lockfiles are left to npm.
+  - TypeScript's server changes a `tsconfig.json`'s `files` and `include` as well, without the `./`
+    they had (measured): where two servers change one place, the one whose files link counts.
   - Not told where there's no such file: which strings are paths a JSON file doesn't say, and one may
     be of what's built later (`dist/index.js`).
 - **From a class to its styles** (added 2026-12-24): Go to Declaration, a Ctrl+click and Quick Definition

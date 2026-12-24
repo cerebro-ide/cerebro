@@ -15,7 +15,8 @@
 // whole files, an edit that indents the first line; "fails" says it formats parts of them too, and
 // refuses a whole file, and answers a part with none; the others don't format. "fails" is told of
 // .fake files' renames, and answers them with an error; "linked" of any file's, and answers with an
-// edit to guide.md beside the first, a line per file, its text the file's new URI.
+// edit to guide.md beside the first, a line per file, its text the file's new URI; "named" as
+// "linked", its text the new name alone, and one more on a line after them.
 // Every message it gets is appended to the file named by its second argument.
 
 import { Buffer } from 'node:buffer';
@@ -49,7 +50,7 @@ const handle = (message) => {
               fileOperations: { willRename: { filters: [{ pattern: { glob: '**/*.fake' } }] } },
             },
           }
-        : mode === 'linked'
+        : mode === 'linked' || mode === 'named'
           ? {
               workspace: {
                 fileOperations: { willRename: { filters: [{ pattern: { glob: '**/*' } }] } },
@@ -144,6 +145,14 @@ const handle = (message) => {
     const edits = files.map(({ newUri }, line) => ({
       range: { start: { line, character: 0 }, end: { line, character: 1 } },
       newText: newUri,
+    }));
+    send({ id, result: { changes: { [guide]: edits } } });
+  } else if (method === 'workspace/willRenameFiles' && mode === 'named') {
+    const { files } = message.params;
+    const guide = files[0].oldUri.replace(/[^/]*$/, 'guide.md');
+    const edits = [...files, files[0]].map(({ newUri }, line) => ({
+      range: { start: { line, character: 0 }, end: { line, character: 1 } },
+      newText: newUri.replace(/.*\//, ''),
     }));
     send({ id, result: { changes: { [guide]: edits } } });
   } else if (method === 'workspace/willRenameFiles') {

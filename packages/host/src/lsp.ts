@@ -1759,7 +1759,7 @@ export class LanguageServers {
     const linking = this.specs.filter(({ links }) => links);
     const links = linking.map((spec) => this.#started(worktree, spec));
     for (const file of files) {
-      for (const server of new Set([this.serverFor(worktree, file)?.server, ...links])) {
+      for (const server of new Set([...links, this.serverFor(worktree, file)?.server])) {
         if (!server) continue;
         const renamed = asked.get(server) ?? [];
         renamed.push({ from: file, to: to + file.slice(from.length) });
@@ -1778,13 +1778,23 @@ export class LanguageServers {
     // (an importing file's for each), all counting from its text as it is (measured). An import of
     // one of them from another is given twice, as if only the one, then only the other, were moved
     // (measured: `../new/a.js`, then `../old/a.js`): they move together, so it stays as it is.
+    // Where two servers change one place, it's the one's whose files link that counts, asked first:
+    // it keeps a path as it's written, where TypeScript's drops a `./` in a tsconfig.json (measured).
     const byPath = new Map<string, FileEdits['edits'][number][]>();
-    for (const file of answered.flat())
-      byPath.set(file.path, [...(byPath.get(file.path) ?? []), ...file.edits]);
-    return [...byPath].flatMap(([path, all]) => {
-      const edits = all.filter(
-        (edit) => !all.some((other) => samePlace(edit, other) && edit.text !== other.text),
-      );
+    for (const answer of answered) {
+      const own = new Map<string, FileEdits['edits'][number][]>();
+      for (const { path, edits } of answer) own.set(path, [...(own.get(path) ?? []), ...edits]);
+      for (const [path, all] of own) {
+        const before = byPath.get(path) ?? [];
+        const edits = all.filter(
+          (edit) =>
+            !all.some((other) => samePlace(edit, other) && edit.text !== other.text) &&
+            !before.some((other) => samePlace(edit, other)),
+        );
+        byPath.set(path, [...before, ...edits]);
+      }
+    }
+    return [...byPath].flatMap(([path, edits]) => {
       edits.sort((a, b) => a.from.line - b.from.line || a.from.column - b.from.column);
       return edits.length > 0 ? [{ path, edits }] : [];
     });
