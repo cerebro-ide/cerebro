@@ -236,6 +236,9 @@ describe('tabs shown another way', () => {
     expect(strip.scrollWidth).toBe(strip.clientWidth);
     const title = tabEl(LONG[0] as string).querySelector('.cerebro-editor-tab__title') as Element;
     expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
+    // The active one's is whole.
+    const active = tabEl(LONG[4] as string).querySelector('.cerebro-editor-tab__title') as Element;
+    expect(active.scrollWidth).toBe(active.clientWidth);
     for (const id of LONG.slice(5)) area.open({ id, title: id });
     await vi.waitFor(() => {
       expect(more.hidden).toBe(false);

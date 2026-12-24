@@ -596,8 +596,8 @@
   display: none;
 }
 
-/* In one row, each narrower than its name while they don't fit. */
-.cerebro-editor-tabs[data-rows='squeeze'] .cerebro-editor-tab {
+/* In one row, each but the active one narrower than its name while they don't fit. */
+.cerebro-editor-tabs[data-rows='squeeze'] .cerebro-editor-tab:not(.cerebro-editor-tab--active) {
   flex: 0 1 auto;
   min-width: 56px;
 }

@@ -2235,9 +2235,23 @@ editor, they give more. Claude's choices, open to change.
   with all else blank, so its answers are at the file's places (`html-styles.ts`). A style holding a
   template's marks (`{{`, `{%`, `<%`, `<?`, `${`) or an entity is left alone, rather than give false
   problems.
+- **JavaScript inside HTML** (added 2026-12-24), in `<script>` and in event handlers (`onclick`), by
+  TypeScript's server: problems, hover, completion, Parameter Info, going to a definition, usages,
+  highlights and renaming, a function's calls in handlers included. The host gives that server the
+  page under its own name, all but the scripts blank (`html-scripts.ts`; `embeds` in a server's
+  spec), so the answers are at the page's places. Measured with TypeScript 7.0.2: it takes a `.html`
+  file opened as JavaScript, and finds what it imports.
+  - The page's scripts are given as a module, or two pages open shared their names: one's definition
+    was found in the other, where a rename would have gone (measured).
+  - Not shown: a name unused in a classic script, as another script may use it, and `return` in a
+    handler. Left alone: scripts of other types (JSON, templates, Babel's), those with a template's
+    marks, and handlers with an entity.
+  - Names to import aren't offered, nor fixes outside the scripts: the server would put the import
+    at the page's top.
+  - **Not yet:** what a script loaded by `<script src>` declares; inlay hints, folding, call and type
+    hierarchies and formatting by TypeScript in a page.
 - **Not yet:**
-  - JavaScript inside HTML (`<script>`): the TypeScript server doesn't read HTML. A class's styles
-    from a `class` attribute.
+  - A class's styles from a `class` attribute.
   - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.
 
@@ -4953,12 +4967,12 @@ Claude's, open to change.
   way out of a mode wasn't found.
 - **Compact Mode** (added 2026-12-24), under the bars and in Settings → Appearance, off to start with,
   as WebStorm's (its place from memory, a claim): the toolbar, the tool windows' headers and bars, the
-  tabs, the status bar and the trees' rows are lower, the text as large. Its sizes are the theme's
+  tabs, the status bar and the rows of trees, menus and popups are lower, the text as large. Its sizes are the theme's
   (`:root.cerebro-compact` in themes.css; Claude's, not measured from WebStorm): a toolbar of 35 pixels
-  for 43, headers and tabs of 32 for 40, trees' rows of 20 for 24, 26 for the status bar's 32. The
+  for 43, headers and tabs of 32 for 40, trees' rows of 20 for 24, menus' and popups' of 22 for 26,
+  26 for the status bar's 32. The
   app draws the window's controls at the toolbar's height (`setToolbarHeight`).
-- **Not yet:** the menus and the popups in Compact Mode; hiding the toolbar, which is the window's
-  title bar.
+- **Not yet:** hiding the toolbar, which is the window's title bar.
 
 ## The editor's tabs, as Settings say (2026-12-23)
 
@@ -4976,9 +4990,17 @@ the limit's. The other defaults and what's below are Claude's, open to change.
 - **When the current tab is closed, activate** the one on the right (as before), on the left, or the
   most recently used.
 - **Show file icon, Show file extension, Show full path on mouse hover:** on.
+- **Tab placement** (added 2026-12-24): at the top, the bottom, or nowhere, where the Switcher and
+  Recent Files are the ways between files. Hidden, the tab bar's own buttons (a
+  Markdown file's layouts, a session's views) are too; their commands stay in Find Action.
+- **Tabs that don't fit** (added 2026-12-24): one row that scrolls (as before), one row with each tab but
+  the active one narrower and its name cut, down to 56 pixels, then scrolled; or several rows. Dragged among
+  several rows, a tab lands in the row nearest the pointer.
+- **Close button** (added 2026-12-24): on the right, on the left, or none; the middle button and
+  Close still close. All three are WebStorm's (their names and choices from memory, a claim).
 - **What follows a session's name** is there too ("Agent sessions").
 - **Configure Editor Tabs…** in a tab's menu opens the page. Changes apply to the open tabs on Apply.
-- **Not yet:** where the tabs are (or none), several rows, tabs squeezed, the close button's side, a
+- **Not yet:** the tabs at the left or the right; the kept ones in a row of their own; a
   mark on modified files (they're saved by themselves), closing the unchanged first at the limit.
 
 ## View → Active Editor (2026-12-23)

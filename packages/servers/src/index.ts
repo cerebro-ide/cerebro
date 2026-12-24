@@ -16,6 +16,28 @@ export interface ServerCommand {
   env?: Record<string, string>;
 }
 
+/** A place in a file: its line and column, from 0. */
+interface Place {
+  line: number;
+  column: number;
+}
+
+/** What's in a file of another language, for that language's server. */
+export interface Embedded {
+  /** It alone, at its places in the file: all else is blank. */
+  text: string;
+  /** Whether a place is in it. */
+  has: (place: Place) => boolean;
+  /** Whether a problem its server finds is one in the file: not one of how it's given. */
+  shows: (problem: {
+    from: Place;
+    to: Place;
+    code?: string;
+    unused: boolean;
+    deprecated: boolean;
+  }) => boolean;
+}
+
 export interface ServerSpec {
   /** Names the server: one runs per worktree and server. */
   id: string;
@@ -35,6 +57,12 @@ export interface ServerSpec {
   readyWhen?: RegExp;
   /** Its settings, by section, for when it asks (`workspace/configuration`); none otherwise. */
   settings?: Readonly<Record<string, unknown>>;
+  /** What another server (its id) answers for in this one's files: the scripts in a page. */
+  embeds?: {
+    server: string;
+    languageId: string;
+    in: (path: string, text: string) => Promise<Embedded | undefined>;
+  };
   /** The server that formats its files, when it doesn't. */
   formatter?: ServerSpec | undefined;
 }
@@ -247,6 +275,15 @@ export function webServer(
       const ext = extension(path);
       const id = ext === undefined ? undefined : WEB[ext];
       return id === 'json' && JSONC.test(path) ? 'jsonc' : id;
+    },
+    embeds: {
+      server: 'typescript',
+      languageId: 'javascript',
+      // Loaded once there's a page: the library takes 60 ms (measured).
+      in: async (path, text) =>
+        WEB[extension(path) as string] === 'html'
+          ? (await import('./html-scripts.js')).scriptsIn(text)
+          : undefined,
     },
     command: () => ({ command: node, args: [entry] }),
   };
