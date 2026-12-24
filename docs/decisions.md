@@ -4945,6 +4945,9 @@ committed. Claude's choices, open to change.
   server or linter answers about. With nothing found a balloon says so, and of how many files.
 - Eight files at a time (a guess), the status bar showing how far it is; a click there stops it, as
   with Reformat Code on a folder, whose pass over files it shares. What was found by then is shown.
+- **Inspect Code in the Project view's menu** (added 2026-12-24) does the same for the files and
+  folders selected there, a folder's as Go to File lists them, without what git ignores. Not on the
+  worktree itself: that's the whole project.
 - **Not here:** the scope chosen in a dialog, and the whole project, which is the Problems window's
   Project Errors tab and waits for Ido.
 

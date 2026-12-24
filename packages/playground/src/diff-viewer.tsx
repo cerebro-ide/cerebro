@@ -658,6 +658,15 @@ export interface DiffDocument {
 /** A place in a file, as the host is asked about it: with the file's text. */
 export type AskedAt = Place & { path: string; text: string };
 
+/** Asks a file's language server through `request`: none without one. */
+const asking =
+  (
+    request: (method: string, params: unknown) => Promise<unknown>,
+    file: { worktree: string; path: string },
+  ) =>
+  (method: string, params: object) =>
+    request(method, { ...file, ...params }).catch(() => null);
+
 /**
  * What can be done at a place in a file, from its language server, its linter and the spell checker,
  * of the `text` it has where it's shown: an editor other than its own.
@@ -677,9 +686,9 @@ export const fileActions = (
 ): FileActions => {
   // Shown, it's read.
   const at = (place: Place): AskedAt => ({ path, text: untracked(text) as string, ...place });
+  const ask = asking(request, { worktree, path });
   const found = async (asked: AskedAt) =>
-    ((await request('lsp.contextActions', { worktree, ...asked }).catch(() => null)) ??
-      []) as ContextAction[];
+    ((await ask('lsp.contextActions', asked)) ?? []) as ContextAction[];
   const renames =
     rename &&
     ((asked: AskedAt, name: string) => {
@@ -729,8 +738,7 @@ export const serverAsks = (
     accept: (word: string) => void;
   },
 ): Pick<DiffDocument, 'scopes' | 'problems' | 'reading'> => {
-  const ask = (method: string, params: object) =>
-    request(method, { worktree, path, ...params }).catch(() => null);
+  const ask = asking(request, { worktree, path });
   // The diff shows it: it's read.
   const at = (place: Place) => ({ text: untracked(text) as string, ...place });
   return {

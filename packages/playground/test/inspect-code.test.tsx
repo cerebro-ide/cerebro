@@ -1,11 +1,14 @@
 import { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
+import { render } from '@cerebro-ide/jsx';
 import type { Problem } from '@cerebro-ide/ui-editor';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import type { Change } from '../src/changes.js';
 import { useProjects, workspace } from '../src/environments.js';
 import type { Occurrences } from '../src/find-window.js';
 import { setupInspectCode } from '../src/inspect-code.js';
 import { notifications } from '../src/notifications.js';
+import { ProjectTree } from '../src/project.js';
 import { setupTidyFiles, tidyingFiles } from '../src/tidy-files.js';
 import { FakeHost, project } from './fakes.js';
 
@@ -16,7 +19,7 @@ const problem = (line: number, severity: Problem['severity'], message: string): 
   message,
 });
 
-describe('Inspect Uncommitted Files', () => {
+describe('Inspect Code', () => {
   const commands = new CommandRegistry();
   const show = vi.fn<(found: Occurrences) => void>();
   let changes: Change[] = [];
@@ -89,6 +92,62 @@ describe('Inspect Uncommitted Files', () => {
     expect(await found.again?.()).toMatchObject({ title: '1 warning in 1 uncommitted file' });
     problems = { '/r/b.ts': [problem(1, 'error', 'no')] };
     expect(await found.again?.()).toMatchObject({ title: '1 error in 1 uncommitted file' });
+  });
+
+  it('does the same for what’s selected in the Project view, but the worktree itself', async () => {
+    const src = { path: '/r/src', name: 'src', kind: 'directory' };
+    const file = { path: '/r/a.ts', name: 'a.ts', kind: 'file' };
+    const empty = { path: '/r/none', name: 'none', kind: 'directory' };
+    Object.assign(host.answers, {
+      'fs.list': ({ path }: { path: string }) => (path === '/r' ? [src, empty, file] : []),
+      'scratches.folder': () => '/data/scratches',
+      'git.files': () => ['a.ts', 'src/b.ts', 'src/deep/c.ts'],
+    });
+    const tree = render(
+      () => (
+        <ProjectTree
+          samples={[]}
+          open={() => undefined}
+          preview={() => undefined}
+          menu={() => undefined}
+        />
+      ),
+      document.body,
+    );
+    const select = async (path: string, options = {}) => {
+      const row = () => document.querySelector(`[data-key="${path}"]`);
+      await userEvent.click(await vi.waitUntil(row), options);
+    };
+    const canInspect = () => commands.isEnabled('code.inspectSelected');
+    const inspectSelected = async () => {
+      await commands.get('code.inspectSelected')?.run(undefined);
+      return show.mock.lastCall?.[0];
+    };
+    try {
+      expect(canInspect()).toBe(false);
+      const all = ['/r/a.ts', '/r/src/b.ts', '/r/src/deep/c.ts'];
+      problems = Object.fromEntries(all.map((path) => [path, [problem(0, 'error', 'bad')]]));
+      await select(src.path);
+      expect(canInspect()).toBe(true);
+      expect(await inspectSelected()).toMatchObject({
+        tab: "Problems in 'src'",
+        title: '2 errors in 2 files',
+        matches: [{ path: '/r/src/b.ts' }, { path: '/r/src/deep/c.ts' }],
+      });
+      await select(file.path, { modifiers: ['ControlOrMeta'] });
+      expect(await inspectSelected()).toMatchObject({
+        tab: 'Problems in Selected Files',
+        title: '3 errors in 3 files',
+      });
+      show.mockClear();
+      await select(empty.path);
+      expect(await inspectSelected()).toBeUndefined();
+      expect(said()).toEqual(['', 'No files']);
+      await select('/r');
+      expect(canInspect()).toBe(false);
+    } finally {
+      tree.dispose();
+    }
   });
 
   it('says when there are no problems, or no such files', async () => {
