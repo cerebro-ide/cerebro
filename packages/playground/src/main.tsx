@@ -3044,8 +3044,8 @@ function Code(props: { path: string; env: string }) {
                   onPinDocumentation: showDocumentation,
                   quickDefinition: (at: { line: number; column: number }) =>
                     navigation.quickDefinition(asked(state, at)),
-                  parameterInfo: (at: { line: number; column: number }) =>
-                    navigation.signatures(asked(state, at)),
+                  parameterInfo: (text: string, at: { line: number; column: number }) =>
+                    navigation.signatures({ path: props.path, text, ...at }),
                   renaming: (at: { line: number; column: number }) =>
                     navigation.renaming(asked(state, at)),
                   onRename: (at: { line: number; column: number }, name: string) =>
