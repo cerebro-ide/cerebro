@@ -430,7 +430,7 @@ export function rebaseDialog(
                                     }}
                                   />
                                 ) as HTMLTextAreaElement,
-                                () => editing.get()?.text ?? '',
+                                () => (editing.get() as { text: string }).text,
                               )}
                               <div class="playground-rebase__hint">
                                 Press{' '}
