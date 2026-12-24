@@ -6,6 +6,7 @@ import { shellsFor } from '../src/terminals.js';
 import {
   lastRuns,
   resultOf,
+  runningTests,
   runsOf,
   setupTestResults,
   type FileFound,
@@ -69,6 +70,7 @@ it('half
 describe('running tests', () => {
   const commands = new CommandRegistry();
   const show = vi.fn();
+  const begun = vi.fn();
   let files: Record<string, string> = {};
   let file: string | undefined;
   let caret = 0;
@@ -93,7 +95,7 @@ describe('running tests', () => {
     workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
     runs = setupTestRuns(
       { commands, menus: new MenuRegistry() },
-      { activeFile: () => file, caretLine: () => caret, show },
+      { activeFile: () => file, caretLine: () => caret, show, begun },
     );
   });
   afterEach(() => {
@@ -102,6 +104,8 @@ describe('running tests', () => {
     show.mockClear();
     file = undefined;
   });
+  /** What was run: the tab's title, the folder and the command. */
+  const calls = (run: ReturnType<typeof ran>) => run.mock.calls.map((call) => call.slice(0, 3));
   const ran = () => vi.spyOn(shellsFor('/r'), 'run').mockImplementation(() => undefined);
 
   it('gives Vitest and Playwright a line, and Jest a name', async () => {
@@ -119,7 +123,7 @@ describe('running tests', () => {
     files['/r/package.json'] = declaring('@playwright/test');
     files['/r/playwright.config.ts'] = '';
     await runs.runTests('/r', path, 0);
-    expect(run.mock.calls).toEqual([
+    expect(calls(run)).toEqual([
       ['x.test.ts', '/r/packages/a', 'npx vitest run test/x.test.ts:2'],
       ['x.test.ts', '/r/packages/a', 'pnpm exec jest test/x.test.ts -t "g.*x.y"'],
       ['x.test.ts', '/r/packages/a', 'pnpm exec jest test/x.test.ts'],
@@ -426,7 +430,7 @@ it('later', () => {});
       const ended = runs.runPackage('/r', paths);
       await expect.poll(() => run.mock.calls).toHaveLength(1);
       tell('tests.reported', { report: '/t/p.json', files: [{ path: '/r/t.ts', tests: [] }] });
-      expect((await ended)?.files.map(({ path }) => path)).toEqual(['/r/t.ts']);
+      expect(await ended).toMatchObject({ files: [{ path: '/r/t.ts' }] });
       return run.mock.calls[0]?.slice(0, 2);
     };
     try {
@@ -451,6 +455,46 @@ it('later', () => {});
     }
   });
 
+  it('is under way until its report is written, or it’s stopped', async () => {
+    const stop = vi.fn();
+    const run = ran().mockImplementation(() => stop);
+    begun.mockClear();
+    files = { '/r/package.json': declaring('vitest'), '/r/a.test.ts': TEST, '/r/x.ts': '' };
+    let count = 0;
+    host.answers['tests.report'] = () => ({ report: `/t/w${String(++count)}.json` });
+    let tell: (method: string, params: unknown) => void = () => undefined;
+    setupTestResults((listener) => (tell = listener), vi.fn());
+    const report = (n: number) => {
+      tell('tests.reported', { report: `/t/w${String(n)}.json`, files: [] });
+    };
+    const now = () => runningTests.get('/r')?.title;
+    try {
+      await runs.runTests('/r', '/r/a.test.ts');
+      expect(now()).toBe('a.test.ts');
+      expect(begun.mock.calls).toEqual([['/r']]);
+      report(1);
+      expect(now()).toBeUndefined();
+      const ended = runs.runPackage('/r', ['/r/x.ts']);
+      await expect.poll(now).toBe('Tests in r');
+      runningTests.get('/r')?.stop();
+      expect(stop).toHaveBeenCalledOnce();
+      // Another begun meanwhile isn't it.
+      await runs.runTests('/r', '/r/a.test.ts');
+      run.mock.calls[1]?.[3]?.();
+      expect(await ended).toBe('stopped');
+      expect(now()).toBe('a.test.ts');
+      run.mock.calls[2]?.[3]?.();
+      expect(now()).toBeUndefined();
+      // What a stopped one writes is kept all the same; Ctrl+C after it says nothing.
+      lastRuns.clear();
+      report(3);
+      expect(lastRuns.get('/r')).toBeDefined();
+      run.mock.calls[2]?.[3]?.();
+    } finally {
+      delete host.answers['tests.report'];
+    }
+  });
+
   it('runs the active file by its command, and says when nothing is known to run it', async () => {
     const run = ran();
     vi.stubGlobal('cerebro', {});
@@ -460,9 +504,7 @@ it('later', () => {});
     file = '/r/y.test.ts';
     files = { [file]: TEST, '/r/vite.config.ts': '' };
     commands.execute('test.runFile');
-    await expect
-      .poll(() => run.mock.calls)
-      .toEqual([['y.test.ts', '/r', 'npx vitest run y.test.ts']]);
+    await expect.poll(() => calls(run)).toEqual([['y.test.ts', '/r', 'npx vitest run y.test.ts']]);
     commands.execute('test.coverFile');
     // Nowhere to write it: they run all the same.
     await expect.poll(() => run.mock.calls).toHaveLength(2);

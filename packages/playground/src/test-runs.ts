@@ -16,7 +16,15 @@ import { managerOf, PLAIN } from './npm-scripts.js';
 import { projectTargets } from './project.js';
 import { shellsFor } from './terminals.js';
 import { awaitCoverage } from './test-coverage.js';
-import { awaitReport, isOf, resultOf, type AskedRun, type TestRun } from './test-results.js';
+import {
+  awaitReport,
+  isOf,
+  resultOf,
+  testsBegun,
+  testsStopped,
+  type AskedRun,
+  type Ended,
+} from './test-results.js';
 
 const notifications = notificationsOf('files');
 
@@ -277,6 +285,8 @@ export interface TestRunsSetup {
   caretLine: (path: string) => number;
   /** Shows the Terminal. */
   show: () => void;
+  /** Shows the Tests tool window, for a worktree's run under way. */
+  begun: (worktree: string) => void;
 }
 
 /** What the gutter needs to mark a test file's tests, and to run one. */
@@ -289,17 +299,17 @@ export interface TestRuns {
    * Runs the tests of the package that files are in, or of the nearest around them all, and gives
    * what they found; undefined where nothing's known to run them.
    */
-  runPackage: (worktree: string, paths: readonly string[]) => Promise<TestRun | undefined>;
+  runPackage: (worktree: string, paths: readonly string[]) => Promise<Ended | undefined>;
 }
 
 /** A run begun: what it finds is there once it ends. */
 interface Begun {
-  ended: Promise<TestRun>;
+  ended: Promise<Ended>;
 }
 
 export function setupTestRuns(
   { commands, menus, keymap }: MenuServices,
-  { activeFile, caretLine, show }: TestRunsSetup,
+  { activeFile, caretLine, show, begun }: TestRunsSetup,
 ): TestRuns {
   /**
    * How a file's tests are run. Its path is given to the shell as it is, so one that isn't plain
@@ -385,10 +395,22 @@ export function setupTestRuns(
         only,
       });
     if (asked?.coverage) awaitCoverage(asked.report, worktree);
-    shellsFor(worktree).run(title, folder, commandFor(way, manager, targets, asked));
+    const stop = shellsFor(worktree).run(
+      title,
+      folder,
+      commandFor(way, manager, targets, asked),
+      asked &&
+        (() => {
+          testsStopped(asked.report);
+        }),
+    );
     const [first, ...others] = targets.flatMap(({ tests }) => tests);
     remember(worktree, first && others.length === 0 ? first.name : title, again);
     show();
+    if (asked && stop) {
+      testsBegun(worktree, { report: asked.report, title, stop });
+      begun(worktree);
+    }
     return ended && { ended };
   };
   /** Runs the tests chosen of each file's, or the whole file where none are. */

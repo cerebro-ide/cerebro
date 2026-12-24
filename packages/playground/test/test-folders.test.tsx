@@ -8,7 +8,7 @@ import { useProjects, workspace } from '../src/environments.js';
 import { setupLastRun } from '../src/last-run.js';
 import { notifications } from '../src/notifications.js';
 import { ProjectTree } from '../src/project.js';
-import { shellsFor } from '../src/terminals.js';
+import { shellsFor, type Shells } from '../src/terminals.js';
 import { lastRuns, resultOf, setupTestResults } from '../src/test-results.js';
 import { coverageOf, setupTestCoverage } from '../src/test-coverage.js';
 import { setupTestRuns } from '../src/test-runs.js';
@@ -48,11 +48,11 @@ const commands = new CommandRegistry();
 const RUN = 'test.runSelected';
 let tell: (method: string, params: unknown) => void;
 let dispose: () => void;
-const run = vi.fn<(title: string, folder: string, command: string) => void>();
+const run = vi.fn<Shells['run']>();
 const row = (path: string) => document.querySelector(`[data-key="${path}"]`) as HTMLElement;
 const ran = async () => {
   await expect.poll(() => run.mock.calls).toHaveLength(1);
-  return run.mock.calls[0];
+  return run.mock.calls[0]?.slice(0, 3);
 };
 const REPORT = '--reporter=default --reporter=json "--outputFile.json=/t/1.json"';
 
@@ -63,7 +63,12 @@ beforeAll(async () => {
   vi.spyOn(shellsFor('/r'), 'run').mockImplementation(run);
   setupTestRuns(
     { commands, menus: new MenuRegistry() },
-    { activeFile: () => undefined, caretLine: () => 0, show: () => undefined },
+    {
+      activeFile: () => undefined,
+      caretLine: () => 0,
+      show: () => undefined,
+      begun: () => undefined,
+    },
   );
   setupLastRun({ commands });
   let covered: typeof tell;

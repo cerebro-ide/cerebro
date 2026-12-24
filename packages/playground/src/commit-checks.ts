@@ -15,7 +15,7 @@ import type { Host } from './environments.js';
 import type { TextMatch } from './find.js';
 import { withLinter } from './linters.js';
 import { globalSettings } from './settings.js';
-import type { TestRun } from './test-results.js';
+import type { Ended } from './test-results.js';
 import { todosFound } from './todo-words.js';
 
 /** What a check found: its count, "2 errors", and the lines. */
@@ -27,10 +27,7 @@ export interface Finding {
 }
 
 /** Runs the tests of the package files are in; undefined where nothing's known to run them. */
-export type RunPackage = (
-  worktree: string,
-  paths: readonly string[],
-) => Promise<TestRun | undefined>;
+export type RunPackage = (worktree: string, paths: readonly string[]) => Promise<Ended | undefined>;
 
 /** The commit options' menu, from the button beside Commit. */
 export const COMMIT_OPTIONS = 'changes/commitOptions';
@@ -125,7 +122,7 @@ async function newTodos(
     .map((todo) => ({ path, line: todo.line, text: todo.text, ranges: [todo.range] }));
 }
 
-/** The tests of the files' package that failed, as a finding; one whose file couldn't run is one. */
+/** The tests of the files' package that failed, or that they were stopped, as a finding; one whose file couldn't run is one. */
 async function failedTests(
   run: RunPackage,
   worktree: string,
@@ -136,6 +133,8 @@ async function failedTests(
     worktree,
     files.map(({ path }) => `${worktree}/${path}`),
   );
+  // Whoever stopped them didn't say to commit.
+  if (ran === 'stopped') return [{ title: 'Tests stopped', matches: [], tested }];
   const failed = (ran?.files ?? []).reduce(
     (sum, { tests, failure }) =>
       sum +

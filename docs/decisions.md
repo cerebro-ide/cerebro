@@ -1907,8 +1907,8 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
     - They run once the other checks have nothing new to say, as those take seconds. "2 failed tests"
       stops the commit, and Review shows the Tests tool window. Commit Anyway doesn't run them again,
       unless a file in the commit has changed since.
-    - Where nothing's known to run them, the commit goes on without a word: a project may have none. A
-      run stopped in the Terminal writes no report, so the commit waits until Skip.
+    - Where nothing's known to run them, the commit goes on without a word: a project may have none.
+      Stopped, they stop the commit too ("Tests stopped"): whoever did hasn't said to commit.
   - A language server may still be loading, up to 30 seconds: after half a second it's said that the
     files are being checked, with Skip to commit without waiting.
 - **Commit Message History** (added 2026-12-23), as WebStorm's: a button beside the options', and Ctrl+M
@@ -6224,7 +6224,13 @@ change.
   - Vitest's needs `@vitest/coverage-v8` or its like in the project; without it Vitest asks in the
     Terminal whether to install it. Playwright measures none, a claim, and a balloon says so.
   - Rerun Failed Tests runs without: the coverage of a few tests would replace that of them all.
-- **Not yet:** the tree while the tests run; a run stopped from it; debugging; Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
+  - **A run under way** (added 2026-12-24): the window opens as the run begins, saying "Running
+    a.test.ts…" over what the last one found, with **Stop Tests** (Ctrl+F2, Cmd+F2 on macOS; WebStorm's
+    Stop, from memory, a claim), which sends the Terminal Ctrl+C. Ctrl+C typed there, another command
+    run in the tab, its shell's end and its closing end it too, as the runner may write no report then;
+    one it writes all the same is shown. Of two at once in a worktree, it's the one begun last.
+    Sublime Text's keymap has none, as those keys are its bookmarks'.
+- **Not yet:** the tree while the tests run; debugging; Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)

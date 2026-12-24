@@ -1842,15 +1842,7 @@ if (currentHost()) {
   setupIndexing(fromHosts);
   setupServerChanges(fromHosts);
   setupTestCoverage(services.commands, fromHosts);
-  setupTestResults(fromHosts, (worktree) => {
-    if (workspace.active?.id !== worktree) return;
-    if (!layout.toolWindows.windows.has('tests')) {
-      // Beside the Terminal, which the tests ran in.
-      const place = { anchor: 'bottom', slot: 'secondary' } as const;
-      layout.toolWindows.register({ id: 'tests', title: 'Tests', ...place, icon: 'tests' });
-    }
-    layout.toolWindows.show('tests');
-  });
+  setupTestResults(fromHosts, showTests);
   setupSessions((listener) => app.host.onNotification(listener), {
     moved: (project) => void environments.readWorktrees(project),
     running: sessionRunning,
@@ -2748,10 +2740,21 @@ const openTerminal = () => {
 const { runScript } = setupNpmScripts(services, openTerminal);
 setupLastRun(services);
 setupTestsWindow(services);
+/** Shows the Tests tool window as a run in the active worktree begins, and as it ends. */
+function showTests(worktree: string): void {
+  if (workspace.active?.id !== worktree) return;
+  if (!layout.toolWindows.windows.has('tests')) {
+    // Beside the Terminal, which the tests run in.
+    const place = { anchor: 'bottom', slot: 'secondary' } as const;
+    layout.toolWindows.register({ id: 'tests', title: 'Tests', ...place, icon: 'tests' });
+  }
+  layout.toolWindows.show('tests');
+}
 const { testMarks, runTests, runPackage } = setupTestRuns(services, {
   activeFile: () => activeFile()?.id,
   caretLine: (path) => caretOf(path).line,
   show: openTerminal,
+  begun: showTests,
 });
 
 /** A Terminal tab, for its context menu's commands. */

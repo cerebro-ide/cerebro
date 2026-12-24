@@ -2120,6 +2120,16 @@ describe('Commit', () => {
       await userEvent.click(button('Commit Anyway'));
       await expect.poll(() => host.params('git.commit')).toHaveLength(1);
       expect(runTests).toHaveBeenCalledTimes(2);
+      // Stopped: whoever did says whether to commit.
+      runTests.mockResolvedValue('stopped');
+      await userEvent.type(message(), 's');
+      await userEvent.click(commitButton());
+      await expect.poll(found).toEqual(['1 new TODO item Review']);
+      await userEvent.click(button('Commit Anyway'));
+      await expect.poll(found).toEqual(['1 new TODO item Review', 'Tests stopped Review']);
+      await userEvent.click(button('Commit Anyway'));
+      await expect.poll(() => host.params('git.commit')).toHaveLength(2);
+      expect(runTests).toHaveBeenCalledTimes(3);
       // Nothing to run them with, and no other check.
       runTests.mockResolvedValue(undefined);
       for (const id of ['checkTodo', 'analyzeCode']) {
@@ -2127,8 +2137,8 @@ describe('Commit', () => {
       }
       await userEvent.type(message(), 'n');
       await userEvent.click(commitButton());
-      await expect.poll(() => host.params('git.commit')).toHaveLength(2);
-      expect(runTests).toHaveBeenCalledTimes(3);
+      await expect.poll(() => host.params('git.commit')).toHaveLength(3);
+      expect(runTests).toHaveBeenCalledTimes(4);
     } finally {
       runTests.mockReset();
       for (const id of ['checkTodo', 'analyzeCode', 'runTests']) {

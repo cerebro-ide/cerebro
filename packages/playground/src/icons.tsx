@@ -96,6 +96,7 @@ const PATHS: Record<string, string> = {
   // The Tests tool window: a check in a flask's place, a triangle in Refresh's arrow, one with a
   // cross, and a circle crossed out (Claude's drawings, not IntelliJ's).
   tests: 'M2.5 2.5h11v11h-11zM5 8l2 2 4-4.5',
+  stop: 'M4 4h8v8H4z',
   rerun: 'M13 8a5 5 0 1 1-1.5-3.5M12 2v2.8H9.2M7 6l3 2-3 2z',
   rerunFailed: 'M12.5 7a5 5 0 1 0-4.5 6M12 2v2.8H9.2M10 10l4 4M14 10l-4 4',
   // A triangle beside lines, some shorter: what ran of a text.

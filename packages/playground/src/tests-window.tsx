@@ -17,7 +17,14 @@ import type { OpenLine } from './find-window.js';
 import { icon } from './icons.js';
 import { terminalLink } from './links.js';
 import { provideOccurrences, treeOccurrences } from './occurrences.js';
-import { isOf, lastRuns, type FileFound, type TestFound, type TestRun } from './test-results.js';
+import {
+  isOf,
+  lastRuns,
+  runningTests,
+  type FileFound,
+  type TestFound,
+  type TestRun,
+} from './test-results.js';
 import { testsIn } from './test-runs.js';
 
 type State = 'passed' | 'failed' | 'ignored';
@@ -139,6 +146,10 @@ const runShown = () => {
   const env = active();
   return env && lastRuns.get(env.id);
 };
+const running = () => {
+  const env = active();
+  return env && runningTests.get(env.id);
+};
 /** The files with tests that failed, and their names; none of one that couldn't run, but the file. */
 const failedTests = ({ files }: TestRun) =>
   files
@@ -151,6 +162,7 @@ const failedTests = ({ files }: TestRun) =>
     .map(({ path, names }) => ({ path, names }));
 
 const TOOLBAR = [
+  ['tests.stop', 'stop'],
   ['tests.rerun', 'rerun'],
   ['tests.rerunFailed', 'rerunFailed'],
   ['tests.rerunCovered', 'rerunCovered'],
@@ -160,7 +172,19 @@ const TOOLBAR = [
   ['tests.collapseAll', 'collapseAll'],
 ] as const;
 
-export function setupTestsWindow({ commands }: Pick<MenuServices, 'commands'>): void {
+export function setupTestsWindow({
+  commands,
+  keymap,
+}: Pick<MenuServices, 'commands' | 'keymap'>): void {
+  commands.register({
+    id: 'tests.stop',
+    label: 'Stop Tests',
+    enabled: () => running() !== undefined,
+    run: () => {
+      running()?.stop();
+    },
+  });
+  keymap?.bindDefault('Ctrl+F2', 'tests.stop');
   commands.register({
     id: 'tests.rerun',
     label: 'Rerun Tests',
@@ -220,10 +244,34 @@ export function TestsView(props: { services: MenuServices; open: OpenLine }) {
     <div class="playground-occurrences">
       {() => {
         const run = runShown();
-        if (!run) return <p class="playground-project__empty">No tests were run</p>;
+        // Before its first ends, with the toolbar to stop it.
+        if (!run) {
+          return running() ? (
+            <Toolbar services={props.services} summary="" />
+          ) : (
+            <p class="playground-project__empty">No tests were run</p>
+          );
+        }
         // Made without tracking: the tree's model reads and writes its own state as it's made.
         return untracked(() => <Run run={run} services={props.services} open={props.open} />);
       }}
+    </div>
+  );
+}
+
+/** The window's toolbar, and what's under way, or else what was found. */
+function Toolbar(props: { services: MenuServices; summary: string }) {
+  return (
+    <div class="playground-changes__toolbar" role="toolbar" aria-label="Tests">
+      {TOOLBAR.map(([command, name]) => (
+        <ToolbarButton commands={props.services.commands} command={command} icon={icon(name)} />
+      ))}
+      <span class="playground-tests__summary">
+        {() => {
+          const now = running();
+          return now ? `Running ${now.title}…` : props.summary;
+        }}
+      </span>
     </div>
   );
 }
@@ -302,12 +350,7 @@ function Run(props: { run: TestRun; services: MenuServices; open: OpenLine }) {
   ) as HTMLElement;
   output.style.flexBasis = '50%';
   return [
-    <div class="playground-changes__toolbar" role="toolbar" aria-label="Tests">
-      {TOOLBAR.map(([command, name]) => (
-        <ToolbarButton commands={services.commands} command={command} icon={icon(name)} />
-      ))}
-      <span class="playground-tests__summary">{summary(run)}</span>
-    </div>,
+    <Toolbar services={services} summary={summary(run)} />,
     <div class="playground-occurrences__body">
       <div class="playground-occurrences__tree">
         <TreeView
