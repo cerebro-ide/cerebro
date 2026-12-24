@@ -1902,8 +1902,13 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   number are claims, from memory.
   - **Reformat Code and Optimize Imports** (added 2026-12-24), off to start with: they change the
     files before the checks look at them; see "Actions on Save".
-- **Not yet:** partial commits (lines or chunks) and changelists; the commit options' Author, and the
-  check that runs tests.
+- **Author…** (added 2026-12-24), first in the commit options, as WebStorm's Author field (from memory, a
+  claim): who the next commit is by, for a colleague's work or an agent's under a name of its own; the
+  repository's authors are suggested as it's typed. Empty is the user git commits as, who is always
+  the committer (git's `--author`). Claude's, open to change: a dialog, as menus hold no fields; it's
+  shown above the buttons, with Reset, so a commit isn't by someone else unseen; and it's for one
+  commit. A name alone is found by git among the authors, or the commit fails, saying so.
+- **Not yet:** partial commits (lines or chunks) and changelists; the check that runs tests.
 
 ## Changing keys on the Keymap page (2026-11-01)
 

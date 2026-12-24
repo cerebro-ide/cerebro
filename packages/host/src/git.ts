@@ -353,7 +353,7 @@ export async function commit(
   worktree: string,
   changes: readonly Change[],
   message: string,
-  options: { amend?: boolean; signOff?: boolean },
+  options: { amend?: boolean; signOff?: boolean; author?: string },
   run: Git = git,
 ): Promise<void> {
   // Paths as they are, not patterns: a file named `*.ts` is just that file.
@@ -384,6 +384,7 @@ export async function commit(
         '--file=-',
         ...(options.amend ? ['--amend'] : []),
         ...(options.signOff ? ['--signoff'] : []),
+        ...(options.author ? [`--author=${options.author}`] : []),
         '--',
         ...paths,
       ],

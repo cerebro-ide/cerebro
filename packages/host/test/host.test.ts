@@ -1342,10 +1342,19 @@ describe('ignored files and rolling back', () => {
       'Message',
     );
     expect(await ui.request('git.lastMessage', { path: '/w' })).toBe('Last');
+    const author = 'Ada <ada@x>';
+    await ui.request('git.commit', { path: '/w', files: ['a.ts'], message: 'm', author });
+    expect(git).toHaveBeenCalledWith(
+      '/w',
+      ['commit', '--only', '--file=-', `--author=${author}`, '--', 'a.ts'],
+      literal,
+      'm',
+    );
     for (const params of [
       { path: '/w', files: ['a.ts'] },
       { path: '/w', files: 'a.ts', message: 'm' },
       { path: '/w', message: 'm' },
+      { path: '/w', files: ['a.ts'], message: 'm', author: 1 },
     ]) {
       await expect(ui.request('git.commit', params)).rejects.toMatchObject({
         code: ErrorCodes.InvalidParams,
