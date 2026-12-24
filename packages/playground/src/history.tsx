@@ -16,7 +16,7 @@ import { selectedLines, type EditorDocument } from '@cerebro-ide/ui-editor';
 import { diffPath } from './tab-ids.js';
 import { DiffViewer } from './diff-viewer.js';
 import type { TabContext } from './commands.js';
-import { documentFor, editFiles, reloadAll } from './documents.js';
+import { documentFor, editFiles, reloadAll, saveBeforeGit } from './documents.js';
 import { target as focused } from './edit.js';
 import { askedTabSize } from './editor-config.js';
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
@@ -40,8 +40,14 @@ interface RecentChange extends Pick<Revision, 'commit' | 'time' | 'label'> {
   changes: Change[];
 }
 
-/** The menu on a file changed since a folder's version. */
+/** The menu on a file changed since a folder's version, and on a recent change and its files. */
 const CHANGE_MENU = 'localHistory/change';
+
+/** What's done from it, where it can be. */
+interface ChangeMenu {
+  revert?: () => void;
+  undo?: () => void;
+}
 
 /** How often changes made outside Cerebro are recorded, while the window has the focus. */
 const RECORD_EVERY = 30_000;
@@ -170,16 +176,30 @@ export function setupHistory(services: MenuServices, setup: HistorySetup): void 
     group: 'c',
   });
 
-  // On a file under a folder's version: what puts it back alone.
-  commands.register<{ revert: () => void } | undefined>({
+  // On a file under a folder's version, or a recent change's: what puts it back alone. On a recent
+  // change too: what undoes it, those after it kept.
+  commands.register<ChangeMenu | undefined>({
     id: 'history.revertSelection',
     label: 'Revert Selection',
-    enabled: (c) => c !== undefined,
+    visible: (c) => c?.revert !== undefined,
+    // Nor listed in Find Action.
+    enabled: (c) => c?.revert !== undefined,
     run: (c) => {
-      c?.revert();
+      c?.revert?.();
     },
   });
-  menus.contribute({ menu: CHANGE_MENU, item: { command: 'history.revertSelection' }, group: 'a' });
+  commands.register<ChangeMenu | undefined>({
+    id: 'history.undoChange',
+    label: 'Undo This Change Only',
+    visible: (c) => c?.undo !== undefined,
+    enabled: (c) => c?.undo !== undefined,
+    run: (c) => {
+      c?.undo?.();
+    },
+  });
+  for (const command of ['history.revertSelection', 'history.undoChange']) {
+    menus.contribute({ menu: CHANGE_MENU, item: { command }, group: 'a' });
+  }
 
   // In the File menu before Settings and Exit, as IntelliJ's; last in the editor's menus.
   for (const [menu, group] of [
@@ -225,6 +245,8 @@ function Versions(props: {
   selected: ReturnType<typeof signal<Revision | undefined>>;
   /** Said at the end of the list: what's still read, or that there's none. */
   note: () => string | undefined;
+  /** Opens a version's menu, the version selected; none without it. */
+  onMenu?: (event: MouseEvent, revision: Revision) => void;
 }) {
   const { revisions, selected, note } = props;
   return (
@@ -242,6 +264,11 @@ function Versions(props: {
             data-commit={revision.commit}
             on:click={() => {
               selected.set(revision);
+            }}
+            on:contextmenu={(event: MouseEvent) => {
+              if (!props.onMenu) return;
+              selected.set(revision);
+              props.onMenu(event, revision);
             }}
           >
             <span class="playground-history__time">{when(revision.time)}</span>
@@ -339,20 +366,47 @@ function described({ changes, label }: RecentChange): string {
 
 /**
  * Recent Changes: the last records of the whole worktree, whoever made them, each with the files
- * changed in it, compared with what they were before it.
+ * changed in it, compared with what they were before it. One, or a file's part of it, can be undone
+ * with the changes after it kept.
  */
 async function showRecent(services: MenuServices, project: HistoryFile): Promise<void> {
   const { host, worktree } = project;
-  await host.request('history.record', { path: worktree });
-  const recent = (await host.request('history.recent', { path: worktree })) as RecentChange[];
-  const revisions = recent.map((change) => ({
-    commit: change.commit,
-    time: change.time,
-    label: described(change),
-    put: false,
-    change,
-  }));
-  const selected = signal<Revision | undefined>(revisions[0]);
+  const revisions = signal<readonly (Revision & { change: RecentChange })[]>([]);
+  const selected = signal<Revision | undefined>(undefined);
+  /** Reads them, the one selected kept. */
+  const read = async () => {
+    await host.request('history.record', { path: worktree });
+    const recent = (await host.request('history.recent', { path: worktree })) as RecentChange[];
+    const listed = recent.map((change) => ({
+      commit: change.commit,
+      time: change.time,
+      label: described(change),
+      put: false,
+      change,
+    }));
+    const commit = selected.peek()?.commit;
+    revisions.set(listed);
+    selected.set(listed.find((revision) => revision.commit === commit) ?? listed[0]);
+  };
+  await read();
+  /** Undoes what a change did in some of its files, as the files are now. */
+  const undo = async ({ before, commit }: RecentChange, changes: readonly Change[]) => {
+    await saveBeforeGit();
+    try {
+      await host.request('git.applyChanges', {
+        path: worktree,
+        from: before,
+        to: commit,
+        // A rename's both, undone as one.
+        files: changes.flatMap(({ path, from }) => (from === undefined ? [path] : [from, path])),
+        reverse: true,
+      });
+      await reloadAll();
+      await read();
+    } catch (error) {
+      fail('Couldn’t Undo the Change')(error);
+    }
+  };
   const textOf = textsOf(project);
   openDialog({
     title: 'Recent Changes',
@@ -360,13 +414,19 @@ async function showRecent(services: MenuServices, project: HistoryFile): Promise
     content: () => (
       <div class="playground-history">
         <Versions
-          revisions={() => revisions}
+          revisions={() => revisions.get()}
           selected={selected}
-          note={() => (revisions.length === 0 ? NONE : undefined)}
+          note={() => (revisions.get().length === 0 ? NONE : undefined)}
+          onMenu={(event, revision) => {
+            const { change } = revision as Revision & { change: RecentChange };
+            openContextMenu(services, CHANGE_MENU, event, {
+              undo: () => void undo(change, change.changes),
+            });
+          }}
         />
         <div class="playground-history__diff">
           {() => {
-            const change = revisions.find((revision) => revision === selected.get())?.change;
+            const change = revisions.get().find((one) => one === selected.get())?.change;
             if (!change) return null;
             const before = { commit: change.before };
             return (
@@ -378,6 +438,8 @@ async function showRecent(services: MenuServices, project: HistoryFile): Promise
                 commit={change.before}
                 before={(file) => textOf(file, before)}
                 after={(file) => textOf(file, change).then((text) => text ?? '')}
+                undo={(file) => void undo(change, [file])}
+                onReverted={() => void read()}
               />
             );
           }}
@@ -650,6 +712,10 @@ function ChangedFiles(props: {
   commit: string;
   before: (file: string) => Promise<string | null>;
   after: (file: string) => Promise<string>;
+  /** Undoes the change to one alone, where that can be. */
+  undo?: (change: Change) => void;
+  /** Told once one's been put back. */
+  onReverted?: () => void;
 }) {
   const { host, worktree, commit } = props;
   /** The files, and the one chosen among them: the first to start with. */
@@ -672,6 +738,7 @@ function ChangedFiles(props: {
       });
       await reloadAll();
       await read();
+      props.onReverted?.();
     } catch (error) {
       fail('Couldn’t Revert')(error);
     }
@@ -700,8 +767,14 @@ function ChangedFiles(props: {
               on:contextmenu={(event: MouseEvent) => {
                 event.preventDefault();
                 chosen.set(change);
+                const { undo } = props;
                 openContextMenu(props.services, CHANGE_MENU, event, {
                   revert: () => void revert(change),
+                  ...(undo && {
+                    undo: () => {
+                      undo(change);
+                    },
+                  }),
                 });
               }}
             >

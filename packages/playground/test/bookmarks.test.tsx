@@ -15,6 +15,7 @@ import {
   descriptionOf,
   goToMnemonic,
   mnemonicChoice,
+  moveBookmarkedFiles,
   moveBookmarks,
   nextBookmark,
   removeMnemonic,
@@ -26,9 +27,19 @@ import {
   type Bookmark,
 } from '../src/bookmarks.js';
 import { documentFor } from '../src/documents.js';
-import { workspace } from '../src/environments.js';
+import { useProjects, workspace } from '../src/environments.js';
 import { setupOccurrences } from '../src/occurrences.js';
-import { answer, closeAll, dialog, dialogText, menuItem, popupItems, press } from './fakes.js';
+import {
+  answer,
+  closeAll,
+  dialog,
+  dialogText,
+  FakeHost,
+  menuItem,
+  popupItems,
+  press,
+  project,
+} from './fakes.js';
 
 const opened: unknown[] = [];
 const services = {
@@ -111,6 +122,25 @@ describe('bookmarks', () => {
       { path: '/moved/b', line: 1 },
       { path: '/moved/a', line: 4 },
     ]);
+  });
+
+  it('go with a file or folder moved, in place of a file’s it went over', () => {
+    toggleBookmark('/mv', { path: '/mv/a/x.ts', line: 1 });
+    toggleBookmark('/mv', { path: '/mv/a', folder: true });
+    toggleBookmark('/mv', { path: '/mv/b/x.ts', line: 7 });
+    toggleBookmark('/mv', { path: '/mv/c.ts' });
+    moveBookmarkedFiles('/mv', (path) =>
+      path === '/mv/a' || path.startsWith('/mv/a/') ? path.replace('/mv/a', '/mv/b') : undefined,
+    );
+    const moved = [
+      { path: '/mv/b/x.ts', line: 1 },
+      { path: '/mv/b', folder: true },
+      { path: '/mv/c.ts' },
+    ];
+    expect(bookmarksOf('/mv')).toEqual(moved);
+    // One with none moves nothing.
+    moveBookmarkedFiles('/mv', () => undefined);
+    expect(bookmarksOf('/mv')).toEqual(moved);
   });
 
   it('are gone through by path, then line, with no going round', () => {
@@ -304,9 +334,9 @@ describe('file and folder bookmarks', () => {
     toggleBookmark('/fw', { path: '/fw/b.ts' });
     // Each in the place of its first bookmark: a file's lines under it.
     await expect.poll(rows).toEqual(['fwDefault', 'a.tssrc', '1:', 'lib', 'b.ts']);
-    // Only a file with lines opens.
+    // A file with lines is open, one without can't be; a folder's closed.
     expect(row('/fw/src/a.ts').getAttribute('aria-expanded')).toBe('true');
-    expect(row('/fw/lib').hasAttribute('aria-expanded')).toBe(false);
+    expect(row('/fw/lib').getAttribute('aria-expanded')).toBe('false');
     expect(row('/fw/b.ts').hasAttribute('aria-expanded')).toBe(false);
     // With a mnemonic: it, then the file's own icon; with a description: it first, the folder in
     // brackets.
@@ -317,6 +347,11 @@ describe('file and folder bookmarks', () => {
     expect((mark?.nextElementSibling as HTMLElement).dataset['type']).toBe('typeScript');
     describeBookmark('/fw', { path: '/fw/b.ts' }, 'top');
     await expect.poll(rows).toEqual(['fwDefault', 'Amaina.ts(src)', '1:', 'lib', 'topb.ts']);
+    // With no host to read it, a folder's opened with nothing in it.
+    await userEvent.click(row('/fw/lib'));
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(() => row('/fw/lib').getAttribute('aria-expanded')).toBe('true');
+    expect(rows()).toHaveLength(5);
     // Gone to as they are.
     await userEvent.dblClick(row('/fw/lib'));
     await userEvent.dblClick(row('/fw/src/a.ts'));
@@ -325,6 +360,39 @@ describe('file and folder bookmarks', () => {
       { path: '/fw/src/a.ts', mnemonic: 'A', description: 'main' },
     ]);
     workspace.close('/fw');
+  });
+
+  it('list what’s in a folder as it’s opened, each file opening as one does', async () => {
+    const host = new FakeHost({
+      'fs.list': ({ path }) =>
+        path === '/fd/lib'
+          ? [
+              { path: '/fd/lib/in', name: 'in', kind: 'directory' },
+              { path: '/fd/lib/a.ts', name: 'a.ts', kind: 'file' },
+            ]
+          : [{ path: '/fd/lib/in/b.ts', name: 'b.ts', kind: 'file' }],
+    });
+    useProjects([project('/fd', host)]);
+    workspace.openOrActivate({ id: '/fd', name: 'fd', branch: 'main' });
+    mount();
+    toggleBookmark('/fd', { path: '/fd/lib', folder: true });
+    await expect.poll(rows).toEqual(['fdDefault', 'lib']);
+    expect(host.params('fs.list')).toEqual([]);
+    await userEvent.click(row('/fd/lib'));
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(rows).toEqual(['fdDefault', 'lib', 'in', 'a.ts']);
+    await userEvent.click(row('/fd/lib>in'));
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(rows).toEqual(['fdDefault', 'lib', 'in', 'b.ts', 'a.ts']);
+    // They have no bookmarks: no menu, and nothing to delete.
+    await userEvent.click(row('/fd/lib>a.ts'), { button: 'right' });
+    expect(document.querySelector('.cerebro-menu')).toBeNull();
+    await userEvent.dblClick(row('/fd/lib>a.ts'));
+    await userEvent.dblClick(row('/fd/lib>in'));
+    expect(opened).toEqual([{ path: '/fd/lib/a.ts' }, { path: '/fd/lib/in', folder: true }]);
+    workspace.close('/fd');
+    // The tests after have no host.
+    useProjects([project('/fd', undefined)]);
   });
 
   it('are listed in the popups by their names, previewed from a file’s start, and gone to', async () => {

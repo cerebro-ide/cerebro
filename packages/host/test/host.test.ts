@@ -161,6 +161,12 @@ describe('language servers', () => {
       dispose: vi.fn(() => Promise.resolve()),
     };
     const { ui, stop } = connect(undefined, undefined, servers as unknown as LanguageServers);
+    // Files changed on disk, which the servers were told of: said, for the UI to ask again.
+    const changed = new Promise((resolve) => {
+      ui.onNotification('lsp.changed', resolve);
+    });
+    (servers as unknown as LanguageServers).told?.('/w');
+    expect(await changed).toEqual({ worktree: '/w' });
     const file = { worktree: '/w', path: '/w/b.ts', text: 'x' };
     expect(await ui.request('lsp.open', file)).toBeNull();
     expect(servers.open).toHaveBeenCalledWith('/w', { path: '/w/b.ts', text: 'x' });
@@ -214,8 +220,14 @@ describe('language servers', () => {
     expect(await ui.request('lsp.markers', file)).toEqual([]);
     expect(await ui.request('lsp.inherited', file)).toEqual([]);
     expect(servers.inherited).toHaveBeenCalledWith('/w', { path: '/w/b.ts', text: 'x' });
-    expect(await ui.request('lsp.codeVision', file)).toEqual([]);
-    expect(servers.codeVision).toHaveBeenCalledWith('/w', { path: '/w/b.ts', text: 'x' });
+    for (const usages of [true, false]) {
+      expect(await ui.request('lsp.codeVision', { ...file, usages })).toEqual([]);
+      expect(servers.codeVision).toHaveBeenLastCalledWith(
+        '/w',
+        { path: '/w/b.ts', text: 'x' },
+        usages,
+      );
+    }
     expect(await ui.request('lsp.prepareTypes', { ...file, line: 1, column: 7 })).toEqual([]);
     expect(servers.prepareTypes).toHaveBeenCalledWith(
       '/w',

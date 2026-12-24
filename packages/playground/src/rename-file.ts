@@ -3,7 +3,7 @@
 // (RefactoringBundle's `rename.0.to`). Saves under way, and unsaved edits, are saved first; then
 // a file's language server changes what refers to it (TypeScript's, its imports: IntelliJ's
 // "Search for references", on by default); the host renames it, never over another; the tabs of
-// what moved follow it, and it's selected again in the view. It's the editor's Rename command,
+// what moved follow it, as what's kept of its files does (bookmarks, review notes, their places), and it's selected again in the view. It's the editor's Rename command,
 // whose keys each keymap gives: the editor runs its own (a symbol's, through its language
 // server), and the Project view's selection takes this one.
 
@@ -13,6 +13,7 @@ import type { MenuServices } from '@cerebro-ide/ui-menu';
 import type { TabContext } from './commands.js';
 import { editFiles, saveAll, type FileEdits } from './documents.js';
 import { active, hostFor, type Host } from './environments.js';
+import type { Moved } from './kept-lists.js';
 import { EDITOR_ACTIONS } from './keymaps.js';
 import { notifications } from './notifications.js';
 import { editorHas, runInEditor } from './editor-actions.js';
@@ -49,6 +50,15 @@ export function movedPath(path: string, from: string, to: string): string | unde
   return path.startsWith(`${from}/`) ? to + path.slice(from.length) : undefined;
 }
 
+/** Called as a file or folder has moved, before its tabs follow it. */
+type MovedListener = (worktree: string, moved: Moved) => void;
+const listeners = new Set<MovedListener>();
+
+/** What's kept of a worktree's files by their paths follows them as they're moved. */
+export function onMoved(listener: MovedListener): void {
+  listeners.add(listener);
+}
+
 /** A file or folder moved, by Rename or by a Paste after Cut. */
 export interface Moving {
   worktree: string;
@@ -80,7 +90,7 @@ export async function moveEntry(moving: Moving): Promise<boolean> {
         path: node.path,
         to,
       })) as FileEdits[] | null;
-      const failed = edits ? await editFiles(edits, title) : [];
+      const { failed } = edits ? await editFiles(edits, title) : { failed: [] };
       if (failed.length > 0) {
         notifications.notify({
           title,
@@ -102,8 +112,10 @@ export async function moveEntry(moving: Moving): Promise<boolean> {
     });
     return false;
   }
+  const follow: Moved = (path) => movedPath(path, node.path, to);
+  for (const listener of listeners) listener(worktree, follow);
   for (const tab of editor.groups.flatMap((group) => group.tabs)) {
-    const moved = movedPath(tab.id, node.path, to);
+    const moved = follow(tab.id);
     if (moved !== undefined) {
       editor.replaceTab(tab.id, { id: moved, title: moved.slice(moved.lastIndexOf('/') + 1) });
     }

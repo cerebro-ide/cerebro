@@ -2,7 +2,7 @@ import '@cerebro-ide/theme/themes.css';
 import { EditorState, StateField, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType } from '@codemirror/view';
 import { afterEach, describe, expect, it } from 'vitest';
-import { indentGuides } from '../src/appearance.js';
+import { editorAppearance, indentGuides } from '../src/appearance.js';
 
 let view: EditorView | undefined;
 
@@ -61,6 +61,39 @@ describe('indent guides', () => {
   it('takes a blank line’s from the lines around it, or none past the text’s ends', async () => {
     // Blank first: nothing above. Blank last: nothing below.
     expect(await guides('\n    a\n\n\n    b\n')).toHaveLength(4);
+  });
+
+  it('leaves a gap at what’s over a line, as a diff’s room; an editor’s run on beside it', async () => {
+    class Room extends WidgetType {
+      toDOM() {
+        const room = document.createElement('div');
+        room.style.height = '30px';
+        return room;
+      }
+    }
+    const room = StateField.define({
+      create: () =>
+        Decoration.set(Decoration.widget({ widget: new Room(), block: true, side: -1 }).range(6)),
+      update: (value) => value,
+      provide: (field) => EditorView.decorations.from(field),
+    });
+    const heights = (found: HTMLElement[]) => found.map(({ style }) => parseFloat(style.height));
+    const doc = '    a\n    b';
+    const [first, second] = heights(await guides(doc, room)) as [number, number];
+    expect(second).toBeCloseTo(first);
+    view?.destroy();
+    // An editor's, its file's indent apart: two spaces, as that says, not a tab size.
+    view = new EditorView({
+      doc,
+      parent: document.body,
+      extensions: [EditorState.tabSize.of(4), editorAppearance({ indentGuides: () => true }), room],
+    });
+    await frame();
+    await frame();
+    const found = [...view.dom.querySelectorAll<HTMLElement>('.cm-indentGuide')];
+    expect(found).toHaveLength(4);
+    const running = heights(found);
+    expect(running[2]).toBeCloseTo((running[0] as number) + 30);
   });
 
   it('draws none over a fold’s band, or with no lines shown', async () => {

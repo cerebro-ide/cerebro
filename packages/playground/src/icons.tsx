@@ -18,6 +18,9 @@ const PATHS: Record<string, string> = {
   review: 'M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2zM5 6h6M5 8h4',
   // A box with two under it: the Hierarchy tool window (a claim: not IntelliJ's drawing).
   hierarchy: 'M2.5 2.5h5v3h-5zM8.5 7h5v3h-5zM8.5 11h5v3h-5zM5 5.5v7h3.5M5 8.5h3.5',
+  // An open book: the Documentation tool window (a claim: not IntelliJ's drawing).
+  documentation:
+    'M8 4.5C6.5 3.3 4.5 3 2.5 3v9c2 0 4 .3 5.5 1.5C9.5 12.3 11.5 12 13.5 12V3c-2 0-4 .3-5.5 1.5zM8 4.5v9',
   // An arrow up from a box, and down to one: IntelliJ's Hierarchy.Supertypes and Subtypes, Caller
   // and Callee Methods Hierarchy's (a claim: not IntelliJ's drawing).
   callers: 'M5.5 10h5v3.5h-5zM8 10V2.5M5.5 5L8 2.5 10.5 5',

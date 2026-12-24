@@ -239,6 +239,31 @@ describe('CodeEditor', () => {
     expect(getComputedStyle(content).tabSize).toBe('2');
   });
 
+  it('shows its line numbers, whitespace and indent guides as asked, the numbers in their place', async () => {
+    const [lineNumbers, whitespace, indentGuides] = [signal(true), signal(false), signal(false)];
+    const container = mount({
+      path: 'a.ts',
+      text: 'if (a) {\n  b();\n}\n',
+      lineNumbers: () => lineNumbers.get(),
+      whitespace: () => whitespace.get(),
+      indentGuides: () => indentGuides.get(),
+      bookmarks: () => [],
+    });
+    const gutters = () =>
+      [...container.querySelectorAll('.cm-gutter')].map((gutter) => gutter.className);
+    const all = gutters();
+    expect(all.some((name) => name.includes('cm-lineNumbers'))).toBe(true);
+    expect(container.querySelector('.cm-highlightSpace, .cm-indentGuide')).toBeNull();
+    lineNumbers.set(false);
+    whitespace.set(true);
+    indentGuides.set(true);
+    expect(gutters()).toEqual(all.filter((name) => !name.includes('cm-lineNumbers')));
+    expect(container.querySelector('.cm-highlightSpace')).not.toBeNull();
+    await expect.poll(() => container.querySelectorAll('.cm-indentGuide')).toHaveLength(1);
+    lineNumbers.set(true);
+    expect(gutters()).toEqual(all);
+  });
+
   it('uses its defaults without settings', () => {
     const container = mount({ path: 'a.txt', text: 'x' });
     expect(getComputedStyle(container.querySelector('.cm-scroller') as HTMLElement).fontSize).toBe(

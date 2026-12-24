@@ -632,6 +632,22 @@ it('underlines errors, greys what is never read, and goes to the error with F2',
   expect(await where()).toEqual({ tab: 'wrong.ts', line: '  return "text";' });
 }, 60_000);
 
+it('asks again of an open file as another changes on disk, as an agent changes them', async () => {
+  const other = join(repo, 'elsewhere.ts');
+  writeFileSync(other, 'export const size = (n: number) => n;\n');
+  writeFileSync(join(repo, 'depends.ts'), "import { size } from './elsewhere.js';\n\nsize(1);\n");
+  await openAt('depends.ts', 'import { size }');
+  const errors = async () => (await problems()).errors;
+  // Answered, and with nothing wrong.
+  await expect
+    .poll(async () => (await problems()).status, { timeout: 30_000, interval: 500 })
+    .toEqual(['No problems found']);
+  writeFileSync(other, 'export const size = (n: string) => n;\n');
+  await expect.poll(errors, { timeout: 15_000, interval: 200 }).toEqual(['1']);
+  writeFileSync(other, 'export const size = (n: number) => n;\n');
+  await expect.poll(errors, { timeout: 15_000, interval: 200 }).toEqual([]);
+}, 90_000);
+
 it('fixes an error with Alt+Enter, with the fix chosen of those its server offers', async () => {
   await openAt('needs.ts', 'run();');
   try {
@@ -768,7 +784,7 @@ it('shows what’s called as its arguments are typed, the parameter the caret is
   await page().keyboard.press('Escape');
 }, 60_000);
 
-it('renames a function in place with Shift+F6, where it’s defined too, saved; undone as one', async () => {
+it('renames a function in place with Shift+F6, where it’s defined too, saved; undone in both, once asked', async () => {
   await openAt('measured.ts', 'measure();');
   await page().keyboard.press('ArrowRight');
   const box = page().locator('.cerebro-rename');
@@ -787,9 +803,14 @@ it('renames a function in place with Shift+F6, where it’s defined too, saved; 
     "import { gauge } from './measures';\ngauge();\n",
   );
   await page().keyboard.press(KEYS.undo);
+  await page().locator('.cerebro-dialog', { hasText: 'Undo Rename in 2 files?' }).waitFor();
+  await page().keyboard.press('Enter');
   await page()
     .locator('.cm-line:visible', { hasText: /^measure\(\);$/ })
     .waitFor();
+  await expect
+    .poll(() => readFileSync(join(repo, 'measures.ts'), 'utf8'), { timeout: 15_000 })
+    .toBe('export function measure() {}\n');
 }, 60_000);
 
 it('formats a file on Ctrl+Alt+L by its language server, and says how many lines changed', async () => {

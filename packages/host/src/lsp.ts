@@ -38,6 +38,8 @@ export interface Located {
   /** The symbol declared there, when it's asked: its name and LSP kind, by name. */
   name?: string;
   kind?: (typeof SYMBOL_KINDS)[number];
+  /** A usage that writes to it, when usages are asked. */
+  write?: true;
 }
 
 /** Where a symbol is defined, and the lines of its declaration, zero-based: Quick Definition's. */
@@ -1195,6 +1197,32 @@ export class LanguageServer {
     );
   }
 
+  /**
+   * A symbol's usages, those that write to it saying so, as each file's highlights do: references
+   * can't tell. Measured: 25 ms for 41 files. One whose file can't be read is left as it is.
+   */
+  async withWrites(usages: readonly Located[], languageId: string): Promise<Located[]> {
+    const first = new Map<string, Located>();
+    for (const usage of usages) if (!first.has(usage.path)) first.set(usage.path, usage);
+    const writes = new Set<string>();
+    const key = (path: string, at: Omit<Located, 'path'>) =>
+      JSON.stringify([path, at.line, at.column]);
+    await Promise.all(
+      [...first].map(async ([path, usage]) => {
+        const text =
+          this.opened(path)?.text ?? (await readFile(path, 'utf8').catch(() => undefined));
+        if (text === undefined) return;
+        const language = this.#spec.languageOf(path) ?? languageId;
+        for (const { from, write } of await this.highlights({ path, text }, language, usage)) {
+          if (write) writes.add(key(path, from));
+        }
+      }),
+    );
+    return usages.map((usage) =>
+      writes.has(key(usage.path, usage)) ? { ...usage, write: true } : usage,
+    );
+  }
+
   /** Where the symbol at a place in a file is, in that file: its usages, as IntelliJ highlights. */
   async highlights(file: OpenFile, languageId: string, at: Located): Promise<Highlight[]> {
     const found = highlighted(
@@ -1521,6 +1549,13 @@ function inProject(worktree: string, path: string, names: readonly string[] | un
   }
 }
 
+/** Whether two edits are of the same part of a file. */
+const samePlace = (a: FileEdits['edits'][number], b: FileEdits['edits'][number]) =>
+  a.from.line === b.from.line &&
+  a.from.column === b.from.column &&
+  a.to.line === b.to.line &&
+  a.to.column === b.to.column;
+
 /** The servers running, one per worktree and server, started as they're needed. */
 export class LanguageServers {
   readonly #running = new Map<
@@ -1536,6 +1571,9 @@ export class LanguageServers {
       timer: ReturnType<typeof setTimeout> | undefined;
     }
   >();
+
+  /** Called once a worktree's servers have been told of files changed: they may answer anew. */
+  told: ((worktree: string) => void) | undefined;
 
   constructor(
     private readonly specs: readonly ServerSpec[] = servers(),
@@ -1635,10 +1673,10 @@ export class LanguageServers {
     );
   }
 
-  /** Where the symbol at a place is used; null when no server answers in time. */
+  /** Where the symbol at a place is used, and which write to it; null when no server answers in time. */
   usages(worktree: string, file: OpenFile, at: Located): Promise<Located[] | null> {
-    return this.#ask(worktree, file.path, (server, languageId) =>
-      server.usages(file, languageId, at),
+    return this.#ask(worktree, file.path, async (server, languageId) =>
+      server.withWrites(await server.usages(file, languageId, at), languageId),
     );
   }
 
@@ -1696,7 +1734,6 @@ export class LanguageServers {
     );
   }
 
-  /** The edits that change what refers to a file as it's renamed; null without an answer. */
   /**
    * The edits that change what refers to a file or a folder's files as it's renamed: each file's
    * server asked once, with all of its files, as IntelliJ's rename of a folder changes the
@@ -1721,14 +1758,19 @@ export class LanguageServers {
     const answered = answers.filter((answer) => answer != null);
     if (answered.length === 0) return null;
     // One file's edits in one list, in order: TypeScript's server gives one list per file renamed
-    // (an importing file's for each), all counting from its text as it is (measured).
+    // (an importing file's for each), all counting from its text as it is (measured). An import of
+    // one of them from another is given twice, as if only the one, then only the other, were moved
+    // (measured: `../new/a.js`, then `../old/a.js`): they move together, so it stays as it is.
     const byPath = new Map<string, FileEdits['edits'][number][]>();
     for (const file of answered.flat())
       byPath.set(file.path, [...(byPath.get(file.path) ?? []), ...file.edits]);
-    return [...byPath].map(([path, edits]) => ({
-      path,
-      edits: edits.sort((a, b) => a.from.line - b.from.line || a.from.column - b.from.column),
-    }));
+    return [...byPath].flatMap(([path, all]) => {
+      const edits = all.filter(
+        (edit) => !all.some((other) => samePlace(edit, other) && edit.text !== other.text),
+      );
+      edits.sort((a, b) => a.from.line - b.from.line || a.from.column - b.from.column);
+      return edits.length > 0 ? [{ path, edits }] : [];
+    });
   }
 
   /** A file's symbols, for File Structure; null when no server answers in time. */
@@ -1910,14 +1952,16 @@ export class LanguageServers {
   }
 
   /**
-   * A file's definitions, as the editor has it, and how many usages each has: code vision's. Null
-   * without a server, or in time.
+   * A file's definitions, as the editor has it, and how many usages each has when
+   * `counted`: code vision's. Null without a server, or in time.
    */
-  codeVision(worktree: string, file: OpenFile): Promise<Definition[] | null> {
+  codeVision(worktree: string, file: OpenFile, counted: boolean): Promise<Definition[] | null> {
     const found = this.serverFor(worktree, file.path);
     const ask: AskDefinitions | undefined = found && {
       symbols: () => found.server.symbols(file, found.languageId),
-      usages: (at) => found.server.usages(file, found.languageId, { ...at, path: file.path }),
+      ...(counted && {
+        usages: (at) => found.server.usages(file, found.languageId, { ...at, path: file.path }),
+      }),
     };
     return this.#worked(ask, definitionsOf);
   }
@@ -2021,6 +2065,7 @@ export class LanguageServers {
     for (const [key, { server }] of this.#running) {
       if (key.startsWith(`${worktree}\u0000`)) server.changed(changes);
     }
+    this.told?.(worktree);
   }
 
   /** Stops watching a server's worktree once none of its servers runs. */

@@ -4,6 +4,7 @@
 
 import type { EditorDocument, EditorPlace, FoldedPart } from '@cerebro-ide/ui-editor';
 import type { Position } from '@cerebro-ide/layout';
+import type { Moved } from './kept-lists.js';
 import { savingLater } from './persist.js';
 
 /** How many files' places are kept, those moved in last. */
@@ -46,6 +47,21 @@ export class FilePlaces {
       if (this.places.size <= PLACES_KEPT) break;
       this.places.delete(oldest);
     }
+    this.keep();
+  }
+
+  /** Files moved: each one's place goes with it. */
+  renamed(moved: Moved): void {
+    for (const [path, place] of [...this.places]) {
+      const to = moved(path);
+      if (to === undefined) continue;
+      this.places.delete(path);
+      this.places.set(to, place);
+    }
+    this.keep();
+  }
+
+  private keep(): void {
     this.save(() => JSON.stringify([...this.places]));
   }
 }

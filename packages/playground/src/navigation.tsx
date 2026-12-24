@@ -13,7 +13,7 @@ import {
   type Position,
   type Tab,
 } from '@cerebro-ide/layout';
-import { effect, ObservableMap } from '@cerebro-ide/reactive';
+import { computed, effect, ObservableMap } from '@cerebro-ide/reactive';
 import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup';
 import type {
   CompletionDetails,
@@ -39,7 +39,8 @@ import type {
 import type { Blame } from './blame.js';
 import { diffPath } from './tab-ids.js';
 import { visionOf, type Definition } from './code-vision.js';
-import { settingsFor } from './settings.js';
+import { shareEdit } from './shared-edits.js';
+import { settingsFor, type VisionKind } from './settings.js';
 import {
   documentFor,
   documentRead,
@@ -49,13 +50,13 @@ import {
   saveAll,
   type FileEdits,
 } from './documents.js';
-import type { TextMatch } from './find.js';
+import type { TextMatch, UsageType } from './find.js';
 import type { Occurrences } from './find-window.js';
 import type { Call, Hierarchy } from './hierarchy.js';
 import { active, currentHost, hostFor, workspace, type Host } from './environments.js';
 import { fileIcon } from './file-icons.js';
 import { icon, symbolIcon } from './icons.js';
-import { openStructure, type FileSymbol, type Inherited } from './structure.js';
+import { changesSince, openStructure, type FileSymbol, type Inherited } from './structure.js';
 
 interface Located {
   path: string;
@@ -63,6 +64,19 @@ interface Located {
   column: number;
   name?: string;
   kind?: string;
+  /** A usage that writes to it. */
+  write?: true;
+}
+
+/** An import, or an export of another module's, by its line: JavaScript's and Python's. */
+const IMPORT = /^\s*(import\b|from\s+\S+\s+import\b|export\b.*\bfrom\b)/;
+
+/** What a usage is, by its line and what's after the name there. */
+function usageType(line: string, end: number, write: boolean): UsageType {
+  // First: a server says an import's name is written to there.
+  if (IMPORT.test(line)) return 'import';
+  if (write) return 'write';
+  return /^(<[^()]*>)?\(/.test(line.slice(end)) ? 'call' : 'read';
 }
 
 type Choice = PickerItem & { at: Located };
@@ -407,10 +421,11 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
   };
   /** The lines places are on, each once, by path then line, each place's word a match in it. */
   const linesAt = async (places: Located[]): Promise<TextMatch[]> => {
-    const files = new Map<string, Map<number, number[]>>();
-    for (const { path, line, column } of places) {
-      const lines = files.get(path) ?? new Map<number, number[]>();
-      files.set(path, lines.set(line, [...(lines.get(line) ?? []), column]));
+    const files = new Map<string, Map<number, Located[]>>();
+    for (const place of places) {
+      const { path, line } = place;
+      const lines = files.get(path) ?? new Map<number, Located[]>();
+      files.set(path, lines.set(line, [...(lines.get(line) ?? []), place]));
     }
     const asked = [...files]
       .sort(([a], [b]) => a.localeCompare(b))
@@ -428,12 +443,13 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
             ? edited.line(line + 1).text
             : ''
           : (read[i]?.[j] as string);
-        const columns = (files.get(path)?.get(line) as number[]).sort((a, b) => a - b);
-        const ranges = columns.map((at): [number, number] => {
+        const found = (files.get(path)?.get(line) as Located[]).sort((a, b) => a.column - b.column);
+        const ranges = found.map(({ column: at }): [number, number] => {
           const word = /^[\p{L}\p{N}_$]*/u.exec(text.slice(at)) as RegExpExecArray;
           return [at, at + word[0].length];
         });
-        return { path, line, text, ranges };
+        const uses = ranges.map(([, end], k) => usageType(text, end, found[k]?.write === true));
+        return { path, line, text, ranges, uses };
       });
     });
   };
@@ -593,7 +609,8 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       });
       if (!answer) return 'No language server answered the rename.';
       if ('refused' in answer) return answer.refused;
-      const failed = await editFiles(answer, 'Rename');
+      const { failed, before } = await editFiles(answer, 'Rename');
+      shareEdit('Rename', before);
       return failed.length > 0
         ? `Not renamed in ${failed.map((f) => `${relative(f.path)}: ${f.error}`).join(', ')}`
         : undefined;
@@ -660,13 +677,18 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       return ask<Inherited[]>('lsp.inherited', { path, text });
     },
 
-    /** File Structure; `again` says whether a key is its own, which Inherited members takes. */
+    /**
+     * File Structure; `again` says whether a key is its own, which Inherited members takes;
+     * `committed` is the file as last committed, let go of as the popup closes.
+     */
     async fileStructure(
       path: string,
       text: string,
       caret: Position,
       again?: (event: KeyboardEvent) => boolean,
+      committed?: { text: () => string | undefined; dispose: () => void },
     ): Promise<void> {
+      const changes = computed(() => changesSince(committed?.text(), text));
       const symbols = await ask<FileSymbol[]>('lsp.structure', { path, text });
       const chosen = await openStructure(
         path.split('/').at(-1) as string,
@@ -674,7 +696,9 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
         caret,
         () => ask<Inherited[]>('lsp.inherited', { path, text }),
         again,
+        () => changes.get(),
       );
+      committed?.dispose();
       if (chosen) openAt({ path: chosen.inherited?.path ?? path, ...chosen.at });
     },
 
@@ -743,21 +767,33 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
 
     /**
      * A file's code vision: its definitions' usages, from its language server, and their authors,
-     * from its blame (none for a file git doesn't have). Nothing without a server.
+     * from its blame (none for a file git doesn't have), each asked for only when it's of `kinds`.
+     * Nothing without a server.
      */
-    async codeVision(path: string, text: string): Promise<Vision[] | null> {
+    async codeVision(
+      path: string,
+      text: string,
+      kinds: readonly VisionKind[],
+    ): Promise<Vision[] | null> {
       const env = active();
       const host = env ? hostFor(env.id) : undefined;
       if (!env || !host) return null;
       const [definitions, blame] = await Promise.all([
         host
-          .request('lsp.codeVision', { worktree: env.id, path, text })
+          .request('lsp.codeVision', {
+            worktree: env.id,
+            path,
+            text,
+            usages: kinds.includes('usages'),
+          })
           .catch(() => null) as Promise<Definition[] | null>,
         // The editor's path as it is: git takes it, absolute, and fails for one outside the
         // repository (measured), leaving no author.
-        host
-          .request('git.blame', { path: env.id, file: path, contents: text })
-          .catch(() => null) as Promise<Blame | null>,
+        kinds.includes('author')
+          ? (host
+              .request('git.blame', { path: env.id, file: path, contents: text })
+              .catch(() => null) as Promise<Blame | null>)
+          : null,
       ]);
       return definitions && visionOf(definitions, blame, text);
     },

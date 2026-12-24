@@ -205,20 +205,60 @@ describe('openPicker', () => {
     second.close();
   });
 
-  it('draws at most its limit of rows, counting the rest, and moves only among them', () => {
-    picker({
-      items: () => Array.from({ length: 205 }, (_, i) => ({ label: `item ${String(i)}` })),
-    });
+  it('draws 200 rows, and more as it’s scrolled or stepped to the last, staying where it was', async () => {
+    const items = Array.from({ length: 450 }, (_, i) => ({ label: `item ${String(i)}` }));
+    picker({ items: (query) => fuzzyFilter(items, query) });
+    const list = () => document.querySelector('.cerebro-popup__list') as HTMLElement;
     expect(labels()).toHaveLength(200);
-    expect(document.querySelector('.cerebro-popup__more')?.textContent).toBe(
-      '5 more; type more to narrow them down',
-    );
+    list().scrollTop = 1000;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(labels()).toHaveLength(200);
+    list().scrollTop = list().scrollHeight;
+    const at = list().scrollTop;
+    await expect.poll(labels).toHaveLength(400);
+    expect(list().scrollTop).toBe(at);
+    // Typed: from the start again, and at its top.
+    type('i');
+    expect(labels()).toHaveLength(200);
+    expect(list().scrollTop).toBe(0);
+    // Up from the first: the last drawn. Down from there: the next, drawn.
     key('ArrowUp');
     expect(highlightedLabel()).toBe('item 199');
-    popup().remove();
-    picker({ items: () => FILES, limit: 2 });
-    expect(labels()).toEqual(['README.md', 'main.ts']);
-    expect(document.querySelector('.cerebro-popup__more')?.textContent).toContain('1 more');
+    key('ArrowDown');
+    expect(highlightedLabel()).toBe('item 200');
+    key('ArrowUp');
+    expect(highlightedLabel()).toBe('item 199');
+    for (let page = 0; page < 30; page++) key('PageDown');
+    expect(highlightedLabel()).toBe('item 449');
+    expect(labels()).toHaveLength(450);
+    // Down from the last of all: the first.
+    key('ArrowDown');
+    expect(highlightedLabel()).toBe('item 0');
+  });
+
+  it('has nowhere to go in an empty list', () => {
+    picker({ items: () => [] });
+    for (const name of ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp']) key(name);
+    expect(highlightedLabel()).toBeUndefined();
+  });
+
+  it('shows the item highlighted as it opens and for a query, however far down it is', () => {
+    const items = Array.from({ length: 450 }, (_, i) => ({ label: `item ${String(i)}` }));
+    let at = 320;
+    picker({ items: () => items, initial: () => at });
+    const list = () => document.querySelector('.cerebro-popup__list') as HTMLElement;
+    const inView = () => {
+      const row = document.querySelector('.cerebro-popup-item--highlighted') as HTMLElement;
+      const { top, bottom } = row.getBoundingClientRect();
+      const box = list().getBoundingClientRect();
+      return top >= box.top && bottom <= box.bottom;
+    };
+    expect(highlightedLabel()).toBe('item 320');
+    expect(inView()).toBe(true);
+    at = 90;
+    type('x');
+    expect(highlightedLabel()).toBe('item 90');
+    expect(inView()).toBe(true);
   });
 
   it('tells of query changes, for a search whose results its items read', () => {

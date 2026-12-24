@@ -136,13 +136,16 @@ const handle = (message) => {
   } else if (method === 'textDocument/documentHighlight') {
     send({ id, result: null });
   } else if (method === 'textDocument/references' && mode === 'refers') {
-    // A name declared on the first line, and read on the third; no highlights of it.
-    const place = (line) => ({
-      uri: message.params.textDocument.uri,
+    // A name declared on the first line, and read on the third, in a file that isn't there, and in one
+    // of another language; no highlights of it.
+    const { uri } = message.params.textDocument;
+    const place = (line, of = uri) => ({
+      uri: of,
       range: { start: { line, character: 0 }, end: { line, character: 1 } },
     });
     const declared = message.params.context.includeDeclaration ? [place(0)] : [];
-    send({ id, result: [...declared, place(2)] });
+    const beside = ['gone.fake', 'other.txt'].map((name) => uri.replace(/[^/]*$/, name));
+    send({ id, result: [...declared, place(2), ...beside.map((of) => place(0, of))] });
   } else if (method === 'textDocument/formatting') {
     if (mode === 'fails') {
       send({ id, error: { code: -32603, message: 'Not formatted.' } });

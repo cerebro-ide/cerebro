@@ -9,6 +9,9 @@ import { FakeHost } from './fakes.js';
 
 let dispose: (() => void) | undefined;
 
+const no = () => false;
+const LOOKS = { softWrap: () => true, whitespace: no, lineNumbers: () => true, indentGuides: no };
+
 afterEach(() => {
   dispose?.();
   dispose = undefined;
@@ -36,6 +39,7 @@ function show(
         hash="c0ffee"
         fontSize={() => 13}
         tabSize={() => 4}
+        looks={LOOKS}
         line={more.line}
         annotate={more.annotate ?? (() => undefined)}
         onContextMenu={more.onContextMenu ?? (() => undefined)}

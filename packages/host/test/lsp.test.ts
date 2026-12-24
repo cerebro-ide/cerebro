@@ -293,6 +293,8 @@ describe('files changed on disk', () => {
       languageOf: (path) => (path.endsWith('.other') ? 'other' : undefined),
     };
     const servers = pool([fake('pushes'), other], { watch, changesAfter: 20 });
+    const told: string[] = [];
+    servers.told = (worktree) => told.push(worktree);
     await servers.problems(root, file);
     // A second server in the worktree shares its watcher.
     await servers.problems(root, { path: `${root}/b.other`, text: 'x' });
@@ -320,6 +322,8 @@ describe('files changed on disk', () => {
     await expect
       .poll(() => sent('workspace/didChangeWatchedFiles'))
       .toEqual([{ changes }, { changes }]);
+    // And said, once for the worktree, for what was asked of them to be asked again.
+    expect(told).toEqual([root]);
     // Each open file closed in its server, so it reads the disk.
     expect(sent('textDocument/didClose')).toEqual([{ textDocument: { uri: uriOf(file.path) } }]);
     // Asked about again, it's opened with the text given.
@@ -905,6 +909,35 @@ describe('TypeScript 7’s server', () => {
     expect(servers.size).toBe(1);
   }, 60_000);
 
+  it('says which usages write to a symbol, in every file, TypeScript’s and Python’s', async () => {
+    const project = `${root}/writes`;
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(project);
+    writeFileSync(join(project, 'tsconfig.json'), '{}');
+    const files = {
+      'a.ts': 'export let total = 0;\ntotal += 1;\n',
+      'b.ts': "import { total } from './a';\nconsole.log(total);\n",
+      'c.py': 'total = 0\n',
+      'd.py': 'import c\nc.total = 2\nprint(c.total)\n',
+    };
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(project, name), text);
+    const servers = pool(undefined, { patience: 60_000 });
+    const usages = async (name: 'a.ts' | 'c.py', column: number) =>
+      (
+        (await servers.usages(
+          project,
+          { path: `${project}/${name}`, text: files[name] },
+          at(0, column),
+        )) ?? []
+      )
+        .map(
+          (u) => `${u.path.slice(project.length + 1)}:${String(u.line)}${u.write ? ' write' : ''}`,
+        )
+        .sort();
+    expect(await usages('a.ts', 12)).toEqual(['a.ts:1 write', 'b.ts:1']);
+    expect(await usages('c.py', 1)).toEqual(['d.py:1 write', 'd.py:2']);
+  }, 60_000);
+
   it('goes to what implements a symbol, and to the type of one', async () => {
     const project = `${root}/ts-types`;
     rmSync(project, { recursive: true, force: true });
@@ -1198,7 +1231,11 @@ describe('TypeScript 7’s server', () => {
     const project = `${root}/ts`;
     mkdirSync(`${project}/lib/deep`, { recursive: true });
     writeFileSync(`${project}/lib/sums.ts`, 'export const sum = 1;\n');
-    writeFileSync(`${project}/lib/deep/products.ts`, 'export const product = 2;\n');
+    // An import between two of the folder's files, which go together: it stays as it is.
+    writeFileSync(
+      `${project}/lib/deep/products.ts`,
+      "import { sum } from '../sums';\nexport const product = sum * 2;\n",
+    );
     // Not a server's: left out.
     writeFileSync(`${project}/lib/notes.txt`, 'notes\n');
     const user = {
@@ -1347,6 +1384,29 @@ describe('TypeScript 7’s server', () => {
       { from: { line: 2, column: 9 }, to: { line: 2, column: 14 }, write: false },
     ]);
   }, 60_000);
+
+  it('highlights where a function ends, at a `return` or a `throw`; a loop, at its `break`', async () => {
+    const project = `${root}/ts`;
+    const c = {
+      path: `${project}/exits.ts`,
+      text: [
+        'export function a(n: number) {',
+        "  if (n > 1) throw new Error('x');",
+        '  const inner = () => { return 2; };',
+        '  for (const _ of [1]) break;',
+        '  return inner();',
+        '}',
+        '',
+      ].join('\n'),
+    };
+    const servers = pool(undefined, { patience: 60_000 });
+    const lines = async (line: number, column: number) =>
+      (await servers.highlights(project, c, at(line, column)))?.map(({ from }) => from.line).sort();
+    expect(await lines(4, 2)).toEqual([1, 4]);
+    expect(await lines(1, 13)).toEqual([1, 4]);
+    expect(await lines(2, 24)).toEqual([2]);
+    expect(await lines(3, 23)).toEqual([3, 3]);
+  }, 60_000);
 });
 
 describe('highlights a name reached through a module’s exports', () => {
@@ -1354,6 +1414,16 @@ describe('highlights a name reached through a module’s exports', () => {
     expect(await pool([fake('refers')]).highlights(root, file, at(0, 0))).toEqual([
       { from: { line: 0, column: 0 }, to: { line: 0, column: 1 }, write: true },
       { from: { line: 2, column: 0 }, to: { line: 2, column: 1 }, write: false },
+    ]);
+  });
+
+  it('has its usages as they are in a file that isn’t there, or of another language', async () => {
+    writeFileSync(`${root}/other.txt`, 'x');
+    const found = await pool([fake('refers')]).usages(root, file, at(0, 0));
+    expect(found).toEqual([
+      { path: `${root}/a.fake`, line: 2, column: 0 },
+      { path: `${root}/gone.fake`, line: 0, column: 0 },
+      { path: `${root}/other.txt`, line: 0, column: 0 },
     ]);
   });
 
@@ -2097,16 +2167,20 @@ describe('code vision, from TypeScript’s server and basedpyright', () => {
     writeFileSync(join(py, 'shapes.py'), shapes);
     const servers = pool(undefined, { patience: 60_000, markersPatience: 60_000 });
     // The import isn't a usage of Shape: the server leaves it out with the declarations (measured).
-    expect(await servers.codeVision(ts, { path: `${ts}/shape.ts`, text: shape })).toEqual([
+    expect(await servers.codeVision(ts, { path: `${ts}/shape.ts`, text: shape }, true)).toEqual([
       { name: 'Shape', line: 0, column: 13, start: 0, end: 4, usages: 1 },
       { name: 'area', line: 1, column: 2, start: 1, end: 3, usages: 1 },
       { name: 'unused', line: 5, column: 16, start: 5, end: 5, usages: 0 },
     ]);
-    expect(await servers.codeVision(py, { path: `${py}/shapes.py`, text: shapes })).toEqual([
+    expect(await servers.codeVision(py, { path: `${py}/shapes.py`, text: shapes }, true)).toEqual([
       { name: 'area', line: 0, column: 4, start: 0, end: 1, usages: 2 },
     ]);
+    // The usages not asked for: the definitions alone.
+    expect(await servers.codeVision(py, { path: `${py}/shapes.py`, text: shapes }, false)).toEqual([
+      { name: 'area', line: 0, column: 4, start: 0, end: 1 },
+    ]);
     // Nothing for a language without a server.
-    expect(await servers.codeVision(ts, { path: `${ts}/a.txt`, text: '' })).toBeNull();
+    expect(await servers.codeVision(ts, { path: `${ts}/a.txt`, text: '' }, true)).toBeNull();
   });
 });
 

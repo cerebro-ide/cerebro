@@ -67,6 +67,9 @@ async function conflicts(path: string, doc: EditorDocument, disk: string): Promi
   return doc.changedFrom(disk);
 }
 
+/** A document's text. */
+export type Text = ReturnType<EditorDocument['text']['peek']>;
+
 type Loaded = EditorDocument | { error: string };
 
 const documents = new Map<string, Promise<Loaded>>();
@@ -241,13 +244,14 @@ export interface FileEdits {
 
 /**
  * Makes a language server's edits in the files' documents, and saves those it made in, `label` in
- * the Local History; the files it couldn't read, and why.
+ * the Local History and Undo's name: the files it couldn't read, and why; and the others' texts
+ * before, for a change undone in them all (`shareEdit`).
  */
 export async function editFiles(
   files: readonly FileEdits[],
   label: string,
-): Promise<{ path: string; error: string }[]> {
-  const changed: string[] = [];
+): Promise<{ failed: { path: string; error: string }[]; before: Map<string, Text> }> {
+  const before = new Map<string, Text>();
   const failed: { path: string; error: string }[] = [];
   for (const file of files) {
     const doc = await documentFor(file.path);
@@ -257,11 +261,14 @@ export async function editFiles(
     }
     const text = doc.text.peek();
     const offset = (place: Position) => text.line(place.line + 1).from + place.column;
-    doc.edit(file.edits.map((e) => ({ from: offset(e.from), to: offset(e.to), insert: e.text })));
-    changed.push(file.path);
+    doc.edit(
+      file.edits.map((e) => ({ from: offset(e.from), to: offset(e.to), insert: e.text })),
+      label,
+    );
+    before.set(file.path, text);
   }
-  await saveFiles(changed, label);
-  return failed;
+  await saveFiles([...before.keys()], label);
+  return { failed, before };
 }
 
 /**

@@ -3,28 +3,44 @@
 // Show Sticky Lines and Breadcrumbs (Top, Bottom; Don't Show is Cerebro's); on the sticky lines, Configure Sticky Lines…
 // and Disable; on the breadcrumbs, the same Appearance → Breadcrumbs. The settings are kept as the
 // global ones, as the editors' font size is. On an inlay hint, the menu that hides its kind, or all of
-// them (its documentation, "Inlay hints").
+// them (its documentation, "Inlay hints"); on code vision's usages or author, the one that hides those.
 
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import type { BreadcrumbsPlace, InlayKind } from '@cerebro-ide/ui-editor';
-import type { Settings, SettingValue } from '@cerebro-ide/settings';
+import type { Settings, SettingSpec, SettingValue } from '@cerebro-ide/settings';
 import { active } from './environments.js';
-import { globalSettings, INLAY_KINDS, save, settingsFor } from './settings.js';
+import {
+  globalSettings,
+  INLAY_KINDS,
+  registry,
+  save,
+  settingsFor,
+  VISION_KINDS,
+  type VisionKind,
+} from './settings.js';
 
 /** The menu a right-click on the sticky lines opens, and on the breadcrumbs. */
 export const STICKY_MENU = 'editor/stickyLines';
 export const BREADCRUMBS_MENU = 'editor/breadcrumbs';
 
-/** The menu a right-click on an inlay hint opens, for its kind. */
+/** The menus a right-click on an inlay hint and on code vision open, for the setting that shows it. */
 export const INLAY_MENU = 'editor/inlay';
-export interface InlayPointed {
-  inlay: InlayKind;
+export const VISION_MENU = 'editor/codeVision';
+export interface HintPointed {
+  shownBy: `editor.inlays.${InlayKind}` | `editor.codeVision.${VisionKind}`;
 }
 
 /** The kinds of inlay hints an editor shows, as the settings say. */
 export function inlaysShown(settings: Settings): InlayKind[] {
   if (!settings.get('editor.inlays')) return [];
   return INLAY_KINDS.map(([kind]) => kind).filter((kind) => settings.get(`editor.inlays.${kind}`));
+}
+
+/** What code vision shows over a definition, as the settings say. */
+export function visionShown(settings: Settings): VisionKind[] {
+  return VISION_KINDS.map(([kind]) => kind).filter((kind) =>
+    settings.get(`editor.codeVision.${kind}`),
+  );
 }
 
 /** Where an editor's breadcrumbs go, as the settings say; undefined when they aren't shown. */
@@ -80,20 +96,17 @@ export function setupEditorAppearance({ commands, menus }: MenuServices): void {
   ] as const) {
     menus.contribute({ menu: STICKY_MENU, item: { command, ...(label && { label }) }, group: 'a' });
   }
-  const pointedKind = (context: unknown) => (context as InlayPointed | undefined)?.inlay;
+  const shownBy = (context: unknown) => (context as HintPointed | undefined)?.shownBy;
   commands.register({
     id: 'editor.hideInlayHints',
     label: 'Hide Inlay Hints of This Kind',
     text: (context) => {
-      const { inlay } = context as InlayPointed;
-      const [, title] = INLAY_KINDS.find(
-        ([kind]) => kind === inlay,
-      ) as (typeof INLAY_KINDS)[number];
+      const { title } = registry.get((context as HintPointed).shownBy) as SettingSpec;
       return `Hide ‘${title}’ Inlay Hints`;
     },
-    visible: (context) => pointedKind(context) !== undefined,
+    visible: (context) => shownBy(context) !== undefined,
     run: (context) => {
-      set({ [`editor.inlays.${String(pointedKind(context))}`]: false });
+      set({ [(context as HintPointed).shownBy]: false });
     },
   });
   commands.register({
@@ -109,12 +122,14 @@ export function setupEditorAppearance({ commands, menus }: MenuServices): void {
     dialog: true,
     run: () => commands.execute('file.settings', { page: 'editor/inlays' }),
   });
-  for (const [command, group, label] of [
-    ['editor.hideInlayHints', 'a', undefined],
-    ['editor.toggleInlayHints', 'a', 'Hide All Inlay Hints'],
-    ['editor.configureInlayHints', 'b', undefined],
+  for (const [menu, command, group, label] of [
+    [INLAY_MENU, 'editor.hideInlayHints', 'a', undefined],
+    [INLAY_MENU, 'editor.toggleInlayHints', 'a', 'Hide All Inlay Hints'],
+    [INLAY_MENU, 'editor.configureInlayHints', 'b', undefined],
+    [VISION_MENU, 'editor.hideInlayHints', 'a', undefined],
+    [VISION_MENU, 'editor.configureInlayHints', 'b', undefined],
   ] as const) {
-    menus.contribute({ menu: INLAY_MENU, item: { command, ...(label && { label }) }, group });
+    menus.contribute({ menu, item: { command, ...(label && { label }) }, group });
   }
   // The gutter's and the breadcrumbs' Appearance.
   const gutter = 'editor/gutter/appearance';

@@ -12,7 +12,8 @@ export interface Definition {
   column: number;
   start: number;
   end: number;
-  usages: number;
+  /** None when they aren't shown: they weren't asked for. */
+  usages?: number;
 }
 
 /**
@@ -42,7 +43,7 @@ export function authorOf(blame: Blame, text: string, start: number, end: number)
   return `${main}${others}${modified ? ' *' : ''}`;
 }
 
-/** The definitions' code vision: their usages, and their authors when the file is blamed. */
+/** The definitions' code vision: their usages when they're counted, and their authors when the file is blamed. */
 export function visionOf(
   definitions: readonly Definition[],
   blame: Blame | null,
@@ -52,7 +53,7 @@ export function visionOf(
     name,
     line,
     column,
-    usages,
+    ...(usages !== undefined && { usages }),
     ...(blame ? { author: authorOf(blame, text, start, end) } : {}),
   }));
 }

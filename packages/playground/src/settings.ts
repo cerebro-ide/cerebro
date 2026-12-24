@@ -146,6 +146,21 @@ registry.register({
   type: 'boolean',
   default: false,
 });
+// WebStorm's (Editor → General → Appearance), with its defaults (a claim, from memory).
+for (const [id, title, description, on] of [
+  ['lineNumbers', 'Show line numbers', undefined, true],
+  ['whitespace', 'Show whitespaces', 'Spaces as dots, and tabs as arrows.', false],
+  ['indentGuides', 'Show indent guides', 'A line at each level of indentation.', true],
+] as const) {
+  registry.register({
+    id: `editor.${id}`,
+    title,
+    ...(description === undefined ? {} : { description }),
+    page: 'editor/general',
+    type: 'boolean',
+    default: on,
+  });
+}
 // IntelliJ's (Editor → General → Appearance), off by default as there (a claim, from memory).
 registry.register({
   id: 'editor.methodSeparators',
@@ -361,6 +376,22 @@ export const INLAY_KINDS = [
 for (const [kind, title, description] of INLAY_KINDS) {
   registry.register({
     id: `editor.inlays.${kind}`,
+    title,
+    description,
+    page: 'editor/inlays',
+    type: 'boolean',
+    default: true,
+  });
+}
+/** What code vision shows over a definition; on this page as WebStorm's are (a claim). */
+export const VISION_KINDS = [
+  ['usages', 'Usages', 'How many usages a definition has, on a line above it.'],
+  ['author', 'Code author', 'Who wrote a definition, on a line above it.'],
+] as const;
+export type VisionKind = (typeof VISION_KINDS)[number][0];
+for (const [kind, title, description] of VISION_KINDS) {
+  registry.register({
+    id: `editor.codeVision.${kind}`,
     title,
     description,
     page: 'editor/inlays',

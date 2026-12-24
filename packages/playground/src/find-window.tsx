@@ -12,7 +12,7 @@ import { ToolTabs } from '@cerebro-ide/ui-layout';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { active } from './environments.js';
-import { placeOf, Preview, type TextMatch } from './find.js';
+import { placeOf, Preview, type TextMatch, type UsageType } from './find.js';
 import { fileIcon, folderIcon } from './file-icons.js';
 import { icon } from './icons.js';
 import { provideOccurrences, treeOccurrences } from './occurrences.js';
@@ -35,6 +35,7 @@ export interface Occurrences {
 }
 
 type Item =
+  | { kind: 'type'; key: string; name: string; count: number; children: Item[] }
   | { kind: 'folder'; key: string; name: string; count: number; children: Item[] }
   | { kind: 'file'; key: string; name: string; count: number; children: Item[] }
   | { kind: 'line'; key: string; match: TextMatch };
@@ -155,6 +156,20 @@ function toggleGrouping(which: Exclude<Grouping, 'none'>): void {
     // Not kept: it still applies until the page is reloaded.
   }
 }
+
+/**
+ * Whether a symbol's usages are grouped by what they do first, IntelliJ's Usage Type; on at first,
+ * as its is (from memory, a claim).
+ */
+export const byType = option('cerebro.find.byType', true);
+
+/** The groups, in their order: what changes the symbol first, what only names it last. */
+const USAGE_TYPES: readonly (readonly [UsageType, string])[] = [
+  ['write', 'Writes'],
+  ['call', 'Calls'],
+  ['read', 'Reads and references'],
+  ['import', 'Imports'],
+];
 
 /** The Find window's Group By menu, from the button in its header. */
 export const FIND_GROUP_BY = 'find/groupBy';
@@ -308,8 +323,20 @@ export function setupFindWindow({ commands, menus }: Pick<MenuServices, 'command
       toggleGrouping('directory');
     },
   });
+  commands.register({
+    id: 'find.groupByUsageType',
+    label: 'Usage Type',
+    checked: () => byType.on(),
+    run: () => {
+      byType.toggle();
+    },
+  });
   menus.contribute({ menu: FIND_GROUP_BY, item: { heading: 'Group By' }, group: 'a' });
-  for (const command of ['find.groupByDirectoryStructure', 'find.groupByDirectory']) {
+  for (const command of [
+    'find.groupByDirectoryStructure',
+    'find.groupByDirectory',
+    'find.groupByUsageType',
+  ]) {
     menus.contribute({ menu: FIND_GROUP_BY, item: { command }, group: 'a' });
   }
 }
@@ -367,6 +394,8 @@ export function occurrencesTree(
   worktree: string,
   matches: readonly TextMatch[],
   by: Grouping = 'directory',
+  /** Before each node's key: its usage type's, as each has its own nodes. */
+  under = '',
 ): Item[] {
   const relative = (path: string) =>
     path.startsWith(`${worktree}/`) ? path.slice(worktree.length + 1) : path;
@@ -374,12 +403,12 @@ export function occurrencesTree(
   for (const match of matches) files.set(match.path, [...(files.get(match.path) ?? []), match]);
   const fileItem = (path: string, lines: TextMatch[]): Item => ({
     kind: 'file',
-    key: `file:${path}`,
+    key: `${under}file:${path}`,
     name: by === 'none' ? relative(path) : (path.split('/').at(-1) as string),
     count: matchesIn(lines),
     children: lines.map((match) => ({
       kind: 'line',
-      key: `line:${path}:${String(match.line)}`,
+      key: `${under}line:${path}:${String(match.line)}`,
       match,
     })),
   });
@@ -394,7 +423,7 @@ export function occurrencesTree(
       by === 'structure' && path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
     const folder: Folder = {
       kind: 'folder',
-      key: `folder:${path}`,
+      key: `${under}folder:${path}`,
       name: by === 'structure' ? path.slice(parent === '' ? 0 : parent.length + 1) : path,
       count: 0,
       children: [],
@@ -419,6 +448,23 @@ export function occurrencesTree(
     }
   }
   return roots;
+}
+
+/**
+ * A symbol's usages as a tree: a node per usage type that has any, each with its lines as
+ * `occurrencesTree` has them. A line with several types is under each, with that one's matches.
+ */
+export function usagesTree(worktree: string, matches: readonly TextMatch[], by: Grouping): Item[] {
+  return USAGE_TYPES.flatMap(([type, name]): Item[] => {
+    const lines = matches.flatMap((match): TextMatch[] => {
+      const ranges = match.ranges.filter((_, i) => match.uses?.[i] === type);
+      return ranges.length === 0 ? [] : [{ ...match, ranges }];
+    });
+    if (lines.length === 0) return [];
+    const key = `type:${type}/`;
+    const children = occurrencesTree(worktree, lines, by, key);
+    return [{ kind: 'type', key, name, count: matchesIn(lines), children }];
+  });
 }
 
 /** A line found: its number, then its text with the matches bold, and what's said of it. */
@@ -460,6 +506,7 @@ export function FindView(props: { open: OpenLine }) {
         // Made without tracking: the tree's model reads and writes its own state as it's made.
         // Made again when the grouping changes.
         const by = grouping.get();
+        const typed = byType.on() && occurrences.matches.some((match) => match.uses);
         return untracked(() => (
           <Results
             window="find"
@@ -473,6 +520,7 @@ export function FindView(props: { open: OpenLine }) {
             ]}
             noun={occurrences.noun ?? ['match', 'matches']}
             by={by}
+            byType={typed}
             open={props.open}
           />
         ));
@@ -501,10 +549,13 @@ export function Results(props: {
   title: (found: string) => Child;
   noun: Noun;
   by: Grouping;
+  /** Whether they're usages, grouped by type first. */
+  byType?: boolean;
   open: OpenLine;
 }) {
   const { noun } = props;
-  let roots = occurrencesTree(props.worktree, props.matches(), props.by);
+  const tree = props.byType ? usagesTree : occurrencesTree;
+  let roots = tree(props.worktree, props.matches(), props.by);
   const model = new TreeModel<Item>({
     // Lines are leaves, never asked for children.
     children: (item) =>
@@ -527,7 +578,7 @@ export function Results(props: {
   const following = effect(() => {
     const matches = props.matches();
     if (!first) {
-      roots = occurrencesTree(props.worktree, matches, props.by);
+      roots = tree(props.worktree, matches, props.by);
       untracked(() => {
         expand(roots);
         void model.refresh();
@@ -589,7 +640,11 @@ export function Results(props: {
               <Line match={item.match} />
             ) : (
               [
-                item.kind === 'file' ? fileIcon(item.name) : folderIcon(),
+                item.kind === 'type'
+                  ? null
+                  : item.kind === 'file'
+                    ? fileIcon(item.name)
+                    : folderIcon(),
                 <span class="playground-occurrences__name">{item.name}</span>,
                 <span class="playground-occurrences__count">{count(item.count, noun)}</span>,
               ]

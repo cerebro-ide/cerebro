@@ -116,14 +116,18 @@ import { movingToPage, scrollingBy, scrollingToCenter } from './scroll.js';
 import { expandingWord, expandingWordBackward, expansion } from './expand-word.js';
 import { extendingSelection, selectionSteps, shrinkingSelection } from './extend-selection.js';
 import { textAnnotations, type AskAnnotation } from './annotations.js';
+import { documentationStyles } from './documentation-theme.js';
 import { variable } from './variable.js';
+import { editorAppearance, numbersShown, type Appearance } from './appearance.js';
 import { colourMarkers, colourPreviews } from './colour-previews.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
 import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
+import { askAgain } from './asking.js';
 import { codeVision, type AskVision } from './code-vision.js';
 import { inlayHints, type AskInlays, type InlayLink } from './inlays.js';
 import { methodSeparators } from './method-separators.js';
 import { fileScopes, type AskScopes } from './scopes.js';
+import { openAddress } from './web-links.js';
 import { breadcrumbs, type BreadcrumbsPlace } from './breadcrumbs.js';
 import { stickyHeight, stickyLines } from './sticky-lines.js';
 import { columnMode, toggleColumnMode } from './column-mode.js';
@@ -142,7 +146,7 @@ import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
 import { fullWidth } from './width.js';
 
-export interface CodeEditorProps {
+export interface CodeEditorProps extends Appearance {
   /** The file's path: its language comes from the extension. */
   path: string;
   /** The text to show, read-only, when there's no document. */
@@ -151,8 +155,6 @@ export interface CodeEditorProps {
   document?: EditorDocument;
   /** Read reactively. Default: 13. */
   fontSize?: () => number;
-  /** Read reactively. Default: off. */
-  softWrap?: () => boolean;
   /** Read reactively. Default: 4. */
   tabSize?: () => number;
   /** What finds a TODO in a comment (`todoPattern`), read reactively. Default: TODO and FIXME. */
@@ -275,10 +277,16 @@ export interface CodeEditorProps {
   marks?: AskMarks;
   /**
    * The file's code vision, given its text: a line above each definition with its usages and its
-   * author, as IntelliJ's. Asked as it opens, and once an edit has settled. None: no code vision. A
-   * click on the usages runs `onShowUsages`; on the author, `onCodeAuthor`.
+   * author, as IntelliJ's. Asked as it opens, once an edit has settled, and when what's asked changes
+   * (a setting); none while it gives nothing to ask. A click on the usages runs `onShowUsages`; on
+   * the author, `onCodeAuthor`.
    */
-  codeVision?: AskVision;
+  codeVision?: () => AskVision | undefined;
+  /**
+   * Read reactively: with another value, what's asked of the text (its problems, code vision, hints,
+   * marks, folds) is asked again, as when another file changed.
+   */
+  elsewhere?: () => unknown;
   /** A click on a definition's author in its code vision: Annotate, in the app. */
   onCodeAuthor?: () => void;
   /**
@@ -326,10 +334,16 @@ export interface CodeEditorProps {
    */
   documentation?: AskDocumentation;
   /**
-   * Opens a link pressed in the documentation; without it, its links don't open. A symbol's link
+   * Opens a link pressed in the documentation, and a web address in the text Go to Declaration is
+   * run on; without it, they don't open. A symbol's link
    * can answer with that symbol's documentation, shown in its place.
    */
   onLink?: OpenLink;
+  /**
+   * Shows the documentation in a place of its own, on its keys pressed again while the caret's
+   * shows. None: the keys show it again.
+   */
+  onPinDocumentation?: () => void;
   /**
    * The definition of the symbol at a place, shown in a popup on its keys (Ctrl+Shift+I), as
    * IntelliJ's Quick Definition. None: no Quick Definition.
@@ -1229,51 +1243,7 @@ export const theme = EditorView.theme({
   '.cm-tooltip-section:not(:first-child)': {
     borderTop: `1px solid ${variable('tooltip-border')}`,
   },
-  // Documentation, as IntelliJ's: its definition as code, a line, then what its comments say.
-  '.cerebro-doc': {
-    maxWidth: '600px',
-    maxHeight: '400px',
-    overflow: 'auto',
-    padding: '8px 12px',
-    fontFamily: variable('font'),
-    fontSize: variable('font-size'),
-    lineHeight: '1.5',
-    scrollbarWidth: 'thin',
-    scrollbarColor: `${variable('scrollbar')} transparent`,
-  },
-  // Back and Forward, once a link in it was followed: at its top right, there as it's scrolled,
-  // over the room the first part leaves for them.
-  '.cerebro-doc__history': {
-    position: 'sticky',
-    top: '0',
-    display: 'flex',
-    justifyContent: 'flex-end',
-    height: '0',
-  },
-  '.cerebro-doc__history .cerebro-step': {
-    height: '20px',
-    backgroundColor: variable('tooltip'),
-  },
-  '.cerebro-doc__history + div': { paddingRight: '56px' },
-  '.cerebro-doc__definition': {
-    paddingBottom: '6px',
-    marginBottom: '6px',
-    borderBottom: `1px solid ${variable('tooltip-border')}`,
-  },
-  '.cerebro-doc pre, .cerebro-doc code': { fontFamily: variable('font-mono') },
-  '.cerebro-doc pre': { margin: '0', whiteSpace: 'pre-wrap' },
-  '.cerebro-doc p, .cerebro-doc ul, .cerebro-doc ol, .cerebro-doc blockquote': {
-    margin: '0 0 6px',
-  },
-  '.cerebro-doc__content > :last-child': { marginBottom: '0' },
-  '.cerebro-doc ul, .cerebro-doc ol': { paddingLeft: '20px' },
-  '.cerebro-doc hr': {
-    border: 'none',
-    borderTop: `1px solid ${variable('tooltip-border')}`,
-    margin: '6px 0',
-  },
-  '.cerebro-doc__heading': { fontWeight: '600' },
-  '.cerebro-doc__link': { color: variable('editor-link') },
+  ...documentationStyles,
   // The name being renamed, boxed (a claim: IntelliJ's box, in the accent colour, not measured).
   '.cerebro-rename': { outline: `1px solid ${variable('accent')}`, borderRadius: '2px' },
   '.cerebro-rename--empty': { display: 'inline-block', width: '2px', height: '1em' },
@@ -1309,19 +1279,6 @@ export const theme = EditorView.theme({
     color: variable('text'),
     font: 'inherit',
   },
-  // A popup's Back and Forward.
-  '.cerebro-step': {
-    display: 'flex',
-    padding: '2px',
-    border: 'none',
-    borderRadius: '4px',
-    background: 'none',
-    color: variable('text-muted'),
-  },
-  '.cerebro-step svg': { fill: 'none', stroke: 'currentColor', strokeWidth: '1.2' },
-  '.cerebro-step--filled svg': { fill: 'currentColor', stroke: 'none' },
-  '.cerebro-step:enabled:hover': { background: variable('hover') },
-  '.cerebro-step:disabled': { opacity: '0.4' },
   '.cerebro-quickDef__count': { color: variable('text-muted'), fontVariantNumeric: 'tabular-nums' },
   '.cerebro-quickDef__code': { minHeight: '0', overflow: 'auto', padding: '4px 0' },
   // A hint at the caret: why there's nothing to rename, the lines Reformat Code changed.
@@ -1565,6 +1522,8 @@ export function CodeEditor(props: CodeEditorProps): Node {
   container.className = 'cerebro-editor-code';
   const shadow = container.attachShadow({ mode: 'open' });
   const settings = new Compartment();
+  const numbers = lineNumbers();
+  const numbering = new Compartment();
   const keyed = new Compartment();
   /** At the word at the cursor, if there is one and a handler: runs it. */
   const atCursor =
@@ -1623,9 +1582,18 @@ export function CodeEditor(props: CodeEditorProps): Node {
             }),
           ]
         : [];
-    const { onMethod } = props;
+    const { onGoToDefinition, onMethod } = props;
     const given = [
-      ...going('goToDefinition', props.onGoToDefinition),
+      ...(onGoToDefinition
+        ? [
+            actionKeys(
+              'goToDefinition',
+              keys.goToDefinition,
+              (v: EditorView) =>
+                openAddress(v, props.onLink) || atCursor(() => onGoToDefinition)(v),
+            ),
+          ]
+        : []),
       ...going('goToImplementation', props.onGoToImplementation),
       ...going('goToTypeDeclaration', props.onGoToTypeDeclaration),
       ...going('findUsages', props.onFindUsages),
@@ -1738,7 +1706,12 @@ export function CodeEditor(props: CodeEditorProps): Node {
       findAndReplace(doc !== undefined, keys),
       doc && props.completions ? completionKeys(keys.complete) : [],
       props.documentation
-        ? documentationKeys(props.documentation, keys.quickDocumentation, props.onLink)
+        ? documentationKeys(
+            props.documentation,
+            keys.quickDocumentation,
+            props.onLink,
+            props.onPinDocumentation,
+          )
         : [],
       props.quickDefinition
         ? quickDefinitionKeys(props.quickDefinition, keys.quickDefinition, [
@@ -1776,7 +1749,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
   const configure = () => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
-    props.softWrap?.() ? EditorView.lineWrapping : [],
+    editorAppearance(props),
     EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
     sticky(props.stickyLines?.() ?? 0),
     crumbs(props.breadcrumbs?.()),
@@ -1792,6 +1765,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
   // Shown by the effect below as it first runs: read here too, a new ask each time, they'd be asked
   // twice.
   let annotated: AskAnnotation | undefined;
+  const envisioning = new Compartment();
   const hinting = new Compartment();
   const indenting = new Compartment();
   /** The indent last told, as `unit detected`. */
@@ -1816,7 +1790,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     // Before the line numbers, as IntelliJ's new UI.
     annotating.of([]),
     props.bookmarks ? bookmarks((lines) => props.onBookmarksMoved?.(lines)) : [],
-    lineNumbers(),
+    numbering.of(numbersShown(props, numbers)),
     highlightActiveLineGutter(),
     props.noteEvents ? reviewNotes(props.noteEvents) : [],
     props.marks
@@ -1825,12 +1799,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
           ...(bulb ? [bulbMarkers] : []),
         ])
       : [],
-    props.codeVision
-      ? codeVision(props.codeVision, {
-          onUsages: (name, at) => props.onShowUsages?.(name, at),
-          onAuthor: () => props.onCodeAuthor?.(),
-        })
-      : [],
+    envisioning.of([]),
     hinting.of([]),
     props.scopes ? fileScopes(props.scopes) : [],
     folding(props.folds, [theme, syntaxHighlighting(highlight)]),
@@ -1937,8 +1906,10 @@ export function CodeEditor(props: CodeEditorProps): Node {
     }),
     props.onLeave ? leaves(props.onLeave) : [],
     props.canGoToDefinition && props.mouse
-      ? definitionLinks(props.canGoToDefinition, (event) =>
-          (props.mouse as () => EditorMouse)().isLink(event),
+      ? definitionLinks(
+          props.canGoToDefinition,
+          (event) => (props.mouse as () => EditorMouse)().isLink(event),
+          props.onLink !== undefined,
         )
       : [],
     theme,
@@ -2003,12 +1974,31 @@ export function CodeEditor(props: CodeEditorProps): Node {
     });
     return undefined;
   });
+  let askedFor = props.elsewhere?.();
+  const askingAgain = effect(() => {
+    const now = props.elsewhere?.();
+    if (now === askedFor) return undefined;
+    askedFor = now;
+    view.dispatch({ effects: askAgain.of(null) });
+    return undefined;
+  });
   // Annotations shown or closed, or asked of another.
   const annotations = effect(() => {
     const ask = props.annotate?.();
     if (ask === annotated) return undefined;
     annotated = ask;
     view.dispatch({ effects: annotating.reconfigure(ask ? textAnnotations(ask) : []) });
+    return undefined;
+  });
+  // Code vision shown or not, or other entries asked for.
+  const vision = effect(() => {
+    const ask = props.codeVision?.();
+    const actions = {
+      onUsages: (name: string, at: { line: number; column: number }) =>
+        props.onShowUsages?.(name, at),
+      onAuthor: () => props.onCodeAuthor?.(),
+    };
+    view.dispatch({ effects: envisioning.reconfigure(ask ? codeVision(ask, actions) : []) });
     return undefined;
   });
   // Hints shown or not, or others asked for.
@@ -2022,7 +2012,13 @@ export function CodeEditor(props: CodeEditorProps): Node {
   });
   // The settings apply as they change, without rebuilding the editor.
   const watch = effect(() => {
-    view.dispatch({ effects: [settings.reconfigure(configure()), keyed.reconfigure(actions())] });
+    view.dispatch({
+      effects: [
+        settings.reconfigure(configure()),
+        numbering.reconfigure(numbersShown(props, numbers)),
+        keyed.reconfigure(actions()),
+      ],
+    });
     reindent();
     return undefined;
   });
@@ -2113,6 +2109,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     }
     watch.dispose();
     annotations.dispose();
+    vision.dispose();
     hints.dispose();
     revealing.dispose();
     focusing.dispose();
@@ -2120,6 +2117,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     noting.dispose();
     marking.dispose();
     following.dispose();
+    askingAgain.dispose();
     view.destroy();
   });
   return container;

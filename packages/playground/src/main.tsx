@@ -85,6 +85,7 @@ import { setupOptimizeImports } from './optimize-imports.js';
 import { activity, lastWords, notifySystem, setupAtWork, showAtWork } from './at-work.js';
 import { annotationFor, setupBlame, type AnnotationActions } from './blame.js';
 import { annotatingDiff, setupAnnotateDiff } from './annotate-diff.js';
+import { looksOf, setupActiveEditor } from './active-editor.js';
 import { setupAnnotateFile } from './annotate-file.js';
 import { setupConflicts } from './conflicts.js';
 import { setupMergeRebase } from './merge-rebase.js';
@@ -104,7 +105,7 @@ import { setupEditorGitMenu } from './editor-git-menu.js';
 import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
-import { setupRenameFile } from './rename-file.js';
+import { onMoved, setupRenameFile } from './rename-file.js';
 import { committedOf, committedText } from './committed.js';
 import { setupCompareFiles } from './compare-files.js';
 import { setupGoToTest } from './go-to-test.js';
@@ -130,7 +131,9 @@ import {
   inlaysShown,
   setupEditorAppearance,
   STICKY_MENU,
-  type InlayPointed,
+  type HintPointed,
+  VISION_MENU,
+  visionShown,
 } from './editor-appearance.js';
 import { setupRecentLocations } from './recent-locations.js';
 import { setupSwitcher } from './switcher.js';
@@ -192,6 +195,7 @@ import {
   tops,
   type Asked,
 } from './navigation.js';
+import { changesIn, setupServerChanges } from './server-changes.js';
 import { progress, setupIndexing } from './indexing.js';
 import { MainToolbar, ToolbarButton, ToolbarDropdown } from '@cerebro-ide/ui-toolbar';
 import '@cerebro-ide/ui-toolbar/styles.css';
@@ -265,6 +269,7 @@ import {
   goToMnemonic,
   mnemonicChoice,
   MNEMONICS,
+  moveBookmarkedFiles,
   moveBookmarks,
   nextBookmark,
   removeMnemonic,
@@ -277,8 +282,9 @@ import {
   type BookmarkPlace,
   type LineBookmark,
 } from './bookmarks.js';
-import { fileNotes } from './review-notes.js';
+import { fileNotes, moveNotedFiles } from './review-notes.js';
 import { followNotes, ReviewView, setupReview } from './review.js';
+import { DocumentationWindow } from './documentation-window.js';
 import { HierarchyView, setupCallHierarchy, showHierarchy } from './hierarchy.js';
 import { setupOccurrences } from './occurrences.js';
 import {
@@ -298,6 +304,7 @@ import {
   save as saveSettings,
   settingsFor,
   stickyLinesMost,
+  type VisionKind,
 } from './settings.js';
 import {
   askedTabSize,
@@ -492,12 +499,17 @@ function editorMenu(event: MouseEvent, file: string, content: string | undefined
     openContextMenu(services, menu, event);
     return;
   }
-  const hint = event
-    .composedPath()
-    .find((e): e is HTMLElement => e instanceof HTMLElement && e.matches('.cerebro-inlay'));
-  if (hint) {
-    const pointed: InlayPointed = { inlay: hint.dataset['kind'] as InlayKind };
-    openContextMenu(services, INLAY_MENU, event, pointed);
+  const on = (selector: string) =>
+    event
+      .composedPath()
+      .find((e): e is HTMLElement => e instanceof HTMLElement && e.matches(selector))?.dataset;
+  const inlay = on('.cerebro-inlay')?.['kind'] as InlayKind | undefined;
+  const vision = on('.cerebro-vision__entry')?.['entry'] as VisionKind | undefined;
+  if (inlay || vision) {
+    const pointed: HintPointed = {
+      shownBy: inlay ? `editor.inlays.${inlay}` : `editor.codeVision.${vision as VisionKind}`,
+    };
+    openContextMenu(services, inlay ? INLAY_MENU : VISION_MENU, event, pointed);
     return;
   }
   const inGutter = within('cm-gutters');
@@ -671,6 +683,7 @@ setupEditorGitMenu(services.menus, () => {
   const env = active();
   return env !== undefined && hostFor(env.id) !== undefined && gitRepository.get();
 });
+setupActiveEditor(services, () => editor()?.activeGroup.active);
 setupAnnotateFile(services, {
   activeTab: () => editor()?.activeGroup.active,
   open: (tab) => {
@@ -1041,12 +1054,14 @@ services.commands.register({
   run: async () => {
     const asked = await atCaret();
     if (!asked) return;
-    await navigation.fileStructure(asked.path, asked.text, asked, (event) => {
+    const again = (event: KeyboardEvent) => {
       const chord = chordFromEvent(event);
       return (
         chord !== undefined && services.keymap.commandsFor(chord).includes('navigate.fileStructure')
       );
-    });
+    };
+    const { path, text } = asked;
+    await navigation.fileStructure(path, text, asked, again, committedIn(path));
   },
 });
 services.keymap.bindDefault('Mod+F12', 'navigate.fileStructure');
@@ -1107,6 +1122,24 @@ for (const [id, label, key, asking] of [
   services.keymap.bindDefault(key, id);
   services.menus.contribute({ menu: 'main/navigate', item: { command: id }, group: 'b' });
 }
+/**
+ * A link in documentation: a web one's page, in the browser; a symbol's (JSDoc's `{@link}`), its
+ * documentation in place, as IntelliJ's.
+ */
+const openLink = (address: string) =>
+  browse(address) ? undefined : navigation.linkedDocumentation(address);
+/** The Documentation tool window, which appears the first time, on the right, as Hierarchy. */
+const showDocumentation = () => {
+  if (!layout.toolWindows.windows.has('documentation')) {
+    layout.toolWindows.register({
+      id: 'documentation',
+      title: 'Documentation',
+      anchor: 'right',
+      icon: 'documentation',
+    });
+  }
+  layout.toolWindows.show('documentation');
+};
 // What the bookmarks' commands act on, as IntelliJ's `contextBookmark`: the gutter's line, from its
 // menu (`LOGICAL_LINE_AT_CURSOR`), none in an editor that doesn't say (a repository version's); the
 // Bookmarks window's row's, from its menu, none with several rows selected; a tab's file, from its menu, none for a tab of no file of its own (a diff's); the file or folder
@@ -1596,6 +1629,11 @@ window.cerebro?.project.onShow((path) => {
 /** Where what a window keeps between runs is kept: each its own, by its first project. */
 const keptAs = (name: string) => (initial[0] ? `${name}:${initial[0].path}` : name);
 const filePlaces = new FilePlaces(keptAs('cerebro.places'));
+onMoved((worktree, moved) => {
+  moveBookmarkedFiles(worktree, moved);
+  moveNotedFiles(worktree, moved);
+  filePlaces.renamed(moved);
+});
 // The layout as it was left, else the defaults: one environment open.
 const persisted = {
   key: keptAs('cerebro.layout'),
@@ -1628,6 +1666,7 @@ if (currentHost()) {
       listener(method, params);
     });
   setupIndexing(fromHosts);
+  setupServerChanges(fromHosts);
   setupSessions((listener) => app.host.onNotification(listener), {
     moved: (project) => void environments.readWorktrees(project),
     running: sessionRunning,
@@ -2597,6 +2636,13 @@ function menuButton(label: string, menu: string, name: string) {
 const pathIn = (worktree: string, path: string) =>
   path.startsWith(`${worktree}/`) ? path.slice(worktree.length + 1) : undefined;
 
+/** A file of the active worktree as last committed; none for one that isn't in it. */
+function committedIn(path: string) {
+  const env = (active() as Environment).id;
+  const inside = pathIn(env, path);
+  return inside === undefined ? undefined : committedText(env, inside);
+}
+
 /** A tool window's content for the active environment: switching environments switches it. */
 function Content(props: { id: string }) {
   if (props.id === 'project') return <Files />;
@@ -2611,6 +2657,20 @@ function Content(props: { id: string }) {
   if (props.id === 'hierarchy') {
     return <HierarchyView services={services} open={navigation.openAt} />;
   }
+  if (props.id === 'documentation') {
+    return (
+      <DocumentationWindow
+        file={() => activeFile()?.id}
+        caret={() => {
+          const file = activeFile();
+          return file && carets.get(file.id);
+        }}
+        document={documentFor}
+        documentation={(asked) => navigation.documentation(asked)}
+        link={openLink}
+      />
+    );
+  }
   if (props.id === 'structure') {
     const view = (
       <StructureView
@@ -2618,11 +2678,7 @@ function Content(props: { id: string }) {
         document={documentFor}
         symbols={(path, text) => navigation.structure(path, text)}
         inherited={(path, text) => navigation.inherited(path, text)}
-        committed={(path) => {
-          const env = (active() as Environment).id;
-          const inside = pathIn(env, path);
-          return inside === undefined ? undefined : committedText(env, inside);
-        }}
+        committed={committedIn}
         show={(at, focus) => {
           if (focus) jumpTo(at);
           else navigation.openAt(at, false);
@@ -2731,6 +2787,7 @@ function Code(props: { path: string; env: string }) {
   /** The editor's top line, which a Markdown file's preview follows. */
   const topLine = signal(0);
   const inside = pathIn(props.env, props.path);
+  const looks = looksOf(props.path, props.env);
   const marked = inside === undefined ? undefined : committedOf(props.env, inside, settings);
   onCleanup(() => marked?.dispose());
   void documentFor(props.path, () => sampleText(props.path)).then((result) => {
@@ -2835,10 +2892,8 @@ function Code(props: { path: string; env: string }) {
                     navigation.usages(asked(state, at)),
                   documentation: (at: { line: number; column: number }) =>
                     navigation.documentation(asked(state, at)),
-                  // A web link's page, in the browser; a symbol's (JSDoc's `{@link}`), its
-                  // documentation in place, as IntelliJ's.
-                  onLink: (address: string) =>
-                    browse(address) ? undefined : navigation.linkedDocumentation(address),
+                  onLink: openLink,
+                  onPinDocumentation: showDocumentation,
                   quickDefinition: (at: { line: number; column: number }) =>
                     navigation.quickDefinition(asked(state, at)),
                   parameterInfo: (at: { line: number; column: number }) =>
@@ -2864,7 +2919,13 @@ function Code(props: { path: string; env: string }) {
                   canGoToDefinition: (name: string, at: { line: number; column: number }) =>
                     navigation.hasDefinition(name, asked(state, at)),
                   marks: (text: string) => navigation.markers(props.path, text),
-                  codeVision: (text: string) => navigation.codeVision(props.path, text),
+                  codeVision: () => {
+                    const kinds = visionShown(settings);
+                    return kinds.length === 0
+                      ? undefined
+                      : (text: string) => navigation.codeVision(props.path, text, kinds);
+                  },
+                  elsewhere: () => changesIn(props.env),
                   inlays: () => {
                     const kinds = inlaysShown(settings);
                     return kinds.length === 0
@@ -2885,7 +2946,7 @@ function Code(props: { path: string; env: string }) {
                 }
               : {})}
             fontSize={() => settings.get('editor.fontSize') as number}
-            softWrap={() => settings.get('editor.softWrap') as boolean}
+            {...looks}
             breadcrumbs={() => breadcrumbsPlace(settings)}
             methodSeparators={() => settings.get('editor.methodSeparators') as boolean}
             colourPreviews={() => settings.get('editor.colorPreview') as boolean}
@@ -3168,6 +3229,7 @@ render(
                       }}
                       fontSize={() => settings.get('editor.fontSize') as number}
                       tabSize={askedTabSize(`${at}/${version.path}`, settings)}
+                      looks={looksOf(tab.id, at)}
                     />
                   );
                 }

@@ -46,7 +46,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Errors and warnings in the editor (2026-11-03)](#errors-and-warnings-in-the-editor-2026-11-03): from the language servers, pulled or pushed; IntelliJ's underlines, error stripe marks, the file's status, F2; the Problems tool window's File tab; files with errors marked in tabs and the Project tree
 - [Quick fixes: Alt+Enter (2026-11-03)](#quick-fixes-altenter-2026-11-03): the language server's fixes at the caret, listed as IntelliJ's Show Context Actions, made as one edit; each keymap's keys
 - [Code completion (2026-11-03)](#code-completion-2026-11-03): the language server's completions as one types and on Ctrl+Space, an import with them, undone as one; each keymap's keys
-- [Quick Documentation (2026-11-03)](#quick-documentation-2026-11-03): the language server's hover, on the pointer resting on a symbol and on Ctrl+Q; its Markdown drawn as DOM, the definition highlighted; each keymap's keys; a symbol's link shows its documentation in place (changed 2026-11-16)
+- [Quick Documentation (2026-11-03)](#quick-documentation-2026-11-03): the language server's hover, on the pointer resting on a symbol and on Ctrl+Q; its Markdown drawn as DOM, the definition highlighted; each keymap's keys; a symbol's link shows its documentation in place; the Documentation tool window, following the caret (changed 2026-12-23)
 - [JSON, CSS and HTML: a language server of Cerebro's own (2026-11-04)](#json-css-and-html-a-language-server-of-cerebros-own-2026-11-04): Microsoft's libraries behind LSP; schemas from the file or SchemaStore; plain text and per-file edits for Cerebro's client
 - [Parameter Info (2026-11-04)](#parameter-info-2026-11-04): what's called at the caret, above it, on Ctrl+P and as arguments are typed; Escape passes a list not shown
 - [The Git Log (2026-11-04)](#the-git-log-2026-11-04): the Git tool window's commits of every branch and tag, with IntelliJ's graph and ref colours, a page at a time; the selected commit's files, diffs and details; the branches pane, the Branch filter and Refresh; the text, User, Date and Paths filters; a toolbar that keeps to its width (changed 2026-11-07); a commit's right-click menu (changed 2026-11-11); Go To Hash/Branch/Tag (2026-11-11); Go to Parent and Child Commit (2026-11-11); the branches pane's toolbar (2026-11-12); the Log follows the refs (2026-11-12); refs that don't fit as one mark (2026-11-13); a merge's files, those it changes against every parent, as IntelliJ's (changed 2026-11-13), and Show Changes to Parents (2026-11-13); Compare Before with Local for a rename (2026-11-13); Graph Options (2026-11-13), with Collapse and Expand Linear Branches (2026-12-21); Create Patch… (2026-11-13), from the Commit window and the Shelf too (2026-11-13); Open on GitHub in a commit's menu (2026-11-16), and for a file, opened or its link copied (2026-11-16); the graph laid out as IntelliJ's, the whole graph at once, with long edges cut short (changed 2026-12-18), and View Options' Long Edges (2026-12-18)
@@ -82,6 +82,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Every file's diff in one tab (2026-12-23)](#every-files-diff-in-one-tab-2026-12-23): Show All Diffs in the Commit window, Agent Changes and the Log: a whole change read down one page
 - [Full Screen, Distraction Free and Zen modes (2026-12-23)](#full-screen-distraction-free-and-zen-modes-2026-12-23): the editor alone, its text in the middle; the window filling the screen; both
 - [The editor's tabs, as Settings say (2026-12-23)](#the-editors-tabs-as-settings-say-2026-12-23): a limit, WebStorm's 10; folders told where names are the same; their order; the tab shown after one closes
+- [View → Active Editor (2026-12-23)](#view--active-editor-2026-12-23): Soft-Wrap, whitespace, line numbers and indent guides for one editor until its tab closes, and settings for all
 - [Annotate in a diff (2026-12-23)](#annotate-in-a-diff-2026-12-23): Annotate with Git Blame from either side's gutter, in tabs and diff windows, an agent's lines naming their session
 - [Where a file was left (2026-12-23)](#where-a-file-was-left-2026-12-23): its caret, its top line and what's folded, kept between editors and between runs
 - [Tabs and splits: the rest of WebStorm's (2026-12-23)](#tabs-and-splits-the-rest-of-webstorms-2026-12-23): Close Tabs to the Left and Right, Split and Move, the opposite group, Unsplit, going between splits; Hide All Tool Windows, by a double click on a tab too
@@ -842,8 +843,7 @@ popup; the second of the dialogs and popups added to milestone 1.
   enabled actions with their shortcuts) use it; Go to File no longer uses `window.prompt`. Actions
   run from there without a context, so tab commands don't show; a proper action context comes with
   the real Search Everywhere.
-- **Not yet:** the list isn't virtualised (all matches render); that comes with the lists of
-  milestone 2.
+- **A long list is drawn 200 rows at a time** (changed 2026-12-23: decision "Find file").
 
 ## Settings (2026-10-25)
 
@@ -1008,8 +1008,12 @@ Milestone 2's find file. Choices of Claude's, open to change:
   How: a plain in-order check rules out non-matches before the scoring search; word starts are
   found by character code for ASCII; the search's memo and word-start buffers are shared and reused
   rather than allocated per path. Results are unchanged (the matching tests pass as before).
-- **A popup draws at most 200 rows** and counts the rest ("N more; type more to narrow them
-  down"): drawing tens of thousands of matches for one letter would be slow and of no use.
+- **A popup draws 200 rows at first**, and the next 200 as it's scrolled or stepped to the last drawn
+  (changed 2026-12-23): drawing tens of thousands of matches for one letter at once would be slow.
+  It used to stop there and count the rest ("N more; type more to narrow them down"), so a big
+  file's symbols past 200 couldn't be looked through in File Structure. Up from the first row goes to
+  the last drawn. What's highlighted as a popup opens is scrolled to: File Structure's symbol at
+  the caret was out of sight past the first rows.
 - **Text search** (the plan's ripgrep) isn't done: shipping ripgrep means a binary for each OS
   (a new dependency), while `git grep` needs none but searches only what git knows about. Ido's to
   decide.
@@ -1280,6 +1284,14 @@ change.
   option to skip them. **Rejected:** what Cerebro already knows (an agent's turn, its own saves),
   which misses edits made elsewhere; the index's passes, which miss what the index doesn't read
   (`tsconfig.json`, say) and cost git processes per question.
+- **Open editors ask again as other files change** (added 2026-12-23): once the servers have been told
+  of files changed on disk (an agent's edits, a checkout, a rename), the host says so (`lsp.changed`),
+  and each editor shown asks again for its problems, usages counts, hints, gutter marks and folds.
+  Before, they were asked for only as a file opened or was edited, so an agent's change elsewhere left
+  old errors and counts showing (measured in the app: a file renamed said "no usages", asked before
+  the server knew, until the next edit). They wait until the changes settle for 500 ms, 5 s at most
+  while files keep changing: Claude's choices, open to change. **Not yet:** a file not shown keeps its
+  mark in the tabs and the Project view until it's shown; another file's unsaved edits.
 - **Name matches when no server answers:** a language without a server, a server that fails, or
   one that doesn't answer within 3 seconds (a claim) falls back to the index's "Name matches". A
   server's answer shows without that heading. Find usages leaves the declaration out, as
@@ -1651,7 +1663,13 @@ Replace in Files, Rollback, an agent's edits) can be compared with and taken bac
   it and after; a file's Revert Selection puts it back as it was before, later changes to it
   included. WebStorm's is a tab of its Local History tool window; here it's a dialog, as Show
   History is. The number and the names are Claude's choice, open to change.
-- **Not yet:** undoing one record's changes alone, later ones kept; files git ignores, and folders that
+  - **Undo This Change Only** (added 2026-12-23), in the menu of one of them, and of one of its files:
+    what it changed undone in the files as they are, later changes kept, as an agent's one wrong step
+    among good ones. The Log's Revert Selected Changes, on the records' commits, so it lands where the
+    lines have moved to; if they've been changed since, nothing is, and it says so. The list is read
+    again, the undoing first in it ("Rollback"), so it can be undone as well. Its name and place are
+    Claude's choice, open to change.
+- **Not yet:** files git ignores, and folders that
   aren't git repositories; a limit on how long records are kept (IntelliJ: 5 working days, a
   claim); one record for a Replace in Files across many files (each file's save is one).
 ## Saving: one save at a time (2026-11-03)
@@ -2120,7 +2138,13 @@ and Quick Documentation").
 - **Back and Forward** (added 2026-12-23) go through the pages once a link was followed, each scrolled
   as it was left, as IntelliJ's popup's history: two buttons at the popup's top right, Quick Definition's
   (`step-button.ts`). Their place and look are Claude's, open to change.
-- **Not yet:** keys for Back and Forward; IntelliJ's sections (parameters as a table); the Documentation tool window (Ctrl+Q again).
+- **The Documentation tool window** (added 2026-12-23; that WebStorm's keys do this is a claim, from
+  memory): the keys pressed again while the caret's documentation shows open it, on the right. It shows
+  the documentation of the symbol at the caret, following it once it rests for 300 ms, with links, Back
+  and Forward as the popup's. Where there's none, what it showed stays. The delay and that are
+  Claude's, open to change.
+- **Not yet:** keys for Back and Forward; IntelliJ's sections (parameters as a table); keeping the
+  tool window on one symbol as the caret moves.
   (Signature help: see "Parameter
   Info".)
 
@@ -4053,12 +4077,14 @@ IntelliJ's line bookmarks, which WebStorm has. Claude's choices, open to change.
   `workspace/willRenameFiles` per server (the host's `filesUnder`: not `.git` or `node_modules`,
   Claude's choice, open to change), as IntelliJ's changes the references to what's in a folder
   (a claim). The server gives one list of edits per file renamed, each counting from the importing
-  file's text as it is (measured), so the host joins a file's edits into one list, in order. The
+  file's text as it is (measured), so the host joins a file's edits into one list, in order. An
+  import between two of the folder's files comes twice, as if only one of them moved, then only the
+  other (measured: `../source/area.js` and `../src/area.js` for `./area.js`), and both were made, which
+  broke the import; they move together, so it's left as it is (fixed 2026-12-23). The
   edits are made and saved as the editor's Rename makes them; a file that can't be read is said
   so. The field selects a file's name without its extension (added 2026-11-23), as IntelliJ's
   `selectNameWithoutExtension`, as Copy's does (one function, `nameEnd`). Not yet: IntelliJ's
-  preview and its "Search in comments and strings" and "Rename tests" options, and moving the
-  file's bookmarks with it.
+  preview and its "Search in comments and strings" and "Rename tests" options.
   So are Copy and Paste (added 2026-11-14), around Copy Path as in IntelliJ's CutCopyPasteGroup,
   and on their keys while the view has the focus: they're the Edit commands, which act on the
   view's files then (edit.ts's `provideClipboard`, as IntelliJ's CopyProvider and PasteProvider).
@@ -4098,8 +4124,13 @@ IntelliJ's line bookmarks, which WebStorm has. Claude's choices, open to change.
   Not asked first, as Toggle Bookmark isn't. IntelliJ's window has a menu and Delete too, from
   memory; its items and whether it asks weren't read. Claude's choices, open to change: not on the
   list's own row.
-- **Not yet:** more lists (and Add Bookmark to Another List), a folder bookmark's contents under
-  it in the window (IntelliJ's `FolderNode` lists them), dragging the gutter's icon, and the
+- **They follow a file renamed or moved** in the Project view (added 2026-12-23), and a folder's
+  files, with a bookmarked folder's own. So do its review notes, and where it was left (caret, scroll,
+  folds). Before, all three were lost. Not for a move made outside Cerebro.
+- **A bookmarked folder opens** (added 2026-12-23) to its files and folders, as IntelliJ's
+  `FolderNode`, read as it's opened; a file in it opens as a file does. Their rows have no menu, and it
+  starts closed: Claude's choices, open to change.
+- **Not yet:** more lists (and Add Bookmark to Another List), dragging the gutter's icon, and the
   window's toolbar.
 
 ## Call Hierarchy (2026-11-14)
@@ -4356,7 +4387,8 @@ to change.
     are as they are.
   - File Structure (Ctrl+F12) has Inherited members, off each time it opens; its key again turns it
     on and off (IntelliJ's from memory, a claim), what's highlighted staying so.
-- **Not yet:** Group Methods by Defining Type, for the inherited; the colours in File Structure.
+  - File Structure's symbols have the same colours (added 2026-12-23).
+- **Not yet:** Group Methods by Defining Type, for the inherited.
 
 ## Scratch files (2026-11-14)
 
@@ -4658,7 +4690,14 @@ from memory: its help pages couldn't be read that day.
   about, so it holds as the file is edited.
 - **Recent Find Usages** (Edit → Find) lists the worktree's last 20 symbols whose usages were found, to
   find them again; until the app closes.
-- **Not yet:** usages grouped by kind (reads, writes, imports); Find Usages' own options.
+- **Grouped by what each does** (added 2026-12-23): Writes, Calls, Reads and references, Imports, in
+  that order, over the folders and files; Usage Type in the window's Group By menu, on at first
+  (IntelliJ's too, from memory, a claim; its groups are finer, these are Claude's, open to change).
+  A line with several is under each. Which are writes the language server says (each file's
+  highlights: 25 ms for 41 files, measured); a call is a name with a `(` after it, and an import a line
+  that is one, so a name on its own line in an import of several lines counts as a read.
+  By name, without a server, none is a write.
+- **Not yet:** Find Usages' own options.
 
 ## Every file's diff in one tab (2026-12-23)
 
@@ -4719,6 +4758,24 @@ the limit's. The other defaults and what's below are Claude's, open to change.
 - **Not yet:** where the tabs are (or none), several rows, tabs squeezed, the close button's side, a
   mark on modified files (they're saved by themselves), closing the unchanged first at the limit.
 
+## View → Active Editor (2026-12-23)
+
+WebStorm parity, Claude's choices, open to change. How an editor looks, for one and for all.
+
+- **For one, View → Active Editor:** Soft-Wrap, Show Whitespaces, Show Line Numbers and Show Indent
+  Guides, for the active tab's editor (a file's, or a repository version's) until the tab is closed;
+  in its gutter's menu too, Soft-Wrap in the menu itself and the rest in Appearance. A log or a
+  minified file wraps without every other file doing so. The names are IntelliJ's; the places in the
+  menus, from memory, a claim. A file in two splits looks the same in both, where WebStorm's splits
+  are each their own.
+- **For all, Settings → Editor → General:** beside Soft-wrap lines, Show line numbers (on), Show
+  whitespaces (off) and Show indent guides (on: new in Cerebro's editors, WebStorm's default, a claim).
+- **The same pieces as the diffs' Appearance** (decision "The diff viewer, as IntelliJ's"). An
+  editor's guides are its file's indent apart, as the status bar says it, and run on beside the code
+  vision over a line; a diff's stay a tab size apart, broken at the room it leaves.
+- **Not yet:** the scheme's colour for the guide the caret is in; whitespace by place (leading,
+  inner, trailing); the rest of WebStorm's submenu.
+
 ## Annotate in a diff (2026-12-23)
 
 WebStorm parity, Claude's choices, open to change. As IntelliJ's `AnnotateDiffViewerAction`: who last
@@ -4733,7 +4790,8 @@ wrote each line of a diff, without leaving it.
   in the project's window, which is brought to the front.
 - **Not offered** on a side git has no history of: another file, an empty side, a file git hasn't
   committed, or the files as they were before a session.
-- **Not yet:** annotations kept as a diff window goes to its next file.
+- **Kept from file to file** in a diff window: a side annotated stays so in the next file, until it's
+  closed. One with nothing to annotate, as an added file's left side, is passed over.
 
 ## Where a file was left (2026-12-23)
 
@@ -4795,7 +4853,11 @@ highlights "all usages of a symbol at caret within the file" and removes them, a
   is in the file. With text selected, everywhere that text is.
 - **F3 is the find bar's** while it's open. Past the last usage it goes to the first.
 - **In Edit → Find,** after Find in Files (its place there is a claim).
-- **Not yet:** on `return` or `throw`, the function's exits, which the documentation doesn't mention.
+- **On `return` or `throw`, the function's exits;** on `break` or `continue`, its loop's; on `await`,
+  the function's others. TypeScript's server answers so of itself, at the caret too (measured, and
+  tested so a new version that stopped would show).
+- **Not yet:** the same in Python, whose server says nothing of a keyword: the word is highlighted
+  wherever it is in the file.
 
 ## Colours previewed in the gutter (2026-12-23)
 
@@ -5174,7 +5236,8 @@ each definitions"; the other two are "Code vision".
 - **A hint's menu** (added 2026-12-23): Hide ‘Types’ Inlay Hints (its kind), Hide All Inlay Hints and
   Configure Inlay Hints…; and Toggle Inlay Hints Globally in Find Action, WebStorm's words for hiding
   a kind and for that toggle (its documentation). All of them is a setting of its own, Show inlay
-  hints, so each kind is as it was once they're back. Code vision isn't one of the kinds here.
+  hints, so each kind is as it was once they're back. Code vision isn't one of the kinds: its own
+  settings are in "Code vision".
   Claude's choices, open to change.
 - **Not yet:** the hints' background; which contexts of a kind show (WebStorm's checkboxes under each
   language); types in a chain of calls; the Exclude list.
@@ -5243,7 +5306,7 @@ recommendations", the library. The rest is Claude's choice, open to change.
 - **A move is asked about before it's made,** and the library expects it made: the file is shown to
   it where it goes meanwhile, and its edits are given for where it is.
 - **Not yet:** links in a Markdown file to a file of another kind that's renamed (its own
-  language's server is asked, not Markdown's); a link's web address opened from the editor.
+  language's server is asked, not Markdown's).
 ## Keys go to the open popup (2026-12-22)
 
 Proposed from the known gaps; Ido (2026-12-22): "yes to both, i go with your recommendations".
@@ -5718,7 +5781,8 @@ each definitions are missing too", and the list of what to work on (2026-12-03).
   choice, open to change: WebStorm's JavaScript provider isn't in IntelliJ's open source.
   Constructors, properties and variables aren't shown. Worded as Java's (`usages.telescope`: "no
   usages", "1 usage", "2 usages"). Measured: TypeScript's server doesn't count an import as a usage;
-  basedpyright counts each call.
+  basedpyright counts each call. Not over a function with no name, a callback's (changed 2026-12-23):
+  nothing can use one, and a test file had "no usages" over each of its tests.
 - **Author**, as IntelliJ's `VcsCodeVisionProvider` (`getCodeAuthorInfo`): from the file's blame,
   as the editor has it (`git.blame` with its text), whoever has the most of the definition's lines
   that aren't blank, the first by name of two with as many; "+n" for the other authors, "*" when a
@@ -5732,7 +5796,12 @@ each definitions are missing too", and the list of what to work on (2026-12-03).
 - **The caret line's highlight is the line's text only** (changed with this): CodeMirror's block of
   a line holds the block widgets above it, so the highlight covered the code vision line too
   (measured in the app: 44 px from the code vision's top, for a 22 px line).
-- **Not yet:** IntelliJ's settings for it (on or off, which entries, where it goes); the author's
+- **Each entry has its setting** (added 2026-12-23), Usages and Code author, both on, on Settings →
+  Editor → Inlay Hints, and a right-click on one hides it (Hide ‘Usages’ Inlay Hints) or opens that
+  page. That WebStorm has them on that page, and its words for the menu, are claims. One not shown isn't
+  asked for: the usages are a request for each definition. Inlay hints' Hide All leaves them, as
+  it's those hints' own setting. Claude's choices, open to change.
+- **Not yet:** where it goes (IntelliJ's setting for it); the author's
   icon; the "More" entry and its menu. (Inlay type hints: decision "Inlay hints".)
 
 ## Mouse shortcuts in the keymaps (2026-11-16)
@@ -7415,9 +7484,8 @@ After Rename, IntelliJ's File Structure (Ido: "do them all"). Claude's choices, 
   - NetBeans: Ctrl+F12 and Ctrl+Shift+F12. Sublime Text: Ctrl+R; on macOS, Cmd+R.
   - Visual Studio (both): Alt+\.
   - macOS System Shortcuts: Cmd+Shift+7 and Cmd+F12.
-- **Not yet:**
-  - IntelliJ's options (inherited members, fields shown or not) and its sorting by name.
-  - A big file's symbols past the popup's 200 rows are counted, not listed.
+- **Inherited members and changed symbols' colours** came later: decision "The Structure tool
+  window". Fields shown or not, and sorting by name, are that window's alone.
 
 ## Rename (2026-11-04)
 
@@ -7433,6 +7501,13 @@ Code and folding). Claude's choices, open to change.
 - **One change, undone as one:** the typing in the box isn't kept in the undo history. The name is
   put back, and the server's edits are made in each file's document as one edit, as Replace in
   Files does. They're saved, labelled "Rename" in the Local History.
+- **Undone in every file** (added 2026-12-23; `shared-edits.tsx`): Undo in any of the files, where the
+  rename is the next to undo, asks "Undo Rename in 3 files?": All Files, or This File Only, as
+  it did before; Redo the same. In a file first opened since, too, which had nothing to undo. A file
+  changed since keeps its text, and the dialog counts those. They're saved, "Undo Rename" in the
+  Local History. Replace All's in Find in Files is undone so too. IntelliJ asks as well (from memory, a
+  claim); This File Only and leaving out the changed files are Claude's, open to change. A file's
+  move isn't one of these: its imports are undone a file at a time, as undo doesn't move it back.
 - **The files are saved before the server is asked:** it reads the files not open in it from disk,
   so a file with unsaved edits would get edits in the wrong places.
 - **From the file's language server** (`lsp.renaming` and `lsp.rename`, LSP's
@@ -7464,8 +7539,6 @@ Code and folding). Claude's choices, open to change.
   - macOS System Shortcuts: Ctrl+, and F2; Ctrl+Shift+, (written Ctrl+Shift+<) and Shift+F2.
   - Sublime Text (both): none.
 - **Not yet:**
-  - Undo in one file takes the rename back there only. IntelliJ's takes it back in every file at
-    once, which needs an undo shared between documents.
   - The other places the name is in the file don't change as it's typed, as IntelliJ's do.
   - Renaming files, and IntelliJ's Rename dialog (Shift+F6 again), with its options for comments
     and strings.
@@ -7530,6 +7603,12 @@ colour and underlined.
   name match in the index when no server answers. In `CTRL_CLICKABLE`'s colour, underlined:
   `#548af7` dark, `#006dcc` light. Only while the pointer is over the word, not beside it at its
   line's end. Pressing Ctrl with the pointer still shows it too.
+- **A web address is one too** (added 2026-12-23, for WebStorm parity, Claude's choice, open to
+  change): in a comment, a string or a Markdown link, the whole of it is a link with Ctrl held, and
+  Go to Declaration (its click, Ctrl+B, the menu's) opens it in the system's browser. That WebStorm
+  does so is a claim. The sentence's punctuation after it isn't in it, nor a bracket opened before
+  it; in a template, it ends where something's put in (`https://a.dev/${page}`), and that is a word
+  of its own. `http` and `https` only, as `shell.browse` opens. Not in a diff's sides.
 - **Their marks on the scrollbar** (added 2026-11-01), as IntelliJ's error stripe: one per usage,
   over the scrollbar's band, written apart from read, always shown (not only with the thumb). From
   IntelliJ's source (`EditorMarkupModelImpl`): where the usage is in the whole text, scaled to the
@@ -7958,8 +8037,9 @@ after IntelliJ, open to change.
   - Lines are then given whole, not cut at 1000 bytes, so every match on them is replaced.
   - The replacements go into the files' documents: an editor showing one can undo them. A line that
     changed since the search (an unsaved edit) is left as it is, and the user is told.
-  - The replaced files are saved straight away. A document with no editor keeps no undo history, so
-    there's no undo there; that's why Replace All asks first.
+  - The replaced files are saved straight away. Undo takes a Replace All back in every file it
+    changed, once asked (changed 2026-12-23: decision "Rename"); a document with no editor kept no undo
+    history, so there was none there, which is why Replace All asks first.
   - Replace waits for the search being typed to finish, so it never uses an earlier answer's
     replacements (a bug the e2e test caught).
 - **The Find tool window** (added 2026-10-27, Ido: "do those"): Open in Find Window (a button
@@ -8037,7 +8117,7 @@ after IntelliJ, open to change.
     is open. **Claude's, open to change:** a selection over several lines isn't taken, since the
     search is within lines (IntelliJ's searches over several).
 - **Not yet:** the Find window's Group By Scope and Module (see above), and its tabs' other menu items (Next and
-  Previous Tab, Show List of Tabs); Replace All undone as one step across files; the selection escaped for Regex
+  Previous Tab, Show List of Tabs); the selection escaped for Regex
   (IntelliJ's, when Regex is on as the popup opens: ours always opens with it off).
 
 ## Editing and saving (2026-10-26)

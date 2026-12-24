@@ -57,5 +57,9 @@ describe('the definitions’ code vision', () => {
     expect(visionOf(definitions, null, text)).toEqual([
       { name: 'f', line: 0, column: 0, usages: 3 },
     ]);
+    // Their usages not counted: none.
+    expect(visionOf([{ name: 'f', line: 0, column: 0, start: 0, end: 4 }], null, text)).toEqual([
+      { name: 'f', line: 0, column: 0 },
+    ]);
   });
 });

@@ -2,7 +2,10 @@
 
 import { ObservableMap } from '@cerebro-ide/reactive';
 
-export class KeptLists<T> {
+/** Where a path went, for a file or folder moved, or a file in one; undefined for any other. */
+export type Moved = (path: string) => string | undefined;
+
+export class KeptLists<T extends { path: string }> {
   /** Each worktree's list, by its path, once changed in this run. */
   private readonly lists = new ObservableMap<string, readonly T[]>();
 
@@ -48,6 +51,22 @@ export class KeptLists<T> {
     } catch {
       // Storage may be full or blocked: they just aren't kept.
     }
+  }
+
+  /** Files moved: what's kept of them goes with them, in place of what a file they replaced had. */
+  move(worktree: string, moved: Moved): void {
+    const list = this.of(worktree);
+    const to = new Set(list.map(({ path }) => moved(path)));
+    to.delete(undefined);
+    if (to.size === 0) return;
+    this.keep(
+      worktree,
+      list.flatMap((item) => {
+        const path = moved(item.path);
+        if (path !== undefined) return [{ ...item, path }];
+        return to.has(item.path) ? [] : [item];
+      }),
+    );
   }
 
   private key(worktree: string): string {

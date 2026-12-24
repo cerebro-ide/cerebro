@@ -22,6 +22,7 @@ export {
   type CompletionDetails,
   type ResolveCompletion,
 } from './completions.js';
+export { DocumentationPage, type DocumentationPageProps } from './documentation-page.js';
 export { type AskDocumentation, type Documentation, type OpenLink } from './documentation.js';
 export { type AskQuickDefinition, type QuickDefinition } from './quick-definition.js';
 export {

@@ -1,6 +1,7 @@
 import '@cerebro-ide/theme/themes.css';
 import '../src/styles.css';
 import { render } from '@cerebro-ide/jsx';
+import { signal } from '@cerebro-ide/reactive';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import {
@@ -8,6 +9,7 @@ import {
   EditorDocument,
   MARKS_AFTER,
   usagesText,
+  type AskVision,
   type CodeEditorProps,
   type Vision,
 } from '../src/index.js';
@@ -58,7 +60,7 @@ const entry = (root: ShadowRoot, line: number, kind: string) => {
 describe('code vision', () => {
   it('shows each definition’s usages and author on a line above it, at its indent', async () => {
     const codeVision = vi.fn(() => Promise.resolve(VISION));
-    const root = mount({ text: TEXT, codeVision });
+    const root = mount({ text: TEXT, codeVision: () => codeVision });
     await expect
       .poll(() => drawn(root))
       .toEqual([
@@ -94,7 +96,7 @@ describe('code vision', () => {
     const onCodeAuthor = vi.fn();
     const root = mount({
       document: new EditorDocument(TEXT),
-      codeVision: () => Promise.resolve(VISION),
+      codeVision: () => () => Promise.resolve(VISION),
       onShowUsages,
       onCodeAuthor,
     });
@@ -118,7 +120,7 @@ describe('code vision', () => {
   it('isn’t in the caret line’s highlight, which is the line’s text', async () => {
     const root = mount({
       document: new EditorDocument(TEXT),
-      codeVision: () => Promise.resolve(VISION),
+      codeVision: () => () => Promise.resolve(VISION),
     });
     await expect.poll(() => drawn(root)).toHaveLength(3);
     const box = (e: Element | null) => {
@@ -133,7 +135,7 @@ describe('code vision', () => {
   });
 
   it('does nothing on a click without what to do', async () => {
-    const root = mount({ text: TEXT, codeVision: () => Promise.resolve(VISION) });
+    const root = mount({ text: TEXT, codeVision: () => () => Promise.resolve(VISION) });
     await expect.poll(() => drawn(root)).toHaveLength(3);
     await userEvent.click(entry(root, 0, 'author'));
     await userEvent.click(entry(root, 0, 'usages'));
@@ -144,7 +146,7 @@ describe('code vision', () => {
     const codeVision = vi.fn(
       () => new Promise<Vision[] | null>((resolve) => answers.push(resolve)),
     );
-    const root = mount({ document: new EditorDocument(TEXT), codeVision });
+    const root = mount({ document: new EditorDocument(TEXT), codeVision: () => codeVision });
     await expect.poll(() => answers).toHaveLength(1);
     await userEvent.click(root.querySelector('.cm-line') as Element);
     await userEvent.keyboard('{End}x');
@@ -164,11 +166,61 @@ describe('code vision', () => {
     await expect.poll(() => drawn(root)).toEqual([]);
   });
 
+  it('is asked again when another file changed, the text as it is', async () => {
+    const elsewhere = signal(0);
+    let usages = 1;
+    const codeVision = vi.fn(() =>
+      Promise.resolve([{ name: 'A', line: 0, column: 6, usages: usages++ }]),
+    );
+    const root = mount({
+      document: new EditorDocument(TEXT),
+      codeVision: () => codeVision,
+      elsewhere: () => elsewhere.get(),
+    });
+    await expect.poll(() => drawn(root)).toEqual(['1 usage / class A {']);
+    expect(codeVision).toHaveBeenCalledOnce();
+    elsewhere.set(1);
+    await expect
+      .poll(() => drawn(root), { timeout: MARKS_AFTER * 4 })
+      .toEqual(['2 usages / class A {']);
+    expect(codeVision).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows only the entries it’s given, asks anew as what’s asked changes, and goes with nothing to ask', async () => {
+    const line = { name: 'A', line: 0, column: 6 };
+    const asks: AskVision[] = [
+      () => Promise.resolve([{ ...line, usages: 2, author: 'Ann' }]),
+      () => Promise.resolve([{ ...line, author: 'Ann' }]),
+      () => Promise.resolve([{ ...line, usages: 2 }]),
+    ];
+    const asked = signal<AskVision | undefined>(asks[0]);
+    const root = mount({ text: TEXT, codeVision: () => asked.get() });
+    await expect.poll(() => drawn(root)).toEqual(['2 usagesAnn / class A {']);
+    asked.set(asks[1]);
+    await expect.poll(() => drawn(root)).toEqual(['Ann / class A {']);
+    asked.set(asks[2]);
+    await expect.poll(() => drawn(root)).toEqual(['2 usages / class A {']);
+    asked.set(undefined);
+    await expect.poll(() => drawn(root)).toEqual([]);
+  });
+
+  it('leaves another button’s click on an entry to its menu', async () => {
+    const onShowUsages = vi.fn();
+    const root = mount({
+      text: TEXT,
+      codeVision: () => () => Promise.resolve(VISION),
+      onShowUsages,
+    });
+    await expect.poll(() => drawn(root)).toHaveLength(3);
+    await userEvent.click(entry(root, 0, 'usages'), { button: 'right' });
+    expect(onShowUsages).not.toHaveBeenCalled();
+  });
+
   it('isn’t drawn again for the same answer', async () => {
     let answer = VISION;
     const root = mount({
       document: new EditorDocument(TEXT),
-      codeVision: () => Promise.resolve(answer),
+      codeVision: () => () => Promise.resolve(answer),
     });
     await expect.poll(() => drawn(root)).toHaveLength(3);
     const first = root.querySelector('.cerebro-vision');

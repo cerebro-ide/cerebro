@@ -340,24 +340,31 @@ describe('what a language server says of a file', () => {
         commits: [{ hash: 'c1', author: 'Ann', email: '', time: 0, committed: 0, message: '' }],
       },
     };
-    expect(await nav.codeVision('/r/a.ts', 'function f() {}')).toEqual([
+    expect(await nav.codeVision('/r/a.ts', 'function f() {}', ['usages', 'author'])).toEqual([
       { name: 'f', line: 0, column: 9, usages: 2, author: 'Ann' },
     ]);
     expect(host.params('lsp.codeVision')).toEqual([
-      { worktree: '/r', path: '/r/a.ts', text: 'function f() {}' },
+      { worktree: '/r', path: '/r/a.ts', text: 'function f() {}', usages: true },
     ]);
     // The text blamed is the editor's.
     expect(host.params('git.blame')).toEqual([
       { path: '/r', file: '/r/a.ts', contents: 'function f() {}' },
     ]);
+    // Only what's shown is asked for: not the usages, nor the blame.
+    await nav.codeVision('/r/a.ts', 'x', ['author']);
+    expect(host.params('lsp.codeVision')).toHaveLength(2);
+    expect(host.params('lsp.codeVision')[1]).toMatchObject({ usages: false });
+    expect(host.params('git.blame')).toHaveLength(2);
+    await nav.codeVision('/r/a.ts', 'x', ['usages']);
+    expect(host.params('git.blame')).toHaveLength(2);
     // A file git doesn't have: no author.
     answers = { 'lsp.codeVision': [definition] };
-    expect(await nav.codeVision('/r/a.ts', 'function f() {}')).toEqual([
+    expect(await nav.codeVision('/r/a.ts', 'function f() {}', ['usages', 'author'])).toEqual([
       { name: 'f', line: 0, column: 9, usages: 2 },
     ]);
     // No server: none.
     answers = {};
-    expect(await nav.codeVision('/r/a.ts', 'function f() {}')).toBeNull();
+    expect(await nav.codeVision('/r/a.ts', 'function f() {}', ['usages', 'author'])).toBeNull();
   });
 
   it('is none outside the app', async () => {
@@ -365,7 +372,7 @@ describe('what a language server says of a file', () => {
     expect(await nav.usages(asked)).toBeNull();
     expect(await nav.completionDetails('/s/a.ts', { label: 'a' })).toBeNull();
     expect(await nav.markers('/s/a.ts', 'text')).toBeNull();
-    expect(await nav.codeVision('/s/a.ts', 'text')).toBeNull();
+    expect(await nav.codeVision('/s/a.ts', 'text', ['usages'])).toBeNull();
     expect(await nav.folds('/s/a.ts', 'text')).toBeNull();
     expect(await nav.problems('/s/a.ts', 'text')).toBeNull();
     expect(await nav.inlays('/s/a.ts', 'text', ['type'])).toBeNull();
@@ -376,7 +383,7 @@ describe('what a language server says of a file', () => {
       expect(await nav.usages(asked)).toBeNull();
       expect(await nav.completionDetails('/r/a.ts', { label: 'a' })).toBeNull();
       expect(await nav.markers('/r/a.ts', 'text')).toBeNull();
-      expect(await nav.codeVision('/r/a.ts', 'text')).toBeNull();
+      expect(await nav.codeVision('/r/a.ts', 'text', ['usages'])).toBeNull();
       expect(await nav.folds('/r/a.ts', 'text')).toBeNull();
       expect(await nav.problems('/r/a.ts', 'text')).toBeNull();
       expect(await nav.inlays('/r/a.ts', 'text', ['type'])).toBeNull();
@@ -969,10 +976,11 @@ describe('Find Usages', () => {
             [4, 5],
             [7, 8],
           ],
+          uses: ['read', 'read'],
         },
-        { path: '/r/src/open.ts', line: 9, text: '', ranges: [[0, 0]] },
-        { path: '/r/src/u1.ts', line: 1, text: '  b(2);', ranges: [[2, 3]] },
-        { path: '/r/src/u1.ts', line: 7, text: '  b(8);', ranges: [[2, 3]] },
+        { path: '/r/src/open.ts', line: 9, text: '', ranges: [[0, 0]], uses: ['read'] },
+        { path: '/r/src/u1.ts', line: 1, text: '  b(2);', ranges: [[2, 3]], uses: ['call'] },
+        { path: '/r/src/u1.ts', line: 7, text: '  b(8);', ranges: [[2, 3]], uses: ['call'] },
       ],
       limited: false,
       noun: ['usage', 'usages'],
@@ -985,6 +993,29 @@ describe('Find Usages', () => {
     });
     answers = { 'lsp.usages': [] };
     expect(await nav.findUsages('b', asked)).toMatchObject({ matches: [] });
+  });
+
+  it('says what each does: writes, calls, imports, or else reads', async () => {
+    const lines = [
+      ["import { b } from './b';", 'import'],
+      ["export { b } from './b';", 'import'],
+      ['from b import c', 'import'],
+      ['b = 1;', 'write'],
+      ['b<T>(1);', 'call'],
+      ['important(b);', 'read'],
+      ['export const c = b;', 'read'],
+    ] as const;
+    const doc = (await documentFor('/r/src/kinds.ts', () => 'sample')) as EditorDocument;
+    doc.replace(lines.map(([text]) => text).join('\n'));
+    answers = {
+      'lsp.usages': lines.map(([text, type], line) => ({
+        ...at('/r/src/kinds.ts', line, { column: text.search(/\bb\b/) }),
+        // A server says an import's name is written to.
+        ...(type === 'write' || type === 'import' ? { write: true } : {}),
+      })),
+    };
+    const { matches } = await nav.findUsages('b', asked);
+    expect(matches.map((match) => match.uses)).toEqual(lines.map(([, type]) => [type]));
   });
 
   it('finds them again from where the name is now, the nearest to where it was', async () => {

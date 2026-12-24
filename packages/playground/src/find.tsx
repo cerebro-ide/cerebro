@@ -19,8 +19,9 @@ import {
   type PickerItem,
 } from '@cerebro-ide/ui-popup';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
+import { shareEdit } from './shared-edits.js';
 import { target } from './edit.js';
-import { documentFor, saveFiles } from './documents.js';
+import { documentFor, saveFiles, type Text } from './documents.js';
 import type { Occurrences } from './find-window.js';
 import { active, hostFor } from './environments.js';
 import { icon } from './icons.js';
@@ -28,11 +29,16 @@ import { SearchHistory } from './search-history.js';
 import { todosFound } from './todo-words.js';
 
 /** A line found, as the host gives it. */
+/** What a usage of a symbol does with it. */
+export type UsageType = 'write' | 'call' | 'read' | 'import';
+
 export interface TextMatch {
   path: string;
   line: number;
   text: string;
   ranges: [number, number][];
+  /** What each is, of a symbol's usages: the Find window groups them so. */
+  uses?: UsageType[];
   /** What each match would be replaced with, when replacing. */
   replacements?: string[];
   /** What's said of it, after the line: an error's message. */
@@ -126,7 +132,7 @@ export async function replaceLines(
   for (const line of lines) byFile.set(line.path, [...(byFile.get(line.path) ?? []), line]);
   let replaced = 0;
   let skipped = 0;
-  const changed: string[] = [];
+  const before = new Map<string, Text>();
   for (const [path, matches] of byFile) {
     const doc = await documentFor(path);
     if ('error' in doc) {
@@ -153,10 +159,12 @@ export async function replaceLines(
     }
     if (edits.length === 0) continue;
     doc.edit(edits);
-    changed.push(path);
+    before.set(path, text);
   }
   // Labelled in the Local History, as IntelliJ labels it.
-  await saveFiles(changed, 'Replace in Files');
+  await saveFiles([...before.keys()], 'Replace in Files');
+  // As the editors' Undo names it.
+  shareEdit('Replace', before);
   return { replaced, skipped };
 }
 

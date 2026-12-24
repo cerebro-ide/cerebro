@@ -14,9 +14,11 @@ import { signal } from '@cerebro-ide/reactive';
 import {
   editorDuplicate,
   editorHistory,
+  fileIn,
   historyNamesIn,
   inChangeableEditor,
 } from '@cerebro-ide/ui-editor';
+import { sharedStep, type SharedStep } from './shared-edits.js';
 
 export type EditAction = 'undo' | 'redo' | 'cut' | 'copy' | 'paste';
 
@@ -107,11 +109,19 @@ function copyable(): boolean {
   return selection() !== '';
 }
 
-/** What Undo or Redo would do in the editor that last had the focus; undefined outside one. */
-function history(action: 'undo' | 'redo'): { name: string | undefined } | undefined {
+/**
+ * What Undo or Redo would do in the editor that last had the focus, by name, and the change shared
+ * with other files it would (`shared-edits.tsx`); undefined outside one.
+ */
+function history(
+  action: 'undo' | 'redo',
+): { name: string | undefined; shared: SharedStep | undefined } | undefined {
   const focused = last();
   const names = focused && historyNamesIn(focused);
-  return names && { name: names[action] };
+  if (!names) return undefined;
+  // An editor with a history is a file's.
+  const shared = sharedStep(fileIn(focused) as string, action, names[action]);
+  return { name: names[action] ?? shared?.name, shared };
 }
 
 /**
@@ -218,8 +228,14 @@ export function setupEdit(commands: CommandRegistry): void {
         const editor = history(action);
         return editor ? editor.name !== undefined : changeable(last());
       },
-      run: () => {
-        run(action);
+      run: async () => {
+        const shared = history(action)?.shared;
+        if (!shared) run(action);
+        else {
+          await shared.run(() => {
+            run(action);
+          });
+        }
       },
     });
   }

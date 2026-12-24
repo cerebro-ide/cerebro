@@ -273,7 +273,7 @@ describe('a repository version’s tab', () => {
       commits: [{ hash, author: 'Ada Lovelace', email: '', time: 0, committed: 0, message: 'M' }],
     });
     await userEvent.click(root()?.querySelector('.cm-gutters') as HTMLElement, { button: 'right' });
-    expect(await menuItems()).toEqual(['Annotate with Git Blame', 'Appearance']);
+    expect(await menuItems()).toEqual(['Annotate with Git Blame', 'Soft-Wrap', 'Appearance']);
     await userEvent.click(menuItem('Annotate with Git Blame'));
     const annotations = () =>
       [...(root()?.querySelectorAll('.cerebro-annotation') ?? [])]
@@ -1969,7 +1969,14 @@ describe('navigation in the editor', () => {
         vi.waitUntil(() => editorRoot()?.querySelector<HTMLElement>(`[data-entry="${kind}"]`));
       const usages = await entry('usages');
       expect(usages.parentElement?.textContent).toBe('2 usagesAnn');
-      await userEvent.click(usages);
+      // Files changed on disk, an agent's say: asked again.
+      const one = { name: 'a', line: 1, column: 0, start: 1, end: 1, usages: 1 };
+      answers.set('lsp.codeVision', [one]);
+      notify('/r', 'lsp.changed', { worktree: '/r' });
+      await expect
+        .poll(async () => (await entry('usages')).textContent, { timeout: 3000 })
+        .toBe('1 usage');
+      await userEvent.click(await entry('usages'));
       await expect
         .poll(() => host('/r').params('index.usages'))
         .toContainEqual({ worktree: '/r', name: 'a' });
@@ -2013,6 +2020,38 @@ describe('navigation in the editor', () => {
     } finally {
       for (const kind of ['type', 'parameter', 'value']) global.reset(`editor.inlays.${kind}`);
       answers.delete('lsp.inlays');
+    }
+  });
+
+  it('hides code vision’s usages or authors from their menu', async () => {
+    closeTabs();
+    const hash = 'c'.repeat(40);
+    const commit = { hash, author: 'Ann', email: 'a@x.org', time: 0, committed: 0, message: 'M' };
+    answers.set('lsp.codeVision', [{ name: 'a', line: 1, column: 0, start: 1, end: 1, usages: 2 }]);
+    answers.set('git.blame', { lines: [hash, hash, hash], origins: [0, 1, 2], commits: [commit] });
+    try {
+      env().editor.open({ id: '/r/src/c.ts', title: 'c.ts' });
+      const entry = (kind: string) =>
+        vi.waitUntil(() => editorRoot()?.querySelector<HTMLElement>(`[data-entry="${kind}"]`));
+      const line = () => editorRoot()?.querySelector('.cerebro-vision')?.textContent;
+      await userEvent.click(await entry('author'), { button: 'right' });
+      expect(await menuItems()).toEqual([
+        'Hide ‘Code author’ Inlay Hints',
+        'Configure Inlay Hints…',
+      ]);
+      await userEvent.click(menuItem('Hide ‘Code author’ Inlay Hints'));
+      await expect.poll(line).toBe('2 usages');
+      expect(globalSettings.get('editor.codeVision.author')).toBe(false);
+      await userEvent.click(await entry('usages'), { button: 'right' });
+      await menuItems();
+      await userEvent.click(menuItem('Hide ‘Usages’ Inlay Hints'));
+      await expect.poll(line).toBeUndefined();
+    } finally {
+      for (const kind of ['usages', 'author']) {
+        globalSettings.layers.global.reset(`editor.codeVision.${kind}`);
+      }
+      answers.delete('lsp.codeVision');
+      answers.delete('git.blame');
     }
   });
 
@@ -2104,11 +2143,9 @@ describe('navigation in the editor', () => {
     closeTabs();
   });
 
-  it('goes to a definition, finds usages, and goes where a gutter mark says', async () => {
-    // c.ts's editor asks for its gutter marks as it's made, after the answer's set.
+  it('goes to a definition, an implementation and a type’s declaration, and finds usages', async () => {
     closeTabs();
     answers.set('index.definitions', [b]);
-    answers.set('lsp.markers', [{ line: 1, kind: 'implemented', name: 'a', targets: [b] }]);
     await onA();
     await userEvent.keyboard('{Control>}b{/Control}');
     await expect.poll(active).toBe('/r/src/b.ts');
@@ -2162,6 +2199,14 @@ describe('navigation in the editor', () => {
     await expect.poll(popupItems).toEqual(['// /r/src/b.ts']);
     await closeAll();
     answers.delete('index.usages');
+  });
+
+  it('goes where a gutter mark says, where a click with Ctrl does, and to a method', async () => {
+    // c.ts's editor asks for its gutter marks as it's made, after the answer's set.
+    closeTabs();
+    answers.set('index.definitions', [b]);
+    answers.set('lsp.implementations', [b]);
+    answers.set('lsp.markers', [{ line: 1, kind: 'implemented', name: 'a', targets: [b] }]);
     await onA();
     // Ctrl over a name asks whether it has a definition, to show it as a link.
     const asked = host('/r').params('index.definitions').length;
@@ -2224,8 +2269,11 @@ describe('navigation in the editor', () => {
     await expect
       .poll(() => reveals.get('/r/src/c.ts'))
       .toMatchObject({ line: 2, column: 1, scroll: 'centerDown' });
+  });
+
+  it('shows the hierarchy of the function or the class at the caret, or says why there’s none', async () => {
     // Call Hierarchy: the Hierarchy tool window, with what calls the function at the caret.
-    await closeAll();
+    closeTabs();
     answers.set('lsp.prepareCalls', [
       { name: 'a', kind: 'function', path: '/r/src/c.ts', at: { line: 1, column: 0 }, calls: [] },
     ]);
@@ -2289,8 +2337,10 @@ describe('navigation in the editor', () => {
     await expect
       .poll(() => document.querySelector('.playground-occurrences__title')?.textContent)
       .toBe('Class Square');
-    // Quick Definition: the declaration's lines in a popup; Edit Source opens it.
-    await closeAll();
+  });
+
+  it('shows a definition in a popup, whose Edit Source opens it', async () => {
+    closeTabs();
     answers.set('lsp.definitionSpans', [{ ...b, first: 0, last: 0 }]);
     await onA();
     await userEvent.keyboard('{Control>}{Shift>}I{/Shift}{/Control}');
@@ -3023,7 +3073,10 @@ describe('the Project view’s menu', () => {
           .join(),
       )
       .toContain('Hopper');
-    expect(host('/r').params('git.blame').at(-1)).toMatchObject({ file: 'e.ts' });
+    // Beside code vision's, which gives the editor's path.
+    expect(host('/r').params('git.blame')).toContainEqual(
+      expect.objectContaining({ file: 'e.ts' }),
+    );
     // Again: closed.
     await git('/r/e.ts');
     await userEvent.click(menuItem('Annotate with Git Blame'));
@@ -3446,6 +3499,12 @@ describe('the Project view’s menu', () => {
     expect(renamed()).toEqual([]);
     // A folder with a file open, with the key: the file's tab follows it.
     env().editor.open({ id: '/r/pre/in.ts', title: 'in.ts' });
+    // So do what's kept of it: its bookmarks, its notes, and where its caret was.
+    toggleBookmark('/r', { path: '/r/pre/in.ts', line: 1 });
+    addReviewNote('/r', '/r/pre/in.ts', { line: 1, last: 1, quote: 'const a = 1;' }, 'Why?');
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{End}{/Control}');
+    await expect.poll(() => carets.get('/r/pre/in.ts')).toEqual({ line: 2, column: 0 });
     await userEvent.click(await vi.waitUntil(() => row('/r/pre')));
     await userEvent.keyboard('{Shift>}{F6}{/Shift}');
     await vi.waitUntil(() => document.querySelector('.cerebro-dialog'));
@@ -3467,6 +3526,12 @@ describe('the Project view’s menu', () => {
     await expect
       .poll(() => document.querySelector('.playground-project [aria-selected="true"]')?.textContent)
       .toBe('post');
+    expect(bookmarkAt('/r', { path: '/r/post/in.ts', line: 1 })).toBeDefined();
+    toggleBookmark('/r', { path: '/r/post/in.ts', line: 1 });
+    const notes = notesOf('/r').filter(({ text }) => text === 'Why?');
+    expect(notes.map(({ path }) => path)).toEqual(['/r/post/in.ts']);
+    removeNotes('/r', new Set(notes.map(({ id }) => id)));
+    await expect.poll(() => carets.get('/r/post/in.ts')).toEqual({ line: 2, column: 0 });
     env().editor.close(env().editor.activeGroupId, '/r/post/in.ts');
     // A file: what refers to it changed first, as its server says, and saved; one that can't be
     // read, said so. Each file's text is `// <path>` then `const a = 1;`.
@@ -4113,6 +4178,36 @@ describe('quick documentation', () => {
     );
     answers.delete('fs.read');
   });
+
+  it('opens the Documentation tool window on Ctrl+Q again, which follows the caret', async () => {
+    const { id: group, active: before } = env().editor.activeGroup;
+    answers.set('lsp.hover', { text: 'The first.' });
+    fileReads('/r/src/m.ts', 'first second\n');
+    env().editor.open({ id: '/r/src/m.ts', title: 'm.ts' });
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{Home}{/Control}');
+    const quick = () => editorRoot()?.querySelector('.cerebro-quickDoc');
+    const said = () => document.querySelector('.cerebro-documentation')?.shadowRoot?.textContent;
+    // Shown again, the same window.
+    for (let time = 0; time < 2; time++) {
+      await userEvent.keyboard('{Control>}q{/Control}');
+      await vi.waitUntil(quick);
+      await userEvent.keyboard('{Control>}q{/Control}');
+      await expect.poll(said).toBe('The first.');
+      expect(quick()).toBeNull();
+    }
+    answers.set('lsp.hover', { text: 'The second.' });
+    await userEvent.keyboard('{End}');
+    await expect.poll(said, { timeout: 3000 }).toBe('The second.');
+    expect(host('/r').params('lsp.hover').at(-1)).toMatchObject({
+      path: '/r/src/m.ts',
+      line: 0,
+      column: 12,
+    });
+    await userEvent.click(stripe('documentation'));
+    answers.delete('fs.read');
+    if (before !== undefined) env().editor.activate(group, before);
+  });
 });
 
 describe('parameter info', () => {
@@ -4210,12 +4305,21 @@ describe('File Structure', () => {
         children: [],
       },
     ]);
+    answers.set('git.committed', '// /r/src/s.ts\nconst a = 0;\n');
+    answers.set('git.state', { conflicts: false, refs: 'file structure' });
+    await readState('/r');
     env().editor.open({ id: '/r/src/s.ts', title: 's.ts' });
     await userEvent.click(await vi.waitUntil(code));
     await userEvent.keyboard('{Control>}{Home}{/Control}');
     await expect.poll(caret).toEqual({ line: 0, column: 0 });
     await userEvent.keyboard('{Control>}{F12}{/Control}');
     expect(await popupItems()).toEqual(['a']);
+    // Changed since the last commit: in changed files' colour.
+    await vi.waitUntil(() =>
+      document.querySelector('.cerebro-popup-item__label.playground-change--modified'),
+    );
+    answers.delete('git.committed');
+    answers.delete('git.state');
     // Its key again, for the inherited members, which it asks for; another does nothing of its own.
     answers.set('lsp.inherited', []);
     await userEvent.keyboard('{Shift}{Control>}{F12}{/Control}');
@@ -4480,6 +4584,7 @@ describe('Annotate with Git Blame', () => {
       'Annotate with Git Blame',
       'Toggle Bookmark',
       'Add Mnemonic Bookmark…',
+      'Soft-Wrap',
       'Appearance',
     ]);
     await userEvent.click(menuItem('Annotate with Git Blame'));
@@ -5110,8 +5215,11 @@ describe('the Switcher', () => {
       '|Commit||0',
       '|Project||1',
       '|Bookmarks||2',
-      // A plugin's: its capital is free, so Notifications takes the next free of 0-9 and A-Z.
-      '|Notifications||3',
+      // Database took D, so Documentation (Ctrl+Q twice's window, there since it ran) takes the next
+      // free of 0-9 and A-Z.
+      '|Documentation||3',
+      // A plugin's capital is taken too.
+      '|Notifications||4',
       '|Problems||6',
       '|Structure||7',
       '|Services||8',

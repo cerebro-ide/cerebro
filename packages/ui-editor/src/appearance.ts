@@ -1,23 +1,25 @@
-// A diff's Appearance, as IntelliJ's diff settings gear has it (`SetEditorSettingsActionGroup`):
-// Show Whitespaces, Show Line Numbers, Show Indent Guides and Soft-Wrap, in its colours
+// An editor's Appearance, as IntelliJ's View → Active Editor and its diff settings' gear have it
+// (`SetEditorSettingsActionGroup`): Show Whitespaces, Show Line Numbers, Show Indent Guides and Soft-Wrap, in its colours
 // (WHITESPACES and INDENT_GUIDE, IslandSchemeDark.xml; the light theme's from its schemes).
 
-import { type Extension } from '@codemirror/state';
+import { getIndentUnit, indentUnit } from '@codemirror/language';
+import type { EditorState, Extension } from '@codemirror/state';
 import {
+  type BlockInfo,
   BlockType,
   EditorView,
   highlightWhitespace,
   layer,
   RectangleMarker,
 } from '@codemirror/view';
-import { variable } from './editor.js';
+import { variable } from './variable.js';
 
 export interface Appearance {
   /** Read reactively. Default: shown, as IntelliJ's. */
   lineNumbers?: () => boolean;
   /** Spaces as dots and tabs as arrows, read reactively. Default: not, as IntelliJ's. */
   whitespace?: () => boolean;
-  /** A line at each level of indentation, read reactively. Default: not, as IntelliJ's diff. */
+  /** A line at each level of indentation, read reactively. Default: not, as IntelliJ's diffs. */
   indentGuides?: () => boolean;
   /** Long lines wrapped at the editor's edge, read reactively. Default: not, as IntelliJ's. */
   softWrap?: () => boolean;
@@ -62,20 +64,23 @@ function guideIndents(view: EditorView): (number: number) => number {
 
 /**
  * IntelliJ's indent guides: a thin line at each indentation step a line is indented past, from the
- * line's start, every tab size apart (IntelliJ takes the language's indent: that the tab size
- * matches it is a claim). Drawn as a layer over the text, so a change's colour doesn't hide them
+ * line's start, every `stepOf` columns apart; `through` what's drawn over a line too. Drawn as a layer over the text, so a change's colour doesn't hide them
  * (they're in the indentation alone), and only on a line's first row: wrapped, its next rows start
  * at the edge.
  */
-export const indentGuides: Extension = [
+const guides = (stepOf: (state: EditorState) => number, through: boolean): Extension => [
   layer({
     above: true,
     class: 'cm-indentGuides',
-    update: (update) => update.docChanged || update.viewportChanged || update.geometryChanged,
+    update: (update) =>
+      update.docChanged ||
+      update.viewportChanged ||
+      update.geometryChanged ||
+      update.startState.facet(indentUnit) !== update.state.facet(indentUnit),
     markers(view) {
       const line = view.contentDOM.querySelector('.cm-line');
       if (!line) return [];
-      const step = view.state.tabSize;
+      const step = stepOf(view.state);
       const width = view.defaultCharacterWidth;
       const scroller = view.scrollDOM.getBoundingClientRect();
       // Where the text starts, against the layer's base (CodeMirror's `getBase`).
@@ -87,9 +92,13 @@ export const indentGuides: Extension = [
       const top = view.documentTop - scroller.top + view.scrollDOM.scrollTop;
       const indentOfLine = guideIndents(view);
       const markers: RectangleMarker[] = [];
-      for (const block of view.viewportLineBlocks) {
-        // A fold's band, or a widget: no text to guide.
-        if (block.type !== BlockType.Text) continue;
+      for (const whole of view.viewportLineBlocks) {
+        // A line with a widget over it (code vision, a diff's room) is several, its text one of them.
+        const parts = Array.isArray(whole.type) ? (whole.type as readonly BlockInfo[]) : [whole];
+        const block = parts.find((part) => part.type === BlockType.Text);
+        // A fold's band, or a widget alone: no text to guide.
+        if (!block) continue;
+        const from = through ? whole.top : block.top;
         const number = view.state.doc.lineAt(block.from).number;
         const indent = indentOfLine(number);
         for (let column = 0; column < indent; column += step) {
@@ -97,9 +106,9 @@ export const indentGuides: Extension = [
             new RectangleMarker(
               'cm-indentGuide',
               left + column * width,
-              top + block.top,
+              top + from,
               1,
-              Math.min(block.height, view.defaultLineHeight),
+              block.top - from + Math.min(block.height, view.defaultLineHeight),
             ),
           );
         }
@@ -111,6 +120,15 @@ export const indentGuides: Extension = [
     '.cm-indentGuides .cm-indentGuide': { backgroundColor: variable('indent-guide') },
   }),
 ];
+
+/**
+ * A diff's, a tab size apart: it isn't told its files' indents (IntelliJ takes the language's: that
+ * the tab size matches it is a claim).
+ */
+export const indentGuides: Extension = guides((state) => state.tabSize, false);
+
+/** An editor's, its file's indent apart, running on beside the code vision over a line. */
+const indentUnitGuides: Extension = guides(getIndentUnit, true);
 
 /** Whitespace in IntelliJ's colour: CodeMirror's dots and arrows are a grey of their own. */
 const whitespace: Extension = [
@@ -133,10 +151,21 @@ const whitespace: Extension = [
   }),
 ];
 
-/** The extensions `appearance` asks for; `numbers` are the editor's line numbers. */
-export const appearance = (props: Appearance, numbers: Extension): Extension => [
-  (props.lineNumbers?.() ?? true) ? numbers : [],
+/** The line numbers, `numbers`, where they're shown. */
+export const numbersShown = (props: Appearance, numbers: Extension): Extension =>
+  (props.lineNumbers?.() ?? true) ? numbers : [];
+
+const inText = (props: Appearance, guides: Extension): Extension => [
   props.whitespace?.() ? whitespace : [],
-  props.indentGuides?.() ? indentGuides : [],
+  props.indentGuides?.() ? guides : [],
   props.softWrap?.() ? EditorView.lineWrapping : [],
+];
+
+/** What a code editor's appearance asks for, but its line numbers, which have a place in its gutter. */
+export const editorAppearance = (props: Appearance): Extension => inText(props, indentUnitGuides);
+
+/** The extensions a diff's appearance asks for; `numbers` are the editor's line numbers. */
+export const appearance = (props: Appearance, numbers: Extension): Extension => [
+  numbersShown(props, numbers),
+  inText(props, indentGuides),
 ];

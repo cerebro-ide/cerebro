@@ -8,6 +8,7 @@
 // - **In the editor's corner:** how many errors and warnings there are, or a tick for none, with
 //   arrows to the previous and next; F2 and Shift+F2 go there too.
 
+import { isAsked } from './asking.js';
 import {
   RangeSetBuilder,
   StateEffect,
@@ -351,7 +352,8 @@ const widget = (onShow: (() => void) | undefined) =>
   });
 
 /**
- * The file's problems, asked of `ask` as it opens and once an edit has settled, and shown. A click
+ * The file's problems, asked of `ask` as it opens, once an edit has settled and after `askAgain`,
+ * and shown. A click
  * on the corner's counts runs `onShow`: IntelliJ's shows the Problems tool window.
  */
 export function problemHighlights(
@@ -388,7 +390,7 @@ export function problemHighlights(
     schedule(0);
     return {
       update(update: ViewUpdate) {
-        if (update.docChanged) schedule(after);
+        if (isAsked(update)) schedule(after);
       },
       destroy() {
         clearTimeout(timer);
