@@ -2434,7 +2434,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     },
   );
   connection.onRequest('tests.report', (params) =>
-    reports.next((params as { coverage?: boolean } | undefined)?.coverage === true),
+    reports.next(params as Parameters<TestReports['next']>[0]),
   );
   return async () => {
     // What's under way is finished first: the saves' records and the turns' snapshots, made after

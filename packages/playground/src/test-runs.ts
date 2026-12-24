@@ -195,18 +195,17 @@ interface Asked {
   report: string;
   /** The folder for its coverage, for a run with it. */
   coverage?: string;
+  /** Playwright's reporter, which writes it. */
+  reporter?: string;
 }
 
-/**
- * The command that runs files' tests, or some of them, and writes a report beside what it prints:
- * Playwright takes no file for one but by its environment, which each shell sets its own way.
- */
+/** The command that runs files' tests, or some of them, and writes a report beside what it prints. */
 function commandFor(
   runner: Runner,
   targets: readonly { file: string; tests: readonly Test[] }[],
   asked?: Asked,
 ): string {
-  const { report, coverage } = asked ?? {};
+  const { report, coverage, reporter } = asked ?? {};
   if (runner === 'jest') {
     const written = report ? `--json "--outputFile=${report}"` : '';
     // One pattern for every file: none, where all of one's are run.
@@ -221,7 +220,10 @@ function commandFor(
   const at = targets.flatMap(({ file, tests }) =>
     tests.length > 0 ? tests.map(({ line }) => `${file}:${String(line + 1)}`) : [file],
   );
-  if (runner === 'playwright') return words('playwright test', ...at);
+  if (runner === 'playwright') {
+    // `list` is what it prints by itself in a terminal.
+    return words('playwright test', ...at, reporter ? `"--reporter=list,${reporter}"` : '');
+  }
   const written = report ? `--reporter=default --reporter=json "--outputFile.json=${report}"` : '';
   // Vitest writes none of a run with a failure unless it's asked to (measured).
   const measured = coverage
@@ -310,11 +312,9 @@ export function setupTestRuns(
     const again = (as = covered) => rerun(as);
     const manager = await managerOf(host, worktree, folder);
     // Without a report, the tests run all the same.
-    const asked =
-      runner === 'playwright'
-        ? undefined
-        : ((await host.request('tests.report', { coverage: covered }).catch(() => undefined)) as
-            Asked | undefined);
+    const asked = (await host
+      .request('tests.report', { coverage: covered, playwright: runner === 'playwright' })
+      .catch(() => undefined)) as Asked | undefined;
     const only: AskedRun['only'] = (failed) =>
       failed.length > MOST || failed.some(({ path }) => !PLAIN.test(givenAs(way, path, false)))
         ? again(false)

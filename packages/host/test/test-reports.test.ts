@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -106,8 +107,8 @@ describe('reports awaited', () => {
 
   it('are told of once each is written whole, and removed; and none once closed', async () => {
     const reports = made();
-    const { report: first } = await reports.next(false);
-    const { report: second } = await reports.next(false);
+    const { report: first } = await reports.next(undefined);
+    const { report: second } = await reports.next(undefined);
     expect(second).not.toBe(first);
     const text = tests({ ancestorTitles: [], title: 'a', fullName: 'a', status: 'passed' });
     // Half of it, as a look between two writes finds it.
@@ -127,7 +128,10 @@ describe('reports awaited', () => {
   it('are followed by the lines run, where they’re asked for, once written whole', async () => {
     const reports = made();
     const text = tests({ ancestorTitles: [], title: 'a', fullName: 'a', status: 'passed' });
-    const [asked, never] = [await reports.next(true), await reports.next(true)];
+    const [asked, never] = [
+      await reports.next({ coverage: true }),
+      await reports.next({ coverage: true }),
+    ];
     const folder = asked.coverage as string;
     writeFileSync(asked.report, text);
     await expect.poll(() => told).toHaveLength(1);
@@ -158,6 +162,77 @@ describe('reports awaited', () => {
     reports.close();
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(covered).toHaveLength(1);
+  });
+
+  it('are Playwright’s by the reporter it’s given, which goes with its report', async () => {
+    const reports = made();
+    const { report, reporter = '' } = await reports.next({ playwright: true });
+    type Reporter = new () => {
+      onBegin: (config: unknown, suite: unknown) => void;
+      onError: (error: unknown) => void;
+      onEnd: () => void;
+    };
+    const run = new (createRequire(import.meta.url)(reporter) as Reporter)();
+    const test = (path: string[], outcome: string, ...results: unknown[]) => ({
+      location: { file: '/r/a.spec.ts' },
+      titlePath: () => ['', ...path],
+      outcome: () => outcome,
+      results,
+    });
+    const threw = (text: string) => ({ duration: 2, errors: [{ message: 'no', stack: text }] });
+    const passed = { duration: 3, errors: [] };
+    run.onBegin(
+      {},
+      {
+        allTests: () => [
+          test(['chromium', 'a.spec.ts', 'g', 'adds'], 'expected', passed),
+          test(
+            ['firefox', 'a.spec.ts', 'g', 'adds'],
+            'unexpected',
+            threw('one'),
+            threw('\u001b[31mtwo'),
+          ),
+          test(['firefox', 'a.spec.ts', 'odd'], 'flaky', threw('one'), passed),
+          test(['firefox', 'a.spec.ts', 'known'], 'expected', threw('one')),
+          test(['firefox', 'a.spec.ts', 'timed out'], 'unexpected'),
+          test(['firefox', 'a.spec.ts', 'later'], 'skipped', passed),
+        ],
+      },
+    );
+    run.onError({ message: 'None found' });
+    run.onError({ value: 'of a file with tests', location: { file: '/r/a.spec.ts' } });
+    run.onError({ message: 'No such module', location: { file: '/r/b.spec.ts' } });
+    run.onEnd();
+    await expect.poll(() => told).toHaveLength(1);
+    const named = (title: string, project: string, groups: string[] = []) => ({
+      name: [...groups, title].join(' '),
+      groups,
+      title: `${title} [${project}]`,
+    });
+    expect(told[0]).toEqual({
+      report,
+      files: [
+        {
+          path: '/r/a.spec.ts',
+          tests: [
+            { ...named('adds', 'chromium', ['g']), passed: true, duration: 3 },
+            { ...named('adds', 'firefox', ['g']), passed: false, duration: 4, failure: 'two' },
+            { ...named('odd', 'firefox'), passed: true, duration: 5 },
+            { ...named('known', 'firefox'), passed: true, duration: 2 },
+            { ...named('timed out', 'firefox'), passed: false, duration: 0 },
+            named('later', 'firefox'),
+          ],
+        },
+        { path: '/r/b.spec.ts', tests: [], failure: 'No such module' },
+      ],
+    });
+    expect(existsSync(reporter)).toBe(false);
+    // One project isn't named; one whose files couldn't load has no tests.
+    const one = { file: '/r/a', path: ['', '', 'a', 'x'], outcome: 'skipped', results: [] };
+    const files = (written: object) => testReportOf('r', JSON.stringify(written)).files;
+    expect(files({ tests: [one], errors: [] })[0]?.tests[0]?.title).toBe('x');
+    expect(files({ tests: [], errors: [] })).toEqual([]);
+    reports.close();
   });
 
   it('close with none asked for', () => {

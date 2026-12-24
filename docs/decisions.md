@@ -6096,8 +6096,12 @@ change.
     read once whole and removed. The command shown has it, longer for it.
   - `--reporter=default` is given to Vitest with it, over what the project's settings name: a reporter
     asked for on the command line replaces them all.
-  - Playwright takes a file for its report only by its environment, a claim, which each shell sets its
-    own way: its triangles don't say.
+  - Playwright's own JSON reporter takes a file only by its environment, a claim, which each shell sets
+    its own way. So it's given a small reporter of Cerebro's instead, beside `list`, by its path in
+    the host's temporary folder (changed 2026-12-24; its triangles didn't say before). Measured with
+    1.66.1. A test run in several projects is in the tree once for each, named after it, and failed if
+    it did in any; one that passed when tried again passed. An error of no file, as of a server that's
+    not up, is in the Terminal alone.
 - **One tab of the Terminal for a test file,** named after it: another of its tests is run there, in
   place of the last.
 - **A test file whose path isn't plain** (npm scripts, below) has no triangles, as a path with `[id]`
@@ -6140,7 +6144,7 @@ change.
   - Vitest's needs `@vitest/coverage-v8` or its like in the project; without it Vitest asks in the
     Terminal whether to install it. Playwright measures none, a claim, and a balloon says so.
   - Rerun Failed Tests runs without: the coverage of a few tests would replace that of them all.
-- **Not yet:** the tree while the tests run; a run stopped from it; Playwright's in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
+- **Not yet:** the tree while the tests run; a run stopped from it; debugging; Node's own runner, Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)

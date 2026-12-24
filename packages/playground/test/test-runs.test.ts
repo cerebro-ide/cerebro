@@ -3,8 +3,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { useProjects, workspace } from '../src/environments.js';
 import { setupLastRun } from '../src/last-run.js';
 import { shellsFor } from '../src/terminals.js';
-import { lastRuns, runsOf, setupTestResults, type FileFound } from '../src/test-results.js';
-import { setupTestRuns, testsIn, type TestRuns } from '../src/test-runs.js';
+import {
+  lastRuns,
+  resultOf,
+  runsOf,
+  setupTestResults,
+  type FileFound,
+} from '../src/test-results.js';
+import { setupTestRuns, testsIn, type Test, type TestRuns } from '../src/test-runs.js';
 import { notifications } from '../src/notifications.js';
 import { FakeHost, project } from './fakes.js';
 
@@ -156,7 +162,10 @@ it('later', () => {});
 `;
     files = { [path]: text, '/r/package.json': declaring('vitest') };
     let count = 0;
-    host.answers['tests.report'] = () => ({ report: `/t/${String(++count)}.json` });
+    host.answers['tests.report'] = ({ playwright }: { playwright: boolean }) => {
+      const run = `/t/${String(++count)}`;
+      return { report: `${run}.json`, ...(playwright ? { reporter: `${run}.cjs` } : {}) };
+    };
     const listeners: ((method: string, params: unknown) => void)[] = [];
     const ended = vi.fn();
     setupTestResults((listener) => listeners.push(listener), ended);
@@ -255,17 +264,33 @@ it('later', () => {});
     await lastRuns.get('/r')?.only([{ path, names: every }]);
     expect(run.mock.calls.at(-1)?.[2]).toMatch(/^npx vitest run s\/m\.test\.ts --/);
     count = 6;
-    // Jest's report is the same; Playwright is given none.
+    // Jest's report is the same; Playwright is given what writes it.
     files['/r/package.json'] = declaring('jest');
     await runs.runTests('/r', path);
     files['/r/package.json'] = declaring('@playwright/test');
     await runs.runTests('/r', path);
     expect(run.mock.calls.slice(-2).map(([, , command]) => command)).toEqual([
       'npx jest s/m.test.ts --json "--outputFile=/t/7.json"',
-      'npx playwright test s/m.test.ts',
+      'npx playwright test s/m.test.ts "--reporter=list,/t/8.cjs"',
     ]);
+    // Run in two projects, a test failed if it did in either.
+    for (const passes of [
+      [true, false, undefined],
+      [false, true],
+    ]) {
+      count = 7;
+      await runs.runTests('/r', path);
+      reported('/t/8.json', path, [
+        ...passes.map((passed) => ({ name: 't0', ...(passed === undefined ? {} : { passed }) })),
+        { name: 't1', passed: true },
+      ]);
+      const [first] = testsIn(path, "it('t0', () => {});");
+      expect(resultOf(path, first as Test)).toEqual({ passed: false });
+    }
+    files['/r/package.json'] = declaring('jest');
+    await runs.runTests('/r', path);
     // Jest takes one pattern, of them all.
-    reported('/t/7.json', path, [{ name: 't0', passed: false }]);
+    reported(`/t/${String(count)}.json`, path, [{ name: 't0', passed: false }]);
     await lastRuns.get('/r')?.only([{ path, names: ['t0', 't1'] }]);
     expect(run.mock.calls.at(-1)?.[2]).toMatch(/^npx jest s\/m\.test\.ts -t "t0\|t1" --json /);
     // One gone since is still asked of its runner, which says so.

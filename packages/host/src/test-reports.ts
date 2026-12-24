@@ -1,14 +1,20 @@
 // What a test run found, for the gutter and the Tests tool window: Vitest and Jest write a report beside what they print
 // (Jest's JSON, which Vitest's `json` reporter writes too), into a file given to them here, in a
 // folder of the host's own, and each is read once it's written whole, told of, and removed (their
-// form measured with Vitest 5.0.5 and the Jest of 2026-12-24).
+// form measured with Vitest 5.0.5 and the Jest of 2026-12-24); Playwright by a reporter given to it
+// (playwright-report.ts).
 
 import { rmSync, watch, type FSWatcher } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { lineCoverageOf, type FileCoverage } from './line-coverage.js';
+import {
+  PLAYWRIGHT_REPORTER,
+  playwrightFiles,
+  type PlaywrightWritten,
+} from './playwright-report.js';
 
 /** A test, by its groups' names and its own, a space between; without `passed`, it wasn't run. */
 export interface TestResult {
@@ -64,7 +70,9 @@ const OUTSIDE = /[\\/]node_modules[\\/]|\(?node:/;
 
 /** What a report's text says; throws for one not written whole. */
 export function testReportOf(report: string, text: string): TestReport {
-  const { testResults = [] } = JSON.parse(text) as Written;
+  const written = JSON.parse(text) as Written | PlaywrightWritten;
+  if ('tests' in written) return { report, files: playwrightFiles(written, failureOf) };
+  const { testResults = [] } = written;
   return {
     report,
     files: testResults.map(({ name, message, assertionResults }) => ({
@@ -86,12 +94,17 @@ export function testReportOf(report: string, text: string): TestReport {
   };
 }
 
+/** Beside its report: the reporter's named after it. */
+const reporterOf = (report: string) => report.replace(/json$/, 'cjs');
+
 /** Where a run writes what it says. */
 export interface AskedReport {
   /** The file for its tests' results. */
   report: string;
   /** The folder for which lines it ran, where that's asked for. */
   coverage?: string;
+  /** Playwright's reporter, which writes the report, where that's asked for. */
+  reporter?: string;
 }
 
 /** A file's lines, and its text as they ran: what's edited since is told by it. */
@@ -127,15 +140,22 @@ export class TestReports {
   ) {}
 
   /**
-   * A file for a run's report, and a folder for its coverage if it's `covered`: neither there yet, in
-   * a folder made the first time.
+   * A file for a run's report, and a folder for its coverage if it's asked for: neither there yet, in
+   * a folder made the first time. For Playwright, the reporter that writes the report too.
    */
-  async next(covered: boolean): Promise<AskedReport> {
+  async next(
+    asked: { coverage?: boolean; playwright?: boolean } | undefined,
+  ): Promise<AskedReport> {
     this.#folder ??= this.#make();
     const folder = join(await this.#folder, String(++this.#count));
     const report = `${folder}.json`;
     this.#awaited.add(report);
-    if (!covered) return { report };
+    if (asked?.playwright) {
+      const reporter = reporterOf(report);
+      await writeFile(reporter, PLAYWRIGHT_REPORTER);
+      return { report, reporter };
+    }
+    if (!asked?.coverage) return { report };
     this.#coverage.set(report, folder);
     return { report, coverage: folder };
   }
@@ -163,7 +183,7 @@ export class TestReports {
       return;
     }
     this.#awaited.delete(file);
-    await rm(file, { force: true });
+    await Promise.all([file, reporterOf(file)].map((each) => rm(each, { force: true })));
     this.told(found);
     const folder = this.#coverage.get(file);
     if (folder !== undefined) void this.#cover(file, folder);
