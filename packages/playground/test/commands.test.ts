@@ -591,6 +591,29 @@ describe('Search Everywhere', () => {
     commands().execute('editor.closeAll', context());
   });
 
+  it('opens Settings at a setting chosen, or at a page', async () => {
+    const open = async (query: string) => {
+      commands().execute('action.find');
+      await popupItems();
+      await userEvent.keyboard(query);
+      await expect.poll(async () => (await popupItems())[0]).toBe(query);
+      await userEvent.keyboard('{Enter}');
+      await expect.poll(() => document.querySelector('.cerebro-settings')).not.toBeNull();
+      const at = {
+        page: document.querySelector('.cerebro-settings__node--selected')?.textContent,
+        focused: document.activeElement?.getAttribute('aria-label'),
+      };
+      await userEvent.keyboard('{Escape}');
+      await expect.poll(() => document.querySelector('.cerebro-settings')).toBeNull();
+      return at;
+    };
+    expect(await open('Tab limit')).toEqual({ page: 'Editor Tabs', focused: 'Tab limit' });
+    expect(await open('Version Control')).toEqual({
+      page: 'Version Control',
+      focused: 'Search settings',
+    });
+  });
+
   it('names an action by what it would do now, as the menus do', async () => {
     const listed = async () => {
       commands().execute('action.find');
