@@ -35,10 +35,9 @@ export function committedText(
   let asked = 0;
   const reading = effect(() => {
     // Not read yet, or no git repository.
-    if (refs.get() === undefined) return undefined;
-    const mine = ++asked;
     const host = hostFor(worktree);
-    if (!host) return undefined;
+    if (refs.get() === undefined || !host) return undefined;
+    const mine = ++asked;
     askCommitted(host, worktree, path).then(
       (found) => {
         if (mine === asked) text.set(found ?? undefined);
