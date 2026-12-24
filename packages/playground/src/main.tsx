@@ -125,6 +125,7 @@ import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
 import { setupNpmInstall } from './npm-install.js';
 import { scriptMarks, setupNpmScripts } from './npm-scripts.js';
+import { NpmView, setupNpmWindow } from './npm-window.js';
 import { runsOf, setupTestResults } from './test-results.js';
 import { coverageOf, setupTestCoverage } from './test-coverage.js';
 import { setupTestRuns } from './test-runs.js';
@@ -2745,6 +2746,18 @@ const openTerminal = () => {
 };
 const { runScript } = setupNpmScripts(services, openTerminal);
 setupNpmInstall(services, openTerminal);
+setupNpmWindow(services, {
+  show: () => {
+    if (!layout.toolWindows.windows.has('npm')) {
+      // With Structure and Bookmarks, so the Project view stays.
+      const place = { anchor: 'left', slot: 'secondary' } as const;
+      layout.toolWindows.register({ id: 'npm', title: 'npm', ...place, icon: 'run' });
+    }
+    layout.toolWindows.show('npm');
+  },
+  open: jumpTo,
+  runScript,
+});
 setupLastRun(services);
 setupTestsWindow(services);
 /** Shows the Tests tool window as a run in the active worktree begins, and as it ends. */
@@ -2910,6 +2923,7 @@ function Content(props: { id: string }) {
   if (props.id === 'hierarchy') {
     return <HierarchyView services={services} open={navigation.openAt} />;
   }
+  if (props.id === 'npm') return <NpmView services={services} runScript={runScript} />;
   if (props.id === 'tests') return <TestsView services={services} open={navigation.openAt} />;
   if (props.id === 'documentation') {
     return (

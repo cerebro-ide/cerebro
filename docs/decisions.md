@@ -6357,7 +6357,12 @@ choices, open to change.
   packages' own scripts. It isn't said where a folder above has a `node_modules`, as Node finds
   packages there, nor with Yarn's `.pnp.cjs`. Settings → Notifications → npm packages says whether it
   shows.
-- **Not yet:** a window that lists them; running one with arguments; debugging; test results as a tree;
+- **The npm tool window** (added 2026-12-24), WebStorm's: each package with its scripts and what they
+  run, the project's own first. Enter or a double click runs one, as from the gutter; F4 goes to its
+  line. It follows the files as they change. Show npm Scripts opens it, in Find Action and in a
+  `package.json`'s menu in the Project view. It has no button at the side until then (Claude's choice;
+  WebStorm shows one where there's a `package.json`), as there are many there already.
+- **Not yet:** running one with arguments; debugging; test results as a tree;
   telling of packages out of date with another manager's lockfile than npm's.
 
 ## Paired brackets and quotes (2026-12-24)

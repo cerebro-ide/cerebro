@@ -6101,6 +6101,39 @@ describe('the Tests tool window', () => {
   });
 });
 
+describe('the npm tool window', () => {
+  it('lists the packages’ scripts in the npm window, from a package.json’s menu', async () => {
+    const window_ = () => document.querySelector('.cerebro-tool-window[data-id="npm"]');
+    const at = { path: '/r/package.json', name: 'package.json', kind: 'file' };
+    answers.set('fs.list', ({ path }: { path: string }) => (path === '/r' ? [at] : []));
+    answers.set('git.files', ['package.json']);
+    answers.set('fs.read', { text: '{ "scripts": { "build": "tsc" } }' });
+    const shown = document.querySelector('.cerebro-tool-window[data-id="project"]') !== null;
+    if (!shown) await userEvent.click(stripe('project'));
+    window.dispatchEvent(new Event('focus'));
+    for (const again of [false, true]) {
+      await userEvent.click(await vi.waitUntil(() => row(at.path)), { button: 'right' });
+      expect(await menuItems()).toContain('Show npm Scripts');
+      await userEvent.click(menuItem('Show npm Scripts'));
+      await expect.poll(() => window_()?.textContent).toContain('buildtsc');
+      if (again) break;
+      await userEvent.click(window_()?.querySelector('[aria-label^="Hide"]') as Element);
+      await expect.poll(window_).toBeNull();
+    }
+    await userEvent.dblClick(
+      window_()?.querySelector('[data-key="/r/package.json:build"]') as Element,
+    );
+    await expect
+      .poll(() => host('/r').params('terminal.write').at(-1))
+      .toMatchObject({ data: 'npm run build\r' });
+    shellsFor('/r').close(shellsFor('/r').active);
+    await userEvent.click(window_()?.querySelector('[aria-label^="Hide"]') as Element);
+    if (!shown) await userEvent.click(stripe('project'));
+    for (const method of ['fs.list', 'git.files', 'fs.read']) answers.delete(method);
+    window.dispatchEvent(new Event('focus'));
+  });
+});
+
 describe('the window’s projects', () => {
   it('take in a project that joins, named on its tabs, a folder without git showing no branch', async () => {
     added({ path: '/n', name: 'n' });
