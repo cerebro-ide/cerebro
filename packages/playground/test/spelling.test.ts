@@ -1,15 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { notifications } from '../src/notifications.js';
 import { globalSettings } from '../src/settings.js';
 import { misspelled, setupSpelling, typoActions } from '../src/spelling.js';
 
 const wrong = /^(speling|recieve|worktree|Gizzle|gizzle|colour)$/;
 const spelling = {
   misspelled: vi.fn((words: readonly string[]) => words.filter((word) => wrong.test(word))),
-  suggestions: vi.fn((word: string) => (word === 'recieve' ? ['receive', 'relieve'] : [])),
+  suggestions: vi.fn((word: string) =>
+    word === 'recieve' ? ['receive', 'relieve', 're cieve'] : [],
+  ),
 };
 const give = (platform: string) => {
   window.cerebro = { platform, spelling } as unknown as NonNullable<Window['cerebro']>;
 };
+
+/** For what isn't renamed. */
+const rename = () => Promise.reject(new Error('Not asked'));
 
 describe('spelling', () => {
   beforeEach(() => {
@@ -38,7 +44,7 @@ describe('spelling', () => {
     setupSpelling();
     const at = { path: 'a.ts', text: '// recieve', line: 0, column: 5 };
     expect(misspelled.get()).toBeUndefined();
-    expect(typoActions(at)).toEqual([]);
+    expect(typoActions(at, rename)).toEqual([]);
     // The American one alone: the British one's words are wrong yet.
     vi.advanceTimersByTime(1000);
     expect(misspelled.get()).toBeUndefined();
@@ -66,11 +72,40 @@ describe('spelling', () => {
     globalSettings.layers.global.reset('editor.spelling.words');
   });
 
+  it('renames a name everywhere for a typo where it’s declared, saying why it can’t be', async () => {
+    give('darwin');
+    setupSpelling();
+    const asked = {
+      path: 'a.ts',
+      text: 'let my_recieve = 1;\n',
+      line: 0,
+      column: 9,
+      worktree: '/r',
+    };
+    const rename = vi.fn(() => Promise.resolve<string | undefined>(undefined));
+    const actions = typoActions(asked, rename);
+    // Two words aren't a name.
+    expect(actions.map(({ title }) => title)).toEqual([
+      "Typo: Rename to 'my_receive'",
+      "Typo: Rename to 'my_relieve'",
+      "Save 'recieve' to dictionary",
+    ]);
+    const first = actions[0] as { run: () => void };
+    const balloons = notifications.all.length;
+    first.run();
+    expect(rename).toHaveBeenCalledWith(asked, 'my_receive');
+    rename.mockResolvedValue('Not a name.');
+    first.run();
+    await vi.waitUntil(() => notifications.all.length > balloons);
+    expect(notifications.all.length).toBe(balloons + 1);
+    expect(notifications.all.get(0)?.content).toBe('Not a name.');
+  });
+
   it('offers other words for a typo, and to accept it', () => {
     give('darwin');
     setupSpelling();
     const text = 'let a;\n// we recieve a gizzle\n';
-    const actions = typoActions({ path: 'a.ts', text, line: 1, column: 8 });
+    const actions = typoActions({ path: 'a.ts', text, line: 1, column: 8 }, rename);
     const place = { from: { line: 1, column: 6 }, to: { line: 1, column: 13 } };
     expect(actions.slice(0, 2)).toEqual([
       { title: "Typo: Change to 'receive'", edits: [{ ...place, text: 'receive' }] },
@@ -78,12 +113,12 @@ describe('spelling', () => {
     ]);
     expect(actions.map(({ title }) => title).at(-1)).toBe("Save 'recieve' to dictionary");
     for (const column of [8, 17]) {
-      const save = typoActions({ path: 'a.ts', text, line: 1, column }).at(-1);
+      const save = typoActions({ path: 'a.ts', text, line: 1, column }, rename).at(-1);
       (save as { run: () => void }).run();
     }
     expect(globalSettings.get('editor.spelling.words')).toBe('recieve, gizzle');
     expect([...(misspelled.get()?.(['recieve']) ?? [])]).toEqual([]);
-    expect(typoActions({ path: 'a.ts', text, line: 1, column: 8 })).toEqual([]);
+    expect(typoActions({ path: 'a.ts', text, line: 1, column: 8 }, rename)).toEqual([]);
     globalSettings.layers.global.reset('editor.spelling.words');
   });
 });

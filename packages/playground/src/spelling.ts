@@ -4,6 +4,7 @@
 
 import { computed, signal } from '@cerebro-ide/reactive';
 import { typoAt, type Misspelled } from '@cerebro-ide/ui-editor';
+import { notificationsOf } from './notifications.js';
 import { globalSettings } from './settings.js';
 
 const ACCEPTED = 'editor.spelling.words';
@@ -120,26 +121,44 @@ export type TypoAction =
   | { title: string; edits: { from: Position; to: Position; text: string }[] }
   | { title: string; run: () => void };
 
-/** As WebStorm's among its context actions (their words from memory, a claim); none at no typo. */
-export function typoActions({
-  path,
-  text,
-  line,
-  column,
-}: { path: string; text: string } & Position): TypoAction[] {
+/**
+ * As WebStorm's among its context actions (their words from memory, a claim); none at no typo. A
+ * typo in a name where it's declared is renamed, everywhere, and a balloon says why if it can't be.
+ */
+export function typoActions<Asked extends { path: string; text: string } & Position>(
+  asked: Asked,
+  rename: (asked: Asked, name: string) => Promise<string | undefined>,
+): TypoAction[] {
+  const { path, text, line, column } = asked;
   const check = misspelled.peek();
   if (!check) return [];
   const start = text.split('\n', line).reduce((sum, each) => sum + each.length + 1, 0);
   const typo = typoAt(path, text, start + column, check);
   if (!typo) return [];
-  const { word } = typo;
+  const { word, name } = typo;
   const at = (offset: number) => ({ line, column: offset - start });
   const { spelling } = window.cerebro as NonNullable<Window['cerebro']>;
+  const change = (right: string): TypoAction => ({
+    title: `Typo: Change to '${right}'`,
+    edits: [{ from: at(typo.from), to: at(typo.to), text: right }],
+  });
+  const renames = ({ text: old, from }: NonNullable<typeof name>): TypoAction[] =>
+    spelling
+      .suggestions(word)
+      // Two words, or one with an apostrophe, aren't a name.
+      .filter((right) => /^\p{L}+$/u.test(right))
+      .map((right) => {
+        const whole = old.slice(0, typo.from - from) + right + old.slice(typo.to - from);
+        return {
+          title: `Typo: Rename to '${whole}'`,
+          run: () =>
+            void rename(asked, whole).then((refused) => {
+              if (refused) notificationsOf('files').notify({ content: refused, type: 'warning' });
+            }),
+        };
+      });
   return [
-    ...spelling.suggestions(word).map((right) => ({
-      title: `Typo: Change to '${right}'`,
-      edits: [{ from: at(typo.from), to: at(typo.to), text: right }],
-    })),
+    ...(name ? renames(name) : spelling.suggestions(word).map(change)),
     {
       title: `Save '${word}' to dictionary`,
       run: () => {

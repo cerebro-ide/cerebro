@@ -4870,12 +4870,12 @@ memory, a claim.
 - **Programmers' words** (`worktree`, `stdout`) are a list of Cerebro's own in
   `playground/src/spelling.ts`, picked from what its own 850 files had marked and other common ones.
 - **The mark** is a green wave, apart from errors' and warnings', and the pointer on it says "Typo: In
-  word '…'". Alt+Enter offers the checker's suggestions, and Save to dictionary.
+  word '…'". Alt+Enter offers the checker's suggestions, and Save to dictionary. In a name where
+  it's declared, a suggestion renames it everywhere, as Rename does, so no use of it is left behind.
 - **Settings → Editor → Proofreading:** Check spelling, and the accepted words, for every project.
 - **Not yet:** typos in diffs and in the commit message; names in languages whose grammar doesn't
   tell a declaration; typos in the file's counts, F2 and the Problems window; the bulb at a typo; a
-  project's own dictionary; other languages; Rename as the fix of a declared name, which changes only
-  that place now.
+  project's own dictionary; other languages.
 
 ## Actions on Save (2026-12-24)
 

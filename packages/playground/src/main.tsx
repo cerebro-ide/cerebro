@@ -3047,7 +3047,12 @@ function Code(props: { path: string; env: string }) {
                     caret: Pick<Element, 'getBoundingClientRect'>,
                   ) => {
                     const here = asked(state, at);
-                    void navigation.contextActions(here, caret, state, typoActions(here));
+                    void navigation.contextActions(
+                      here,
+                      caret,
+                      state,
+                      typoActions(here, (at, name) => navigation.rename(at, name)),
+                    );
                   },
                   hasContextActions: (at: { line: number; column: number }) =>
                     navigation.hasContextActions(asked(state, at)),

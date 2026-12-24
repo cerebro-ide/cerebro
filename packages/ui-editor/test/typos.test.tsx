@@ -120,6 +120,13 @@ describe('typos', () => {
     const at = (pos: number, path = 'a.ts') => typoAt(path, text, pos, zz);
     expect(at(12)).toEqual({ word: 'fuzzle', from: 12, to: 18 });
     expect(at(18)).toEqual({ word: 'fuzzle', from: 12, to: 18 });
+    // In a name, with the name whole: another word for it renames that.
+    expect(typoAt('a.ts', 'const myFuzzle = 1;', 10, zz)).toEqual({
+      word: 'Fuzzle',
+      from: 8,
+      to: 14,
+      name: { text: 'myFuzzle', from: 6 },
+    });
     expect([at(20), at(3), at(12, 'a.unknown')]).toEqual([undefined, undefined, undefined]);
   });
 });

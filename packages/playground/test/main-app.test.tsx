@@ -4445,6 +4445,26 @@ describe('context actions', () => {
     );
   });
 
+  it('rename a name declared with a typo in it, in every file', async () => {
+    answers.set('lsp.contextActions', []);
+    answers.set('fs.read', { text: 'const helo = 1;\n' });
+    const edit = { from: { line: 0, column: 6 }, to: { line: 0, column: 10 }, text: 'hello' };
+    answers.set('lsp.rename', [{ path: '/r/src/typo.ts', edits: [edit] }]);
+    env().editor.open({ id: '/r/src/typo.ts', title: 'typo.ts' });
+    await userEvent.click(await vi.waitUntil(() => editorRoot()?.querySelector('.cerebro-typo')));
+    await userEvent.keyboard('{Alt>}{Enter}{/Alt}');
+    expect(await popupItems()).toEqual([
+      "Typo: Rename to 'hello'",
+      "Typo: Rename to 'help'",
+      "Save 'helo' to dictionary",
+    ]);
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => code()?.textContent).toContain('const hello = 1;');
+    expect(host('/r').params('lsp.rename')).toContainEqual(
+      expect.objectContaining({ worktree: '/r', path: '/r/src/typo.ts', line: 0, name: 'hello' }),
+    );
+  });
+
   it('show a bulb by the caret’s line at a problem, which lists them', async () => {
     const start = { line: 0, column: 0 };
     answers.set('lsp.problems', [

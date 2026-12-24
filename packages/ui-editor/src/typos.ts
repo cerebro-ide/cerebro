@@ -28,6 +28,8 @@ export interface Typo {
   word: string;
   from: number;
   to: number;
+  /** The name it's in, whole, where that's declared there: another word for it is a rename. */
+  name?: { text: string; from: number };
 }
 
 const COMMENT = /comment/i;
@@ -107,9 +109,10 @@ function wordsIn(state: EditorState, from: number, to: number): Typo[] {
         return true;
       }
       if (DECLARED.test(node.name)) {
-        for (const { 0: word, index } of state.sliceDoc(node.from, node.to).matchAll(PARTS)) {
+        const name = { text: state.sliceDoc(node.from, node.to), from: node.from };
+        for (const { 0: word, index } of name.text.matchAll(PARTS)) {
           const at = node.from + index;
-          if (isPlain(word)) found.push({ word, from: at, to: at + word.length });
+          if (isPlain(word)) found.push({ word, from: at, to: at + word.length, name });
         }
       }
       return true;
@@ -146,13 +149,9 @@ function typos(state: EditorState, misspelled: Misspelled, from: number, to: num
   if (wrong.size === 0) return [];
   const names = namesIn(state);
   return words.filter(
-    ({ word, from: at }) =>
-      wrong.has(word) && (isDeclared(state, at) || !names.has(word.toLowerCase())),
+    ({ word, name }) => wrong.has(word) && (name !== undefined || !names.has(word.toLowerCase())),
   );
 }
-
-const isDeclared = (state: EditorState, at: number): boolean =>
-  DECLARED.test(syntaxTree(state).resolveInner(at, 1).name);
 
 /** The typo in a file's text at a place, if one's there: for its suggestions. */
 export function typoAt(
