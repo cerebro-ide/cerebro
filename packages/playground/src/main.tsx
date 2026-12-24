@@ -124,6 +124,7 @@ import { setupDelete } from './delete-file.js';
 import { scriptMarks, setupNpmScripts } from './npm-scripts.js';
 import { runsOf, setupTestResults } from './test-results.js';
 import { setupTestRuns } from './test-runs.js';
+import { setupLastRun } from './last-run.js';
 import { onMoved, setupRenameFile } from './rename-file.js';
 import { committedOf, committedText } from './committed.js';
 import { setupCompareFiles } from './compare-files.js';
@@ -2668,6 +2669,7 @@ const openTerminal = () => {
   layout.toolWindows.show('terminal');
 };
 const { runScript } = setupNpmScripts(services, openTerminal);
+setupLastRun(services);
 const { testMarks, runTests } = setupTestRuns(services, {
   activeFile: () => activeFile()?.id,
   caretLine: (path) => caretOf(path).line,

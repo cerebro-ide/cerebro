@@ -9,6 +9,7 @@ import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup'
 import { saveFiles } from './documents.js';
 import { active, currentHost, hostFor, type Host } from './environments.js';
 import { icon } from './icons.js';
+import { remember } from './last-run.js';
 import { shellsFor } from './terminals.js';
 
 /** A script, and the line its name is on, zero-based. */
@@ -113,6 +114,7 @@ export function setupNpmScripts(
 ): { runScript: (worktree: string, path: string, name: string) => Promise<void> } {
   const runScript = async (worktree: string, path: string, name: string) => {
     await run(worktree, path, name);
+    remember(worktree, name, () => runScript(worktree, path, name));
     show();
   };
   commands.register({

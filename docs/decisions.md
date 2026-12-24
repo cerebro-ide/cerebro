@@ -6033,6 +6033,10 @@ change.
 - **Jest takes no line, so it's given the name,** its groups' before it, as a pattern: anything but
   letters, digits and `_` is any character, and what `each` fills in is anything (measured). Another test
   whose name contains the same is run with it.
+- **Run Again** (Shift+F10, WebStorm's Run, a claim; added 2026-12-24): the last script or test run in the
+  worktree, named by the command; a test by its name, wherever it is by then, or the file once there's
+  none of that name. No key on macOS: WebStorm's Ctrl+R would be taken from the Terminal, where the shell
+  and Claude Code search their history with it.
 - **What the last run found is on each triangle** (added 2026-12-24): a check once it passed; red, with a
   cross, once it failed, its first line of failure in the tooltip. A group's is red once any of its
   tests failed, and checked once all have passed, but those skipped by themselves. A test not in the run stays as it was last found, and an edit changes nothing until the

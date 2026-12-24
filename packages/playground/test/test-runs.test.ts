@@ -1,6 +1,7 @@
 import { CommandRegistry } from '@cerebro-ide/commands';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { useProjects, workspace } from '../src/environments.js';
+import { setupLastRun } from '../src/last-run.js';
 import { shellsFor } from '../src/terminals.js';
 import { runsOf, setupTestResults } from '../src/test-results.js';
 import { setupTestRuns, testsIn, type TestRuns } from '../src/test-runs.js';
@@ -267,6 +268,27 @@ it('later', () => {});
     commands.execute('test.runAtCaret');
     await expect.poll(() => said.mock.calls).toHaveLength(1);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it('runs the last again: a test by its name, wherever it is by then, or the file', async () => {
+    const run = ran();
+    setupLastRun({ commands });
+    const path = '/r/again.test.ts';
+    files = { [path]: TEST, '/r/package.json': declaring('vitest') };
+    const again = async () => {
+      const text = commands.get('run.again')?.text?.(undefined);
+      run.mockClear();
+      commands.execute('run.again');
+      await expect.poll(() => run.mock.calls).toHaveLength(1);
+      return [text, run.mock.calls[0]?.[2]];
+    };
+    await runs.runTests('/r', path, 1);
+    expect(await again()).toEqual(["Run 'x y' Again", 'npx vitest run again.test.ts:2']);
+    files[path] = `\n\n${TEST}`;
+    expect(await again()).toEqual(["Run 'x y' Again", 'npx vitest run again.test.ts:4']);
+    files[path] = "it('z', () => {});\n";
+    expect(await again()).toEqual(["Run 'x y' Again", 'npx vitest run again.test.ts']);
+    expect(await again()).toEqual(["Run 'again.test.ts' Again", 'npx vitest run again.test.ts']);
   });
 
   it('runs the active file by its command, and says when nothing is known to run it', async () => {

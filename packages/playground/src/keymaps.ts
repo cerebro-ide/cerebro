@@ -120,6 +120,7 @@ export const INTELLIJ: KeymapPreset = {
     'file.goTo': ['Ctrl+Shift+N'],
     'navigate.test': ['Ctrl+Shift+T'],
     'test.runAtCaret': ['Ctrl+Shift+F10'],
+    'run.again': ['Shift+F10'],
     'search.everywhere': ['Shift Shift'],
     'action.find': ['Ctrl+Shift+A'],
     'find.inFiles': ['Ctrl+Shift+F'],
@@ -327,6 +328,8 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'class.goTo': ['Meta+O'],
     'navigate.test': ['Meta+Shift+T'],
     'test.runAtCaret': ['Ctrl+Shift+R'],
+    // WebStorm's Ctrl+R there would be taken from the Terminal, where it searches the history.
+    'run.again': [],
     'file.goTo': ['Meta+Shift+O'],
     'search.everywhere': ['Shift Shift'],
     'action.find': ['Meta+Shift+A'],

@@ -10,6 +10,7 @@ import { fileLanguage, type Mark } from '@cerebro-ide/ui-editor';
 import { saveFiles, textNow } from './documents.js';
 import { active, hostFor, type Host } from './environments.js';
 import { isTest } from './go-to-test.js';
+import { remember } from './last-run.js';
 import { notificationsOf } from './notifications.js';
 import { managerOf, PLAIN } from './npm-scripts.js';
 import { shellsFor } from './terminals.js';
@@ -220,7 +221,12 @@ export function setupTestRuns(
           return { line, kind: 'run', name, ...(result ? { result } : {}) };
         })
       : [];
-  const runTests: TestRuns['runTests'] = async (worktree, path, line) => {
+  /** Runs the test chosen of a file's, or the whole file where none is. */
+  const run = async (
+    worktree: string,
+    path: string,
+    chosen: (tests: readonly Test[]) => Test | undefined,
+  ): Promise<void> => {
     const text = await textNow(path);
     const ways = typeof text === 'string' ? await how(worktree, path, text) : undefined;
     if (!ways) {
@@ -233,7 +239,8 @@ export function setupTestRuns(
     }
     const { runner, folder, file, host } = ways;
     // By its place among them: what's saved may be formatted first, its lines moved.
-    const place = testsIn(path, text as string).findIndex((test) => test.line === line);
+    const tests = testsIn(path, text as string);
+    const place = tests.indexOf(chosen(tests) as Test);
     await saveFiles([path]);
     const test = testsIn(path, (await textNow(path)) as string)[place];
     const manager = await managerOf(host, worktree, folder);
@@ -244,9 +251,16 @@ export function setupTestRuns(
         : ((await host.request('tests.report').catch(() => undefined)) as string | undefined);
     if (report) awaitReport(report, path, test);
     const command = `${EXEC[manager] as string} ${commandFor(runner, file, test, report)}`;
-    shellsFor(worktree).run(path.slice(path.lastIndexOf('/') + 1), folder, command);
+    const title = path.slice(path.lastIndexOf('/') + 1);
+    shellsFor(worktree).run(title, folder, command);
+    // By its name, as its line may be another by then; the file, once there's none of that name.
+    remember(worktree, test?.name ?? title, () =>
+      run(worktree, path, (found) => found.find(({ pattern }) => pattern === test?.pattern)),
+    );
     show();
   };
+  const runTests: TestRuns['runTests'] = (worktree, path, line) =>
+    run(worktree, path, (tests) => tests.find((test) => test.line === line));
   const target = () => {
     const file = activeFile();
     return window.cerebro && active() && file && isTest(file) ? file : undefined;
