@@ -39,6 +39,7 @@ function mount(
     shortcuts?: boolean;
     content?: (id: string) => Node;
     only?: () => 'editor' | 'bare' | undefined;
+    hides?: (part: 'stripes' | 'footer') => boolean;
   } = {},
 ) {
   const layout = new Layout();
@@ -53,6 +54,7 @@ function mount(
         {...(options.only
           ? { only: options.only, header: () => 'header', footer: () => 'footer' }
           : {})}
+        {...(options.hides ? { hides: options.hides, footer: () => 'footer' } : {})}
         content={options.content ?? ((id) => <p class="test-content">{id} body</p>)}
         editor={() => <p class="test-editor">editor</p>}
         {...(options.icons === false
@@ -644,6 +646,20 @@ describe('tooltips', () => {
     expect(hover($('.cerebro-tool-window__hide')).text).toBe('Hide');
     vi.useRealTimers();
   });
+});
+
+it('hides its stripes and its footer, each on its own', () => {
+  const hidden = signal<string | undefined>(undefined);
+  const { $ } = mount({ hides: (part) => hidden.get() === part });
+  const shown = () =>
+    ['.cerebro-stripe--left', '.cerebro-shell__footer'].map(
+      (selector) => getComputedStyle($(selector)).display !== 'none',
+    );
+  expect(shown()).toEqual([true, true]);
+  hidden.set('stripes');
+  expect(shown()).toEqual([false, true]);
+  hidden.set('footer');
+  expect(shown()).toEqual([true, false]);
 });
 
 describe('with the editor alone', () => {

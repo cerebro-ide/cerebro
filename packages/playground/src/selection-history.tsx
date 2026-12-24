@@ -16,6 +16,7 @@ import { askedTabSize } from './editor-config.js';
 import type { Host } from './environments.js';
 import { rangeOf, type LogCommit } from './git-log.js';
 import { settingsFor } from './settings.js';
+import { editorFontSize } from './viewing.js';
 
 /** A revision's menu, on its row. */
 export const SELECTION_HISTORY_MENU = 'selectionHistory/revision';
@@ -279,7 +280,7 @@ export async function showSelectionHistory(
         original={side(older)}
         text={side(newer)}
         firstLines={[older?.start ?? 0, newer?.start ?? 0]}
-        fontSize={() => settings.get('editor.fontSize') as number}
+        fontSize={() => editorFontSize(settings)}
         tabSize={askedTabSize(`${worktree}/${path}`, settings)}
       />
     );

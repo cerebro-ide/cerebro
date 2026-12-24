@@ -228,16 +228,21 @@ describe('cherry-pick and revert, with real git', () => {
     expect(subjects(repo)[0]).toBe('before');
   });
 
-  it('changes nothing when a file changed since where the commit did', async () => {
+  it('merges into a file changed since where the commit did, its conflicts left', async () => {
     const { repo } = repository();
     const before = run(repo, 'rev-parse', 'HEAD');
     write(repo, { 'a.txt': 'again\n' });
     const after = commit(repo, 'again');
     write(repo, { 'a.txt': 'mine\n' });
-    await expect(
-      applyChanges(repo, { from: before, to: after }, ['a.txt'], true, git),
-    ).rejects.toThrow(/patch does not apply/);
-    expect(run(repo, 'diff', '--', 'a.txt')).toContain('+mine');
+    const range = { from: before, to: after };
+    expect(await applyChanges(repo, range, ['a.txt'], true, git)).toBe('conflicts');
+    // What's undone is the merge's base; theirs, the file before the commit.
+    expect((await listConflicts(repo, git)).files.map((f) => f.path)).toEqual(['a.txt']);
+    expect(run(repo, 'show', ':1:a.txt')).toBe('again');
+    expect(run(repo, 'show', ':2:a.txt')).toBe('mine');
+    expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toContain('>>>>>>> Changes reverted');
+    // Not again with a file in conflict.
+    await expect(applyChanges(repo, range, ['a.txt'], false, git)).rejects.toThrow();
     // A file the commit didn't change: nothing to undo.
     await applyChanges(repo, { from: before, to: after }, ['b.txt'], true, git);
   });

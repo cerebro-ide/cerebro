@@ -508,6 +508,13 @@ body,
   overflow-y: auto;
 }
 
+/* One whose diff isn't made yet is left out of what the browser works out as the others scroll by,
+   until it's near: with 2,000 files, each frame went over them all. As tall as it'll be shown. */
+.playground-all-diffs__file:has(> .playground-all-diffs__unmade:not([hidden])) {
+  content-visibility: auto;
+  contain-intrinsic-height: 332px;
+}
+
 .playground-all-diffs__header {
   position: sticky;
   top: 0;

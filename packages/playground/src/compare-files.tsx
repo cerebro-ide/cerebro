@@ -25,6 +25,7 @@ import { fileIcon } from './file-icons.js';
 import { notifications } from './notifications.js';
 import { projectTargets, type FileNode } from './project.js';
 import { settingsFor } from './settings.js';
+import { editorFontSize } from './viewing.js';
 
 export interface CompareSetup {
   /** The tab shown in the active group: its file is the one being edited. */
@@ -207,7 +208,7 @@ export function setupCompareFiles(services: MenuServices, setup: CompareSetup): 
               path={path}
               original={clipboard}
               text={text}
-              fontSize={() => settings.get('editor.fontSize') as number}
+              fontSize={() => editorFontSize(settings)}
               tabSize={() => tabSizeFor(path, settings)}
               focus
             />

@@ -581,6 +581,24 @@ describe('Search Everywhere', () => {
     commands().execute('editor.closeAll', context());
   });
 
+  it('names an action by what it would do now, as the menus do', async () => {
+    const listed = async () => {
+      commands().execute('action.find');
+      await popupItems();
+      await userEvent.keyboard('tool windows');
+      await expect.poll(popupItems).toHaveLength(1);
+      const items = await popupItems();
+      await userEvent.keyboard('{Escape}');
+      return items;
+    };
+    tools.show('project');
+    expect(await listed()).toEqual(['Hide All Tool Windows']);
+    commands().execute('view.hideToolWindows');
+    expect(await listed()).toEqual(['Restore Tool Windows']);
+    commands().execute('view.hideToolWindows');
+    tools.hide('project');
+  });
+
   it('offers Classes and Symbols only with the host’s index', () => {
     expect(commands().isEnabled('class.goTo')).toBe(false);
     available = true;

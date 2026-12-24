@@ -205,14 +205,14 @@ export function setupCommands(
     if (!host) return [];
     return itemsIn(env.id, (await host.request('files.others', { path: env.id })) as string[]);
   };
-  /** Enabled commands as popup items, with their shortcuts. */
+  /** Enabled commands as popup items, by what they'd do now, with their shortcuts. */
   const actionItems = () =>
     [...commands.commands.values()]
       .filter((c) => !EVERYWHERE.has(c.id) && commands.isEnabled(c.id))
       .map((c): Result => {
         const key = keymap.shortcutsFor(c.id)[0];
         return {
-          label: displayText(c.label, c.dialog),
+          label: displayText(c.text?.(undefined) ?? c.label, c.dialog),
           group: 'Actions',
           ...(key === undefined ? {} : { shortcut: formatSequence(key, platform) }),
           ...(c.icon === undefined ? {} : { icon: () => icon(c.icon as string) }),

@@ -65,6 +65,15 @@ describe('a folder’s entries in the Project view', () => {
     expect(names(entries)).toEqual(['a.js', 'a.ts', 'b.js']);
   });
 
+  it('are arranged at once in a folder of many: 10,000 took seconds', () => {
+    const many = Array.from({ length: 10_000 }, (_, i) =>
+      file(`f${String((i * 7919) % 10_000)}.ts`),
+    );
+    const start = performance.now();
+    expect(arrange(many)).toHaveLength(10_000);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it('need their times and sizes only where shown or sorted by', () => {
     expect(needsDetails()).toBe(false);
     fileDetails.set(true);

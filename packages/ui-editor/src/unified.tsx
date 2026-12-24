@@ -43,7 +43,7 @@ import {
   type DiffEditorProps,
   type Side,
 } from './diff.js';
-import { gutterObstacle, highlight, scroller, selection, theme } from './editor.js';
+import { gutterObstacle, highlight, selection, textSize, theme } from './editor.js';
 import { diffTheme } from './diff-theme.js';
 import { appearance } from './appearance.js';
 import { nameFolds, namesAt } from './fold-names.js';
@@ -253,7 +253,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
   const configure = (): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
-    EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
+    textSize(props.fontSize?.()),
     appearance(props, numbers),
     around(),
   ];

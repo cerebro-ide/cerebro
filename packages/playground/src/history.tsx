@@ -17,6 +17,7 @@ import { inChosen } from './chosen-encodings.js';
 import { diffPath } from './tab-ids.js';
 import { DiffViewer } from './diff-viewer.js';
 import type { TabContext } from './commands.js';
+import { applyFiles } from './apply-files.js';
 import { documentFor, editFiles, reloadAll, saveBeforeGit } from './documents.js';
 import { target as focused } from './edit.js';
 import { askedTabSize } from './editor-config.js';
@@ -24,6 +25,7 @@ import { active, currentHost, gitRepository, hostFor, type Host } from './enviro
 import { projectTarget } from './project.js';
 import { blockBefore, changedRevisions, linesIn, type Lines } from './selection-history.js';
 import { settingsFor } from './settings.js';
+import { editorFontSize } from './viewing.js';
 
 /** A file's or a folder's version, as the host gives it. */
 interface Revision {
@@ -318,7 +320,7 @@ function Compared(props: {
         original={texts.original}
         text={texts.text}
         {...(props.firstLines ? { firstLines: props.firstLines } : {})}
-        fontSize={() => settings.get('editor.fontSize') as number}
+        fontSize={() => editorFontSize(settings)}
         tabSize={askedTabSize(`${props.worktree}/${props.path}`, settings)}
       />
     );
@@ -399,8 +401,7 @@ async function showRecent(services: MenuServices, project: HistoryFile): Promise
   const undo = async ({ before, commit }: RecentChange, changes: readonly Change[]) => {
     await saveBeforeGit();
     try {
-      await host.request('git.applyChanges', {
-        path: worktree,
+      await applyFiles(host, worktree, {
         from: before,
         to: commit,
         // A rename's both, undone as one.

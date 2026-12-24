@@ -76,10 +76,12 @@ export async function listFolder(
   );
   return listed.sort(
     (a, b) =>
-      Number(a.kind === 'file') - Number(b.kind === 'file') ||
-      shownName(a).localeCompare(shownName(b), undefined, { sensitivity: 'base' }),
+      Number(a.kind === 'file') - Number(b.kind === 'file') || compare(shownName(a), shownName(b)),
   );
 }
+
+// One collator: `localeCompare` with options takes some fifty times as long (measured on 5,000).
+const { compare } = new Intl.Collator(undefined, { sensitivity: 'base' });
 
 /** An entry's path from the folder listed: its name, after the folders above it left out. */
 export const shownName = ({ above, name }: Entry): string =>

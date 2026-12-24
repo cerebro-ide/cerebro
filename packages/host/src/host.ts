@@ -1845,7 +1845,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   });
   // A commit's files' Cherry-Pick or Revert Selected Changes, recorded as IntelliJ's activities are
   // named.
-  connection.onRequest('git.applyChanges', async (params) => {
+  connection.onRequest('git.applyChanges', (params) => {
     const worktree = text(params, 'path');
     const from = hashOf(params, 'from');
     const to = hashOf(params, 'to');
@@ -1858,10 +1858,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     if (typeof reverse !== 'boolean') {
       throw new ResponseError(ErrorCodes.InvalidParams, 'reverse must be true or false');
     }
-    await recording(worktree, reverse ? 'Rollback' : 'Apply patch', git, () =>
+    return recording(worktree, reverse ? 'Rollback' : 'Apply patch', git, () =>
       applyChanges(worktree, { from, to }, paths, reverse, git),
     );
-    return null;
   });
   // Undoes what an agent's turn changed in `files`; gives those with later changes in the way, and
   // then nothing's changed.

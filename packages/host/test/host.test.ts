@@ -1801,12 +1801,12 @@ describe('ignored files and rolling back', () => {
         files: ['a.ts'],
         reverse: true,
       }),
-    ).toBe(null);
-    expect(git).toHaveBeenCalledWith('/w', diffArgs('abc1234', 'def5678', '--', 'a.ts'), {
+    ).toBe('done');
+    expect(git).toHaveBeenCalledWith('/w', diffArgs('def5678', 'abc1234', '--', 'a.ts'), {
       GIT_LITERAL_PATHSPECS: '1',
     });
     const patch = expect.stringMatching(/patch$/) as string;
-    expect(git).toHaveBeenCalledWith('/w', ['apply', '-R', '-C1', patch]);
+    expect(git).toHaveBeenCalledWith('/w', ['apply', '-C1', patch]);
     await ui.request('git.applyChanges', {
       path: '/w',
       from: 'abc1234',
@@ -1814,7 +1814,9 @@ describe('ignored files and rolling back', () => {
       files: ['a.ts'],
       reverse: false,
     });
-    expect(git).toHaveBeenCalledWith('/w', ['apply', '-C1', patch]);
+    expect(git).toHaveBeenCalledWith('/w', diffArgs('abc1234', 'def5678', '--', 'a.ts'), {
+      GIT_LITERAL_PATHSPECS: '1',
+    });
     for (const params of [
       { from: '-p', to: 'def5678', files: ['a.ts'], reverse: true },
       { from: 'abc1234', to: '--all', files: ['a.ts'], reverse: true },

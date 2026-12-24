@@ -1032,6 +1032,17 @@ describe('with real git', () => {
     expect(await ignoredAmong(join(path, 'out', 'deep'), ['a.js'])).toEqual(new Set(['a.js']));
     // None of them: git exits with 1.
     expect(await ignoredAmong(path, ['kept.ts'])).toEqual(new Set());
+    // One git tracks isn't, whatever the patterns say. Only what they match is looked up among
+    // those: in a folder of thousands, each looked up takes long.
+    await git(path, ['add', '-f', 'debug.log']);
+    const run = vi.fn<Git>(git);
+    expect(await ignoredAmong(path, ['out', 'debug.log', 'kept.ts'], run)).toEqual(
+      new Set(['out']),
+    );
+    expect(run.mock.calls.map(([, args, , input]) => [args.at(-1), input])).toEqual([
+      ['--no-index', 'out\0debug.log\0kept.ts'],
+      ['--stdin', 'out\0debug.log'],
+    ]);
     // Outside a repository: none.
     expect(await ignoredAmong(tmpdir(), ['x'])).toEqual(new Set());
   });

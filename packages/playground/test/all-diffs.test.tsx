@@ -124,6 +124,12 @@ describe('every file’s diff in one tab', () => {
     await expect.poll(() => made).toContain('src/a.ts');
     expect(file('src/a.ts').textContent).toContain('a.tssrc');
     expect(made).not.toContain('g.ts');
+    // The browser skips one that isn't made, as tall as if it didn't: thousands of them cost nothing.
+    const shown = (path: string) => getComputedStyle(file(path)).contentVisibility;
+    expect([shown('src/a.ts'), shown('g.ts')]).toEqual(['visible', 'auto']);
+    const skipped = file('g.ts').offsetHeight;
+    file('g.ts').style.contentVisibility = 'visible';
+    expect(file('g.ts').offsetHeight).toBe(skipped);
     list().scrollTop = list().scrollHeight;
     await expect.poll(() => made).toContain('g.ts');
     expect(made.filter((path) => path === 'g.ts')).toHaveLength(1);

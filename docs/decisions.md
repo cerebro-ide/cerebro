@@ -2228,9 +2228,15 @@ editor, they give more. Claude's choices, open to change.
   default (`HTML_DO_NOT_INDENT_CHILDREN_OF`, read from its source). Found as Move Statement's tests
   indented `<body>`'s children where IntelliJ's don't. It's the setting's default only: Settings
   has no HTML code style yet.
+- **CSS inside HTML** (added 2026-12-24), in `<style>` and in `style` attributes, has all a style
+  sheet's has: problems and their fixes, hover, completion, a variable's definition, usages and
+  renaming, across the file's styles. As VS Code's HTML server does it, the CSS service gets the file
+  with all else blank, so its answers are at the file's places (`html-styles.ts`). A style holding a
+  template's marks (`{{`, `{%`, `<%`, `<?`, `${`) or an entity is left alone, rather than give false
+  problems.
 - **Not yet:**
-  - CSS and JavaScript inside HTML (`<style>`, `<script>`), which VS Code's HTML server serves
-    by handing them to the other services.
+  - JavaScript inside HTML (`<script>`): the TypeScript server doesn't read HTML. A class's styles
+    from a `class` attribute.
   - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.
 
@@ -2785,9 +2791,12 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   read from its source): what the commit changed in the selected file is undone in it, uncommitted,
   by the patch of that change applied reversed (`git apply -R`), as IntelliJ applies it; a rename's
   both paths, so it's undone as one. Documents are saved first, and it's recorded in Local History
-  as "Rollback" (IntelliJ's activity). If the patch doesn't apply, nothing is changed and a "Revert
-  Changes" dialog says "Failed to revert changes: " and git's words (IntelliJ's, from `VcsBundle`;
-  its applier goes on to offer a merge, which Cerebro's doesn't). Cerebro has no changelists, so
+  as "Rollback" (IntelliJ's activity). If the patch doesn't apply, it's merged into the
+  file (changed 2026-12-24, as IntelliJ's applier goes on to offer; nothing was changed before): git's
+  merge, as a shelved list's (decision "The shelf and the stash"), and the Conflicts dialog for what
+  conflicts. What fails besides is said in a "Revert Changes" dialog, "Failed to revert changes: "
+  and git's words (IntelliJ's, from `VcsBundle`). Recent Changes' Undo This Change Only does the
+  same. Cerebro has no changelists, so
   there's no Select Target Changelist dialog, as IntelliJ's without them. Off where History Up to
   Here is. A hunk is matched with one line around it if all of them don't, so it applies where its
   lines moved to: with two, a hunk at a file's first line stays anchored there (measured, git 2.43).
@@ -2797,7 +2806,6 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     window's tree gives all under each selected row, `VcsTreeModelData.selected`, read; the Log's
     browser's isn't read). Those against each of a merge's parents (Show Changes to
     Parents) go as one patch a parent.
-  - **Not yet:** IntelliJ's merge when the patch doesn't apply.
 - **A commit's file's right-click menu** (added 2026-11-13), IntelliJ's `Vcs.Log.ChangesBrowser.Popup`
   in its order, with what Cerebro has of it: Show Diff; Compare with Local and Compare Before with
   Local (the commit's version of the file, or the one before it, against the working tree;
@@ -4894,6 +4902,11 @@ an agent's work, or any change, from top to bottom without opening each file.
 - **A file's name stays at the top** while its diff scrolls by; it folds the file, and has Jump to
   Source. A deleted file starts folded.
 - **A diff is made as it's scrolled near,** so a change of many files opens at once.
+- **Thousands of files scroll** (added 2026-12-24), measured in the app on 2,000 changed files, 40,000
+  pixels scrolled: the page held up 56 times for 50 to 190 ms before, 18 for 55 to 101 now. Two causes:
+  each editor made a theme of its own for its text's size, which had the browser style every other
+  editor again (all of CodeMirror's are in one style sheet) and stayed after it, so there's one for
+  each size now; and the files not made yet, which `content-visibility` has the browser skip.
 - **It follows the files** where one side is as they are now; a file's diff and the caret in it stay
   as others come and go. Switching the viewer keeps the file at the top (without that it jumped three
   files on, measured).
@@ -4920,8 +4933,17 @@ Claude's, open to change.
   Theme, Keymap and View Mode, numbered, what's in use checked. Its words and order are from memory, a
   claim; IntelliJ's code style and editor colour schemes aren't there, as Cerebro has none. Ctrl+`
   was Dark Theme's until there was this; Dark Theme keeps its keys in VS Code's keymaps.
-- **Not yet:** Presentation and Compact modes; showing the status
-  bar, the stripes or the toolbar each on its own.
+- **Tool Window Bars and Status Bar** (added 2026-12-24), under the modes and in Settings →
+  Appearance: each hidden or shown on its own, as WebStorm's (their names from memory, a claim). With
+  the bars hidden the tool windows open by their keys and from the menu.
+- **Presentation Mode** (added 2026-12-24), in the app alone: Zen Mode with the editors (diffs too) in
+  a larger font, 24 by default, from Settings → Appearance ("Presentation mode font size"; the name and
+  the 24 from memory, a claim). Increase and Decrease Font Size change that size while in it. Leaving
+  Distraction Free or Zen Mode leaves it too.
+- **Find Action names a command by what it would do now** (added 2026-12-24), as the menus do: Exit
+  Presentation Mode in it, Undo Typing, Restore Tool Windows. It knew them by one name before, so the
+  way out of a mode wasn't found.
+- **Not yet:** Compact mode; hiding the toolbar, which is the window's title bar.
 
 ## The editor's tabs, as Settings say (2026-12-23)
 
@@ -5112,6 +5134,11 @@ For WebStorm parity (Ido, 2026-12-23: "where you make the decisions"). From WebS
   nothing but another folder in it is one row with it (`src/main/java`), named and acted on as the
   innermost. The host finds them (`fs.list` with `compact`), so a folder's still one request; links
   aren't followed.
+- **A folder of thousands opens at once** (added 2026-12-24): one of 5,000 files, in a repository of
+  10,000, took 1.05 s, the window frozen for 0.36 s of it; now 0.09 s, with no freeze (measured in the
+  app). The time was in sorting names with `localeCompare`'s options (a collator kept instead), in
+  looking for each file's nested ones among all, and in `git check-ignore`, which looks each name up in
+  the whole index: the patterns are asked first, and only what they match is looked up.
 - **Not yet:** Members, Customize Tree Views, scope views.
 
 ## Go to Test, and Reopen Closed Tab (2026-12-23)

@@ -1,12 +1,13 @@
 // Increase and Decrease Font Size in All Editors, as IntelliJ's `EditorIncreaseFontSizeGlobal`
 // and `EditorDecreaseFontSizeGlobal` (`ChangeEditorFontSizeAction`, read from its source): the
-// editors' font size a point larger or smaller, from 8 to 72, kept as the global setting. Each
-// needs an editor with the focus, any of them (a diff's, a read-only one), as IntelliJ's.
+// editors' font size a point larger or smaller, from 8 to 72, kept as the global setting (Presentation
+// Mode's own, in it). Each needs an editor with the focus, any of them (a diff's, a read-only one), as IntelliJ's.
 
 import type { CommandRegistry } from '@cerebro-ide/commands';
 import { target } from './edit.js';
 import { active } from './environments.js';
 import { globalSettings, save, settingsFor } from './settings.js';
+import { editorFontSize, fontSizeSetting } from './viewing.js';
 
 const SMALLEST = 8;
 const LARGEST = 72;
@@ -18,9 +19,9 @@ function inEditor(): boolean {
 
 /** The font size `step` points from what the editors show, within IntelliJ's bounds. */
 function change(step: number): void {
-  const size = (settingsFor(active()?.id).get('editor.fontSize') as number) + step;
+  const size = editorFontSize(settingsFor(active()?.id)) + step;
   if (size < SMALLEST || size > LARGEST) return;
-  globalSettings.layers.global.set('editor.fontSize', size);
+  globalSettings.layers.global.set(fontSizeSetting(), size);
   save(globalSettings, ['global']);
 }
 
