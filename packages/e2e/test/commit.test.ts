@@ -225,7 +225,10 @@ it('moves a diff from its window to a tab and back, from its Settings, as Intell
     await where.locator('.cerebro-menu [role^="menuitem"]', { hasText: label }).click();
   };
   const closed = window.waitForEvent('close');
-  await choose(window, 'Show Diff in Editor Tab');
+  // It closes the window clicked in, at times before Playwright has its click's answer.
+  await choose(window, 'Show Diff in Editor Tab').catch((error: unknown) => {
+    if (!window.isClosed()) throw error;
+  });
   await closed;
   // In the project's window, as a tab, in front.
   const tab = page().locator(

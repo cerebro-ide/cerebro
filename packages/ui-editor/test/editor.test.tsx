@@ -143,16 +143,19 @@ describe('languageFor', () => {
     expect(indents).toEqual([0, 0, 0, 4, 0, 0, 0, 0, 0, 0]);
   });
 
-  it('lists each language once, with its first extension, by name', () => {
+  it('lists each language once, with its extensions, by name', () => {
     const all = languages();
-    expect(all).toContainEqual({ name: 'TypeScript', extension: 'ts' });
-    expect(all).toContainEqual({ name: 'JavaScript', extension: 'js' });
-    expect(all).toContainEqual({ name: 'Plain Text', extension: 'txt' });
+    expect(all).toContainEqual(expect.objectContaining({ name: 'TypeScript', extension: 'ts' }));
+    expect(all).toContainEqual(expect.objectContaining({ name: 'JavaScript', extension: 'js' }));
+    expect(all).toContainEqual({ name: 'Plain Text', extension: 'txt', extensions: ['txt'] });
     const names = all.map(({ name }) => name);
     expect(new Set(names).size).toBe(names.length);
     expect(names).toEqual([...names].sort((x, y) => x.localeCompare(y)));
     // Each extension is its language's.
-    expect(all.map(({ extension }) => languageName(`a.${extension}`))).toEqual(names);
+    for (const { name, extension, extensions } of all) {
+      expect(extensions[0]).toBe(extension);
+      expect(new Set(extensions.map((e) => languageName(`a.${e}`)))).toEqual(new Set([name]));
+    }
   });
 });
 
