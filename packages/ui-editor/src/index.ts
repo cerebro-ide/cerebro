@@ -79,6 +79,7 @@ export {
   type CaretMouse,
 } from './carets.js';
 export { extendSelection, selectionSteps, shrinkSelection } from './extend-selection.js';
+export { editorOrderLines, orderLines } from './order-lines.js';
 export { duplicate, duplicateLines, editorDuplicate, inChangeableEditor } from './duplicate.js';
 export { historyNamesIn } from './history.js';
 export { fileLanguage, languageFor, languageName, languages } from './languages.js';

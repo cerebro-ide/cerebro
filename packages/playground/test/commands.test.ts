@@ -360,6 +360,8 @@ describe('the main menu', () => {
       'editor.toggleCase',
       'editor.joinLines',
       'edit.duplicate',
+      'edit.sortLines',
+      'edit.reverseLines',
     ]);
     expect(entries('main/view/tools')).toEqual([
       'view.tool.project',

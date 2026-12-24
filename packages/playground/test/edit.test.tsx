@@ -313,3 +313,19 @@ describe('Edit, with nothing to act on', () => {
     expect(enabled('paste')).toBe(true);
   });
 });
+
+describe('Sort Lines and Reverse Lines', () => {
+  it('put the lines of the code editor that had the focus in order', async () => {
+    const content = editor('b\na\nc');
+    const lines = () => [...content.querySelectorAll('.cm-line')].map((line) => line.textContent);
+    await userEvent.click(content);
+    commands.execute('edit.sortLines');
+    expect(lines()).toEqual(['a', 'b', 'c']);
+    expect(commands.get('edit.undo')?.text?.(undefined)).toBe('&Undo Sort Lines');
+    commands.execute('edit.reverseLines');
+    expect(lines()).toEqual(['c', 'b', 'a']);
+    expect(commands.get('edit.undo')?.text?.(undefined)).toBe('&Undo Reverse Lines');
+    await userEvent.click(field());
+    expect(commands.isEnabled('edit.sortLines')).toBe(false);
+  });
+});

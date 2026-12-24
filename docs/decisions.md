@@ -3743,6 +3743,10 @@ and in the editor its editor action takes the key. From Show Diff's Not yet (its
   platform/platform-resources). Undo says "Undo Duplicate Entire Lines".
   - **A difference:** IntelliJ leaves the caret at its column in the copy, inside the selection;
     CodeMirror's caret is a selection's end, so it's at the copy's end on the side it was on.
+- **Sort Lines and Reverse Lines** (added 2026-12-24), after it in the Edit menu, on no key, as
+  WebStorm's (from memory, a claim): each selection's whole lines, or the whole text without one. Claude's
+  choices, open to change: sorted with A and a together, digits by digit, not as numbers; one ending at a
+  line's start leaves that line out.
 
 ## Comment with Line Comment and Block Comment (2026-11-13)
 

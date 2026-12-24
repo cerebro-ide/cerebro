@@ -13,6 +13,7 @@ import { focusedElement } from '@cerebro-ide/jsx';
 import { signal } from '@cerebro-ide/reactive';
 import {
   editorDuplicate,
+  editorOrderLines,
   editorHistory,
   fileIn,
   historyNamesIn,
@@ -191,11 +192,13 @@ export function setupEdit(commands: CommandRegistry): void {
     });
   }
   // IntelliJ's `EditorDuplicate`, which its menu shows with no mnemonic, and `EditorDuplicateLines`,
-  // in no menu and bound to no key.
-  for (const [id, label, lines] of [
-    ['edit.duplicate', 'Duplicate Line or Selection', false],
-    ['edit.duplicateLines', 'Duplicate Entire Lines', true],
-  ] as const) {
+  // in no menu and bound to no key; Sort Lines and Reverse Lines, bound to none either.
+  for (const [id, label, change] of [
+    ['edit.duplicate', 'Duplicate Line or Selection', (at) => editorDuplicate(at)],
+    ['edit.duplicateLines', 'Duplicate Entire Lines', (at) => editorDuplicate(at, true)],
+    ['edit.sortLines', 'Sort Lines', (at) => editorOrderLines(at, 'sort')],
+    ['edit.reverseLines', 'Reverse Lines', (at) => editorOrderLines(at, 'reverse')],
+  ] as readonly (readonly [string, string, (at: HTMLElement) => unknown])[]) {
     commands.register({
       id,
       label,
@@ -207,7 +210,7 @@ export function setupEdit(commands: CommandRegistry): void {
         const focused = target();
         if (focused instanceof HTMLElement) {
           focused.focus();
-          editorDuplicate(focused, lines);
+          change(focused);
         }
       },
     });
