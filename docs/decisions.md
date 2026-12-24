@@ -5748,8 +5748,14 @@ recommendations", the library. The rest is Claude's choice, open to change.
   a heading's links in 160 ms (measured).
 - **A move is asked about before it's made,** and the library expects it made: the file is shown to
   it where it goes meanwhile, and its edits are given for where it is.
-- **Not yet:** links in a Markdown file to a file of another kind that's renamed (its own
-  language's server is asked, not Markdown's).
+- **Links to a file of any kind follow it** (added 2026-12-24): a README's to a script or a picture as
+  it's renamed or moved, alone or with its folder, and Find Usages of the file lists them (with the
+  lines with its name, when only documents link to it: they don't tell of a page's or a style
+  sheet's). Markdown's
+  server is asked of every rename, so it's started by one, and goes once idle as the others do.
+  Before, a folder moved with a document that links to a script in it had that link changed to go to
+  where the script had been.
+
 ## Keys go to the open popup (2026-12-22)
 
 Proposed from the known gaps; Ido (2026-12-22): "yes to both, i go with your recommendations".

@@ -816,6 +816,31 @@ describe('rename', () => {
     expect(await pool([fake('fails')]).willRename(root, file.path, `${root}/b.fake`)).toBeNull();
   });
 
+  it('asks Markdown’s server too as a file of any kind is renamed, once for each', async () => {
+    // Its links go to any file: another server's, or one no server knows.
+    const markdown: ServerSpec = {
+      ...fake('linked'),
+      languageOf: (path) => (path.endsWith('.md') ? 'markdown' : undefined),
+    };
+    const servers = pool([fake('silent'), markdown]);
+    const guide = `${root}/guide.md`;
+    for (const name of ['a.fake', 'a.png', 'a.md']) {
+      writeFileSync(`${root}/${name}`, 'x');
+      const to = `${root}/b-${name}`;
+      expect(await servers.willRename(root, `${root}/${name}`, to)).toEqual([
+        {
+          path: guide,
+          edits: [{ from: { line: 0, column: 0 }, to: { line: 0, column: 1 }, text: uriOf(to) }],
+        },
+      ]);
+    }
+    expect(await servers.fileUsages(root, `${root}/a.png`)).toEqual([
+      { path: guide, line: 0, column: 0, length: 1 },
+    ]);
+    rmSync(`${root}/a.png`);
+    rmSync(`${root}/a.md`);
+  });
+
   it('says why a server won’t rename, and nothing when it’s gone', async () => {
     const fails = pool([fake('fails')]);
     expect(await fails.renaming(root, file, at(0, 0))).toEqual({ refused: 'Not here.' });

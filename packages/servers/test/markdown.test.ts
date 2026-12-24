@@ -244,6 +244,31 @@ describe('Markdown’s server', () => {
     expect(await usages('docs/b.md', '# Bee')).toEqual(['docs/b.md:2']);
   });
 
+  it('gives the links to a file of another kind its new path, alone or with the document', async () => {
+    const root = project({
+      'README.md': '[a](src/a.ts#L3) ![p](src/p.png)\n\n[r]: src/a.ts\n',
+      'src/notes.md': '[a](a.ts) [out](../README.md)\n',
+      'src/a.ts': '// [no](p.png)\n',
+      'src/p.png': 'x',
+    });
+    const { client, uri, nameOf } = await start(root);
+    const move = (...files: [string, string][]) =>
+      client.sendRequest<WorkspaceEdit | null>('workspace/willRenameFiles', {
+        files: files.map(([from, to]) => ({ oldUri: uri(from), newUri: uri(to) })),
+      });
+    expect(changes(await move(['src/a.ts', 'src/b.ts']), nameOf)).toEqual({
+      'README.md': ['src/b.ts#L3', 'src/b.ts'],
+      'src/notes.md': ['b.ts'],
+    });
+    // Its folder's: what goes together stays as it's linked.
+    const all = ['a.ts', 'notes.md', 'p.png'];
+    const together = all.map((name): [string, string] => [`src/${name}`, `lib/deep/${name}`]);
+    expect(changes(await move(...together), nameOf)).toEqual({
+      'README.md': ['lib/deep/a.ts#L3', 'lib/deep/a.ts', 'lib/deep/p.png'],
+      'src/notes.md': ['../../README.md'],
+    });
+  });
+
   it('says which links go nowhere, again as files come, change and go', async () => {
     const root = project({ 'README.md': README, 'docs/guide.md': GUIDE, 'dot.png': 'x' });
     const { open, problems, watched, close } = await start(root);

@@ -14,7 +14,8 @@
 // refused by "fails", and "dies" exits as it's asked; the others answer none. "formats" formats
 // whole files, an edit that indents the first line; "fails" says it formats parts of them too, and
 // refuses a whole file, and answers a part with none; the others don't format. "fails" is told of
-// .fake files' renames, and answers them with an error.
+// .fake files' renames, and answers them with an error; "linked" of any file's, and answers with an
+// edit to guide.md beside the first, a line per file, its text the file's new URI.
 // Every message it gets is appended to the file named by its second argument.
 
 import { Buffer } from 'node:buffer';
@@ -48,7 +49,13 @@ const handle = (message) => {
               fileOperations: { willRename: { filters: [{ pattern: { glob: '**/*.fake' } }] } },
             },
           }
-        : {};
+        : mode === 'linked'
+          ? {
+              workspace: {
+                fileOperations: { willRename: { filters: [{ pattern: { glob: '**/*' } }] } },
+              },
+            }
+          : {};
     send({ id, result: { capabilities: { ...pulls, ...completes, ...formats, ...renames } } });
     // Asks what a server may ask of its client.
     send({
@@ -131,6 +138,14 @@ const handle = (message) => {
     if (mode === 'dies') process.exit(1);
     if (mode === 'fails') send({ id, error: { code: -32803, message: 'Not here.' } });
     else send({ id, result: null });
+  } else if (method === 'workspace/willRenameFiles' && mode === 'linked') {
+    const { files } = message.params;
+    const guide = files[0].oldUri.replace(/[^/]*$/, 'guide.md');
+    const edits = files.map(({ newUri }, line) => ({
+      range: { start: { line, character: 0 }, end: { line, character: 1 } },
+      newText: newUri,
+    }));
+    send({ id, result: { changes: { [guide]: edits } } });
   } else if (method === 'workspace/willRenameFiles') {
     send({ id, error: { code: -32603, message: 'no' } });
   } else if (method === 'textDocument/documentHighlight') {

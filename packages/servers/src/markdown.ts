@@ -183,7 +183,8 @@ export function serveMarkdown(input: Readable, output: Writable): void {
         workspace: {
           fileOperations: {
             willRename: {
-              filters: [{ pattern: { glob: '**/*.md', options: { ignoreCase: true } } }],
+              // Any file: a link may go to one of any kind.
+              filters: [{ pattern: { glob: '**/*' } }],
             },
           },
         },
@@ -307,7 +308,7 @@ export function serveMarkdown(input: Readable, output: Writable): void {
       newUri: URI.parse(newUri),
     }));
     for (const { oldUri, newUri } of moves) {
-      const document = await documentAt(oldUri);
+      const document = isMarkdown(oldUri.path) ? await documentAt(oldUri) : undefined;
       const key = newUri.toString();
       if (document) moving.set(key, TextDocument.create(key, 'markdown', 0, document.getText()));
     }
