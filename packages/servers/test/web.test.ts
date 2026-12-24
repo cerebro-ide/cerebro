@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -140,6 +140,24 @@ describe('JSON', () => {
     expect(texts(await snippets.ask('textDocument/completion', uri, 2, 2))).toContain(
       '"name": "$1"',
     );
+  });
+
+  it('says what a dependency is as it’s installed, and goes to it', async () => {
+    const { client, open, ask } = await start();
+    mkdirSync(join(root, 'node_modules/dep'), { recursive: true });
+    const own = join(root, 'node_modules/dep/package.json');
+    writeFileSync(own, '{ "version": "1.2.3" }');
+    const text = '{ "dependencies": { "dep": "1", "none": "1" } }';
+    const { uri } = await open('package.json', 'json', text);
+    expect(await ask('textDocument/hover', uri, 0, 22)).toEqual({
+      contents: { kind: 'markdown', value: '**dep** 1.2.3, installed' },
+      range: { start: { line: 0, character: 20 }, end: { line: 0, character: 25 } },
+    });
+    expect(await ask('textDocument/definition', uri, 0, 22)).toMatchObject({
+      uri: pathToFileURL(own).href,
+    });
+    expect(await ask('textDocument/definition', uri, 0, 34)).toBeNull();
+    client.dispose();
   });
 
   it('checks a file against SchemaStore’s schema for its name, once it has the catalog', async () => {

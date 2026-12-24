@@ -26,6 +26,7 @@ import {
   createConnection,
   DiagnosticSeverity,
   InsertTextFormat,
+  MarkupKind,
   StreamMessageReader,
   StreamMessageWriter,
   TextDocuments,
@@ -44,6 +45,7 @@ import { URI } from 'vscode-uri';
 import { isFile, isThere, pathOf, uriOf } from './addresses.js';
 import { stylesIn } from './html-styles.js';
 import { webServer } from './index.js';
+import { dependencyHover, jsonTarget } from './json-links.js';
 import { projectFiles } from './project-files.js';
 import { broken, linked, linksIn, relinked, type Link } from './web-links.js';
 
@@ -279,10 +281,20 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     for (const document of documents.all()) if (!isJSON(document)) void validate(document);
   });
 
-  connection.onHover(({ textDocument, position }) => {
+  connection.onHover(async ({ textDocument, position }) => {
     const document = documents.get(textDocument.uri);
     if (!document) return null;
-    if (isJSON(document)) return json.doHover(document, position, json.parseJSONDocument(document));
+    if (isJSON(document)) {
+      const parsed = json.parseJSONDocument(document);
+      const said = await dependencyHover(parsed, pathOf(document.uri), document.offsetAt(position));
+      if (!said) return json.doHover(document, position, parsed);
+      const { offset, length } = said.node;
+      const range = {
+        start: document.positionAt(offset),
+        end: document.positionAt(offset + length),
+      };
+      return { contents: { kind: MarkupKind.Markdown, value: said.text }, range };
+    }
     const at = sheetAt(textDocument.uri, position);
     if (at) return at.service.doHover(at.sheet, position, at.parsed);
     return html.doHover(document, position, html.parseHTMLDocument(document));
@@ -341,20 +353,28 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     format(textDocument.uri, range, options),
   );
 
+  /** A file's start, as a definition. */
+  const startOf = (path: string) => {
+    const start = { line: 0, character: 0 };
+    return { uri: uriOf(path).toString(), range: { start, end: start } };
+  };
+
   connection.onDefinition(async ({ textDocument, position }) => {
     const document = documents.get(textDocument.uri);
-    if (!document || isJSON(document)) return null;
+    if (!document) return null;
     const offset = document.offsetAt(position);
+    const from = pathOf(document.uri);
+    if (isJSON(document)) {
+      const target = await jsonTarget(json.parseJSONDocument(document), from, offset);
+      return target === undefined ? null : startOf(target);
+    }
     const link = links(document).find(
       ({ range }) =>
         document.offsetAt(range.start) <= offset && offset <= document.offsetAt(range.end),
     );
     if (link) {
-      const from = pathOf(document.uri);
       const found = await linked(link.path, from, folderOf(from), isFile);
-      if (!found) return null;
-      const start = { line: 0, character: 0 };
-      return { uri: uriOf(found.target).toString(), range: { start, end: start } };
+      return found ? startOf(found.target) : null;
     }
     const at = sheetAt(textDocument.uri, position);
     if (!at) return null;

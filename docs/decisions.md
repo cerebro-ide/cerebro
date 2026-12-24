@@ -2298,6 +2298,14 @@ editor, they give more. Claude's choices, open to change.
   - On this repository a rename takes 1.3 s to ask the first time, the servers starting, and 50 ms
     after (measured).
   - **Not yet:** `srcset`, `composes: a from './b.css'`, links to a folder.
+- **A `package.json`'s dependencies** (added 2026-12-24): resting on one says the version installed, what
+  it is and its site; a Ctrl+click goes to its own `package.json`, the nearest in a `node_modules`, as
+  Node finds it. So what an agent added is seen without leaving the file. WebStorm has both, from
+  memory, a claim; its latest version and its registry's word aren't asked for, as that sends the
+  project's packages' names out (Claude's choice, open to change).
+- **Paths in any JSON file** (added 2026-12-24), as `tsconfig.json`'s `extends` or `package.json`'s `main`:
+  a Ctrl+click goes to the file, from the file's folder or in a package.
+  - **Not yet:** following these when the file they go to is renamed; a warning for one that isn't there.
 - **From a class to its styles** (added 2026-12-24): Go to Declaration, a Ctrl+click and Quick Definition
   on a class or an id in HTML's and JSX's `class`, `className` and `id` go to the rules that name it, or
   list them by their selectors, as WebStorm's (from memory, a claim). JSX's strings within braces count

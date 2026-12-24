@@ -262,7 +262,7 @@ describe('the files a page or a style sheet links to', () => {
     expect(await goTo('index.html', '<b>')).toBeNull();
     expect(await goTo('css/main.css', '../a.png')).toBe('a.png');
     expect(await goTo('css/main.css', '--a)')).toBe('css/main.css');
-    expect(await goTo('a.json', 'a.png')).toBeNull();
+    expect(await goTo('a.json', 'a.png')).toBe('a.png');
     await open('../beside.css');
     expect(await goTo('../beside.css', 'beside')).not.toBeNull();
   });
