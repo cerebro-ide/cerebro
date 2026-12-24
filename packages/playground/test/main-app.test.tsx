@@ -2,6 +2,7 @@ import { Environments, type Tab } from '@cerebro-ide/layout';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { diffSource, type EditorDocument } from '@cerebro-ide/ui-editor';
+import { SHOW_DELAY } from '@cerebro-ide/ui-tooltip';
 import { keepEncoding } from '../src/chosen-encodings.js';
 import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/bookmarks.js';
 import { allDiffsTab, diffTab, revisionTab } from '../src/tab-ids.js';
@@ -3366,6 +3367,11 @@ describe('the Project view’s menu', () => {
     answer();
     await expect.poll(() => notifications.all.get(0)?.title).toBe('Reformat Code stopped');
     await expect.poll(() => item.hidden).toBe(true);
+    // Over as the pointer rested on it: no tooltip.
+    item.dispatchEvent(new PointerEvent('pointerenter', { clientX: 1 }));
+    await new Promise((resolve) => setTimeout(resolve, SHOW_DELAY + 100));
+    expect(document.querySelector('.cerebro-tooltip')).toBeNull();
+    item.dispatchEvent(new PointerEvent('pointerleave'));
     for (const method of ['fs.list', 'lsp.format']) answers.delete(method);
     if (!shown) await userEvent.click(stripe('project'));
   });
