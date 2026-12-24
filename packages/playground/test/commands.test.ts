@@ -564,7 +564,14 @@ describe('Search Everywhere', () => {
     commands().execute('action.find');
     await popupItems();
     await userEvent.keyboard('settings');
-    await expect.poll(popupItems).toEqual(['Settings…']);
+    await expect
+      .poll(popupItems)
+      .toEqual([
+        'Settings…',
+        'System Settings',
+        'Open project in',
+        'Save files if the IDE is idle for',
+      ]);
     expect(document.querySelector('.cerebro-popup-item__shortcut')?.textContent).toBe('Ctrl+Alt+S');
     await userEvent.keyboard('{Escape}');
     commands().execute('action.find');
@@ -577,8 +584,9 @@ describe('Search Everywhere', () => {
     expect(tabs()).toContain('untitled-4');
     commands().execute('action.find');
     await popupItems();
+    // Not Go to File, but a setting with those words.
     await userEvent.keyboard('go to file');
-    await expect.poll(popupItems).toEqual([]);
+    await expect.poll(popupItems).toEqual(['Go to the next file after reaching last change']);
     await userEvent.keyboard('{Escape}');
     commands().execute('editor.closeAll', context());
   });

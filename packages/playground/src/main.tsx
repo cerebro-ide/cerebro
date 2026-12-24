@@ -334,7 +334,7 @@ import {
   globalSettings,
   lineSeparatorFor,
   registry as settingsRegistry,
-  save as saveSettings,
+  change as changeSetting,
   settingsFor,
   pairsTyped,
   stickyLinesMost,
@@ -2193,9 +2193,7 @@ indentItem(
     visible: (context) => !detecting(fileSettings(context as string)) || hasOwnIndent(context),
     run: (context) => {
       const settings = fileSettings(context as string);
-      const scope = settings.scopeOf('editor.detectIndent') ?? 'global';
-      settings.layers[scope].set('editor.detectIndent', !detecting(settings));
-      saveSettings(settings, [scope]);
+      changeSetting(settings, 'editor.detectIndent', !detecting(settings));
     },
   },
   'b',
@@ -2223,10 +2221,7 @@ editorConfigItem({
   id: 'codeStyle.disableEditorConfig',
   label: 'Disable EditorConfig',
   run: (context) => {
-    const settings = fileSettings(context as string);
-    const scope = settings.scopeOf('editor.editorConfig') ?? 'global';
-    settings.layers[scope].set('editor.editorConfig', false);
-    saveSettings(settings, [scope]);
+    changeSetting(fileSettings(context as string), 'editor.editorConfig', false);
   },
 });
 /** Whether files' own indents are used, as `settings` say. */

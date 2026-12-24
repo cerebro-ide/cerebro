@@ -111,6 +111,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The installer (2026-12-22)](#the-installer-2026-12-22): electron-builder; NSIS for Windows, a disk image for macOS, an AppImage for Linux; unsigned for now; made and tested by a workflow run by hand
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
+- [Settings in Find Action (2026-12-24)](#settings-in-find-action-2026-12-24): found after the actions; on or off turned there, any other opened in Settings
 - [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's and Jest's, one, a group or a whole file, in the file's tab of the Terminal
 - [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
@@ -5989,6 +5990,21 @@ sessions belong to the project, many to it, each knowing where it's working now.
 - **Not yet** (the design's, to come): the usage limits (the status line's alone); the
   state of sessions started outside Cerebro (no hooks of its own reach them; Session History finds
   them, 2026-12-23).
+
+## Settings in Find Action (2026-12-24)
+
+WebStorm parity: Find Action lists options too, from memory, a claim. Claude's choices, open to change.
+
+- **After the actions, once something's typed,** in Find Action and among All's actions: Settings' pages
+  whose title has every word typed, then the settings whose title, with its pages' titles, has them.
+  Whole words' letters, as Settings' own search, not the actions' looser match: a setting's title is a
+  sentence, and most words' letters are found in one in order.
+- **One that's on or off** says which, with a check mark when on, and choosing it turns it there and then,
+  the list staying, as WebStorm's switch does. It's turned where it's set (the worktree, the repository),
+  else for all projects, as the status bar's Indents Detection is.
+- **Any other setting, and a page,** opens Settings there, the setting with the focus.
+- **Not yet:** the choices of a list of values, in Find Action itself; what's on the Keymap and Plugins
+  pages.
 
 ## Tests run from the gutter (2026-12-24)
 
