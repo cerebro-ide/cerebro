@@ -311,6 +311,31 @@ describe('TreeView', () => {
     expect(tree.scrollTop).toBe(1200);
   });
 
+  it('takes a click on a row while it’s scrolled and its rows change, then draws them', async () => {
+    const { model, tree, row } = await mount(100);
+    model.expand({ path: 'big', folder: true });
+    await settle();
+    const pressed = row('big/file-00005.ts');
+    // As a file written, and a scroll whose event comes late, between a press and its release.
+    const between = vi.fn(() => {
+      setTimeout(() => {
+        tree.scrollTop = 9;
+        tree.dispatchEvent(new Event('scroll'));
+        void model.refresh();
+      }, 20);
+    });
+    tree.addEventListener('pointerdown', between, { once: true });
+    await userEvent.click(pressed, { delay: 150 });
+    expect(between).toHaveBeenCalledOnce();
+    expect(model.selected).toBe('big/file-00005.ts');
+    await expect.poll(() => row('big/file-00005.ts') === pressed).toBe(false);
+    // The rows scrolled to, once more; a press on the scrollbar holds none.
+    tree.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    tree.scrollTop = 1200;
+    tree.dispatchEvent(new Event('scroll'));
+    await expect.poll(() => row('big/file-00060.ts')).not.toBeNull();
+  });
+
   it('selects the first row in view when the keys focus it, scrolled, without going to the top', async () => {
     const { model, tree } = await mount(100);
     model.expand({ path: 'big', folder: true });

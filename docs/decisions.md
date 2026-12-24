@@ -1123,6 +1123,10 @@ to change:
   folders), the view (virtualisation, keys, mouse, real input), the host listing a real folder, and
   e2e: a throwaway repository's tree, a folder opened, a file opened. Fails without the host's
   files.
+- **Rows stay as drawn while one is pressed** (added 2026-12-24), in every tree: a press and its release
+  make a click only on the same element, and every scroll and every file changed drew all the rows
+  anew. On macOS's CI a scroll of 9 px between the two lost a click in the Commit window; a file an
+  agent writes would have too. A scroll within the same rows draws none again.
 
 ## Creating and removing worktrees (2026-10-26)
 
