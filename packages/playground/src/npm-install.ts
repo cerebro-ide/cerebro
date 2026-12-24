@@ -63,7 +63,9 @@ export function setupNpmInstall(
   const look = async (worktree: string, name: string) => {
     const host = hostFor(worktree) as Host;
     const lacking = (await host.request('npm.lacking', { path: worktree })) as Lacking;
-    const manager = lacking && (await managerOf(host, worktree, worktree));
+    tell(worktree, name, lacking, lacking && (await managerOf(host, worktree, worktree)));
+  };
+  const tell = (worktree: string, name: string, lacking: Lacking, manager: string | null) => {
     const before = last.get(worktree);
     const key = String(lacking);
     if (before?.lacking === key) return;
