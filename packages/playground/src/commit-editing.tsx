@@ -20,10 +20,12 @@ import { currentBranch } from './git-fields.js';
 import { interactivelyRebase } from './interactive-rebase.js';
 import { oneCommit, type LogCommit, type LogCommitContext } from './git-log.js';
 import { shortenText } from './log-paths.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { PROTECTED } from './push.js';
 import { resetting } from './reset.js';
 import { refreshAll } from './shelf.js';
+
+const notifications = notificationsOf('commits');
 
 /** What's done: a commit edited, a fixup or squash commit made for it, or a rebase from it. */
 type Editing = 'reword' | 'drop' | 'fixup' | 'squash' | 'squashCommits' | 'rebase';

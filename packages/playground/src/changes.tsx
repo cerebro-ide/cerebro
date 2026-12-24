@@ -58,19 +58,29 @@ import { branchName, natural } from './git-refs.js';
 import { isFavorite, repositoryOf } from './branch-favorites.js';
 import { directoryTree } from './directory-tree.js';
 import { BEFORE_SESSION, fileAmong } from './diff-viewer.js';
-import { allDiffsOf, allDiffsTab, diffPath, diffTab, revisionOf, type Range } from './tab-ids.js';
+import {
+  allDiffsOf,
+  allDiffsTab,
+  diffPath,
+  diffTab,
+  isBlankDiff,
+  revisionOf,
+  type Range,
+} from './tab-ids.js';
 import type { Occurrences } from './find-window.js';
 import { fileIcon, folderIcon } from './file-icons.js';
 import { setFileStatuses } from './file-status.js';
 import { favoriteIcon, icon } from './icons.js';
 import { carets } from './navigation.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { openPush } from './push.js';
 import { stateOf } from './repository-state.js';
 import { flipReviewed, isReviewed, type Reviewed, type SessionChange } from './reviewed.js';
 import { SearchHistory } from './search-history.js';
 import { globalSettings } from './settings.js';
 import { tidyFiles, tidyingIn } from './tidy.js';
+
+const notifications = notificationsOf('commits');
 
 export interface Change {
   path: string;
@@ -117,6 +127,7 @@ export const fileTab = (worktree: string, path: string): Tab => ({
  */
 export function tabPath(tabId: string): string | undefined {
   if (compareRefs(tabId) || allDiffsOf(tabId) || sessionOf(tabId) !== undefined) return undefined;
+  if (isBlankDiff(tabId)) return undefined;
   return diffPath(tabId) ?? revisionOf(tabId)?.path ?? tabId;
 }
 
@@ -124,6 +135,7 @@ export function tabPath(tabId: string): string | undefined {
 export function tabIcon(tabId: string): Node {
   if (sessionOf(tabId) !== undefined) return icon('agent');
   if (compareRefs(tabId) || allDiffsOf(tabId) || diffPath(tabId) !== undefined) return icon('diff');
+  if (isBlankDiff(tabId)) return icon('diff');
   return fileIcon(tabPath(tabId) as string);
 }
 

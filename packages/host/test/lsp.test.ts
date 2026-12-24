@@ -13,7 +13,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { pythonServer, ruffServer, type ServerSpec } from '@cerebro-ide/servers';
+import {
+  pythonServer,
+  ruffServer,
+  typescriptServer,
+  webServer,
+  type ServerSpec,
+} from '@cerebro-ide/servers';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   LanguageServer,
@@ -551,6 +557,107 @@ describe('completions', () => {
       incomplete: false,
       items: [],
     });
+  });
+});
+
+describe('a page’s scripts', () => {
+  const page = [
+    '<style>a {}</style>',
+    '<button onclick="show(total); return false">Show</button>',
+    '<script>',
+    '  /** Shows it. */',
+    '  function show(n) { const kept = n; return document.title + n; }',
+    '  const total = 1;',
+    '  let wrong = ;',
+    '  tot',
+    '  const s = helper();',
+    '</script>',
+  ].join('\n');
+  /** Pages from a fake server, whose problem is at their first character; scripts from TypeScript's. */
+  const specs = (mode = 'pulls'): ServerSpec[] => {
+    const { embeds } = webServer();
+    return [
+      typescriptServer(),
+      {
+        ...fake(mode),
+        languageOf: (path) => (path.endsWith('.html') ? 'html' : undefined),
+        ...(embeds ? { embeds } : {}),
+      },
+    ];
+  };
+  const folder = `${root}/pages`;
+  const html = { path: `${folder}/a.html`, text: page };
+  const place = (path: string, line: number, column: number) => ({ path, line, column });
+
+  it('are asked about of TypeScript’s server, at the page’s places', async () => {
+    mkdirSync(folder, { recursive: true });
+    const servers = pool(specs(), { patience: 30_000, problemsPatience: 30_000 });
+    // Another page with the same names is apart from it.
+    const other = { path: `${folder}/b.html`, text: page };
+    expect(await servers.definitions(folder, other, at(1, 18))).toHaveLength(1);
+    expect(await servers.definitions(folder, html, at(1, 18))).toMatchObject([
+      place(html.path, 4, 11),
+    ]);
+    expect((await servers.hover(folder, html, at(1, 18)))?.text).toContain('Shows it.');
+    // From the script to the handler that calls it, and renamed in both.
+    expect(await servers.usages(folder, html, at(4, 12))).toMatchObject([place(html.path, 1, 17)]);
+    const renamed = (await servers.rename(folder, html, at(4, 12), 'open')) as FileEdits[];
+    expect(renamed.map(({ path, edits }) => [path, edits.map((e) => e.from.line).sort()])).toEqual([
+      [html.path, [1, 4]],
+    ]);
+    // The page's own problem, and the script's: not `return` in the handler, nor a name unused.
+    const problems = await servers.problems(folder, html);
+    expect(problems?.map(({ message, from }) => [message, from.line])).toEqual([
+      ['pulled', 0],
+      ['Expression expected.', 6],
+    ]);
+    // Elsewhere, the page's server is asked.
+    expect(await servers.contextActions(folder, html, at(0, 1))).toMatchObject([
+      { title: 'pulled' },
+    ]);
+  }, 60_000);
+
+  it('are completed, with what TypeScript’s server tells more of', async () => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'jsconfig.json'), '{}');
+    writeFileSync(join(folder, 'helper.js'), 'export function helper() {}\n');
+    const servers = pool(specs(), { patience: 30_000 });
+    const items = (await servers.completions(folder, html, at(7, 5)))?.items ?? [];
+    const total = items.find(({ label }) => label === 'total');
+    expect(await servers.completionDetails(folder, html.path, total?.resolve)).toMatchObject({
+      documentation: expect.stringContaining('const total') as string,
+    });
+    // None whose import would go to the page's top.
+    expect(items.filter(({ description }) => description !== undefined)).toEqual([]);
+  }, 60_000);
+
+  it('have the fixes that change nothing outside them', async () => {
+    // The fake's fix changes the first character.
+    const fixes = (has: (place: { column: number }) => boolean) =>
+      pool([
+        fake('pulls'),
+        {
+          ...fake('pushes'),
+          languageOf: () => 'html',
+          embeds: {
+            server: 'fake-pulls',
+            languageId: 'fake',
+            in: () => Promise.resolve({ text: 'x', has, shows: () => true }),
+          },
+        },
+      ]).contextActions(folder, html, at(0, 0));
+    expect(await fixes(() => true)).toMatchObject([{ title: 'pulled' }]);
+    expect(await fixes(({ column }) => column === 0)).toEqual([]);
+  });
+
+  it('have no answers without TypeScript’s server; nor a page without any', async () => {
+    const alone = pool(specs().slice(1));
+    expect((await alone.problems(folder, html))?.map((p) => p.message)).toEqual(['pulled']);
+    expect(await alone.hover(folder, html, at(4, 12))).toBeNull();
+    const none = { path: html.path, text: '<p>x</p>' };
+    const servers = pool(specs());
+    expect((await servers.problems(folder, none))?.map((p) => p.message)).toEqual(['pulled']);
+    expect(servers.size).toBe(1);
   });
 });
 

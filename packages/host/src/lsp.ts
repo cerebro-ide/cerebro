@@ -15,7 +15,7 @@ import { posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Connection, ErrorCodes, ResponseError } from '@cerebro-ide/protocol';
 import { frame, FrameReader } from './framing.js';
-import { serverFor, servers, type ServerSpec } from '@cerebro-ide/servers';
+import { serverFor, servers, type Embedded, type ServerSpec } from '@cerebro-ide/servers';
 import { filesUnder } from './files.js';
 import { definitionsOf, type AskDefinitions, type Definition } from './code-vision.js';
 import {
@@ -1646,14 +1646,14 @@ export class LanguageServers {
 
   /** Where the symbol at a place is defined; null when no server answers in time. */
   definitions(worktree: string, file: OpenFile, at: Located): Promise<Located[] | null> {
-    return this.#ask(worktree, file.path, (server, languageId) =>
+    return this.#askAt(worktree, file, at, (server, languageId, file) =>
       server.definitions(file, languageId, at),
     );
   }
 
   /** Where the symbol at a place is defined, with its lines; null when no server answers in time. */
   definitionSpans(worktree: string, file: OpenFile, at: Located): Promise<Defined[] | null> {
-    return this.#ask(worktree, file.path, (server, languageId) =>
+    return this.#askAt(worktree, file, at, (server, languageId, file) =>
       server.definitionSpans(file, languageId, at),
     );
   }
@@ -1663,7 +1663,7 @@ export class LanguageServers {
    * answers in time.
    */
   implementations(worktree: string, file: OpenFile, at: Located): Promise<Located[] | null> {
-    return this.#ask(worktree, file.path, async (server, languageId) => {
+    return this.#askAt(worktree, file, at, async (server, languageId, file) => {
       const found = await server.implementations(file, languageId, at);
       return found.length > 1 ? server.named(found, languageId, true) : found;
     });
@@ -1671,45 +1671,55 @@ export class LanguageServers {
 
   /** Where the type of the symbol at a place is defined; null when no server answers in time. */
   typeDefinitions(worktree: string, file: OpenFile, at: Located): Promise<Located[] | null> {
-    return this.#ask(worktree, file.path, (server, languageId) =>
+    return this.#askAt(worktree, file, at, (server, languageId, file) =>
       server.typeDefinitions(file, languageId, at),
     );
   }
 
   /** Where the symbol at a place is used, and which write to it; null when no server answers in time. */
   usages(worktree: string, file: OpenFile, at: Located): Promise<Located[] | null> {
-    return this.#ask(worktree, file.path, async (server, languageId) =>
+    return this.#askAt(worktree, file, at, async (server, languageId, file) =>
       server.withWrites(await server.usages(file, languageId, at), languageId),
     );
   }
 
   /** Where the symbol at a place is in its file; null when no server answers in time. */
   highlights(worktree: string, file: OpenFile, at: Located): Promise<Highlight[] | null> {
-    return this.#ask(worktree, file.path, (server, languageId) =>
+    return this.#askAt(worktree, file, at, (server, languageId, file) =>
       server.highlights(file, languageId, at),
     );
   }
 
   /** A file's problems, from its server; null when there's none, or no answer in time. */
-  problems(worktree: string, file: OpenFile): Promise<Problem[] | null> {
-    return this.#ask(
-      worktree,
-      file.path,
-      (server, languageId) => server.problems(file, languageId),
-      this.options.problemsPatience ?? PROBLEMS_PATIENCE,
-    );
+  async problems(worktree: string, file: OpenFile): Promise<Problem[] | null> {
+    const patience = this.options.problemsPatience ?? PROBLEMS_PATIENCE;
+    const [own, inside] = await Promise.all([
+      this.#ask(
+        worktree,
+        file.path,
+        (server, languageId) => server.problems(file, languageId),
+        patience,
+      ),
+      this.#answered(async () => {
+        const found = await this.#embedded(worktree, file);
+        if (!found) return undefined;
+        const problems = await found.server.problems(found.file, found.languageId);
+        return problems.filter((problem) => found.embedded.shows(problem));
+      }, patience),
+    ]);
+    return own && inside ? [...own, ...inside] : (own ?? inside);
   }
 
   /** What a server says of the symbol at a place; null when it says nothing, or not in time. */
   hover(worktree: string, file: OpenFile, at: Located): Promise<Hover | null> {
-    return this.#ask(worktree, file.path, (server, languageId) =>
+    return this.#askAt(worktree, file, at, (server, languageId, file) =>
       server.hover(file, languageId, at),
     );
   }
 
   /** What's called at a place; null when it's in no call, or no server answers in time. */
   signatures(worktree: string, file: OpenFile, at: Located): Promise<Signatures | null> {
-    return this.#ask(worktree, file.path, (server, languageId) =>
+    return this.#askAt(worktree, file, at, (server, languageId, file) =>
       server.signatures(file, languageId, at),
     );
   }
@@ -1720,7 +1730,7 @@ export class LanguageServers {
     file: OpenFile,
     at: Located,
   ): Promise<Renaming | { refused: string } | null> {
-    return this.#ask(worktree, file.path, (server, languageId) =>
+    return this.#askAt(worktree, file, at, (server, languageId, file) =>
       server.renaming(file, languageId, at),
     );
   }
@@ -1732,7 +1742,7 @@ export class LanguageServers {
     at: Located,
     name: string,
   ): Promise<FileEdits[] | { refused: string } | null> {
-    return this.#ask(worktree, file.path, (server, languageId) =>
+    return this.#askAt(worktree, file, at, (server, languageId, file) =>
       server.rename(file, languageId, at, name),
     );
   }
@@ -1833,9 +1843,12 @@ export class LanguageServers {
 
   /** What a server offers to complete at a place; null when none answers in time. */
   completions(worktree: string, file: OpenFile, at: Located): Promise<Completions | null> {
-    return this.#ask(worktree, file.path, (server, languageId) =>
-      server.completions(file, languageId, at),
-    );
+    return this.#askAt(worktree, file, at, async (server, languageId, file, embedded) => {
+      const found = await server.completions(file, languageId, at);
+      if (!embedded) return found;
+      // Not a name to import (it has the module it's from): its import would go to the page's top.
+      return { ...found, items: found.items.filter((item) => item.description === undefined) };
+    });
   }
 
   /** The function or method at a place, for Call Hierarchy; null when no server answers in time. */
@@ -1861,6 +1874,14 @@ export class LanguageServers {
     path: string,
     item: unknown,
   ): Promise<CompletionDetails | null> {
+    // In a file with another language in it, that one's: only its server tells more (`resolve`).
+    const embeds = serverFor(path, this.specs)?.spec.embeds;
+    const spec = this.specs.find(({ id }) => id === embeds?.server);
+    if (embeds && spec) {
+      return this.#answered(() =>
+        this.#started(worktree, spec).completionDetails(item, embeds.languageId),
+      );
+    }
     return this.#ask(worktree, path, (server, languageId) =>
       server.completionDetails(item, languageId),
     );
@@ -1868,9 +1889,15 @@ export class LanguageServers {
 
   /** What Alt+Enter offers at a place; null when no server answers in time. */
   contextActions(worktree: string, file: OpenFile, at: Located): Promise<ContextAction[] | null> {
-    return this.#ask(worktree, file.path, (server, languageId) =>
-      server.contextActions(file, languageId, at),
-    );
+    return this.#askAt(worktree, file, at, async (server, languageId, file, embedded) => {
+      const found = await server.contextActions(file, languageId, at);
+      // One that changes the page outside its scripts (an import at its top) isn't offered.
+      return embedded
+        ? found.filter(({ edits }) =>
+            edits.every((edit) => embedded.has(edit.from) && embedded.has(edit.to)),
+          )
+        : found;
+    });
   }
 
   /** The edits that organize a file's imports; null when no server answers in time. */
@@ -2009,6 +2036,52 @@ export class LanguageServers {
     );
   }
 
+  /** The server for what's of another language in a file, and that part of it; none without any. */
+  async #embedded(
+    worktree: string,
+    file: OpenFile,
+  ): Promise<
+    { server: LanguageServer; languageId: string; file: OpenFile; embedded: Embedded } | undefined
+  > {
+    const embeds = serverFor(file.path, this.specs)?.spec.embeds;
+    const spec = this.specs.find(({ id }) => id === embeds?.server);
+    if (!embeds || !spec) return undefined;
+    const embedded = await embeds.in(file.path, file.text);
+    if (!embedded) return undefined;
+    return {
+      server: this.#started(worktree, spec),
+      languageId: embeds.languageId,
+      file: { path: file.path, text: embedded.text },
+      embedded,
+    };
+  }
+
+  /**
+   * A question about a place in a file, to its server, or to the one for the language it's in there
+   * (a page's script), with the file as that one has it.
+   */
+  async #askAt<T>(
+    worktree: string,
+    file: OpenFile,
+    at: Located,
+    question: (
+      server: LanguageServer,
+      languageId: string,
+      file: OpenFile,
+      embedded?: Embedded,
+    ) => Promise<T>,
+  ): Promise<T | null> {
+    const found = await this.#embedded(worktree, file);
+    if (!found?.embedded.has(at)) {
+      return this.#ask(worktree, file.path, (server, languageId) =>
+        question(server, languageId, file),
+      );
+    }
+    return this.#answered(() =>
+      question(found.server, found.languageId, found.file, found.embedded),
+    );
+  }
+
   /** A question to the server of a file, given up on after `patience`, or if it fails: null. */
   async #ask<T>(
     worktree: string,
@@ -2018,9 +2091,16 @@ export class LanguageServers {
   ): Promise<T | null> {
     const found = this.serverFor(worktree, path);
     if (!found) return null;
+    return this.#answered(() => question(found.server, found.languageId), patience);
+  }
+
+  /** An answer, given up on after `patience`, or if it fails: null. */
+  async #answered<T>(
+    asking: () => Promise<T | undefined>,
+    patience = this.options.patience ?? PATIENCE,
+  ): Promise<T | null> {
     try {
-      const answer = await within(question(found.server, found.languageId), patience);
-      return answer ?? null;
+      return (await within(asking(), patience)) ?? null;
     } catch {
       return null;
     }

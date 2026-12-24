@@ -416,6 +416,8 @@ export interface DiffViewerProps {
   navigation?: ((button: (command: string) => Node) => Child) | undefined;
   /** Makes the right side editable: called with its text as it's edited. */
   onEdit?: (text: string) => void;
+  /** Makes the left side editable too (`DiffEditorProps`). */
+  onEditOriginal?: (text: string) => void;
   /** The file's review notes, on the right side. */
   notes?: DiffNotesProps;
   /** The side that's the file as it is (`DiffEditorProps`). */
@@ -516,12 +518,14 @@ export const fileAmong = (element: Element | null): string | undefined =>
 export function DiffViewer(props: DiffViewerProps): Node {
   const { services, within } = props;
   const control = signal<DiffControl | undefined>(undefined);
+  const { onEdit, onEditOriginal } = props;
+  /** The two texts as edited here: what another viewer starts with. */
+  const texts = { original: props.original, text: props.text };
   const editors = () => {
     // The viewer chosen, made again when another is.
     const shared = {
       path: props.path,
-      original: props.original,
-      text: props.text,
+      ...texts,
       fontSize: props.fontSize,
       tabSize: props.tabSize,
       todos: todosFound,
@@ -541,7 +545,22 @@ export function DiffViewer(props: DiffViewerProps): Node {
         if (props.focus) diff.focus();
       },
       ...(props.scrollTo ? { scrollTo: props.scrollTo } : {}),
-      ...(props.onEdit ? { onEdit: props.onEdit } : {}),
+      ...(onEdit
+        ? {
+            onEdit: (text: string) => {
+              texts.text = text;
+              onEdit(text);
+            },
+          }
+        : {}),
+      ...(onEditOriginal
+        ? {
+            onEditOriginal: (text: string) => {
+              texts.original = text;
+              onEditOriginal(text);
+            },
+          }
+        : {}),
       ...(props.fileSide ? { fileSide: props.fileSide } : {}),
       ...(props.scopes ? { scopes: props.scopes } : {}),
       ...(props.problems ? { problems: props.problems } : {}),
@@ -882,6 +901,24 @@ export function otherFile(range: { from: string }, path: string): string | undef
   return right === undefined || left === undefined
     ? undefined
     : left + path.slice(decodeURIComponent(right).length);
+}
+
+/**
+ * A diff of two files the other way round, as IntelliJ's Swap Sides: the file and the range of it;
+ * none for any other diff. The one on the right is edited, if it's in the worktree.
+ */
+export function sidesSwapped(
+  worktree: string,
+  path: string,
+  range: { from: string; swapped?: true } | undefined,
+): { path: string; range: { from: string; swapped?: true } } | undefined {
+  if (!range?.from.startsWith(FILE)) return undefined;
+  const { from } = range;
+  if (range.swapped) return { path, range: { from } };
+  const other = from.slice(FILE.length);
+  return other.startsWith(`${worktree}/`)
+    ? { path: other.slice(worktree.length + 1), range: { from: `${FILE}${worktree}/${path}` } }
+    : { path, range: { from, swapped: true } };
 }
 
 /** Two files' names to tell them apart: where they're the same, with their folders' up to the first that isn't. */

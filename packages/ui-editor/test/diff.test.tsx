@@ -138,6 +138,21 @@ describe('the diff editor', () => {
     expect(getComputedStyle(scrollers[1] as Element).fontSize).toBe('16px');
   });
 
+  it('edits both sides, where the left is given to edit too', async () => {
+    const onEdit = vi.fn();
+    const onEditOriginal = vi.fn();
+    const root = mount({ path: '', original: '', text: '', onEdit, onEditOriginal });
+    const [left, right] = sides(root) as [Element, Element];
+    await userEvent.click(left.querySelector('.cm-line') as Element);
+    await userEvent.keyboard('same');
+    expect(onEditOriginal).toHaveBeenLastCalledWith('same');
+    expect(onEdit).not.toHaveBeenCalled();
+    await userEvent.click(right.querySelector('.cm-line') as Element);
+    await userEvent.keyboard('same!');
+    expect(onEdit).toHaveBeenLastCalledWith('same!');
+    await expect.poll(() => right.querySelector('.cm-diff-word-inserted')?.textContent).toBe('!');
+  });
+
   it('merges into the right side: typed into, or taking the left’s change by its arrow', async () => {
     const onEdit = vi.fn();
     const root = mount({ path: 'a.txt', original: 'disk\nsame', text: 'memory\nsame', onEdit });

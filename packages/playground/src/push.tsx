@@ -41,8 +41,10 @@ import {
   type LogCommit,
   type LogCommitContext,
 } from './git-log.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { updateProject } from './update.js';
+
+const notifications = notificationsOf('push');
 
 /** What a push of the checked-out branch sends: the host's `git.outgoing`. */
 interface Outgoing {

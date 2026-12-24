@@ -307,6 +307,7 @@ describe('Open on GitHub, as IntelliJ’s GitHub plugin', () => {
       title: 'Cannot open in browser',
       content: 'Cannot retrieve latest revision for file',
       type: 'error',
+      kind: 'git',
     });
     notify.mockRestore();
   });

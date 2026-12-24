@@ -17,6 +17,7 @@ import {
   setupDiffViewer,
   sideTitles,
   type DiffMove,
+  type DiffViewerProps,
 } from '../src/diff-viewer.js';
 
 /** Set up afresh, as a new session reads the toggles kept. */
@@ -45,7 +46,11 @@ const original = Array.from({ length: 60 }, (_, i) => `line ${String(i)}`);
 const text = original.with(10, 'one').with(30, 'two').with(50, 'three');
 
 /** With the keymap given, a plain one, or none (null). */
-function mount(keymap: Keymap | null = new Keymap('other'), move?: DiffMove) {
+function mount(
+  keymap: Keymap | null = new Keymap('other'),
+  move?: DiffMove,
+  edits: Pick<DiffViewerProps, 'onEdit'> = {},
+) {
   const loaded = load(keymap, move);
   const { services } = loaded;
   const box = document.createElement('div');
@@ -61,6 +66,7 @@ function mount(keymap: Keymap | null = new Keymap('other'), move?: DiffMove) {
         text={text.join('\n')}
         fontSize={() => 13}
         tabSize={() => 4}
+        {...edits}
       />
     ),
     box,
@@ -353,6 +359,23 @@ describe('a diff’s toolbar', () => {
     expect(shadow().querySelector('.cm-diff-unified')).not.toBeNull();
     await userEvent.click(button('diff.sideBySide'));
     await expect.poll(() => shadow().querySelector('.cm-diff-b')).not.toBeNull();
+  });
+
+  it('keeps what was edited as the viewer’s switched', async () => {
+    const onEdit = vi.fn();
+    mount(undefined, undefined, { onEdit });
+    // The first change taken: the right's line 10 is the left's.
+    await expect.poll(() => shadow().querySelector('.cm-diff-take')).not.toBeNull();
+    await userEvent.click(shadow().querySelector('.cm-diff-take') as Element);
+    const edited = original.with(30, 'two').with(50, 'three').join('\n');
+    expect(onEdit).toHaveBeenLastCalledWith(edited);
+    await userEvent.click(button('diff.unified'));
+    await expect.poll(() => shadow().querySelector('.cm-diff-unified')).not.toBeNull();
+    expect(shadow().textContent).toContain('two');
+    expect(shadow().textContent).not.toContain('one');
+    await userEvent.click(button('diff.sideBySide'));
+    await expect.poll(() => shadow().querySelector('.cm-diff-b')).not.toBeNull();
+    expect(shadow().querySelector('.cm-diff-b')?.textContent).not.toContain('one');
   });
 
   it('starts as before when the toggles can’t be read or kept', () => {

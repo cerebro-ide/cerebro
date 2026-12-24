@@ -10,8 +10,10 @@ import { signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import type { Change } from './changes.js';
 import type { Host } from './environments.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { fileManagerLabel } from './select-in.js';
+
+const notifications = notificationsOf('shelf');
 
 /** What a patch is made of: a commit's changes, or the working tree's, in some files or all of them. */
 export interface PatchRequest {

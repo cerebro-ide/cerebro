@@ -259,7 +259,7 @@
   --cerebro-island-radius: 8px;
 }
 
-/* Compact Mode: the bars, the tabs and the trees' rows lower, for more of what they're around. */
+/* Compact Mode: the bars, the tabs, and the trees', menus' and popups' rows lower, for more of what they're around. */
 :root.cerebro-compact {
   --cerebro-stripe-size: 32px;
   --cerebro-stripe-button: 26px;
@@ -273,6 +273,7 @@
   --cerebro-toolbar-button: 26px;
   --cerebro-env-tab-height: 28px;
   --cerebro-tree-row: 20px;
+  --cerebro-menu-item-height: 22px;
 }
 
 [data-cerebro-theme='light'] {

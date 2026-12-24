@@ -102,6 +102,8 @@ export interface DiffEditorProps extends Appearance, DiffNotesProps {
   highlight?: () => HighlightPolicy;
   /** Makes the right side editable, to merge into it: called with its text as it's edited. */
   onEdit?: (text: string) => void;
+  /** Makes the left side editable too, side by side: called with its text as it's edited. */
+  onEditOriginal?: (text: string) => void;
   /** Given the diff's controls, once it shows. */
   control?: (diff: DiffControl) => void;
   /**
@@ -444,7 +446,7 @@ export function annotations(ask: () => AskAnnotation | undefined): {
   };
 }
 
-/** A diff of one file: read-only, or editable on the right to merge. */
+/** A diff of one file: read-only, or editable on the right to merge, or on both sides. */
 export function DiffEditor(props: DiffEditorProps): Node {
   const container = document.createElement('div');
   container.className = 'cerebro-editor-diff';
@@ -534,7 +536,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
       ],
     });
   const views = {
-    a: pane('a', props.original, settings[0]),
+    a: pane('a', props.original, settings[0], props.onEditOriginal),
     b: pane('b', props.text, settings[1], props.onEdit),
   };
   for (const side of ['a', 'b'] as const) {

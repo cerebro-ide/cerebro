@@ -15,9 +15,11 @@ import { editFiles, saveAll, type FileEdits } from './documents.js';
 import { active, hostFor, type Host } from './environments.js';
 import type { Moved } from './kept-lists.js';
 import { EDITOR_ACTIONS } from './keymaps.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { editorHas, runInEditor } from './editor-actions.js';
 import { projectTarget, selectNew, type FileNode } from './project.js';
+
+const notifications = notificationsOf('files');
 
 export interface RenameFileSetup {
   /** The editor area whose tabs follow what's renamed. */

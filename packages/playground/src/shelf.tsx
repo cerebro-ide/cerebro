@@ -38,8 +38,10 @@ import { saveBeforeGit } from './documents.js';
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
 import { folderIcon } from './file-icons.js';
 import { icon } from './icons.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { readState } from './repository-state.js';
+
+const notifications = notificationsOf('shelf');
 
 /** A shelved list, as the host gives it. */
 export interface Shelf {

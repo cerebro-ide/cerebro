@@ -9,8 +9,10 @@ import { prompt } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import type { TabContext } from './commands.js';
 import { active, hostFor } from './environments.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { projectTarget, selectNew, type FileNode } from './project.js';
+
+const notifications = notificationsOf('files');
 
 export interface NewFileSetup {
   /** The active editor tab's id. */

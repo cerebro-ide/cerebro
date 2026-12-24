@@ -23,8 +23,25 @@ import { dragFrom } from './drag.js';
 import { MoreTabs, overflowClasses, TabOverflow, watchOverflow } from './overflow.js';
 import { Splitter } from './splitter.js';
 
+/** How a group's tabs show. */
+export interface TabStyle {
+  /** Where they are; `none`: nowhere. */
+  placement: 'top' | 'bottom' | 'none';
+  /**
+   * Those that don't fit: in one row that scrolls, in one row with each narrower, its name cut, or
+   * in as many rows as they take.
+   */
+  rows: 'scroll' | 'squeeze' | 'several';
+  /** Which side of a tab its close button is on; `none`: it has none. */
+  close: 'right' | 'left' | 'none';
+}
+
+const TAB_STYLE: TabStyle = { placement: 'top', rows: 'scroll', close: 'right' };
+
 export interface EditorAreaViewProps {
   area: EditorArea;
+  /** How the tabs show: at the top, in one row that scrolls, unless given. Read reactively. */
+  tabStyle?: () => TabStyle;
   /**
    * The content of a tab, rendered the first time it's active and kept while the tab is open
    * (made again for a tab put in its place), shown while it's active.
@@ -93,6 +110,8 @@ interface Context {
   suppressClick: boolean;
 }
 
+const styleOf = (ctx: Context): TabStyle => ctx.props.tabStyle?.() ?? TAB_STYLE;
+
 function cls(...names: (string | false | undefined)[]): string {
   return names.filter(Boolean).join(' ');
 }
@@ -151,6 +170,8 @@ export function EditorAreaView(props: EditorAreaViewProps): Node {
           ctx.drag.resizing && 'cerebro-editor-area--resizing',
         )
       }
+      data-tabs={() => styleOf(ctx).placement}
+      data-tab-close={() => styleOf(ctx).close}
     >
       {() => renderNode(ctx.area.root)}
     </div>
@@ -289,6 +310,7 @@ function GroupView(props: { ctx: Context; group: EditorGroup }): Node {
           }
           role="tablist"
           data-strip={group.id}
+          data-rows={() => styleOf(ctx).rows}
           ref={watchOverflow(overflow)}
         >
           {() => group.tabs.map((tab) => <TabView ctx={ctx} group={group} tab={tab} />)}
@@ -476,13 +498,16 @@ export function findTabTarget(x: number, y: number): TabDropTarget | undefined {
   const hit = document.elementFromPoint(x, y);
   const strip = hit?.closest<HTMLElement>('[data-strip]');
   if (strip) {
-    let index = 0;
-    for (const tab of strip.querySelectorAll(
-      '.cerebro-editor-tab:not(.cerebro-editor-tab--dragged)',
-    )) {
-      const rect = tab.getBoundingClientRect();
-      if (x > rect.left + rect.width / 2) index++;
-    }
+    const tabs = [
+      ...strip.querySelectorAll('.cerebro-editor-tab:not(.cerebro-editor-tab--dragged)'),
+    ].map((tab) => tab.getBoundingClientRect());
+    // The row nearest the pointer, where they take several: those above it are all before.
+    const away = (rect: DOMRect) => Math.abs(y - (rect.top + rect.height / 2));
+    const nearest = Math.min(...tabs.map(away));
+    const row = Math.min(...tabs.filter((rect) => away(rect) === nearest).map((rect) => rect.top));
+    const index = tabs.filter(
+      (rect) => rect.top < row || (rect.top === row && x > rect.left + rect.width / 2),
+    ).length;
     return { kind: 'strip', groupId: strip.dataset['strip'] as string, index };
   }
   const content = hit?.closest<HTMLElement>('[data-content]');

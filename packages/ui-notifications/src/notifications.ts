@@ -36,7 +36,12 @@ export interface NotificationSpec {
   display?: 'balloon' | 'sticky' | 'none';
   /** Notifications of a group replace each other's balloons. */
   group?: string;
+  /** What it's about, which how it shows can be chosen by: IntelliJ's notification groups. */
+  kind?: string;
 }
+
+/** Where a kind's notifications show: as they say, in the tool window alone, or nowhere. */
+export type NotificationsShown = 'balloon' | 'toolWindow' | 'none';
 
 /** How long a balloon shows, in milliseconds: IntelliJ's. */
 export const BALLOON_TIME = { balloon: 10_000, sticky: 300_000 } as const;
@@ -48,6 +53,7 @@ export class Notification {
   readonly actions: readonly NotificationAction[];
   readonly display: 'balloon' | 'sticky' | 'none';
   readonly group: string | undefined;
+  readonly kind: string | undefined;
   /** When it came, in milliseconds since the epoch. */
   readonly time: number;
   /** Whether it was seen in the tool window. */
@@ -62,6 +68,7 @@ export class Notification {
     this.actions = spec.actions ?? [];
     this.display = spec.display ?? 'balloon';
     this.group = spec.group;
+    this.kind = spec.kind;
     this.time = time;
     this.balloon = signal(this.display !== 'none');
   }
@@ -70,27 +77,30 @@ export class Notification {
 export class Notifications {
   /** Every notification, newest first. */
   readonly all = new ObservableArray<Notification>();
-  readonly #balloons: () => boolean;
+  readonly #shown: (kind: string | undefined) => NotificationsShown;
   /** The ones not seen yet; read reactively. */
   readonly unread: Computed<Notification[]> = computed(() =>
     this.all.toArray().filter((n) => !n.read.get()),
   );
 
-  /** `balloons`: whether they show as balloons as they come, not in the tool window alone. */
-  constructor(balloons: () => boolean = () => true) {
-    this.#balloons = balloons;
+  /** `shown`: where a kind's notifications show, asked as each comes. */
+  constructor(shown: (kind: string | undefined) => NotificationsShown = () => 'balloon') {
+    this.#shown = shown;
   }
 
-  /** Adds a notification, shown as it says; `now` is when it came. */
+  /** Adds a notification, shown as it says unless its kind isn't; `now` is when it came. */
   notify(spec: NotificationSpec, now = Date.now()): Notification {
-    const shown: NotificationSpec = this.#balloons() ? spec : { ...spec, display: 'none' };
-    const notification = new Notification(shown, now);
+    const shown = this.#shown(spec.kind);
+    const notification = new Notification(
+      shown === 'balloon' ? spec : { ...spec, display: 'none' },
+      now,
+    );
     if (notification.group !== undefined) {
       for (const other of this.all.toArray()) {
         if (other.group === notification.group) other.balloon.set(false);
       }
     }
-    this.all.unshift(notification);
+    if (shown !== 'none') this.all.unshift(notification);
     return notification;
   }
 

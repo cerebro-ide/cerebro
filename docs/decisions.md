@@ -2235,9 +2235,23 @@ editor, they give more. Claude's choices, open to change.
   with all else blank, so its answers are at the file's places (`html-styles.ts`). A style holding a
   template's marks (`{{`, `{%`, `<%`, `<?`, `${`) or an entity is left alone, rather than give false
   problems.
+- **JavaScript inside HTML** (added 2026-12-24), in `<script>` and in event handlers (`onclick`), by
+  TypeScript's server: problems, hover, completion, Parameter Info, going to a definition, usages,
+  highlights and renaming, a function's calls in handlers included. The host gives that server the
+  page under its own name, all but the scripts blank (`html-scripts.ts`; `embeds` in a server's
+  spec), so the answers are at the page's places. Measured with TypeScript 7.0.2: it takes a `.html`
+  file opened as JavaScript, and finds what it imports.
+  - The page's scripts are given as a module, or two pages open shared their names: one's definition
+    was found in the other, where a rename would have gone (measured).
+  - Not shown: a name unused in a classic script, as another script may use it, and `return` in a
+    handler. Left alone: scripts of other types (JSON, templates, Babel's), those with a template's
+    marks, and handlers with an entity.
+  - Names to import aren't offered, nor fixes outside the scripts: the server would put the import
+    at the page's top.
+  - **Not yet:** what a script loaded by `<script src>` declares; inlay hints, folding, call and type
+    hierarchies and formatting by TypeScript in a page.
 - **Not yet:**
-  - JavaScript inside HTML (`<script>`): the TypeScript server doesn't read HTML. A class's styles
-    from a `class` attribute.
+  - A class's styles from a `class` attribute.
   - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.
 
@@ -3450,11 +3464,17 @@ themes. A package of its own, `ui-notifications`. Claude's choices, open to chan
   as WebStorm's (its documentation, "Notifications"): off, they're in the tool window alone, its
   button's dot saying so. For those that come after it's changed. The system's notifications of agent
   sessions have their own two settings there.
-- **Not yet:** the rest of Settings → Notifications: each group's popup type, Show in tool window and
-  Play sound (Cerebro's notifications name no groups to list: nearly all are git's), and the
-  balloons' location;
-  Suggestions, the timeline's other section; a notification's menu (Don't Show Again); search in
-  the tool window; other events as notifications.
+- **Where each kind shows** (added 2026-12-24): Settings → Notifications lists what they're about
+  (commits, update and fetch, push, branches and tags, merge and rebase, shelf and patches, the log,
+  files and code, agent sessions), each as a balloon, in the tool window only, or not at all.
+  WebStorm lists its notification groups with a popup type and Show in tool window. Nine kinds, each
+  a source file's, rather than a group per message, and no Sticky to choose: a notification says
+  itself whether it stays, as failures do (Claude's choices, open to change).
+  - **A notification's menu,** the ⋮ by a balloon's × and in the timeline: Show in Tool Window Only,
+    Don't Show Again, and Notification Settings…, under its kind's name. Both close the balloons of
+    that kind; what's in the timeline stays, its links with it.
+- **Not yet:** Play sound, and the balloons' location; Suggestions, the timeline's other section;
+  search in the tool window; other events as notifications.
 
 ## Code Style: the indent (2026-11-08)
 
@@ -4953,12 +4973,12 @@ Claude's, open to change.
   way out of a mode wasn't found.
 - **Compact Mode** (added 2026-12-24), under the bars and in Settings → Appearance, off to start with,
   as WebStorm's (its place from memory, a claim): the toolbar, the tool windows' headers and bars, the
-  tabs, the status bar and the trees' rows are lower, the text as large. Its sizes are the theme's
+  tabs, the status bar and the rows of trees, menus and popups are lower, the text as large. Its sizes are the theme's
   (`:root.cerebro-compact` in themes.css; Claude's, not measured from WebStorm): a toolbar of 35 pixels
-  for 43, headers and tabs of 32 for 40, trees' rows of 20 for 24, 26 for the status bar's 32. The
+  for 43, headers and tabs of 32 for 40, trees' rows of 20 for 24, menus' and popups' of 22 for 26,
+  26 for the status bar's 32. The
   app draws the window's controls at the toolbar's height (`setToolbarHeight`).
-- **Not yet:** the menus and the popups in Compact Mode; hiding the toolbar, which is the window's
-  title bar.
+- **Not yet:** hiding the toolbar, which is the window's title bar.
 
 ## The editor's tabs, as Settings say (2026-12-23)
 
@@ -4976,9 +4996,17 @@ the limit's. The other defaults and what's below are Claude's, open to change.
 - **When the current tab is closed, activate** the one on the right (as before), on the left, or the
   most recently used.
 - **Show file icon, Show file extension, Show full path on mouse hover:** on.
+- **Tab placement** (added 2026-12-24): at the top, the bottom, or nowhere, where the Switcher and
+  Recent Files are the ways between files. Hidden, the tab bar's own buttons (a
+  Markdown file's layouts, a session's views) are too; their commands stay in Find Action.
+- **Tabs that don't fit** (added 2026-12-24): one row that scrolls (as before), one row with each tab but
+  the active one narrower and its name cut, down to 56 pixels, then scrolled; or several rows. Dragged among
+  several rows, a tab lands in the row nearest the pointer.
+- **Close button** (added 2026-12-24): on the right, on the left, or none; the middle button and
+  Close still close. All three are WebStorm's (their names and choices from memory, a claim).
 - **What follows a session's name** is there too ("Agent sessions").
 - **Configure Editor Tabs…** in a tab's menu opens the page. Changes apply to the open tabs on Apply.
-- **Not yet:** where the tabs are (or none), several rows, tabs squeezed, the close button's side, a
+- **Not yet:** the tabs at the left or the right; the kept ones in a row of their own; a
   mark on modified files (they're saved by themselves), closing the unchanged first at the limit.
 
 ## View → Active Editor (2026-12-23)
@@ -5257,6 +5285,17 @@ folders, and text sources"). The choices below are Claude's, open to change.
   path, which no ref can be named, so tabs, windows and the host needed no second kind of diff.
 - **The right side is edited,** being the file's document; the left is read from the disk, so edits are
   saved before it opens. It's read again once its edits are saved, or, in a window, with the focus back.
+- **Swap Sides** (added 2026-12-24), in the toolbar of two files' diff and in Find Action: the other
+  way round, in the same tab or window, so the file that was read-only is the one edited. Back at its
+  first change. Not for a folder's files, nor against a commit or a branch (Compare with Branch has
+  Swap Branches). Its name is IntelliJ's and its place Claude's (from memory, a claim).
+- **Open Blank Diff** (added 2026-12-24), in Find Action: two empty sides, both typed or pasted into,
+  each change taken to the right by its arrow, as WebStorm's Open Blank Diff Window. In a tab rather
+  than a window, beside the files its texts are copied from; each opened is another. Nothing of it is
+  kept on disk: reopened in another run, it's blank. Unified, the right side alone is edited. (Claude's
+  choices, open to change.)
+- **An edited diff keeps its edits as its viewer's switched** (fixed 2026-12-24): Unified and Side by
+  side started again from the text first read, so the next edit there wrote that over the ones before.
 - **Compare with Clipboard** in the editor's menu: the clipboard on the left, the selection (or the file)
   on the right, in a dialog, neither edited: WebStorm's window edits the file there.
 - **Compare Directories,** for two folders selected, with the same key: the files that differ, are added
@@ -5264,7 +5303,7 @@ folders, and text sources"). The choices below are Claude's, open to change.
   each opens its diff, through the others. By their contents, ignored files left out. A list rather than
   WebStorm's window of two columns, with no copying from one side to the other: that's an agent's work.
 - **Not yet:** three files; a folder outside the worktree; two files both outside the worktree (scratches); the left side
-  edited; Open Blank Diff Window and Swap Sides.
+  edited; files dropped on a blank diff, and its language.
 
 ## TODO comments and their tool window (2026-12-23)
 

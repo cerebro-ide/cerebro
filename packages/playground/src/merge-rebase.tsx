@@ -14,9 +14,11 @@ import { currentBranch } from './git-fields.js';
 import { branchName, natural } from './git-refs.js';
 import { branchField, gitOptions, type GitOption } from './git-options.js';
 import { mergeAction } from './merge-action.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { stateOf } from './repository-state.js';
 import { refreshAll } from './shelf.js';
+
+const notifications = notificationsOf('merge');
 
 type Operation = 'merge' | 'rebase' | 'cherry-pick' | 'revert';
 

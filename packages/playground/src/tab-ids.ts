@@ -87,6 +87,17 @@ export function allDiffsOf(tabId: string): { range?: Range } | undefined {
   return range ? { range } : {};
 }
 
+/**
+ * A diff of no files, IntelliJ's blank diff window: what's typed or pasted on its sides (blank-diff.tsx). Each
+ * is its own, so one opens however many there are.
+ */
+export const blankDiffTab = (): Tab => ({
+  id: `blank-diff:${crypto.randomUUID()}`,
+  title: 'Blank Diff',
+});
+
+export const isBlankDiff = (tabId: string): boolean => tabId.startsWith('blank-diff:');
+
 /** What a diff tab compares its file with or between, if not with its last commit. */
 export function diffRange(tabId: string): Range | undefined {
   const match = DIFF_ID.exec(tabId);

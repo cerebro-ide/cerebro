@@ -93,7 +93,7 @@
   position: relative;
   display: flex;
   gap: 8px;
-  padding: 12px 32px 12px 12px;
+  padding: 12px 52px 12px 12px;
   border: 1px solid var(--cerebro-notification-border);
   border-radius: 8px;
   background: var(--cerebro-notification);
@@ -105,11 +105,18 @@
   pointer-events: auto;
 }
 
-.cerebro-balloon__close {
+.cerebro-balloon__buttons {
   position: absolute;
   top: 8px;
   right: 8px;
   display: flex;
+}
+
+/* Its menu's and Close: shown while the pointer is over the notification. */
+.cerebro-notification__button {
+  display: flex;
+  flex: none;
+  align-self: flex-start;
   padding: 2px;
   border: none;
   border-radius: 4px;
@@ -118,18 +125,23 @@
   visibility: hidden;
 }
 
-.cerebro-balloon:hover .cerebro-balloon__close {
+.cerebro-balloon:hover .cerebro-notification__button,
+.cerebro-notification:hover .cerebro-notification__button {
   visibility: visible;
 }
 
-.cerebro-balloon__close:hover {
+.cerebro-notification__button:hover {
   background: var(--cerebro-hover);
 }
 
-.cerebro-balloon__close path {
+.cerebro-notification__button path {
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
+}
+
+.cerebro-notification__menu path {
+  stroke-width: 1.5;
 }
 
 /* The tool window's Timeline. */

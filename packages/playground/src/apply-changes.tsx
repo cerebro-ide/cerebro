@@ -15,10 +15,12 @@ import { resolveConflicts } from './conflicts.js';
 import type { Host } from './environments.js';
 import { selectedCommit, type LogCommitContext } from './git-log.js';
 import { abort, registerDuring } from './merge-rebase.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { PROTECTED } from './push.js';
 import { stateOf } from './repository-state.js';
 import { refreshAll } from './shelf.js';
+
+const notifications = notificationsOf('merge');
 
 /** What applies a commit's changes: the host's. */
 type Applying = 'cherry-pick' | 'revert';

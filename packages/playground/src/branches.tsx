@@ -45,10 +45,12 @@ import {
   type BranchesContext,
 } from './log-branches.js';
 import { continueRebase } from './merge-rebase.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { stateOf } from './repository-state.js';
 import { branchNameError } from './branch-name.js';
 import { refreshAll } from './shelf.js';
+
+const notifications = notificationsOf('branches');
 
 /** A branch the popup lists: `main`, or a remote one, `origin/main`; or a tag, `v1`. */
 export interface BranchRef {

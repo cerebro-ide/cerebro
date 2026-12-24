@@ -7,7 +7,7 @@ import { allDiffsTab, diffTab } from '../src/tab-ids.js';
 import { documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
 import { carets } from '../src/navigation.js';
-import { notifications } from '../src/notifications.js';
+import { notifications, notificationsOf } from '../src/notifications.js';
 import { fetching, pullingFrom } from '../src/fetch-pull.js';
 import { viewCommits } from '../src/git-log.js';
 import { resetting } from '../src/reset.js';
@@ -463,6 +463,48 @@ describe('notifications', () => {
     await userEvent.click(stripe('notifications'));
     await expect.poll(dot).toBe(bell);
     notifications.clear();
+  });
+
+  it('have a menu, which says where their kind shows from now on', async () => {
+    const pushes = notificationsOf('push');
+    const menuOf = async (place: string) => {
+      const more = () => document.querySelector<HTMLElement>(`${place} [aria-label="More"]`);
+      await expect.poll(more).not.toBeNull();
+      const button = more() as HTMLElement;
+      await userEvent.hover(
+        button.closest('.cerebro-balloon, .cerebro-notification') as HTMLElement,
+      );
+      await userEvent.click(button);
+      await expect.poll(() => document.querySelector('.cerebro-menu')).not.toBeNull();
+    };
+    const choose = async (label: string) => {
+      const item = [...document.querySelectorAll<HTMLElement>('.cerebro-menu [role="menuitem"]')];
+      await userEvent.click(item.find((i) => i.textContent.includes(label)) as HTMLElement);
+    };
+    try {
+      const other = notificationsOf('update').notify({ title: 'Fetched' });
+      const first = pushes.notify({ title: 'Pushed', display: 'sticky' });
+      await menuOf('.cerebro-balloons__holder:last-child');
+      expect(q('.cerebro-menu').textContent).toContain('Push');
+      await choose('Show in Tool Window Only');
+      expect(first.balloon.get()).toBe(false);
+      expect(other.balloon.get()).toBe(true);
+      const second = pushes.notify({ title: 'Pushed again' });
+      expect(second.balloon.get()).toBe(false);
+      expect(notifications.all.toArray()).toContain(second);
+      await userEvent.click(stripe('notifications'));
+      await menuOf('.cerebro-tool-window[data-id="notifications"]');
+      await choose('Don’t Show Again');
+      expect(notifications.all.toArray()).not.toContain(pushes.notify({ title: 'Hidden' }));
+      await menuOf('.cerebro-tool-window[data-id="notifications"]');
+      await choose('Notification Settings');
+      expect((await dialog()).textContent).toContain('Display balloon notifications');
+      await userEvent.keyboard('{Escape}');
+      await userEvent.click(stripe('notifications'));
+    } finally {
+      globalSettings.layers.global.reset('notifications.show.push');
+      notifications.clear();
+    }
   });
 
   it('shows balloons under a dialog, as IntelliJ’s modal dialogs are over its window', async () => {

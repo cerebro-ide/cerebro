@@ -362,6 +362,10 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   says if it's still running after 20 s. The next time, that line shows which. A ui-tree test failed
   once beside it as well ("selects the row clicked when the click focuses it, scrolled": its row
   not drawn 20 ms after the scroll), and passed 5 of 5 alone; that the load was why is a claim.
+
+  And on 2026-12-24 (5,117 ms), with a full check, an e2e run and other tests at once; alone it took
+  1 s. It's two tests since, the shelf's and the stash's, each about half as long.
+
 - **Find Action didn't list "Unstash Changes" once in a full local e2e run** (2026-11-11,
   feat/diff-window: the shelf test "unstashes the stash chosen", right after the test before it
   closed a diff window; the file alone passed five times). The trace was overwritten before it was

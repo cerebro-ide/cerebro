@@ -53,7 +53,7 @@ import { active, gitRepository, hostFor, showError, type Host } from './environm
 import { Toggle } from './find.js';
 import { branchField } from './git-options.js';
 import { icon } from './icons.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { stateOf } from './repository-state.js';
 import { numbered } from './select-in.js';
 import { refreshAll } from './shelf.js';
@@ -91,6 +91,8 @@ import {
 } from './log-graph.js';
 import { logView, setLogView } from './log-view.js';
 import { SearchHistory } from './search-history.js';
+
+const notifications = notificationsOf('git');
 
 /** A commit, as the host's `git.log` gives it. */
 export interface LogCommit {

@@ -3,6 +3,7 @@
 
 import type { EditorArea, Tab } from '@cerebro-ide/layout';
 import { effect, untracked } from '@cerebro-ide/reactive';
+import type { TabStyle } from '@cerebro-ide/ui-layout';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { workspace } from './environments.js';
 import { globalSettings, tabPolicy } from './settings.js';
@@ -40,6 +41,13 @@ export function shownTitle(tab: Tab, area: EditorArea): string {
 /** A tab's tooltip; none for a file's, if its settings say so. */
 export const shownTip = (tab: Tab): string =>
   isFile(tab) && !globalSettings.get('editor.tabs.paths') ? '' : tabTip(tab);
+
+/** Where the tabs are, those that don't fit, and their close buttons. Read reactively. */
+export const tabStyle = (): TabStyle => ({
+  placement: globalSettings.get('editor.tabs.placement') as TabStyle['placement'],
+  rows: globalSettings.get('editor.tabs.rows') as TabStyle['rows'],
+  close: globalSettings.get('editor.tabs.close') as TabStyle['close'],
+});
 
 /**
  * Configure Editor Tabs… in a tab's menu, last, as WebStorm's; and the tabs open put in order, or

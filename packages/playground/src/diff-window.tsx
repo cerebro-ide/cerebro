@@ -42,6 +42,7 @@ import {
   setupDiffViewer,
   revisionName,
   serverAsks,
+  sidesSwapped,
   sideTitles,
   type DiffDocument,
   type DiffSides,
@@ -83,14 +84,18 @@ const spec = specOf(location.hash);
 /** The files it goes through, and the one it shows. */
 const chain = spec.chain ?? [spec.path];
 /** The file shown, and where its caret starts: its last change, come back to by Previous Difference. */
-const current = signal<{ path: string; scrollTo?: DiffScroll }>({
+const current = signal<{ path: string; range: DiffSpec['range']; scrollTo?: DiffScroll }>({
   path: spec.path,
+  range: spec.range,
   ...(spec.line === undefined ? {} : { scrollTo: { line: spec.line } }),
 });
 const at = () => chain.indexOf(current.get().path);
 /** The file `step` away from the one shown, if there's one. */
 const beside = (step: 1 | -1) => chain[at() + step];
-const title = () => titleOf({ ...spec, path: current.get().path });
+const title = () => {
+  const { path, range } = current.get();
+  return titleOf({ project: spec.project, env: spec.env, path, ...(range ? { range } : {}) });
+};
 
 document.documentElement.classList.add('cerebro-app', `cerebro-platform-${app.platform}`);
 effect(() => {
@@ -116,11 +121,9 @@ const services = { commands: new CommandRegistry(), menus: new MenuRegistry(), k
 /** Shows the file shown as a tab of the opener, and closes; `all`: the opener's other diffs too. */
 function toTab(all: boolean): void {
   // The file shown, not the list: a tab shows one file.
-  const { project, env, range } = spec;
-  void app.diff.toTab(
-    { project, env, path: current.peek().path, ...(range ? { range } : {}) },
-    all,
-  );
+  const { project, env } = spec;
+  const { path, range } = current.peek();
+  void app.diff.toTab({ project, env, path, ...(range ? { range } : {}) }, all);
 }
 // Next and Previous Difference go on to the list's files past a file's ends, as IntelliJ's. Show
 // Diff in Editor Tab shows the file shown as a tab in the opener, and closes the window; the
@@ -134,6 +137,7 @@ setupDiffViewer(
     go: (step) => {
       current.set({
         path: beside(step) as string,
+        range: spec.range,
         ...(step < 0 ? { scrollTo: 'lastChange' as const } : {}),
       });
     },
@@ -209,10 +213,21 @@ for (const [id, label, step] of [
     icon: id.replace('diff.', ''),
     enabled: () => beside(step) !== undefined,
     run: () => {
-      current.set({ path: beside(step) as string });
+      current.set({ path: beside(step) as string, range: spec.range });
     },
   });
 }
+/** The diff of two files the other way round, if it's one. */
+const swapped = () => sidesSwapped(spec.env, current.get().path, current.get().range);
+services.commands.register({
+  id: 'diff.swapSides',
+  label: 'Swap Sides',
+  icon: 'swapSides',
+  enabled: () => swapped() !== undefined,
+  run: () => {
+    current.set(swapped() as NonNullable<ReturnType<typeof swapped>>);
+  },
+});
 /** Go to Changed File: the list's files, by name and folder, the one shown chosen. */
 async function goToFile(anchor: Element): Promise<void> {
   const items = chain.map((path) => {
@@ -232,7 +247,7 @@ async function goToFile(anchor: Element): Promise<void> {
     initial: at(),
     owner: anchor,
   }).result;
-  if (chosen) current.set({ path: chosen.path });
+  if (chosen) current.set({ path: chosen.path, range: spec.range });
 }
 const mouseShortcuts = new MouseDispatcher(keymap, services.commands);
 window.addEventListener('mousedown', (event) => {
@@ -319,11 +334,11 @@ render(
       <MainToolbar left={() => <span class="playground-diff-window__title">{title}</span>} />
       {() => {
         // Made again for each file, as IntelliJ's window shows the next.
-        const { path, scrollTo } = current.get();
+        const { path, range, scrollTo } = current.get();
         const file = documentOf(path);
         // The file as it is, but for a diff between two commits: there, nothing to edit, and it's
         // read for the notes alone.
-        const asIs = spec.range?.to === undefined;
+        const asIs = range?.to === undefined;
         return (
           <FileDiff
             services={services}
@@ -333,19 +348,19 @@ render(
                 path: spec.env,
                 file: path,
                 ...inChosen(`${spec.env}/${path}`),
-                ...spec.range,
+                ...range,
               });
               const read = file.read();
               if (asIs) await read;
               return (await diff) as DiffSides;
             }}
-            titles={sideTitles(spec.range, spec.branch, path)}
+            titles={sideTitles(range, spec.branch, path)}
             {...(asIs ? { document: file.document } : { now: () => file.document.text() })}
             stickyLines={() => stickyLinesMost(settings)}
-            swapped={spec.range?.swapped}
+            swapped={range?.swapped}
             annotations={annotatingDiff(
               services,
-              { worktree: spec.env, path, range: spec.range },
+              { worktree: spec.env, path, range },
               annotatedSides,
             )}
             worktree={spec.env}
@@ -358,6 +373,7 @@ render(
             })}
             navigation={(button) => [
               button('changes.jumpToSource'),
+              ...(swapped() ? [button('diff.swapSides')] : []),
               ...(chain.length > 1
                 ? [
                     button('diff.previousFile'),
