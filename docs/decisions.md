@@ -4881,7 +4881,11 @@ Claude's, open to change.
 - **Zen Mode** is both, the toolbar away until the pointer's at the screen's top edge.
 - They're kept between runs. **Keys:** Ctrl+Cmd+F for Full Screen on macOS (a claim, from memory);
   VS Code's Ctrl+K Z for Zen Mode in its keymaps; none else, as WebStorm's documentation gives none.
-- **Not yet:** Presentation and Compact modes; Quick Switch Scheme's View Mode; showing the status
+- **Quick Switch Scheme…** (added 2026-12-24), in View, with IntelliJ's Ctrl+`: a "Switch" popup of
+  Theme, Keymap and View Mode, numbered, what's in use checked. Its words and order are from memory, a
+  claim; IntelliJ's code style and editor colour schemes aren't there, as Cerebro has none. Ctrl+`
+  was Dark Theme's until there was this; Dark Theme keeps its keys in VS Code's keymaps.
+- **Not yet:** Presentation and Compact modes; showing the status
   bar, the stripes or the toolbar each on its own.
 
 ## The editor's tabs, as Settings say (2026-12-23)
@@ -8068,7 +8072,7 @@ Step 1 of the backlog's "Keymaps" (Ido: "Keymaps I want the most common in both 
   - Three keys differ from the earlier defaults, as IntelliJ's file has them: Group by Directory is
     Ctrl+Alt+P (not Ctrl+P), New File is New Scratch File's Ctrl+Alt+Shift+Insert (changed
     2026-11-14: they're New Scratch File's own now, decision "Scratch files"), and Dark Theme
-    takes Quick Switch Scheme's Ctrl+`. The defaults stay, for commands no keymap names (a
+    took Quick Switch Scheme's Ctrl+` (until 2026-12-24, when that one was added). The defaults stay, for commands no keymap names (a
     plugin's).
 - **In `@cerebro-ide/commands`,** a keymap is a `KeymapPreset`: the keys of the commands it names,
   with explicit modifiers, and an optional parent for the rest. The bindings in effect are the

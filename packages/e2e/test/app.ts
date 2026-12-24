@@ -32,7 +32,7 @@ export const KEYS = {
   push: mac ? 'Meta+Shift+K' : 'Control+Shift+K',
   update: mac ? 'Meta+T' : 'Control+T',
   amend: mac ? 'Control+Alt+M' : 'Alt+M',
-  darkTheme: 'Control+Backquote',
+  quickSwitch: 'Control+Backquote',
   undo: mac ? 'Meta+Z' : 'Control+Z',
   quickDocumentation: mac ? 'F1' : 'Control+Q',
   parameterInfo: mac ? 'Meta+P' : 'Control+P',
