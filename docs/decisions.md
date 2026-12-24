@@ -2297,7 +2297,11 @@ editor, they give more. Claude's choices, open to change.
     with a `<base>`, and a bundler's `~module`.
   - On this repository a rename takes 1.3 s to ask the first time, the servers starting, and 50 ms
     after (measured).
-  - **Not yet:** `srcset`, `composes: a from './b.css'`, links to a folder.
+  - A page's `srcset`s' images, and what a CSS module's class is composed from (`composes: a from
+    './b.css'`), are links too (added 2026-12-24), found by Cerebro's own reading: the libraries don't
+    give them. One that starts with `@` isn't told of when it goes to no file: `@/` is a bundler's
+    usual name for its source folder.
+  - **Not yet:** links to a folder.
 - **A `package.json`'s dependencies** (added 2026-12-24): resting on one says the version installed, what
   it is and its site; a Ctrl+click goes to its own `package.json`, the nearest in a `node_modules`, as
   Node finds it. So what an agent added is seen without leaving the file. WebStorm has both, from

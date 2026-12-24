@@ -42,9 +42,11 @@ export async function scriptsOf(path: string, text: string): Promise<string[]> {
  */
 export function scriptsIn(text: string, loaded: readonly string[] = []): Embedded | undefined {
   const regions = regionsIn(html, text, {
-    element: TokenType.Script,
-    // Not JSON, a template's or an import map.
-    types: /^(|module|(text|application)\/(x-)?(java|ecma)script)$/i,
+    element: {
+      text: TokenType.Script,
+      // Not JSON, a template's or an import map.
+      types: /^(|module|(text|application)\/(x-)?(java|ecma)script)$/i,
+    },
     attributes: /^on[a-z]+$/,
     // Hidden from browsers that knew no scripts: a comment that's none to TypeScript.
     not: /^\s*<!--/,

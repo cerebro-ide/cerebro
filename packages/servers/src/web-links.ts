@@ -1,5 +1,5 @@
-// The files a page or a style sheet links to: a page's `src`s and `href`s, and its CSS's and a style
-// sheet's `url()`s and imports. Where each goes, and how it's written once files have moved.
+// The files a page or a style sheet links to: a page's `src`s, `srcset`s and `href`s, and its CSS's
+// and a style sheet's `url()`s, imports and what its classes are composed from. Where each goes, and how it's written once files have moved.
 //
 // Files are named here by their address's path: `/` between folders, on Windows too.
 
@@ -8,6 +8,7 @@ import type { LanguageService as CSSService } from 'vscode-css-languageservice';
 import type { LanguageService as HTMLService } from 'vscode-html-languageservice';
 import type { Range } from 'vscode-languageserver/node';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
+import { regionsIn } from './html-regions.js';
 import { stylesIn } from './html-styles.js';
 
 export interface Link {
@@ -39,17 +40,51 @@ function linksAt(document: TextDocument, ranges: readonly Range[]): Link[] {
   });
 }
 
+/** Where the text between two offsets is. */
+const rangeOf = (document: TextDocument, start: number, end: number): Range => ({
+  start: document.positionAt(start),
+  end: document.positionAt(end),
+});
+
+/** An image of a `srcset`, and what it's for (`2x`, `640w`): its commas are its address's own. */
+const IMAGE = /[\s,]*(\S*[^\s,])(?:\s[^,]*)?/dg;
+
+/** Where a page's `srcset`s have their images, which the library doesn't look in. */
+function srcsets(html: HTMLService, document: TextDocument): Range[] {
+  const text = document.getText();
+  // As the library's links.
+  if (/<base\s[^>]*href/i.test(text)) return [];
+  return regionsIn(html, text, { attributes: /^(image)?srcset$/ }).flatMap(({ start, end }) =>
+    [...text.slice(start, end).matchAll(IMAGE)].map(({ indices }) => {
+      const [from, to] = (indices as RegExpIndicesArray)[1] as [number, number];
+      return rangeOf(document, start + from, start + to);
+    }),
+  );
+}
+
 /** The links to files in a page's own tags. */
 export const pageLinks = (html: HTMLService, document: TextDocument): Link[] =>
-  linksAt(
-    document,
-    html
+  linksAt(document, [
+    ...html
       .findDocumentLinks(document, {
         // Under a `<base>`, a link doesn't go by where the page is.
         resolveReference: (ref, base) => (base === document.uri ? ref : undefined),
       })
       .map(({ range }) => range),
-  );
+    ...srcsets(html, document),
+  ]);
+
+/** What a CSS module's class is composed from: `composes: a b from './c.css'`. */
+const COMPOSED = /[\s;{]composes\s*:[^;{}]*\sfrom\s+("[^"\n]*"|'[^'\n]*')/dg;
+
+/** Where a style sheet's classes are composed from other files', which the library doesn't know. */
+function composed(sheet: TextDocument): Range[] {
+  const text = sheet.getText().replace(/\/\*[^]*?\*\//g, (comment) => ' '.repeat(comment.length));
+  return [...text.matchAll(COMPOSED)].map(({ indices }) => {
+    const [from, to] = (indices as RegExpIndicesArray)[1] as [number, number];
+    return rangeOf(sheet, from, to);
+  });
+}
 
 /** The links to files in a page, its CSS's too, or, with its language's library, in a style sheet. */
 export function linksIn(
@@ -57,12 +92,12 @@ export function linksIn(
   { html, css, sheet }: { html: HTMLService; css: CSSService; sheet: CSSService | undefined },
 ): Link[] {
   const inSheet = (service: CSSService, of: TextDocument) =>
-    linksAt(
-      document,
-      service
+    linksAt(document, [
+      ...service
         .findDocumentLinks(of, service.parseStylesheet(of), { resolveReference: (ref) => ref })
         .map(({ range }) => range),
-    );
+      ...composed(of),
+    ]);
   if (sheet) return inSheet(sheet, document);
   const styles = stylesIn(html, document);
   return [...pageLinks(html, document), ...(styles ? inSheet(css, styles.sheet) : [])];
@@ -128,7 +163,7 @@ export async function linked(
 /**
  * Whether a link that goes to no file is a mistake. Not one from the root, which a server may answer
  * from anywhere; nor one without an extension, as an app's route is; nor one into a package that a
- * bundler looks up. Sass's and Less's aren't told: theirs are from the style sheet they make.
+ * bundler looks up, or by an alias it has for a folder (`@/a.png`). Sass's and Less's aren't told: theirs are from the style sheet they make.
  */
 export async function broken(
   link: string,
@@ -139,6 +174,7 @@ export async function broken(
   if (PREPROCESSED.test(from) || link.startsWith('/') || !/\.[a-z]\w*$/i.test(link)) return false;
   const [first] = decoded(link).split('/') as [string];
   if (first.startsWith('.')) return true;
+  if (first.startsWith('@')) return false;
   for (const folder of above(from, within)) {
     if (await isThere(paths.join(folder, 'node_modules', first))) return false;
   }

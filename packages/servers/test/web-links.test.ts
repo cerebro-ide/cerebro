@@ -246,6 +246,31 @@ describe('the files a page or a style sheet links to', () => {
     expect(await move({ 'a.png': 'b.png' })).toBeNull();
   });
 
+  it('are a srcset’s images, and what a CSS module’s classes are composed from', async () => {
+    const { open, move, goTo } = await start({
+      'index.html':
+        '<img srcset="a.png 1x, img/b,c.png 2x,\n  a.png"><link imagesrcset="a.png?v=1 640w, data:image/png;base64,AA==">',
+      'base.html': '<base href="/app/"><img srcset="a.png 2x">',
+      'x.module.css':
+        '.a { composes: b c from "./y.module.css"; color: red }\n.d { composes: a; }\n/* .e { composes: f from "./y.module.css" } */\n',
+      'y.module.css': '',
+      'a.png': '',
+      'img/b,c.png': '',
+    });
+    expect(await move({ 'a.png': 'img/a.png' })).toEqual({
+      'index.html': ['a.png → img/a.png', 'a.png → img/a.png', 'a.png → img/a.png'],
+    });
+    expect(await move({ 'img/b,c.png': 'b.png' })).toEqual({
+      'index.html': ['img/b,c.png → b.png'],
+    });
+    expect(await move({ 'y.module.css': 'z.css' })).toEqual({
+      'x.module.css': ['./y.module.css → ./z.css'],
+    });
+    for (const name of ['index.html', 'x.module.css']) await open(name);
+    expect(await goTo('index.html', 'img/b,c')).toBe('img/b%2Cc.png');
+    expect(await goTo('x.module.css', './y')).toBe('y.module.css');
+  });
+
   it('are gone to: not one that isn’t there, nor in a file that isn’t open', async () => {
     const { open, goTo } = await start({
       'index.html': '<link href="css/main.css"><img src="none.png"><b></b>',
@@ -273,7 +298,7 @@ describe('the files a page or a style sheet links to', () => {
         '<img src="img/a.png"><a href="docs/">\n<a href="about"></a><img src="/b.png"><script src="here.js"></script>',
       'site/here.js': '',
       'site/a.css':
-        '@import "kit/all.css";\n@import "./none.css";\n@import "tailwind";\nb { colr: red }\n',
+        '@import "kit/all.css";\n@import "./none.css";\n@import "tailwind";\nb { colr: red }\nc { background: url(@/none.png) }\n',
       'node_modules/kit/package.json': '{}',
       'a.scss': 'b { background: url(none.png) }\n',
       'a.json': '{ "a": "none.png" }',
