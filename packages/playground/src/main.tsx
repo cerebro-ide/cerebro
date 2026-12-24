@@ -878,7 +878,14 @@ function openLinked(at: FilePlace): void {
   navigation.openAt(at);
 }
 
-setTerminalLinks((folder, address) => terminalLink(folder, address, openLinked));
+/** Shows a folder a link names in its worktree's Project view, as WebStorm does (a claim). */
+function showLinkedFolder(path: string): void {
+  environments.open(worktreeHolding(path) as string);
+  layout.toolWindows.show('project');
+  void selectInTree(path, FILES);
+}
+
+setTerminalLinks((folder, address) => terminalLink(folder, address, openLinked, showLinkedFolder));
 
 // A terminal's context menu, as WebStorm's (from memory, a claim).
 setTerminalMenu((event) => {

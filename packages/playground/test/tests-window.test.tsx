@@ -31,7 +31,7 @@ const host = new FakeHost({
     if (path !== '/r/a.test.ts') throw new Error('ENOENT');
     return { text: TEXT };
   },
-  'fs.exists': () => true,
+  'fs.kind': () => 'file',
 });
 
 const test = (groups: string[], title: string, more: Partial<TestFound> = {}): TestFound => ({

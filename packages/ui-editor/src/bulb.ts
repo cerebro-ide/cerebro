@@ -2,7 +2,13 @@
 // given: a language server, in the app): yellow, or red with an exclamation mark at an error. A
 // click lists them, as Alt+Enter. Drawn in the markers' gutter, after the line numbers.
 
-import { RangeSet, StateEffect, StateField, type Extension } from '@codemirror/state';
+import {
+  RangeSet,
+  StateEffect,
+  StateField,
+  type EditorState,
+  type Extension,
+} from '@codemirror/state';
 import {
   gutter,
   GutterMarker,
@@ -62,17 +68,29 @@ class Bulb extends GutterMarker {
   }
 }
 
-type Here = ReturnType<typeof problemsAt>;
+/** The problems the caret is at, and its line's start: a problem may be several lines long. */
+interface Here {
+  problems: ReturnType<typeof problemsAt>;
+  line: number;
+}
+const NOWHERE: Here = { problems: [], line: 0 };
+const hereIn = (state: EditorState): Here => ({
+  problems: problemsAt(state),
+  line: state.doc.lineAt(state.selection.main.head).from,
+});
 
 /** Whether the caret is at the same problems: an edit, or another answer, makes them others. */
-const same = (a: Here, b: Here) => a.length === b.length && a.every((p, i) => p === b[i]);
+const same = (a: Here, b: Here) =>
+  a.line === b.line &&
+  a.problems.length === b.problems.length &&
+  a.problems.every((p, i) => p === b.problems[i]);
 
-/** What's shown: the bulb, and the problems it's for; neither. */
+/** What's shown: the bulb, and where the caret is with it; neither. */
 interface Shown {
   here: Here;
   markers: RangeSet<GutterMarker>;
 }
-const NONE: Shown = { here: [], markers: RangeSet.of<GutterMarker>([]) };
+const NONE: Shown = { here: NOWHERE, markers: RangeSet.of<GutterMarker>([]) };
 
 const setBulb = StateEffect.define<Shown>();
 
@@ -81,7 +99,7 @@ const bulbField = StateField.define<Shown>({
   create: () => NONE,
   update(value, tr) {
     for (const effect of tr.effects) if (effect.is(setBulb)) return effect.value;
-    return value === NONE || same(value.here, problemsAt(tr.state)) ? value : NONE;
+    return value === NONE || same(value.here, hereIn(tr.state)) ? value : NONE;
   },
 });
 
@@ -103,14 +121,14 @@ export function contextActionsBulb(
 ): Extension {
   const asker = ViewPlugin.define((view) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let last: Here = [];
+    let last = NOWHERE;
     return {
       update(update: ViewUpdate) {
-        const here = problemsAt(update.state);
+        const here = hereIn(update.state);
         if (same(here, last)) return;
         last = here;
         clearTimeout(timer);
-        if (here.length === 0) return;
+        if (here.problems.length === 0) return;
         timer = setTimeout(() => {
           const { state } = view;
           const { head } = state.selection.main;
@@ -118,17 +136,17 @@ export function contextActionsBulb(
             // Moved off them or edited since: a later question answers.
             if (!any || last !== here) return;
             const bulb = new Bulb(
-              here.some((p) => p.severity === 'error'),
+              here.problems.some((p) => p.severity === 'error'),
               show,
             );
-            const markers = RangeSet.of([bulb.range(state.doc.lineAt(head).from)]);
+            const markers = RangeSet.of([bulb.range(here.line)]);
             view.dispatch({ effects: setBulb.of({ here, markers }) });
           });
         }, after);
       },
       destroy() {
         clearTimeout(timer);
-        last = [];
+        last = NOWHERE;
       },
     };
   });

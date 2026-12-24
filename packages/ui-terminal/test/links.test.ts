@@ -23,6 +23,16 @@ describe('a link in a terminal’s text', () => {
     expect(at('Edit(^README.md)')).toBe('README.md');
   });
 
+  it('is a path with a slash, a folder’s as it may be', () => {
+    expect(at('in ^packages/app now')).toBe('packages/app');
+    expect(at('built ^dist/.')).toBe('dist/');
+    expect(at('cd ^../..')).toBe('../..');
+    expect(at('/r/a.^b/c')).toBe('/r/a.b/c');
+    expect(at('/r/^.github/workflows')).toBe('/r/.github/workflows');
+    expect(at('bin/^run:3')).toBe('bin/run:3');
+    expect(at('file:///r/^src')).toBe('file:///r/src');
+  });
+
   it('is one of several, each at its place', () => {
     const text = 'a.ts:1 and https://x.y.';
     expect(linksIn(text).map((link) => text.slice(link.start, link.end))).toEqual([

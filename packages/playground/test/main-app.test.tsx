@@ -841,17 +841,19 @@ describe('the terminals', () => {
     if (was) await userEvent.click(stripe('project'));
   });
 
+  /** Writes to the shell shown, the last opened but one, by its number. */
+  let written = 0;
+  let shellId = 0;
+  const output = (data: string) => {
+    notify('/r', 'terminal.data', { id: shellId, data, at: written });
+    written += data.length;
+  };
+
   it('are searched by Find, and cleared, from a menu too; a full-screen program has its key', async () => {
     const element = () => terminal().querySelector('.cerebro-terminal') as HTMLElement;
     const bar = () => element().querySelector('.cerebro-terminal__find');
     await userEvent.click(element());
-    // The shell shown is the last opened but one; what's written goes to it by its number.
-    const id = (host('/r').params('terminal.write').at(-1) as { id: number }).id;
-    let at = 0;
-    const output = (data: string) => {
-      notify('/r', 'terminal.data', { id, data, at });
-      at += data.length;
-    };
+    shellId = (host('/r').params('terminal.write').at(-1) as { id: number }).id;
     output('one\r\ntwo');
     await expect.poll(() => element().textContent).toContain('one');
     await userEvent.keyboard('{Control>}f{/Control}');
@@ -878,6 +880,34 @@ describe('the terminals', () => {
     await userEvent.click(bar()?.querySelector('input') as Element, { button: 'right' });
     expect(document.querySelector('.cerebro-menu')).toBeNull();
     await userEvent.click(bar()?.querySelector('[aria-label^="Close"]') as Element);
+  });
+
+  it('show a folder they name in the Project view, by a Ctrl+click', async () => {
+    answers.set('fs.list', ({ path }: { path: string }) =>
+      path === '/r' ? [{ path: '/r/lib', name: 'lib', kind: 'directory' }] : [],
+    );
+    answers.set('fs.kind', 'folder');
+    const shown = () => stripe('project').classList.contains('cerebro-stripe-button--active');
+    const was = shown();
+    if (!was) await userEvent.click(stripe('project'));
+    // Its tree is read again.
+    window.dispatchEvent(new Event('focus'));
+    await vi.waitUntil(() => row('/r/lib'));
+    await userEvent.click(stripe('project'));
+    output('\x1b[H/r/lib/ is a folder');
+    const line = () => terminal().querySelector('.cerebro-terminal__row') as HTMLElement;
+    await expect.poll(() => line().textContent).toContain('/r/lib/ is');
+    const position = { x: 20, y: 6 };
+    await userEvent.hover(line(), { position });
+    await vi.waitUntil(() => terminal().querySelector('.cerebro-terminal--link'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(line(), { position });
+    await userEvent.keyboard('{/Control}');
+    await expect
+      .poll(() => document.querySelector('.playground-project [aria-selected="true"]')?.textContent)
+      .toBe('lib');
+    if (!was) await userEvent.click(stripe('project'));
+    for (const method of ['fs.list', 'fs.kind']) answers.delete(method);
   });
 
   it('are renamed and closed from a tab’s menu; the last one closed hides the window', async () => {
@@ -1797,7 +1827,7 @@ describe('the Agent Sessions window', () => {
     env().editor.open({ id: 'session:n', title: 'N' });
     await userEvent.click(q('.cerebro-editor-group--active button[aria-label="Terminal"]'));
     // And a file its terminal names, with a Ctrl+click.
-    answers.set('fs.exists', true);
+    answers.set('fs.kind', 'file');
     const id = 9001;
     answers.set('terminal.open', { id, buffer: 'src/other.ts:2:3', end: 16 });
     notify('/r', 'sessions.changed', { id: 'o', name: 'O', cwd: '/r', state: 'done', time: 1 });

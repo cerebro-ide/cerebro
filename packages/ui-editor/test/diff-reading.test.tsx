@@ -4,6 +4,7 @@ import { render } from '@cerebro-ide/jsx';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import {
+  BULB_AFTER,
   DiffEditor,
   editorHistory,
   runEditorAction,
@@ -50,6 +51,7 @@ function mount(
   asks: DiffReading,
   onEdit?: (text: string) => void,
   problems?: Problem[],
+  original = ORIGINAL,
 ) {
   const container = document.createElement('div');
   container.style.cssText = 'position: fixed; left: 0; top: 0; width: 800px; height: 300px;';
@@ -58,7 +60,7 @@ function mount(
     () =>
       viewer({
         path: 'a.ts',
-        original: ORIGINAL,
+        original,
         text: TEXT,
         reading: asks,
         ...(onEdit ? { onEdit } : {}),
@@ -79,6 +81,28 @@ const lineOf = (root: ShadowRoot, text: string, nth = 0) =>
   ] as HTMLElement;
 /** A press at a line's start, on its first word. */
 const start = { position: { x: 12, y: 10 } };
+
+it('shows no bulb on a removed line among a problem’s in the unified viewer', async () => {
+  const asks = reading();
+  const problem: Problem = {
+    from: { line: 0, column: 0 },
+    to: { line: 2, column: 4 },
+    severity: 'warning',
+    message: 'All of it.',
+  };
+  const original = TEXT.replace('const size = 2;', 'gone();');
+  const root = mount(UnifiedDiffEditor, asks, vi.fn(), [problem], original);
+  const bulb = () => root.querySelector('.cerebro-bulb');
+  await userEvent.click(lineOf(root, 'const size'), start);
+  await expect.poll(bulb).not.toBeNull();
+  await userEvent.click(lineOf(root, 'gone();'), start);
+  await expect.poll(bulb).toBeNull();
+  await new Promise((resolve) => setTimeout(resolve, 2 * BULB_AFTER));
+  expect(bulb()).toBeNull();
+  expect(vi.mocked(asks.hasContextActions).mock.calls).toEqual([
+    [expect.objectContaining({ line: 1 })],
+  ]);
+});
 
 describe.each([
   ['side by side', DiffEditor],

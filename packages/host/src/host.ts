@@ -60,6 +60,7 @@ import {
   createEntry,
   createScratch,
   exists,
+  kindOf,
   listFolder,
   shownName,
   fileStamp,
@@ -742,6 +743,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   });
   // Whether a file that couldn't be read was deleted: the page closes its tabs, as IntelliJ.
   connection.onRequest('fs.exists', (params) => exists(text(params, 'path')));
+  connection.onRequest('fs.kind', (params) => kindOf(text(params, 'path')));
   // What the .editorconfig files above a file say of it, for its editor and as it's saved.
   connection.onRequest('editorconfig.of', (params) => editorConfigOf(text(params, 'path')));
   // Rename and Move in the Project view: a file or folder, over a file only when asked.

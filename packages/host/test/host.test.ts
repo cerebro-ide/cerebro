@@ -2609,6 +2609,9 @@ describe('files', () => {
       code: ErrorCodes.InternalError,
     });
     expect(await ui.request('fs.exists', { path: join(dir, 'b.bin') })).toBe(true);
+    expect(await ui.request('fs.kind', { path: join(dir, 'b.bin') })).toBe('file');
+    expect(await ui.request('fs.kind', { path: dir })).toBe('folder');
+    expect(await ui.request('fs.kind', { path: join(dir, 'none') })).toBeNull();
     const none = { path: join(dir, 'none'), lines: [0] };
     expect(await ui.request('fs.lines', { files: [none] })).toEqual([['']]);
     for (const files of [undefined, [{ path: 1, lines: [0] }], [{ ...none, lines: ['0'] }]]) {

@@ -4,11 +4,12 @@ import { linkedFile, namedFile, terminalLink } from '../src/links.js';
 import { FakeHost, project } from './fakes.js';
 
 const there = new FakeHost({
-  'fs.exists': ({ path }: { path: string }) => path === '/r/a.ts',
+  'fs.kind': ({ path }: { path: string }) =>
+    path === '/r/a.ts' ? 'file' : path === '/r/packages/one' ? 'folder' : null,
   'git.files': () => ['a.ts', 'packages/one/test/x.test.ts', 'one/y.ts', 'two/y.ts'],
 });
 const gone = new FakeHost({
-  'fs.exists': () => {
+  'fs.kind': () => {
     throw new Error('gone');
   },
   'git.files': () => {
@@ -38,6 +39,9 @@ describe('the file a link names', () => {
     for (const [address, path, line, column] of [
       ['src/a.ts', '/r/w/src/a.ts', 0, 0],
       ['./src/a.ts:12', '/r/w/src/a.ts', 11, 0],
+      ['src/', '/r/w/src', 0, 0],
+      ['/q/src/', '/q/src', 0, 0],
+      ['/', '/', 0, 0],
       ['../a.ts:12:5', '/r/a.ts', 11, 4],
       ['src\\a.ts(12,5)', '/r/w/src/a.ts', 11, 4],
       ['src/a.ts#L7-L9', '/r/w/src/a.ts', 6, 0],
@@ -91,23 +95,36 @@ describe('the file a text names', () => {
 });
 
 describe('a link in a terminal', () => {
-  it('opens a page in the browser, and a file that’s there in an open project', async () => {
+  it('opens a page in the browser, and a file or a folder that’s there in an open project', async () => {
     const browse = vi.fn();
     window.cerebro = { shell: { browse } } as unknown as NonNullable<Window['cerebro']>;
     const open = vi.fn();
-    (await terminalLink('/r', 'https://x.y', open))?.();
+    const openFolder = vi.fn();
+    (await terminalLink('/r', 'https://x.y', open, openFolder))?.();
     expect(browse.mock.calls).toEqual([['https://x.y']]);
     expect(open).not.toHaveBeenCalled();
-    (await terminalLink('/r', 'a.ts:2', open))?.();
+    (await terminalLink('/r', 'a.ts:2', open, openFolder))?.();
     expect(open.mock.calls).toEqual([[{ path: '/r/a.ts', line: 1, column: 0 }]]);
     // From its package, as Vitest prints it.
-    (await terminalLink('/r', 'test/x.test.ts:12:5', open))?.();
+    (await terminalLink('/r', 'test/x.test.ts:12:5', open, openFolder))?.();
     expect(open.mock.lastCall).toEqual([
       { path: '/r/packages/one/test/x.test.ts', line: 11, column: 4 },
     ]);
+    expect(openFolder).not.toHaveBeenCalled();
+    (await terminalLink('/r', 'packages/one/', open, openFolder))?.();
+    expect(openFolder.mock.calls).toEqual([['/r/packages/one']]);
+    expect(await terminalLink('/r', 'packages/one', open)).toBeUndefined();
     // Not there; two files'; in no project; no file's; its host gone, or none.
-    for (const address of ['b.ts', 'y.ts', '/q/a.ts', 'mailto:a@b.c', '/s/a.ts', '/t/a.ts']) {
-      expect(await terminalLink('/r', address, open)).toBeUndefined();
+    for (const address of [
+      'b.ts',
+      'packages/two',
+      'y.ts',
+      '/q/a.ts',
+      'mailto:a@b.c',
+      '/s/a.ts',
+      '/t/a.ts',
+    ]) {
+      expect(await terminalLink('/r', address, open, openFolder)).toBeUndefined();
     }
   });
 });
