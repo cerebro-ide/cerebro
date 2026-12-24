@@ -990,6 +990,16 @@ Claude's, open to change:
   between batches so its other requests aren't held up. The status bar shows "Indexing… n / total"
   with a bar, then "Indexed". (The status bar's contents are still Ido's to settle; this replaces
   its sample background task in the app.)
+- **In a thread of its own, parsing in up to four more** (2026-12-24; Ido's go, after a proposal of
+  where threads would pay): yielding between batches still held the host's loop for up to 1.2 s at
+  a time, terminals and agents' hooks waiting (measured). The host now asks the index in its thread
+  (`index-thread.ts`), and a pass with 400 files or more to parse starts threads for it, ended with
+  it: one per processor but one, four at most, a batch of 100 files each at a time. Measured on
+  ag-charts (6,547 files) on 8 processors, with no cache: the first search took 13.9 s before and
+  4.8 s after; another request meanwhile waited 1,167 ms at worst before and 4 ms after. A thread
+  that ends fails what's asked of it, and the next question starts another, from the index last
+  saved. The unit tests ask it the same way but in their own thread, as threads need the built files.
+  The four and the 400 are Claude's, open to change.
 - **Kept on disk between runs** (added 2026-11-01): the parsed blobs are saved as JSON in the app's
   data folder (`index/`, a file per repository, named by a hash of its path), a second after an
   indexing that parsed something, and loaded when the host starts. Blobs are keyed by content, so

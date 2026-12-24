@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { indexThread } from '../src/index-thread.js';
 
 // A host whose stop never ends, unless a test gives its own: SIGTERM reaches every import's.
 const host = vi.hoisted(() => ({
@@ -35,6 +36,7 @@ it('serves over stdio, for CEREBRO_REPO or the folder it started in', async () =
   expect(host.serve).toHaveBeenCalledWith(process.stdin, process.stdout, {
     repo: '/chosen',
     languageServers: { ids: ['typescript', 'python', 'bash', 'yaml', 'web', 'markdown'] },
+    startIndex: indexThread,
   });
   // Saying on its standard error when its event loop is held up.
   expect(slow.watchEventLoop).toHaveBeenCalled();

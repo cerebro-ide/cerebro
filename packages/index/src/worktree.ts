@@ -5,8 +5,9 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BlobIndex } from './blob-index.js';
-import { languageOf } from './languages.js';
+import type { Blob, BlobIndex } from './blob-index.js';
+import { languageOf, type LanguageId } from './languages.js';
+import type { Parsing } from './parsing.js';
 
 /** Runs git with `args` in `cwd`, resolving with its output. */
 export type Git = (cwd: string, args: readonly string[]) => Promise<string>;
@@ -38,8 +39,11 @@ async function hashFiles(worktree: string, paths: readonly string[], git: Git) {
 /** Told how far indexing has got: files done of the total, as each batch is parsed. */
 export type Progress = (done: number, total: number) => void;
 
+/** What parses so many files, where not this thread (`parsingThreads`). */
+export type ParsingFor = (files: number) => Parsing | undefined;
+
 /** Files parsed between progress reports, and between yields to other work. */
-export const BATCH = 200;
+export const BATCH = 100;
 
 /**
  * Indexes a worktree's source files, parsing only the contents the index doesn't have. Every
@@ -53,6 +57,7 @@ export async function indexWorktree(
   git: Git,
   progress?: Progress,
   outside?: (folder: string) => Promise<string[]>,
+  threads?: ParsingFor,
 ): Promise<IndexedWorktree> {
   let listed: string;
   try {
@@ -63,7 +68,14 @@ export async function indexWorktree(
       throw error;
     }
     const paths = (await outside(worktree)).filter((path) => languageOf(path));
-    return parseFiles(index, worktree, await hashFiles(worktree, paths, git), git, progress);
+    return parseFiles(
+      index,
+      worktree,
+      await hashFiles(worktree, paths, git),
+      git,
+      progress,
+      threads,
+    );
   }
   const files = new Map<string, string>();
   // `<mode> <blob> <stage>\t<path>`; symbolic links (120000) aren't files to parse.
@@ -80,7 +92,7 @@ export async function indexWorktree(
     ...entries(await git(worktree, ['ls-files', '--others', '--exclude-standard', '-z'])),
   ].filter((path) => languageOf(path) && !deleted.includes(path));
   for (const [path, hash] of await hashFiles(worktree, changed, git)) files.set(path, hash);
-  return parseFiles(index, worktree, files, git, progress);
+  return parseFiles(index, worktree, files, git, progress, threads);
 }
 
 /** A file's text, or undefined when it's gone (deleted since it was listed). */
@@ -105,30 +117,49 @@ async function parseFiles(
   files: Map<string, string>,
   git: Git,
   progress?: Progress,
+  threads?: ParsingFor,
 ): Promise<IndexedWorktree> {
+  // By content: the same at two paths is parsed once.
+  const contents = new Map([...files].map(([path, blob]) => [blob, path]));
+  const missing = [...contents].filter(([blob]) => !index.has(blob));
   let parsed = 0;
-  let done = 0;
-  const entries = [...files];
-  for (let start = 0; start < entries.length; start += BATCH) {
-    const batch = entries.slice(start, start + BATCH);
-    const read = new Map<string, string>();
-    for (const [path, blob] of batch) {
-      if (index.has(blob)) continue;
-      const source = readSource(worktree, path);
-      if (source !== undefined) read.set(path, source);
+  let next = 0;
+  let done = files.size - missing.length;
+  const parsing: Parsing = threads?.(missing.length) ?? {
+    lanes: 1,
+    parse: (sources) =>
+      Promise.resolve(sources.map(({ text, language }) => index.parse(text, language))),
+    end: () => undefined,
+  };
+  /** Takes a batch after another, until none is left. */
+  const lane = async () => {
+    while (next < missing.length) {
+      const batch = missing.slice(next, (next += BATCH));
+      const read = new Map<string, string>();
+      for (const [, path] of batch) {
+        const source = readSource(worktree, path);
+        if (source !== undefined) read.set(path, source);
+      }
+      const now = await hashFiles(worktree, [...read.keys()], git);
+      const same = [...read].filter(([path]) => now.get(path) === files.get(path));
+      const blobs = await parsing.parse(
+        same.map(([path, text]) => ({ text, language: languageOf(path) as LanguageId })),
+      );
+      for (const [i, [path]] of same.entries()) {
+        index.blobs.set(files.get(path) as string, blobs[i] as Blob);
+      }
+      parsed += same.length;
+      done += batch.length;
+      if (done < files.size) {
+        progress?.(done, files.size);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
     }
-    const now = read.size > 0 ? await hashFiles(worktree, [...read.keys()], git) : new Map();
-    for (const [path, source] of read) {
-      const blob = files.get(path) as string;
-      if (now.get(path) !== blob) continue;
-      index.add(blob, () => source, languageOf(path) as NonNullable<ReturnType<typeof languageOf>>);
-      parsed++;
-    }
-    done += batch.length;
-    if (done < entries.length) {
-      progress?.(done, files.size);
-      await new Promise((resolve) => setImmediate(resolve));
-    }
+  };
+  try {
+    await Promise.all(Array.from({ length: parsing.lanes }, lane));
+  } finally {
+    parsing.end();
   }
   progress?.(files.size, files.size);
   return { files, parsed };
