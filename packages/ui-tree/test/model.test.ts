@@ -56,6 +56,29 @@ const find = (path: string, items = FILES): Item => {
 };
 
 describe('TreeModel', () => {
+  it('shows what loads together at once, not a folder at a time', async () => {
+    const folders = Object.fromEntries(
+      Array.from({ length: 50 }, (_, i) => [`f${String(i)}`, { 'a.ts': null }]),
+    );
+    const roots = tree(folders);
+    const model = new TreeModel(source(roots));
+    let drawn = 0;
+    const drawing = effect(() => {
+      drawn += Number(model.rows.length > 0);
+      return undefined;
+    });
+    // As a search's results are opened; then Expand All.
+    for (const root of roots.slice(0, 25)) model.expand(root);
+    await settle();
+    expect(model.rows).toHaveLength(75);
+    const opened = drawn;
+    await model.expandAll();
+    expect(model.rows).toHaveLength(100);
+    // All at once; then as they're marked open, and with their children.
+    expect([opened, drawn - opened]).toEqual([1, 2]);
+    drawing.dispose();
+  });
+
   it('shows the roots, and a folder’s children once it’s expanded', async () => {
     const model = new TreeModel(source(FILES));
     await settle();

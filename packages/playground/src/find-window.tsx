@@ -400,7 +400,11 @@ export function occurrencesTree(
   const relative = (path: string) =>
     path.startsWith(`${worktree}/`) ? path.slice(worktree.length + 1) : path;
   const files = new Map<string, TextMatch[]>();
-  for (const match of matches) files.set(match.path, [...(files.get(match.path) ?? []), match]);
+  for (const match of matches) {
+    const lines = files.get(match.path);
+    if (lines) lines.push(match);
+    else files.set(match.path, [match]);
+  }
   const fileItem = (path: string, lines: TextMatch[]): Item => ({
     kind: 'file',
     key: `${under}file:${path}`,

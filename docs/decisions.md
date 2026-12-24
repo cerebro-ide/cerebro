@@ -8311,7 +8311,10 @@ after IntelliJ, open to change.
   - Its title says what was searched and where ("Occurrences of 'shape' in Project", with the
     mask), then the count.
   - The tree has a node per folder (its whole path, flattened), then per file, then per line, each
-    with how many matches it holds, all open.
+    with how many matches it holds, all open. What a tree loads together shows together (added
+    2026-12-24): a folder and a file at a time drew it all again for each, so 2,000 matches took
+    4.8 s to show, 22,000 took 18.7 s and the most, 100,000, froze the app; each is under 0.2 s now
+    (measured in the app).
   - Double click or Enter on a line opens it there.
   - **Its tabs** (added 2026-11-29), as IntelliJ's (`UsageViewContentManagerImpl.addContent`,
     `FindInProjectUtil.setupViewPresentation`, `FindPopupPanel`, read from their source): each
