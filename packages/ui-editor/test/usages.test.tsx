@@ -463,7 +463,7 @@ describe('links with Ctrl held', () => {
     const text = [
       'const a = <p className="btn btn-main" title="big-one" />;',
       "const b = <p id={open ? 'm-id' : `t-id ${v}`} data-x={'d-xyz'} />;",
-      "const c = 'no-tag';",
+      "const c = 'no-tag' + styles['is-open'];",
       'const d = <p id="    " />;',
     ].join('\n');
     const root = mount({ path: 'a.tsx', text, canGoToDefinition });
@@ -476,6 +476,7 @@ describe('links with Ctrl held', () => {
       ['open', 'open'],
       ['xyz', 'xyz'],
       ['tag', 'tag'],
+      ['is-open', 'is-open'],
     ] as const) {
       await pointAt(root, word);
       await expect.poll(() => link(root)?.textContent).toBe(shown);

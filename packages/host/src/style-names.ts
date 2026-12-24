@@ -1,7 +1,9 @@
 // The class or id a place names, in markup or in a style sheet's selector: what its styles, and its
 // uses, are found by in the index.
 
+import { posix } from 'node:path';
 import {
+  isModule,
   languageOf,
   selectorsIn,
   selectorsInPage,
@@ -31,25 +33,47 @@ export function rulesIn({ path, text }: OpenFile): Selector[] {
   return language === 'html' ? selectorsInPage(text) : [];
 }
 
-/** Its name, as a selector has it (`.button`, `#main`); with its rule there, if it's one's. */
-export function styleNameAt(file: OpenFile, at: At): { name: string; rule?: Selector } | undefined {
+/** A class or an id at a place. */
+export interface StyleAt {
+  /** As a selector has it: `.button`, `#main`. */
+  name: string;
+  /** Its rule there, if it's one's. */
+  rule?: Selector;
+  /** The sheet it's of: its rule's, or the CSS module it's taken from (`moduleOf`). */
+  sheet?: string;
+}
+
+/**
+ * The CSS module a file imports by a path: whole, from the file's folder, or its file's name by a path
+ * that only a bundler's settings resolve (`@/card.module.css`).
+ */
+const moduleOf = (path: string, imported: string): string =>
+  imported.startsWith('.') ? posix.join(posix.dirname(path), imported) : posix.basename(imported);
+
+/** Whether a class or an id can be of a sheet: of its own, or in markup, of any but a CSS module. */
+export const isOf = (path: string, sheet: string | undefined): boolean =>
+  sheet === undefined ? !isModule(path) : path === sheet || path.endsWith(`/${sheet}`);
+
+/** The class or the id a place names, if it names one. */
+export function styleNameAt(file: OpenFile, at: At): StyleAt | undefined {
   const { path, text } = file;
   const { line, column } = at;
   const rule = rulesIn(file).find(
     (each) => each.line === line && each.column <= column && column <= each.column + each.length,
   );
-  if (rule) return { name: rule.name, rule };
+  if (rule) return { name: rule.name, rule, sheet: path };
   if (!hasMarkup(path)) return undefined;
   const offset = offsetOf(text, at);
-  for (const { name, from, to } of styleNamesIn(text)) {
-    if (from <= offset && offset <= to) return { name };
-  }
-  return undefined;
+  const found = styleNamesIn(text).find(({ from, to }) => from <= offset && offset <= to);
+  if (!found) return undefined;
+  const { name, sheet } = found;
+  return sheet === undefined ? { name } : { name, sheet: moduleOf(path, sheet) };
 }
 
 /**
  * The classes, or ids, that can go at a place where markup names one, of those `names` gives for its
- * mark: each with the first of the files that style it. None elsewhere.
+ * mark: each with the first of the files that style it. Those of a CSS module alone where code takes one
+ * from it. None elsewhere.
  */
 export async function styleCompletions(
   { path, text }: OpenFile,
@@ -59,9 +83,13 @@ export async function styleCompletions(
   const written = hasMarkup(path) ? styleWrittenAt(text, offsetOf(text, at)) : undefined;
   if (!written) return [];
   const from = { line: at.line, column: at.column - (offsetOf(text, at) - written.from) };
-  return [...(await names(written.mark))].map(([name, files]) => {
+  const { mark, module } = written;
+  const sheet = module && moduleOf(path, module.sheet);
+  return [...(await names(mark))].flatMap(([name, styling]) => {
     const label = name.slice(1);
-    const [first] = files as [string];
+    const files = styling.filter((file) => isOf(file, sheet));
+    const [first] = files;
+    if (first === undefined || (module?.property && !/^[\w$]+$/.test(label))) return [];
     const more = files.length > 1 ? ` and ${String(files.length - 1)} more` : '';
     return {
       label,

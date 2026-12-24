@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { styleCompletions, styleNameAt } from '../src/style-names.js';
+import { isOf, styleCompletions, styleNameAt } from '../src/style-names.js';
 
 /** The name at each `|` of a file's text, in turn, those that are a rule's marked. */
 const names = (path: string, marked: string) =>
@@ -35,6 +35,22 @@ describe('styleNameAt', () => {
     expect(names('a.html', '<style>.a| { }</style>')).toEqual(['.a {}']);
   });
 
+  it('is of the sheet it’s a rule’s in, or the CSS module it’s taken from', () => {
+    const sheet = (text: string, column: number, path = '/r/ui/a.tsx') =>
+      styleNameAt({ path, text }, { line: 0, column })?.sheet;
+    expect(sheet('.a { }', 1, '/r/a.css')).toBe('/r/a.css');
+    expect(sheet(`import s from '../a.css'; s.b`, 28)).toBe('/r/a.css');
+    expect(sheet(`import s from '@/a.css'; s.b`, 27)).toBe('a.css');
+    expect(sheet(`<p class="b" />`, 10)).toBeUndefined();
+    // Markup can't name a CSS module's as it's written.
+    expect([isOf('/r/a.css', undefined), isOf('/r/a.module.css', undefined)]).toEqual([
+      true,
+      false,
+    ]);
+    expect([isOf('/r/a.css', '/r/a.css'), isOf('/r/a.css', 'a.css')]).toEqual([true, true]);
+    expect([isOf('/r/ba.css', 'a.css'), isOf('/r/b/a.css', '/r/a.css')]).toEqual([false, false]);
+  });
+
   it('isn’t in other files', () => {
     expect(names('a.ts', 'class="|a"')).toEqual([undefined]);
     expect(names('a.md', 'class="|a"')).toEqual([undefined]);
@@ -61,6 +77,27 @@ describe('styleCompletions', () => {
     expect(await styleCompletions(file, id, names)).toEqual([
       { label: 'main', detail: 'a.css', edit: { from: id, to: id, text: 'main' } },
     ]);
+  });
+
+  it('gives a CSS module’s alone where code takes one, fit for a property there', async () => {
+    const all = () =>
+      Promise.resolve(
+        new Map([
+          ['.btn', ['/r/b.css', '/r/a.module.css']],
+          ['.is-on', ['/r/a.module.css']],
+          ['.other', ['/r/b.css']],
+        ]),
+      );
+    const labels = async (written: string) => {
+      const text = `import s from './a.module.css'; ${written}`;
+      const at = { line: 0, column: text.length };
+      return (await styleCompletions({ path: '/r/a.tsx', text }, at, all)).map(
+        ({ label, detail }) => `${label} ${detail ?? ''}`,
+      );
+    };
+    expect(await labels('s.')).toEqual(['btn a.module.css']);
+    expect(await labels(`s['`)).toEqual(['btn a.module.css', 'is-on a.module.css']);
+    expect(await labels('<p class="')).toEqual(['btn b.css', 'other b.css']);
   });
 
   it('gives none elsewhere', async () => {

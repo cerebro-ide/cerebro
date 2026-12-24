@@ -9,9 +9,10 @@ import {
   BATCH,
   indexWorktree,
   languageOf,
+  styleCounts,
   styleNames,
+  styleUsages,
   symbols,
-  usageCounts,
   usages,
   type Git,
 } from '../src/index.js';
@@ -291,12 +292,46 @@ describe('a worktree', () => {
       { path: 'src/shape.ts', line: 0, column: 13 },
     ]);
     expect(usages(index, files, 'nothing')).toEqual([]);
-    expect(usageCounts(index, files, new Set(['Shape', 'nothing']))).toEqual(
-      new Map([
-        ['Shape', 3],
-        ['nothing', 0],
-      ]),
-    );
+  });
+
+  it('answers where a sheet’s classes are named: in markup, or as a CSS module’s of its own', () => {
+    index.add('page', () => '<p class="a a">', 'html');
+    index.add('near', () => `import s from './x.module.css';\ns.a; s.b; <p class="a" />;`, 'tsx');
+    index.add('up', () => `import s from '../x.module.css';\ns.a;`, 'javascript');
+    index.add('alias', () => `import s from '@/ui/x.module.css';\ns.a;`, 'tsx');
+    index.add('plain', () => `import s from './x.css';\ns.a; <p class="a" />;`, 'tsx');
+    const files = new Map([
+      ['p.html', 'page'],
+      ['ui/near.tsx', 'near'],
+      ['ui/in/up.js', 'up'],
+      ['alias.tsx', 'alias'],
+      // Another folder's `./x.module.css`.
+      ['other/near.tsx', 'near'],
+      ['ui/plain.tsx', 'plain'],
+      ['new.tsx', 'not parsed'],
+      ['ui/x.module.css', 'css'],
+    ]);
+    const at = (sheet: string) =>
+      styleUsages(index, files, sheet, '.a').map(
+        ({ path, line, column }) => `${path} ${String(line)}:${String(column)}`,
+      );
+    expect(at('ui/x.module.css')).toEqual(['alias.tsx 1:2', 'ui/in/up.js 1:2', 'ui/near.tsx 1:2']);
+    // Another's: in markup too, in order.
+    expect(at('ui/x.css')).toEqual([
+      'other/near.tsx 1:20',
+      'p.html 0:10',
+      'p.html 0:12',
+      'ui/near.tsx 1:20',
+      'ui/plain.tsx 1:2',
+      'ui/plain.tsx 1:15',
+    ]);
+    const names = new Set(['.a', '.b', '.c']);
+    expect([...styleCounts(index, files, 'ui/x.module.css', names)]).toEqual([
+      ['.a', 3],
+      ['.b', 1],
+      ['.c', 0],
+    ]);
+    expect(styleCounts(index, files, 'ui/x.css', names).get('.a')).toBe(6);
   });
 });
 

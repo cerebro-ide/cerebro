@@ -2277,7 +2277,13 @@ editor, they give more. Claude's choices, open to change.
     sheet it's from, before what the language server gives.
   - A name with hyphens is underlined whole in JSX too, and titles Quick Definition so; its words are
     still selected one by one there.
-  - **Not yet:** CSS modules' `styles.title`.
+  - **CSS modules** (added 2026-12-24): what code takes from a sheet it imports (`styles.title`,
+    `styles['is-open']`, from `import styles from './card.module.css'` or a `require`) goes to that
+    sheet's rule, is among the rule's usages and its count, and is completed from that sheet alone. A
+    `*.module.css`'s classes aren't offered to markup, nor its rules' usages looked for there, as a
+    bundler renames them. Imported by an alias (`@/card.module.css`), which only the bundler's settings
+    resolve, a sheet is known by its file's name, so two of one name share theirs.
+  - **Not yet:** in `.ts` files; a name a bundler camel-cases (`styles.isOpen` of `.is-open`); renaming.
 - **Not yet:**
   - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.

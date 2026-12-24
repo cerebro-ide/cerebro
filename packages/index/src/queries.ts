@@ -1,6 +1,7 @@
 // What the index answers about a worktree, by name: symbols for a search, the definitions of a
 // name, and its usages. Name matches, not semantic ones: the UI says so.
 
+import { posix } from 'node:path';
 import type { BlobIndex } from './blob-index.js';
 
 export interface Symbol {
@@ -87,27 +88,70 @@ export function usages(
   files: ReadonlyMap<string, string>,
   name: string,
 ): Usage[] {
+  return usagesAs(index, files, () => [name]);
+}
+
+/** Where any of the names `namesIn` says of a file appear in it, by path and position. */
+function usagesAs(
+  index: BlobIndex,
+  files: ReadonlyMap<string, string>,
+  namesIn: (path: string) => string[],
+): Usage[] {
   const found: Usage[] = [];
   for (const [path, blob] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
-    const positions = index.blobs.get(blob)?.identifiers.get(name) ?? [];
-    for (let i = 0; i < positions.length; i += 2) {
-      found.push({ path, line: positions[i] as number, column: positions[i + 1] as number });
+    const there: Usage[] = [];
+    for (const name of namesIn(path)) {
+      const positions = index.blobs.get(blob)?.identifiers.get(name) ?? [];
+      for (let i = 0; i < positions.length; i += 2) {
+        there.push({ path, line: positions[i] as number, column: positions[i + 1] as number });
+      }
     }
+    found.push(...there.sort((a, b) => a.line - b.line || a.column - b.column));
   }
   return found;
 }
 
-/** How many times each of some names appears: the files gone over once, however many names. */
-export function usageCounts(
+/** Whether a style sheet is a CSS module, whose classes markup can't name as they're written. */
+export const isModule = (sheet: string): boolean => /\.module\.\w+$/.test(sheet);
+
+/**
+ * What a file's names of a sheet's classes are kept after: nothing, where markup names them, and what
+ * the file imports the sheet by, as a CSS module (`moduleKey`).
+ */
+function sheetKeys(path: string, sheet: string): string[] {
+  const from = posix.relative(posix.dirname(path), sheet);
+  const imported = [from.startsWith('.') ? from : `./${from}`, posix.basename(sheet)];
+  return isModule(sheet) ? imported : ['', ...imported];
+}
+
+/** Where a class or an id that a sheet has a rule for is named (`.button`, `#main`). */
+export function styleUsages(
   index: BlobIndex,
   files: ReadonlyMap<string, string>,
+  sheet: string,
+  name: string,
+): Usage[] {
+  return usagesAs(index, files, (path) => sheetKeys(path, sheet).map((key) => `${key}${name}`));
+}
+
+/** How many times each of a sheet's is named: the files gone over once, however many names. */
+export function styleCounts(
+  index: BlobIndex,
+  files: ReadonlyMap<string, string>,
+  sheet: string,
   names: ReadonlySet<string>,
 ): Map<string, number> {
   const counts = new Map([...names].map((name) => [name, 0]));
-  for (const blob of files.values()) {
+  for (const [path, blob] of files) {
     const identifiers = index.blobs.get(blob)?.identifiers;
+    if (!identifiers || identifiers.size === 0) continue;
+    const keys = sheetKeys(path, sheet);
     for (const [name, count] of counts) {
-      counts.set(name, count + (identifiers?.get(name)?.length ?? 0) / 2);
+      const there = keys.reduce(
+        (sum, key) => sum + (identifiers.get(`${key}${name}`)?.length ?? 0) / 2,
+        0,
+      );
+      counts.set(name, count + there);
     }
   }
   return counts;

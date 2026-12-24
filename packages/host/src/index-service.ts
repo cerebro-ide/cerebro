@@ -14,9 +14,10 @@ import {
   saveIndex,
   selectorsIn,
   selectorsInPage,
+  styleCounts,
   styleNames,
+  styleUsages,
   symbols,
-  usageCounts,
   usages,
   type IndexedWorktree,
   type Selector,
@@ -154,19 +155,29 @@ export class IndexService {
   /** The classes (`.`) or ids (`#`) the worktree's style sheets have rules for, with their files. */
   async styleNames(worktree: string, mark: '.' | '#') {
     const { index, files } = await this.files(worktree);
-    return styleNames(index, files, mark);
+    const names = styleNames(index, files, mark);
+    return new Map(
+      [...names].map(([name, sheets]) => [name, sheets.map((sheet) => `${worktree}/${sheet}`)]),
+    );
   }
 
-  /** Where markup names a class or an id (`.button`, `#main`). */
-  async styled(worktree: string, name: string) {
-    const found = await this.usages(worktree, name);
-    return found.map((usage) => ({ ...usage, length: name.length - 1 }));
-  }
-
-  /** How many times markup names each of some classes and ids. */
-  async styledCounts(worktree: string, names: ReadonlySet<string>) {
+  /** Where a class or an id (`.button`, `#main`) is named: a sheet's, or in markup alone. */
+  async styled(worktree: string, name: string, sheet?: string) {
     const { index, files } = await this.files(worktree);
-    return usageCounts(index, files, names);
+    const found =
+      sheet === undefined
+        ? usages(index, files, name)
+        : styleUsages(index, files, sheet.slice(worktree.length + 1), name);
+    return IndexService.absolute(worktree, found).map((usage) => ({
+      ...usage,
+      length: name.length - 1,
+    }));
+  }
+
+  /** How many times each of a sheet's classes and ids is named. */
+  async styledCounts(worktree: string, sheet: string, names: ReadonlySet<string>) {
+    const { index, files } = await this.files(worktree);
+    return styleCounts(index, files, sheet.slice(worktree.length + 1), names);
   }
 
   async usages(worktree: string, name: string) {
