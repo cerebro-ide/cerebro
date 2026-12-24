@@ -16,6 +16,7 @@ import {
   type FileScope,
   type HighlightPolicy,
   type IgnorePolicy,
+  shownIn,
 } from '../src/index.js';
 import { foldedLines, unfoldedAt } from '../src/diff.js';
 
@@ -48,6 +49,12 @@ describe('the diff editor', () => {
     root.querySelector('.cm-diff-b') as Element,
   ];
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+  it('knows the file it shows', () => {
+    const root = mount({ path: 'a.ts', original: 'a', text: 'b' });
+    const contents = [...root.querySelectorAll('.cm-content')];
+    expect([...new Set(contents.map(shownIn))]).toEqual(['a.ts']);
+  });
 
   it('numbers each side’s lines from where they are in their files, where given', () => {
     const root = mount({ path: 'a.ts', original: 'a\nb', text: 'a\nc', firstLines: [4, 9] });

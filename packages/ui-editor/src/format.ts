@@ -12,7 +12,7 @@ import { changesTo } from './document.js';
 import { hinted, showHint } from './hint.js';
 import { historyName } from './history.js';
 import { placeAt, type Place } from './usages.js';
-import { actionKeys } from './actions.js';
+import { actionKeys, viewOf } from './actions.js';
 
 /** An edit that formats: the text from `from` to `to` replaced by `text`. */
 export interface FormatEdit {
@@ -104,6 +104,9 @@ function format(view: EditorView, ask: AskFormat, words = INTELLIJ): void {
   });
 }
 
+/** The file an editor shows: every editor has it, one side of a diff too. */
+export const shownFile = Facet.define<string, string | undefined>({ combine: (paths) => paths[0] });
+
 /** The file an editor edits: an editor that can be edited has it. */
 const editedFile = Facet.define<string, string | undefined>({ combine: (paths) => paths[0] });
 
@@ -114,9 +117,13 @@ export function formattable(path: string): Extension {
 
 /** The editor `element` is in, if it edits a file. */
 function editingView(element: Element): EditorView | undefined {
-  const editor = element.closest('.cm-editor');
-  const view = editor && EditorView.findFromDOM(editor as HTMLElement);
+  const view = viewOf(element);
   return view?.state.facet(editedFile) === undefined ? undefined : view;
+}
+
+/** The file the editor `element` is in shows, whether or not it can be edited. */
+export function shownIn(element: Element): string | undefined {
+  return viewOf(element)?.state.facet(shownFile);
 }
 
 /** The file the editor `element` is in edits, if it's one that can be edited. */
@@ -126,7 +133,7 @@ export function fileIn(element: Element): string | undefined {
 
 /**
  * The lines the main selection is on, zero-based, in the editor `element` is in, if it's the one
- * that edits `path` (not another's beside it: the Find window's preview, say), as IntelliJ's
+ * that shows `path` (not another's beside it: the Find window's preview, say), as IntelliJ's
  * `HostedGitRepositoryReferenceUtil` takes them: a selection ending at a line's start leaves that
  * line out, unless `endLine`, as IntelliJ's `VcsSelection` keeps it. The caret's line where
  * nothing's selected.
@@ -136,8 +143,8 @@ export function selectedLines(
   path: string,
   endLine = false,
 ): { first: number; last: number } | undefined {
-  const view = editingView(element);
-  if (view?.state.facet(editedFile) !== path) return undefined;
+  const view = viewOf(element);
+  if (view?.state.facet(shownFile) !== path) return undefined;
   const { doc, selection } = view.state;
   const { from, to } = selection.main;
   const first = doc.lineAt(from).number - 1;

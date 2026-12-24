@@ -2823,9 +2823,15 @@ describe('scratch files', () => {
     expect(await ui.request('scratches.create', { extension: 'md' })).toBe(
       `${folder}/scratch_1.md`,
     );
+    const selected = await ui.request('scratches.create', { extension: 'ts', text: 'a();\n' });
+    expect(selected).toBe(`${folder}/scratch_2.ts`);
+    expect(readFileSync(selected as string, 'utf8')).toBe('a();\n');
     await expect(ui.request('scratches.create', {})).rejects.toMatchObject({
       code: ErrorCodes.InvalidParams,
     });
+    await expect(
+      ui.request('scratches.create', { extension: 'ts', text: 1 }),
+    ).rejects.toMatchObject({ code: ErrorCodes.InvalidParams });
   });
 
   it('has none without a folder for them', async () => {

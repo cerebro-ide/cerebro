@@ -4454,6 +4454,44 @@ describe('New Scratch File', () => {
     answers.delete('scratches.create');
     await closeAll();
   });
+
+  it('makes one of the text selected, in its file’s language; off with none', async () => {
+    /** Runs it through Find Action, from the focused editor; whether it was listed, on. */
+    const run = async () => {
+      const name = 'New Scratch File from Selection';
+      await userEvent.keyboard('{Control>}{Shift>}A{/Shift}{/Control}');
+      await popupItems();
+      await userEvent.keyboard(name);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const listed = [...document.querySelectorAll('.cerebro-popup-item__label')].some(
+        (label) => label.textContent === name,
+      );
+      await userEvent.keyboard(listed ? '{Enter}' : '{Escape}');
+      return listed;
+    };
+    answers.set(
+      'scratches.create',
+      ({ extension }: { extension: string }) => `/data/scratches/scratch.${extension}`,
+    );
+    const asked = () => host('/r').params('scratches.create').at(-1);
+    // Each file's text is `// <path>` then `const a = 1;`.
+    env().editor.open({ id: '/r/src/from.ts', title: 'from.ts' });
+    await userEvent.click(await vi.waitUntil(code));
+    expect(await run()).toBe(false);
+    await userEvent.keyboard('{Control>}{Home}{/Control}{Shift>}{End}{/Shift}');
+    expect(await run()).toBe(true);
+    await expect.poll(asked).toEqual({ extension: 'ts', text: '// /r/src/from.ts' });
+    await expect.poll(() => env().editor.activeGroup.active).toBe('/data/scratches/scratch.ts');
+    await closeAll();
+    // A file whose name has no extension, a dot file among them: plain text.
+    env().editor.open({ id: '/r/.env', title: '.env' });
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{Home}{/Control}{Shift>}{End}{/Shift}');
+    expect(await run()).toBe(true);
+    await expect.poll(asked).toEqual({ extension: 'txt', text: '// /r/.env' });
+    answers.delete('scratches.create');
+    await closeAll();
+  });
 });
 
 describe('Go to Test', () => {

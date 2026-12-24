@@ -254,7 +254,8 @@ describe('createScratch', () => {
     writeFileSync(join(folder, 'scratch_4'), '');
     mkdirSync(join(folder, 'scratch_2'));
     expect(await createScratch(folder, 'txt')).toBe(`${folder}/scratch_2.txt`);
-    expect(await createScratch(folder, 'txt')).toBe(`${folder}/scratch_5.txt`);
+    expect(await createScratch(folder, 'txt', 'some\ntext')).toBe(`${folder}/scratch_5.txt`);
+    expect(readFileSync(join(folder, 'scratch_5.txt'), 'utf8')).toBe('some\ntext');
   });
 });
 

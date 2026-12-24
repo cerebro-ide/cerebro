@@ -2692,11 +2692,14 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   its name alone). It gives each remote's first fetch URL and its push URLs; IntelliJ's takes every
   fetch URL too, so a remote's second fetch URL is missed. **Not yet:** GitHub Enterprise and other
   servers, which IntelliJ adds from its GitHub accounts and by asking the server (Cerebro has no
-  GitHub accounts), and its `github.aliases` setting; the GitHub icon; Open on GitHub for a
-  repository version's tab, and in the editor tab's menu (Cerebro's has no Open In). A file's
+  GitHub accounts), and its `github.aliases` setting; the GitHub icon; Open on GitHub
+  in the editor tab's menu (Cerebro's has no Open In). A file's
   history has it already, last in its rows' menu (IntelliJ's `VcsHistoryActionsGroup` gives the
   commit's page there too; changed 2026-12-21: a file's history has a tab of its own); the editor's Open In's other items (IntelliJ's Reveal In, Open in Associated
   Application).
+  - **A repository version's page** (added 2026-12-24): the file at that commit, without asking for
+    its last one, with the lines selected in its tab. For this every editor knows the file it shows
+    (`shownIn`), not only one that can be edited (`fileIn`).
   - **A file's page** (added 2026-11-16), as IntelliJ's (`HostedGitRepositoryReferenceUtil`,
     `GHPathUtil`, read from its source), last in Open In (`RevealGroup`), as "View in Browser": the
     Project view's, and the editor's, a new submenu before its Local History and Git (IntelliJ's
@@ -4529,8 +4532,12 @@ Claude's choices, open to change.
   name none and take their parent's. New File (an untitled file, which IntelliJ hasn't) had these
   keys until now (decision "Ready-made keymaps"); it keeps VS Code's Ctrl+N and Cmd+N, and has none
   in IntelliJ's.
+- **New Scratch File from Selection** (`file.scratchFromSelection`, after New Scratch File; added
+  2026-12-24): one of the text selected in the editor with the keyboard, a read-only one or a side of
+  a diff in a tab too (a diff's own window has no Find Action), in its file's language: its name's extension, `txt` for a name without one. Off with
+  nothing selected. Its name and place are Claude's, open to change.
 - **Not yet:** a scratch file has no language server (they're asked for the worktree's files);
-  New Scratch File from the editor's selection; Consoles, Extensions and the rest of IntelliJ's root
+  Consoles, Extensions and the rest of IntelliJ's root
   types; a scratch file's language changed without renaming it.
 
 ## Several rows selected in a tree (2026-11-23)

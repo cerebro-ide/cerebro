@@ -49,6 +49,7 @@ import { appearance } from './appearance.js';
 import { nameFolds, namesAt } from './fold-names.js';
 import { changesTo } from './document.js';
 import { kept } from './kept.js';
+import { shownFile } from './format.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
 import { readsFile } from './diff-reading.js';
@@ -295,6 +296,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       theme,
       diffTheme,
       syntaxHighlighting(highlight),
+      shownFile.of(props.path),
       ...(language ? [language] : []),
     ],
   });

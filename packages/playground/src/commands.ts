@@ -677,6 +677,7 @@ export function setupCommands(
     menus.contribute({ menu, item: { command }, group });
   add('main/file', 'file.new', 'a');
   add('main/file', 'file.newScratch', 'a');
+  add('main/file', 'file.scratchFromSelection', 'a');
   add('main/file', 'file.open', 'a');
   menus.contribute({
     menu: 'main/file',

@@ -10,6 +10,7 @@ import {
   diffSource,
   hasEditorAction,
   runEditorAction,
+  shownIn,
   UnifiedDiffEditor,
   type DiffControl,
   type DiffEditorProps,
@@ -74,6 +75,12 @@ describe('unifying two texts', () => {
 });
 
 describe('the unified diff editor', () => {
+  it('knows the file it shows', () => {
+    const root = mount({ path: 'a.ts', original: 'a', text: 'b' });
+    const contents = [...root.querySelectorAll('.cm-content')];
+    expect([...new Set(contents.map(shownIn))]).toEqual(['a.ts']);
+  });
+
   it('shows both texts as one, removed lines as deleted and added as inserted, with both numbers', async () => {
     const root = mount({
       path: 'a.ts',

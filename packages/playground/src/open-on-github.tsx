@@ -19,6 +19,7 @@ import { browse } from './markdown.js';
 import { notifications } from './notifications.js';
 import { projectTarget } from './project.js';
 import { stateOf } from './repository-state.js';
+import { revisionOf } from './tab-ids.js';
 
 /** IntelliJ's `removeProtocolPrefix`: what follows the user's `@`, else the scheme's `://`. */
 function removeProtocolPrefix(url: string): string {
@@ -76,10 +77,13 @@ export function gitHubRepositories(remoteUrls: readonly string[]): string[] {
   return [...new Set(pages)];
 }
 
-/** What a page is for: a commit, or a file (or folder) with the lines selected in its editor. */
+/**
+ * What a page is for: a commit, or a file (or folder) with the lines selected in its editor, at a
+ * commit where it's shown as it was there.
+ */
 type Reference =
   | { worktree: string; hash: string }
-  | { worktree: string; path: string; lines?: { first: number; last: number } };
+  | { worktree: string; path: string; at?: string; lines?: { first: number; last: number } };
 
 /** The file's page (`GHPathUtil.getWebURI`): each part of its path encoded, its lines from 1. */
 export function filePage(
@@ -118,6 +122,12 @@ export function setupOpenOnGitHub(
     const tab = context as TabContext | undefined;
     const node = projectTarget(tab);
     const file = node === undefined ? (tab?.tab ?? setup.activeTab()) : node?.path;
+    const version = file === undefined ? undefined : revisionOf(file);
+    if (version) {
+      const editor = file === setup.activeTab() ? target() : undefined;
+      const lines = editor && selectedLines(editor, version.path);
+      return { worktree: env.id, path: version.path, at: version.hash, ...(lines && { lines }) };
+    }
     const prefix = `${env.id}/`;
     if (!file?.startsWith(prefix)) return undefined;
     const path = file.slice(prefix.length);
@@ -133,6 +143,7 @@ export function setupOpenOnGitHub(
   /** Its page on `repository`: a file's at the last commit that changed it (`getCurrentRevision`). */
   const page = async (at: Reference, repository: string) => {
     if ('hash' in at) return `${repository}/commit/${at.hash}`;
+    if (at.at !== undefined) return filePage(repository, at.at, at.path, at.lines);
     const hash = await hostFor(at.worktree)
       ?.request('git.lastCommit', { path: at.worktree, file: at.path })
       .catch(() => null);

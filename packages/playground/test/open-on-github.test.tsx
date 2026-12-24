@@ -17,6 +17,7 @@ import {
 } from '../src/open-on-github.js';
 import { projectTarget } from '../src/project.js';
 import { readState } from '../src/repository-state.js';
+import { revisionTab } from '../src/tab-ids.js';
 import { closeAll, FakeHost, menuItem, popupItems, project } from './fakes.js';
 
 // What git hasn't committed, and the Project view's selection, as the test says.
@@ -224,6 +225,34 @@ describe('Open on GitHub, as IntelliJ’s GitHub plugin', () => {
       activeTab = '/r/src/b.ts';
       await run.run(undefined);
       expect(browse).toHaveBeenLastCalledWith('https://github.com/o/r/blob/f00d/src/b.ts');
+    } finally {
+      handle.dispose();
+      container.remove();
+    }
+  });
+
+  it('opens a repository version’s file at its commit, with the lines selected', async () => {
+    await withRemotes(['git@github.com:o/r.git']);
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    activeTab = revisionTab('src/a.ts', 'c0de').id;
+    const run = commands.get('github.openInBrowser') as NonNullable<
+      ReturnType<typeof commands.get>
+    >;
+    const container = document.createElement('div');
+    document.body.append(container);
+    const handle = render(() => <CodeEditor path="src/a.ts" text={'a\nb\n'} />, container);
+    try {
+      const root = (container.querySelector('.cerebro-editor-code') as HTMLElement)
+        .shadowRoot as ShadowRoot;
+      await userEvent.click(root.querySelectorAll('.cm-line')[1] as HTMLElement);
+      expect(run.visible?.(undefined)).toBe(true);
+      await run.run(undefined);
+      expect(browse).toHaveBeenLastCalledWith('https://github.com/o/r/blob/c0de/src/a.ts#L2');
+      // From the menu of its tab, another one's active: the file.
+      const { id } = revisionTab('src/a.ts', 'c0de');
+      activeTab = '/r/src/b.ts';
+      await run.run({ group: 'g', tab: id });
+      expect(browse).toHaveBeenLastCalledWith('https://github.com/o/r/blob/c0de/src/a.ts');
     } finally {
       handle.dispose();
       container.remove();

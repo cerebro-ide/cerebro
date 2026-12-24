@@ -55,6 +55,7 @@ import { appearance, type Appearance } from './appearance.js';
 import { breadcrumbs } from './breadcrumbs.js';
 import { nameFolds, namesAt } from './fold-names.js';
 import { kept } from './kept.js';
+import { shownFile } from './format.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
 import {
@@ -528,6 +529,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
         theme,
         diffTheme,
         syntaxHighlighting(highlight),
+        shownFile.of(props.path),
         ...(language ? [language] : []),
       ],
     });

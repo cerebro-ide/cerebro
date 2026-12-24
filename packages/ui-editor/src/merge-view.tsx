@@ -42,6 +42,7 @@ import {
   variable,
 } from './editor.js';
 import { kept } from './kept.js';
+import { shownFile } from './format.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
 import { linesText, mergeChanges, resolveConflict, type Lines, type MergeChange } from './merge.js';
@@ -319,6 +320,7 @@ export function MergeEditor(props: MergeEditorProps): Node {
         theme,
         mergeTheme,
         syntaxHighlighting(highlight),
+        shownFile.of(props.path),
         ...(language ? [language] : []),
         compartment.of(configure()),
         EditorView.updateListener.of((update) => {

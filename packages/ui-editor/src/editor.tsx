@@ -104,7 +104,7 @@ import {
   type FoldedPart,
 } from './folding.js';
 import { actionKeys, type EditorAction } from './actions.js';
-import { formattable, formatting, type AskFormat } from './format.js';
+import { formattable, formatting, shownFile, type AskFormat } from './format.js';
 import { findAndReplace } from './find.js';
 import { historyName, namedHistory } from './history.js';
 import { commentByBlock, commentByLine } from './comment.js';
@@ -1960,6 +1960,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       : [],
     theme,
     syntaxHighlighting(highlight),
+    shownFile.of(props.path),
     ...(language ? [language] : []),
     settings.of(configure()),
     // The last, so that what else is behind the text shows over it, a breadcrumb's symbol too.

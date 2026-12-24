@@ -86,6 +86,13 @@ describe('the editor’s actions', () => {
     expect(selectedLines(content, 'a.ts')).toEqual({ first: 1, last: 2 });
   });
 
+  it('tell the lines selected in a file shown read-only too', async () => {
+    const { content } = mount({ path: 'a.ts', text: 'a\nb\n' });
+    await userEvent.click(content);
+    await userEvent.keyboard('{Control>}{Home}{/Control}{ArrowDown}');
+    expect(selectedLines(content, 'a.ts')).toEqual({ first: 1, last: 1 });
+  });
+
   it('show a hint at the caret, of several lines, until the caret moves; none outside one', async () => {
     const { content, outside } = mount({ path: 'a.ts', text: 'a\nb\nc\n' });
     const message = () => {

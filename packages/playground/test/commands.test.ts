@@ -332,6 +332,7 @@ describe('the main menu', () => {
     expect(entries('main/file')).toEqual([
       'file.new',
       'file.newScratch',
+      'file.scratchFromSelection',
       'file.open',
       'main/file/recent',
       'symbol.goTo',
