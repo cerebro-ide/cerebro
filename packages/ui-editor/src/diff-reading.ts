@@ -35,13 +35,8 @@ const NAVIGATIONS = [
 ] as const;
 export type DiffNavigation = (typeof NAVIGATIONS)[number];
 
-/** What's asked of the file as it is, at places in it. */
-export interface DiffReading {
-  usages: AskUsages;
-  documentation: AskDocumentation;
-  hasDefinition: AskDefinition;
-  /** Goes from the word at a place, or finds its usages. */
-  navigate: (action: DiffNavigation, word: string, at: Place) => void;
+/** What can be done at a place in the file. */
+export interface FileActions {
   /** Whether anything can be: the bulb's question. */
   hasContextActions: AskContextActions;
   /**
@@ -53,6 +48,15 @@ export interface DiffReading {
     caret: Pick<Element, 'getBoundingClientRect'>,
     edit: (text: string) => void,
   ) => Promise<void>;
+}
+
+/** What's asked of the file as it is, at places in it. */
+export interface DiffReading extends FileActions {
+  usages: AskUsages;
+  documentation: AskDocumentation;
+  hasDefinition: AskDefinition;
+  /** Goes from the word at a place, or finds its usages. */
+  navigate: (action: DiffNavigation, word: string, at: Place) => void;
   /** Opens a link in documentation, or a web address in the text. */
   link: OpenLink;
   /** The mouse's shortcuts: Go to Declaration's click. */
@@ -65,27 +69,19 @@ export interface DiffPlaces {
   shown: (at: Place) => Place;
 }
 
-/**
- * `reading` in a diff's editor, whose places are the file's unless `places` are given. Where the file
- * can be edited there, `edit` makes its text another.
- */
-export function readsFile(
-  reading: DiffReading,
-  edit: ((view: EditorView, text: string) => void) | undefined,
-  places: DiffPlaces = { inFile: (at) => at, shown: (at) => at },
+const SAME: DiffPlaces = { inFile: (at) => at, shown: (at) => at };
+
+/** Show Context Actions in an editor other than the file's own, and its bulb; `edit` as below. */
+export function actsOnFile(
+  actions: FileActions,
+  edit: (view: EditorView, text: string) => void,
+  { inFile }: DiffPlaces = SAME,
 ): Extension {
-  const { link } = reading;
-  const ask =
-    <T>(asked: (at: Place) => Promise<T>) =>
-    async (at: Place) => {
-      const own = places.inFile(at);
-      return own ? asked(own) : null;
-    };
   /** Lists what can be done at the caret, on a line of the file's. */
-  const showActions = (view: EditorView, edit: (view: EditorView, text: string) => void) => {
-    const own = places.inFile(placeAt(view.state, view.state.selection.main.head));
+  const show = (view: EditorView) => {
+    const own = inFile(placeAt(view.state, view.state.selection.main.head));
     if (!own) return false;
-    void reading
+    void actions
       .contextActions(own, caretBox(view), (text) => {
         edit(view, text);
       })
@@ -94,6 +90,32 @@ export function readsFile(
       });
     return true;
   };
+  return [
+    editorActions.of({ contextActions: show }),
+    contextActionsBulb(async (at) => {
+      const own = inFile(at);
+      return own ? actions.hasContextActions(own) : false;
+    }, show),
+    bulbGutter,
+  ];
+}
+
+/**
+ * `reading` in a diff's editor, whose places are the file's unless `places` are given. Where the file
+ * can be edited there, `edit` makes its text another.
+ */
+export function readsFile(
+  reading: DiffReading,
+  edit: ((view: EditorView, text: string) => void) | undefined,
+  places: DiffPlaces = SAME,
+): Extension {
+  const { link } = reading;
+  const ask =
+    <T>(asked: (at: Place) => Promise<T>) =>
+    async (at: Place) => {
+      const own = places.inFile(at);
+      return own ? asked(own) : null;
+    };
   const usages = ask(reading.usages);
   const documented = ask(reading.documentation);
   return [
@@ -115,16 +137,7 @@ export function readsFile(
     EditorView.domEventHandlers({
       mousedown: (event, view) => shortcutPress(event, view, reading.mouse()),
     }),
-    edit
-      ? [
-          editorActions.of({ contextActions: (view) => showActions(view, edit) }),
-          contextActionsBulb(
-            async (at) => (await ask(reading.hasContextActions)(at)) ?? false,
-            (view) => showActions(view, edit),
-          ),
-          bulbGutter,
-        ]
-      : [],
+    edit ? actsOnFile(reading, edit, places) : [],
     ...NAVIGATIONS.map((action) =>
       editorActions.of({
         [action]: (view: EditorView) => {

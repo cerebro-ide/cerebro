@@ -21,7 +21,7 @@ import {
 } from '@cerebro-ide/ui-editor';
 import { inChosen } from './chosen-encodings.js';
 import { changeContent, folderContent } from './changes.js';
-import { BinaryDiff } from './diff-viewer.js';
+import { BinaryDiff, fileActions } from './diff-viewer.js';
 import { directoryTree } from './directory-tree.js';
 import { documentFor } from './documents.js';
 import { askedTabSize } from './editor-config.js';
@@ -369,6 +369,11 @@ async function mergeFile(
                 soFar,
               )
             }
+            actions={fileActions(host.request.bind(host), {
+              worktree,
+              path: file,
+              text: () => control.get()?.text(),
+            })}
             elsewhere={() => [changesIn(worktree), lintersIn(worktree)].join()}
             typos={() => misspelled.get()}
             control={(given) => {

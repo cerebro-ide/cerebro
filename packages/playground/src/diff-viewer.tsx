@@ -16,6 +16,7 @@ import {
   type DiffControl,
   type DiffNavigation,
   type DiffReading,
+  type FileActions,
   type AskProblems,
   type AskScopes,
   type Problem,
@@ -658,6 +659,63 @@ export interface DiffDocument {
 export type AskedAt = Place & { path: string; text: string };
 
 /**
+ * What can be done at a place in a file, from its language server, its linter and the spell checker,
+ * of the `text` it has where it's shown: an editor other than its own.
+ */
+export const fileActions = (
+  request: (method: string, params: unknown) => Promise<unknown>,
+  { worktree, path, text }: { worktree: string; path: string; text: () => string | undefined },
+  {
+    rename,
+    accept,
+  }: {
+    /** For a typo in a name where it's declared: renames it, everywhere. Default: changed there. */
+    rename?: (asked: AskedAt, name: string) => void;
+    /** For a typo: takes a word for right. Default: here. */
+    accept?: (word: string) => void;
+  } = {},
+): FileActions => {
+  // Shown, it's read.
+  const at = (place: Place): AskedAt => ({ path, text: untracked(text) as string, ...place });
+  const found = async (asked: AskedAt) =>
+    ((await request('lsp.contextActions', { worktree, ...asked }).catch(() => null)) ??
+      []) as ContextAction[];
+  const renames =
+    rename &&
+    ((asked: AskedAt, name: string) => {
+      rename(asked, name);
+      return Promise.resolve(undefined);
+    });
+  return {
+    hasContextActions: async (place) => {
+      const asked = at(place);
+      if (typoActions(asked).length > 0 || lintActions(asked, worktree).length > 0) return true;
+      return (await found(asked)).length > 0;
+    },
+    // As the file's own editor lists them (navigation.tsx), made in this one.
+    contextActions: async (place, caret, edit) => {
+      const asked = at(place);
+      /** Made in the text it was found for. */
+      const make = (made: string) => {
+        if (untracked(text) === asked.text) edit(made);
+      };
+      const action = await chooseAction(
+        [
+          ...(await found(asked)),
+          ...lintActions(asked, worktree, async () => {
+            make(await lintFixed(path, asked.text, request));
+          }),
+          ...typoActions(asked, renames, accept),
+        ],
+        caret,
+      );
+      if (action && 'run' in action) action.run();
+      else if (action) make(withEdits(asked.text, action.edits));
+    },
+  };
+};
+
+/**
  * What a diff asks of its document's language server, through `request`, of the document's `text`:
  * none without one. The rest of reading it is the window's.
  */
@@ -701,37 +759,7 @@ export const serverAsks = (
       navigate: (action, word, place) => {
         own.navigate(action, word, { path, ...at(place) });
       },
-      hasContextActions: async (place) => {
-        const asked = { path, ...at(place) };
-        if (typoActions(asked).length > 0 || lintActions(asked, worktree).length > 0) return true;
-        const found = (await ask('lsp.contextActions', asked)) as ContextAction[] | null;
-        return (found ?? []).length > 0;
-      },
-      // As the file's own editor lists them (navigation.tsx), made in the diff's.
-      contextActions: async (place, caret, edit) => {
-        const asked = { path, ...at(place) };
-        /** Made in the text it was found for. */
-        const make = (made: string) => {
-          if (untracked(text) === asked.text) edit(made);
-        };
-        const found = (await ask('lsp.contextActions', asked)) as ContextAction[] | null;
-        const rename = (asked: AskedAt, name: string) => {
-          own.rename(asked, name);
-          return Promise.resolve(undefined);
-        };
-        const action = await chooseAction(
-          [
-            ...(found ?? []),
-            ...lintActions(asked, worktree, async () => {
-              make(await lintFixed(path, asked.text, request));
-            }),
-            ...typoActions(asked, rename, own.accept),
-          ],
-          caret,
-        );
-        if (action && 'run' in action) action.run();
-        else if (action) make(withEdits(asked.text, action.edits));
-      },
+      ...fileActions(request, { worktree, path, text }, own),
     },
   };
 };

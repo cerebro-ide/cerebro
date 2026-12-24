@@ -4984,7 +4984,7 @@ memory, a claim.
   what's in view. The Problems window doesn't list them, nor does the error stripe mark them: what they'd
   bury there is worse than a typo.
 - **In a merge's result too** (added 2026-12-24): marked, counted and gone to (see "Merge conflicts").
-- **Not yet:** Alt+Enter in a merge; names in languages whose grammar doesn't tell a declaration; a
+- **Not yet:** names in languages whose grammar doesn't tell a declaration; a
   project's own dictionary; other languages.
 
 ## Actions on Save (2026-12-24)
@@ -7985,7 +7985,11 @@ Ido, 2026-11-09 ("Update first, conflicts next", then "next"): IntelliJ's Confli
   - Apply doesn't ask about errors left: a merge may need another file's to be right.
   - The server is given the file's own text back when the merge is cancelled, or it would go on
     answering for other files with a result that was dropped.
-  - **Not yet:** Alt+Enter and its fixes there.
+  - Enter in the Result is a new line (fixed 2026-12-24): the dialog took it as its own, and applied
+    the merge.
+  - Alt+Enter and the bulb list what can be done there (added 2026-12-24), as in a diff: the language
+    server's fixes, the linter's and a typo's. A typo in a name is changed where it is, not renamed:
+    a rename would change other files before the merge is made.
 - **Group by directory** (added 2026-11-13), the Conflicts dialog's checkbox under its list, as
   IntelliJ's (`OneShotMergeFlowDelegate`, `MultipleFileMergeDialog`, VcsBundle's words, read from
   its source): off to start with, and kept (IntelliJ's `GROUP_MULTIFILE_MERGE_BY_DIRECTORY`, a
