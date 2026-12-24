@@ -2,7 +2,8 @@
 // (Jest's JSON, which Vitest's `json` reporter writes too), into a file given to them here, in a
 // folder of the host's own, and each is read once it's written whole, told of, and removed (their
 // form measured with Vitest 5.0.5 and the Jest of 2026-12-24); Playwright and Node's own runner by a
-// reporter given to them (playwright-report.ts, node-test-report.ts). What a run has found so far is
+// reporter given to them (playwright-report.ts, node-test-report.ts), and Mocha's by a file it loads
+// (mocha-report.ts). What a run has found so far is
 // told of too, but for Jest's (report-so-far.ts).
 
 import { rmSync, watch, type FSWatcher } from 'node:fs';
@@ -12,6 +13,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { hasCode, lineCoverageOf, type FileCoverage } from './line-coverage.js';
+import { mochaReporter } from './mocha-report.js';
 import { NODE_REPORTER, nodeFiles, type NodeWritten } from './node-test-report.js';
 import {
   PLAYWRIGHT_REPORTER,
@@ -108,11 +110,12 @@ export function testReportOf(report: string, text: string): TestReport {
 /** Beside its report: the reporter's named after it. */
 const reporterOf = (report: string) => report.replace(/json$/, 'cjs');
 
-/** What each runner is given to report with. */
+/** What each runner is given to report with, for a run of some files or folders. */
 const REPORTERS = {
-  vitest: VITEST_REPORTER,
-  playwright: PLAYWRIGHT_REPORTER,
-  node: NODE_REPORTER,
+  vitest: () => VITEST_REPORTER,
+  playwright: () => PLAYWRIGHT_REPORTER,
+  node: () => NODE_REPORTER,
+  mocha: mochaReporter,
 };
 
 /** Where a run writes what it says. */
@@ -159,10 +162,13 @@ export class TestReports {
 
   /**
    * A file for a run's report, and a folder for its coverage if it's asked for: neither there yet, in
-   * a folder made the first time. For Vitest, Playwright and Node, the reporter to give them too.
+   * a folder made the first time. But for Jest, the reporter to give the runner too; Mocha's
+   * runs those `only`.
    */
   async next(
-    asked: { coverage?: boolean; reporter?: keyof typeof REPORTERS } | undefined,
+    asked:
+      | { coverage?: boolean; reporter?: keyof typeof REPORTERS; only?: readonly string[] }
+      | undefined,
   ): Promise<AskedReport> {
     this.#folder ??= this.#make();
     const folder = join(await this.#folder, String(++this.#count));
@@ -171,7 +177,7 @@ export class TestReports {
     const given: AskedReport = { report };
     if (asked?.reporter) {
       const file = reporterOf(report);
-      await writeFile(file, REPORTERS[asked.reporter]);
+      await writeFile(file, REPORTERS[asked.reporter](asked.only ?? []));
       // Node imports it, which on Windows takes no path.
       given.reporter = asked.reporter === 'node' ? pathToFileURL(file).href : file;
     }

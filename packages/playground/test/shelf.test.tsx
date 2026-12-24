@@ -152,6 +152,8 @@ const open = (tab: Tab, chain?: readonly string[]) => {
   opened.push(tab);
   chains.push(chain);
 };
+/** Those opened over a dialog, with the files each goes through. */
+const over: [Tab, readonly string[] | undefined][] = [];
 let shown = 0;
 let dispose: (() => void) | undefined;
 
@@ -169,6 +171,9 @@ beforeAll(() => {
   });
   setupShelf(services, {
     open,
+    openOver: (tab, chain) => {
+      over.push([tab, chain]);
+    },
     show: () => {
       shown++;
     },
@@ -333,6 +338,7 @@ describe('the Commit window’s tabs', () => {
   it('leave the commands off until they’re read', () => {
     expect(commands.isEnabled('vcs.shelve')).toBe(false);
     expect(commands.isEnabled('vcs.showShelf')).toBe(false);
+    expect(commands.isEnabled('vcs.showStash')).toBe(false);
     expect(commands.isEnabled('stash.clear', FROM_STASH)).toBe(false);
     expect(commands.isEnabled('shelf.showDiff', FROM_SHELF)).toBe(false);
     expect(commands.isEnabled('shelf.unshelve', FROM_SHELF)).toBe(false);
@@ -368,7 +374,12 @@ describe('the Commit window’s tabs', () => {
 
 describe('the Shelf tab', () => {
   /** What Unshelve's dialog says it will do. */
-  const unshelving = async () => (await dialog()).querySelector('.playground-form p')?.textContent;
+  /** What Unshelve's dialog asks about: each list's heading, and its files, those checked marked. */
+  const unshelving = async () =>
+    [...(await dialog()).querySelectorAll('.playground-rollback p, .playground-rollback li')].map(
+      (line) =>
+        (line.querySelector<HTMLInputElement>('input')?.checked ? '✓ ' : '') + line.textContent,
+    );
 
   it('expands a list to its files, read once, which open their diff', async () => {
     await showTab('Shelf');
@@ -443,17 +454,14 @@ describe('the Shelf tab', () => {
     await expect.poll(() => row('shelf:s1:src/c.ts')).not.toBeNull();
     await userEvent.click(row('shelf:s1:src/c.ts'));
     commands.execute('shelf.unshelve');
-    expect(await unshelving()).toBe(
-      '1 file of the changes shelved as “Half done” will be applied to the files.',
-    );
+    const heading = 'The changes shelved as “Half done”:';
+    expect(await unshelving()).toEqual([heading, 'src/a.ts', 'src/b.ts', '✓ src/c.ts']);
     await press('Cancel');
     await userEvent.keyboard('{Control>}');
     await userEvent.click(row('shelf:s1:src/a.ts'));
     await userEvent.keyboard('{/Control}');
     commands.execute('shelf.unshelve');
-    expect(await unshelving()).toBe(
-      '2 files of the changes shelved as “Half done” will be applied to the files.',
-    );
+    expect(await unshelving()).toEqual([heading, '✓ src/a.ts', 'src/b.ts', '✓ src/c.ts']);
     await press('Cancel');
     expect(host.params('git.unshelve')).toEqual([]);
     const read = reads('git.shelves');
@@ -467,9 +475,7 @@ describe('the Shelf tab', () => {
     await userEvent.click(row('shelf:s1'));
     await userEvent.keyboard('{/Control}');
     commands.execute('shelf.unshelve', FROM_SHELF);
-    expect(await unshelving()).toBe(
-      'The changes shelved as “Half done” will be applied to the files.',
-    );
+    expect(await unshelving()).toEqual([heading, '✓ src/a.ts', '✓ src/b.ts', '✓ src/c.ts']);
     await press('Unshelve');
     await expect.poll(() => host.params('git.unshelve')).toHaveLength(2);
     expect(host.params('git.unshelve')[1]).toEqual({ path: wt, id: 's1' });
@@ -515,11 +521,39 @@ describe('the Shelf tab', () => {
     expect(host.params('git.unshelve')[2]).toEqual({ path: wt, id: 's2' });
   });
 
+  it('unshelves the files checked in its dialog, of those lists with some', async () => {
+    git.shelves = [SHELF, { ...SHELF, id: 's2', message: 'Other' }];
+    await showTab('Shelf');
+    await userEvent.click(row('shelf:s1'));
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(row('shelf:s2'));
+    await userEvent.keyboard('{/Shift}');
+    commands.execute('shelf.unshelve', FROM_SHELF);
+    const box = await dialog();
+    const toggle = async (...at: number[]) => {
+      for (const n of at) await userEvent.click(checkboxes(box)[n] as HTMLInputElement);
+    };
+    await toggle(0, 1, 2, 3);
+    expect(ok(box).disabled).toBe(true);
+    await toggle(3);
+    await press('Unshelve');
+    await expect
+      .poll(() => host.params('git.unshelve'))
+      .toEqual([{ path: wt, id: 's2', files: ['src/b.ts'] }]);
+    // Its files can't be read.
+    git.shelves = [{ ...SHELF, id: 's3', commit: 'c3' }];
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => row('shelf:s3')).not.toBeNull();
+    await userEvent.click(row('shelf:s3'));
+    git.failing = 'git.changes';
+    commands.execute('shelf.unshelve', FROM_SHELF);
+    expect(await dialogText()).toBe('git.changes failed');
+  });
+
   it('keeps what’s unshelved on the shelf where asked to, from then on', async () => {
     await showTab('Shelf');
     await userEvent.click(row('shelf:s1'));
-    const option = async () =>
-      (await dialog()).querySelector('input[type="checkbox"]') as HTMLInputElement;
+    const option = async () => checkboxes(await dialog()).at(-1) as HTMLInputElement;
     commands.execute('shelf.unshelve', FROM_SHELF);
     expect((await option()).checked).toBe(true);
     await userEvent.click(await option());
@@ -797,7 +831,9 @@ describe('the Shelf tab', () => {
     expect(commands.isEnabled('shelf.createPatch', FROM_SHELF)).toBe(false);
     expect(commands.isEnabled('shelf.rename', FROM_SHELF)).toBe(false);
     commands.execute('shelf.unshelve', FROM_SHELF);
-    expect(await unshelving()).toBe('The changes of 2 shelved lists will be applied to the files.');
+    const [half, other] = [SHELF.message, 'Other'].map((m) => `The changes shelved as “${m}”:`);
+    const all = ['✓ src/a.ts', '✓ src/b.ts'];
+    expect(await unshelving()).toEqual([half, ...all, other, ...all]);
     await press('Unshelve');
     await expect
       .poll(() => host.params('git.unshelve'))
@@ -813,9 +849,7 @@ describe('the Shelf tab', () => {
     await userEvent.click(row('shelf:s2'));
     await userEvent.keyboard('{/Control}');
     commands.execute('shelf.unshelve', FROM_SHELF);
-    expect(await unshelving()).toBe(
-      'The changes selected in 2 shelved lists will be applied to the files.',
-    );
+    expect(await unshelving()).toEqual([half, '✓ src/a.ts', 'src/b.ts', other, ...all]);
     await press('Unshelve');
     await expect.poll(() => host.params('git.unshelve')).toHaveLength(4);
     expect(host.params('git.unshelve').slice(2)).toEqual([
@@ -844,6 +878,12 @@ describe('the Shelf tab', () => {
     commands.execute('shelf.delete', FROM_SHELF);
     expect(await dialogText()).toBe('git.deleteShelf failed');
     expect(host.params('git.deleteShelf')).toEqual([{ path: wt, id: 's1' }]);
+    await closeAll();
+    git.failing = undefined;
+    commands.execute('shelf.delete', FROM_SHELF);
+    await expect
+      .poll(() => notifications.all.get(0)?.content)
+      .toContain('The changes of 2 shelved lists can be put back');
   });
 
   it('is shown by Show Shelf, while there is one', async () => {
@@ -1183,12 +1223,37 @@ describe('the Git menu’s Uncommitted Changes', () => {
     await userEvent.click(button(top(), 'Clear'));
     await expect.poll(() => host.params('git.clearStashes')).toHaveLength(1);
     await expect.poll(() => box.textContent).toContain('No stashes');
-    expect([button(box, 'Drop'), button(box, 'Clear'), ok(box)].map((b) => b.disabled)).toEqual([
-      true,
-      true,
-      true,
-    ]);
+    expect(
+      ['View', 'Drop', 'Clear']
+        .map((label) => button(box, label))
+        .concat(ok(box))
+        .map((b) => b.disabled),
+    ).toEqual([true, true, true, true]);
     await press('Cancel');
+  });
+
+  it('shows what the stash chosen changes from the Unstash dialog, each file’s diff over it', async () => {
+    mount();
+    await expect.poll(() => commands.isEnabled('vcs.unstash')).toBe(true);
+    commands.execute('vcs.unstash');
+    const box = await dialog();
+    await userEvent.click(button(box, 'View'));
+    await expect.poll(() => top().textContent).toContain('stash@{0}');
+    expect(rows()).toEqual([
+      'WIP on main',
+      'b.ts',
+      'Index on main',
+      'b.ts',
+      'Untracked files on main',
+      'new.ts',
+    ]);
+    await userEvent.dblClick([...top().querySelectorAll('.cerebro-tree-row')].at(-1) as Element);
+    expect(over).toEqual([[expect.objectContaining({ title: 'new.ts' }), ['new.ts']]]);
+    expect(opened).toEqual([]);
+    await userEvent.click(button(top(), 'Close'));
+    // The Unstash dialog's still there, to go on with.
+    await press('Apply Stash');
+    await expect.poll(() => host.params('git.unstash')).toHaveLength(1);
   });
 
   it('says when there are no stashes to unstash, or they can’t be read', async () => {
@@ -1272,7 +1337,7 @@ it('binds no shortcuts without a keymap', () => {
   const alone = new CommandRegistry();
   setupShelf(
     { commands: alone, menus: new MenuRegistry() },
-    { open: () => undefined, show: () => undefined },
+    { open: () => undefined, openOver: () => undefined, show: () => undefined },
   );
   expect(alone.isEnabled('vcs.stash')).toBe(true);
 });

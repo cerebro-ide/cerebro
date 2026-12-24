@@ -1,12 +1,12 @@
 // What the editor's typos are told by (ui-editor's `typos.ts`): the app's spell checker, the words
-// every programmer writes, and those accepted in Settings → Editor → Proofreading. None in a
-// browser, which has no checker a page can ask.
+// every programmer writes, and those accepted in Settings → Editor → Proofreading, everywhere or in
+// the file's project. None in a browser, which has no checker a page can ask.
 
-import { computed, signal } from '@cerebro-ide/reactive';
+import { computed, signal, untracked, type Computed } from '@cerebro-ide/reactive';
 import { typoAt, type Misspelled } from '@cerebro-ide/ui-editor';
 import type { ContextAction } from './context-actions.js';
 import { notificationsOf } from './notifications.js';
-import { change as changeSetting, globalSettings } from './settings.js';
+import { globalSettings, save, settingsFor } from './settings.js';
 
 const ACCEPTED = 'editor.spelling.words';
 
@@ -85,17 +85,34 @@ export function setupSpelling(): void {
   }, EVERY);
 }
 
-const accepted = computed(
-  () =>
-    new Set(
-      (globalSettings.get(ACCEPTED) as string).toLowerCase().match(/\p{L}+(?:['’]\p{L}+)*/gu) ?? [],
-    ),
-);
+/** Where a word is accepted: everywhere, or in a repository's worktrees. */
+type Level = 'global' | 'repo';
 
-/** What tells the typos, while there's a checker and Settings say to; the same one until they change. */
-export const misspelled = computed((): Misspelled | undefined => {
+const acceptedIn = (worktree: string | undefined, level: Level): string[] =>
+  ((settingsFor(worktree).layers[level].values.get(ACCEPTED) ?? '') as string)
+    .toLowerCase()
+    .match(/\p{L}+(?:['’]\p{L}+)*/gu) ?? [];
+
+/** What tells the typos in each worktree's files. */
+const checks = new Map<string | undefined, Computed<Misspelled | undefined>>();
+
+/**
+ * What tells the typos in a worktree's files, or in none's, while there's a checker and Settings say
+ * to; the same one until they change. Read reactively.
+ */
+export function misspelledIn(worktree: string | undefined): Misspelled | undefined {
+  let check = checks.get(worktree);
+  if (!check) {
+    check = computed(() => checkOf(worktree));
+    checks.set(worktree, check);
+  }
+  return check.get();
+}
+
+function checkOf(worktree: string | undefined): Misspelled | undefined {
   if (!ready.get() || !(globalSettings.get('editor.spelling.check') as boolean)) return undefined;
-  const mine = accepted.get();
+  // Both: a project's words are added to the person's, not instead of them.
+  const mine = new Set([...acceptedIn(worktree, 'global'), ...acceptedIn(worktree, 'repo')]);
   const { spelling } = window.cerebro as NonNullable<Window['cerebro']>;
   return (words) => {
     const fresh = words.filter((word) => !known.has(word));
@@ -110,17 +127,20 @@ export const misspelled = computed((): Misspelled | undefined => {
       }),
     );
   };
-});
+}
 
 interface Position {
   line: number;
   column: number;
 }
 
-/** Takes a word for right from now on, in every project. */
-export function acceptWord(word: string): void {
-  const words = [...accepted.peek(), word.toLowerCase()];
-  changeSetting(globalSettings, ACCEPTED, words.join(', '));
+/** Takes a word for right from now on: in every project, or in a worktree's alone. */
+export function acceptWord(word: string, worktree?: string): void {
+  const level = worktree === undefined ? 'global' : 'repo';
+  const settings = settingsFor(worktree);
+  const words = untracked(() => acceptedIn(worktree, level));
+  settings.layers[level].set(ACCEPTED, [...words, word.toLowerCase()].join(', '));
+  save(settings, [level]);
 }
 
 /** Says why a name couldn't be changed, if it couldn't. */
@@ -129,17 +149,19 @@ export function sayRefused(refused: string | undefined): void {
 }
 
 /**
- * As WebStorm's among its context actions (their words from memory, a claim); none at no typo. A
+ * As WebStorm's among its context actions (their words from memory, a claim), in a file of the
+ * `worktree`, if it's in one; none at no typo. A
  * typo in a name where it's declared is renamed, everywhere, where there's a `rename`, and a balloon
  * says why if it can't be.
  */
 export function typoActions<Asked extends { path: string; text: string } & Position>(
   asked: Asked,
+  worktree: string | undefined,
   rename?: (asked: Asked, name: string) => Promise<string | undefined>,
-  accept: (word: string) => void = acceptWord,
+  accept: (word: string, worktree?: string) => void = acceptWord,
 ): ContextAction[] {
   const { path, text, line, column } = asked;
-  const check = misspelled.peek();
+  const check = untracked(() => misspelledIn(worktree));
   if (!check) return [];
   const start = text.split('\n', line).reduce((sum, each) => sum + each.length + 1, 0);
   const typo = typoAt(path, text, start + column, check);
@@ -153,7 +175,7 @@ export function typoActions<Asked extends { path: string; text: string } & Posit
   });
   const renames = (
     { text: old, from }: NonNullable<typeof name>,
-    rename: NonNullable<Parameters<typeof typoActions<Asked>>[1]>,
+    rename: NonNullable<Parameters<typeof typoActions<Asked>>[2]>,
   ): ContextAction[] =>
     spelling
       .suggestions(word)
@@ -174,5 +196,15 @@ export function typoActions<Asked extends { path: string; text: string } & Posit
         accept(word);
       },
     },
+    ...(worktree === undefined
+      ? []
+      : [
+          {
+            title: `Save '${word}' to project dictionary`,
+            run: () => {
+              accept(word, worktree);
+            },
+          },
+        ]),
   ];
 }

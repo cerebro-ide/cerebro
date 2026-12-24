@@ -18,6 +18,7 @@ export function BlankDiff(props: { services: MenuServices; id: string; worktree:
     <div class="playground-code">
       <DiffViewer
         services={props.services}
+        worktree={props.worktree}
         path=""
         {...sides}
         onEditOriginal={(text) => {

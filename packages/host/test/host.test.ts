@@ -2628,6 +2628,7 @@ describe('files', () => {
       });
     }
     expect(await ui.request('fs.exists', { path: join(dir, 'none') })).toBe(false);
+    expect(await ui.request('npm.lacking', { path: dir })).toBeNull();
     writeFileSync(join(dir, '.editorconfig'), 'root = true\n[*.bin]\nindent_size = 2\n');
     expect(await ui.request('editorconfig.of', { path: join(dir, 'b.bin') })).toEqual({
       file: join(dir, '.editorconfig'),

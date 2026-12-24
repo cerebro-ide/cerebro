@@ -1,5 +1,6 @@
 // Search Everywhere's filter, as WebStorm's: a button at its tabs' end opens a list of what the tab
-// lists, each checked or not: the kinds in All, the files' types in Files. Its choices are kept.
+// lists, each checked or not: the kinds in All, the files' types in Files, and the languages in
+// Classes and Symbols. Its choices are kept.
 
 import { signal } from '@cerebro-ide/reactive';
 import { languages } from '@cerebro-ide/ui-editor';
@@ -10,6 +11,18 @@ import { icon } from './icons.js';
 const CHOICES = {
   all: ['Classes', 'Files', 'Symbols', 'Actions'],
   files: languages().map(({ name }) => name),
+  // Those the index has some of (its languages.ts).
+  classes: ['JavaScript', 'Python', 'TypeScript', 'TypeScript JSX'],
+  symbols: [
+    'CSS',
+    'JavaScript',
+    'Less',
+    'Python',
+    'SCSS',
+    'Shell Script',
+    'TypeScript',
+    'TypeScript JSX',
+  ],
 };
 
 export type FilteredTab = keyof typeof CHOICES;
@@ -34,7 +47,7 @@ export function readLeftOut(): Record<FilteredTab, readonly string[]> {
       ? CHOICES[tab].filter((name) => (names as unknown[]).includes(name))
       : [];
   };
-  return { all: of('all'), files: of('files') };
+  return { all: of('all'), files: of('files'), classes: of('classes'), symbols: of('symbols') };
 }
 
 const leftOut = signal(readLeftOut());
@@ -52,11 +65,17 @@ function leaveOut(tab: FilteredTab, names: readonly string[]): void {
 export const listed = (tab: FilteredTab, name: string): boolean =>
   !leftOut.get()[tab].includes(name);
 
+/** How the names end of the files a tab leaves out (`.py`). Read reactively. */
+export const endingsLeftOut = (tab: 'classes' | 'symbols'): string[] =>
+  languages()
+    .filter(({ name }) => !listed(tab, name))
+    .flatMap(({ extensions }) => extensions.map((extension) => `.${extension}`));
+
 /** The filter's button, lit while it leaves something out; hidden on a tab without one. */
 export function SearchFilter(props: { tab: () => string }): Node {
   const filtered = (): FilteredTab | undefined => {
     const tab = props.tab();
-    return tab === 'all' || tab === 'files' ? tab : undefined;
+    return tab in CHOICES ? (tab as FilteredTab) : undefined;
   };
   const open = (tab: FilteredTab, button: HTMLElement) => {
     const names = CHOICES[tab];

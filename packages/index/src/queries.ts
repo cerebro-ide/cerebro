@@ -19,22 +19,31 @@ export interface Usage {
   column: number;
 }
 
+/** Which symbols are asked for: Search Everywhere's Classes, and its filter. */
+export interface SymbolsAsked {
+  /** At most this many. */
+  limit?: number;
+  /** Only of these kinds (`class`, `function`, ...). */
+  kinds?: readonly string[] | undefined;
+  /** None of the files whose paths end so, in lower case (`.py`). */
+  without?: readonly string[] | undefined;
+}
+
 /**
  * Definitions whose name contains the query, ignoring case: exact names first, then prefixes, then
- * the rest, shorter names before longer, then by path. At most `limit`; only of these `kinds`
- * (`class`, `function`, ...), when given: Search Everywhere's Classes.
+ * the rest, shorter names before longer, then by path.
  */
 export function symbols(
   index: BlobIndex,
   files: ReadonlyMap<string, string>,
   query: string,
-  limit = 200,
-  kinds?: readonly string[],
+  { limit = 200, kinds, without = [] }: SymbolsAsked = {},
 ): Symbol[] {
   const q = query.trim().toLowerCase();
   if (q === '') return [];
   const found: (Symbol & { rank: number })[] = [];
   for (const [path, blob] of files) {
+    if (without.some((end) => path.toLowerCase().endsWith(end))) continue;
     for (const d of index.blobs.get(blob)?.definitions ?? []) {
       if (kinds && !kinds.includes(d.kind)) continue;
       const name = d.name.toLowerCase();
@@ -62,7 +71,7 @@ export function definitions(
   files: ReadonlyMap<string, string>,
   name: string,
 ): Symbol[] {
-  return symbols(index, files, name, Infinity).filter((s) => s.name === name);
+  return symbols(index, files, name, { limit: Infinity }).filter((s) => s.name === name);
 }
 
 /** The classes (`.`) or ids (`#`) that style sheets have rules for, by name, each with their files. */

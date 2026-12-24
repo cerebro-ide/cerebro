@@ -20,10 +20,8 @@ export interface Region {
 
 /** What's in the language looked for. */
 export interface Wanted {
-  /** The token its element's text is. */
-  element: TokenType;
-  /** The `type`s, and `lang`s, of an element that is. */
-  types: RegExp;
+  /** The token its elements' text is, and the `type`s, and `lang`s, of those that are; if any is. */
+  element?: { text: TokenType; types: RegExp };
   /** The attributes whose values are. */
   attributes: RegExp;
   /** What a region with it is left out for, besides a template's marks. */
@@ -52,7 +50,10 @@ export function regionsIn(html: HTMLService, text: string, wanted: Wanted): Regi
       if (wanted.attributes.test(attribute) && quoted && !inner.includes('&')) {
         regions.push({ start: start + 1, end: end - 1, attribute });
       }
-    } else if (token === wanted.element && (type === undefined || wanted.types.test(type))) {
+    } else if (
+      token === wanted.element?.text &&
+      (type === undefined || wanted.element.types.test(type))
+    ) {
       regions.push({ start, end, ...(type === undefined ? {} : { type }) });
     }
   }

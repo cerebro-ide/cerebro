@@ -123,7 +123,9 @@ import { setupEncodings } from './encodings.js';
 import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
+import { setupNpmInstall } from './npm-install.js';
 import { scriptMarks, setupNpmScripts } from './npm-scripts.js';
+import { NpmView, setupNpmWindow } from './npm-window.js';
 import { runsOf, setupTestResults } from './test-results.js';
 import { coverageOf, setupTestCoverage } from './test-coverage.js';
 import { setupTestRuns } from './test-runs.js';
@@ -143,7 +145,7 @@ import {
 } from './structure-view.js';
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
-import { acceptWord, misspelled, sayRefused, setupSpelling, typoActions } from './spelling.js';
+import { acceptWord, misspelledIn, sayRefused, setupSpelling, typoActions } from './spelling.js';
 import { todosFound } from './todo-words.js';
 import { setupTodos, TODO_FILTER, TodoTabs, TodoView } from './todo.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
@@ -186,6 +188,7 @@ import { BlankDiff } from './blank-diff.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { terminalLink, type FilePlace } from './links.js';
+import { setupStackTrace, StackTraceView } from './stack-trace.js';
 import { ChatView, chooseView, showChat, showTerminal, viewOf } from './chat.js';
 import { agentLabels, agentSessions, sessionOf, type SessionGroup } from './agents.js';
 import { onReformat } from './reformatters.js';
@@ -683,6 +686,7 @@ setupChanges(services, {
 });
 setupShelf(services, {
   open: openTab,
+  openOver: openOverDialog,
   show: () => {
     layout.toolWindows.show('commit');
   },
@@ -994,6 +998,13 @@ const inFindWindow = (occurrences: Occurrences, newTab: boolean) => {
   showOccurrences(occurrences, newTab);
   layout.toolWindows.show('find');
 };
+setupStackTrace(services, () => {
+  if (!layout.toolWindows.windows.has('stackTrace')) {
+    const place = { anchor: 'bottom', icon: 'stackTrace' } as const;
+    layout.toolWindows.register({ id: 'stackTrace', title: 'Stack Trace', ...place });
+  }
+  layout.toolWindows.show('stackTrace');
+});
 setupInspectCode(services, (found) => {
   inFindWindow(found, false);
 });
@@ -2742,6 +2753,19 @@ const openTerminal = () => {
   layout.toolWindows.show('terminal');
 };
 const { runScript } = setupNpmScripts(services, openTerminal);
+setupNpmInstall(services, openTerminal);
+setupNpmWindow(services, {
+  show: () => {
+    if (!layout.toolWindows.windows.has('npm')) {
+      // With Structure and Bookmarks, so the Project view stays.
+      const place = { anchor: 'left', slot: 'secondary' } as const;
+      layout.toolWindows.register({ id: 'npm', title: 'npm', ...place, icon: 'run' });
+    }
+    layout.toolWindows.show('npm');
+  },
+  open: jumpTo,
+  runScript,
+});
 setupLastRun(services);
 setupTestsWindow(services);
 /** Shows the Tests tool window as a run in the active worktree begins, and as it ends. */
@@ -2907,6 +2931,8 @@ function Content(props: { id: string }) {
   if (props.id === 'hierarchy') {
     return <HierarchyView services={services} open={navigation.openAt} />;
   }
+  if (props.id === 'stackTrace') return <StackTraceView open={navigation.openAt} />;
+  if (props.id === 'npm') return <NpmView services={services} runScript={runScript} />;
   if (props.id === 'tests') return <TestsView services={services} open={navigation.openAt} />;
   if (props.id === 'documentation') {
     return (
@@ -3148,12 +3174,12 @@ function Code(props: { path: string; env: string }) {
                       here,
                       caret,
                       state,
-                      typoActions(here, (at, name) => navigation.rename(at, name)),
+                      typoActions(here, props.env, (at, name) => navigation.rename(at, name)),
                     );
                   },
                   hasContextActions: (at: { line: number; column: number }) => {
                     const here = asked(state, at);
-                    return navigation.hasContextActions(here, typoActions(here));
+                    return navigation.hasContextActions(here, typoActions(here, props.env));
                   },
                   usages: (at: { line: number; column: number }) =>
                     navigation.usages(asked(state, at)),
@@ -3240,7 +3266,7 @@ function Code(props: { path: string; env: string }) {
             stickyLines={() => stickyLinesMost(settings)}
             tabSize={() => tabSizeFor(props.path, settings)}
             todos={todosFound}
-            typos={() => misspelled.get()}
+            typos={() => misspelledIn(props.env)}
             indent={indent}
             detectIndent={() =>
               detecting(settings) && !declined.has(props.path) && !indentSaid(props.path)

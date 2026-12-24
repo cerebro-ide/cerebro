@@ -40,6 +40,7 @@ function Fake(props: { path: string; within: (diff: DiffControl) => void }): Nod
   if (props.path === 'binary.png') return <p>Files contents are different</p>;
   return (
     <DiffViewer
+      worktree="/r"
       services={services}
       path={props.path}
       original={original.join('\n')}

@@ -283,10 +283,11 @@ export function webServer(
       server: 'typescript',
       languageId: 'javascript',
       // Loaded once there's a page: the library takes 60 ms (measured).
-      in: async (path, text) =>
-        WEB[extension(path) as string] === 'html'
-          ? (await import('./html-scripts.js')).scriptsIn(text)
-          : undefined,
+      in: async (path, text) => {
+        if (WEB[extension(path) as string] !== 'html') return undefined;
+        const { scriptsIn, scriptsOf } = await import('./html-scripts.js');
+        return scriptsIn(text, await scriptsOf(path, text));
+      },
     },
     command: () => ({ command: node, args: [entry] }),
   };

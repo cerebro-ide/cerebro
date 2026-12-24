@@ -1,6 +1,7 @@
 // Code → Inspect Uncommitted Files, as WebStorm's Inspect Code with its Uncommitted Files scope (from
 // memory, a claim): what the language servers and the project's linters say of every file changed
-// since the last commit, in the Find window. An agent's work is over several files, and an editor
+// since the last commit, in the Find window; and Inspect Code in the Project view's menu, of the files
+// and folders selected there. An agent's work is over several files, and an editor
 // tells the problems of the one it shows; the commit's checks tell the errors, once one commits.
 
 import type { MenuServices } from '@cerebro-ide/ui-menu';
@@ -11,7 +12,7 @@ import { active, hostFor, projectOf, type Host } from './environments.js';
 import type { TextMatch } from './find.js';
 import type { Occurrences } from './find-window.js';
 import { notificationsOf } from './notifications.js';
-import { goingThrough, tidyingFiles } from './tidy-files.js';
+import { filesOf, goingThrough, selectedFiles, tidyingFiles } from './tidy-files.js';
 
 const NAME = 'Inspecting files';
 /** How many files are asked about at once: a guess. */
@@ -19,15 +20,34 @@ const AT_ONCE = 8;
 
 const notifications = notificationsOf('files');
 
-/** The problems of the worktree's uncommitted files; undefined with none, having said so. */
-async function inspect(worktree: string): Promise<Occurrences | undefined> {
+/** What's inspected: files of a worktree. */
+interface Scope {
+  worktree: string;
+  /** As its tab names them. */
+  name: string;
+  /** What one is called. */
+  noun: string;
+  /** Their paths, read again each time. */
+  files: (host: Host) => Promise<string[]>;
+}
+
+const uncommitted = (worktree: string): Scope => ({
+  worktree,
+  name: 'Uncommitted Files',
+  noun: 'uncommitted file',
+  files: async (host) =>
+    ((await host.request('git.changes', { path: worktree })) as Change[])
+      .filter((change) => change.status !== 'deleted' && !isDirectory(change))
+      .map(({ path }) => `${worktree}/${path}`),
+});
+
+/** A scope's problems; undefined with none, having said so. */
+async function inspect(scope: Scope): Promise<Occurrences | undefined> {
+  const { worktree, name, noun } = scope;
   const host = hostFor(worktree) as Host;
-  const changes = (await host.request('git.changes', { path: worktree })) as Change[];
-  const paths = changes
-    .filter((change) => change.status !== 'deleted' && !isDirectory(change))
-    .map(({ path }) => `${worktree}/${path}`);
+  const paths = await scope.files(host);
   if (paths.length === 0) {
-    notifications.notify({ content: 'No uncommitted files', type: 'information' });
+    notifications.notify({ content: `No ${noun}s`, type: 'information' });
     return undefined;
   }
   // Another pass over files has the status bar, which says so.
@@ -61,7 +81,7 @@ async function inspect(worktree: string): Promise<Occurrences | undefined> {
   });
   // Said, as nothing was looked for in them: a language no server or linter here knows.
   const but = unknown > 0 ? `; ${counted(unknown, 'file')} can’t be inspected` : '';
-  const of = `${stopped ? 'the first ' : ''}${counted(done, 'uncommitted file')}${but}`;
+  const of = `${stopped ? 'the first ' : ''}${counted(done, noun)}${but}`;
   const matches = found.flat();
   if (matches.length === 0) {
     notifications.notify({
@@ -77,12 +97,12 @@ async function inspect(worktree: string): Promise<Occurrences | undefined> {
   ];
   return {
     worktree,
-    tab: 'Problems in Uncommitted Files',
+    tab: `Problems in ${name}`,
     title: `${said.join(' and ')} in ${of}`,
     matches,
     limited: false,
     noun: ['problem', 'problems'],
-    again: () => inspect(worktree),
+    again: () => inspect(scope),
   };
 }
 
@@ -103,9 +123,35 @@ export function setupInspectCode(
       );
     },
     run: async () => {
-      const found = await inspect((active() as { id: string }).id);
+      const found = await inspect(uncommitted((active() as { id: string }).id));
       if (found) show(found);
     },
+  });
+  /** Not the worktree itself, all of the project. */
+  const selected = (context: unknown) => {
+    const found = selectedFiles(context);
+    return found?.nodes.some(({ path }) => path === found.worktree) ? undefined : found;
+  };
+  commands.register({
+    id: 'code.inspectSelected',
+    label: 'Inspect Code',
+    enabled: (context) => selected(context) !== undefined && tidyingFiles.get() === undefined,
+    run: async (context) => {
+      const { worktree, nodes } = selected(context) as NonNullable<ReturnType<typeof selected>>;
+      const found = await inspect({
+        worktree,
+        name: nodes.length > 1 ? 'Selected Files' : `'${(nodes[0] as { name: string }).name}'`,
+        noun: 'file',
+        files: (host) => filesOf(host, worktree, nodes, { deep: true, changed: false }),
+      });
+      if (found) show(found);
+    },
+  });
+  menus.contribute({
+    menu: 'project/node',
+    item: { command: 'code.inspectSelected' },
+    group: 'c-tidy',
+    order: 1,
   });
   menus.contribute({
     menu: 'main/code',

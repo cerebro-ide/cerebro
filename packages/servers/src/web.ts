@@ -3,7 +3,8 @@
 // JSON files are checked against the schema they name (`$schema`) or SchemaStore's for their name,
 // as VS Code's and IntelliJ's are.
 
-import { readFile, stat } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
+import { posix as paths } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
@@ -12,14 +13,20 @@ import {
   getSCSSLanguageService,
   type LanguageService as CSSService,
 } from 'vscode-css-languageservice';
-import { getLanguageService as getHTMLService } from 'vscode-html-languageservice';
+import { FileType } from 'vscode-css-languageservice/lib/umd/cssLanguageTypes.js';
+import {
+  getLanguageService as getHTMLService,
+  type FileSystemProvider,
+} from 'vscode-html-languageservice';
 import {
   getLanguageService as getJSONService,
   type SchemaConfiguration,
 } from 'vscode-json-languageservice';
 import {
   createConnection,
+  DiagnosticSeverity,
   InsertTextFormat,
+  MarkupKind,
   StreamMessageReader,
   StreamMessageWriter,
   TextDocuments,
@@ -35,10 +42,12 @@ import {
 } from 'vscode-languageserver/node';
 import { TextDocument, type Position } from 'vscode-languageserver-textdocument';
 import { URI } from 'vscode-uri';
+import { isFile, isThere, pathOf, uriOf } from './addresses.js';
 import { stylesIn } from './html-styles.js';
 import { webServer } from './index.js';
+import { dependencyHover, jsonTarget } from './json-links.js';
 import { projectFiles } from './project-files.js';
-import { linked, linksIn, relinked, type Link } from './web-links.js';
+import { broken, linked, linksIn, relinked, type Link } from './web-links.js';
 
 /** Fetches a schema by its address: a file's from disk, any other over the network. */
 export type Fetch = (uri: string) => Promise<string>;
@@ -109,11 +118,17 @@ export function withChanges(action: CodeAction): CodeAction {
 /** The kinds of file that link to others. */
 const LINKING = ['.html', '.htm', '.css', '.scss', '.less'];
 
-/** An address's path, the same however a client writes it (a Windows drive's case and colon). */
-const pathOf = (uri: string) => URI.parse(URI.parse(uri).toString()).path;
-const uriOf = (path: string) => URI.from({ scheme: 'file', path });
-const isFile = async (path: string) =>
-  (await stat(uriOf(path).fsPath).catch(() => undefined))?.isFile() === true;
+/** The disk, as the libraries read it to complete a path: its folders' files. */
+const fileSystemProvider = {
+  readDirectory: async (uri: string): Promise<[string, FileType][]> => {
+    const entries = await readdir(URI.parse(uri).fsPath, { withFileTypes: true });
+    return entries.map((entry) => [
+      entry.name,
+      entry.isDirectory() ? FileType.Directory : FileType.File,
+    ]);
+  },
+  // `stat` too, by their types, for what isn't used here: links are resolved by `linked`.
+} as FileSystemProvider;
 
 export interface WebOptions {
   fetch?: Fetch;
@@ -134,13 +149,13 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     // A schema's `$ref` to another beside it.
     workspaceContext: { resolveRelativePath: (path, resource) => new URL(path, resource).href },
   });
-  const css = getCSSLanguageService();
+  const css = getCSSLanguageService({ fileSystemProvider });
   const sheets: Readonly<Record<string, CSSService>> = {
     css,
-    scss: getSCSSLanguageService(),
-    less: getLESSLanguageService(),
+    scss: getSCSSLanguageService({ fileSystemProvider }),
+    less: getLESSLanguageService({ fileSystemProvider }),
   };
-  const html = getHTMLService();
+  const html = getHTMLService({ fileSystemProvider });
   const isJSON = (document: TextDocument) =>
     document.languageId === 'json' || document.languageId === 'jsonc';
   const served = webServer();
@@ -166,7 +181,7 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
       capabilities: {
         textDocumentSync: TextDocumentSyncKind.Incremental,
         hoverProvider: true,
-        completionProvider: { triggerCharacters: ['"', ':', '.', '-', '<', ' '] },
+        completionProvider: { triggerCharacters: ['"', ':', '.', '-', '<', ' ', '/'] },
         definitionProvider: true,
         referencesProvider: true,
         documentHighlightProvider: true,
@@ -185,7 +200,38 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     };
   });
 
-  /** Sends a file's problems: JSON's, against its schema, style sheets', and the CSS's in HTML. */
+  /** The folder a file's in, of those opened, or the root. */
+  const folderOf = (path: string) => folders.find((folder) => path.startsWith(`${folder}/`)) ?? '/';
+
+  /** Where a path being completed is: one from the root, in the folder opened. */
+  const completing = {
+    resolveReference: (ref: string, uri: string) => {
+      const from = pathOf(uri);
+      const folder = ref.startsWith('/') ? folderOf(from) : paths.dirname(from);
+      return uriOf(paths.join(folder, ref)).toString();
+    },
+  };
+
+  /** The links to files that aren't there, as IntelliJ says it. */
+  const brokenLinks = async (document: TextDocument): Promise<Diagnostic[]> => {
+    const from = pathOf(document.uri);
+    const folder = folderOf(from);
+    const found = await Promise.all(
+      links(document).map(async ({ range, path }): Promise<Diagnostic[]> => {
+        if (await linked(path, from, folder, isThere)) return [];
+        if (!(await broken(path, from, folder, isThere))) return [];
+        const message = `Cannot resolve file '${path.slice(path.lastIndexOf('/') + 1)}'`;
+        const { Warning: severity } = DiagnosticSeverity;
+        return [{ range, severity, message, source: document.languageId }];
+      }),
+    );
+    return found.flat();
+  };
+
+  /**
+   * Sends a file's problems: JSON's, against its schema, style sheets', the CSS's in HTML, and links
+   * to files that aren't there.
+   */
   const validate = async (document: TextDocument) => {
     // The document changes in place as it's edited: its version as it was, here.
     const { version } = document;
@@ -208,6 +254,7 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
           .filter(({ range }) => styles.has(range.start));
       }
     }
+    if (!isJSON(document)) diagnostics.push(...(await brokenLinks(document)));
     // Only for the text it was worked out from.
     if (documents.get(document.uri)?.version !== version) return;
     void connection.sendDiagnostics({ uri: document.uri, version, diagnostics });
@@ -229,10 +276,25 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     void validate(document);
   });
 
-  connection.onHover(({ textDocument, position }) => {
+  // A file linked to may have come or gone.
+  connection.onDidChangeWatchedFiles(() => {
+    for (const document of documents.all()) if (!isJSON(document)) void validate(document);
+  });
+
+  connection.onHover(async ({ textDocument, position }) => {
     const document = documents.get(textDocument.uri);
     if (!document) return null;
-    if (isJSON(document)) return json.doHover(document, position, json.parseJSONDocument(document));
+    if (isJSON(document)) {
+      const parsed = json.parseJSONDocument(document);
+      const said = await dependencyHover(parsed, pathOf(document.uri), document.offsetAt(position));
+      if (!said) return json.doHover(document, position, parsed);
+      const { offset, length } = said.node;
+      const range = {
+        start: document.positionAt(offset),
+        end: document.positionAt(offset + length),
+      };
+      return { contents: { kind: MarkupKind.Markdown, value: said.text }, range };
+    }
     const at = sheetAt(textDocument.uri, position);
     if (at) return at.service.doHover(at.sheet, position, at.parsed);
     return html.doHover(document, position, html.parseHTMLDocument(document));
@@ -246,9 +308,10 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     if (isJSON(document)) {
       list = await json.doComplete(document, position, json.parseJSONDocument(document));
     } else if (at) {
-      list = at.service.doComplete(at.sheet, position, at.parsed);
+      list = await at.service.doComplete2(at.sheet, position, at.parsed, completing);
     } else {
-      list = html.doComplete(document, position, html.parseHTMLDocument(document));
+      const parsed = html.parseHTMLDocument(document);
+      list = await html.doComplete2(document, position, parsed, completing);
     }
     if (!list || snippets) return list;
     return { ...list, items: list.items.map(withoutSnippet) };
@@ -290,23 +353,28 @@ export function serveWeb(input: Readable, output: Writable, options: WebOptions 
     format(textDocument.uri, range, options),
   );
 
-  /** The folder a file's in, of those opened. */
-  const folderOf = (path: string) => folders.find((folder) => path.startsWith(`${folder}/`));
+  /** A file's start, as a definition. */
+  const startOf = (path: string) => {
+    const start = { line: 0, character: 0 };
+    return { uri: uriOf(path).toString(), range: { start, end: start } };
+  };
 
   connection.onDefinition(async ({ textDocument, position }) => {
     const document = documents.get(textDocument.uri);
-    if (!document || isJSON(document)) return null;
+    if (!document) return null;
     const offset = document.offsetAt(position);
+    const from = pathOf(document.uri);
+    if (isJSON(document)) {
+      const target = await jsonTarget(json.parseJSONDocument(document), from, offset);
+      return target === undefined ? null : startOf(target);
+    }
     const link = links(document).find(
       ({ range }) =>
         document.offsetAt(range.start) <= offset && offset <= document.offsetAt(range.end),
     );
     if (link) {
-      const from = pathOf(document.uri);
-      const found = await linked(link.path, from, folderOf(from) ?? '/', isFile);
-      if (!found) return null;
-      const start = { line: 0, character: 0 };
-      return { uri: uriOf(found.target).toString(), range: { start, end: start } };
+      const found = await linked(link.path, from, folderOf(from), isFile);
+      return found ? startOf(found.target) : null;
     }
     const at = sheetAt(textDocument.uri, position);
     if (!at) return null;

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   hasCode,
   lineCoverageOf,
@@ -462,6 +462,164 @@ test('then', () => new Promise((resolve) => setTimeout(resolve, 2000)));
     expect(titles(soFar)).toEqual(['first']);
     reports.close();
     rmSync(folder, { recursive: true });
+  });
+
+  describe('of Mocha', () => {
+    /**
+     * What of Mocha its reporter is on, as measured with 11.8.2 and 12.0.3: it isn't among this
+     * project's packages. A file of tests is a list of them, each what came of it.
+     */
+    const MOCHA = `const { EventEmitter } = require('node:events');
+module.exports = class Mocha {
+  constructor(options) {
+    this.options = options;
+    this.isWorker = Boolean(options.isWorker);
+    this.files = options.files;
+    this.suite = Object.assign(new EventEmitter(), { tests: [] });
+    this.suite.eachTest = (told) => this.suite.tests.forEach(told);
+    this._reporter = class { constructor() { console.log('own reporter'); } };
+  }
+  async loadFilesAsync() {
+    for (const file of this.files) {
+      this.suite.emit('pre-require', {}, file);
+      for (const [path, ...came] of require(file)) {
+        const titlePath = () => path;
+        this.suite.tests.push({ file, titlePath, fullTitle: () => path.join(' '), duration: 3, came });
+      }
+    }
+  }
+  run(done) {
+    const { grep, invert } = this.options;
+    const runner = Object.assign(new EventEmitter(), { suite: this.suite, _grep: /.*/, _invert: false });
+    new this._reporter(runner, this.options);
+    if (grep) Object.assign(runner, { _grep: grep, _invert: invert });
+    runner.emit('start');
+    for (const test of this.suite.tests) {
+      const [event, ...given] = test.came;
+      if (event && runner._grep.test(test.fullTitle())) runner.emit(event, test, ...given);
+    }
+    runner.emit('fail', { titlePath: () => ['a root hook'] }, new Error('of no file'));
+    setTimeout(() => {
+      runner.emit('end');
+      done();
+    }, this.options.wait ?? 0);
+  }
+};
+`;
+    const files: Record<string, string> = {
+      'node_modules/mocha/lib/mocha.js': MOCHA,
+      'test/a.js': `module.exports = [
+  [['g', 'adds'], 'pass'],
+  [['g', 'fails'], 'fail', new Error('not two')],
+  [['g', 'throws'], 'fail', 'a text'],
+  [['g', 'says'], 'fail', { message: 'only this' }],
+  [['g', 'later'], 'pending'],
+  [['never']],
+];`,
+      'test/b.js': "module.exports = [[['other'], 'pass']];",
+      'setup.js': 'module.exports = [];',
+      'broken.js': "throw new Error('No such module');",
+    };
+    let folder: string;
+    beforeEach(() => {
+      folder = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-mocha-')));
+      for (const [name, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(folder, name)), { recursive: true });
+        writeFileSync(join(folder, name), text);
+      }
+    });
+    afterEach(() => {
+      rmSync(folder, { recursive: true });
+    });
+    /** Runs Mocha on `given` files with the reporter, asked for `only` some; gives what it printed. */
+    const run = async (reporter: string, given: string[], options = '') => {
+      const paths = JSON.stringify(given.map((name) => join(folder, name)));
+      const main = join(folder, 'main.js');
+      writeFileSync(
+        main,
+        `const Mocha = require('./node_modules/mocha/lib/mocha.js');
+require(${JSON.stringify(reporter)});
+const mocha = new Mocha({ files: ${paths}, ${options} });
+mocha.loadFilesAsync().then(() => mocha.run(() => console.log('ran', mocha.files.length)), () => process.exit(1));
+`,
+      );
+      return new Promise<string>((resolve) => {
+        execFile(process.execPath, [main], (_, printed) => {
+          resolve(printed);
+        });
+      });
+    };
+    const asked = (reports: TestReports, ...only: string[]) =>
+      reports.next({ reporter: 'mocha', only: only.map((name) => join(folder, name)) });
+    const found = (reports: TestReport[]) =>
+      reports
+        .at(-1)
+        ?.files.map(({ path, tests, failure }) => [
+          path.slice(folder.length + 1).replaceAll('\\', '/'),
+          failure?.split('\n')[0],
+          tests.map(({ name, passed, waiting, failure }) => [
+            name,
+            waiting ? 'waiting' : passed,
+            failure?.split('\n')[0],
+          ]),
+        ]);
+
+    it('are by the file it loads, beside its own reporter, so far and once it ends', async () => {
+      const reports = made();
+      const { reporter = '' } = await asked(reports, 'test/');
+      const all = ['test/a.js', 'test/b.js', 'setup.js', 'broken.js'];
+      const first = JSON.stringify(join(folder, 'setup.js'));
+      const printed = await run(reporter, all, `file: [${first}], wait: 1000`);
+      // What its settings load first stays, beside those asked for.
+      expect(printed).toBe('own reporter\nran 3\n');
+      await expect.poll(() => told).toHaveLength(1);
+      const came = (never: unknown) => [
+        [
+          'test/a.js',
+          undefined,
+          [
+            ['g adds', true, undefined],
+            ['g fails', false, 'Error: not two'],
+            ['g throws', false, 'a text'],
+            ['g says', false, 'only this'],
+            ['g later', undefined, undefined],
+            ['never', never, undefined],
+          ],
+        ],
+        ['test/b.js', undefined, [['other', true, undefined]]],
+      ];
+      expect(found(soFar)).toEqual(came('waiting'));
+      expect(found(told)).toEqual(came(undefined));
+      expect(told[0]?.files[0]?.tests[0]).toMatchObject({ groups: ['g'], duration: 3 });
+      expect(existsSync(reporter)).toBe(false);
+      reports.close();
+    });
+
+    it('are of the names asked for, each file once, and all where none is asked for', async () => {
+      const reports = made();
+      const { reporter = '' } = await asked(reports, 'test/a.js');
+      const twice = ['test/a.js', 'test/a.js', 'test/b.js'];
+      expect(await run(reporter, twice, 'grep: /^g adds$/')).toContain('ran 1');
+      await expect.poll(() => told).toHaveLength(1);
+      expect(found(told)).toEqual([['test/a.js', undefined, [['g adds', true, undefined]]]]);
+      const elsewhere = await reports.next({ reporter: 'mocha' });
+      expect(await run(elsewhere.reporter ?? '', ['test/b.js'])).toContain('ran 1');
+      await expect.poll(() => told).toHaveLength(2);
+      reports.close();
+    });
+
+    it('say why a file couldn’t be loaded, and nothing from a process of its own', async () => {
+      const reports = made();
+      const worker = await asked(reports, 'test/a.js');
+      expect(await run(worker.reporter ?? '', ['test/b.js'], 'isWorker: true')).toContain('ran 1');
+      await expect.poll(() => told).toHaveLength(1);
+      expect(found(told)).toEqual([]);
+      const { reporter = '' } = await asked(reports, 'broken.js');
+      await run(reporter, ['broken.js']);
+      await expect.poll(() => told).toHaveLength(2);
+      expect(found(told)).toEqual([['broken.js', 'Error: No such module', []]]);
+      reports.close();
+    });
   });
 
   it('close with none asked for', () => {

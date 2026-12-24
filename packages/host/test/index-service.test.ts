@@ -192,6 +192,9 @@ describe('IndexService', () => {
     expect(
       await ui.request('index.symbols', { worktree: repo, query: 'Shape', kinds: ['function'] }),
     ).toEqual([]);
+    expect(
+      await ui.request('index.symbols', { worktree: repo, query: 'Shape', without: ['.ts'] }),
+    ).toEqual([]);
     await expect(
       ui.request('index.symbols', { worktree: repo, query: 'x', kinds: [1] }),
     ).rejects.toMatchObject({ code: ErrorCodes.InvalidParams });

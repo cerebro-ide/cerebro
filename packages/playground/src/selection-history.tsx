@@ -276,6 +276,7 @@ export async function showSelectionHistory(
     return (
       <DiffViewer
         services={services}
+        worktree={worktree}
         path={path}
         original={side(older)}
         text={side(newer)}

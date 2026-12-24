@@ -67,7 +67,7 @@ function unquoted(token: string): string {
   }
 }
 
-const isPackage = (path: string) => /(^|\/)package\.json$/.test(path);
+export const isPackage = (path: string) => /(^|\/)package\.json$/.test(path);
 
 /** The gutter's marks in a package.json, one for each script; undefined for another file. */
 export function scriptMarks(path: string, text: string): Mark[] | undefined {
@@ -91,6 +91,32 @@ export async function managerOf(host: Host, worktree: string, folder: string): P
     if (manager) return manager;
     if (at === worktree || !at.startsWith(`${worktree}/`)) return 'npm';
   }
+}
+
+/** A package.json, by its path within its worktree, and the scripts in it. */
+export interface Package {
+  file: string;
+  path: string;
+  scripts: readonly Script[];
+}
+
+/** A worktree's packages with scripts, its own first. */
+export async function packagesOf(host: Host, worktree: string): Promise<Package[]> {
+  const files = (await host.request('git.files', { path: worktree })) as string[];
+  const packages = await Promise.all(
+    files.filter(isPackage).map(async (file) => {
+      const path = `${worktree}/${file}`;
+      // One gone since it was listed has none.
+      const { text } = (await host.request('fs.read', { path }).catch(() => ({ text: '' }))) as {
+        text: string;
+      };
+      return { file, path, scripts: scriptsIn(text) };
+    }),
+  );
+  // The worktree's own is the shortest.
+  return packages
+    .filter(({ scripts }) => scripts.length > 0)
+    .sort((a, b) => a.file.length - b.file.length);
 }
 
 /**
@@ -125,26 +151,15 @@ export function setupNpmScripts(
     run: async () => {
       const worktree = (active() as { id: string }).id;
       const host = currentHost() as Host;
-      const files = (await host.request('git.files', { path: worktree })) as string[];
-      // The worktree's own first, as it's the shortest.
-      const packages = files.filter(isPackage).sort((a, b) => a.length - b.length);
-      const read = await Promise.all(
-        packages.map(async (file) => {
-          const path = `${worktree}/${file}`;
-          // One gone since it was listed has none.
-          const { text } = (await host
-            .request('fs.read', { path })
-            .catch(() => ({ text: '' }))) as { text: string };
-          return scriptsIn(text).map(({ name, command }) => ({
-            label: name,
-            detail: command,
-            group: file,
-            icon: () => icon('run'),
-            path,
-          }));
-        }),
+      const items = (await packagesOf(host, worktree)).flatMap(({ file, path, scripts }) =>
+        scripts.map(({ name, command }) => ({
+          label: name,
+          detail: command,
+          group: file,
+          icon: () => icon('run'),
+          path,
+        })),
       );
-      const items = read.flat();
       const chosen = await openPicker<PickerItem & { path: string }>({
         label: 'Run npm Script',
         placeholder: 'Filter',

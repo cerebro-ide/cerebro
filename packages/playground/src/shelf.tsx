@@ -94,11 +94,18 @@ interface Lists {
   stashes: Signal<Stash[]>;
   shelfModel: TreeModel<Item>;
   stashModel: TreeModel<Item>;
+  /** What a shelved list changes. */
+  changesOf: (shelf: Shelf) => Promise<Change[]>;
+  /** A tree of one stash, its files under it. */
+  treeOf: (stash: Stash) => TreeModel<Item>;
   refresh: () => Promise<void>;
 }
 
 /** Observable: the tabs show once a worktree's lists are first read. */
 const all = new ObservableMap<string, Lists>();
+
+/** What a shelved list's files are compared between. */
+const rangeOf = ({ base, commit }: Shelf) => ({ from: base, to: commit });
 
 const keyOf = (item: Item) =>
   item.kind === 'shelf'
@@ -220,7 +227,7 @@ function listsOf(worktree: string): Lists {
     };
     /** A shelved list's files, in folders with Group By Directory. */
     const shelfFiles = async (item: Extract<Item, { kind: 'shelf' }>): Promise<Item[]> => {
-      const files = await filesOf(item, { from: item.shelf.base, to: item.shelf.commit });
+      const files = await filesOf(item, rangeOf(item.shelf));
       if (!byDirectory.peek()) return files;
       return directoryTree<FileItem, Item>(files, (file) => file.change.path, {
         file: (file) => file,
@@ -264,6 +271,9 @@ function listsOf(worktree: string): Lists {
       stashes,
       shelfModel,
       stashModel,
+      changesOf: async (shelf) =>
+        (await filesOf({ kind: 'shelf', shelf }, rangeOf(shelf))).map(({ change }) => change),
+      treeOf: (stash) => model(() => [{ kind: 'stash', stash }]),
       refresh: async () => {
         const asked = ++reads;
         const [readShelves, readStashes] = (await Promise.all([
@@ -441,24 +451,23 @@ const selectedShelves = (context: unknown) => shelvesSelected(context, false);
 /** The recently deleted ones selected. */
 const selectedDeleted = (context: unknown) => shelvesSelected(context, true);
 
+/** A shelved list to unshelve: whole, or some of its changes. */
+interface Taken {
+  shelf: Shelf;
+  changes?: readonly Change[];
+}
+
 /**
  * What Unshelve takes, as IntelliJ's (its dialog's changes, the selected ones checked): each list
- * whose row is selected, whole; else the files selected in it, or in its folders (a rename's both
- * paths), counted.
+ * whose row is selected, whole; else the files selected in it, or in its folders.
  */
-function toUnshelve(): { shelf: Shelf; files?: string[]; count: number }[] {
+function toUnshelve(): Taken[] {
   const { shelfModel } = current() as Lists;
   return selectedShelves(FROM_SHELF).map((shelf) => {
     const key = keyOf({ kind: 'shelf', shelf });
-    if (shelfModel.selectedNodes.some((node) => keyOf(node) === key)) return { shelf, count: 0 };
-    const changes = selectedFiles(shelfModel).flatMap((file) =>
-      keyOf(file.list) === key ? [file.change] : [],
-    );
-    return {
-      shelf,
-      files: changes.flatMap((c) => (c.from === undefined ? [c.path] : [c.from, c.path])),
-      count: changes.length,
-    };
+    if (shelfModel.selectedNodes.some((node) => keyOf(node) === key)) return { shelf };
+    const files = selectedFiles(shelfModel).filter((file) => keyOf(file.list) === key);
+    return { shelf, changes: files.map(({ change }) => change) };
   });
 }
 
@@ -558,6 +567,8 @@ function content(item: Item): Child {
 export interface ShelfSetup {
   /** Opens a tab in the active editor. */
   open: (tab: Tab, chain?: readonly string[]) => void;
+  /** Opens a diff over a dialog. */
+  openOver: (tab: Tab, chain?: readonly string[]) => void;
   /** Shows the Commit tool window. */
   show: () => void;
 }
@@ -687,7 +698,7 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
     label: '&Unstash Changes',
     dialog: true,
     enabled: inRepository,
-    run: unstash,
+    run: () => unstash(setup.openOver),
   });
   commands.register({
     id: 'shelf.showDiff',
@@ -711,41 +722,7 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
     label: '&Unshelve',
     dialog: true,
     enabled: (c) => selectedShelves(c).length > 0,
-    run: async () => {
-      const taken = toUnshelve();
-      const path = worktree();
-      const [one] = taken as [(typeof taken)[0]];
-      const files = (count: number) => (count === 1 ? '1 file' : `${String(count)} files`);
-      const text = taken.every(({ files: some }) => some === undefined)
-        ? `${whose(taken.map(({ shelf }) => shelf))} will be applied to the files.`
-        : taken.length === 1
-          ? `${files(one.count)} of ${whose([one.shelf]).replace(/^T/, 't')} will be applied to the files.`
-          : `The changes selected in ${String(taken.length)} shelved lists will be applied to the files.`;
-      const remove = signal(!keepUnshelved.peek());
-      // As IntelliJ's `UnshelveWithDialogAction`, its dialog's option with it.
-      const agreed = await openDialog<true>({
-        title: 'Unshelve Changes',
-        ok: { label: 'Unshelve', accept: () => true },
-        content: () => (
-          <div class="playground-form">
-            <p>{text}</p>
-            <label class="playground-form__check">
-              <input
-                type="checkbox"
-                checked={() => remove.get()}
-                on:change={(event) => {
-                  remove.set((event.currentTarget as HTMLInputElement).checked);
-                }}
-              />
-              Remove successfully applied files from the shelf
-            </label>
-          </div>
-        ),
-      }).result;
-      if (agreed !== true) return;
-      setOption(keepUnshelved, !remove.peek());
-      await unshelveTaken(path, taken);
-    },
+    run: () => unshelve(worktree(), toUnshelve()),
   });
   // As IntelliJ's (`UnshelveSilentlyAction`, read from its source), first in the Shelf tab's
   // toolbar: the same, without asking.
@@ -945,6 +922,34 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
   add('stash/item', 'stash.clear', 'c');
 }
 
+/** A dialog's files, each with a checkbox: those `checked`, by their paths. */
+function FileChecks(props: { files: readonly Change[]; checked: Signal<Set<string>> }): Node {
+  const { checked } = props;
+  return (
+    <ul class="playground-rollback__files">
+      {props.files.map((change) => (
+        <li>
+          <label class="playground-rollback__option">
+            <input
+              type="checkbox"
+              checked={() => checked.get().has(change.path)}
+              on:change={(event) => {
+                const next = new Set(checked.peek());
+                if ((event.currentTarget as HTMLInputElement).checked) next.add(change.path);
+                else next.delete(change.path);
+                checked.set(next);
+              }}
+            />
+            <span class={`playground-change playground-change--${change.status}`}>
+              {change.path}
+            </span>
+          </label>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * IntelliJ's Shelve Changes dialog: the uncommitted files, each with a checkbox (those the user
  * chose start checked), and a comment, which names the shelved list.
@@ -963,27 +968,7 @@ async function shelve(offered: { files: Change[]; chosen: Change[] }): Promise<v
     },
     content: () => (
       <div class="playground-rollback">
-        <ul class="playground-rollback__files">
-          {offered.files.map((change) => (
-            <li>
-              <label class="playground-rollback__option">
-                <input
-                  type="checkbox"
-                  checked={() => checked.get().has(change.path)}
-                  on:change={(event) => {
-                    const next = new Set(checked.peek());
-                    if ((event.currentTarget as HTMLInputElement).checked) next.add(change.path);
-                    else next.delete(change.path);
-                    checked.set(next);
-                  }}
-                />
-                <span class={`playground-change playground-change--${change.status}`}>
-                  {change.path}
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
+        <FileChecks files={offered.files} checked={checked} />
         <label class="playground-shelf__field">
           Comment:
           <input
@@ -1055,16 +1040,74 @@ async function stash(): Promise<void> {
 }
 
 /**
+ * IntelliJ's Unshelve Changes dialog (`UnshelveWithDialogAction`): the lists' files, each with a
+ * checkbox, those `taken` checked, and whether they leave the shelf.
+ */
+async function unshelve(path: string, taken: readonly Taken[]): Promise<void> {
+  const { changesOf } = listsOf(path);
+  let offered: { shelf: Shelf; files: Change[]; checked: Signal<Set<string>> }[];
+  try {
+    offered = await Promise.all(
+      taken.map(async ({ shelf, changes }) => {
+        const files = await changesOf(shelf);
+        return { shelf, files, checked: signal(new Set((changes ?? files).map((c) => c.path))) };
+      }),
+    );
+  } catch (error) {
+    fail('Couldn’t Read the Shelved Changes')(error);
+    return;
+  }
+  const remove = signal(!keepUnshelved.peek());
+  const agreed = await openDialog<true>({
+    title: 'Unshelve Changes',
+    width: 480,
+    ok: {
+      label: 'Unshelve',
+      enabled: () => offered.some(({ checked }) => checked.get().size > 0),
+      accept: () => true,
+    },
+    content: () => (
+      <div class="playground-rollback">
+        {offered.flatMap(({ shelf, files, checked }) => [
+          <p>{`${whose([shelf])}:`}</p>,
+          <FileChecks files={files} checked={checked} />,
+        ])}
+        <label class="playground-rollback__option">
+          <input
+            type="checkbox"
+            checked={() => remove.get()}
+            on:change={(event) => {
+              remove.set((event.currentTarget as HTMLInputElement).checked);
+            }}
+          />
+          Remove successfully applied files from the shelf
+        </label>
+      </div>
+    ),
+  }).result;
+  if (agreed !== true) return;
+  setOption(keepUnshelved, !remove.peek());
+  const chosen = offered.flatMap(({ shelf, files, checked }): Taken[] => {
+    const changes = files.filter((change) => checked.peek().has(change.path));
+    if (changes.length === 0) return [];
+    return [changes.length === files.length ? { shelf } : { shelf, changes }];
+  });
+  await unshelveTaken(path, chosen);
+}
+
+/**
  * Unshelves what's taken, the documents saved first, as IntelliJ's Unshelve and Unshelve Silently:
  * whole lists, or some files of them. Where one conflicts with the files, the Conflicts dialog, as
  * IntelliJ's merge: it leaves the shelf once they're resolved, and else stays, the rest not tried.
  * All stay on it with Unshelve's option so, Unshelve Silently's too.
  */
-async function unshelveTaken(path: string, taken: ReturnType<typeof toUnshelve>): Promise<void> {
+async function unshelveTaken(path: string, taken: readonly Taken[]): Promise<void> {
   await saveBeforeGit();
   const keep = keepUnshelved.peek();
   await changing(path, 'Couldn’t Unshelve', async (host) => {
-    for (const { shelf, files } of taken) {
+    for (const { shelf, changes } of taken) {
+      // A rename's both paths.
+      const files = changes?.flatMap((c) => (c.from === undefined ? [c.path] : [c.from, c.path]));
       const params = { path, id: shelf.id, ...(files ? { files } : {}) };
       const how = await host.request('git.unshelve', { ...params, ...(keep ? { keep } : {}) });
       if (how !== 'conflicts') continue;
@@ -1099,14 +1142,38 @@ async function clearStashes(path: string): Promise<boolean> {
   return agreed;
 }
 
+/** What a stash changes, as the Stash tab shows it, over the dialog it's chosen in. */
+async function viewStash(path: string, stash: Stash, open: ShelfSetup['openOver']): Promise<void> {
+  const model = listsOf(path).treeOf(stash);
+  await model.load(undefined);
+  await model.expandAll();
+  await openDialog({
+    title: stash.ref,
+    width: 560,
+    cancelLabel: 'Close',
+    content: () => (
+      <div class="playground-unstash__view">
+        <TreeView
+          model={model}
+          label={`Changes in ${stash.ref}`}
+          row={content}
+          onOpen={(item) => {
+            openDiff(open, model, item as FileItem);
+          }}
+        />
+      </div>
+    ),
+  }).result;
+}
+
 /**
  * IntelliJ's Unstash Changes dialog (`GitUnstashDialog`, read from its source): the stashes, the
- * first selected, with Drop and Clear beside them, which read them again; Pop stash and Reinstate
+ * first selected, with View, Drop and Clear beside them, the last two reading them again; Pop stash and Reinstate
  * index; and As new branch. OK says what it does: Apply Stash, Pop Stash, or Branch, which pops
  * the stash onto a new branch made where it was, its index reinstated, so both are checked and
  * off while a name is typed.
  */
-async function unstash(): Promise<void> {
+async function unstash(openOver: ShelfSetup['openOver']): Promise<void> {
   const path = worktree();
   const host = hostFor(path) as Host;
   const read = async () => (await host.request('git.stashes', { path })) as Stash[];
@@ -1145,9 +1212,9 @@ async function unstash(): Promise<void> {
     stashes.set(await read());
     ref.set(stashes.peek()[0]?.ref);
   };
+  const selected = () => stashes.peek().find((s) => s.ref === ref.peek());
   const drop = async () => {
-    const stash = stashes.peek().find((s) => s.ref === ref.peek()) as Stash;
-    if (await dropStash(path, stash)) await reread();
+    if (await dropStash(path, selected() as Stash)) await reread();
   };
   const clear = async () => {
     if (await clearStashes(path)) await reread();
@@ -1202,6 +1269,17 @@ async function unstash(): Promise<void> {
             <button
               type="button"
               class="cerebro-dialog__button"
+              title="Show what the selected stash changes"
+              disabled={() => ref.get() === undefined}
+              on:click={() => {
+                void viewStash(path, selected() as Stash, openOver);
+              }}
+            >
+              View
+            </button>
+            <button
+              type="button"
+              class="cerebro-dialog__button"
               title="Delete selected stash"
               disabled={() => ref.get() === undefined}
               on:click={() => {
@@ -1250,7 +1328,7 @@ async function unstash(): Promise<void> {
       </div>
     ),
   }).result;
-  const applied = stashes.peek().find((stash) => stash.ref === ref.peek());
+  const applied = selected();
   if (chosen === undefined || applied === undefined) return;
   // As IntelliJ's `GitUnstash`, a `GitRepositoryAction`; the stash list's Apply and Pop don't.
   await saveBeforeGit();

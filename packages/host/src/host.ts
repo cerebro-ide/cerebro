@@ -52,6 +52,7 @@ import {
   unshelved,
   unstash,
 } from './shelf.js';
+import { packagesLacking } from './npm-packages.js';
 import { IndexService } from './index-service.js';
 import { isOf, rulesIn, styleCompletions, styleNameAt } from './style-names.js';
 import { bytesIfThere, differingFiles, foldersIn } from './folder-changes.js';
@@ -423,15 +424,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     return null;
   });
   connection.onRequest('index.symbols', (params) => {
-    // Only of these kinds, when given: Search Everywhere's Classes.
-    const { kinds } = params as { kinds?: unknown };
-    if (
-      kinds !== undefined &&
-      !(Array.isArray(kinds) && kinds.every((k) => typeof k === 'string'))
-    ) {
-      throw new ResponseError(ErrorCodes.InvalidParams, 'kinds must be strings');
-    }
-    return index.symbols(text(params, 'worktree'), text(params, 'query'), kinds);
+    const strings = (name: 'kinds' | 'without') => {
+      const given = (params as Record<string, unknown>)[name];
+      if (given === undefined) return undefined;
+      if (Array.isArray(given) && given.every((one) => typeof one === 'string')) return given;
+      throw new ResponseError(ErrorCodes.InvalidParams, `${name} must be strings`);
+    };
+    return index.symbols(text(params, 'worktree'), text(params, 'query'), {
+      kinds: strings('kinds'),
+      without: strings('without'),
+    });
   });
   connection.onRequest('index.definitions', (params) =>
     index.definitions(text(params, 'worktree'), text(params, 'name')),
@@ -746,6 +748,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // Whether a file that couldn't be read was deleted: the page closes its tabs, as IntelliJ.
   connection.onRequest('fs.exists', (params) => exists(text(params, 'path')));
   connection.onRequest('fs.kind', (params) => kindOf(text(params, 'path')));
+  // What an install would bring of a folder's npm packages.
+  connection.onRequest('npm.lacking', (params) => packagesLacking(text(params, 'path')));
   // What the .editorconfig files above a file say of it, for its editor and as it's saved.
   connection.onRequest('editorconfig.of', (params) => editorConfigOf(text(params, 'path')));
   // Rename and Move in the Project view: a file or folder, over a file only when asked.

@@ -138,3 +138,60 @@ export async function terminalLink(
     })
   );
 }
+
+/** Part of a stack trace: its text, and the project's file it names a place in, if it does. */
+export interface TracePart {
+  text: string;
+  at?: FilePlace;
+}
+
+/**
+ * A file and a place in it as a trace has them: `a.ts:12:5`, an address with a dev server's query
+ * before its line, TypeScript's `a.ts(12,5)`, and Python's `File "a.py", line 12`.
+ */
+const TRACED =
+  /File "(?<python>[^"\n]+)", line (?<row>\d+)|(?<file>(?:[a-z][\w+-]*:\/\/)?[^\s()'"`<>[\]]+\.\w+)(?:\?[^\s():]*)?(?::(?<line>\d+)(?::(?<column>\d+))?|\((?<l>\d+),(?<c>\d+)\))/gi;
+
+/**
+ * A stack trace's text in parts, from this machine or another: a path of a continuous integration's
+ * checkout, or a page's address, is the project's file whose path is the longest end of it, where
+ * one alone has it. A package's, in `node_modules`, is none.
+ */
+export async function tracedPlaces(worktree: string, trace: string): Promise<TracePart[]> {
+  const files = await filesByName(worktree);
+  const fileOf = (written: string): string | undefined => {
+    const path = written.replaceAll('\\', '/').replace(/^[a-z][\w+-]*:\/\/[^/]*/i, '');
+    if (path.includes('node_modules/')) return undefined;
+    const named = path.split('/').filter((part) => part !== '' && part !== '.');
+    const same = files.get(named.at(-1) as string) ?? [];
+    // A name alone is one file's only where nothing else was written.
+    for (let from = 0; from < Math.max(named.length - 1, 1); from++) {
+      const end = named.slice(from).join('/');
+      if (same.includes(end)) return end;
+      const ending = same.filter((file) => file.endsWith(`/${end}`));
+      if (ending.length > 0) return ending.length === 1 ? ending[0] : undefined;
+    }
+    return undefined;
+  };
+  const parts: TracePart[] = [];
+  let read = 0;
+  for (const found of trace.matchAll(TRACED)) {
+    const { python, row, file, line, column, l, c } = found.groups as Record<string, string>;
+    const path = fileOf((python ?? file) as string);
+    if (path === undefined) continue;
+    const from0 = (n = '1') => Math.max(Number(n) - 1, 0);
+    parts.push(
+      { text: trace.slice(read, found.index) },
+      {
+        text: found[0],
+        at: {
+          path: `${worktree}/${path}`,
+          line: from0(row ?? line ?? l),
+          column: from0(column ?? c),
+        },
+      },
+    );
+    read = found.index + found[0].length;
+  }
+  return [...parts, { text: trace.slice(read) }];
+}

@@ -19,15 +19,18 @@ const file = (path: string) => ({ ...directory(path), kind: 'file' });
 const TEST = "it('fails', () => {});\nit('adds', () => {});\n";
 const SCRATCHES = '/data/scratches';
 let runner = 'vitest';
+let settings: string | undefined;
 const host = new FakeHost({
   'fs.list': ({ path }: { path: string }) =>
     path === '/r'
       ? [
           directory('/r/src'),
           directory('/r/[id]'),
+          directory('/r/test'),
           file('/r/a.test.ts'),
           file('/r/a.ts'),
           file('/r/package.json'),
+          ...(settings ? [file(settings)] : []),
         ]
       : path === SCRATCHES
         ? [file(`${SCRATCHES}/s.test.ts`)]
@@ -229,11 +232,30 @@ describe('tests run from the Project view', () => {
     expect((await ran())?.[2]).toMatch(
       /^node --test --test-reporter=.* "src\/\*\*\/\*\.\{test,spec\}\.\{js,mjs,cjs,ts,mts,cts\}"$/,
     );
-    // Playwright measures none.
+    // Mocha's, by their names, or all in a folder of tests; those its settings name, where it has some.
+    runner = 'mocha';
+    for (const [path, has, given] of [
+      ['/r/src', undefined, '"src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts}" '],
+      ['/r/test', undefined, 'test/ --recursive '],
+      ['/r/test', '/r/.mocharc.yml', ''],
+    ] as const) {
+      run.mockClear();
+      settings = has;
+      await userEvent.click(row(path));
+      commands.execute(RUN);
+      expect((await ran())?.[2]).toBe(`npx mocha ${given}--require "/t/1.cjs"`);
+    }
+    settings = undefined;
+    // Playwright and Mocha measure none.
     run.mockClear();
-    runner = '@playwright/test';
-    commands.execute(COVER);
-    await expect.poll(() => notifications.all.get(0)?.title).toBe('No Coverage from Playwright');
+    for (const [name, said] of [
+      ['@playwright/test', 'Playwright'],
+      ['mocha', 'Mocha'],
+    ] as const) {
+      runner = name;
+      commands.execute(COVER);
+      await expect.poll(() => notifications.all.get(0)?.title).toBe(`No Coverage from ${said}`);
+    }
     expect(run).not.toHaveBeenCalled();
     runner = 'vitest';
   });
@@ -256,9 +278,11 @@ describe('tests run from the Project view', () => {
     const said = () => notifications.all.get(0)?.content;
     await expect
       .poll(said)
-      .toBe('Neither Vitest, Playwright, Jest nor Node’s own runner was found for this folder.');
+      .toBe(
+        'None of Vitest, Playwright, Jest, Mocha and Node’s own runner was found for this folder.',
+      );
     await userEvent.click(row('/r/src'));
-    for (const none of ['mocha', 'gone']) {
+    for (const none of ['ava', 'gone']) {
       const before = notifications.all.length;
       runner = none;
       commands.execute(RUN);

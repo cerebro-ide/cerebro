@@ -245,7 +245,7 @@ class Dialog<T> implements DialogHandle<T> {
     } else if (
       event.key === 'Enter' &&
       !(target instanceof HTMLButtonElement) &&
-      !(target instanceof HTMLTextAreaElement)
+      !isMultiLine(event.composedPath()[0])
     ) {
       event.preventDefault();
       this.accept();
@@ -411,6 +411,11 @@ class Dialog<T> implements DialogHandle<T> {
 const textOf = (label: string | (() => string)) => (typeof label === 'function' ? label() : label);
 
 let dialogs = 0;
+
+/** Whether Enter is a line in what has the focus: a text area, or an editor, in a shadow root or not. */
+const isMultiLine = (target: EventTarget | undefined) =>
+  target instanceof HTMLTextAreaElement ||
+  (target instanceof HTMLElement && target.isContentEditable);
 
 /** The open dialogs, the newest last. */
 const stack: Dialog<unknown>[] = [];

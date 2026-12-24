@@ -310,9 +310,9 @@ function documentOf(path: string): { document: DiffDocument; read: () => Promise
             void app.diff.annotation({ env: spec.env, action: 'renameTypo', given }, false);
           },
           // Here too: a window has settings of its own once it's open.
-          accept: (word) => {
-            acceptWord(word);
-            void app.diff.annotation({ env: spec.env, action: 'acceptWord', given: [word] }, false);
+          accept: (...given) => {
+            acceptWord(...given);
+            void app.diff.annotation({ env: spec.env, action: 'acceptWord', given }, false);
           },
           // A symbol's, in documentation, isn't followed here: its file's document is the opener's.
           link: (address) => void browse(address),

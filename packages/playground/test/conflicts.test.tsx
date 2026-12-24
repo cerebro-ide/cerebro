@@ -16,7 +16,7 @@ import {
 import { useProjects, workspace } from '../src/environments.js';
 import { readState } from '../src/repository-state.js';
 import { globalSettings } from '../src/settings.js';
-import { closeAll, dialog, dialogText, FakeHost, press, project } from './fakes.js';
+import { closeAll, dialog, dialogText, FakeHost, popupItems, press, project } from './fakes.js';
 
 describe('the Conflicts dialog’s words', () => {
   const files = [{ path: 'a.ts', yours: 'modified', theirs: 'modified' }] as Conflicts['files'];
@@ -461,6 +461,9 @@ describe('the Conflicts dialog', () => {
         if (text.startsWith('A')) return [problem];
         throw new Error('No server.');
       },
+      'lsp.contextActions': () => [
+        { title: "Change to 'B'", edits: [{ from: problem.from, to: problem.to, text: 'B' }] },
+      ],
       'fs.read': () => {
         if (unread) throw new Error('Deleted.');
         return { text: '<<<<<<< ours\n' };
@@ -481,6 +484,12 @@ describe('the Conflicts dialog', () => {
           [...window.querySelectorAll('.playground-merge__toolbar button')][1] as Element,
         );
         await expect.poll(() => inMerge(window, '.cerebro-problem--error')?.textContent).toBe('A');
+        // Its fix, made in the result.
+        await userEvent.click(inMerge(window, '.cerebro-problem--error') as Element);
+        await userEvent.keyboard('{Home}{Alt>}{Enter}{/Alt}');
+        await expect.poll(popupItems).toEqual(["Change to 'B'"]);
+        await userEvent.keyboard('{Enter}');
+        await expect.poll(() => asked().at(-1)).toBe('B\nb\nC\n');
         await pressIn(window, 'Cancel');
         await expect.poll(() => document.querySelectorAll('.cerebro-dialog')).toHaveLength(3);
         await pressIn(
@@ -490,12 +499,13 @@ describe('the Conflicts dialog', () => {
         await expect.poll(() => document.querySelectorAll('.cerebro-dialog')).toHaveLength(1);
         await expect.poll(() => host.params('fs.read')).toHaveLength(1);
         // A file that can't be read (deleted on one side) has no text to give back.
-        await expect.poll(asked).toEqual(['a\nb\nc\n', 'A\nb\nC\n', ...texts]);
+        await expect.poll(asked).toEqual(['a\nb\nc\n', 'A\nb\nC\n', 'B\nb\nC\n', ...texts]);
         unread = false;
       }
       expect(host.params('lsp.problems')[0]).toMatchObject({ worktree: '/r', path: '/r/a.ts' });
     } finally {
       delete host.answers['lsp.problems'];
+      delete host.answers['lsp.contextActions'];
       delete host.answers['fs.read'];
     }
   });

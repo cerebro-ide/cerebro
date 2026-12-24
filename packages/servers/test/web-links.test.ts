@@ -16,6 +16,12 @@ import { URI } from 'vscode-uri';
 import { webServer } from '../src/index.js';
 import { serveWeb } from '../src/web.js';
 
+interface Problem {
+  range: { start: { line: number; character: number } };
+  message: string;
+  severity: number;
+}
+
 let clients: MessageConnection[] = [];
 let roots: string[] = [];
 
@@ -46,6 +52,18 @@ async function start(files: Record<string, string>) {
   client.listen();
   const uri = (name: string) => URI.file(join(root, name)).toString();
   const nameOf = (of: string) => of.slice(uri('').length).replace(/^\//, '');
+  const said = new Map<string, string[]>();
+  client.onNotification(
+    'textDocument/publishDiagnostics',
+    (params: { uri: string; diagnostics: Problem[] }) => {
+      said.set(
+        nameOf(params.uri),
+        params.diagnostics.map(({ range: { start }, message, severity }) =>
+          [start.line, start.character, severity, message].join(' '),
+        ),
+      );
+    },
+  );
   await client.sendRequest('initialize', {
     processId: null,
     capabilities: {},
@@ -88,7 +106,26 @@ async function start(files: Record<string, string>) {
     );
     return found && !Array.isArray(found) ? nameOf(found.uri) : found;
   };
-  return { root, open, move, goTo };
+  /** What completes a file's text at its end, by what it puts in. */
+  const complete = async (name: string) => {
+    const lines = (files[name] as string).split('\n');
+    const { items } = await client.sendRequest<{ items: { textEdit: { newText: string } }[] }>(
+      'textDocument/completion',
+      {
+        textDocument: { uri: uri(name) },
+        // Before what ends the path.
+        position: {
+          line: lines.length - 1,
+          character: (lines.at(-1) as string).search(/["')]*>?$/),
+        },
+      },
+    );
+    return items.map(({ textEdit }) => textEdit.newText);
+  };
+  /** The problems said of a file, last. */
+  const problems = (name: string) => said.get(name);
+  const changed = () => client.sendNotification('workspace/didChangeWatchedFiles', { changes: [] });
+  return { root, open, move, goTo, complete, problems, changed };
 }
 
 describe('the files a page or a style sheet links to', () => {
@@ -209,6 +246,31 @@ describe('the files a page or a style sheet links to', () => {
     expect(await move({ 'a.png': 'b.png' })).toBeNull();
   });
 
+  it('are a srcset’s images, and what a CSS module’s classes are composed from', async () => {
+    const { open, move, goTo } = await start({
+      'index.html':
+        '<img srcset="a.png 1x, img/b,c.png 2x,\n  a.png"><link imagesrcset="a.png?v=1 640w, data:image/png;base64,AA==">',
+      'base.html': '<base href="/app/"><img srcset="a.png 2x">',
+      'x.module.css':
+        '.a { composes: b c from "./y.module.css"; color: red }\n.d { composes: a; }\n/* .e { composes: f from "./y.module.css" } */\n',
+      'y.module.css': '',
+      'a.png': '',
+      'img/b,c.png': '',
+    });
+    expect(await move({ 'a.png': 'img/a.png' })).toEqual({
+      'index.html': ['a.png → img/a.png', 'a.png → img/a.png', 'a.png → img/a.png'],
+    });
+    expect(await move({ 'img/b,c.png': 'b.png' })).toEqual({
+      'index.html': ['img/b,c.png → b.png'],
+    });
+    expect(await move({ 'y.module.css': 'z.css' })).toEqual({
+      'x.module.css': ['./y.module.css → ./z.css'],
+    });
+    for (const name of ['index.html', 'x.module.css']) await open(name);
+    expect(await goTo('index.html', 'img/b,c')).toBe('img/b%2Cc.png');
+    expect(await goTo('x.module.css', './y')).toBe('y.module.css');
+  });
+
   it('are gone to: not one that isn’t there, nor in a file that isn’t open', async () => {
     const { open, goTo } = await start({
       'index.html': '<link href="css/main.css"><img src="none.png"><b></b>',
@@ -225,8 +287,56 @@ describe('the files a page or a style sheet links to', () => {
     expect(await goTo('index.html', '<b>')).toBeNull();
     expect(await goTo('css/main.css', '../a.png')).toBe('a.png');
     expect(await goTo('css/main.css', '--a)')).toBe('css/main.css');
-    expect(await goTo('a.json', 'a.png')).toBeNull();
+    expect(await goTo('a.json', 'a.png')).toBe('a.png');
     await open('../beside.css');
     expect(await goTo('../beside.css', 'beside')).not.toBeNull();
+  });
+
+  it('are said where there’s no such file, until there is', async () => {
+    const { root, open, problems, changed } = await start({
+      'site/index.html':
+        '<img src="img/a.png"><a href="docs/">\n<a href="about"></a><img src="/b.png"><script src="here.js"></script>',
+      'site/here.js': '',
+      'site/a.css':
+        '@import "kit/all.css";\n@import "./none.css";\n@import "tailwind";\nb { colr: red }\nc { background: url(@/none.png) }\n',
+      'node_modules/kit/package.json': '{}',
+      'a.scss': 'b { background: url(none.png) }\n',
+      'a.json': '{ "a": "none.png" }',
+    });
+    for (const name of ['site/index.html', 'site/a.css', 'a.scss', 'a.json']) await open(name);
+    await expect
+      .poll(() => problems('site/index.html'))
+      .toEqual(["0 10 2 Cannot resolve file 'a.png'"]);
+    await expect
+      .poll(() => problems('site/a.css'))
+      .toEqual(["3 4 2 Unknown property: 'colr'", "1 9 2 Cannot resolve file 'none.css'"]);
+    await expect.poll(() => problems('a.scss')).toEqual([]);
+    await expect.poll(() => problems('a.json')).toEqual([]);
+    mkdirSync(join(root, 'site/img'));
+    writeFileSync(join(root, 'site/img/a.png'), '');
+    await changed();
+    await expect.poll(() => problems('site/index.html')).toEqual([]);
+  });
+
+  it('are completed from the folder they’re in, or from the root the folder opened', async () => {
+    const { open, complete } = await start({
+      'site/a.html': '<img src="img/">',
+      'site/b.html': '<img src="/">',
+      'site/c.html': '<img src="none/">',
+      'site/a.css': 'b { background: url(img/) }\ni { background: url("")',
+      'site/a.scss': '@use ""',
+      'site/_sizes.scss': '',
+      'site/img/logo.png': '',
+      'site/img/deep/a.png': '',
+    });
+    const of = async (name: string) => {
+      await open(name);
+      return (await complete(name)).sort();
+    };
+    expect(await of('site/a.html')).toEqual(['deep/', 'logo.png']);
+    expect(await of('site/b.html')).toEqual(['site/']);
+    expect(await of('site/c.html')).toEqual([]);
+    expect(await of('site/a.css')).toEqual(expect.arrayContaining(['a.html', 'img/']));
+    expect(await of('site/a.scss')).toEqual(expect.arrayContaining(['img/', 'sizes']));
   });
 });

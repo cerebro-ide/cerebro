@@ -16,6 +16,7 @@ import {
   type DiffControl,
   type DiffNavigation,
   type DiffReading,
+  type FileActions,
   type AskProblems,
   type AskScopes,
   type Problem,
@@ -36,7 +37,7 @@ import { notesInDiff, settleNotes } from './review-notes.js';
 import { globalSettings, pairsTyped } from './settings.js';
 import { chooseAction, type ContextAction } from './context-actions.js';
 import { lintActions, lintFixed, withLinter } from './linters.js';
-import { misspelled, typoActions } from './spelling.js';
+import { misspelledIn, typoActions } from './spelling.js';
 import { coverageOf } from './test-coverage.js';
 import { withEdits } from './tidy.js';
 import { todosFound } from './todo-words.js';
@@ -406,6 +407,8 @@ export function setupDiffViewer(services: MenuServices, files?: DiffFiles, move?
 
 export interface DiffViewerProps {
   services: MenuServices;
+  /** Whose project's words aren't typos; undefined with none open. */
+  worktree: string | undefined;
   path: string;
   original: string;
   text: string;
@@ -537,7 +540,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
       fontSize: props.fontSize,
       tabSize: props.tabSize,
       todos: todosFound,
-      typos: () => misspelled.get(),
+      typos: () => misspelledIn(props.worktree),
       ...(props.coverage ? { coverage: props.coverage } : {}),
       pairs: () => pairsTyped(globalSettings),
       collapse: () => collapse.get() && contextLines() !== undefined,
@@ -657,6 +660,73 @@ export interface DiffDocument {
 /** A place in a file, as the host is asked about it: with the file's text. */
 export type AskedAt = Place & { path: string; text: string };
 
+/** Asks a file's language server through `request`: none without one. */
+const asking =
+  (
+    request: (method: string, params: unknown) => Promise<unknown>,
+    file: { worktree: string; path: string },
+  ) =>
+  (method: string, params: object) =>
+    request(method, { ...file, ...params }).catch(() => null);
+
+/**
+ * What can be done at a place in a file, from its language server, its linter and the spell checker,
+ * of the `text` it has where it's shown: an editor other than its own.
+ */
+export const fileActions = (
+  request: (method: string, params: unknown) => Promise<unknown>,
+  { worktree, path, text }: { worktree: string; path: string; text: () => string | undefined },
+  {
+    rename,
+    accept,
+  }: {
+    /** For a typo in a name where it's declared: renames it, everywhere. Default: changed there. */
+    rename?: (asked: AskedAt, name: string) => void;
+    /** For a typo: takes a word for right, in the worktree's project alone if given. Default: here. */
+    accept?: (word: string, worktree?: string) => void;
+  } = {},
+): FileActions => {
+  // Shown, it's read.
+  const at = (place: Place): AskedAt => ({ path, text: untracked(text) as string, ...place });
+  const ask = asking(request, { worktree, path });
+  const found = async (asked: AskedAt) =>
+    ((await ask('lsp.contextActions', asked)) ?? []) as ContextAction[];
+  const renames =
+    rename &&
+    ((asked: AskedAt, name: string) => {
+      rename(asked, name);
+      return Promise.resolve(undefined);
+    });
+  return {
+    hasContextActions: async (place) => {
+      const asked = at(place);
+      if (typoActions(asked, worktree).length > 0 || lintActions(asked, worktree).length > 0)
+        return true;
+      return (await found(asked)).length > 0;
+    },
+    // As the file's own editor lists them (navigation.tsx), made in this one.
+    contextActions: async (place, caret, edit) => {
+      const asked = at(place);
+      /** Made in the text it was found for. */
+      const make = (made: string) => {
+        if (untracked(text) === asked.text) edit(made);
+      };
+      const action = await chooseAction(
+        [
+          ...(await found(asked)),
+          ...lintActions(asked, worktree, async () => {
+            make(await lintFixed(path, asked.text, request));
+          }),
+          ...typoActions(asked, worktree, renames, accept),
+        ],
+        caret,
+      );
+      if (action && 'run' in action) action.run();
+      else if (action) make(withEdits(asked.text, action.edits));
+    },
+  };
+};
+
 /**
  * What a diff asks of its document's language server, through `request`, of the document's `text`:
  * none without one. The rest of reading it is the window's.
@@ -668,11 +738,10 @@ export const serverAsks = (
     navigate: (action: DiffNavigation, word: string, asked: AskedAt) => void;
     /** For a typo: renames what's declared at a place, everywhere; and takes a word for right. */
     rename: (asked: AskedAt, name: string) => void;
-    accept: (word: string) => void;
+    accept: (word: string, worktree?: string) => void;
   },
 ): Pick<DiffDocument, 'scopes' | 'problems' | 'reading'> => {
-  const ask = (method: string, params: object) =>
-    request(method, { worktree, path, ...params }).catch(() => null);
+  const ask = asking(request, { worktree, path });
   // The diff shows it: it's read.
   const at = (place: Place) => ({ text: untracked(text) as string, ...place });
   return {
@@ -701,37 +770,7 @@ export const serverAsks = (
       navigate: (action, word, place) => {
         own.navigate(action, word, { path, ...at(place) });
       },
-      hasContextActions: async (place) => {
-        const asked = { path, ...at(place) };
-        if (typoActions(asked).length > 0 || lintActions(asked, worktree).length > 0) return true;
-        const found = (await ask('lsp.contextActions', asked)) as ContextAction[] | null;
-        return (found ?? []).length > 0;
-      },
-      // As the file's own editor lists them (navigation.tsx), made in the diff's.
-      contextActions: async (place, caret, edit) => {
-        const asked = { path, ...at(place) };
-        /** Made in the text it was found for. */
-        const make = (made: string) => {
-          if (untracked(text) === asked.text) edit(made);
-        };
-        const found = (await ask('lsp.contextActions', asked)) as ContextAction[] | null;
-        const rename = (asked: AskedAt, name: string) => {
-          own.rename(asked, name);
-          return Promise.resolve(undefined);
-        };
-        const action = await chooseAction(
-          [
-            ...(found ?? []),
-            ...lintActions(asked, worktree, async () => {
-              make(await lintFixed(path, asked.text, request));
-            }),
-            ...typoActions(asked, rename, own.accept),
-          ],
-          caret,
-        );
-        if (action && 'run' in action) action.run();
-        else if (action) make(withEdits(asked.text, action.edits));
-      },
+      ...fileActions(request, { worktree, path, text }, own),
     },
   };
 };
@@ -869,6 +908,7 @@ export function FileDiff(props: {
         return (
           <DiffViewer
             services={props.services}
+            worktree={worktree}
             path={props.path}
             original={state.original}
             text={state.text}

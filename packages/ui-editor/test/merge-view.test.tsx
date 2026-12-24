@@ -160,6 +160,42 @@ describe('the merge editor', () => {
     await expect.poll(() => result.querySelector('.cerebro-typo')).toBeNull();
   });
 
+  it('lists what can be done in the result on Alt+Enter and by the bulb, an edit one step to undo', async () => {
+    const asked: unknown[] = [];
+    const { root, result, control } = mount({
+      path: 'a.ts',
+      base: 'one\ntwo\n',
+      yours: 'one\ntwo\n',
+      theirs: 'one\ntwo\n',
+      problems: () =>
+        Promise.resolve([
+          {
+            from: { line: 1, column: 0 },
+            to: { line: 1, column: 3 },
+            severity: 'error',
+            message: 'Broken.',
+          },
+        ]),
+      actions: {
+        hasContextActions: () => Promise.resolve(true),
+        contextActions: (at, _, edit) => {
+          asked.push(at);
+          edit('one\n2\n');
+          return Promise.resolve();
+        },
+      },
+    });
+    const lines = result.querySelectorAll('.cm-line');
+    await userEvent.click(lines[1] as Element);
+    await expect.poll(() => root.querySelector('.cerebro-bulb')).not.toBeNull();
+    expect(result.querySelector('.cerebro-bulb')).not.toBeNull();
+    await userEvent.keyboard('{Home}{Alt>}{Enter}{/Alt}');
+    expect(asked).toEqual([{ line: 1, column: 0 }]);
+    expect(control.text()).toBe('one\n2\n');
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(control.text()).toBe('one\ntwo\n');
+  });
+
   it('puts in the closing bracket as one’s typed in the result, where asked to', async () => {
     const pairs = () => ({ brackets: true, quotes: true });
     const { result, control } = mount({ path: 'a.ts', base: '', yours: '', theirs: '', pairs });

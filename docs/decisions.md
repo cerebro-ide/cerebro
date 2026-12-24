@@ -115,7 +115,8 @@ Read the index, then the entries that bear on the work at hand.
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Settings in Find Action (2026-12-24)](#settings-in-find-action-2026-12-24): found after the actions; on or off turned there, any other opened in Settings
-- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's, Jest's and Node's own, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests; Run with Coverage, its lines marked in the editor
+- [Analyze Stack Trace (2026-12-24)](#analyze-stack-trace-2026-12-24): a trace pasted from elsewhere, the project's files in it links
+- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's, Jest's, Mocha's and Node's own, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests; Run with Coverage, its lines marked in the editor
 - [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
@@ -1762,8 +1763,9 @@ aside, and back.
     index show ticked and are off, as IntelliJ's, and are as they were when it's cleared. The name
     is checked as the New Branch dialog's (IntelliJ's `GitBranchValidator.validateName`, now shared
     in `branch-name.ts`), against the branches as the dialog opens; where they can't be read, git
-    says if it's taken. IntelliJ's Git Root and Current Branch rows aren't there (one repository),
-    nor its View button.
+    says if it's taken. IntelliJ's Git Root and Current Branch rows aren't there (one repository).
+    Its View (added 2026-12-24) shows what the stash changes, as the Stash tab does, over the dialog,
+    and each file's diff in a window of its own.
 - **Shelf and Stash tabs** in the Commit tool window's header, after Commit, while there's
   something in them, as IntelliJ's. Each lists its lists or stashes, the latest first, with when
   they were made; each expands to its files, which open their diff (double click, Enter,
@@ -1791,11 +1793,11 @@ aside, and back.
   from its source): a list whose row is selected goes whole; else the files selected in it, a
   rename's both paths, and they leave the list, which keeps the rest, or leaves the shelf when none
   are left (the host's `git.unshelve` with `files`: the list's commit made again with them as on
-  its last commit). IntelliJ removes them from the list only with "Remove successfully applied
+  its last commit). Its dialog lists every file of those lists with a checkbox (added 2026-12-24), the
+  selected ones checked, so what goes can be chosen there too; a list with none checked is left as it is. IntelliJ removes them from the list only with "Remove successfully applied
   files from the shelf" on (off to start with); Cerebro's dialog has that
   option (added 2026-12-24), on to start with, as what it unshelved always left the shelf (Claude's
-  choice, open to change). It's kept for the next time, and Unshelve Silently goes by it. The
-  question says what goes: "2 files of the changes shelved as “X” will be applied to the files."
+  choice, open to change). It's kept for the next time, and Unshelve Silently goes by it.
 - **A stash's staged and untracked files** (added 2026-12-04), as IntelliJ's Stash tab
   (`GitStashProvider.toChangeObjects`, `GitStashOperations.loadStashChanges`, read from their
   source): under the stash's own files, a group for each commit git keeps with it that has some,
@@ -1838,8 +1840,6 @@ aside, and back.
   - Delete no longer asks, as Undo in its notification puts the list back; deleting for good asks.
   - With nothing else on the shelf the tab shows only while the recently deleted do; Show Shelf
     turns them on then (Claude's choices, open to change).
-- **Not yet:** the files' checkboxes in IntelliJ's Unshelve dialog (those selected on the shelf are
-  taken instead); Unstash's View.
 
 ## Committing from the Commit tool window (2026-11-02)
 
@@ -2274,7 +2274,12 @@ editor, they give more. Claude's choices, open to change.
     marks, and handlers with an entity.
   - Names to import aren't offered, nor fixes outside the scripts: the server would put the import
     at the page's top.
-  - **Not yet:** what a script loaded by `<script src>` declares; inlay hints, folding, call and type
+  - What the scripts the page loads (`<script src>`) declare is known too (added 2026-12-24): going to
+    it, its usages in the pages that have been open, completion, and problems in how it's used. They're
+    imported after the page's own scripts, so no place moves; before, such a name led nowhere
+    (measured). Two pages open in a project share the names loaded by either: a page that loads none
+    finds the other's (measured). A script from the web isn't fetched.
+  - **Not yet:** inlay hints, folding, call and type
     hierarchies and formatting by TypeScript in a page.
 - **Links to files** (added 2026-12-24): a page's `src`s and `href`s, and `url()`s and imports in its
   CSS and in style sheets, are changed as a file they go to, of any kind, is renamed or moved, alone
@@ -2286,12 +2291,29 @@ editor, they give more. Claude's choices, open to change.
   - One from the root (`/css/main.css`) goes to the nearest folder above the page that has it, as
     which folder the site is served from, the files don't say. A bundler's `public` folder isn't
     looked in.
+  - One that goes to no file is a warning, "Cannot resolve file 'main.css'" (added 2026-12-24), said
+    again as files come and go. Not one from the root or without an extension, which a server or an
+    app's routes may answer, nor into a package in `node_modules`, nor any in Sass and Less, whose
+    `url()`s are from the style sheet they make.
+  - A path is completed as it's typed (added 2026-12-24), a page's by the element first (a script's
+    `.js` files), one from the root from the folder opened.
   - Left alone: links to no file there, those with a template's or Sass's marks (`{`), those of a page
     with a `<base>`, and a bundler's `~module`.
   - On this repository a rename takes 1.3 s to ask the first time, the servers starting, and 50 ms
     after (measured).
-  - **Not yet:** `srcset`, `composes: a from './b.css'`, links to a folder; problems for links that go
-    nowhere; paths completed.
+  - A page's `srcset`s' images, and what a CSS module's class is composed from (`composes: a from
+    './b.css'`), are links too (added 2026-12-24), found by Cerebro's own reading: the libraries don't
+    give them. One that starts with `@` isn't told of when it goes to no file: `@/` is a bundler's
+    usual name for its source folder.
+  - **Not yet:** links to a folder.
+- **A `package.json`'s dependencies** (added 2026-12-24): resting on one says the version installed, what
+  it is and its site; a Ctrl+click goes to its own `package.json`, the nearest in a `node_modules`, as
+  Node finds it. So what an agent added is seen without leaving the file. WebStorm has both, from
+  memory, a claim; its latest version and its registry's word aren't asked for, as that sends the
+  project's packages' names out (Claude's choice, open to change).
+- **Paths in any JSON file** (added 2026-12-24), as `tsconfig.json`'s `extends` or `package.json`'s `main`:
+  a Ctrl+click goes to the file, from the file's folder or in a package.
+  - **Not yet:** following these when the file they go to is renamed; a warning for one that isn't there.
 - **From a class to its styles** (added 2026-12-24): Go to Declaration, a Ctrl+click and Quick Definition
   on a class or an id in HTML's and JSX's `class`, `className` and `id` go to the rules that name it, or
   list them by their selectors, as WebStorm's (from memory, a claim). JSX's strings within braces count
@@ -3532,8 +3554,8 @@ themes. A package of its own, `ui-notifications`. Claude's choices, open to chan
   sessions have their own two settings there.
 - **Where each kind shows** (added 2026-12-24): Settings → Notifications lists what they're about
   (commits, update and fetch, push, branches and tags, merge and rebase, shelf and patches, the log,
-  files and code, agent sessions), each as a balloon, in the tool window only, or not at all.
-  WebStorm lists its notification groups with a popup type and Show in tool window. Nine kinds, each
+  files and code, npm packages, agent sessions), each as a balloon, in the tool window only, or not at all.
+  WebStorm lists its notification groups with a popup type and Show in tool window. Ten kinds, each
   a source file's, rather than a group per message, and no Sticky to choose: a notification says
   itself whether it stays, as failures do (Claude's choices, open to change).
   - **A notification's menu,** the ⋮ by a balloon's × and in the timeline: Show in Tool Window Only,
@@ -4939,6 +4961,9 @@ committed. Claude's choices, open to change.
   server or linter answers about. With nothing found a balloon says so, and of how many files.
 - Eight files at a time (a guess), the status bar showing how far it is; a click there stops it, as
   with Reformat Code on a folder, whose pass over files it shares. What was found by then is shown.
+- **Inspect Code in the Project view's menu** (added 2026-12-24) does the same for the files and
+  folders selected there, a folder's as Go to File lists them, without what git ignores. Not on the
+  worktree itself: that's the whole project.
 - **Not here:** the scope chosen in a dialog, and the whole project, which is the Problems window's
   Project Errors tab and waits for Ido.
 
@@ -4967,7 +4992,12 @@ memory, a claim.
 - **The mark** is a green wave, apart from errors' and warnings', and the pointer on it says "Typo: In
   word '…'". Alt+Enter offers the checker's suggestions, and Save to dictionary. In a name where
   it's declared, a suggestion renames it everywhere, as Rename does, so no use of it is left behind.
-- **Settings → Editor → Proofreading:** Check spelling, and the accepted words, for every project.
+- **Settings → Editor → Proofreading:** Check spelling, and the accepted words, for every project or
+  for one.
+- **A project's own dictionary** (added 2026-12-24): Alt+Enter has Save to project dictionary after Save
+  to dictionary, for a word that's right in this project alone. Its words are added to those of every
+  project, where another setting's value would replace it; they're kept as the project's other
+  settings are, shared by its worktrees, not in a file of the repository.
 - **In a diff too** (added 2026-12-24), on the file's side alone: what an agent wrote is mostly read
   there, and what's gone is nothing to mend. Alt+Enter offers there what it does in the file.
 - **A commit message's typos** (added 2026-12-24) are marked too, as WebStorm's commit message
@@ -4983,8 +5013,8 @@ memory, a claim.
   what's in view. The Problems window doesn't list them, nor does the error stripe mark them: what they'd
   bury there is worse than a typo.
 - **In a merge's result too** (added 2026-12-24): marked, counted and gone to (see "Merge conflicts").
-- **Not yet:** Alt+Enter in a merge; names in languages whose grammar doesn't tell a declaration; a
-  project's own dictionary; other languages.
+- **Not yet:** names in languages whose grammar doesn't tell a declaration; other
+  languages.
 
 ## Actions on Save (2026-12-24)
 
@@ -6175,6 +6205,23 @@ WebStorm parity: Find Action lists options too, from memory, a claim. Claude's c
 - **Not yet:** the choices of a list of values, in Find Action itself; what's on the Keymap and Plugins
   pages.
 
+## Analyze Stack Trace (2026-12-24)
+
+WebStorm parity: an error from a CI log, a browser's console or a colleague's message, read on the code
+itself. What WebStorm does (its dialog, and the trace in a tab of the Run window) is from memory, a
+claim. Claude's choices, open to change.
+
+- **Code → Analyze Stack Trace…** asks for the trace, with what was copied in it already, and shows it
+  in the Stack Trace tool window, which appears the first time. It has the last one alone.
+- **The project's own files are links,** to the line and column. A path of another machine's is the
+  file whose path is the longest end of it (`/home/runner/work/x/x/src/a.ts` is `src/a.ts`), where one
+  file alone has it; one with only its name the same isn't taken. An address of a dev server or of
+  webpack, TypeScript's `a.ts(12,5)` and Python's `File "a.py", line 12` are read too.
+- **What's in `node_modules` stays text,** as does anything else that isn't the project's, so the links
+  are where to look.
+- **Resolved in the active worktree,** again as another is shown.
+- **Not yet:** a bundle's places through its source map; thread dumps; several traces at once.
+
 ## Tests run from the gutter (2026-12-24)
 
 WebStorm parity, after npm scripts: running one test is how a person checks what an agent says it
@@ -6285,8 +6332,22 @@ change.
       its tree comes in larger pieces and says nothing of what's still to run (measured).
     - Jest's shows at its end: a reporter given by its command takes the place of the project's own, a
       claim. The gutter's marks change at the end, for every runner.
-- **Not yet:** Jest's tree while its tests run; debugging; Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
-  file of one's own that re-exports `test`, where the package has two.
+- **Mocha too** (added 2026-12-24), where a package declares it, has its settings (`.mocharc.*`), or a
+  file imports it. Measured with Mocha 11.8.2 and 12.0.3, one file at a time and in parallel.
+  - A reporter given by its command would take the place of the project's own, so it's given a file to
+    load (`--require`) that listens beside it. It wraps Mocha's own `run`, which isn't an API made for
+    that: a version that changes it runs its tests as before, and only the Tests window says nothing.
+  - Mocha adds the files its settings name to those it's given. The listener leaves the others out, so
+    Run Test runs that file alone.
+  - Its projects name their tests as they like, so any script in a `test` or `tests` folder is taken
+    for one. A folder is run whole there, and elsewhere by its files' names (`*.test.*`, `*.spec.*`).
+  - TypeScript is loaded with the project's tsx, where it has one and no settings that say how.
+  - It measures no coverage, and a balloon says so. Rejected: running it under `c8`, which the project
+    may not have.
+- **Not yet:** Jest's tree while its tests run; debugging; Python's and Go's; Mocha's `context` and
+  `specify`, and what a package's script gives it (`-r ts-node/register`); coverage from another tool's
+  report, opened; a runner known only through a file of one's own that re-exports `test`, where the
+  package has two.
 
 ## npm scripts (2026-12-24)
 
@@ -6306,7 +6367,25 @@ choices, open to change.
   pnpm, Yarn or Bun; npm where there's none.
 - **A script whose name isn't plain** (letters, digits and `_.:@/+-`) isn't offered: a name is given to
   the shell as it is, and quoting differs by shell.
-- **Not yet:** a window that lists them; running one with arguments; debugging; test results as a tree.
+- **Packages that aren't installed are told of** (added 2026-12-24), as a worktree is shown: one
+  just made, by a session or by hand, has none, so its tests, checks and types can't work. So are
+  those out of date, as after a checkout or a pull: npm's lockfile is compared with what npm wrote
+  down of what it installed (`node_modules/.package-lock.json`); in this repository the two agree but
+  for optional packages of other systems, which aren't counted, and reading both took 5 ms
+  (measured). It's looked at again as the branch or the files change, said once, and taken back once
+  they're installed. A
+  notification offers `npm install`, or the lockfile's manager's, in a tab of the Terminal; **Install
+  npm Packages** in Find Action does it any time. Nothing is installed unasked: an install runs the
+  packages' own scripts. It isn't said where a folder above has a `node_modules`, as Node finds
+  packages there, nor with Yarn's `.pnp.cjs`. Settings → Notifications → npm packages says whether it
+  shows.
+- **The npm tool window** (added 2026-12-24), WebStorm's: each package with its scripts and what they
+  run, the project's own first. Enter or a double click runs one, as from the gutter; F4 goes to its
+  line. It follows the files as they change. Show npm Scripts opens it, in Find Action and in a
+  `package.json`'s menu in the Project view. It has no button at the side until then (Claude's choice;
+  WebStorm shows one where there's a `package.json`), as there are many there already.
+- **Not yet:** running one with arguments; debugging; test results as a tree;
+  telling of packages out of date with another manager's lockfile than npm's.
 
 ## Paired brackets and quotes (2026-12-24)
 
@@ -7984,7 +8063,11 @@ Ido, 2026-11-09 ("Update first, conflicts next", then "next"): IntelliJ's Confli
   - Apply doesn't ask about errors left: a merge may need another file's to be right.
   - The server is given the file's own text back when the merge is cancelled, or it would go on
     answering for other files with a result that was dropped.
-  - **Not yet:** Alt+Enter and its fixes there.
+  - Enter in the Result is a new line (fixed 2026-12-24): the dialog took it as its own, and applied
+    the merge.
+  - Alt+Enter and the bulb list what can be done there (added 2026-12-24), as in a diff: the language
+    server's fixes, the linter's and a typo's. A typo in a name is changed where it is, not renamed:
+    a rename would change other files before the merge is made.
 - **Group by directory** (added 2026-11-13), the Conflicts dialog's checkbox under its list, as
   IntelliJ's (`OneShotMergeFlowDelegate`, `MultipleFileMergeDialog`, VcsBundle's words, read from
   its source): off to start with, and kept (IntelliJ's `GROUP_MULTIFILE_MERGE_BY_DIRECTORY`, a
@@ -8706,8 +8789,10 @@ below, other than following IntelliJ, are Claude's and open to change.
   checked or not in a list that stays open, with All, None and Invert (IntelliJ's, from memory: a
   claim). What's left out is kept, and the button is lit while something is. Claude's choices, open to
   change: each tab has its own, so Files' types don't apply in All.
-- **Not yet:** the filter by language in Classes and Symbols (corrected 2026-12-24: the index has
-  Python's and shell scripts' too, not only TypeScript's and JavaScript's); the classes and symbols of non-project files.
+- **Classes and Symbols are filtered by language** (added 2026-12-24), by the same button, each by its
+  own choices: those the index has some of. The host leaves the files out before it cuts the list to
+  its first 200, so a rarer language's aren't pushed out by the others'.
+- **Not yet:** the classes and symbols of non-project files.
 
 ## Search (2026-10-26)
 

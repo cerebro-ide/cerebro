@@ -316,6 +316,7 @@ function Compared(props: {
     return (
       <DiffViewer
         services={props.services}
+        worktree={props.worktree}
         path={props.path}
         original={texts.original}
         text={texts.text}

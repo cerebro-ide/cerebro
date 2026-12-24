@@ -21,7 +21,7 @@ import {
 } from '@cerebro-ide/ui-editor';
 import { inChosen } from './chosen-encodings.js';
 import { changeContent, folderContent } from './changes.js';
-import { BinaryDiff } from './diff-viewer.js';
+import { BinaryDiff, fileActions } from './diff-viewer.js';
 import { directoryTree } from './directory-tree.js';
 import { documentFor } from './documents.js';
 import { askedTabSize } from './editor-config.js';
@@ -32,7 +32,7 @@ import { stateOf } from './repository-state.js';
 import { changesIn } from './server-changes.js';
 import { pairsTyped, settingsFor } from './settings.js';
 import { refreshAll } from './shelf.js';
-import { misspelled } from './spelling.js';
+import { misspelledIn } from './spelling.js';
 import { todosFound } from './todo-words.js';
 import { editorFontSize } from './viewing.js';
 
@@ -369,8 +369,13 @@ async function mergeFile(
                 soFar,
               )
             }
+            actions={fileActions(host.request.bind(host), {
+              worktree,
+              path: file,
+              text: () => control.get()?.text(),
+            })}
             elsewhere={() => [changesIn(worktree), lintersIn(worktree)].join()}
-            typos={() => misspelled.get()}
+            typos={() => misspelledIn(worktree)}
             control={(given) => {
               if (settings.get('diff.merge.autoApplyNonConflicting') === true) {
                 given.applyNonConflicting('all');

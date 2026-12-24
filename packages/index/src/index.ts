@@ -11,6 +11,7 @@ export {
   symbols,
   usages,
   type Symbol,
+  type SymbolsAsked,
   type Usage,
 } from './queries.js';
 export { BATCH, indexWorktree, type Git, type IndexedWorktree, type Progress } from './worktree.js';

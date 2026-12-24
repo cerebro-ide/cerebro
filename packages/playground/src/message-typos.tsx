@@ -7,7 +7,8 @@ import { onCleanup } from '@cerebro-ide/jsx';
 import { effect, untracked } from '@cerebro-ide/reactive';
 import { typosIn } from '@cerebro-ide/ui-editor';
 import { chooseAction } from './context-actions.js';
-import { misspelled, typoActions } from './spelling.js';
+import { active } from './environments.js';
+import { misspelledIn, typoActions } from './spelling.js';
 
 /** Read as prose; what's in backticks isn't looked at. */
 const PATH = 'message.md';
@@ -43,7 +44,7 @@ export function withTypos(field: HTMLTextAreaElement, text: () => string): Node 
   };
   const marking = effect(() => {
     const now = text();
-    const check = misspelled.get();
+    const check = misspelledIn(active()?.id);
     untracked(() => {
       const parts: (string | Node)[] = [];
       let done = 0;
@@ -81,7 +82,7 @@ export function withTypos(field: HTMLTextAreaElement, text: () => string): Node 
     const line = before.length - 1;
     const column = (before[line] as string).length;
     const under = marked.find(({ from, to }) => from <= caret && caret <= to)?.word;
-    const actions = typoActions({ path: PATH, text: now, line, column });
+    const actions = typoActions({ path: PATH, text: now, line, column }, active()?.id);
     const action = await chooseAction(actions, under ?? field);
     field.focus();
     if (!action) return;

@@ -6,8 +6,8 @@
 // resolved and no longer marked. A conflict that can be merged word by word has a Resolve button in
 // the result's gutter, as IntelliJ's. Each of these, and what's typed in the result, is undone and
 // redone in the result as IntelliJ's merge commands are, what was done with each change with it.
-// The result's problems and typos show as an editor's do, to be seen before it's applied. The panes
-// scroll together, in one frame.
+// The result's problems and typos show as an editor's do, with what can be done about them on
+// Alt+Enter, to be seen before it's applied. The panes scroll together, in one frame.
 
 import { history, invertedEffects, isolateHistory, redo, undo } from '@codemirror/commands';
 import { syntaxHighlighting } from '@codemirror/language';
@@ -42,12 +42,15 @@ import {
   theme,
   variable,
 } from './editor.js';
+import { actsOnFile, type FileActions } from './diff-reading.js';
+import { changesTo } from './document.js';
 import { kept } from './kept.js';
 import { shownFile } from './format.js';
 import { languageFor } from './languages.js';
 import { pairing, type Pairs } from './pairs.js';
 import { todoMarks } from './todos.js';
 import { linesText, mergeChanges, resolveConflict, type Lines, type MergeChange } from './merge.js';
+import { runEditorAction } from './actions.js';
 import { askingAgain } from './asking.js';
 import { goToProblem, problemHighlights, type AskProblems } from './problems.js';
 import { typoMarks, type Misspelled } from './typos.js';
@@ -69,6 +72,8 @@ export interface MergeEditorProps {
   pairs?: (() => Pairs) | undefined;
   /** Asked for the result's problems, as an editor's are. Default: none show. */
   problems?: AskProblems | undefined;
+  /** What can be done in the result, on Alt+Enter and by the bulb. Default: nothing. */
+  actions?: FileActions | undefined;
   /** Read reactively: the problems are asked for again as what it reads changes. */
   elsewhere?: (() => unknown) | undefined;
   /** What tells the result's typos, read reactively. Default: none are marked. */
@@ -314,6 +319,23 @@ export function MergeEditor(props: MergeEditorProps): Node {
                         run: (view: EditorView) => goToProblem(view, false),
                       })),
                     ]),
+                  ]
+                : [],
+              props.actions
+                ? [
+                    actsOnFile(props.actions, (view, text) => {
+                      view.dispatch({
+                        changes: changesTo(view.state.doc, text),
+                        annotations: isolateHistory.of('full'),
+                      });
+                    }),
+                    keymap.of(
+                      DEFAULT_KEYS.contextActions.map((key) => ({
+                        key,
+                        run: (view: EditorView) =>
+                          runEditorAction(view.contentDOM, 'contextActions'),
+                      })),
+                    ),
                   ]
                 : [],
               // IntelliJ's keys, as the editor's: a dialog's editor gets none of the app's.

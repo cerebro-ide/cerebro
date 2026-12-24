@@ -108,11 +108,11 @@ function ask(
 }
 
 /** The files asked for, in full: a folder's as Go to File lists them, without what git ignores. */
-async function filesOf(
+export async function filesOf(
   host: Host,
   worktree: string,
   nodes: readonly FileNode[],
-  { deep, changed }: Asked,
+  { deep, changed }: Pick<Asked, 'deep' | 'changed'>,
 ): Promise<string[]> {
   const files = new Set(nodes.filter((node) => node.kind === 'file').map((node) => node.path));
   const folders = nodes.filter((node) => node.kind === 'directory').map((node) => `${node.path}/`);
@@ -206,23 +206,28 @@ export const formatSelected = (formatter: Formatter, title: string): Elsewhere =
     }),
   });
 
+/** What's selected in the Project view, where it's all in the worktree, whose language servers are asked: not a scratch. */
+export function selectedFiles(
+  context: unknown,
+): { worktree: string; host: Host; nodes: readonly FileNode[] } | undefined {
+  const env = active();
+  const host = env && hostFor(env.id);
+  const nodes = projectTargets(context as TabContext | undefined) ?? [];
+  return host &&
+    nodes.length > 0 &&
+    nodes.every((node) => node.path === env.id || node.path.startsWith(`${env.id}/`))
+    ? { worktree: env.id, host, nodes }
+    : undefined;
+}
+
 function onSelected(job: Job): Elsewhere {
-  const target = (context: unknown) => {
-    const env = active();
-    const host = env && hostFor(env.id);
-    const nodes = projectTargets(context as TabContext | undefined) ?? [];
-    // In the worktree, whose language servers are asked: not a scratch.
-    return host &&
-      nodes.length > 0 &&
-      nodes.every((node) => node.path === env.id || node.path.startsWith(`${env.id}/`))
-      ? { worktree: env.id, host, nodes }
-      : undefined;
-  };
   return {
     // One at a time: two would each change what the other asked about.
-    enabled: (context) => target(context) !== undefined && tidyingFiles.get() === undefined,
+    enabled: (context) => selectedFiles(context) !== undefined && tidyingFiles.get() === undefined,
     run: (context) => {
-      const { worktree, host, nodes } = target(context) as NonNullable<ReturnType<typeof target>>;
+      const { worktree, host, nodes } = selectedFiles(context) as NonNullable<
+        ReturnType<typeof selectedFiles>
+      >;
       void (async () => {
         const asked = await ask(job, nodes, projectOf(worktree)?.git === true);
         if (!asked) return;

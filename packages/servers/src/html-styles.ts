@@ -17,9 +17,8 @@ export interface Styles {
 export function stylesIn(html: HTMLService, document: TextDocument): Styles | undefined {
   const text = document.getText();
   const regions = regionsIn(html, text, {
-    element: TokenType.Styles,
     // A `<style type="text/less">` isn't CSS.
-    types: /^(text\/)?css$/i,
+    element: { text: TokenType.Styles, types: /^(text\/)?css$/i },
     attributes: /^style$/,
   });
   if (regions.length === 0) return undefined;
