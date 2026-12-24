@@ -83,7 +83,8 @@ export { editorOrderLines, orderLines } from './order-lines.js';
 export { duplicate, duplicateLines, editorDuplicate, inChangeableEditor } from './duplicate.js';
 export { historyNamesIn } from './history.js';
 export { fileLanguage, languageFor, languageName, languages } from './languages.js';
-export { typoAt, type Misspelled, type Typo } from './typos.js';
+export { commentPlace } from './comment-place.js';
+export { typoAt, typosIn, type Misspelled, type Typo } from './typos.js';
 export { todoPattern, todosIn, type FileTodo } from './todos.js';
 export { type BreadcrumbsPlace } from './breadcrumbs.js';
 export { type AskScopes, type FileScope } from './scopes.js';
@@ -131,6 +132,7 @@ export {
   problemIcon,
   PROBLEMS_AFTER,
   type AskProblems,
+  type SoFar,
   type Problem,
   type Severity,
 } from './problems.js';

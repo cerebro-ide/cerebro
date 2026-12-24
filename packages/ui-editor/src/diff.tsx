@@ -15,6 +15,7 @@
 // merge, the right side can be edited, with an arrow by each change that takes the left's.
 // Jump to Source asks `diffSource` where the caret is in the file as it is now (the right side's).
 
+import { isolateHistory } from '@codemirror/commands';
 import { syntaxHighlighting } from '@codemirror/language';
 import {
   Compartment,
@@ -74,6 +75,8 @@ import { askingAgain } from './asking.js';
 import { problemActions, problemHighlights, type AskProblems } from './problems.js';
 import type { AskScopes } from './scopes.js';
 import { stickyLines, type LineNumbers } from './sticky-lines.js';
+import { changesTo } from './document.js';
+import { namedHistory } from './history.js';
 import { readsFile, type DiffReading } from './diff-reading.js';
 import { findAndReplace } from './find.js';
 import { fullWidth } from './width.js';
@@ -522,11 +525,14 @@ export function DiffEditor(props: DiffEditorProps): Node {
         selection,
         EditorView.editorAttributes.of({ class: `cm-diff-${side}` }),
         onEdit
-          ? EditorView.updateListener.of((update) => {
-              if (!update.docChanged) return;
-              onEdit(update.state.doc.toString());
-              queueMicrotask(rediff);
-            })
+          ? [
+              namedHistory(),
+              EditorView.updateListener.of((update) => {
+                if (!update.docChanged) return;
+                onEdit(update.state.doc.toString());
+                queueMicrotask(rediff);
+              }),
+            ]
           : EditorState.readOnly.of(true),
         EditorView.updateListener.of((update) => {
           if (update.selectionSet || update.docChanged) {
@@ -546,7 +552,18 @@ export function DiffEditor(props: DiffEditorProps): Node {
         props.problems && side === fileSide
           ? [problemHighlights(props.problems), problemActions]
           : [],
-        props.reading && side === fileSide ? readsFile(props.reading) : [],
+        props.reading && side === fileSide
+          ? readsFile(
+              props.reading,
+              onEdit &&
+                ((view, text) => {
+                  view.dispatch({
+                    changes: changesTo(view.state.doc, text),
+                    annotations: isolateHistory.of('full'),
+                  });
+                }),
+            )
+          : [],
         findAndReplace(onEdit !== undefined, FIND_KEYS),
         theme,
         diffTheme,

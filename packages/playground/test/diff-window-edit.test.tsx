@@ -3,6 +3,7 @@ import { userEvent } from 'vitest/browser';
 import { diffSource } from '@cerebro-ide/ui-editor';
 import type { DiffSpec } from '../src/bridge.js';
 import { notesOf } from '../src/review-notes.js';
+import { globalSettings, settingsFor } from '../src/settings.js';
 
 // A diff window of a file as it is (diff-window.test has one between commits): its right side is
 // its opener's document, told by the opener and edited there, as IntelliJ's diff edits the file's
@@ -23,14 +24,32 @@ const SHAPE = {
 };
 let told: (path: string, text: string | null) => void = () => undefined;
 const FILE = '/r/w/src/a.ts';
+const AT_START = { from: { line: 0, column: 0 }, to: { line: 0, column: 0 } };
 /** What its language server says at a place, none of definitions: the index's then. */
 const READING = {
   'lsp.highlights': [],
   'lsp.hover': { text: 'The first. [More](https://a.dev/more)' },
   'lsp.definitions': null,
+  'lsp.contextActions': [{ title: 'Add a mark', edits: [{ ...AT_START, text: '!' }] }],
   'index.definitions': [{ path: '/r/w/src/b.ts', line: 3, column: 1 }],
 };
 const reading: unknown[] = [];
+let serverFixes = true;
+/** What ESLint says of it, once it's run; and the text as it fixes it. */
+const LINT = {
+  problems: [
+    {
+      from: { line: 0, column: 0 },
+      to: { line: 0, column: 3 },
+      severity: 'error',
+      message: 'No.',
+      rule: 'no-one',
+      fix: { ...AT_START, text: '1' },
+      suggestions: [],
+    },
+  ],
+};
+let linted: string | undefined;
 const browsed = vi.fn();
 const annotated = vi.fn(() => Promise.resolve());
 /** The problems asked for, by project. */
@@ -41,7 +60,10 @@ const SPEC: DiffSpec = { project: '/r', env: '/r/w', path: 'src/a.ts', line: 0 }
 
 beforeAll(async () => {
   window.cerebro = {
-    spelling: { misspelled: () => ['speling'], suggestions: () => [] },
+    spelling: {
+      misspelled: (words: readonly string[]) => words.filter((word) => word === 'speling'),
+      suggestions: () => ['spelling'],
+    },
     app: true,
     platform: 'linux',
     window: { setColours: () => undefined, setToolbarHeight: () => undefined },
@@ -58,6 +80,10 @@ beforeAll(async () => {
                 { ...FIRST_WORD, severity: 'error', message: `Broken ${String(problems.length)}.` },
               ]);
         }
+        if (method === 'eslint.lint') {
+          return Promise.resolve((params as { fix?: true }).fix ? { fixed: linted } : LINT);
+        }
+        if (method === 'lsp.contextActions' && !serverFixes) return Promise.resolve(null);
         if (method in READING) {
           reading.push([project, method, params]);
           if ((params as { name?: string }).name === 'retyped') {
@@ -105,6 +131,10 @@ const root = () => document.querySelector('.cerebro-editor-diff')?.shadowRoot;
 const sides = () =>
   [...(root()?.querySelectorAll('.cm-content') ?? [])].map((side) => side.textContent);
 const right = () => root()?.querySelectorAll('.cm-content')[1] as HTMLElement;
+
+/** What the popup lists; none without one. */
+const popup = () =>
+  [...document.querySelectorAll('.cerebro-popup-item__label')].map((l) => l.textContent);
 
 describe('a diff window of a file as it is', () => {
   it('shows its opener’s document on the right, its edits unsaved too', async () => {
@@ -195,6 +225,87 @@ describe('a diff window of a file as it is', () => {
     await userEvent.click(first(), { position: { x: 12, y: 10 } });
     await userEvent.keyboard('{/Control}');
     expect(annotated).toHaveBeenCalledTimes(2);
+  });
+
+  it('does what can be done at the caret (Alt+Enter), and undoes an edit by its key', async () => {
+    const first = () => right().querySelector('.cm-line') as Element;
+    const choose = async (title: string) => {
+      await userEvent.click(first(), { position: { x: 12, y: 10 } });
+      await userEvent.keyboard('{Home}{Alt>}{Enter}{/Alt}');
+      await expect.poll(popup).toContain(title);
+      await userEvent.keyboard(title);
+      await expect.poll(() => popup()[0]).toBe(title);
+      await userEvent.keyboard('{Enter}');
+      await expect.poll(popup).toEqual([]);
+    };
+    const undo = async (text: string) => {
+      await userEvent.keyboard('{Control>}z{/Control}');
+      expect(asked.at(-1)).toEqual([FILE, text]);
+      told(FILE, text);
+    };
+    await choose('Add a mark');
+    expect(asked.at(-1)).toEqual([FILE, '!one\nretyped\n']);
+    // The keyboard's in the diff again, and the edit undone alone.
+    await undo('one\nretyped\n');
+    // None chosen.
+    await userEvent.keyboard('{Alt>}{Enter}{/Alt}');
+    await expect.poll(popup).toEqual(['Add a mark']);
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(popup).toEqual([]);
+    // The file changed as they were listed: the places are another text's.
+    await userEvent.keyboard('{Alt>}{Enter}{/Alt}');
+    await expect.poll(popup).toEqual(['Add a mark']);
+    told(FILE, 'none\n');
+    const edits = asked.length;
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(popup).toEqual([]);
+    expect(asked).toHaveLength(edits);
+    told(FILE, 'one\nretyped\n');
+    await expect.poll(sides).toEqual(['onetwo', 'oneretyped']);
+    // ESLint's, of the file it's run on.
+    settingsFor('/r/w').layers.repo.set('eslint.run', 'on');
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => root()?.querySelector('.cerebro-problems')?.textContent).toMatch(/2/);
+    linted = '1\nretyped\n';
+    await choose('ESLint: Fix the whole file');
+    await expect.poll(() => asked.at(-1)).toEqual([FILE, linted]);
+    await undo('one\nretyped\n');
+    settingsFor('/r/w').layers.repo.reset('eslint.run');
+  });
+
+  it('corrects a typo, renames one where it’s declared, and accepts it, in its opener', async () => {
+    // None of a language server's.
+    serverFixes = false;
+    const text = '// a speling\nconst speling = 1;\n';
+    told(FILE, text);
+    await expect.poll(() => sides()[1]).toBe('// a spelingconst speling = 1;');
+    annotated.mockClear();
+    const titles = async (line: number, keys: string) => {
+      await userEvent.click(right().querySelectorAll('.cm-line')[line] as Element);
+      await userEvent.keyboard(`{Home}${keys}{Alt>}{Enter}{/Alt}`);
+      await expect.poll(popup).not.toEqual([]);
+      return popup();
+    };
+    const right5 = '{ArrowRight}'.repeat(7);
+    expect(await titles(0, right5)).toEqual([
+      "Typo: Change to 'spelling'",
+      "Save 'speling' to dictionary",
+    ]);
+    await userEvent.keyboard('{Escape}');
+    expect((await titles(1, right5))[0]).toBe("Typo: Rename to 'spelling'");
+    await userEvent.keyboard('{Enter}');
+    const at = { path: FILE, text, line: 1, column: 7 };
+    await expect
+      .poll(() => annotated.mock.calls)
+      .toEqual([[{ env: '/r/w', action: 'renameTypo', given: [at, 'spelling'] }, false]]);
+    await titles(0, right5);
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    await expect
+      .poll(() => annotated.mock.lastCall)
+      .toEqual([{ env: '/r/w', action: 'acceptWord', given: ['speling'] }, false]);
+    expect(globalSettings.get('editor.spelling.words')).toBe('speling');
+    told(FILE, 'one\nretyped\n');
+    await expect.poll(sides).toEqual(['onetwo', 'oneretyped']);
   });
 
   it('names what its folds are in, from its project’s language servers', async () => {

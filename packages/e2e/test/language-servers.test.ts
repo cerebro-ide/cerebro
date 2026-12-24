@@ -279,6 +279,18 @@ beforeAll(async () => {
     'junction',
   );
   writeFileSync(join(repo, '.gitignore'), 'node_modules/\n');
+  // A folder with an ESLint, this repo's: the other files are none of its.
+  mkdirSync(join(repo, 'linted', 'node_modules'), { recursive: true });
+  symlinkSync(
+    dirname(createRequire(import.meta.url).resolve('eslint/package.json')),
+    join(repo, 'linted', 'node_modules', 'eslint'),
+    'junction',
+  );
+  writeFileSync(
+    join(repo, 'linted', 'eslint.config.mjs'),
+    "export default [{ rules: { 'no-useless-rename': 'error' } }];\n",
+  );
+  writeFileSync(join(repo, 'linted', 'old.js'), 'function old() {}\nexport { old as old };\n');
   // A call to write: what's called, and the parameter the caret's at.
   writeFileSync(
     join(repo, 'calls.ts'),
@@ -862,6 +874,23 @@ it('formats a file with the project’s Prettier on Ctrl+Alt+Shift+P, and says h
     .locator('.cm-line:visible', { hasText: /^const {2}y = 'a'$/ })
     .waitFor();
 }, 60_000);
+
+it('runs the project’s ESLint once told to, in a process of its own, and fixes what it finds', async () => {
+  await openAt('old.js', 'function old');
+  await page().getByText('Run ESLint', { exact: true }).click({ timeout: 30_000 });
+  await expect
+    .poll(async () => (await problems()).errors, { timeout: 30_000, interval: 500 })
+    .toEqual(['old as old']);
+  await page().locator('.cm-line:visible', { hasText: 'old as old' }).getByText('as').click();
+  await page().keyboard.press('Alt+Enter');
+  await popup()
+    .locator('.cerebro-popup-item', { hasText: "ESLint: Fix 'no-useless-rename'" })
+    .click();
+  await page()
+    .locator('.cm-line:visible', { hasText: /^export \{ old \};$/ })
+    .waitFor();
+  await expect.poll(async () => (await problems()).errors, { timeout: 30_000 }).toEqual([]);
+}, 90_000);
 
 it('folds a file where its language server says on Ctrl+Shift+-, a region by its name, and unfolds it', async () => {
   await openAt('regions.ts', 'export');

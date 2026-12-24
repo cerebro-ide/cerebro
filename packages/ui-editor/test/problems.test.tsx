@@ -76,6 +76,31 @@ const wait = (ms: number) =>
   });
 
 describe('problems', () => {
+  it('shows what’s found so far, a slower source’s as they were until it answers', async () => {
+    const slow: Problem = { ...at(2, 0, 3), severity: 'warning', message: 'slow', source: 'S' };
+    let answer: (found: readonly Problem[]) => void = () => undefined;
+    let first = true;
+    const document = new EditorDocument(TEXT);
+    const root = mount({
+      document,
+      problems: (text, soFar) => {
+        if (first) {
+          first = false;
+          return Promise.resolve([...PROBLEMS.slice(0, 1), slow]);
+        }
+        soFar(text.startsWith('let') ? [] : PROBLEMS.slice(0, 1), 'S');
+        return new Promise((resolve) => (answer = resolve));
+      },
+    });
+    const WARNING = ['log', 'cerebro-problem--warning'];
+    await expect.poll(() => marked(root)).toEqual([['n', 'cerebro-problem--error'], WARNING]);
+    // The error's gone at once; the slower one's stays, where it's moved to.
+    document.replace(TEXT.replace('const', 'let').replace('log', '\nlog'));
+    await expect.poll(() => marked(root)).toEqual([WARNING]);
+    answer([]);
+    await expect.poll(() => marked(root)).toEqual([]);
+  });
+
   it('marks errors and warnings with waves, unused code greyed and deprecated struck out', async () => {
     const root = mount({
       document: new EditorDocument(TEXT),

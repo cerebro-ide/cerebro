@@ -3,8 +3,18 @@
 // beside it keeps one per undoable change, from the transaction's user event, in step with
 // `undoDepth` and `redoDepth`. A change joined to the one before (typing on) keeps that one's name.
 
-import { history, redoDepth, undoDepth } from '@codemirror/commands';
-import { Annotation, StateField, type Extension, type Transaction } from '@codemirror/state';
+import { history, isolateHistory, redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
+import {
+  Annotation,
+  EditorState,
+  Facet,
+  StateField,
+  Transaction,
+  type AnnotationType,
+  type ChangeSpec,
+  type Extension,
+  type Text,
+} from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { signal } from '@cerebro-ide/reactive';
 
@@ -114,6 +124,67 @@ export function namedHistory(): Extension {
   ];
 }
 
+/** What an edit says of itself that a history goes by. */
+const CARRIED: readonly AnnotationType<unknown>[] = [
+  Transaction.userEvent,
+  historyName,
+  isolateHistory,
+];
+
+/**
+ * The history of a text that's edited in an editor of other lines too (a unified diff's), whose own
+ * history loses its places as those lines change: Undo and Redo there are this one's.
+ */
+export class TextHistory {
+  #state: EditorState;
+
+  /** `show` is given the text Undo or Redo made, and where its caret is. */
+  constructor(
+    text: Text,
+    private readonly show: (text: Text, caret: number) => void,
+  ) {
+    this.#state = EditorState.create({ doc: text, extensions: namedHistory() });
+  }
+
+  get names(): Names {
+    return this.#state.field(historyNames);
+  }
+
+  /** The text was edited: how, the caret before and after, and what `tr` says it was. */
+  edited(
+    changes: ChangeSpec,
+    [before, after]: readonly [number, number],
+    tr: Pick<Transaction, 'annotation'>,
+  ): void {
+    if (this.#state.selection.main.head !== before) {
+      this.#to(this.#state.update({ selection: { anchor: before } }));
+    }
+    const kept = CARRIED.flatMap((type) => {
+      const value = tr.annotation(type);
+      return value === undefined ? [] : [type.of(value)];
+    });
+    this.#to(this.#state.update({ changes, selection: { anchor: after }, annotations: kept }));
+  }
+
+  step(action: 'undo' | 'redo'): void {
+    (action === 'undo' ? undo : redo)({
+      state: this.#state,
+      dispatch: (tr) => {
+        this.#to(tr);
+        this.show(tr.state.doc, tr.state.selection.main.head);
+      },
+    });
+  }
+
+  #to(tr: Transaction): void {
+    this.#state = tr.state;
+    changed.set(changed.peek() + 1);
+  }
+}
+
+/** The history of what an editor edits, where it's not its own. */
+export const textHistory = Facet.define<TextHistory>();
+
 /**
  * What Undo and Redo would do in the editor an element is in, by name ('' for a change without
  * one), or undefined where there's nothing to do; undefined for an element in no editor with a
@@ -125,6 +196,6 @@ export function historyNamesIn(
   changed.get();
   const editor = element.closest('.cm-editor');
   const view = editor && EditorView.findFromDOM(editor as HTMLElement);
-  const names = view?.state.field(historyNames, false);
+  const names = view?.state.facet(textHistory)[0]?.names ?? view?.state.field(historyNames, false);
   return names && { undo: names.done.at(-1), redo: names.undone.at(-1) };
 }

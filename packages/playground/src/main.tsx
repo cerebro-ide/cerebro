@@ -4,6 +4,7 @@ import { inChosen } from './chosen-encodings.js';
 import { installAppScrollbars } from './scrollbars.js';
 import { notesPlugin } from './notes-plugin.js';
 import { prettierPlugin } from './prettier-plugin.js';
+import { eslintIn, setupEslint } from './eslint.js';
 import { setupActionsOnSave } from './tidy.js';
 import { formatSelected, setupTidyFiles, tidyingFiles, tidySelected } from './tidy-files.js';
 import { addPlugins } from './plugins-page.js';
@@ -75,6 +76,7 @@ import {
   type InlayKind,
   type LineSeparator,
   type Mark,
+  type SoFar,
   type Place,
 } from '@cerebro-ide/ui-editor';
 import {
@@ -141,7 +143,7 @@ import {
 } from './structure-view.js';
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
-import { misspelled, setupSpelling, typoActions } from './spelling.js';
+import { acceptWord, misspelled, sayRefused, setupSpelling, typoActions } from './spelling.js';
 import { todosFound } from './todo-words.js';
 import { setupTodos, TODO_FILTER, TodoTabs, TodoView } from './todo.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
@@ -375,7 +377,7 @@ import {
   setupMarkdown,
 } from './markdown.js';
 import { pointedAt } from './editor-actions.js';
-import { editorKeys, editorMouse } from './keymaps.js';
+import { EDITOR_ACTIONS, editorKeys, editorMouse } from './keymaps.js';
 import {
   endSession,
   sessionRunning,
@@ -384,10 +386,12 @@ import {
   setLastShellClosed,
   setTerminalKeys,
   setTerminalLinks,
+  setTerminalMenu,
   shellsFor,
   terminalTarget,
   tellName,
 } from './terminals.js';
+import { terminalIn, type TerminalView } from '@cerebro-ide/ui-terminal';
 import '@cerebro-ide/ui-terminal/styles.css';
 import './playground.css';
 
@@ -781,13 +785,23 @@ setupAnnotateDiff(services);
 /** Goes from a word in a diff, or finds its usages. */
 const navigateFrom = (action: DiffNavigation, name: string, asked: AskedAt) =>
   void (action === 'findUsages' ? findUsages(name, asked) : navigation[action](name, asked));
-/** What a diff window does here: its annotations' actions, and its navigation. */
-const diffWindowActions = { ...annotationActions, navigate: navigateFrom };
+/** Renames what's declared at a place in a diff, whose name has a typo. */
+const renameTypo = (asked: AskedAt, name: string) =>
+  void navigation.rename(asked, name).then(sayRefused);
+/** What a diff window does here: its annotations' actions, its navigation, and a typo's. */
+const diffWindowActions = {
+  ...annotationActions,
+  navigate: navigateFrom,
+  renameTypo,
+  acceptWord,
+};
+/** Those that show nothing of its worktree. */
+const QUIET = ['failed', 'acceptWord'];
 // In its worktree, if still open.
 window.cerebro?.diff.onAnnotation((does) => {
   const { env, action, given } = does as DiffAnnotationDoes;
   if (!workspace.open.some((e) => e.id === env)) return;
-  if (action !== 'failed') workspace.activate(env);
+  if (!QUIET.includes(action)) workspace.activate(env);
   const run = diffWindowActions[action as keyof typeof diffWindowActions] as (
     ...given: unknown[]
   ) => void;
@@ -866,14 +880,40 @@ function openLinked(at: FilePlace): void {
 
 setTerminalLinks((folder, address) => terminalLink(folder, address, openLinked));
 
+// A terminal's context menu, as WebStorm's (from memory, a claim).
+setTerminalMenu((event) => {
+  openContextMenu(services, 'terminal/content', event);
+});
+services.commands.register({
+  id: 'terminal.clearBuffer',
+  label: 'Clear Buffer',
+  enabled: () => terminalIn(target()) !== undefined,
+  run: () => {
+    (terminalIn(target()) as TerminalView).clear();
+  },
+});
+for (const [group, command] of [
+  ['a', 'edit.copy'],
+  ['a', 'edit.paste'],
+  ['b', EDITOR_ACTIONS.find],
+  ['c', 'terminal.clearBuffer'],
+] as const) {
+  services.menus.contribute({ menu: 'terminal/content', item: { command }, group });
+}
+
 // Terminals let the app's shortcuts through, except plain Ctrl+key, which programs use (Ctrl+C).
 setTerminalKeys((event) => {
   const keymap = services.keymap;
   const chord = chordFromEvent(event);
   if (chord === undefined) return false;
   const bare = event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey;
-  if (bare && keymap.platform !== 'mac') return false;
-  return keymap.commandsFor(chord).length > 0 || keymap.isPrefix(chord);
+  const commands = keymap.commandsFor(chord);
+  // But for Find's, in a shell no program has the screen of: WebStorm's (from memory, a claim).
+  if (bare && keymap.platform !== 'mac') {
+    const terminal = terminalIn(event.target as Element) as TerminalView;
+    return commands.includes(EDITOR_ACTIONS.find) && !terminal.isAgent && !terminal.fullScreen;
+  }
+  return commands.length > 0 || keymap.isPrefix(chord);
 });
 
 /** The file of the editor that has the focus, or had it before a menu took it: IntelliJ's EDITOR. */
@@ -926,6 +966,7 @@ const plugins = new PluginRegistry({
 });
 // Before the plugins' own: Prettier, where it runs on save too, has the last word.
 setupActionsOnSave();
+setupEslint(services, () => activeFile()?.id);
 await addPlugins(plugins, [notesPlugin, prettierPlugin]);
 
 // Find in Files and Replace in Files, through the host: Edit → Find, as IntelliJ's. What's found
@@ -2917,7 +2958,9 @@ function Content(props: { id: string }) {
           const anchor = layout.toolWindows.windows.get('problems')?.anchor;
           return anchor === 'left' || anchor === 'right';
         }}
-        problems={(path, text) => askProblems(path, () => navigation.problems(path, text))}
+        problems={(path, text) =>
+          askProblems(path, (soFar) => navigation.problems(path, text, soFar))
+        }
       />
     );
   }
@@ -3115,8 +3158,8 @@ function Code(props: { path: string; env: string }) {
                       ? undefined
                       : (text: string) => navigation.codeVision(props.path, text, kinds);
                   },
-                  // Both only grow, so another sum says either has changed.
-                  elsewhere: () => changesIn(props.env) + runsOf(props.path),
+                  elsewhere: () =>
+                    [changesIn(props.env), runsOf(props.path), eslintIn(props.env)].join(),
                   inlays: () => {
                     const kinds = inlaysShown(settings);
                     return kinds.length === 0
@@ -3135,8 +3178,12 @@ function Code(props: { path: string; env: string }) {
                       void runScript(props.env, props.path, mark.name);
                     } else void runTests(props.env, props.path, mark.line);
                   },
-                  problems: (text: string) =>
-                    askProblems(props.path, () => navigation.problems(props.path, text)),
+                  problems: (text: string, soFar: SoFar) =>
+                    askProblems(
+                      props.path,
+                      (soFar) => navigation.problems(props.path, text, soFar),
+                      soFar,
+                    ),
                   onShowProblems: () => {
                     layout.toolWindows.show('problems');
                   },
@@ -3212,11 +3259,13 @@ function Diff(props: {
             { worktree: props.env, path: file, text },
             {
               navigate: navigateFrom,
+              rename: renameTypo,
+              accept: acceptWord,
               link: openLink,
               mouse: () => editorMouseNow.get(),
             },
           ),
-          elsewhere: () => changesIn(props.env),
+          elsewhere: () => [changesIn(props.env), eslintIn(props.env)].join(),
         };
   // Read again as a commit's made, whoever made it, for HEAD's side; and with the focus back, as in a
   // diff's window, for a file that's no document: an image an agent wrote over.

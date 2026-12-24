@@ -179,6 +179,7 @@ describe('Edit → Cut, Copy and Paste', () => {
     const terminal = add(document.createElement('div'));
     terminal.className = 'cerebro-terminal';
     const typed = add(document.createElement('textarea'), terminal);
+    typed.className = 'cerebro-terminal__input';
     await userEvent.click(typed);
     expect([enabled('cut'), enabled('paste'), enabled('copy')]).toEqual([false, true, true]);
   });

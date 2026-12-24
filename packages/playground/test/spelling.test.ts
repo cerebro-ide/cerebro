@@ -84,6 +84,8 @@ describe('spelling', () => {
     };
     const rename = vi.fn(() => Promise.resolve<string | undefined>(undefined));
     const actions = typoActions(asked, rename);
+    // With nothing to rename it by, the word alone is.
+    expect(typoActions(asked)[0]).toMatchObject({ title: "Typo: Change to 'receive'" });
     // Two words aren't a name.
     expect(actions.map(({ title }) => title)).toEqual([
       "Typo: Rename to 'my_receive'",
@@ -117,6 +119,8 @@ describe('spelling', () => {
       (save as { run: () => void }).run();
     }
     expect(globalSettings.get('editor.spelling.words')).toBe('recieve, gizzle');
+    // Kept for the next time the app's opened.
+    expect(localStorage.getItem('cerebro.settings.global.user')).toContain('recieve, gizzle');
     expect([...(misspelled.get()?.(['recieve']) ?? [])]).toEqual([]);
     expect(typoActions({ path: 'a.ts', text, line: 1, column: 8 }, rename)).toEqual([]);
     globalSettings.layers.global.reset('editor.spelling.words');

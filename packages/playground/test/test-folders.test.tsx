@@ -215,6 +215,11 @@ describe('tests run from the Project view', () => {
     expect((await ran())?.[2]).toBe(
       'npx jest src/ --json "--outputFile=/t/1.json" --coverage --coverageReporters=json "--coverageDirectory=/t/1"',
     );
+    // Node's, by a pattern of its files' names.
+    run.mockClear();
+    runner = 'tsx --test';
+    commands.execute(RUN);
+    expect((await ran())?.[2]).toBe('node --test "src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts}"');
     // Playwright measures none.
     run.mockClear();
     runner = '@playwright/test';
@@ -240,7 +245,9 @@ describe('tests run from the Project view', () => {
     await userEvent.click(row('/r/[id]'));
     commands.execute(RUN);
     const said = () => notifications.all.get(0)?.content;
-    await expect.poll(said).toBe('Neither Vitest, Playwright nor Jest was found for this folder.');
+    await expect
+      .poll(said)
+      .toBe('Neither Vitest, Playwright, Jest nor Node’s own runner was found for this folder.');
     await userEvent.click(row('/r/src'));
     for (const none of ['mocha', 'gone']) {
       const before = notifications.all.length;

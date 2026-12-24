@@ -106,7 +106,7 @@ import {
 import { actionKeys, type EditorAction } from './actions.js';
 import { formattable, formatting, shownFile, type AskFormat } from './format.js';
 import { findAndReplace } from './find.js';
-import { historyName, namedHistory } from './history.js';
+import { historyName, namedHistory, textHistory } from './history.js';
 import { commentByBlock, commentByLine } from './comment.js';
 import { moveLinesDown, moveLinesUp } from './move-line.js';
 import { moveStatementsDown, moveStatementsUp } from './move-statement.js';
@@ -123,6 +123,7 @@ import { variable } from './variable.js';
 import { editorAppearance, numbersShown, type Appearance } from './appearance.js';
 import { colourMarkers, colourPreviews } from './colour-previews.js';
 import { gutterMarkers, type AskMarks, type Mark } from './markers.js';
+import { caretBox } from './caret-box.js';
 import { bulbMarkers, contextActionsBulb, type AskContextActions } from './bulb.js';
 import { askingAgain } from './asking.js';
 import { codeVision, type AskVision } from './code-vision.js';
@@ -629,6 +630,11 @@ export const DEFAULT_KEYS: Required<EditorKeys> = {
 export function editorHistory(element: Element, action: 'undo' | 'redo'): boolean {
   const editor = element.closest('.cm-editor');
   const view = editor && EditorView.findFromDOM(editor as HTMLElement);
+  const own = view?.state.facet(textHistory)[0];
+  if (own) {
+    own.step(action);
+    return true;
+  }
   if (!view?.state.field(historyField, false)) return false;
   (action === 'undo' ? undo : redo)(view);
   return true;
@@ -1615,19 +1621,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     v: EditorView,
     show: NonNullable<CodeEditorProps['onContextActions']>,
   ) => {
-    const head = v.state.selection.main.head;
-    const caret = {
-      // Measured as the list opens. Scrolled out of view, the editor's top left (a claim:
-      // IntelliJ's goes in the editor then).
-      getBoundingClientRect: () => {
-        const box = v.scrollDOM.getBoundingClientRect();
-        const at = v.coordsAtPos(head) ?? box;
-        return at.top >= box.top && at.bottom <= box.bottom
-          ? new DOMRect(at.left, at.top, 0, at.bottom - at.top)
-          : box;
-      },
-    };
-    show(placeOf(v.state, head), caret);
+    show(placeOf(v.state, v.state.selection.main.head), caretBox(v));
   };
   /** The editor's own actions, each on its keys: those it can run here. */
   const own = (keys: Required<EditorKeys>) => {

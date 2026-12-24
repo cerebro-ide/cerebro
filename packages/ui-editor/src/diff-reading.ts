@@ -6,6 +6,7 @@
 import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { editorActions } from './actions.js';
+import { caretBox } from './caret-box.js';
 import {
   documentation,
   documentationKeys,
@@ -40,6 +41,15 @@ export interface DiffReading {
   hasDefinition: AskDefinition;
   /** Goes from the word at a place, or finds its usages. */
   navigate: (action: DiffNavigation, word: string, at: Place) => void;
+  /**
+   * Shows what can be done at a place, below the caret; `edit` makes the file's text another, as an
+   * edit undo takes back.
+   */
+  contextActions: (
+    at: Place,
+    caret: Pick<Element, 'getBoundingClientRect'>,
+    edit: (text: string) => void,
+  ) => Promise<void>;
   /** Opens a link in documentation, or a web address in the text. */
   link: OpenLink;
   /** The mouse's shortcuts: Go to Declaration's click. */
@@ -52,9 +62,13 @@ export interface DiffPlaces {
   shown: (at: Place) => Place;
 }
 
-/** `reading` in a diff's editor, whose places are the file's unless `places` are given. */
+/**
+ * `reading` in a diff's editor, whose places are the file's unless `places` are given. Where the file
+ * can be edited there, `edit` makes its text another.
+ */
 export function readsFile(
   reading: DiffReading,
+  edit: ((view: EditorView, text: string) => void) | undefined,
   places: DiffPlaces = { inFile: (at) => at, shown: (at) => at },
 ): Extension {
   const { link } = reading;
@@ -85,6 +99,22 @@ export function readsFile(
     EditorView.domEventHandlers({
       mousedown: (event, view) => shortcutPress(event, view, reading.mouse()),
     }),
+    edit
+      ? editorActions.of({
+          contextActions: (view) => {
+            const own = places.inFile(placeAt(view.state, view.state.selection.main.head));
+            if (!own) return false;
+            void reading
+              .contextActions(own, caretBox(view), (text) => {
+                edit(view, text);
+              })
+              .then(() => {
+                view.focus();
+              });
+            return true;
+          },
+        })
+      : [],
     ...NAVIGATIONS.map((action) =>
       editorActions.of({
         [action]: (view: EditorView) => {

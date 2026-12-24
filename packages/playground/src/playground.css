@@ -2715,6 +2715,26 @@ body,
   resize: vertical;
 }
 
+/* A message's field with its text over it again, unseen but for its typos' waves. */
+.playground-typos {
+  position: relative;
+  display: grid;
+}
+
+.playground-typos__text {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+}
+
+.playground-typos__word {
+  text-decoration: underline wavy var(--cerebro-editor-typo);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+
 /* A diff window: its title bar, then its diff. */
 .playground-diff-window {
   display: flex;

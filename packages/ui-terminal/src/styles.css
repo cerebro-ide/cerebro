@@ -59,6 +59,76 @@
   background: var(--cerebro-editor-selection);
 }
 
+/* What Find found, but the one gone to, which is selected. */
+.cerebro-terminal__found {
+  background: var(--cerebro-search-match);
+}
+
+/* Over the top right corner: the screen keeps its size. */
+.cerebro-terminal__find {
+  position: absolute;
+  top: 6px;
+  right: 16px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 32px);
+  padding: 4px 6px;
+  border: 1px solid var(--cerebro-tooltip-border);
+  border-radius: 6px;
+  background: var(--cerebro-tooltip);
+  box-shadow: var(--cerebro-shadow);
+  font-family: var(--cerebro-font);
+  font-size: var(--cerebro-font-size);
+  cursor: default;
+}
+
+.cerebro-terminal__find-field {
+  flex: 0 1 220px;
+  min-width: 60px;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--cerebro-input-border);
+  border-radius: 4px;
+  outline: none;
+  background: var(--cerebro-input);
+  color: var(--cerebro-text);
+  font: inherit;
+}
+
+.cerebro-terminal__find-field:focus {
+  border-color: var(--cerebro-accent);
+}
+
+.cerebro-terminal__find button {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--cerebro-icon);
+  font: inherit;
+}
+
+.cerebro-terminal__find button:hover {
+  background: var(--cerebro-hover);
+}
+
+.cerebro-terminal__find button[aria-pressed='true'] {
+  border-color: var(--cerebro-accent);
+  background: var(--cerebro-selected);
+  color: var(--cerebro-text);
+}
+
+.cerebro-terminal__find-count {
+  min-width: 64px;
+  color: var(--cerebro-text-muted);
+  white-space: nowrap;
+}
+
 /*
  * An outline while the terminal doesn't have the focus. While it does, a blinking block that shows
  * what's under it as a negative: white, blended by difference, inverts each colour, the text's and

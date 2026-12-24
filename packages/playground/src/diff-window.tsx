@@ -48,14 +48,15 @@ import {
   type DiffSides,
 } from './diff-viewer.js';
 import '@cerebro-ide/ui-image/styles.css';
+import { setupEdit } from './edit.js';
 import { pointedAt, setupEditorActions } from './editor-actions.js';
 import { askedTabSize } from './editor-config.js';
 import { fileIcon } from './file-icons.js';
 import { userKeymaps } from './keymap-page.js';
 import { editorMouse, keymapPlatform, PRESETS } from './keymaps.js';
 import { browse } from './markdown.js';
-import { globalSettings, settingsFor, stickyLinesMost } from './settings.js';
-import { setupSpelling } from './spelling.js';
+import { globalSettings, setSettingsRepository, settingsFor, stickyLinesMost } from './settings.js';
+import { acceptWord, setupSpelling } from './spelling.js';
 import { followCoverage } from './test-coverage.js';
 import { applyTheme, followCompact, themeIsDark } from './theme.js';
 import { editorFontSize } from './viewing.js';
@@ -206,6 +207,7 @@ services.commands.register({
 });
 // What its editors do of an editor's actions (Find, the next problem, a review note), as in the app.
 setupEditorActions(services.commands, services.menus);
+setupEdit(services.commands);
 // The list's files, as IntelliJ's Diff.PrevChange and Diff.NextChange (its names, `ActionsBundle`).
 for (const [id, label, step] of [
   ['diff.previousFile', 'Compare Previous File', -1],
@@ -304,6 +306,14 @@ function documentOf(path: string): { document: DiffDocument; read: () => Promise
           navigate: (...given) => {
             void app.diff.annotation({ env: spec.env, action: 'navigate', given }, true);
           },
+          rename: (...given) => {
+            void app.diff.annotation({ env: spec.env, action: 'renameTypo', given }, false);
+          },
+          // Here too: a window has settings of its own once it's open.
+          accept: (word) => {
+            acceptWord(word);
+            void app.diff.annotation({ env: spec.env, action: 'acceptWord', given: [word] }, false);
+          },
           // A symbol's, in documentation, isn't followed here: its file's document is the opener's.
           link: (address) => void browse(address),
           mouse: () => editorMouse(keymap),
@@ -325,6 +335,8 @@ function documentOf(path: string): { document: DiffDocument; read: () => Promise
 /** The sides annotated, kept from a file to the next. */
 const annotatedSides = new Set<DiffSide>();
 
+// The project's own too, not only the worktree's.
+setSettingsRepository(() => spec.project);
 const settings = settingsFor(spec.env);
 // The file may have changed while the window was in the background: read again with the focus
 // back, as the Log does.

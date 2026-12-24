@@ -11,6 +11,7 @@ import { saveBeforeGit } from './documents.js';
 import { active, hostFor, type Host } from './environments.js';
 import { oneCommit, type LogCommitContext } from './git-log.js';
 import { currentBranchRow, revisionField } from './git-fields.js';
+import { withTypos } from './message-typos.js';
 import { notificationsOf } from './notifications.js';
 import { refreshAll } from './shelf.js';
 
@@ -97,13 +98,18 @@ function tagDialog(
         {commit.row()}
         <label class="playground-form__row playground-tag__message">
           <span>Message:</span>
-          <textarea
-            class="cerebro-dialog-field__input playground-git-command__message-field"
-            title="If the message is not empty, an annotated tag is created."
-            on:input={(event) => {
-              message.set((event.currentTarget as HTMLTextAreaElement).value);
-            }}
-          />
+          {withTypos(
+            (
+              <textarea
+                class="cerebro-dialog-field__input playground-git-command__message-field"
+                title="If the message is not empty, an annotated tag is created."
+                on:input={(event) => {
+                  message.set((event.currentTarget as HTMLTextAreaElement).value);
+                }}
+              />
+            ) as HTMLTextAreaElement,
+            () => message.get(),
+          )}
         </label>
         <span class="cerebro-dialog-field__error playground-form__error" role="alert">
           {() => error() ?? ''}

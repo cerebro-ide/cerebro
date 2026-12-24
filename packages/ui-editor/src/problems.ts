@@ -47,8 +47,17 @@ export interface Problem {
   deprecated?: boolean;
 }
 
+/**
+ * Shows what's found so far, those of the source `waiting`, not answered yet, staying as they were:
+ * a slow one (ESLint) doesn't hold up the others, nor go as they're shown.
+ */
+export type SoFar = (found: readonly Problem[], waiting: string) => void;
+
 /** Asks for the file's problems, given its text as the editor has it; nothing without an answer. */
-export type AskProblems = (text: string) => Promise<readonly Problem[] | null | undefined>;
+export type AskProblems = (
+  text: string,
+  soFar: SoFar,
+) => Promise<readonly Problem[] | null | undefined>;
 
 /** How long after an edit the problems are asked for (a claim: IntelliJ's autoreparse delay). */
 export const PROBLEMS_AFTER = 300;
@@ -61,6 +70,7 @@ interface Placed {
   message: string;
   unused: boolean;
   deprecated: boolean;
+  source: string | undefined;
 }
 
 const RANK: Record<Severity, number> = { hint: 0, weak: 1, warning: 2, error: 3 };
@@ -377,9 +387,12 @@ export function problemHighlights(
       clearTimeout(timer);
       timer = setTimeout(() => {
         const { state } = view;
-        void ask(state.doc.toString()).then((found) => {
-          // Edited since: a later question answers. No answer: what's shown stays.
-          if (view.state.doc !== state.doc || !found) return;
+        const show = (found: readonly Problem[], waiting?: string) => {
+          // Edited since: a later question answers.
+          if (view.state.doc !== state.doc) return;
+          const kept = view.state
+            .field(problemsField)
+            .filter(({ source }) => waiting !== undefined && source === waiting);
           const placed = found
             .map((p) => {
               const from = positionOf(state, p.from);
@@ -390,10 +403,16 @@ export function problemHighlights(
                 message: p.message,
                 unused: p.unused ?? false,
                 deprecated: p.deprecated ?? false,
+                source: p.source,
               };
             })
+            .concat(kept)
             .sort((a, b) => RANK[b.severity] - RANK[a.severity] || a.from - b.from);
           view.dispatch({ effects: setProblems.of(placed) });
+        };
+        void ask(state.doc.toString(), show).then((found) => {
+          // No answer: what's shown stays.
+          if (found) show(found);
         });
       }, wait);
     };

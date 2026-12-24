@@ -18,6 +18,7 @@ import {
   type DiffReading,
   type AskProblems,
   type AskScopes,
+  type Problem,
   type DiffEditorProps,
   type DiffNotesProps,
   type DiffScroll,
@@ -33,8 +34,11 @@ import { icon } from './icons.js';
 import { imageType } from './images.js';
 import { notesInDiff, settleNotes } from './review-notes.js';
 import { globalSettings, pairsTyped } from './settings.js';
-import { misspelled } from './spelling.js';
+import { chooseAction, type ContextAction } from './context-actions.js';
+import { eslintActions, eslintFixed, withEslint } from './eslint.js';
+import { misspelled, typoActions } from './spelling.js';
 import { coverageOf } from './test-coverage.js';
+import { withEdits } from './tidy.js';
 import { todosFound } from './todo-words.js';
 
 /** The settings, kept between sessions. */
@@ -662,6 +666,9 @@ export const serverAsks = (
   { worktree, path, text }: { worktree: string; path: string; text: () => string | undefined },
   own: Pick<DiffReading, 'link' | 'mouse'> & {
     navigate: (action: DiffNavigation, word: string, asked: AskedAt) => void;
+    /** For a typo: renames what's declared at a place, everywhere; and takes a word for right. */
+    rename: (asked: AskedAt, name: string) => void;
+    accept: (word: string) => void;
   },
 ): Pick<DiffDocument, 'scopes' | 'problems' | 'reading'> => {
   const ask = (method: string, params: object) =>
@@ -670,9 +677,16 @@ export const serverAsks = (
   const at = (place: Place) => ({ text: untracked(text) as string, ...place });
   return {
     scopes: (text) => ask('lsp.structure', { text }) as ReturnType<AskScopes>,
-    problems: (text) => ask('lsp.problems', { text }) as ReturnType<AskProblems>,
+    problems: (text, soFar) =>
+      withEslint(
+        request,
+        { worktree, path, text },
+        ask('lsp.problems', { text }) as Promise<Problem[] | null>,
+        soFar,
+      ),
     reading: {
-      ...own,
+      link: own.link,
+      mouse: own.mouse,
       usages: (place) => ask('lsp.highlights', at(place)) as ReturnType<DiffReading['usages']>,
       documentation: (place) =>
         ask('lsp.hover', at(place)) as ReturnType<DiffReading['documentation']>,
@@ -686,6 +700,31 @@ export const serverAsks = (
       },
       navigate: (action, word, place) => {
         own.navigate(action, word, { path, ...at(place) });
+      },
+      // As the file's own editor lists them (navigation.tsx), made in the diff's.
+      contextActions: async (place, caret, edit) => {
+        const asked = { path, ...at(place) };
+        /** Made in the text it was found for. */
+        const make = (made: string) => {
+          if (untracked(text) === asked.text) edit(made);
+        };
+        const found = (await ask('lsp.contextActions', asked)) as ContextAction[] | null;
+        const rename = (asked: AskedAt, name: string) => {
+          own.rename(asked, name);
+          return Promise.resolve(undefined);
+        };
+        const action = await chooseAction(
+          [
+            ...(found ?? []),
+            ...eslintActions(asked, worktree, async () => {
+              make(await eslintFixed(path, asked.text, request));
+            }),
+            ...typoActions(asked, rename, own.accept),
+          ],
+          caret,
+        );
+        if (action && 'run' in action) action.run();
+        else if (action) make(withEdits(asked.text, action.edits));
       },
     },
   };

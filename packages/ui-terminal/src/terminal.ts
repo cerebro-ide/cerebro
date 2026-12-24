@@ -7,6 +7,7 @@
 // its recent output.
 
 import { Terminal, type IBufferCell, type IBufferLine, type IMarker } from '@xterm/headless';
+import { FindBar, matcher, type FindQuery } from './find.js';
 import { encodeKey } from './keys.js';
 import { linkAt } from './links.js';
 import { encodeMouse, type MouseReport } from './mouse.js';
@@ -104,6 +105,21 @@ interface MarkedLink {
   shown: string;
 }
 
+/** What Find found, by the text of the lines it's in: one, or several it's wrapped over. */
+interface Match {
+  /** The first of those lines, and the last. */
+  first: number;
+  last: number;
+  /** From one of the text's characters to another, that one not included. */
+  start: number;
+  end: number;
+  /** Its cells, once something asks. */
+  range?: Range;
+}
+
+/** How long after the program writes what's found is looked for again, in ms (a guess). */
+const FIND_AGAIN = 200;
+
 /** The marked links kept: a program that draws its screen again marks them again. */
 const MARKED_AT_MOST = 1000;
 
@@ -149,6 +165,9 @@ export class TerminalView {
   /** The links the program marked, the latest last, and the one it's writing. */
   private marked: MarkedLink[] = [];
   private marking: { address: string; start: MarkedEnd } | undefined;
+  /** The find bar while it's open, what it looks for, and what that found, the oldest first. */
+  private finding: { bar: FindBar; query: FindQuery; matches: Match[] } | undefined;
+  private findAgain: ReturnType<typeof setTimeout> | undefined;
   private id: number | undefined;
   private starting = false;
   private exited = false;
@@ -220,6 +239,11 @@ export class TerminalView {
     });
     this.terminal.onWriteParsed(() => {
       this.schedule();
+      if (this.finding)
+        this.findAgain ??= setTimeout(() => {
+          this.findAgain = undefined;
+          this.search();
+        }, FIND_AGAIN);
       options.onOutput?.();
     });
     this.terminal.onData((data) => {
@@ -236,6 +260,7 @@ export class TerminalView {
       }),
     );
     this.listen();
+    terminals.set(this.element, this);
     this.observer = new ResizeObserver(() => {
       this.layout();
     });
@@ -317,9 +342,61 @@ export class TerminalView {
     else if (!this.running) this.begin();
   }
 
+  /** How many characters wide it is. */
+  get columns(): number {
+    return this.terminal.cols;
+  }
+
+  /** Whether a program has the whole screen, as vim or less does. */
+  get fullScreen(): boolean {
+    return this.terminal.buffer.active.type === 'alternate';
+  }
+
+  /** Whether it's an agent's, whose keys are its own. */
+  get isAgent(): boolean {
+    return this.options.agent === true;
+  }
+
+  /** Opens the find bar, or goes back to it, with the selected text if it's in a line. */
+  find(): void {
+    const selected = this.selectedText();
+    const bar = this.finding?.bar ?? this.findBar();
+    bar.open(selected.includes('\n') ? '' : selected);
+  }
+
+  private findBar(): FindBar {
+    const bar = new FindBar({
+      changed: (query) => {
+        this.finding = { bar, query, matches: [] };
+        this.search();
+        this.goToMatch(0);
+      },
+      go: (step) => {
+        this.goToMatch(step);
+      },
+      closed: () => {
+        this.finding = undefined;
+        bar.element.remove();
+        this.schedule();
+        this.focus();
+      },
+    });
+    this.element.append(bar.element);
+    return bar;
+  }
+
+  /** Forgets what's above the line the cursor is on, as WebStorm's Clear Buffer. */
+  clear(): void {
+    this.selection = undefined;
+    this.terminal.clear();
+    this.search();
+    this.schedule();
+  }
+
   /** Removes the view; the process keeps running in the host, for a view made again. */
   dispose(): void {
     this.disposed = true;
+    clearTimeout(this.findAgain);
     this.observer.disconnect();
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     for (const stop of this.stops) stop();
@@ -396,6 +473,9 @@ export class TerminalView {
       Math.max(0, total - this.terminal.rows),
     );
     const last = Math.min(total, first + this.terminal.rows + 1);
+    const found = (this.finding?.matches ?? [])
+      .filter((match) => match.last >= first && match.first < last)
+      .map((match) => this.cellsOf(match));
     for (const [y, row] of this.rows) {
       if (y < first || y >= last) {
         row.element.remove();
@@ -409,6 +489,7 @@ export class TerminalView {
         this.cell,
         this.spanOn(y, this.range()),
         this.spanOn(y, this.link?.open && this.link),
+        found.flatMap((range) => this.spanOn(y, range) ?? []),
       );
       const key = keyOf(runs);
       let row = this.rows.get(y);
@@ -890,6 +971,90 @@ export class TerminalView {
     this.viewport.title = this.link?.open && this.link.marked ? this.link.text : '';
   }
 
+  // Find
+
+  /** Looks for what the bar says in all there is, keeping the match gone to. */
+  private search(): void {
+    const { finding } = this;
+    if (!finding) return;
+    const matchesIn = matcher(finding.query);
+    const { length } = this.terminal.buffer.active;
+    finding.matches = [];
+    for (let first = 0; first < length;) {
+      let next = first + 1;
+      while (this.wraps(next)) next++;
+      let text = '';
+      for (let y = first; y < next; y++) text += this.line(y).translateToString(y === next - 1);
+      for (const [start, end] of matchesIn(text)) {
+        finding.matches.push({ first, last: next - 1, start, end });
+      }
+      first = next;
+    }
+    finding.bar.count(this.matchAt() + 1, finding.matches.length);
+    this.schedule();
+  }
+
+  /** The cells of a match. */
+  private cellsOf(match: Match): Range {
+    return (match.range ??= {
+      start: this.cellOf(match.first, match.start),
+      end: this.cellOf(match.first, match.end - 1),
+    });
+  }
+
+  /** The cell of a character of the text from a line on, through those it's wrapped over. */
+  private cellOf(first: number, index: number): Position {
+    let left = index;
+    for (let line = first; ; line++) {
+      for (let col = 0; col < this.terminal.cols; col++) {
+        this.line(line).getCell(col, this.cell);
+        if (this.cell.getWidth() === 0) continue;
+        left -= this.cell.getChars().length || 1;
+        if (left < 0) return { line, col };
+      }
+    }
+  }
+
+  /** Which match the selection starts at, so more typed to look for stays there: -1 for none. */
+  private matchAt(): number {
+    const at = this.range()?.start;
+    if (!at || !this.finding) return -1;
+    return this.finding.matches.findIndex((match) => {
+      if (match.first > at.line || match.last < at.line) return false;
+      const { start } = this.cellsOf(match);
+      return start.line === at.line && start.col === at.col;
+    });
+  }
+
+  /**
+   * Selects the match a step from the one gone to, round the ends, and shows it; for no step, the
+   * one it's at still, or the last.
+   */
+  private goToMatch(step: 1 | -1 | 0): void {
+    const { matches, bar } = this.finding as NonNullable<typeof this.finding>;
+    const { length } = matches;
+    const now = this.matchAt();
+    // From none, back to the last, and on to the first.
+    const from = now < 0 ? (step > 0 ? -1 : step < 0 ? length : length - 1) : now;
+    const at = length === 0 ? -1 : (from + step + length) % length;
+    const match = matches[at];
+    if (match) {
+      const { start, end } = this.cellsOf(match);
+      this.selection = { anchor: start, focus: end };
+      const { viewport, rowHeight } = this;
+      const top = start.line * rowHeight;
+      if (
+        top < viewport.scrollTop ||
+        top + rowHeight > viewport.scrollTop + viewport.clientHeight
+      ) {
+        this.follow = false;
+        viewport.scrollTop = top - viewport.clientHeight / 2;
+      }
+    }
+    bar.count(at + 1, length);
+    this.schedule();
+  }
+
   private wheel(event: WheelEvent): void {
     if (event.deltaY === 0) return;
     const up = event.deltaY < 0;
@@ -924,6 +1089,15 @@ export class TerminalView {
       end: y === range.end.line ? range.end.col + 1 : this.terminal.cols,
     };
   }
+}
+
+/** The terminals, by their elements. */
+const terminals = new WeakMap<Element, TerminalView>();
+
+/** The terminal an element is in. */
+export function terminalIn(element: Element | undefined): TerminalView | undefined {
+  const terminal = element?.closest('.cerebro-terminal');
+  return terminal ? terminals.get(terminal) : undefined;
 }
 
 /** Copies to the system clipboard; a refusal (no permission) loses only the copy. */

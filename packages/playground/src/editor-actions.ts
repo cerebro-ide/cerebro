@@ -130,7 +130,7 @@ export function runInEditor(action: EditorAction, context?: unknown): boolean {
   return element !== undefined && runEditorAction(element, action);
 }
 
-/** What an action does where no editor has it: Reformat Code's, on the Project view's selection. */
+/** What an action does where no editor has it: Reformat Code's on the Project view's selection, say. */
 export interface Elsewhere {
   enabled: (context: unknown) => boolean;
   run: (context: unknown) => void;

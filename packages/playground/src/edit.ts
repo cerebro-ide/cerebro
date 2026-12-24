@@ -86,6 +86,9 @@ function editable(element: Element | undefined): boolean {
   return element instanceof HTMLElement && element.isContentEditable;
 }
 
+/** Whether it's a terminal's, which takes what's typed: not a field over it, its find bar's. */
+const inTerminal = (element: Element) => element.matches('.cerebro-terminal__input');
+
 /**
  * Whether an element is a text field (an input to type in, or a text area), not a terminal's: its
  * editing keys are the Edit commands', wherever it is.
@@ -94,13 +97,13 @@ export function isTextField(element: EventTarget | undefined): boolean {
   return (
     (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) &&
     editable(element) &&
-    !element.closest('.cerebro-terminal')
+    !inTerminal(element)
   );
 }
 
 /** Where text is typed and can be changed: not a terminal, which only takes what's typed. */
 function changeable(element: Element | undefined): boolean {
-  return editable(element) && !element?.closest('.cerebro-terminal');
+  return editable(element) && !(element && inTerminal(element));
 }
 
 /** Whether there's text to copy: somewhere to type, a read-only editor, or a selection. */
@@ -120,8 +123,9 @@ function history(
   const focused = last();
   const names = focused && historyNamesIn(focused);
   if (!names) return undefined;
-  // An editor with a history is a file's.
-  const shared = sharedStep(fileIn(focused) as string, action, names[action]);
+  // A diff's editor shares none: it edits its file through the document.
+  const file = fileIn(focused);
+  const shared = file === undefined ? undefined : sharedStep(file, action, names[action]);
   return { name: names[action] ?? shared?.name, shared };
 }
 

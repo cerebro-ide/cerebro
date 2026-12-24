@@ -310,6 +310,17 @@ describe('the unified diff editor', () => {
     await expect.poll(() => marked(left)[0]).toEqual(['old', true]);
     expect(asked.at(-1)).toBe(texts.original);
     cleanup?.();
+    // Those found so far, on its lines too.
+    const some = mount({
+      ...texts,
+      problems: (_, soFar) => {
+        const found = { from: at(1, 0), to: at(1, 4), severity: 'error' as const, message: '' };
+        soFar([found], 'slow');
+        return new Promise(() => undefined);
+      },
+    });
+    await expect.poll(() => marked(some)).toEqual([['line', false]]);
+    cleanup?.();
     // No answer: none shown, nor said to be none.
     const none = mount({ ...texts, problems: () => Promise.resolve(null) });
     await new Promise((resolve) => setTimeout(resolve, 50));

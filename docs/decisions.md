@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [ESLint (2026-12-24)](#eslint-2026-12-24): the project's own, asked about first: its problems with the language server's in editors, diffs and the Problems window; its fixes on Alt+Enter, by Fix ESLint Problems and on save
 - [Typos (2026-12-24)](#typos-2026-12-24): misspelled words marked in comments, strings, declared names and Markdown, by Chromium's own checker; Alt+Enter's suggestions and Save to dictionary; Settings → Editor → Proofreading
 - [Actions on Save (2026-12-24)](#actions-on-save-2026-12-24): Reformat code and Optimize imports as a file's saved, or before a commit, from its language server, off to start with; and on what's selected in the Project view
 - [Files' encodings (2026-12-23)](#files-encodings-2026-12-23): told by a file's bytes, and kept as it's saved; the status bar's menu converts it, or reads it in another
@@ -113,7 +114,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Settings in Find Action (2026-12-24)](#settings-in-find-action-2026-12-24): found after the actions; on or off turned there, any other opened in Settings
-- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's and Jest's, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests; Run with Coverage, its lines marked in the editor
+- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's, Jest's and Node's own, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests; Run with Coverage, its lines marked in the editor
 - [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
@@ -155,7 +156,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Window buttons in full screen on macOS (2026-10-27)](#window-buttons-in-full-screen-on-macos-2026-10-27): real ones kept in the window, as IntelliJ's
 - [The window's colours follow the theme (2026-10-27)](#the-windows-colours-follow-the-theme-2026-10-27): the window controls in the theme's colours
 - [Tabs that don't fit (2026-10-27)](#tabs-that-dont-fit-2026-10-27): the strip scrolls, the cut edge fades, a chevron lists every tab
-- [Several terminals (2026-10-27)](#several-terminals-2026-10-27): the Terminal tool window's shells as tabs, a + button
+- [Several terminals (2026-10-27)](#several-terminals-2026-10-27): the Terminal tool window's shells as tabs, a + button; Find in a terminal, and Clear Buffer
 - [Islands Dark and Islands Light (2026-10-27)](#islands-dark-and-islands-light-2026-10-27): the light theme measured; chosen in Settings, or synced with the OS
 - [Ready-made keymaps (2026-10-27)](#ready-made-keymaps-2026-10-27): IntelliJ's and VS Code's, for Windows and Linux and for macOS, chosen in Settings; IntelliJ's others (Eclipse, Emacs, NetBeans, Sublime Text, Visual Studio…) from its files
 - [Search Everywhere (2026-10-27)](#search-everywhere-2026-10-27): double Shift; tabs for All, Classes, Files, Symbols, Actions and Text, as IntelliJ's
@@ -4847,6 +4848,45 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
+## ESLint (2026-12-24)
+
+WebStorm parity: a project's own rules, broken by what an agent (or a person) wrote, are seen while
+reading it. What WebStorm does here, and its words, are from memory, a claim. Claude's choices, open to
+change.
+
+- **The project's own ESLint, by its own configuration:** the closest `eslint.config.*` above the file,
+  else the closest `.eslintrc*` or `package.json` with `eslintConfig`, and the `eslint` package found
+  from there, run in that folder. Without either, nothing's said. Tried with 10.13; the ways in for 8
+  and 9 are from ESLint's documentation as remembered, a claim.
+- **A project's asked about first,** by a balloon, once, as a file it would be run on is opened: Run
+  ESLint, or Don't Run, kept for the project (the Repository level, which is in Cerebro's storage, not
+  the project's files). A configuration is code, and opening a file of a project just cloned would run
+  it. Rejected: on by itself, as WebStorm's, which asks whether the whole project's trusted instead.
+  Whether there's an ESLint is looked up without running it.
+- **In a process of its own,** the host's entry point run as Node, one for each folder with a
+  configuration: it runs the project's code, which may be slow, never end, or leave with
+  `process.exit`. One question at a time; of a file, only the last asked. It's ended after 60 s on one
+  question, 5 minutes unasked (guesses), and when the configuration's own file changes; one it imports
+  isn't watched.
+- **With the language server's problems,** in the editor, diffs, the Problems window and on the names
+  of files with errors: "ESLint: Unexpected var, use let or const instead. (no-var)", in the severity
+  the configuration gives. The server's show first; ESLint's stay as they were until it answers, so a
+  slow rule holds nothing up. The first answer took 0.9 s, with typescript-eslint's rules (measured).
+  A text it can't parse is left to the server, where that has an error there.
+- **Alt+Enter** at one: "ESLint: Fix 'no-var'", what the rule suggests, and "ESLint: Fix the whole
+  file". Then "ESLint: Suppress 'no-var' for current line", and "for current file" (WebStorm's words, a
+  claim), by ESLint's own comments: added to the one there, before its reason, else a new line, after a
+  script's `#!`; in braces among an element's children, and none for a line within a string, a template
+  or a comment. Not in Vue's or HTML's files, whose comments differ by place. **Fix ESLint Problems,** in the editor's menu and Find Action, is the last by itself. Each is
+  an edit undo takes back. **Run eslint --fix on save,** off to start with, comes before Prettier's.
+- **Settings → Languages & Frameworks → JavaScript → ESLint:** Run ESLint (Ask for each project, On,
+  Off), Run for files (WebStorm's glob, a claim), and on save.
+- **Why it can't** (a configuration that throws, a plugin that isn't installed) is said once, in a
+  balloon, until it has worked again.
+- **Not yet:** a folder's or
+  the whole project's problems; the package or configuration named in Settings; Yarn's Plug'n'Play;
+  the code style taken from ESLint's rules; Stylelint.
+
 ## Typos (2026-12-24)
 
 WebStorm's Typo inspection, on by default: a misspelled word in what an agent (or a person) wrote is
@@ -4874,8 +4914,14 @@ memory, a claim.
   it's declared, a suggestion renames it everywhere, as Rename does, so no use of it is left behind.
 - **Settings → Editor → Proofreading:** Check spelling, and the accepted words, for every project.
 - **In a diff too** (added 2026-12-24), on the file's side alone: what an agent wrote is mostly read
-  there, and what's gone is nothing to mend. Alt+Enter isn't there yet: the file has it.
-- **Not yet:** Alt+Enter at a typo in a diff; a merge; typos in the commit message; names in languages whose grammar doesn't
+  there, and what's gone is nothing to mend. Alt+Enter offers there what it does in the file.
+- **A commit message's typos** (added 2026-12-24) are marked too, as WebStorm's commit message
+  inspection's: in the Commit window, as a commit is reworded, squashed or rebased, and in a merge's and
+  a tag's message. Read as Markdown, so what's in backticks isn't looked at. A text field can't mark a
+  part of its text, so the same text lies over it, unseen but for the waves. Alt+Enter at one changes
+  or accepts it, and the field's own undo takes it back. **Rejected:** Chromium's own marking of a
+  field, which knows neither the words accepted nor a programmer's.
+- **Not yet:** a merge; names in languages whose grammar doesn't
   tell a declaration; typos in the file's counts, F2 and the Problems window; the bulb at a typo; a
   project's own dictionary; other languages.
 
@@ -6072,8 +6118,9 @@ change.
   Run context configuration, from memory) runs the innermost one the caret is in, and the whole file
   outside them all; **Run Tests in File,** in Find Action, runs the file. VS Code's keymap on Linux and
   Sublime Text's on macOS use those keys for something else, so it has none there.
-- **Which runner:** the one the file imports from (Vitest, Playwright, Jest); else the first the nearest
-  `package.json` that names one does; else the one whose settings' file is found. It runs where its
+- **Which runner:** the one the file imports from (Vitest, Playwright, Jest, `node:test`); else the
+  first the nearest `package.json` that names one does, Node's by a script with `node --test`; else the
+  one whose settings' file is found. It runs where its
   settings are, else in the nearest package, by the lockfile's package manager. With none found there are
   no triangles.
 - **Vitest and Playwright are given the test's line** (`a.test.ts:12`), which is exact and has nothing
@@ -6083,6 +6130,14 @@ change.
 - **Jest takes no line, so it's given the name,** its groups' before it, as a pattern: anything but
   letters, digits and `_` is any character, and what `each` fills in is anything (measured). Another test
   whose name contains the same is run with it.
+- **Node's own runner** (added 2026-12-24), measured with 24.22.1. It takes no line, so it's given the
+  name with its groups', whole, as a pattern; a Node older than that may match a test's own name alone,
+  a claim. A folder's are its `*.test.*` and `*.spec.*` files; the package's own folder is Node's to look
+  through. Where the project has `tsx`, Node is given it (`--import tsx`).
+  - Results are from a reporter of Cerebro's beside `spec`, as Playwright's. What it isn't asked for it
+    says nothing of, so those stay as last found. A file that can't be loaded says what it printed.
+  - Its coverage counts blank lines and comments as run: those aren't marked, nor a line that only
+    closes others, for any runner.
 - **Run Again** (Shift+F10, WebStorm's Run, a claim; added 2026-12-24): the last script or test run in the
   worktree, named by the command; a test by its name, wherever it is by then, or the file once there's
   none of that name. No key on macOS: WebStorm's Ctrl+R would be taken from the Terminal, where the shell
@@ -6144,7 +6199,7 @@ change.
   - Vitest's needs `@vitest/coverage-v8` or its like in the project; without it Vitest asks in the
     Terminal whether to install it. Playwright measures none, a claim, and a balloon says so.
   - Rerun Failed Tests runs without: the coverage of a few tests would replace that of them all.
-- **Not yet:** the tree while the tests run; a run stopped from it; debugging; Node's own runner, Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
+- **Not yet:** the tree while the tests run; a run stopped from it; debugging; Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)
@@ -7155,6 +7210,15 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   keys. In a diff window they go there in the project's window, which comes to the front,
   as Jump to Source does; in documentation there, a symbol's link isn't followed. Another revision's
   lines have none of it, for the reason their folds have no names. That IntelliJ's diffs have these is a claim.
+- **Undo and Redo in a diff** (added 2026-12-24): what's typed there, or moved from the other side, is
+  taken back by the Edit menu's and their keys, as in the file's editor; before, nothing was. Side by
+  side it's the editor's own history. The unified viewer keeps one of the right side's text alone:
+  its editor's lost its place as the lines were compared again (a test showed it stuck). A diff shown
+  again as its file changed elsewhere starts a new one.
+- **Show Context Actions in a diff** (Alt+Enter, added 2026-12-24): on the lines of the file as it is,
+  where it can be edited: the language server's fixes, ESLint's and a typo's, as in the file's editor,
+  each an edit undo takes back. From a diff window, a rename and a word saved to the dictionary are
+  done by its opener. No bulb there yet.
 - **Find in a diff** (Ctrl+F, added 2026-12-24): the editor's find bar, over the side with the
   keyboard, F3 and Shift+F3 going on; a match in a fold opens it. Replace on the side that's edited,
   side by side alone: in the unified viewer Replace All would touch the removed lines. That
@@ -8375,6 +8439,22 @@ in the Terminal tool window, as tabs, with a + button.
   is kept with the tabs. Closing a tab drops its name: a new tab with its number is "Local (n)"
   again. IntelliJ's tab menu has more (Close Other Tabs, Move to Editor); left out.
 - These are Claude's choices, open to change.
+- **Find in a terminal** (added 2026-12-24), and a right-click menu: Copy, Paste, Find…, Clear Buffer.
+  WebStorm's terminal has them, from memory, a claim. It's where tests and agents write the most, and
+  its text could only be scrolled through. Claude's choices, open to change:
+  - Ctrl+F (Cmd+F on macOS) opens a bar with Match Case, Words and Regex; what's found is marked, over
+    lines it's wrapped on too, and in what's written since. It's the editor's Find, so a keymap gives
+    both the same keys.
+  - **It starts from the last match, and Enter goes back,** Shift+Enter on: the latest matters most
+    there. As VS Code's terminal, from memory, a claim; the editor's goes the other way.
+  - The bar is over the terminal's corner, not above it: a screen made less high would have its program
+    draw it again.
+  - **Outside macOS, Ctrl+F stays the program's** where a program has the whole screen (vim, less), and in
+    an agent's session: Claude Code's keys are its own. Find is in the menu there. A shell loses
+    Ctrl+F as one character forward, which the right arrow does too.
+  - Clear Buffer forgets what's above the prompt. After the page is loaded again it's back, as the host
+    keeps a process's recent output.
+  - A program that takes the mouse has the right-click too, as before.
 - **Not yet:** several Claude sessions (Ido: to design later); IntelliJ's dropdown for choosing a
   shell.
 
@@ -8526,8 +8606,8 @@ below, other than following IntelliJ, are Claude's and open to change.
   checked or not in a list that stays open, with All, None and Invert (IntelliJ's, from memory: a
   claim). What's left out is kept, and the button is lit while something is. Claude's choices, open to
   change: each tab has its own, so Files' types don't apply in All.
-- **Not yet:** the filter by language in Classes and Symbols, as the index has TypeScript and
-  JavaScript only; the classes and symbols of non-project files.
+- **Not yet:** the filter by language in Classes and Symbols (corrected 2026-12-24: the index has
+  Python's and shell scripts' too, not only TypeScript's and JavaScript's); the classes and symbols of non-project files.
 
 ## Search (2026-10-26)
 

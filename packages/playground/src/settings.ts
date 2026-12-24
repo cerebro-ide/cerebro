@@ -61,6 +61,11 @@ registry.registerPage({ id: 'tools/actionsOnSave', title: 'Actions on Save', par
 // Where plugins for languages put their pages (Prettier's), as IntelliJ's.
 registry.registerPage({ id: 'languages', title: 'Languages & Frameworks', order: 7 });
 registry.registerPage({ id: 'languages/javascript', title: 'JavaScript', parent: 'languages' });
+registry.registerPage({
+  id: 'languages/javascript/eslint',
+  title: 'ESLint',
+  parent: 'languages/javascript',
+});
 // IntelliJ's Tools → Diff & Merge (`DiffSettingsConfigurable`).
 registry.registerPage({ id: 'tools', title: 'Tools', order: 8 });
 registry.registerPage({ id: 'tools/diff', title: 'Diff & Merge', parent: 'tools' });
@@ -675,6 +680,38 @@ for (const [id, title, description] of [
     default: false,
   });
 }
+// WebStorm's (Languages & Frameworks → JavaScript → Code Quality Tools → ESLint), whose words are from
+// memory, a claim.
+registry.register({
+  id: 'eslint.run',
+  title: 'Run ESLint',
+  description:
+    'The project’s own, by its configuration, on the files opened. The configuration is code of the project’s, which runs then.',
+  page: 'languages/javascript/eslint',
+  type: 'enum',
+  default: 'ask',
+  options: [
+    { value: 'ask', label: 'Ask for each project' },
+    { value: 'on', label: 'On' },
+    { value: 'off', label: 'Off' },
+  ],
+});
+registry.register({
+  id: 'eslint.files',
+  title: 'Run for files',
+  description: 'As a glob.',
+  page: 'languages/javascript/eslint',
+  type: 'string',
+  default: '**/*.{js,ts,jsx,tsx,cjs,cts,mjs,mts,html,vue}',
+});
+registry.register({
+  id: 'eslint.onSave',
+  title: 'Run eslint --fix on save',
+  description: 'What ESLint can fix by itself is fixed as a file’s saved.',
+  page: 'languages/javascript/eslint',
+  type: 'boolean',
+  default: false,
+});
 // IntelliJ's (Version Control → Git), off by default: git's own credential helpers answer instead
 // of Cerebro's login dialog.
 registry.register({

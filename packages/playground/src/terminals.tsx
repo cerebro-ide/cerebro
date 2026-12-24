@@ -96,6 +96,14 @@ export function setTerminalLinks(open: typeof openLink): void {
   openLink = open;
 }
 
+// Set by the page as it loads, before any terminal is made.
+let openMenu!: (event: MouseEvent) => void;
+
+/** What a right-click in a terminal opens. */
+export function setTerminalMenu(open: typeof openMenu): void {
+  openMenu = open;
+}
+
 /** What runs in a terminal, and what its ending does: a shell's, or a session's agent's. */
 type Program = Pick<TerminalOptions, 'command' | 'args' | 'agent' | 'onExit' | 'onOutput' | 'link'>;
 
@@ -120,6 +128,11 @@ function terminal(
       passKey: (event) => passKey(event),
       link: (address) => openLink(cwd, address),
       ...program,
+    });
+    view.element.addEventListener('contextmenu', (event) => {
+      // A program that takes the mouse has it. Nor is the find bar the terminal's.
+      const inBar = (event.target as Element).closest('.cerebro-terminal__find');
+      if (!event.defaultPrevented && !inBar) openMenu(event);
     });
     views.set(key, view);
   }

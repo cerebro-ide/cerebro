@@ -25,7 +25,13 @@ import {
 } from '@cerebro-ide/reactive';
 import { openContextMenu, openMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
-import { CodeEditor, problemIcon, type EditorDocument, type Problem } from '@cerebro-ide/ui-editor';
+import {
+  CodeEditor,
+  problemIcon,
+  type EditorDocument,
+  type Problem,
+  type SoFar,
+} from '@cerebro-ide/ui-editor';
 import { Splitter } from '@cerebro-ide/ui-layout';
 import { TreeModel, TreeView, type TreeSource } from '@cerebro-ide/ui-tree';
 import { documentFor } from './documents.js';
@@ -46,11 +52,16 @@ const analyzing = new ObservableSet<string>();
  */
 export async function askProblems(
   path: string,
-  ask: () => Promise<readonly Problem[] | null>,
+  ask: (soFar: SoFar) => Promise<readonly Problem[] | null>,
+  soFar?: SoFar,
 ): Promise<readonly Problem[] | null> {
   if (!fileProblems.has(path)) analyzing.add(path);
   try {
-    const found = await ask();
+    const found = await ask((found, waiting) => {
+      const kept = (fileProblems.get(path) ?? []).filter(({ source }) => source === waiting);
+      fileProblems.set(path, [...found, ...kept]);
+      soFar?.(found, waiting);
+    });
     fileProblems.set(path, found ?? []);
     return found;
   } finally {

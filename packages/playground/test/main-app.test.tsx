@@ -1,3 +1,4 @@
+import { effect } from '@cerebro-ide/reactive';
 import { Environments, type Tab } from '@cerebro-ide/layout';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -840,6 +841,45 @@ describe('the terminals', () => {
     if (was) await userEvent.click(stripe('project'));
   });
 
+  it('are searched by Find, and cleared, from a menu too; a full-screen program has its key', async () => {
+    const element = () => terminal().querySelector('.cerebro-terminal') as HTMLElement;
+    const bar = () => element().querySelector('.cerebro-terminal__find');
+    await userEvent.click(element());
+    // The shell shown is the last opened but one; what's written goes to it by its number.
+    const id = (host('/r').params('terminal.write').at(-1) as { id: number }).id;
+    let at = 0;
+    const output = (data: string) => {
+      notify('/r', 'terminal.data', { id, data, at });
+      at += data.length;
+    };
+    output('one\r\ntwo');
+    await expect.poll(() => element().textContent).toContain('one');
+    await userEvent.keyboard('{Control>}f{/Control}');
+    await vi.waitUntil(bar);
+    await userEvent.keyboard('one{Escape}');
+    await expect.poll(bar).toBeNull();
+    const before = writes();
+    output('\x1b[?1049h');
+    await expect.poll(() => element().textContent).not.toContain('one');
+    await userEvent.keyboard('{Control>}f{/Control}');
+    await expect.poll(writes).toBe(`${before}\u0006`);
+    expect(bar()).toBeNull();
+    output('\x1b[?1049l');
+    await expect.poll(() => element().textContent).toContain('one');
+    await userEvent.click(element(), { button: 'right' });
+    expect(await menuItems()).toEqual(['Copy', 'Paste', 'Find…', 'Clear Buffer']);
+    await userEvent.click(menuItem('Clear Buffer'));
+    await expect.poll(() => element().textContent).not.toContain('one');
+    await userEvent.click(element(), { button: 'right' });
+    await menuItems();
+    await userEvent.click(menuItem('Find…'));
+    await vi.waitUntil(bar);
+    // The bar has no menu of the terminal's.
+    await userEvent.click(bar()?.querySelector('input') as Element, { button: 'right' });
+    expect(document.querySelector('.cerebro-menu')).toBeNull();
+    await userEvent.click(bar()?.querySelector('[aria-label^="Close"]') as Element);
+  });
+
   it('are renamed and closed from a tab’s menu; the last one closed hides the window', async () => {
     const tab = (i: number) => terminal().querySelectorAll('.cerebro-tool-tab')[i] as HTMLElement;
     await userEvent.click(tab(1), { button: 'right' });
@@ -1430,6 +1470,11 @@ describe('the Agent Sessions window', () => {
     // Its terminal has the keyboard, not the button: Enter there made another.
     const focused = () => document.activeElement?.closest('.cerebro-editor-tab-content--active');
     await expect.poll(() => focused()?.querySelector('.cerebro-terminal')).toBeTruthy();
+    // Every plain Ctrl+key is its agent's, Find's too.
+    await userEvent.keyboard('{Control>}f{/Control}');
+    await expect
+      .poll(() => host('/r').params('terminal.write').at(-1))
+      .toMatchObject({ data: '\u0006' });
     expect(tab().querySelector('.cerebro-editor-tab__icon svg')?.outerHTML).toBe(
       (icon('agent') as Element).outerHTML,
     );
@@ -2516,6 +2561,26 @@ describe('navigation in the editor', () => {
     await expect.poll(active).toBe('/r/src/b.ts');
   });
 
+  it('renames a typo a diff window corrects where it’s declared, and takes a word for right there', async () => {
+    const asked = { path: '/r/src/reads.ts', text: 'let speling;\n', line: 0, column: 5 };
+    answers.set('lsp.rename', { refused: 'Not that one.' });
+    annotationDoes({ env: '/r', action: 'renameTypo', given: [asked, 'spelling'] });
+    await expect
+      .poll(() => host('/r').params('lsp.rename').at(-1))
+      .toEqual({ worktree: '/r', ...asked, name: 'spelling' });
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll('.cerebro-balloon .cerebro-notification__content')].map(
+          (said) => said.textContent,
+        ),
+      )
+      .toContain('Not that one.');
+    answers.delete('lsp.rename');
+    annotationDoes({ env: '/r', action: 'acceptWord', given: ['Speling'] });
+    expect(globalSettings.get('editor.spelling.words')).toBe('speling');
+    globalSettings.layers.global.reset('editor.spelling.words');
+  });
+
   it('says a diff window’s word has no usages in a notification, with no editor to say it in', async () => {
     closeTabs();
     (document.activeElement as HTMLElement).blur();
@@ -2728,6 +2793,14 @@ describe('bookmarks', () => {
       await userEvent.keyboard(listed ? '{Enter}' : '{Escape}');
       return listed;
     };
+    // What the file and its bookmarks were in turn, told if this fails: once, the bookmark had moved
+    // up a line, cause not found (docs/backlog.md).
+    const seen: unknown[] = [];
+    const watching = effect(() => {
+      const text = documentRead('/r/src/a.ts')?.text.get().toString();
+      seen.push([Math.round(performance.now()), text, linesOf('/r', '/r/src/a.ts')]);
+      return undefined;
+    });
     toggleBookmark('/r', { path: '/r/src/a.ts', line: 1 });
     toggleBookmark('/r', { path: '/r/src/b.ts', line: 0 });
     env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
@@ -2735,7 +2808,9 @@ describe('bookmarks', () => {
     await userEvent.click(await vi.waitUntil(() => code()?.querySelector<HTMLElement>('.cm-line')));
     await expect.poll(() => carets.get('/r/src/a.ts')?.line).toBe(0);
     const recorded = history()?.back.length;
-    expect(await run('Next Line Bookmark in Editor')).toBe(true);
+    const listed = await run('Next Line Bookmark in Editor');
+    watching.dispose();
+    expect(listed, JSON.stringify(seen)).toBe(true);
     await expect.poll(() => carets.get('/r/src/a.ts')?.line).toBe(1);
     // Not gone to through the history; and no further in this file, b.ts's not its.
     expect(history()?.back.length).toBe(recorded);

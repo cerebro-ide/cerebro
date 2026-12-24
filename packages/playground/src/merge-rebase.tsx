@@ -14,6 +14,7 @@ import { currentBranch } from './git-fields.js';
 import { branchName, natural } from './git-refs.js';
 import { branchField, gitOptions, type GitOption } from './git-options.js';
 import { mergeAction } from './merge-action.js';
+import { withTypos } from './message-typos.js';
 import { notificationsOf } from './notifications.js';
 import { stateOf } from './repository-state.js';
 import { refreshAll } from './shelf.js';
@@ -325,12 +326,17 @@ async function askMerge(host: Host, worktree: string): Promise<MergeChoice | und
           options.chosen.get().includes('-m') ? (
             <label class="playground-git-command__message">
               Commit message:
-              <textarea
-                class="cerebro-dialog-field__input playground-git-command__message-field"
-                on:input={(event) => {
-                  message.set((event.currentTarget as HTMLTextAreaElement).value);
-                }}
-              />
+              {withTypos(
+                (
+                  <textarea
+                    class="cerebro-dialog-field__input playground-git-command__message-field"
+                    on:input={(event) => {
+                      message.set((event.currentTarget as HTMLTextAreaElement).value);
+                    }}
+                  />
+                ) as HTMLTextAreaElement,
+                () => message.get(),
+              )}
             </label>
           ) : null
         }
