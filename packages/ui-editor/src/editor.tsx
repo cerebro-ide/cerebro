@@ -309,6 +309,8 @@ export interface CodeEditorProps extends Appearance {
    * setting); none while it gives nothing to ask.
    */
   inlays?: () => AskInlays | undefined;
+  /** The functions whose calls show no parameters' names, by name; none left out without. */
+  inlaysExcluded?: () => ReadonlySet<string>;
   /**
    * Goes to a type or parameter named in a hint, clicked with Go to Declaration's click's modifiers
    * held (`mouse`). None: they aren't links.
@@ -2082,7 +2084,9 @@ export function CodeEditor(props: CodeEditorProps): Node {
     const { onInlayLink: go, mouse } = props;
     const links = go &&
       mouse && { linking: (event: MouseEvent | KeyboardEvent) => mouse().isLink(event), go };
-    view.dispatch({ effects: hinting.reconfigure(ask ? inlayHints(ask, links) : []) });
+    view.dispatch({
+      effects: hinting.reconfigure(ask ? inlayHints(ask, links, props.inlaysExcluded?.()) : []),
+    });
     return undefined;
   });
   // The settings apply as they change, without rebuilding the editor.

@@ -3,10 +3,19 @@
 // value. They aren't in the text: the caret steps over them, and copying leaves them out. A type or a
 // parameter named in one is a link to it, with Go to Declaration's click's modifiers held.
 
-import { RangeSet, StateEffect, StateField, type Extension } from '@codemirror/state';
+import { syntaxTree } from '@codemirror/language';
+import {
+  RangeSet,
+  StateEffect,
+  StateField,
+  type EditorState,
+  type Extension,
+} from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
+import type { SyntaxNode } from '@lezer/common';
 import { asking } from './asking.js';
 import { MARKS_AFTER } from './markers.js';
+import { parsed } from './parsed.js';
 import { followLinks, type Linking, type Place } from './usages.js';
 
 /** What a hint tells: the settings' groups, as WebStorm's (Types, Parameter names, Values). */
@@ -35,6 +44,11 @@ export interface InlayLinks {
   go: (at: InlayLink['at']) => void;
 }
 
+/** A hint, and the function it names a parameter of, where the code calls it by a name. */
+interface Shown extends Inlay {
+  called?: string | undefined;
+}
+
 /** Asks for a file's hints, given its text as the editor has it; nothing without an answer. */
 export type AskInlays = (text: string) => Promise<readonly Inlay[] | null | undefined>;
 
@@ -46,11 +60,11 @@ class InlayText extends WidgetType {
   private readonly key: string;
 
   constructor(
-    readonly hint: Inlay,
+    readonly hint: Shown,
     readonly go: InlayLinks['go'] | undefined,
   ) {
     super();
-    this.key = JSON.stringify([hint.text, hint.kind, hint.links]);
+    this.key = JSON.stringify([hint.text, hint.kind, hint.links, hint.called]);
   }
 
   override eq(other: InlayText): boolean {
@@ -66,9 +80,10 @@ class InlayText extends WidgetType {
     const span = document.createElement('span');
     span.className = 'cerebro-inlay';
     span.setAttribute('aria-hidden', 'true');
-    const { text, kind, links = [] } = this.hint;
-    // Its menu's: which kind to hide.
+    const { text, kind, called, links = [] } = this.hint;
+    // Its menu's: which kind to hide, or whose.
     span.dataset['kind'] = kind;
+    if (called !== undefined) span.dataset['called'] = called;
     let end = 0;
     for (const link of this.go ? links : []) {
       span.append(text.slice(end, link.from), this.link(link));
@@ -98,7 +113,7 @@ class InlayText extends WidgetType {
 
 /** Hints answered, and what a click on a link in one does. */
 const setInlays = StateEffect.define<{
-  hints: readonly Inlay[];
+  hints: readonly Shown[];
   go: InlayLinks['go'] | undefined;
 }>();
 
@@ -150,15 +165,53 @@ const linker = (linking: Linking) =>
     return { destroy: stop };
   });
 
+/** The name of what's called where an argument is: `b` of `a.b(1)`; none for `a()(1)`. */
+function calledAt(state: EditorState, argument: number): string | undefined {
+  let node = syntaxTree(state).resolveInner(argument, -1);
+  // The grammars of the languages with such hints, JavaScript's and Python's, both name it so.
+  while (node.name !== 'ArgList') {
+    if (!node.parent) return undefined;
+    node = node.parent;
+  }
+  // Within what's put after it: `a<T>(1)`'s types, `a!(1)`'s mark.
+  let called = node.prevSibling as SyntaxNode;
+  while (/^(Instantiation|Postfix)Expression$/.test(called.name)) {
+    called = called.firstChild as SyntaxNode;
+  }
+  return /[\p{L}\p{N}_$]+$/u.exec(state.sliceDoc(called.from, called.to))?.[0];
+}
+
+/** The hints with what each names a parameter of, but those of the functions left out. */
+function withCalled(
+  state: EditorState,
+  hints: readonly Inlay[],
+  excluded: ReadonlySet<string>,
+): Shown[] {
+  const offset = ({ line, column }: Inlay) => state.doc.line(line + 1).from + column;
+  const last = Math.max(0, ...hints.filter(({ kind }) => kind === 'parameter').map(offset));
+  const whole = last > 0 ? parsed(state, last) : state;
+  return hints.flatMap((hint) => {
+    if (hint.kind !== 'parameter') return [hint];
+    const called = calledAt(whole, offset(hint));
+    return called !== undefined && excluded.has(called) ? [] : [{ ...hint, called }];
+  });
+}
+
 /**
  * The hints `ask` gives, asked as the editor opens and once an edit has settled; what they name,
- * links as `links` says, if given.
+ * links as `links` says, if given. No parameters' names for a call of a function in `excluded`.
  */
-export function inlayHints(ask: AskInlays, links?: InlayLinks, after = MARKS_AFTER): Extension {
+export function inlayHints(
+  ask: AskInlays,
+  links?: InlayLinks,
+  excluded: ReadonlySet<string> = new Set(),
+  after = MARKS_AFTER,
+): Extension {
   return [
     inlaysField,
     asking(ask, after, (view, found) => {
-      view.dispatch({ effects: setInlays.of({ hints: found ?? [], go: links?.go }) });
+      const hints = withCalled(view.state, found ?? [], excluded);
+      view.dispatch({ effects: setInlays.of({ hints, go: links?.go }) });
     }),
     links ? linker(links.linking) : [],
   ];

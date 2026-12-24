@@ -500,6 +500,16 @@ for (const [kind, title, description] of INLAY_KINDS) {
     default: true,
   });
 }
+// WebStorm's Exclude list (its documentation, "Inlay hints"), of names here where its are patterns.
+registry.register({
+  id: 'editor.inlays.exclude',
+  title: 'No parameter names for',
+  description:
+    'Functions and methods, by name, whose calls show none. A hint’s menu adds the one it’s of.',
+  page: 'editor/inlays',
+  type: 'string',
+  default: '',
+});
 /** What folds as a file first opens: IntelliJ's Fold by default, those a language server tells. */
 export const FOLD_KINDS = [
   ['header', 'File header', 'A comment before anything else in the file.'],

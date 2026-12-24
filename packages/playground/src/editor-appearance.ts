@@ -29,12 +29,21 @@ export const INLAY_MENU = 'editor/inlay';
 export const VISION_MENU = 'editor/codeVision';
 export interface HintPointed {
   shownBy: `editor.inlays.${InlayKind}` | `editor.codeVision.${VisionKind}`;
+  /** The function a parameter's name is of. */
+  called?: string | undefined;
 }
+
+const EXCLUDED = 'editor.inlays.exclude';
 
 /** The kinds of inlay hints an editor shows, as the settings say. */
 export function inlaysShown(settings: Settings): InlayKind[] {
   if (!settings.get('editor.inlays')) return [];
   return INLAY_KINDS.map(([kind]) => kind).filter((kind) => settings.get(`editor.inlays.${kind}`));
+}
+
+/** The functions whose calls show no parameters' names, as the settings say. */
+export function inlaysExcluded(settings: Settings): Set<string> {
+  return new Set((settings.get(EXCLUDED) as string).match(/[^\s,;]+/g));
 }
 
 /** The kinds of parts that fold as a file first opens, as the settings say. */
@@ -117,6 +126,17 @@ export function setupEditorAppearance({ commands, menus }: MenuServices): void {
       set({ [(context as HintPointed).shownBy]: false });
     },
   });
+  const called = (context: unknown) => (context as HintPointed | undefined)?.called;
+  commands.register({
+    id: 'editor.excludeFromInlayHints',
+    label: 'Hide Parameter Names of This Function',
+    text: (context) => `Hide Parameter Names of ‘${called(context) as string}’`,
+    visible: (context) => called(context) !== undefined,
+    enabled: (context) => called(context) !== undefined,
+    run: (context) => {
+      set({ [EXCLUDED]: [...inlaysExcluded(now()), called(context) as string].join(', ') });
+    },
+  });
   commands.register({
     id: 'editor.toggleInlayHints',
     label: 'Toggle Inlay Hints Globally',
@@ -131,6 +151,7 @@ export function setupEditorAppearance({ commands, menus }: MenuServices): void {
     run: () => commands.execute('file.settings', { page: 'editor/inlays' }),
   });
   for (const [menu, command, group, label] of [
+    [INLAY_MENU, 'editor.excludeFromInlayHints', 'a', undefined],
     [INLAY_MENU, 'editor.hideInlayHints', 'a', undefined],
     [INLAY_MENU, 'editor.toggleInlayHints', 'a', 'Hide All Inlay Hints'],
     [INLAY_MENU, 'editor.configureInlayHints', 'b', undefined],

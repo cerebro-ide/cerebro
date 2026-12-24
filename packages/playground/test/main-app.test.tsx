@@ -2309,6 +2309,39 @@ describe('navigation in the editor', () => {
     }
   });
 
+  it('leaves a function’s parameters’ names out, from a hint’s menu', async () => {
+    closeTabs();
+    const path = '/r/src/padded.ts';
+    fileReads(path, "pad('a');\npad('b');\nfill('c');\n");
+    answers.set(
+      'lsp.inlays',
+      [4, 4, 5].map((column, line) => ({ line, column, text: 'text: ', kind: 'parameter' })),
+    );
+    const { global } = globalSettings.layers;
+    global.set('editor.inlays.exclude', 'trim');
+    try {
+      env().editor.open({ id: path, title: 'padded.ts' });
+      const hints = () => [
+        ...(editorRoot()?.querySelectorAll<HTMLElement>('.cerebro-inlay') ?? []),
+      ];
+      await expect.poll(() => hints().length).toBe(3);
+      await userEvent.click(hints()[0] as HTMLElement, { button: 'right' });
+      expect(await menuItems()).toEqual([
+        'Hide Parameter Names of ‘pad’',
+        'Hide ‘Parameter names’ Inlay Hints',
+        'Hide All Inlay Hints',
+        'Configure Inlay Hints…',
+      ]);
+      await userEvent.click(menuItem('Hide Parameter Names of ‘pad’'));
+      await expect.poll(() => hints().map((hint) => hint.dataset['called'])).toEqual(['fill']);
+      expect(globalSettings.get('editor.inlays.exclude')).toBe('trim, pad');
+    } finally {
+      global.reset('editor.inlays.exclude');
+      answers.delete('lsp.inlays');
+      closeTabs();
+    }
+  });
+
   it('hides an inlay hint’s kind, or all of them, from its menu, and goes to the type it names', async () => {
     closeTabs();
     const at = { path: '/r/src/lib.ts', line: 1, column: 2 };

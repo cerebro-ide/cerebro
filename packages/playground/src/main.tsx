@@ -156,6 +156,7 @@ import {
   breadcrumbsPlace,
   foldedFirst,
   INLAY_MENU,
+  inlaysExcluded,
   inlaysShown,
   setupEditorAppearance,
   STICKY_MENU,
@@ -545,11 +546,13 @@ function editorMenu(event: MouseEvent, file: string, content: string | undefined
     event
       .composedPath()
       .find((e): e is HTMLElement => e instanceof HTMLElement && e.matches(selector))?.dataset;
-  const inlay = on('.cerebro-inlay')?.['kind'] as InlayKind | undefined;
+  const hint = on('.cerebro-inlay');
+  const inlay = hint?.['kind'] as InlayKind | undefined;
   const vision = on('.cerebro-vision__entry')?.['entry'] as VisionKind | undefined;
   if (inlay || vision) {
     const pointed: HintPointed = {
       shownBy: inlay ? `editor.inlays.${inlay}` : `editor.codeVision.${vision as VisionKind}`,
+      called: hint?.['called'],
     };
     openContextMenu(services, inlay ? INLAY_MENU : VISION_MENU, event, pointed);
     return;
@@ -3228,6 +3231,7 @@ function Code(props: { path: string; env: string }) {
                       ? undefined
                       : (text: string) => navigation.inlays(props.path, text, kinds);
                   },
+                  inlaysExcluded: () => inlaysExcluded(settings),
                   onInlayLink: jumpTo,
                   // As IntelliJ's click on a definition's author: Annotate.
                   onCodeAuthor: () => void services.commands.execute('vcs.annotate'),

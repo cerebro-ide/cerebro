@@ -5744,8 +5744,12 @@ each definitions"; the other two are "Code vision".
   hints, so each kind is as it was once they're back. Code vision isn't one of the kinds: its own
   settings are in "Code vision".
   Claude's choices, open to change.
+- **No names for one function's arguments** (added 2026-12-24): Hide Parameter Names of ‘pad’, in a
+  hint's menu, or Settings' "No parameter names for", as WebStorm's Exclude list (its documentation).
+  By name alone, whichever function has it, where WebStorm's are patterns with parameters: Claude's
+  choice, open to change. The name's read from the editor's own parse, as no server says it.
 - **Not yet:** the hints' background; which contexts of a kind show (WebStorm's checkboxes under each
-  language); types in a chain of calls; the Exclude list.
+  language); types in a chain of calls.
 
 ## Review notes (2026-12-22)
 
