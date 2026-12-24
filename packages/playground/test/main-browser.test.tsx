@@ -727,6 +727,7 @@ describe('the main menu', () => {
       'Comment with Block Comment',
       'Reformat Code',
       'Optimize Imports',
+      'Inspect Uncommitted Files',
       'Add Review Note',
       'Move Statement Down',
       'Move Statement Up',
