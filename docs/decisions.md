@@ -3346,9 +3346,16 @@ words and behaviour are from its source (`VcsPushDialog`, `PushLog`, `GitPushRes
   IntelliJ's Show Details does this; here it's no button, but always there with a commit selected
   (Claude's choice, open to change). With the repository's row selected there's none; with several
   commits, each's (added 2026-12-24), under what they changed together, as in the Log.
+- **A rejected push goes on from its notification** (added 2026-12-24). IntelliJ's has Force push…
+  and Force push anyway (from memory, a claim); here, Claude's choices, open to change:
+  - Update project…, as the dialog's banner's; not for a branch that isn't checked out, which it
+    doesn't update.
+  - Force push…, not to a protected branch. It fetches first, then asks as the dialog's does, so the
+    commits it replaces are counted, and replaces them only while they're still what's there
+    (`--force-with-lease`). So one action does for a push rejected and a force push whose remote
+    moved, and none overwrites commits that weren't counted, as Force push anyway would.
 - **Not yet:** several repositories at once (asking for credentials: done, see "Logging in to
-  remotes"). IntelliJ's actions on a
-  rejected push's notification (Force push…, Force push anyway).
+  remotes").
 
 ## Notifications (2026-11-08)
 
