@@ -3059,6 +3059,10 @@ function Code(props: { path: string; env: string }) {
             {...looks}
             breadcrumbs={() => breadcrumbsPlace(settings)}
             methodSeparators={() => settings.get('editor.methodSeparators') as boolean}
+            pairs={() => ({
+              brackets: settings.get('editor.pairBrackets') as boolean,
+              quotes: settings.get('editor.pairQuotes') as boolean,
+            })}
             colourPreviews={() => settings.get('editor.colorPreview') as boolean}
             stickyLines={() => stickyLinesMost(settings)}
             tabSize={() => tabSizeFor(props.path, settings)}

@@ -111,6 +111,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The installer (2026-12-22)](#the-installer-2026-12-22): electron-builder; NSIS for Windows, a disk image for macOS, an AppImage for Linux; unsigned for now; made and tested by a workflow run by hand
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
+- [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
@@ -5974,6 +5975,19 @@ sessions belong to the project, many to it, each knowing where it's working now.
 - **Not yet** (the design's, to come): the usage limits (the status line's alone); the
   state of sessions started outside Cerebro (no hooks of its own reach them; Session History finds
   them, 2026-12-23).
+
+## Paired brackets and quotes (2026-12-24)
+
+WebStorm's Smart Keys, which the editor had none of. What WebStorm does here is from memory, a claim.
+Claude's choices, open to change.
+
+- **A bracket or a quote puts in the one that closes it,** the caret between them: CodeMirror's
+  `closeBrackets`, by each language's own pairs. The closing one is typed over, Backspace takes both of
+  an empty pair, and with a selection the pair goes around it. An apostrophe within a word stays alone.
+- **Settings → Editor → General → Smart Keys:** Insert paired brackets and Insert pair quote, both on
+  to start with.
+- **Not yet:** in a diff's edited side and a merge's result; the page's other settings (surrounding a
+  selection as a choice of its own, a tag's closing one, which CodeMirror always puts in).
 
 ## Tabs kept open when switching (2026-12-22)
 

@@ -30,6 +30,7 @@ registry.registerPage({
   title: 'Sticky Lines',
   parent: 'editor/general',
 });
+registry.registerPage({ id: 'editor/smartKeys', title: 'Smart Keys', parent: 'editor/general' });
 registry.registerPage({ id: 'editor/folding', title: 'Code Folding', parent: 'editor/general' });
 registry.registerPage({ id: 'editor/font', title: 'Font', parent: 'editor', order: 2 });
 // IntelliJ's Code Style, for every language (IntelliJ has a page per language too).
@@ -207,6 +208,22 @@ registry.register({
   page: 'editor/general',
   type: 'boolean',
   default: false,
+});
+// WebStorm's (Editor → General → Smart Keys), on by default (a claim, from memory).
+registry.register({
+  id: 'editor.pairBrackets',
+  title: 'Insert paired brackets (), [], {}',
+  description: 'The closing one as the opening one is typed, or both around what’s selected.',
+  page: 'editor/smartKeys',
+  type: 'boolean',
+  default: true,
+});
+registry.register({
+  id: 'editor.pairQuotes',
+  title: 'Insert pair quote',
+  page: 'editor/smartKeys',
+  type: 'boolean',
+  default: true,
 });
 // WebStorm's (Editor → General → Gutter Icons), on by default (its documentation).
 registry.register({

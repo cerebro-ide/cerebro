@@ -128,6 +128,7 @@ import { askingAgain } from './asking.js';
 import { codeVision, type AskVision } from './code-vision.js';
 import { inlayHints, type AskInlays, type InlayLink } from './inlays.js';
 import { methodSeparators } from './method-separators.js';
+import { pairing, type Pairs } from './pairs.js';
 import { fileScopes, type AskScopes } from './scopes.js';
 import { openAddress } from './web-links.js';
 import { breadcrumbs, type BreadcrumbsPlace } from './breadcrumbs.js';
@@ -315,6 +316,8 @@ export interface CodeEditorProps extends Appearance {
   stickyLines?: () => number;
   /** Whether a line is drawn over each function and method, as IntelliJ's method separators. */
   methodSeparators?: () => boolean;
+  /** Which of brackets and quotes are put in with their closing one as they're typed; none without. */
+  pairs?: () => Pairs;
   /** Whether a style sheet's colours show in the gutter, with `marks`. Default: they don't. */
   colourPreviews?: () => boolean;
   /** Where the bar with the symbols the caret is in goes, as IntelliJ's; none without. */
@@ -1805,6 +1808,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     sticky(props.stickyLines?.() ?? 0),
     crumbs(props.breadcrumbs?.()),
     props.methodSeparators?.() ? separators : [],
+    props.pairs ? pairing(props.pairs()) : [],
     props.colourPreviews?.() ? colourPreviews : [],
   ];
   const language = languageFor(props.path);
