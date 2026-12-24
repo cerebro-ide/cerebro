@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MessageChannel } from 'node:worker_threads';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { Connection } from '@cerebro-ide/protocol';
+import { serveOn } from '../src/index.js';
 import { indexHere, indexThread, IndexThread } from '../src/index-thread.js';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-index-thread-')));
@@ -29,6 +31,22 @@ describe('the index in its thread', () => {
   it('fails what’s asked where its thread can’t start: here, from source, it isn’t built', async () => {
     const index = new IndexThread(indexThread, {}, vi.fn());
     await expect(index.ask('symbols', repo, 'Shape')).rejects.toThrow('index-main.js');
+  });
+
+  it('may fail to warm up unheard: the first search says why', async () => {
+    // eslint-disable-next-line prefer-const -- the two refer to each other
+    let host: Connection;
+    const ui = new Connection((line) => {
+      host.receive(line);
+    });
+    host = new Connection((line) => {
+      ui.receive(line);
+    });
+    serveOn(host, { repo, startIndex: indexThread });
+    expect(await ui.request('index.warm', { worktree: repo })).toBeNull();
+    await expect(ui.request('index.symbols', { worktree: repo, query: 'x' })).rejects.toThrow(
+      'index-main.js',
+    );
   });
 
   it('is served by its thread’s entry, as it’s told', async () => {
