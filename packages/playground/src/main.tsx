@@ -245,7 +245,7 @@ import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 import { computed, effect, ObservableMap, signal, untracked } from '@cerebro-ide/reactive';
 import { FilePlaces } from './file-places.js';
 import { restoreLayout, saveLayout } from './persist.js';
-import { applyTheme } from './theme.js';
+import { applyCompact, applyTheme } from './theme.js';
 import {
   documentFor,
   documentRead,
@@ -2841,6 +2841,10 @@ effect(() => {
 // The theme follows its setting.
 effect(() => {
   applyTheme(dark.get());
+  return undefined;
+});
+effect(() => {
+  applyCompact(globalSettings.get('appearance.compactMode') === true);
   return undefined;
 });
 

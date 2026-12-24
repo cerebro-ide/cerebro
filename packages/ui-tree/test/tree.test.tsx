@@ -3,7 +3,13 @@ import '../src/styles.css';
 import { render } from '@cerebro-ide/jsx';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { TreeModel, TreeView, type TreeDrag, type TreeSource } from '../src/index.js';
+import {
+  TreeModel,
+  treeRowHeight,
+  TreeView,
+  type TreeDrag,
+  type TreeSource,
+} from '../src/index.js';
 
 interface Item {
   path: string;
@@ -228,6 +234,24 @@ describe('TreeView', () => {
     expect(keys).toHaveLength(36);
     expect(keys[0]).toBe('big/file-04991.ts');
     expect(rows()[0]?.style.top).toBe(`${String(4992 * 24)}px`);
+  });
+
+  it('has its rows as high as the look says, as it changes', async () => {
+    const { model, tree, rows } = await mount();
+    model.expand({ path: 'big', folder: true });
+    await settle();
+    treeRowHeight.set(20);
+    try {
+      await settle();
+      const spacer = tree.querySelector('.cerebro-tree__spacer') as HTMLElement;
+      expect(spacer.style.height).toBe(`${String(10_003 * 20)}px`);
+      expect(rows()[2]?.style.top).toBe('40px');
+      expect(rows()[2]?.style.height).toBe('20px');
+      // 480 px shows 24 of them; 8 more drawn below.
+      expect(rows()).toHaveLength(32);
+    } finally {
+      treeRowHeight.set(24);
+    }
   });
 
   it('indents by depth, and marks folders open or closed', async () => {

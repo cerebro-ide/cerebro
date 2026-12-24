@@ -18,7 +18,7 @@
 // or nowhere: into the row (an area over it), before or after it (a line).
 
 import { onCleanup, type Child } from '@cerebro-ide/jsx';
-import { effect, makeObservable, untracked } from '@cerebro-ide/reactive';
+import { effect, makeObservable, signal, untracked } from '@cerebro-ide/reactive';
 import type { TreeModel, TreeRow } from './model.js';
 
 /** Where dragged rows go: into a row, or before or after it; into the tree itself, `key` undefined. */
@@ -77,11 +77,13 @@ export interface TreeViewProps<T> {
   rowClass?: (node: T) => string | undefined;
   /** A context menu asked for on a row, which is selected first unless it is already. */
   onContextMenu?: (event: MouseEvent, node: T) => void;
-  /** Default: 24. */
-  rowHeight?: number;
   /** Rows dragged onto others: none unless given. */
   drag?: TreeDrag<T>;
 }
+
+/** How high every tree's rows are, in pixels: as the look says, lower in a compact one. */
+export const treeRowHeight = signal(24);
+const rowHeight = () => treeRowHeight.get();
 
 /** Rows drawn beyond each edge of the view, so a quick scroll doesn't show blanks. */
 const OVERSCAN = 8;
@@ -114,7 +116,6 @@ function cls(...names: (string | false | undefined)[]): string {
 
 export function TreeView<T>(props: TreeViewProps<T>): Node {
   const { model } = props;
-  const rowHeight = props.rowHeight ?? 24;
   const viewport = new Viewport();
   let element: HTMLElement | undefined;
   /** While a press is focusing the tree. */
@@ -150,10 +151,10 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
   const reveal = () => {
     const index = model.selectedIndex;
     if (!element || index < 0) return;
-    const top = index * rowHeight;
+    const top = index * rowHeight();
     if (top < element.scrollTop) element.scrollTop = top;
-    else if (top + rowHeight > element.scrollTop + element.clientHeight) {
-      element.scrollTop = top + rowHeight - element.clientHeight;
+    else if (top + rowHeight() > element.scrollTop + element.clientHeight) {
+      element.scrollTop = top + rowHeight() - element.clientHeight;
     }
     viewport.top = element.scrollTop;
   };
@@ -184,7 +185,7 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
   };
 
   const onKey = (event: KeyboardEvent) => {
-    const page = Math.max(1, Math.floor(viewport.height / rowHeight) - 1);
+    const page = Math.max(1, Math.floor(viewport.height / rowHeight()) - 1);
     const extend = event.shiftKey;
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'a') {
       event.preventDefault();
@@ -304,8 +305,8 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
         aria-selected={() => String(model.selection.has(row.key))}
         data-key={row.key}
         style={{
-          top: `${String(index * rowHeight)}px`,
-          height: `${String(rowHeight)}px`,
+          top: `${String(index * rowHeight())}px`,
+          height: `${String(rowHeight())}px`,
           paddingLeft: `${String(row.depth * INDENT)}px`,
         }}
         on:click={(event) => {
@@ -430,13 +431,13 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
         // scroll. Not by a press: it selects the row pressed.
         if (model.selected !== undefined || pointing) return;
         const top = (event.currentTarget as HTMLElement).scrollTop;
-        const row = model.rows[Math.ceil(top / rowHeight)];
+        const row = model.rows[Math.ceil(top / rowHeight())];
         if (row) model.select(row.key);
       }}
     >
       <div
         class="cerebro-tree__spacer"
-        style={{ height: () => `${String(model.rows.length * rowHeight)}px` }}
+        style={{ height: () => `${String(model.rows.length * rowHeight())}px` }}
         ref={(element) => {
           spacer = element;
         }}
@@ -448,10 +449,10 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
           queueMicrotask(() => {
             fit(fresh);
           });
-          const first = Math.max(0, Math.floor(viewport.top / rowHeight) - OVERSCAN);
+          const first = Math.max(0, Math.floor(viewport.top / rowHeight()) - OVERSCAN);
           const last = Math.min(
             rows.length,
-            Math.ceil((viewport.top + viewport.height) / rowHeight) + OVERSCAN,
+            Math.ceil((viewport.top + viewport.height) / rowHeight()) + OVERSCAN,
           );
           return rows.slice(first, last).map((row, i) => <Row row={row} index={first + i} />);
         }}

@@ -92,6 +92,15 @@ registry.register({
   scopes: ['global'],
 });
 registry.register({
+  id: 'appearance.compactMode',
+  title: 'Compact mode',
+  description: 'The toolbar, the tabs, the tool windows’ bars and the trees’ rows take less room.',
+  page: 'appearance',
+  type: 'boolean',
+  default: false,
+  scopes: ['global'],
+});
+registry.register({
   id: 'appearance.presentationFontSize',
   title: 'Presentation mode font size',
   page: 'appearance',

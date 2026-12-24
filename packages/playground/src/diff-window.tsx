@@ -54,7 +54,7 @@ import { userKeymaps } from './keymap-page.js';
 import { editorMouse, keymapPlatform, PRESETS } from './keymaps.js';
 import { browse } from './markdown.js';
 import { globalSettings, settingsFor, stickyLinesMost } from './settings.js';
-import { applyTheme, themeIsDark } from './theme.js';
+import { applyCompact, applyTheme, themeIsDark } from './theme.js';
 import { editorFontSize } from './viewing.js';
 import './playground.css';
 
@@ -99,6 +99,10 @@ effect(() => {
 });
 effect(() => {
   applyTheme(themeIsDark(globalSettings));
+  return undefined;
+});
+effect(() => {
+  applyCompact(globalSettings.get('appearance.compactMode') === true);
   return undefined;
 });
 installAppScrollbars(app.platform === 'darwin');

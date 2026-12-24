@@ -4950,7 +4950,14 @@ Claude's, open to change.
 - **Find Action names a command by what it would do now** (added 2026-12-24), as the menus do: Exit
   Presentation Mode in it, Undo Typing, Restore Tool Windows. It knew them by one name before, so the
   way out of a mode wasn't found.
-- **Not yet:** Compact mode; hiding the toolbar, which is the window's title bar.
+- **Compact Mode** (added 2026-12-24), under the bars and in Settings → Appearance, off to start with,
+  as WebStorm's (its place from memory, a claim): the toolbar, the tool windows' headers and bars, the
+  tabs, the status bar and the trees' rows are lower, the text as large. Its sizes are the theme's
+  (`:root.cerebro-compact` in themes.css; Claude's, not measured from WebStorm): a toolbar of 35 pixels
+  for 43, headers and tabs of 32 for 40, trees' rows of 20 for 24, 26 for the status bar's 32. The
+  app draws the window's controls at the toolbar's height (`setToolbarHeight`).
+- **Not yet:** the menus and the popups in Compact Mode; hiding the toolbar, which is the window's
+  title bar.
 
 ## The editor's tabs, as Settings say (2026-12-23)
 

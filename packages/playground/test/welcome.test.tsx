@@ -13,7 +13,7 @@ const RECENT: RecentProject[] = [
 beforeAll(async () => {
   window.cerebro = {
     platform: 'linux',
-    window: { setColours: () => undefined },
+    window: { setColours: () => undefined, setToolbarHeight: () => undefined },
     project: {
       recent: () => Promise.resolve(RECENT),
       pick: () => Promise.resolve(picked),

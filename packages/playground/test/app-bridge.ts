@@ -174,6 +174,7 @@ export function installBridge(platform: string, menu: unknown = {}): void {
     },
     window: {
       setColours: () => undefined,
+      setToolbarHeight: () => undefined,
       fullScreen: () => Promise.resolve(false),
       onFullScreen: () => () => undefined,
     },

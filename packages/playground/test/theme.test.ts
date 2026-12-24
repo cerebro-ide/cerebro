@@ -1,8 +1,9 @@
 import '@cerebro-ide/theme/themes.css';
 import type { Settings } from '@cerebro-ide/settings';
+import { treeRowHeight } from '@cerebro-ide/ui-tree';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from 'vitest/browser';
-import { applyTheme, themeIsDark } from '../src/theme.js';
+import { applyCompact, applyTheme, themeIsDark } from '../src/theme.js';
 
 afterEach(() => {
   delete window.cerebro;
@@ -40,7 +41,20 @@ describe('the theme', () => {
     expect(colours[0]).not.toEqual(colours[1]);
   });
 
+  it('is lower in Compact Mode: the trees’ rows, and the window’s controls with the toolbar', () => {
+    const heights: number[] = [];
+    window.cerebro = {
+      window: { setToolbarHeight: (height: number) => heights.push(height) },
+    } as unknown as NonNullable<Window['cerebro']>;
+    applyCompact(true);
+    expect(treeRowHeight.peek()).toBe(20);
+    applyCompact(false);
+    expect(treeRowHeight.peek()).toBe(24);
+    expect(heights).toEqual([35, 43]);
+  });
+
   it('shows on the page in a browser, without the app', () => {
+    applyCompact(false);
     applyTheme(true);
     expect(document.documentElement.dataset['cerebroTheme']).toBe('dark');
   });

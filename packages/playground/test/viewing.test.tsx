@@ -170,7 +170,7 @@ describe('View → Appearance', () => {
   it('hides the tool window bars and the status bar, each on its own, kept as settings', async () => {
     const { barHidden, commands, items, run } = await start(false);
     const { globalSettings: kept } = await import('../src/settings.js');
-    expect(items().slice(-2)).toEqual(['Tool Window Bars', 'Status Bar']);
+    expect(items().slice(-3)).toEqual(['Tool Window Bars', 'Status Bar', 'Compact Mode']);
     const hidden = () => [barHidden('stripes'), barHidden('footer')];
     expect(hidden()).toEqual([false, false]);
     run('statusBar');
@@ -182,6 +182,12 @@ describe('View → Appearance', () => {
     run('statusBar');
     run('toolWindowBars');
     expect(hidden()).toEqual([false, false]);
+    // Compact Mode, off to start with, is a setting too.
+    run('compactMode');
+    expect(kept.get('appearance.compactMode')).toBe(true);
+    expect(commands.isChecked('view.compactMode')).toBe(true);
+    run('compactMode');
+    expect(kept.get('appearance.compactMode')).toBe(false);
   });
 
   it('has the text as wide as 120 columns of the editor’s font', async () => {

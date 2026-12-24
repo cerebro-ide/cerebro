@@ -17,7 +17,7 @@ import { installAppScrollbars } from './scrollbars.js';
 import type { RecentProject } from './bridge.js';
 import { openFolder, openProject } from './projects.js';
 import { globalSettings } from './settings.js';
-import { applyTheme, themeIsDark } from './theme.js';
+import { applyCompact, applyTheme, themeIsDark } from './theme.js';
 import './playground.css';
 
 // The Welcome window is only the app's (boot.ts).
@@ -28,6 +28,10 @@ document.documentElement.classList.add('cerebro-app', `cerebro-platform-${app.pl
 document.title = 'Welcome to Cerebro IDE';
 effect(() => {
   applyTheme(themeIsDark(globalSettings));
+  return undefined;
+});
+effect(() => {
+  applyCompact(globalSettings.get('appearance.compactMode') === true);
   return undefined;
 });
 installAppScrollbars(app.platform === 'darwin');

@@ -8,6 +8,12 @@ import { fileURLToPath } from 'node:url';
 /** The main toolbar's height: the window controls are drawn at this height over it. */
 export const TOOLBAR_HEIGHT = 43;
 
+/**
+ * Where macOS's traffic lights go in a toolbar of `height`: in the middle, 17 high with their room,
+ * as placed by eye in one 43 high.
+ */
+export const trafficLights = (height: number) => ({ x: 14, y: Math.round((height - 17) / 2) });
+
 /** The dark theme's frame and text colours, so the window doesn't flash white while loading. */
 const FRAME = '#25282c';
 const TEXT = '#d1d3d9';
@@ -57,7 +63,7 @@ export function windowOptions(
     show: false,
     titleBarStyle: 'hidden',
     ...(platform === 'darwin'
-      ? { trafficLightPosition: { x: 14, y: 13 } }
+      ? { trafficLightPosition: trafficLights(TOOLBAR_HEIGHT) }
       : { titleBarOverlay: { color: FRAME, symbolColor: TEXT, height: TOOLBAR_HEIGHT } }),
     webPreferences: {
       preload,

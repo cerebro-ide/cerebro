@@ -19,6 +19,7 @@ const HOST_NOTIFICATION = 'cerebro:host:notification';
 const SET_SCALE = 'cerebro:display:scale';
 // Kept in step with colours.ts.
 const SET_COLOURS = 'cerebro:window:colours';
+const SET_TOOLBAR_HEIGHT = 'cerebro:window:toolbarHeight';
 // Kept in step with full-screen.ts.
 const FULL_SCREEN = 'cerebro:window:fullScreen';
 const FULL_SCREEN_CHANGED = 'cerebro:window:fullScreenChanged';
@@ -115,6 +116,10 @@ electron.contextBridge.exposeInMainWorld('cerebro', {
      */
     setColours: (frame: string, text: string, fullScreenButtons: string) => {
       electron.ipcRenderer.send(SET_COLOURS, frame, text, fullScreenButtons);
+    },
+    /** The toolbar's height, for the window's controls over it. */
+    setToolbarHeight: (height: number) => {
+      electron.ipcRenderer.send(SET_TOOLBAR_HEIGHT, height);
     },
     /** Fills the screen with the window, or stops, if `on` is given; resolves with whether it does. */
     fullScreen: (on?: unknown): Promise<unknown> => invoke(FULL_SCREEN, on),

@@ -59,6 +59,7 @@ import {
   project,
 } from './fakes.js';
 import { isFavorite, setFavorite } from '../src/branch-favorites.js';
+import { treeRowHeight } from '@cerebro-ide/ui-tree';
 import { icon } from '../src/icons.js';
 import { notifications } from '../src/notifications.js';
 import { readState } from '../src/repository-state.js';
@@ -532,6 +533,12 @@ describe('the Log', () => {
     expect(
       [...graph.querySelectorAll('.playground-log__line')].map((line) => line.getAttribute('d')),
     ).toEqual(['M8 12 L8 24']);
+    // In lower rows (Compact Mode), it's as low.
+    treeRowHeight.set(20);
+    const drawn = () => rows()[0]?.querySelector('.playground-log__graph');
+    await expect.poll(() => drawn()?.getAttribute('height')).toBe('20');
+    expect(drawn()?.querySelector('.playground-log__line')?.getAttribute('d')).toBe('M8 10 L8 20');
+    treeRowHeight.set(24);
   });
 
   it('says when there are no commits, or why it couldn’t read them', async () => {

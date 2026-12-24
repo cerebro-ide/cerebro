@@ -243,16 +243,36 @@
   --cerebro-stripe-gap: 10px;
   --cerebro-header-height: 40px;
   --cerebro-tab-height: 40px;
+  /* A tab itself, in its strip. */
+  --cerebro-tab-button: 28px;
   --cerebro-menu-item-height: 26px;
   --cerebro-menu-icon: 14px;
   --cerebro-statusbar-height: 32px;
   --cerebro-toolbar-height: 43px;
+  --cerebro-toolbar-button: 30px;
   --cerebro-env-tab-height: 34px;
   --cerebro-tree-indent: 19px;
+  --cerebro-tree-row: 24px;
   /* The gap between islands, which is also the splitters' handle. */
   --cerebro-splitter: 5px;
   --cerebro-radius: 6px;
   --cerebro-island-radius: 8px;
+}
+
+/* Compact Mode: the bars, the tabs and the trees' rows lower, for more of what they're around. */
+:root.cerebro-compact {
+  --cerebro-stripe-size: 32px;
+  --cerebro-stripe-button: 26px;
+  --cerebro-stripe-icon: 16px;
+  --cerebro-stripe-gap: 6px;
+  --cerebro-header-height: 32px;
+  --cerebro-tab-height: 32px;
+  --cerebro-tab-button: 24px;
+  --cerebro-statusbar-height: 26px;
+  --cerebro-toolbar-height: 35px;
+  --cerebro-toolbar-button: 26px;
+  --cerebro-env-tab-height: 28px;
+  --cerebro-tree-row: 20px;
 }
 
 [data-cerebro-theme='light'] {

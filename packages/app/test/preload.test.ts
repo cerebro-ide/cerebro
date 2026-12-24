@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
-import { SET_COLOURS } from '../src/colours.js';
+import { SET_COLOURS, SET_TOOLBAR_HEIGHT } from '../src/colours.js';
 import { FULL_SCREEN, FULL_SCREEN_CHANGED } from '../src/full-screen.js';
 import { SET_SCALE } from '../src/display.js';
 import {
@@ -103,6 +103,7 @@ describe('the preload', () => {
       't',
       'b',
     ]);
+    expect(call('window', 'setToolbarHeight', 35)).toEqual(['send', SET_TOOLBAR_HEIGHT, 35]);
     expect(call('window', 'fullScreen', true)).toEqual(['invoke', FULL_SCREEN, true]);
     expect(call('menu', 'set', [])).toEqual(['send', SET_MENU, []]);
     expect(call('menu', 'edit', 'undo')).toEqual(['send', EDIT, 'undo']);
