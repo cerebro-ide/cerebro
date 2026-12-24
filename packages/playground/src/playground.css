@@ -537,6 +537,14 @@ body,
   text-align: start;
 }
 
+.playground-all-diffs__reviewed {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-end: 8px;
+  color: var(--cerebro-text-muted);
+}
+
 .playground-all-diffs__fold {
   display: flex;
 }

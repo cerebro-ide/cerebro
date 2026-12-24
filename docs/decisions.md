@@ -4862,7 +4862,11 @@ an agent's work, or any change, from top to bottom without opening each file.
 - **It follows the files** where one side is as they are now; a file's diff and the caret in it stay
   as others come and go. Switching the viewer keeps the file at the top (without that it jumped three
   files on, measured).
-- **Not yet:** a window of its own; a file marked reviewed from it.
+- **A session's files can be marked as reviewed** (added 2026-12-24), by a checkbox beside each name:
+  the same marks as Agent Changes'. A file marked folds, and Next and Previous Difference pass it
+  over, so what's open is what's left to read; it unfolds when the mark goes, as it does when the agent
+  changes the file again. A file folded while it's read to its middle stays at the top.
+- **Not yet:** a window of its own.
 
 ## Full Screen, Distraction Free and Zen modes (2026-12-23)
 

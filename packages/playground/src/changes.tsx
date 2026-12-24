@@ -61,11 +61,11 @@ import { allDiffsOf, allDiffsTab, diffPath, diffTab, revisionOf, type Range } fr
 import type { Occurrences } from './find-window.js';
 import { fileIcon, folderIcon } from './file-icons.js';
 import { favoriteIcon, icon } from './icons.js';
-import { KeptLists } from './kept-lists.js';
 import { carets } from './navigation.js';
 import { notifications } from './notifications.js';
 import { openPush } from './push.js';
 import { stateOf } from './repository-state.js';
+import { flipReviewed, isReviewed, type Reviewed, type SessionChange } from './reviewed.js';
 import { SearchHistory } from './search-history.js';
 import { globalSettings } from './settings.js';
 import { tidyFiles, tidyingIn } from './tidy.js';
@@ -87,21 +87,6 @@ export interface Turn {
   session?: string;
   time: number;
 }
-
-/** A file a session changed, with its content as it is now, as git names it. */
-interface SessionChange extends Change {
-  content: string;
-}
-
-/** A session's file, as reviewed: with that content, so not once it changes again. */
-interface Reviewed {
-  session: string;
-  path: string;
-  content: string;
-}
-
-/** Each worktree's files reviewed. */
-const reviewed = new KeptLists<Reviewed>('cerebro.reviewed');
 
 type Group = 'conflicts' | 'changes' | 'unversioned' | 'ignored';
 
@@ -2190,24 +2175,6 @@ function reviewable(item: Item): Reviewed[] {
   return item.files.map(({ path, content }) => ({ session: item.session, path, content }));
 }
 
-const isReviewed = (worktree: string, { session, path, content }: Reviewed) =>
-  reviewed
-    .of(worktree)
-    .some((r) => r.session === session && r.path === path && r.content === content);
-
-/** Marks the rows' files as reviewed, or not if they all are. */
-function flipReviewed(worktree: string, items: readonly Item[]): void {
-  const files = items.flatMap(reviewable);
-  if (files.length === 0) return;
-  const mark = !files.every((file) => isReviewed(worktree, file));
-  const others = reviewed
-    .of(worktree)
-    .filter((r) => !files.some((file) => file.session === r.session && file.path === r.path));
-  // Each once: a folder's selected with its files.
-  const once = files.filter((file, i) => files.findIndex((f) => f.path === file.path) === i);
-  reviewed.keep(worktree, mark ? [...others, ...once] : others);
-}
-
 /**
  * A row: a group's name and how many files it has; a folder's, the same; a turn's prompt and when it ended;
  * a file's name in its status's colour, then its folder unless it's under it. Those that can go
@@ -2239,7 +2206,7 @@ function agentRow(worktree: string, item: Item): Node[] {
       total={files.length}
       count={() => files.filter((file) => isReviewed(worktree, file)).length}
       flip={() => {
-        flipReviewed(worktree, [item]);
+        flipReviewed(worktree, files);
       }}
     />,
     ...content(item),
@@ -2633,7 +2600,7 @@ export function AgentChangesView(props: {
       on:keydown={(event) => {
         // Space marks the selected rows' files as reviewed, or not if they all are.
         onSpace(event, 'agent', ({ path }, items) => {
-          flipReviewed(path, items);
+          flipReviewed(path, items.flatMap(reviewable));
         });
       }}
     >
