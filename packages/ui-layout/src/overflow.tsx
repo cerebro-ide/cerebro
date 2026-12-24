@@ -72,13 +72,14 @@ export function watchOverflow(overflow: TabOverflow): (strip: Element) => void {
       frame = requestAnimationFrame(reveal);
     });
     resizes.observe(strip);
-    // Tabs opened, closed, renamed or activated.
+    // Tabs opened, closed, renamed or activated; or shown another way (`data-rows`), their strip as
+    // large.
     const changes = new MutationObserver(reveal);
     changes.observe(strip, {
       childList: true,
       subtree: true,
       characterData: true,
-      attributeFilter: ['aria-selected'],
+      attributeFilter: ['aria-selected', 'data-rows'],
     });
     const wheel = (event: WheelEvent) => {
       const delta = event.deltaX === 0 ? event.deltaY : event.deltaX;

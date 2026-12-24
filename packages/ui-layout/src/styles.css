@@ -585,6 +585,48 @@
   scrollbar-width: none;
 }
 
+/* The tabs under the editor, or not shown. */
+.cerebro-editor-area[data-tabs='bottom'] .cerebro-editor-tab-bar {
+  order: 1;
+  border-top: 1px solid var(--cerebro-border);
+  border-bottom: none;
+}
+
+.cerebro-editor-area[data-tabs='none'] .cerebro-editor-tab-bar {
+  display: none;
+}
+
+/* In one row, each narrower than its name while they don't fit. */
+.cerebro-editor-tabs[data-rows='squeeze'] .cerebro-editor-tab {
+  flex: 0 1 auto;
+  min-width: 56px;
+}
+
+.cerebro-editor-tabs[data-rows='squeeze']
+  :is(.cerebro-editor-tab__title, .cerebro-editor-tab__detail) {
+  min-width: 0;
+  /* Not hidden: that would cut the error wave under the name too. */
+  overflow-x: clip;
+  text-overflow: ellipsis;
+}
+
+.cerebro-editor-tabs[data-rows='squeeze']
+  :is(.cerebro-editor-tab__icon, .cerebro-editor-tab__close) {
+  flex: none;
+}
+
+/* In as many rows as they take, one as high as the bar was. */
+.cerebro-editor-tab-bar:has(> [data-rows='several']) {
+  height: auto;
+  min-height: var(--cerebro-tab-height);
+}
+
+.cerebro-editor-tabs[data-rows='several'] {
+  flex-wrap: wrap;
+  height: auto;
+  padding-block: 4px;
+}
+
 /* A cut edge fades, as IntelliJ's: the tabs go on past it. */
 .cerebro-editor-tabs--cut-end {
   mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
@@ -705,6 +747,22 @@
   background: transparent;
   color: var(--cerebro-text-muted);
   visibility: hidden;
+}
+
+[data-tab-close='left'] .cerebro-editor-tab {
+  padding: 0 7px 0 3px;
+}
+
+[data-tab-close='left'] .cerebro-editor-tab__close {
+  order: -1;
+}
+
+[data-tab-close='none'] .cerebro-editor-tab {
+  padding-right: 7px;
+}
+
+[data-tab-close='none'] .cerebro-editor-tab__close {
+  display: none;
 }
 
 .cerebro-editor-tab:hover .cerebro-editor-tab__close,

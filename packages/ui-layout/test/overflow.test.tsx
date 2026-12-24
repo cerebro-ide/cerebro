@@ -3,10 +3,17 @@ import '@cerebro-ide/ui-popup/styles.css';
 import '../src/styles.css';
 import { render } from '@cerebro-ide/jsx';
 import { EditorArea } from '@cerebro-ide/layout';
+import { signal } from '@cerebro-ide/reactive';
 import { SHOW_DELAY } from '@cerebro-ide/ui-tooltip';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { EditorAreaView, MoreTabs, TabOverflow } from '../src/index.js';
+import {
+  EditorAreaView,
+  findTabTarget,
+  MoreTabs,
+  TabOverflow,
+  type TabStyle,
+} from '../src/index.js';
 
 let cleanup: (() => void) | undefined;
 
@@ -17,7 +24,7 @@ afterEach(() => {
 });
 
 /** An editor area `width` pixels wide, with tabs of these names, the last one active. */
-function mount(names: string[], width = 320, icons = true) {
+function mount(names: string[], width = 320, icons = true, tabStyle?: () => TabStyle) {
   const area = new EditorArea();
   for (const id of names) area.open({ id, title: `${id}.ts` });
   const container = document.createElement('div');
@@ -30,6 +37,7 @@ function mount(names: string[], width = 320, icons = true) {
       <EditorAreaView
         area={area}
         content={() => null}
+        {...(tabStyle ? { tabStyle } : {})}
         {...(icons ? { icon: (tab) => <i class="test-icon" data-for={tab.id} /> } : {})}
       />
     ),
@@ -204,4 +212,92 @@ it('serves any strip: tabs without icons or close buttons, none active; Escape c
   expect(select).not.toHaveBeenCalled();
   handle.dispose();
   container.remove();
+});
+
+describe('tabs shown another way', () => {
+  const style = (over: Partial<TabStyle>): TabStyle => ({
+    placement: 'top',
+    rows: 'scroll',
+    close: 'right',
+    ...over,
+  });
+
+  it('are squeezed into one row, their names cut, until they’re too many', async () => {
+    const shown = signal(style({}));
+    const { strip, more, tabEl, area } = mount(LONG.slice(0, 5), 480, true, () => shown.get());
+    await vi.waitFor(() => {
+      expect(more.hidden).toBe(false);
+    });
+    shown.set(style({ rows: 'squeeze' }));
+    // The strip as large as it was, and measured again.
+    await vi.waitFor(() => {
+      expect(more.hidden).toBe(true);
+    });
+    expect(strip.scrollWidth).toBe(strip.clientWidth);
+    const title = tabEl(LONG[0] as string).querySelector('.cerebro-editor-tab__title') as Element;
+    expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
+    for (const id of LONG.slice(5)) area.open({ id, title: id });
+    await vi.waitFor(() => {
+      expect(more.hidden).toBe(false);
+    });
+  });
+
+  it('take several rows, none hidden; one dropped goes by the row it’s over', () => {
+    const { strip, more, tabEl, container } = mount(LONG, 480, true, () =>
+      style({ rows: 'several' }),
+    );
+    const bar = container.querySelector('.cerebro-editor-tab-bar') as HTMLElement;
+    expect(more.hidden).toBe(true);
+    const box = (i: number) => tabEl(LONG[i] as string).getBoundingClientRect();
+    const second = LONG.findIndex((_, i) => box(i).top > box(0).top);
+    expect(second).toBeGreaterThan(0);
+    expect(bar.getBoundingClientRect().bottom).toBeGreaterThan(box(11).bottom);
+    const groupId = strip.dataset['strip'];
+    // Before the second row's first, not after those of the first row to the left of the pointer.
+    const at = box(second);
+    expect(findTabTarget(at.left + 2, at.top + 5)).toEqual({
+      kind: 'strip',
+      groupId,
+      index: second,
+    });
+    expect(findTabTarget(at.right - 2, at.top + 5)).toEqual({
+      kind: 'strip',
+      groupId,
+      index: second + 1,
+    });
+    expect(findTabTarget(box(0).left + 2, box(0).top + 5)).toMatchObject({ index: 0 });
+  });
+
+  it('in several rows, but fitting one, are as high as in one', () => {
+    const shown = signal(style({}));
+    const { container } = mount(['a', 'b'], 480, true, () => shown.get());
+    const height = () =>
+      (container.querySelector('.cerebro-editor-tab-bar') as HTMLElement).offsetHeight;
+    const one = height();
+    shown.set(style({ rows: 'several' }));
+    expect(height()).toBe(one);
+  });
+
+  it('are under the editor, or nowhere', () => {
+    const shown = signal(style({ placement: 'bottom' }));
+    const { container } = mount(['a'], 480, true, () => shown.get());
+    const bar = container.querySelector('.cerebro-editor-tab-bar') as HTMLElement;
+    const content = container.querySelector('.cerebro-editor-content') as HTMLElement;
+    expect(bar.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      content.getBoundingClientRect().bottom,
+    );
+    shown.set(style({ placement: 'none' }));
+    expect(bar.offsetHeight).toBe(0);
+  });
+
+  it('have their close button on the left, or none', () => {
+    const shown = signal(style({ close: 'left' }));
+    const { tabEl } = mount(['a'], 480, true, () => shown.get());
+    const [close, title] = ['close', 'title'].map(
+      (part) => tabEl('a').querySelector(`.cerebro-editor-tab__${part}`) as HTMLElement,
+    ) as [HTMLElement, HTMLElement];
+    expect(close.getBoundingClientRect().right).toBeLessThan(title.getBoundingClientRect().left);
+    shown.set(style({ close: 'none' }));
+    expect(close.offsetWidth).toBe(0);
+  });
 });

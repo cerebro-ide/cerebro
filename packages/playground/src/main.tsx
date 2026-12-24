@@ -163,7 +163,7 @@ import { agentLabels, agentSessions, sessionOf, type SessionGroup } from './agen
 import { onReformat } from './reformatters.js';
 import { setupQuickSwitch } from './quick-switch.js';
 import { barHidden, editorFontSize, editorOnly, setupViewing } from './viewing.js';
-import { setupEditorTabs, shownTip, shownTitle } from './editor-tabs.js';
+import { setupEditorTabs, shownTip, shownTitle, tabStyle } from './editor-tabs.js';
 import { sessionHistory, showPast, showPrompt } from './session-history.js';
 import {
   AgentBadge,
@@ -3330,6 +3330,7 @@ render(
                   () => (globalSettings.get('editor.tabs.icons') ? tabIcon(tab.id) : null)
                 )
               }
+              tabStyle={tabStyle}
               hasErrors={(tab) => hasErrors(tab.id)}
               titleClass={(tab) => fileStatusClass(tab.id)}
               detail={(tab) => {

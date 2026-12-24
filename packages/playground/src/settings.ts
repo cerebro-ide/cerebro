@@ -279,6 +279,45 @@ for (const [id, title, description, on] of [
     scopes: ['global'],
   });
 }
+for (const [id, title, options] of [
+  [
+    'placement',
+    'Tab placement',
+    [
+      ['top', 'Top'],
+      ['bottom', 'Bottom'],
+      ['none', 'None'],
+    ],
+  ],
+  [
+    'rows',
+    'Tabs that don’t fit',
+    [
+      ['scroll', 'One row, scrolled'],
+      ['squeeze', 'One row, squeezed'],
+      ['several', 'Several rows'],
+    ],
+  ],
+  [
+    'close',
+    'Close button',
+    [
+      ['right', 'Right'],
+      ['left', 'Left'],
+      ['none', 'None'],
+    ],
+  ],
+] as const) {
+  registry.register({
+    id: `editor.tabs.${id}`,
+    title,
+    page: 'editor/tabs',
+    type: 'enum',
+    default: options[0][0],
+    options: options.map(([value, label]) => ({ value, label })),
+    scopes: ['global'],
+  });
+}
 registry.register({
   id: 'editor.tabs.limit',
   title: 'Tab limit',

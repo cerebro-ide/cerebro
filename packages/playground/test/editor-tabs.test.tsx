@@ -2,7 +2,7 @@ import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import type { Environment } from '@cerebro-ide/layout';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { agentSessions } from '../src/agents.js';
-import { setupEditorTabs, shownTip, shownTitle } from '../src/editor-tabs.js';
+import { setupEditorTabs, shownTip, shownTitle, tabStyle } from '../src/editor-tabs.js';
 import { workspace } from '../src/environments.js';
 import { globalSettings } from '../src/settings.js';
 import { diffTab } from '../src/tab-ids.js';
@@ -18,7 +18,18 @@ beforeEach(() => {
   env = workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
 });
 afterEach(() => {
-  for (const id of ['extensions', 'directories', 'paths', 'sort', 'atEnd', 'limit', 'afterClose']) {
+  for (const id of [
+    'extensions',
+    'directories',
+    'paths',
+    'sort',
+    'atEnd',
+    'limit',
+    'afterClose',
+    'placement',
+    'rows',
+    'close',
+  ]) {
     global.reset(`editor.tabs.${id}`);
   }
   workspace.close('/r');
@@ -70,6 +81,14 @@ describe('a tab’s tooltip', () => {
     expect(shownTip(tab('/r/a.ts'))).toBe('');
     expect(shownTip(diffTab('a.ts'))).toBe('a.ts');
   });
+});
+
+it('shows the tabs in one row at the top, their close buttons on the right, unless set', () => {
+  expect(tabStyle()).toEqual({ placement: 'top', rows: 'scroll', close: 'right' });
+  set('placement', 'bottom');
+  set('rows', 'several');
+  set('close', 'left');
+  expect(tabStyle()).toEqual({ placement: 'bottom', rows: 'several', close: 'left' });
 });
 
 describe('where tabs open and close', () => {
