@@ -20,29 +20,8 @@ export interface Link {
 /** Sass's and Less's files, which imports may name without the extension. */
 const PREPROCESSED = /\.(scss|less)$/;
 
-/** The links to files in a page or, with its language's library, in a style sheet. */
-export function linksIn(
-  document: TextDocument,
-  { html, css, sheet }: { html: HTMLService; css: CSSService; sheet: CSSService | undefined },
-): Link[] {
-  const inSheet = (service: CSSService, of: TextDocument) =>
-    service
-      .findDocumentLinks(of, service.parseStylesheet(of), { resolveReference: (ref) => ref })
-      .map(({ range }) => range);
-  let ranges: Range[];
-  if (sheet) ranges = inSheet(sheet, document);
-  else {
-    const styles = stylesIn(html, document);
-    ranges = [
-      ...html
-        .findDocumentLinks(document, {
-          // Under a `<base>`, a link doesn't go by where the page is.
-          resolveReference: (ref, base) => (base === document.uri ? ref : undefined),
-        })
-        .map(({ range }) => range),
-      ...(styles ? inSheet(css, styles.sheet) : []),
-    ];
-  }
+/** The links to files at these places. */
+function linksAt(document: TextDocument, ranges: readonly Range[]): Link[] {
   return ranges.flatMap((range) => {
     const text = document.getText(range);
     const start = /^['"]?/.exec(text)?.[0].length as number;
@@ -58,6 +37,35 @@ export function linksIn(
       },
     ];
   });
+}
+
+/** The links to files in a page's own tags. */
+export const pageLinks = (html: HTMLService, document: TextDocument): Link[] =>
+  linksAt(
+    document,
+    html
+      .findDocumentLinks(document, {
+        // Under a `<base>`, a link doesn't go by where the page is.
+        resolveReference: (ref, base) => (base === document.uri ? ref : undefined),
+      })
+      .map(({ range }) => range),
+  );
+
+/** The links to files in a page, its CSS's too, or, with its language's library, in a style sheet. */
+export function linksIn(
+  document: TextDocument,
+  { html, css, sheet }: { html: HTMLService; css: CSSService; sheet: CSSService | undefined },
+): Link[] {
+  const inSheet = (service: CSSService, of: TextDocument) =>
+    linksAt(
+      document,
+      service
+        .findDocumentLinks(of, service.parseStylesheet(of), { resolveReference: (ref) => ref })
+        .map(({ range }) => range),
+    );
+  if (sheet) return inSheet(sheet, document);
+  const styles = stylesIn(html, document);
+  return [...pageLinks(html, document), ...(styles ? inSheet(css, styles.sheet) : [])];
 }
 
 /** A path as it's written in a link, read. */

@@ -2270,7 +2270,12 @@ editor, they give more. Claude's choices, open to change.
     marks, and handlers with an entity.
   - Names to import aren't offered, nor fixes outside the scripts: the server would put the import
     at the page's top.
-  - **Not yet:** what a script loaded by `<script src>` declares; inlay hints, folding, call and type
+  - What the scripts the page loads (`<script src>`) declare is known too (added 2026-12-24): going to
+    it, its usages in the pages that have been open, completion, and problems in how it's used. They're
+    imported after the page's own scripts, so no place moves; before, such a name led nowhere
+    (measured). Two pages open in a project share the names loaded by either: a page that loads none
+    finds the other's (measured). A script from the web isn't fetched.
+  - **Not yet:** inlay hints, folding, call and type
     hierarchies and formatting by TypeScript in a page.
 - **Links to files** (added 2026-12-24): a page's `src`s and `href`s, and `url()`s and imports in its
   CSS and in style sheets, are changed as a file they go to, of any kind, is renamed or moved, alone

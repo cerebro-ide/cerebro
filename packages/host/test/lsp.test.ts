@@ -617,6 +617,24 @@ describe('a page’s scripts', () => {
     ]);
   }, 60_000);
 
+  it('know what the scripts the page loads declare, and are where that’s used', async () => {
+    const within = `${folder}/loading`;
+    mkdirSync(within, { recursive: true });
+    writeFileSync(`${within}/jsconfig.json`, '{}');
+    const lib = { path: `${within}/lib.js`, text: 'function greet(name) { return name; }\n' };
+    writeFileSync(lib.path, lib.text);
+    const using = {
+      path: `${within}/a.html`,
+      text: '<script src="lib.js"></script>\n<script>\n  greet(1);\n</script>\n',
+    };
+    writeFileSync(using.path, using.text);
+    const servers = pool(specs(), { patience: 30_000 });
+    expect(await servers.definitions(within, using, at(2, 4))).toMatchObject([
+      place(lib.path, 0, 9),
+    ]);
+    expect(await servers.usages(within, lib, at(0, 10))).toMatchObject([place(using.path, 2, 2)]);
+  }, 60_000);
+
   it('are completed, with what TypeScript’s server tells more of', async () => {
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'jsconfig.json'), '{}');

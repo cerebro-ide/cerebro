@@ -3,7 +3,7 @@
 // JSON files are checked against the schema they name (`$schema`) or SchemaStore's for their name,
 // as VS Code's and IntelliJ's are.
 
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { posix as paths } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +41,7 @@ import {
 } from 'vscode-languageserver/node';
 import { TextDocument, type Position } from 'vscode-languageserver-textdocument';
 import { URI } from 'vscode-uri';
+import { isFile, isThere, pathOf, uriOf } from './addresses.js';
 import { stylesIn } from './html-styles.js';
 import { webServer } from './index.js';
 import { projectFiles } from './project-files.js';
@@ -114,13 +115,6 @@ export function withChanges(action: CodeAction): CodeAction {
 
 /** The kinds of file that link to others. */
 const LINKING = ['.html', '.htm', '.css', '.scss', '.less'];
-
-/** An address's path, the same however a client writes it (a Windows drive's case and colon). */
-const pathOf = (uri: string) => URI.parse(URI.parse(uri).toString()).path;
-const uriOf = (path: string) => URI.from({ scheme: 'file', path });
-const statOf = (path: string) => stat(uriOf(path).fsPath).catch(() => undefined);
-const isFile = async (path: string) => (await statOf(path))?.isFile() === true;
-const isThere = async (path: string) => (await statOf(path)) !== undefined;
 
 /** The disk, as the libraries read it to complete a path: its folders' files. */
 const fileSystemProvider = {

@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { scriptsIn } from '../src/html-scripts.js';
 import { webServer } from '../src/index.js';
@@ -70,4 +73,22 @@ it('is asked for of pages alone', async () => {
   expect(embeds).toMatchObject({ server: 'typescript', languageId: 'javascript' });
   expect(await embeds?.in('/a.htm', '<script>a</script>')).toBeDefined();
   expect(await embeds?.in('/a.css', 'a {}')).toBeUndefined();
+});
+
+it('imports the scripts a page loads that are there, after its own', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'cerebro-html-scripts-'));
+  try {
+    mkdirSync(join(root, 'site/pages'), { recursive: true });
+    for (const name of ['site/app.js', 'site/pages/it’s.js', 'site/pages/not.js']) {
+      writeFileSync(join(root, name), '');
+    }
+    const found = await webServer().embeds?.in(
+      join(root, 'site/pages/a.html'),
+      '<script src="it’s.js?v=1"></script><script src=/app.js></script><a href="not.js">x</a>' +
+        '<script src="gone.js"></script><script src="https://a.b/c.js"></script><script>a</script>',
+    );
+    expect(found?.text.trim()).toBe('a;\nexport{};import "./it’s.js";import "./../app.js"');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
