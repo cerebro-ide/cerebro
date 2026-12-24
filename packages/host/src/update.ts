@@ -7,6 +7,7 @@
 
 import { continueOperation, operation } from './conflicts.js';
 import { listChanges, type Change, type Git } from './git.js';
+import { resetHead } from './reset.js';
 import { shelve, stash, unshelve, unstash } from './shelf.js';
 
 /** How the branch takes the upstream's commits, as IntelliJ's Update Type. */
@@ -15,12 +16,16 @@ export type UpdateMethod = 'merge' | 'rebase';
 /** Where local changes in the way go meanwhile, as IntelliJ's Save changes. */
 export type SaveChanges = 'shelve' | 'stash';
 
-/** How an update went. */
-export type Updated =
+/** What stops an update before it starts. */
+type NotStarted =
   /** A merge or rebase under way, or files unmerged: IntelliJ doesn't update then. */
   | { kind: 'unfinished'; state: 'merge' | 'rebase' | 'unmerged' }
   | { kind: 'detached' }
-  | { kind: 'noUpstream'; branch: string }
+  | { kind: 'noUpstream'; branch: string };
+
+/** How an update went. */
+export type Updated =
+  | NotStarted
   /** The upstream has nothing the branch hasn't. */
   | { kind: 'nothing' }
   /**
@@ -30,6 +35,16 @@ export type Updated =
   | { kind: 'updated'; files: number; commits: number; range: HashRange; restored: boolean }
   /** Stopped at conflicts; local changes saved stay saved. */
   | { kind: 'conflicts'; method: UpdateMethod; saved: boolean; resume: Resume };
+
+/** How resetting to the upstream went. */
+export type ResetToUpstream =
+  | NotStarted
+  /** The branch is where its upstream is. */
+  | { kind: 'nothing' }
+  /** Commits the upstream hasn't, the newest first, would be lost: asked first, `head` being HEAD. */
+  | { kind: 'losing'; upstream: string; head: string; commits: { hash: string; subject: string }[] }
+  /** Reset, losing so many commits; whether local changes saved were put back. */
+  | { kind: 'reset'; upstream: string; lost: number; restored: boolean };
 
 /**
  * HEAD before and after an update or a merge, as IntelliJ's `HashRange`: View Commits shows the
@@ -147,14 +162,14 @@ async function save(
   return { how };
 }
 
-/** Puts saved changes back; says whether it could. */
+/** Puts saved changes back; says whether it could: not at conflicts, which leave them saved too. */
 export function restore(worktree: string, saved: Saved, run: Git): Promise<boolean> {
   return (
     saved.how === 'shelve'
       ? unshelve(worktree, saved.id, run)
       : unstash(worktree, 'stash@{0}', { pop: true, reinstateIndex: true }, run)
   ).then(
-    () => true,
+    (how) => how === 'done',
     () => false,
   );
 }
@@ -175,21 +190,23 @@ const stopped = (resume: Resume): Updated => ({
   resume,
 });
 
+/** A remote branch to update from in the upstream's place; `track`: made the upstream first. */
+export interface UpdateFrom {
+  remote: string;
+  branch: string;
+  track?: boolean;
+}
+
 /**
- * Updates the checked-out branch from its upstream, or from another remote branch (Pull's with
- * `--rebase`, as IntelliJ's); `remote` runs git's remote commands.
+ * The upstream's name, or the remote branch's given, its remote just fetched; or what stops an update
+ * before it starts.
  */
-export async function update(
+async function fetched(
   worktree: string,
-  options: {
-    method: UpdateMethod;
-    save: SaveChanges;
-    from?: { remote: string; branch: string };
-    now?: Date;
-  },
   run: Git,
   remote: Git,
-): Promise<Updated> {
+  from?: UpdateFrom,
+): Promise<string | NotStarted> {
   const state = await unfinished(worktree, run);
   if (state) return { kind: 'unfinished', state };
   let branch: string;
@@ -199,7 +216,7 @@ export async function update(
     return { kind: 'detached' };
   }
   const upstreamRemote =
-    options.from?.remote ??
+    from?.remote ??
     (
       await run(worktree, [
         'for-each-ref',
@@ -208,19 +225,56 @@ export async function update(
       ])
     ).trim();
   if (upstreamRemote === '') return { kind: 'noUpstream', branch };
-  const upstream = options.from
-    ? `refs/remotes/${options.from.remote}/${options.from.branch}`
-    : '@{upstream}';
+  const upstream = from ? `refs/remotes/${from.remote}/${from.branch}` : '@{upstream}';
   // As IntelliJ's: the upstream's remote, all of it.
   await remote(worktree, ['fetch', '--quiet', '--end-of-options', upstreamRemote], {
     GIT_TERMINAL_PROMPT: '0',
   });
+  if (from?.track) await run(worktree, ['branch', `--set-upstream-to=${upstream}`, branch]);
+  return upstream;
+}
+
+/**
+ * How git pulls the checked-out branch, as IntelliJ's Branch Default: its own `branch.<name>.rebase`,
+ * else `pull.rebase`; a merge unless they say to rebase, in any of the ways git has.
+ */
+async function branchDefault(worktree: string, run: Git): Promise<UpdateMethod> {
+  const branch = (await run(worktree, ['symbolic-ref', '--short', 'HEAD'])).trim();
+  const read = (key: string) =>
+    run(worktree, ['config', '--get', key]).then(
+      (value) => value.trim().toLowerCase(),
+      // Not set.
+      () => undefined,
+    );
+  const rebase = (await read(`branch.${branch}.rebase`)) ?? (await read('pull.rebase')) ?? 'false';
+  return ['false', 'no', 'off', '0'].includes(rebase) ? 'merge' : 'rebase';
+}
+
+/**
+ * Updates the checked-out branch from its upstream, or from another remote branch (Pull's with
+ * `--rebase`, as IntelliJ's); `remote` runs git's remote commands.
+ */
+export async function update(
+  worktree: string,
+  options: {
+    method: UpdateMethod | 'branchDefault';
+    save: SaveChanges;
+    from?: UpdateFrom;
+    now?: Date;
+  },
+  run: Git,
+  remote: Git,
+): Promise<Updated> {
+  const upstream = await fetched(worktree, run, remote, options.from);
+  if (typeof upstream !== 'string') return upstream;
   const commits = Number(
     (await run(worktree, ['rev-list', '--count', `HEAD..${upstream}`])).trim(),
   );
   if (commits === 0) return { kind: 'nothing' };
+  const method =
+    options.method === 'branchDefault' ? await branchDefault(worktree, run) : options.method;
   const resume: Resume = {
-    method: options.method,
+    method,
     before: (await run(worktree, ['rev-parse', 'HEAD'])).trim(),
     commits,
   };
@@ -229,7 +283,7 @@ export async function update(
   // A rebase with local changes tries a fast-forward first, which needs nothing saved
   // (IntelliJ's `tryFastForwardMergeForRebaseUpdaters`).
   if (
-    options.method === 'rebase' &&
+    method === 'rebase' &&
     changes.length > 0 &&
     (await run(worktree, ['merge', '--ff-only', upstream]).then(
       () => true,
@@ -238,14 +292,14 @@ export async function update(
   ) {
     return updated(worktree, resume, run);
   }
-  if (await inTheWay(worktree, options.method, changes, upstream, run)) {
+  if (await inTheWay(worktree, method, changes, upstream, run)) {
     const message = savedMessage(options.now ?? new Date());
     resume.saved = await save(worktree, changes, options.save, message, run);
   }
   try {
     await run(
       worktree,
-      options.method === 'merge' ? ['merge', '--no-stat', '-v', upstream] : ['rebase', upstream],
+      method === 'merge' ? ['merge', '--no-stat', '-v', upstream] : ['rebase', upstream],
     );
   } catch (error) {
     if ((await unfinished(worktree, run)) !== undefined) return stopped(resume);
@@ -263,4 +317,43 @@ export async function update(
 export async function continueUpdate(worktree: string, resume: Resume, run: Git): Promise<Updated> {
   if ((await continueOperation(worktree, run)) === 'conflicts') return stopped(resume);
   return updated(worktree, resume, run);
+}
+
+/**
+ * Resets the checked-out branch to its upstream, or `from`, just fetched (Update Project's Reset to
+ * the Remote Branch). Commits it would lose are given back instead, unless `losing` is the HEAD they were agreed
+ * to be lost from. Local changes are kept: saved, as `save` says, only if they're in the way.
+ */
+export async function resetToUpstream(
+  worktree: string,
+  options: { save: SaveChanges; losing?: string; from?: UpdateFrom; now?: Date },
+  run: Git,
+  remote: Git,
+): Promise<ResetToUpstream> {
+  const ref = await fetched(worktree, run, remote, options.from);
+  if (typeof ref !== 'string') return ref;
+  const [head, to, name] = (
+    await Promise.all([
+      run(worktree, ['rev-parse', 'HEAD']),
+      run(worktree, ['rev-parse', ref]),
+      run(worktree, ['rev-parse', '--abbrev-ref', ref]),
+    ])
+  ).map((line) => line.trim()) as [string, string, string];
+  if (head === to) return { kind: 'nothing' };
+  const commits = lines(await run(worktree, ['log', '--format=%H %s', `${to}..${head}`])).map(
+    (line) => ({
+      hash: line.slice(0, line.indexOf(' ')),
+      subject: line.slice(line.indexOf(' ') + 1),
+    }),
+  );
+  if (commits.length > 0 && options.losing !== head) {
+    return { kind: 'losing', upstream: name, head, commits };
+  }
+  const reset = () => resetHead(worktree, 'keep', to, run);
+  // Git resets nothing when local changes are in the way.
+  const restored = await reset().then(
+    () => true,
+    () => preserving(worktree, options.save, 'Update', options.now ?? new Date(), run, reset),
+  );
+  return { kind: 'reset', upstream: name, lost: commits.length, restored };
 }

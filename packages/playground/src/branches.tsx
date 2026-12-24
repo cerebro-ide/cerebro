@@ -19,7 +19,7 @@ import { showDiffWithWorkingTree } from './diff-with-working-tree.js';
 import { isProtected, openPush, pushTag, pushing } from './push.js';
 import { savingAs, smartOperationDialog } from './smart-operation.js';
 import { showUnmergedCommits } from './unmerged-commits.js';
-import { notRestored, updateProject } from './update.js';
+import { notRestored, restoredWithConflicts, updateProject } from './update.js';
 import { resolveConflicts } from './conflicts.js';
 import { saveBeforeGit } from './documents.js';
 import { fetching } from './fetch-pull.js';
@@ -481,7 +481,11 @@ export function setupBranches(
    * them and put them back after (Smart Checkout), overwrite them (Force Checkout), or not check
    * out. Whether it was checked out.
    */
-  const checkoutSmartly = async (host: Host, method: string, params: object) => {
+  const checkoutSmartly = async (
+    host: Host,
+    method: string,
+    params: { path: string; [name: string]: unknown },
+  ) => {
     try {
       await host.request(method, params);
       return true;
@@ -498,7 +502,7 @@ export function setupBranches(
       const { restored } = (await host.request(method, { ...params, save })) as {
         restored: boolean;
       };
-      if (!restored) notRestored('checkout', save);
+      if (!restored) await restoredWithConflicts(params.path, 'checkout', save);
       return true;
     }
   };
@@ -842,9 +846,11 @@ export function setupBranches(
               path: worktree,
               saved: smart.saved,
             });
-            if (back !== true) notRestored('merge', save);
+            if (back !== true) await restoredWithConflicts(worktree, 'merge', save);
           }
-        } else if (smart?.restored === false) notRestored('merge', save);
+        } else if (smart?.restored === false) {
+          await restoredWithConflicts(worktree, 'merge', save);
+        }
         notifications.notify({
           content: result === 'upToDate' ? 'Already up to date' : `Merged ${b.name} to ${into}`,
           // IntelliJ proposes deleting a local branch merged.

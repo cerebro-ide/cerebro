@@ -59,6 +59,11 @@ export type Formatter = (file: {
   range?: { from: number; to: number };
 }) => Promise<{ text: string } | { refused: string; skip?: true }>;
 
+/** Formats a file in Reformat Code's place, as a `Formatter`; undefined to leave it to its language server. */
+export type Reformat = (
+  file: Parameters<Formatter>[0],
+) => Promise<{ text: string } | { refused: string } | undefined>;
+
 /** What a formatting is called, for undo, and what its hint says: the lines changed, or none. */
 export interface FormatWords {
   name: string;
@@ -86,6 +91,8 @@ export interface Editors {
   format(formatter: Formatter, words: FormatWords): void;
   /** Calls `hook` before each file is saved, as IntelliJ's Actions on Save. */
   beforeSave(hook: BeforeSave): Disposable;
+  /** Asks `reformat` before the language server, wherever Reformat Code runs. */
+  onReformat(reformat: Reformat): Disposable;
 }
 
 /** The files and folders selected in the Project view, as plugins reach them. */
@@ -127,6 +134,8 @@ export interface PluginContext {
   readonly selectedFiles: SelectedFiles;
   /** Calls `hook` before each file is saved, as IntelliJ's Actions on Save. */
   beforeSave(hook: BeforeSave): void;
+  /** Asks `reformat` before the language server, wherever Reformat Code runs. */
+  onReformat(reformat: Reformat): void;
   /** Runs `cleanup` when the plugin is removed. */
   onDispose(cleanup: () => void): void;
 }
@@ -232,6 +241,9 @@ export class PluginRegistry {
       },
       beforeSave: (hook) => {
         track(editors.beforeSave(hook));
+      },
+      onReformat: (reformat) => {
+        track(editors.onReformat(reformat));
       },
       onDispose: keep,
     };

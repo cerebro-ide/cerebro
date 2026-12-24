@@ -158,9 +158,15 @@ describe('the window', () => {
       });
       const overlays = () =>
         running.app.evaluate(() => (globalThis as { overlays?: unknown[] }).overlays);
-      await page().keyboard.press(KEYS.darkTheme);
+      /** Quick Switch Scheme's Theme, one chosen. */
+      const theme = async (name: string) => {
+        await page().keyboard.press(KEYS.quickSwitch);
+        await page().locator('.cerebro-menu-item', { hasText: 'Theme' }).click();
+        await page().locator('.cerebro-menu-item', { hasText: name }).click();
+      };
+      await theme('Islands Light');
       await expect.poll(overlays).toEqual([{ color: '#e8eaee', symbolColor: '#1e1f22' }]);
-      await page().keyboard.press(KEYS.darkTheme);
+      await theme('Islands Dark');
       await expect.poll(overlays).toContainEqual({ color: '#25282c', symbolColor: '#d1d3d9' });
     },
   );

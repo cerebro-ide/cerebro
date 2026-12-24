@@ -10,6 +10,7 @@ import { notifications } from '../src/notifications.js';
 import {
   CommitTabs,
   CommitWindow,
+  readShelfOptions,
   setupShelf,
   showCommitTab,
   type Shelf,
@@ -37,6 +38,8 @@ const git = {
   failing: undefined as string | undefined,
   /** The next read of the shelf held until it resolves. */
   holdShelves: undefined as Promise<void> | undefined,
+  /** The files in conflict: unshelving and unstashing say so while there are any. */
+  conflicted: [] as string[],
 };
 const fails = (method: string) => {
   if (git.failing === method) throw new Error(`${method} failed`);
@@ -45,8 +48,20 @@ const done = (method: string) => () => {
   fails(method);
   return null;
 };
+/** Puts changes back: with conflicts, if there are to be. */
+const back = (method: string) => () => {
+  fails(method);
+  return git.conflicted.length > 0 ? 'conflicts' : 'done';
+};
 const host = new FakeHost({
   'git.state': () => ({ conflicts: false }),
+  'git.conflicts': () => ({
+    files: git.conflicted.map((path) => ({ path, yours: 'modified', theirs: 'modified' })),
+  }),
+  'git.acceptSide': () => {
+    git.conflicted = [];
+    return null;
+  },
   'git.changes': ({ from, to }: { from?: string; to?: string }) => {
     fails('git.changes');
     return from === undefined ? git.changes : (git.files[`${from}..${String(to)}`] ?? []);
@@ -66,11 +81,13 @@ const host = new FakeHost({
     return git.stashes;
   },
   'git.shelve': done('git.shelve'),
-  'git.unshelve': done('git.unshelve'),
+  'git.unshelve': back('git.unshelve'),
+  'git.unshelved': done('git.unshelved'),
   'git.deleteShelf': done('git.deleteShelf'),
+  'git.restoreShelf': done('git.restoreShelf'),
   'git.renameShelf': done('git.renameShelf'),
   'git.stash': done('git.stash'),
-  'git.unstash': done('git.unstash'),
+  'git.unstash': back('git.unstash'),
   'git.dropStash': done('git.dropStash'),
   'git.clearStashes': done('git.clearStashes'),
   'git.branches': () => {
@@ -462,6 +479,37 @@ describe('the Shelf tab', () => {
     await expect.poll(() => reads('git.shelves')).toBe(read + 3);
   });
 
+  it('resolves the conflicts of a list unshelved, which then leaves the shelf', async () => {
+    git.shelves = [SHELF, { ...SHELF, id: 's2', message: 'Other' }];
+    await showTab('Shelf');
+    await userEvent.click(row('shelf:s1'));
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(row('shelf:s2'));
+    await userEvent.keyboard('{/Shift}');
+    // Closed with some left: the list stays, and the next isn't tried.
+    git.conflicted = ['src/a.ts'];
+    commands.execute('shelf.unshelveSilently', FROM_SHELF);
+    expect((await dialog()).textContent).toContain(
+      'The changes shelved as “Half done” conflict with the files:',
+    );
+    const read = reads('git.shelves');
+    await press('Close');
+    await expect.poll(() => reads('git.shelves')).toBe(read + 1);
+    expect(notifications.all.get(0)).toMatchObject({
+      title: 'Unshelved with conflicts',
+      content: 'There are pending unresolved conflicts. “Half done” is still on the shelf.',
+    });
+    expect(host.params('git.unshelve')).toHaveLength(1);
+    expect(host.params('git.unshelved')).toEqual([]);
+    // Resolved: it leaves the shelf, and the next is unshelved.
+    commands.execute('shelf.unshelveSilently', FROM_SHELF);
+    await dialog();
+    await press('Accept Theirs');
+    await expect.poll(() => host.params('git.unshelve')).toHaveLength(3);
+    expect(host.params('git.unshelved')).toEqual([{ path: wt, id: 's1' }]);
+    expect(host.params('git.unshelve')[2]).toEqual({ path: wt, id: 's2' });
+  });
+
   it('makes a patch of a list, or of a file in it, under the list’s message, as IntelliJ’s', async () => {
     await showTab('Shelf');
     await userEvent.click(row('shelf:s1'));
@@ -511,10 +559,12 @@ describe('the Shelf tab', () => {
     expect(buttons().map((b) => b.getAttribute('aria-label'))).toEqual([
       'Unshelve Silently',
       'Show Diff',
+      'View Options',
       'Expand All',
       'Collapse All',
     ]);
-    const [silently, diff, expand, collapse] = buttons() as [
+    const [silently, diff, view, expand, collapse] = buttons() as [
+      HTMLButtonElement,
       HTMLButtonElement,
       HTMLButtonElement,
       HTMLButtonElement,
@@ -542,6 +592,7 @@ describe('the Shelf tab', () => {
       return text;
     };
     expect(await tooltip(silently)).toContain('Ctrl+Alt+U');
+    expect(await tooltip(view)).toBe('View Options');
     expect(await tooltip(expand)).toBe('Expand All');
     // Without asking: that file, as Unshelve would.
     await userEvent.click(silently);
@@ -551,18 +602,118 @@ describe('the Shelf tab', () => {
     expect(document.querySelector('.cerebro-dialog')).toBeNull();
   });
 
-  it('deletes a list, once agreed', async () => {
+  it('deletes a list, which Undo puts back', async () => {
     await showTab('Shelf');
     await userEvent.click(row('shelf:s1'));
-    commands.execute('shelf.delete');
-    expect(await dialogText()).toBe('Delete the changes shelved as “Half done”?');
-    await press('Cancel');
     commands.execute('shelf.delete', FROM_SHELF);
-    await press('Delete');
     await expect.poll(() => host.params('git.deleteShelf')).toEqual([{ path: wt, id: 's1' }]);
+    await expect.poll(() => notifications.all.get(0)?.title).toBe('Shelved changes deleted');
+    expect(notifications.all.get(0)?.content).toBe(
+      'The changes shelved as “Half done” can be put back for a week, from the shelf’s Recently Deleted.',
+    );
+    notifications.all.get(0)?.actions[0]?.run();
+    await expect.poll(() => host.params('git.restoreShelf')).toEqual([{ path: wt, id: 's1' }]);
     // Stash's commands aren't the shelf's.
     expect(commands.isEnabled('stash.drop', FROM_SHELF)).toBe(false);
     expect(commands.isEnabled('stash.clear', FROM_SHELF)).toBe(false);
+  });
+
+  it('shows the recently deleted lists, to restore or delete for good', async () => {
+    git.shelves = [
+      { ...SHELF, id: 'd1', message: 'Gone', deleted: 1 },
+      { ...SHELF, id: 'd2', message: 'Gone last', deleted: 2 },
+    ];
+    // With nothing on the shelf, its tab isn't there until they show, as Show Shelf makes them.
+    mount();
+    await expect.poll(() => commands.isEnabled('vcs.showShelf')).toBe(true);
+    expect(tabs()).not.toContain('Shelf');
+    commands.execute('vcs.showShelf');
+    await expect.poll(tabs).toContain('Shelf');
+    expect(readShelfOptions().showDeleted).toBe(true);
+    await expect.poll(() => row('deleted')).not.toBeNull();
+    expect(row('deleted').textContent).toBe('Recently Deleted2');
+    // The group itself isn't one.
+    await userEvent.click(row('deleted'));
+    expect(commands.isEnabled('shelf.restore', FROM_SHELF)).toBe(false);
+    expect(commands.isEnabled('shelf.delete', FROM_SHELF)).toBe(false);
+    await userEvent.dblClick(row('deleted'));
+    await expect.poll(() => row('shelf:d1')).not.toBeNull();
+    // The latest deleted first.
+    const keys = [...document.querySelectorAll<HTMLElement>('.cerebro-tree-row')];
+    expect(keys.map((r) => r.dataset.key)).toEqual(['deleted', 'shelf:d2', 'shelf:d1']);
+    await userEvent.click(row('shelf:d1'), { button: 'right' });
+    const items = await menuItems();
+    expect(items).toContain('Restore');
+    await closeAll();
+    await userEvent.click(row('shelf:d1'));
+    expect(commands.isEnabled('shelf.unshelve', FROM_SHELF)).toBe(false);
+    expect(commands.isEnabled('shelf.rename', FROM_SHELF)).toBe(false);
+    commands.execute('shelf.restore', FROM_SHELF);
+    await expect.poll(() => host.params('git.restoreShelf')).toEqual([{ path: wt, id: 'd1' }]);
+    commands.execute('shelf.delete', FROM_SHELF);
+    expect(await dialogText()).toBe('Delete the changes shelved as “Gone” for good?');
+    await press('Cancel');
+    expect(host.params('git.deleteShelf')).toEqual([]);
+    const said = notifications.all.length;
+    const read = reads('git.shelves');
+    commands.execute('shelf.delete', FROM_SHELF);
+    await press('Delete');
+    await expect.poll(() => host.params('git.deleteShelf')).toEqual([{ path: wt, id: 'd1' }]);
+    await expect.poll(() => reads('git.shelves')).toBe(read + 1);
+    expect(notifications.all.length).toBe(said);
+    // Off again, the tab goes.
+    commands.execute('shelf.showDeleted', FROM_SHELF);
+    await expect.poll(tabs).not.toContain('Shelf');
+    expect(readShelfOptions()).toEqual({ byDirectory: false, showDeleted: false });
+  });
+
+  it('groups a list’s files by directory, a folder standing for its files', async () => {
+    git.files['b1..c1'] = [
+      { path: 'src/a.ts', status: 'modified' },
+      { path: 'src/c.ts', status: 'renamed', from: 'old.ts' },
+      { path: 'top.ts', status: 'modified' },
+    ];
+    await showTab('Shelf');
+    await userEvent.click(
+      document.querySelector('[aria-label="Shelf"] [aria-label="View Options"]') as Element,
+    );
+    expect(await menuItems()).toEqual(['Directory', 'Recently Deleted']);
+    // Not kept, where nothing can be: it applies all the same.
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    await userEvent.click(document.querySelector('.cerebro-menu-item') as Element);
+    setItem.mockRestore();
+    expect(commands.isChecked('shelf.groupByDirectory')).toBe(true);
+    await userEvent.dblClick(row('shelf:s1'));
+    await expect.poll(() => row('shelf:s1:src/')).not.toBeNull();
+    expect(row('shelf:s1:src/').textContent).toBe('src2 files');
+    await userEvent.dblClick(row('shelf:s1:src/'));
+    await expect.poll(() => row('shelf:s1:src/a.ts')).not.toBeNull();
+    // Its diff goes through all the list's files.
+    await userEvent.dblClick(row('shelf:s1:src/a.ts'));
+    expect(opened.at(-1)?.id).toBe('diff@b1..c1:src/a.ts');
+    expect(chains.at(-1)).toEqual(['src/a.ts', 'src/c.ts', 'top.ts']);
+    await userEvent.click(row('shelf:s1:src/'));
+    commands.execute('shelf.showDiff', FROM_SHELF);
+    expect(chains.at(-1)).toEqual(['src/a.ts', 'src/c.ts']);
+    // A file selected with its folder counts once.
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('shelf:s1:src/a.ts'));
+    await userEvent.keyboard('{/Control}');
+    commands.execute('shelf.unshelveSilently', FROM_SHELF);
+    await expect
+      .poll(() => host.params('git.unshelve'))
+      .toEqual([{ path: wt, id: 's1', files: ['src/a.ts', 'old.ts', 'src/c.ts'] }]);
+    commands.execute('shelf.groupByDirectory', FROM_SHELF);
+    await expect.poll(() => row('shelf:s1:src/')).toBeNull();
+  });
+
+  it('starts with the View Options off where what’s kept can’t be read', () => {
+    localStorage.setItem('cerebro.shelf.view', '{');
+    expect(readShelfOptions()).toEqual({ byDirectory: false, showDeleted: false });
+    localStorage.removeItem('cerebro.shelf.view');
+    expect(readShelfOptions()).toEqual({ byDirectory: false, showDeleted: false });
   });
 
   it('renames a list in its row, as IntelliJ’s: Enter keeps it; Escape or leaving doesn’t', async () => {
@@ -635,6 +786,19 @@ describe('the Shelf tab', () => {
       { path: wt, id: 's1', files: ['src/a.ts'] },
       { path: wt, id: 's2' },
     ]);
+    // A file of each: each list's own.
+    await userEvent.dblClick(row('shelf:s2'));
+    await expect.poll(() => row('shelf:s2:src/a.ts')).not.toBeNull();
+    await userEvent.click(row('shelf:s1:src/a.ts'));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('shelf:s2:src/a.ts'));
+    await userEvent.keyboard('{/Control}');
+    commands.execute('shelf.unshelveSilently', FROM_SHELF);
+    await expect.poll(() => host.params('git.unshelve')).toHaveLength(6);
+    expect(host.params('git.unshelve').slice(4)).toEqual([
+      { path: wt, id: 's1', files: ['src/a.ts'] },
+      { path: wt, id: 's2', files: ['src/a.ts'] },
+    ]);
     await userEvent.click(row('shelf:s1'));
     await userEvent.keyboard('{Control>}');
     await userEvent.click(row('shelf:s2'));
@@ -642,8 +806,6 @@ describe('the Shelf tab', () => {
     // The first failing: said so, the rest left.
     git.failing = 'git.deleteShelf';
     commands.execute('shelf.delete', FROM_SHELF);
-    expect(await dialogText()).toBe('Delete the changes of 2 shelved lists?');
-    await press('Delete');
     expect(await dialogText()).toBe('git.deleteShelf failed');
     expect(host.params('git.deleteShelf')).toEqual([{ path: wt, id: 's1' }]);
   });
@@ -700,6 +862,33 @@ describe('the Stash tab', () => {
     await userEvent.click(row('stash:h0'));
     await userEvent.keyboard('{Enter}{/Control}');
     expect(host.params('git.unstash')).toHaveLength(3);
+  });
+
+  it('resolves the conflicts of a stash put back, saying it’s kept', async () => {
+    await showTab('Stash');
+    await userEvent.click(row('stash:h1'));
+    const title = () => notifications.all.get(0)?.title;
+    const pop = async (command: string, press_: string) => {
+      git.conflicted = ['src/a.ts'];
+      const read = reads('git.stashes');
+      commands.execute(command, FROM_STASH);
+      expect((await dialog()).textContent).toContain(
+        'The changes stashed as “Older” conflict with the files:',
+      );
+      await press(press_);
+      await expect.poll(() => reads('git.stashes')).toBe(read + 1);
+    };
+    await pop('stash.apply', 'Close');
+    expect(title()).toBe('Unstashed with conflicts');
+    // Applied, it's kept as asked: nothing to say. Popped, it's kept as git does.
+    const before = notifications.all.length;
+    await pop('stash.apply', 'Accept Yours');
+    expect(notifications.all.length).toBe(before);
+    await pop('stash.pop', 'Accept Yours');
+    expect(notifications.all.get(0)).toMatchObject({
+      title: 'Unstashed',
+      content: 'It had conflicts, so “Older” is still in the stash.',
+    });
   });
 
   it('applies by Cmd+Enter on macOS too', async () => {

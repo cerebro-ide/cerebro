@@ -42,6 +42,7 @@ function registry() {
         focused: () => undefined,
         format: () => undefined,
         beforeSave: () => ({ dispose: () => undefined }),
+        onReformat: () => ({ dispose: () => undefined }),
       },
     }),
   };

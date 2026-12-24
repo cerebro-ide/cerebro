@@ -407,6 +407,7 @@ it('updates the project from the upstream, after asking how, as IntelliJ’s', a
   expect(await dialog.locator('label').allTextContents()).toEqual([
     'Merge',
     'Rebase',
+    'Branch Default',
     "Don't show again",
   ]);
   await dialog.locator('.cerebro-dialog__button', { hasText: 'OK' }).click();

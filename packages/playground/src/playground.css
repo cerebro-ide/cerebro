@@ -2524,6 +2524,11 @@ body,
   gap: 8px;
 }
 
+/* Under Update Project's two ways to update. */
+.playground-update__silent {
+  margin-top: 12px;
+}
+
 /* A binary file's sides: which it is, whose, and its size. */
 .playground-merge__sides {
   display: grid;

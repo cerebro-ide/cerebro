@@ -11,8 +11,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  acceptSide,
   clearStashes,
   deleteShelf,
+  listAllShelves,
+  restoreShelf,
   renameShelf,
   dropStash,
   EMPTY_TREE,
@@ -20,11 +23,14 @@ import {
   type Git,
   listChanges,
   listChangesBetween,
+  listConflicts,
   listShelves,
   listStashes,
+  mergeRevisions,
   shelve,
   stash,
   unshelve,
+  unshelved,
   unstash,
 } from '../src/index.js';
 
@@ -133,14 +139,136 @@ describe('the shelf', () => {
     await expect(unshelve(repo, id, git)).rejects.toThrow(`No shelved changes ${id}`);
   });
 
-  it('keeps a list shelved when it doesn’t apply to the files as they are', async () => {
+  it('merges a list that doesn’t apply, its conflicts left for the dialog, and the list shelved', async () => {
     const repo = repository('conflict');
+    run(repo, 'config', 'core.autocrlf', 'false');
+    writeFileSync(join(repo, 'a.txt'), 'shelved');
+    writeFileSync(join(repo, 'b.txt'), 'b shelved');
+    writeFileSync(join(repo, 'new.txt'), 'new shelved');
+    const id = await shelve(repo, await listChanges(repo), 'Aside', git);
+    // Changed since, uncommitted; and one there untracked that the list adds.
+    writeFileSync(join(repo, 'a.txt'), 'changed since');
+    writeFileSync(join(repo, 'new.txt'), 'new since');
+    writeFileSync(join(repo, 'c.txt'), 'c since');
+    expect(await unshelve(repo, id, git)).toBe('conflicts');
+    expect((await listConflicts(repo, git)).files).toEqual([
+      { path: 'a.txt', yours: 'modified', theirs: 'modified' },
+      { path: 'new.txt', yours: 'modified', theirs: 'modified' },
+    ]);
+    expect(await mergeRevisions(repo, 'a.txt', git)).toEqual({
+      binary: false,
+      base: 'a',
+      yours: 'changed since',
+      theirs: 'shelved',
+    });
+    expect(read(repo, 'a.txt')).toContain('<<<<<<< Local changes');
+    expect(read(repo, 'a.txt')).toContain('>>>>>>> Shelved changes');
+    // The rest is applied, the index's other files untouched, and the list is still there.
+    expect(read(repo, 'b.txt')).toBe('b shelved');
+    expect(read(repo, 'c.txt')).toBe('c since');
+    expect(run(repo, 'diff', '--cached', '--name-only', '--diff-filter=u')).toBe('');
+    expect(await listShelves(repo, git)).toHaveLength(1);
+    // Not again before they're resolved.
+    await expect(unshelve(repo, id, git)).rejects.toThrow('patch');
+    await acceptSide(repo, ['a.txt'], 'yours', git);
+    expect(read(repo, 'a.txt')).toBe('changed since');
+    await acceptSide(repo, ['new.txt'], 'theirs', git);
+    expect(read(repo, 'new.txt')).toBe('new shelved');
+    await unshelved(repo, id, git);
+    expect(await listShelves(repo, git)).toEqual([]);
+  });
+
+  it('merges what doesn’t apply as a patch without conflicts, or some of a list’s files alone', async () => {
+    const repo = repository('merges');
+    writeFileSync(join(repo, 'a.txt'), 'shelved');
+    writeFileSync(join(repo, 'b.txt'), 'b shelved');
+    const id = await shelve(repo, await listChanges(repo), 'Aside', git);
+    // One is as the list has it already: no patch applies, and there's nothing to merge.
+    writeFileSync(join(repo, 'a.txt'), 'shelved');
+    writeFileSync(join(repo, 'b.txt'), 'b since');
+    expect(await unshelve(repo, id, git, ['a.txt'])).toBe('done');
+    expect(read(repo, 'b.txt')).toBe('b since');
+    expect(await unshelve(repo, id, git, ['b.txt'])).toBe('conflicts');
+    expect((await listConflicts(repo, git)).files.map((f) => f.path)).toEqual(['b.txt']);
+  });
+
+  it('leaves a file deleted since in conflict, as the list has it', async () => {
+    const repo = repository('deleted-since');
     writeFileSync(join(repo, 'a.txt'), 'shelved');
     const id = await shelve(repo, await listChanges(repo), 'Aside', git);
-    writeFileSync(join(repo, 'a.txt'), 'changed since');
-    await expect(unshelve(repo, id, git)).rejects.toThrow();
-    expect(read(repo, 'a.txt')).toBe('changed since');
+    rmSync(join(repo, 'a.txt'));
+    expect(await unshelve(repo, id, git)).toBe('conflicts');
+    expect((await listConflicts(repo, git)).files).toEqual([
+      { path: 'a.txt', yours: 'deleted', theirs: 'modified' },
+    ]);
+    expect(read(repo, 'a.txt')).toBe('shelved');
+  });
+
+  it('keeps what’s deleted for a week, to restore or delete for good', async () => {
+    const repo = repository('deleted');
+    const DAY = 24 * 60 * 60 * 1000;
+    const aside = async (text: string) => {
+      writeFileSync(join(repo, 'a.txt'), text);
+      return shelve(repo, await listChanges(repo), text, git);
+    };
+    const all = async () =>
+      (await listAllShelves(repo, git)).map((s) => [s.message, s.deleted] as const);
+    const one = await aside('one');
+    const at = Date.now();
+    await deleteShelf(repo, one, git, () => at);
+    expect(await all()).toEqual([['one', at]]);
+    expect(await listShelves(repo, git)).toEqual([]);
+    // Not on the shelf, it can't be unshelved; restored, it can.
+    await expect(unshelve(repo, one, git)).rejects.toThrow('No shelved changes');
+    await restoreShelf(repo, one, git);
+    expect(await all()).toEqual([['one', undefined]]);
+    await expect(restoreShelf(repo, one, git)).rejects.toThrow(`No deleted shelved changes ${one}`);
+    await unshelve(repo, one, git);
+    expect(await all()).toEqual([['one', expect.any(Number)]]);
+    // Deleted there, for good.
+    await deleteShelf(repo, one, git);
+    expect(await all()).toEqual([]);
+    await expect(deleteShelf(repo, one, git)).rejects.toThrow(`No shelved changes ${one}`);
+    // Older than a week, it goes as another is deleted.
+    const old = await aside('old');
+    await deleteShelf(repo, old, git, () => at);
+    const kept = await aside('kept');
+    await deleteShelf(repo, kept, git, () => at + 6 * DAY);
+    expect(await all()).toHaveLength(2);
+    const last = await aside('last');
+    await deleteShelf(repo, last, git, () => at + 8 * DAY);
+    expect((await all()).map(([message]) => message).sort()).toEqual(['kept', 'last']);
+  });
+
+  it('says why when git can’t merge a list either, nothing changed', async () => {
+    const repo = repository('no-merge');
+    writeFileSync(join(repo, 'a.txt'), 'shelved');
+    const id = await shelve(repo, await listChanges(repo), 'Aside', git);
+    writeFileSync(join(repo, 'a.txt'), 'since');
+    const failing: Git = (cwd, args, env, input) =>
+      args[0] === 'merge-recursive'
+        ? Promise.reject(new Error('no merge'))
+        : git(cwd, args, env, input);
+    await expect(unshelve(repo, id, failing)).rejects.toThrow('no merge');
+    expect(read(repo, 'a.txt')).toBe('since');
     expect(await listShelves(repo, git)).toHaveLength(1);
+  });
+
+  it('says a stash left conflicts, keeping it; and git’s words when it can’t be applied', async () => {
+    const repo = repository('stash-conflict');
+    writeFileSync(join(repo, 'a.txt'), 'stashed');
+    await stash(repo, 'Aside', { keepIndex: false, includeUntracked: false }, as);
+    writeFileSync(join(repo, 'a.txt'), 'since');
+    const pop = () => unstash(repo, 'stash@{0}', { pop: true, reinstateIndex: false }, as);
+    // Uncommitted changes in its way: git refuses.
+    await expect(pop()).rejects.toThrow('overwritten');
+    run(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'since');
+    expect(await pop()).toBe('conflicts');
+    expect(await listStashes(repo, git)).toHaveLength(1);
+    // Already in conflict: git's words, not these conflicts as the stash's.
+    await expect(pop()).rejects.toThrow();
+    await acceptSide(repo, ['a.txt'], 'theirs', git);
+    expect(read(repo, 'a.txt')).toBe('stashed');
   });
 
   it('unshelves a change at a file’s start after lines are added above it', async () => {
@@ -206,6 +334,12 @@ describe('the shelf', () => {
     expect(await listChangesBetween(repo, base, commit)).toEqual([
       { path: 'a.txt', status: 'modified' },
     ]);
+    // Those taken are a list of their own, recently deleted.
+    const [taken] = (await listAllShelves(repo, git)).filter((s) => s.deleted !== undefined);
+    expect(taken).toMatchObject({ message: 'Aside', base });
+    expect(
+      (await listChangesBetween(repo, base, taken?.commit as string)).map((c) => c.path).sort(),
+    ).toEqual(['moved.txt', 'new.txt']);
     await unshelve(repo, id, git, ['a.txt']);
     expect(read(repo, 'a.txt')).toBe('changed');
     expect(await listShelves(repo, git)).toEqual([]);

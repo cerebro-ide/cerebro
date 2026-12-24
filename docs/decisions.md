@@ -1719,14 +1719,16 @@ aside, and back.
   checkbox, and a Comment that names the shelved list. It starts with the files right-clicked
   checked, or else those going into the commit. Shelving keeps the files' changes and takes them
   back to their last commit; added and untracked files are deleted, as IntelliJ's. Unshelve…
-  (Ctrl/Cmd+Shift+U) applies them again and takes the list off the shelf; Delete deletes it.
+  (Ctrl/Cmd+Shift+U) applies them again and takes the list off the shelf; Delete deletes it (kept a
+  week, see Recently Deleted below).
 - **Kept as git commits, not IntelliJ's patch files** (Claude's choice, open to change): each
   shelved list is a commit of the last commit's files with the shelved ones as they were, made
   through a temporary index (the real one is untouched), kept by a ref under
   `refs/worktree/cerebro/shelf/`, where Cerebro keeps its refs. Git keeps it from
   garbage collection, other worktrees don't see it, and renames and binary files come back
   whole (`git diff --binary -M`, then `git apply`; renames measured, binary files a claim). If it doesn't apply (a file changed since in the
-  same place), nothing changes and the list stays shelved (measured, in the host's tests).
+  same place), it's merged into the files instead (see below; until 2026-12-24 nothing changed and
+  the list stayed shelved).
   `git apply -C1` (changed 2026-11-13, from `-C2` the same day): a hunk applies where its lines
   moved to, with one line around it rather than three if it must; without it, git anchored a hunk
   at line 1 to the file's start, so a line added above it failed the unshelve (measured, git 2.43;
@@ -1797,9 +1799,35 @@ aside, and back.
     IntelliJ's (a claim).
   - Below the stashes, Apply (the default) and Pop for the stash selected, as the menu's; Ctrl+Enter
     (and Cmd+Enter on macOS) applies, as IntelliJ's, whose key is the Commit window's.
-- **Not yet:** merging when an unshelve or unstash conflicts (it fails, and says why); IntelliJ's Unshelve dialog's options (it asks to confirm
-  instead); Unstash's View; the Shelf toolbar's View Options (Group By, Show Recently Deleted),
-  which the shelf's tree would need grouping and a bin for.
+- **Conflicts are merged** (added 2026-12-24), as IntelliJ's (its merge for a shelved patch that
+  doesn't apply, and `UnstashConflictResolver`: claims, not checked): the Conflicts dialog opens over
+  the files in conflict, as for a merge. Claude's choices, open to change:
+  - **Git merges a shelved list too** (`git merge-recursive`, as `git stash apply` does), from the
+    list's last commit, with the files as they are on disk as the local side: uncommitted changes
+    are merged with, not in the way (measured, in the host's tests). `git apply --3way` was
+    rejected: its documentation says it implies `--index`, which wants the files to match it. It
+    works on a copy of the index; the real one is given the files in conflict alone.
+  - **A list leaves the shelf once its conflicts are resolved**, as it does when it applies. Closed
+    with some left, it stays, said in a notification, and other lists chosen with it aren't tried.
+  - **A stash popped with conflicts is kept**, as git keeps it, also once they're resolved, which a
+    notification says. One that uncommitted changes are in the way of still fails with git's words.
+  - **A Smart Checkout's, Merge's and Reset's changes, and an update's,** put back with conflicts
+    open the same dialog, and stay on the shelf or in the stash, said so.
+  - The merge window calls the sides "Local Changes" and "Changes put back" when nothing is under
+    way (it said IntelliJ's "Your version" and "Changes from server"; no server is involved).
+- **Recently Deleted, and the shelf's View Options** (added 2026-12-24), as IntelliJ's (their names
+  and what they do from memory: claims):
+  - A list deleted, or unshelved, is kept for a week, by a ref under
+    `refs/worktree/cerebro/shelf-deleted/`; those there longer go as the next one comes. Some files
+    unshelved from a list are a list of their own there.
+  - View Options, in the shelf's toolbar: Show, Recently Deleted (off to start with), a group last in
+    the tree, the latest deleted first, whose lists have Restore, Show Diff and Delete, for good; and
+    Group By, Directory (off to start with, as the tab was), a folder standing for its files.
+  - Delete no longer asks, as Undo in its notification puts the list back; deleting for good asks.
+  - With nothing else on the shelf the tab shows only while the recently deleted do; Show Shelf
+    turns them on then (Claude's choices, open to change).
+- **Not yet:** IntelliJ's Unshelve dialog's options (it asks to confirm
+  instead); Unstash's View.
 
 ## Committing from the Commit tool window (2026-11-02)
 
@@ -3081,6 +3109,13 @@ are open to change.
   (added 2026-12-24), as Reformat Code is ("Actions on Save"): the same dialog, though only whole files.
   A file Prettier has no parser for, or that's ignored, is passed over; one with a syntax error is said.
   The plugin API gains the view's selection (`selectedFiles`) for it.
+- **Run on 'Reformat Code' action** (added 2026-12-24), WebStorm's (its name is from memory, a claim):
+  Reformat Code formats the files Run for files names with the project's Prettier, not their language
+  server: in an editor, on files and folders, on save and before a commit. A project with Prettier
+  has its style, which a server's formatting would undo. On to start with (Claude's, open to change):
+  where there's no Prettier, or it doesn't take the file, the language server formats as before. A
+  part of a file is formatted only in the languages Prettier can (JavaScript, TypeScript, JSON: a
+  part of a style sheet or of Markdown stays as it is, measured). The plugin API gains `onReformat`.
 - **A plugin, through the plugin API alone** (`prettier-plugin.ts`), with its host half in the host
   (`prettier.format`) until plugins can bring host code of their own. The API gains settings and
   their pages, a file's settings and host, the focused editor (`fileIn`, `formatIn` in `ui-editor`:
@@ -3091,7 +3126,7 @@ are open to change.
   storage, as the settings are. One that failed to start says why, and is tried again when Apply is
   pressed.
 - **Not yet:**
-  - Run on 'Reformat Code' action, and Run on paste.
+  - Run on paste.
   - IntelliJ's Prettier status bar widget, and its check of the package's version.
   - The Plugins page's Marketplace tab, a search field, and plugins loaded from disk.
 
@@ -4881,7 +4916,11 @@ Claude's, open to change.
 - **Zen Mode** is both, the toolbar away until the pointer's at the screen's top edge.
 - They're kept between runs. **Keys:** Ctrl+Cmd+F for Full Screen on macOS (a claim, from memory);
   VS Code's Ctrl+K Z for Zen Mode in its keymaps; none else, as WebStorm's documentation gives none.
-- **Not yet:** Presentation and Compact modes; Quick Switch Scheme's View Mode; showing the status
+- **Quick Switch Scheme…** (added 2026-12-24), in View, with IntelliJ's Ctrl+`: a "Switch" popup of
+  Theme, Keymap and View Mode, numbered, what's in use checked. Its words and order are from memory, a
+  claim; IntelliJ's code style and editor colour schemes aren't there, as Cerebro has none. Ctrl+`
+  was Dark Theme's until there was this; Dark Theme keeps its keys in VS Code's keymaps.
+- **Not yet:** Presentation and Compact modes; showing the status
   bar, the stripes or the toolbar each on its own.
 
 ## The editor's tabs, as Settings say (2026-12-23)
@@ -7532,17 +7571,18 @@ are from its source (`GitUpdateProcess`, `GitMergeUpdater`, `GitRebaseUpdater`,
   either: its Ctrl+T is Go to Symbol in Workspace (Cerebro's choice, open to change). And the Push
   dialog's banner, when the remote has diverged, has IntelliJ's Update project…, which closes the
   dialog and updates.
-- **The dialog,** IntelliJ's "Update Project": Merge or Rebase (the setting's value to start with;
+- **The dialog,** IntelliJ's "Update Project": Merge, Rebase or Branch Default (the setting's value to start with;
   the choice is kept), with Don't show again. After that, it updates with the setting's method
   without asking, until Version Control → "Show options before update" is ticked again (IntelliJ's
   Show options before: Update, on its Confirmation page).
-- **Settings,** IntelliJ's, with its defaults: Version Control → Git's "Update method" (Merge or
-  Rebase; IntelliJ's Branch Default isn't there yet) and "Clean working tree using" (Shelve, or
+- **Settings,** IntelliJ's, with its defaults: Version Control → Git's "Update method" (Merge,
+  Rebase, or since 2026-12-24 Branch Default: as git pulls the branch, by its
+  `branch.<name>.rebase`, else `pull.rebase`, else a merge) and "Clean working tree using" (Shelve, or
   Stash). Global, as Use credential helper is (Cerebro's choice, open to change: IntelliJ keeps
   them by project).
 - **What it does,** as IntelliJ's `GitUpdateProcess`, in the host (`update.ts`):
-  - it won't start during a merge or a rebase, or with files unmerged; nor in a detached HEAD, nor
-    on a branch with no upstream;
+  - it won't start during a merge or a rebase, or with files unmerged; nor in a detached HEAD; on a
+    branch with no upstream it asks for one (below);
   - it fetches the upstream's remote, all of it, as IntelliJ's, with the same login as Push (see
     "Logging in to remotes"); with nothing new upstream, it stops there;
   - local changes in the way are saved first under IntelliJ's message ("Uncommitted changes before
@@ -7560,7 +7600,7 @@ are from its source (`GitUpdateProcess`, `GitMergeUpdater`, `GitRebaseUpdater`,
 - **How it went,** in IntelliJ's words: "2 files updated in 1 commit", with View Commits (below);
   "Nothing to update"; "Cannot update" with why ("You have unfinished merge. These
   conflicts must be resolved before update.", and its rebase's and unmerged files' words, "main has
-  no tracked branch"); "Cannot Update: No Current Branch"; "Update failed" with git's words. When
+  no tracked branch" where there's no remote branch to choose); "Cannot Update: No Current Branch"; "Update failed" with git's words. When
   saved changes didn't go back over the update: "Local changes were not restored", "Before update
   your uncommitted changes were saved to shelf." (or stash), with View saved changes…, which shows
   the Commit window's Shelf or Stash tab. Errors stay, as IntelliJ's sticky balloons.
@@ -7582,9 +7622,19 @@ are from its source (`GitUpdateProcess`, `GitMergeUpdater`, `GitRebaseUpdater`,
   alone. IntelliJ opens a Log tab of its own for each, by itself unless Advanced Settings say not
   (`git.update.info.auto.open.enabled`); here the one Log shows it, when asked (Claude's choice, open
   to change: a second Log is a tab beside it, not here yet).
-- **Not yet:** Reset to the Remote Branch
-  (the dialog's left button), Branch Default, Choose upstream branch (on "no tracked branch"),
-  the warning before rebasing published commits, and several repositories at once. (Unshelving a
+- **Reset to the Remote Branch** (added 2026-12-24), the dialog's left button, for a branch rewritten
+  on its remote: the upstream's remote is fetched and the branch put where the upstream is. When it
+  has commits the upstream hasn't, they're listed first and it asks, as they'd be lost; if HEAD moves
+  while it asks, it asks again. Local changes are kept, saved and put back only where they're in the
+  way (`git reset --keep`, then as Smart Reset). The details are Claude's, open to change; Don't show
+  again went from the dialog's foot to under the two ways to update, to make room.
+- **Choose Upstream Branch** (added 2026-12-24), on a branch with no tracked branch, as IntelliJ's
+  (that it asks; its look and words are Claude's): the remote branch to update from, suggested as
+  it's typed, and Set as the tracked branch. It starts with the remote branch of the same name, else
+  main or master. Tracking is ticked to start with only for the same name's: a side branch updated
+  from main shouldn't push there from then on. It's set once the fetch has gone through. Reset to
+  the Remote Branch asks it too. Claude's choices, open to change.
+- **Not yet:** the warning before rebasing published commits, and several repositories at once. (Unshelving a
   hunk whose lines moved, left out before, applies since 2026-11-13: decision "The shelf and the stash".)
 
 ## Reformat Code (2026-11-04)
@@ -8063,7 +8113,7 @@ Step 1 of the backlog's "Keymaps" (Ido: "Keymaps I want the most common in both 
   - Three keys differ from the earlier defaults, as IntelliJ's file has them: Group by Directory is
     Ctrl+Alt+P (not Ctrl+P), New File is New Scratch File's Ctrl+Alt+Shift+Insert (changed
     2026-11-14: they're New Scratch File's own now, decision "Scratch files"), and Dark Theme
-    takes Quick Switch Scheme's Ctrl+`. The defaults stay, for commands no keymap names (a
+    took Quick Switch Scheme's Ctrl+` (until 2026-12-24, when that one was added). The defaults stay, for commands no keymap names (a
     plugin's).
 - **In `@cerebro-ide/commands`,** a keymap is a `KeymapPreset`: the keys of the commands it names,
   with explicit modifiers, and an optional parent for the rest. The bindings in effect are the

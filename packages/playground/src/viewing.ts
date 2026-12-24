@@ -6,7 +6,8 @@ import { effect, signal } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { globalSettings } from './settings.js';
 
-const MENU = 'main/view/appearance';
+/** View → Appearance: the modes. */
+export const APPEARANCE_MENU = 'main/view/appearance';
 const KEY = 'cerebro.viewing';
 
 /** The editor's alone, unless null: having hid the tool windows, to be shown again after, if `HID`. */
@@ -53,7 +54,7 @@ export function setupViewing({ commands, menus }: MenuServices, tools: ToolWindo
         set(!is());
       },
     });
-    menus.contribute({ menu: MENU, item: { command: `view.${id}` }, group: 'a-modes' });
+    menus.contribute({ menu: APPEARANCE_MENU, item: { command: `view.${id}` }, group: 'a-modes' });
   };
 
   mode('distractionFree', 'Distraction Free Mode', () => alone.get() !== null, setAlone);
@@ -84,7 +85,7 @@ export function setupViewing({ commands, menus }: MenuServices, tools: ToolWindo
   }
   menus.contribute({
     menu: 'main/view',
-    item: { submenu: MENU, label: '&Appearance' },
+    item: { submenu: APPEARANCE_MENU, label: '&Appearance' },
     group: 'a',
   });
 }

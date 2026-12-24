@@ -155,7 +155,8 @@ export function paneTitles(conflicts: Conflicts): [string, string] {
   if (conflicts.operation === 'cherry-pick') {
     return ['Local Changes', `Changes from cherry-pick ${conflicts.commit?.hash ?? ''}`];
   }
-  return ['Your version', 'Changes from server'];
+  // Changes put back, from the shelf or a stash: git keeps no more of where they're from.
+  return ['Local Changes', 'Changes put back'];
 }
 
 /** The merge window's count of what's left, as IntelliJ's (`merge.differences.status.text`). */

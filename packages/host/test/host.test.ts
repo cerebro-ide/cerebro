@@ -388,6 +388,7 @@ describe('Prettier', () => {
     // Without a package, the closest above the file: none here.
     expect(await ui.request('prettier.format', { ...file, package: undefined })).toEqual({
       refused: 'Prettier: package is not installed',
+      missing: true,
     });
     for (const bad of [{ from: 0 }, { to: 'end' }, { package: 3 }, { text: 3 }]) {
       await expect(ui.request('prettier.format', { ...file, ...bad })).rejects.toMatchObject({
@@ -1211,21 +1212,38 @@ describe('ignored files and rolling back', () => {
     expect(
       await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Aside' }),
     ).toEqual([{ path: 'b.txt', status: 'untracked' }]);
-    const [shelf] = (await ui.request('git.shelves', { path: dir })) as { id: string }[];
+    /** Those on the shelf, not the recently deleted. */
+    const lists = async () =>
+      (
+        (await ui.request('git.shelves', { path: dir })) as { id: string; deleted?: number }[]
+      ).filter((s) => s.deleted === undefined);
+    const [shelf] = await lists();
     await ui.request('git.unshelve', { path: dir, id: shelf?.id, files: ['a.txt'] });
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('changed');
     await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Again' });
-    const [again] = (await ui.request('git.shelves', { path: dir })) as { id: string }[];
+    const [again] = await lists();
     await ui.request('git.renameShelf', { path: dir, id: again?.id, message: 'Renamed' });
-    expect(await ui.request('git.shelves', { path: dir })).toMatchObject([{ message: 'Renamed' }]);
+    expect(await lists()).toMatchObject([{ message: 'Renamed' }]);
     // Without files, all of it.
-    await ui.request('git.unshelve', { path: dir, id: again?.id });
+    expect(await ui.request('git.unshelve', { path: dir, id: again?.id })).toBe('done');
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('changed');
-    expect(await ui.request('git.shelves', { path: dir })).toEqual([]);
+    expect(await lists()).toEqual([]);
     await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Third' });
-    const [third] = (await ui.request('git.shelves', { path: dir })) as { id: string }[];
-    await ui.request('git.deleteShelf', { path: dir, id: third?.id });
-    expect(await ui.request('git.shelves', { path: dir })).toEqual([]);
+    const [third] = await lists();
+    // In conflict with the file as it is: on the shelf until said to be resolved.
+    writeFileSync(join(dir, 'a.txt'), 'since');
+    expect(await ui.request('git.unshelve', { path: dir, id: third?.id })).toBe('conflicts');
+    expect(await lists()).toHaveLength(1);
+    await ui.request('git.acceptSide', { path: dir, files: ['a.txt'], side: 'theirs' });
+    expect(await ui.request('git.unshelved', { path: dir, id: third?.id })).toBeNull();
+    expect(await lists()).toEqual([]);
+    await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Fourth' });
+    const [fourth] = await lists();
+    await ui.request('git.deleteShelf', { path: dir, id: fourth?.id });
+    expect(await lists()).toEqual([]);
+    expect(await ui.request('git.restoreShelf', { path: dir, id: fourth?.id })).toBeNull();
+    expect(await lists()).toMatchObject([{ message: 'Fourth' }]);
+    await ui.request('git.deleteShelf', { path: dir, id: fourth?.id });
     // The stash, with and without a message.
     writeFileSync(join(dir, 'a.txt'), 'stashed');
     await ui.request('git.stash', { path: dir, message: 'Mine', includeUntracked: true });
@@ -1397,6 +1415,32 @@ describe('ignored files and rolling back', () => {
         code: ErrorCodes.InvalidParams,
       });
     }
+  });
+
+  it('resets to the upstream, its remote fetched with the remote commands’ git', async () => {
+    const answers: Record<string, string> = {
+      'for-each-ref': 'origin\n',
+      'symbolic-ref': 'main\n',
+      'rev-parse': '/nowhere/state\n',
+    };
+    const git = vi.fn((_cwd: string, args: readonly string[]) =>
+      Promise.resolve(answers[bare(args)[0] as string] ?? ''),
+    );
+    const { ui } = connect(git);
+    const params = { path: '/w', save: 'stash' };
+    // HEAD where the upstream is.
+    expect(await ui.request('git.resetToUpstream', params)).toEqual({ kind: 'nothing' });
+    expect(await ui.request('git.resetToUpstream', { ...params, losing: 'a1' })).toEqual({
+      kind: 'nothing',
+    });
+    expect(git).toHaveBeenCalledWith(
+      '/w',
+      [...HELPERLESS, 'fetch', '--quiet', '--end-of-options', 'origin'],
+      ASKING,
+    );
+    await expect(ui.request('git.resetToUpstream', { path: '/w' })).rejects.toMatchObject({
+      code: ErrorCodes.InvalidParams,
+    });
   });
 
   it('fetches every remote, pulls with the options asked, and says where a pull comes from', async () => {

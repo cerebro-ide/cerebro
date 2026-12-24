@@ -7,6 +7,7 @@ import {
   type Editors,
   type Formatter,
   type FormatWords,
+  type Reformat,
   type SelectedFiles,
   type Host,
 } from '@cerebro-ide/plugin-api';
@@ -26,6 +27,7 @@ async function setup(answer: unknown = { text: 'formatted' }) {
     worktree: new SettingsLayer(settings, 'worktree'),
   });
   let hook: BeforeSave | undefined;
+  let reformat: Reformat | undefined;
   let focused: string | undefined;
   const format = vi.fn<Editors['format']>();
   const selectedFiles = { any: vi.fn(() => false), format: vi.fn<SelectedFiles['format']>() };
@@ -47,6 +49,10 @@ async function setup(answer: unknown = { text: 'formatted' }) {
         hook = h;
         return { dispose: () => undefined };
       },
+      onReformat: (r) => {
+        reformat = r;
+        return { dispose: () => undefined };
+      },
     },
   });
   await plugins.add(prettierPlugin);
@@ -60,6 +66,7 @@ async function setup(answer: unknown = { text: 'formatted' }) {
     format,
     selectedFiles,
     hook: () => hook as BeforeSave,
+    reformat: () => reformat as Reformat,
     focus: (path: string | undefined) => {
       focused = path;
     },
@@ -80,6 +87,7 @@ describe('the Prettier plugin', () => {
       'Prettier package',
       'Run for files',
       'Run on save',
+      'Run on ‘Reformat Code’ action',
     ]);
     expect(values.get('prettier.package')).toBe('');
     expect(values.get('prettier.files')).toBe(FILES_DEFAULT);
@@ -116,7 +124,10 @@ describe('the Prettier plugin', () => {
       package: '/p/prettier',
     });
     noHost();
-    expect(await formatter({ path: '/r/a.ts', text: 'x' })).toEqual({ refused: NO_HOST });
+    expect(await formatter({ path: '/r/a.ts', text: 'x' })).toEqual({
+      refused: NO_HOST,
+      missing: true,
+    });
   });
 
   it('reformats what’s selected in the Project view, no editor focused', async () => {
@@ -146,6 +157,36 @@ describe('the Prettier plugin', () => {
       text: 'formatted',
       name: 'Reformat Code With Prettier',
     });
+  });
+
+  it('formats in Reformat Code’s place, unless it’s turned off, or isn’t for the file', async () => {
+    const { reformat, values, request, noHost } = await setup();
+    const file = { path: '/r/a.ts', text: 'xy', range: { from: 1, to: 2 } };
+    expect(await reformat()(file)).toEqual({ text: 'formatted' });
+    expect(request).toHaveBeenLastCalledWith('prettier.format', {
+      path: '/r/a.ts',
+      text: 'xy',
+      from: 1,
+      to: 2,
+    });
+    expect(await reformat()({ path: '/r/a.py', text: 'x' })).toBeUndefined();
+    // Ignored, or no parser for it: its language server's.
+    request.mockResolvedValue({ refused: 'ignored', skip: true });
+    expect(await reformat()(file)).toBeUndefined();
+    // No Prettier in the project: the same, but one the settings name is said not to be there.
+    request.mockResolvedValue({ refused: 'not installed', missing: true });
+    expect(await reformat()(file)).toBeUndefined();
+    values.layers.global.set('prettier.package', '/p/prettier');
+    expect(await reformat()(file)).toEqual({ refused: 'not installed' });
+    values.layers.global.reset('prettier.package');
+    request.mockResolvedValue({ refused: 'Prettier: Unexpected token (1:7)' });
+    expect(await reformat()(file)).toEqual({ refused: 'Prettier: Unexpected token (1:7)' });
+    noHost();
+    expect(await reformat()(file)).toBeUndefined();
+    values.layers.global.set('prettier.onReformat', false);
+    request.mockClear();
+    expect(await reformat()(file)).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('saves a file Prettier can’t format as it is', async () => {

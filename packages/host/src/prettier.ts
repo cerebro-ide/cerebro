@@ -58,14 +58,15 @@ async function ignoreFileFor(path: string): Promise<string | undefined> {
 
 /**
  * The text formatted by Prettier, or the part asked for; or why it isn't, `skip` where the file is
- * none of Prettier's: one among several is passed over then, not said to have failed.
+ * none of Prettier's: one among several is passed over then, not said to have failed; `missing` where
+ * there's no Prettier.
  */
 export async function formatWithPrettier(
   request: PrettierRequest,
-): Promise<{ text: string } | { refused: string; skip?: true }> {
+): Promise<{ text: string } | { refused: string; skip?: true; missing?: true }> {
   const { path, text, range } = request;
   const prettier = await load(path, request.package);
-  if (!prettier) return { refused: NOT_INSTALLED };
+  if (!prettier) return { refused: NOT_INSTALLED, missing: true };
   const name = basename(path);
   const ignorePath = await ignoreFileFor(path);
   const info = await prettier.getFileInfo(path, {

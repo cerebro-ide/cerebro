@@ -93,6 +93,10 @@ async function branchAt(worktree: string, commit: string, run: Git): Promise<str
   return names.length === 1 ? names[0] : undefined;
 }
 
+/** Whether any file is in conflict. */
+export const hasConflicts = async (worktree: string, run: Git): Promise<boolean> =>
+  (await run(worktree, ['ls-files', '-u'])) !== '';
+
 /** The unmerged files, by `git ls-files -u` (sorted): stage 2 is git's ours, 3 its theirs. */
 async function unmerged(worktree: string, op: Operation | undefined, run: Git) {
   const stages = new Map<string, Set<string>>();
@@ -291,7 +295,7 @@ export async function repositoryState(worktree: string, run: Git): Promise<Repos
   const remotes = await run(worktree, ['remote', '-v']);
   const state: RepositoryState = {
     operation: op,
-    conflicts: (await run(worktree, ['ls-files', '-u'])) !== '',
+    conflicts: await hasConflicts(worktree, run),
     remotes: remotes !== '',
     remoteUrls: [
       ...new Set(

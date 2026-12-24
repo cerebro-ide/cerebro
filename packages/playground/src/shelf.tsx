@@ -17,23 +17,28 @@ import { computed, ObservableMap, signal, untracked, type Signal } from '@cerebr
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import { ToolTabs } from '@cerebro-ide/ui-layout';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
-import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
+import { tooltip } from '@cerebro-ide/ui-tooltip';
+import { openContextMenu, openMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import {
   ChangesView,
   changeContent,
+  folderContent,
   REFRESH_MS,
   refreshChanges,
   toShelve,
   type Change,
 } from './changes.js';
+import { directoryTree } from './directory-tree.js';
 import { diffTab, type Range } from './tab-ids.js';
 import { copyPatch, createPatch, patchPaths } from './create-patch.js';
 import { branchNameError } from './branch-name.js';
+import { resolveConflicts } from './conflicts.js';
 import { saveBeforeGit } from './documents.js';
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
 import { folderIcon } from './file-icons.js';
 import { icon } from './icons.js';
+import { notifications } from './notifications.js';
 import { readState } from './repository-state.js';
 
 /** A shelved list, as the host gives it. */
@@ -43,6 +48,8 @@ export interface Shelf {
   base: string;
   message: string;
   time: number;
+  /** When it was deleted or unshelved: it's off the shelf, kept a while. */
+  deleted?: number;
 }
 
 /** A stash, as the host gives it: `stash@{0}` is the latest. */
@@ -60,12 +67,15 @@ export interface Stash {
 }
 
 /**
- * A row: a shelved list, a stash, a part of a stash (what was staged, its untracked files), or a
- * file in one, with what it's compared between.
+ * A row: a shelved list, the group of those recently deleted, a stash, a part of a stash (what was
+ * staged, its untracked files), or a folder or a file in one, a file with what it's compared
+ * between.
  */
 type Item =
   | { kind: 'shelf'; shelf: Shelf }
+  | { kind: 'deleted'; key: string; count: number }
   | { kind: 'stash'; stash: Stash }
+  | { kind: 'folder'; key: string; name: string; count: number; children: Item[]; list: Item }
   | {
       kind: 'part';
       key: string;
@@ -77,6 +87,8 @@ type Item =
 
 interface Lists {
   shelves: Signal<Shelf[]>;
+  /** Those deleted or unshelved in the last week, the latest first. */
+  deleted: Signal<Shelf[]>;
   stashes: Signal<Stash[]>;
   shelfModel: TreeModel<Item>;
   stashModel: TreeModel<Item>;
@@ -93,12 +105,55 @@ const keyOf = (item: Item) =>
       ? `stash:${item.stash.hash}`
       : item.key;
 
+/** The Shelf tab's View Options, kept in the browser's storage: both off to start with. */
+const OPTIONS_KEY = 'cerebro.shelf.view';
+
+/** The Shelf tab's View Options, as kept. */
+export function readShelfOptions(): { byDirectory: boolean; showDeleted: boolean } {
+  try {
+    const stored = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') as Record<string, unknown>;
+    return { byDirectory: stored.byDirectory === true, showDeleted: stored.showDeleted === true };
+  } catch {
+    return { byDirectory: false, showDeleted: false };
+  }
+}
+
+const options = readShelfOptions();
+const byDirectory = signal(options.byDirectory);
+const showDeleted = signal(options.showDeleted);
+
+/** Turns a View Option on or off, kept, and draws the shelves again. */
+function setOption(option: Signal<boolean>, on: boolean): void {
+  option.set(on);
+  try {
+    localStorage.setItem(
+      OPTIONS_KEY,
+      JSON.stringify({ byDirectory: byDirectory.peek(), showDeleted: showDeleted.peek() }),
+    );
+  } catch {
+    // Not kept: it still applies until the page is reloaded.
+  }
+  for (const lists of all.values()) void lists.shelfModel.refresh();
+}
+
+type FileItem = Extract<Item, { kind: 'file' }>;
+
+/** The files a row stands for: itself, or those under a folder. */
+const filesIn = (item: Item): FileItem[] =>
+  item.kind === 'file' ? [item] : item.kind === 'folder' ? item.children.flatMap(filesIn) : [];
+
+/** The files the selected rows stand for, each once. */
+const selectedFiles = (model: TreeModel<Item>): FileItem[] => [
+  ...new Map(model.selectedNodes.flatMap(filesIn).map((file) => [file.key, file])).values(),
+];
+
 function listsOf(worktree: string): Lists {
   // Made where it's shown, which needn't rerun when it is.
   let lists = untracked(() => all.get(worktree));
   if (!lists) {
     const host = hostFor(worktree) as NonNullable<ReturnType<typeof hostFor>>;
     const shelves = signal<Shelf[]>([]);
+    const deleted = signal<Shelf[]>([]);
     const stashes = signal<Stash[]>([]);
     /** A list's files never change: read once, when it's first expanded. */
     const read = new Map<string, Promise<Change[]>>();
@@ -106,7 +161,7 @@ function listsOf(worktree: string): Lists {
       list: Item,
       range: Required<Pick<Range, 'from' | 'to'>>,
       under = keyOf(list),
-    ): Promise<Extract<Item, { kind: 'file' }>[]> => {
+    ): Promise<FileItem[]> => {
       const id = `${range.from}..${range.to}`;
       let files = read.get(id);
       if (!files) {
@@ -148,26 +203,49 @@ function listsOf(worktree: string): Lists {
       );
       return [...(await filesOf(item, { from: stash.parent, to: stash.hash })), ...parts.flat()];
     };
+    /** A shelved list's files, in folders with Group By Directory. */
+    const shelfFiles = async (item: Extract<Item, { kind: 'shelf' }>): Promise<Item[]> => {
+      const files = await filesOf(item, { from: item.shelf.base, to: item.shelf.commit });
+      if (!byDirectory.peek()) return files;
+      return directoryTree<FileItem, Item>(files, (file) => file.change.path, {
+        file: (file) => file,
+        folder: ({ path, ...folder }) => ({
+          kind: 'folder',
+          key: `${keyOf(item)}:${path}`,
+          list: item,
+          ...folder,
+        }),
+      });
+    };
+    const shelfItems = (of: Signal<Shelf[]>) =>
+      of.peek().map((shelf): Item => ({ kind: 'shelf', shelf }));
     const model = (lists: () => Item[]) =>
       new TreeModel<Item>({
         children: (item) => {
           if (item === undefined) return lists();
-          if (item.kind === 'shelf') {
-            return filesOf(item, { from: item.shelf.base, to: item.shelf.commit });
-          }
+          if (item.kind === 'deleted') return shelfItems(deleted);
+          if (item.kind === 'shelf') return shelfFiles(item);
+          if (item.kind === 'folder') return item.children;
           if (item.kind === 'part') return filesOf(item.list, item.range, item.key);
           return stashFiles(item as Extract<Item, { kind: 'stash' }>);
         },
         key: keyOf,
         isLeaf: (item) => item.kind === 'file',
       });
-    const shelfModel = model(() => shelves.peek().map((shelf) => ({ kind: 'shelf', shelf })));
+    const shelfModel = model(() => {
+      const count = deleted.peek().length;
+      // Last, as IntelliJ's.
+      return showDeleted.peek() && count > 0
+        ? [...shelfItems(shelves), { kind: 'deleted', key: 'deleted', count }]
+        : shelfItems(shelves);
+    });
     const stashModel = model(() => stashes.peek().map((stash) => ({ kind: 'stash', stash })));
     let last = '';
     // Reads asked for: only the latest one's answer is shown.
     let reads = 0;
     lists = {
       shelves,
+      deleted,
       stashes,
       shelfModel,
       stashModel,
@@ -182,7 +260,13 @@ function listsOf(worktree: string): Lists {
         const json = JSON.stringify([readShelves, readStashes]);
         if (json === last) return;
         last = json;
-        shelves.set(readShelves);
+        shelves.set(readShelves.filter((shelf) => shelf.deleted === undefined));
+        // The latest deleted first.
+        deleted.set(
+          readShelves
+            .filter((shelf) => shelf.deleted !== undefined)
+            .sort((a, b) => (b.deleted as number) - (a.deleted as number)),
+        );
         stashes.set(readStashes);
         await Promise.all([shelfModel.refresh(), stashModel.refresh()]);
       },
@@ -219,11 +303,14 @@ type CommitTab = 'commit' | View;
 /** The Commit window's tab chosen; it shows while it has something in it. */
 const chosen = signal<CommitTab>('commit');
 
+/** Whether the shelf has recently deleted lists that show. */
+const deletedShown = (lists: Lists) => showDeleted.get() && lists.deleted.get().length > 0;
+
 /** The tabs that show: Commit, then Shelf and Stash while they have something in them. */
 function tabs(): CommitTab[] {
   const lists = current();
   const shown: CommitTab[] = ['commit'];
-  if (lists && lists.shelves.get().length > 0) shown.push('shelf');
+  if (lists && (lists.shelves.get().length > 0 || deletedShown(lists))) shown.push('shelf');
   if (lists && lists.stashes.get().length > 0) shown.push('stash');
   return shown;
 }
@@ -290,13 +377,13 @@ function selectedInShelf(): Item | undefined {
 }
 
 /**
- * The files Show Diff shows: the one selected, or with several rows, those selected of the first
- * one's stash or part, as a diff window shows one range.
+ * The files Show Diff shows: the one selected, or with several rows or a folder, those selected of
+ * the first one's list or part, as a diff window shows one range.
  */
-function toShow(view: View | undefined): Extract<Item, { kind: 'file' }>[] {
+function toShow(view: View | undefined): FileItem[] {
   const lists = current();
   if (!lists || !view) return [];
-  const files = modelOf(lists, view).selectedNodes.filter((node) => node.kind === 'file');
+  const files = selectedFiles(modelOf(lists, view));
   return files.filter((file) => file.under === files[0]?.under);
 }
 
@@ -304,13 +391,14 @@ function toShow(view: View | undefined): Extract<Item, { kind: 'file' }>[] {
 function openDiff(
   open: (tab: Tab, chain?: readonly string[]) => void,
   model: TreeModel<Item>,
-  file: Extract<Item, { kind: 'file' }>,
+  file: FileItem,
 ): void {
   // Its row's files: a stash's own, or a part's.
-  const files = (model.loaded.get(file.under) as Item[]).flatMap((each) =>
-    each.kind === 'file' ? [each.change.path] : [],
+  const files = (model.loaded.get(file.under) as Item[]).flatMap(filesIn);
+  open(
+    diffTab(file.change.path, file.range),
+    files.map((each) => each.change.path),
   );
-  open(diffTab(file.change.path, file.range), files);
 }
 
 /** The shelved lists or stashes the selected rows are in, each once, in the tree's order. */
@@ -325,26 +413,31 @@ function selectedLists(view: View): Item[] {
   return [...found.values()];
 }
 
-/** The shelf's selected lists. */
-const selectedShelves = (context: unknown): Shelf[] => {
-  const view = viewOf(context);
-  return view === 'shelf'
-    ? selectedLists(view).map((item) => (item as Extract<Item, { kind: 'shelf' }>).shelf)
+/** The shelved lists the selected rows are in: those on the shelf, or the recently deleted. */
+const shelvesSelected = (context: unknown, deleted: boolean): Shelf[] =>
+  viewOf(context) === 'shelf'
+    ? selectedLists('shelf').flatMap((item) =>
+        item.kind === 'shelf' && (item.shelf.deleted !== undefined) === deleted ? [item.shelf] : [],
+      )
     : [];
-};
+
+/** The shelf's selected lists. */
+const selectedShelves = (context: unknown) => shelvesSelected(context, false);
+/** The recently deleted ones selected. */
+const selectedDeleted = (context: unknown) => shelvesSelected(context, true);
 
 /**
  * What Unshelve takes, as IntelliJ's (its dialog's changes, the selected ones checked): each list
- * whose row is selected, whole; else the files selected in it (a rename's both paths), counted.
+ * whose row is selected, whole; else the files selected in it, or in its folders (a rename's both
+ * paths), counted.
  */
 function toUnshelve(): { shelf: Shelf; files?: string[]; count: number }[] {
-  const nodes = modelOf(current() as Lists, 'shelf').selectedNodes;
-  return selectedLists('shelf').map((list) => {
-    const { shelf } = list as Extract<Item, { kind: 'shelf' }>;
-    const key = keyOf(list);
-    if (nodes.some((node) => keyOf(node) === key)) return { shelf, count: 0 };
-    const changes = nodes.flatMap((node) =>
-      node.kind === 'file' && keyOf(node.list) === key ? [node.change] : [],
+  const { shelfModel } = current() as Lists;
+  return selectedShelves(FROM_SHELF).map((shelf) => {
+    const key = keyOf({ kind: 'shelf', shelf });
+    if (shelfModel.selectedNodes.some((node) => keyOf(node) === key)) return { shelf, count: 0 };
+    const changes = selectedFiles(shelfModel).flatMap((file) =>
+      keyOf(file.list) === key ? [file.change] : [],
     );
     return {
       shelf,
@@ -429,6 +522,10 @@ function nameField(shelf: Shelf): Node {
 function content(item: Item): Child {
   if (item.kind === 'file') return changeContent(item.change);
   if (item.kind === 'part') return [folderIcon(), item.name];
+  if (item.kind === 'folder') return folderContent(item.name, item.count);
+  if (item.kind === 'deleted') {
+    return ['Recently Deleted', <span class="playground-change__folder">{item.count}</span>];
+  }
   const [name, message, time] =
     item.kind === 'shelf'
       ? ['shelf', item.shelf.message, item.shelf.time]
@@ -469,17 +566,48 @@ async function confirm(title: string, text: string, label: string): Promise<bool
   );
 }
 
-/** Asks a host for something that changes the worktree, then reads it all again. */
-/** Asks the host for each change in turn, until one fails, said so; then reads the lists again. */
-async function change(worktree: string, title: string, method: string, ...each: object[]) {
+/** Runs something that changes the worktree, said if it fails; then reads the lists again. */
+async function changing(worktree: string, title: string, run: (host: Host) => Promise<unknown>) {
   try {
-    for (const params of each)
-      await hostFor(worktree)?.request(method, { path: worktree, ...params });
+    await run(hostFor(worktree) as Host);
   } catch (error) {
     fail(title)(error);
   }
   await refreshAll(worktree);
 }
+
+/** Asks the host for each change to the worktree in turn, until one fails. */
+const change = (worktree: string, title: string, method: string, ...each: object[]) =>
+  changing(worktree, title, async (host) => {
+    for (const params of each) await host.request(method, { path: worktree, ...params });
+  });
+
+/** Says that changes put back with conflicts are still where they were: `kept`. */
+const stillThere = (title: string, kept: string) => {
+  notifications.notify({ title, content: kept, type: 'warning' });
+};
+const WITH_CONFLICTS = 'There are pending unresolved conflicts.';
+
+/**
+ * Applies a stash. Where it conflicts with the files, the Conflicts dialog, as IntelliJ's
+ * (`UnstashConflictResolver`); git then keeps a stash popped, which is said.
+ */
+const applyStash = (
+  worktree: string,
+  { ref, message }: Stash,
+  options: { pop: boolean; reinstateIndex: boolean; branch?: string },
+) =>
+  changing(worktree, 'Couldn’t Unstash', async (host) => {
+    const went = await host.request('git.unstash', { path: worktree, ref, ...options });
+    if (went !== 'conflicts') return;
+    const resolved = await resolveConflicts(
+      worktree,
+      `The changes stashed as “${message}” conflict with the files:`,
+    );
+    const kept = `“${message}” is still in the stash.`;
+    if (!resolved) stillThere('Unstashed with conflicts', `${WITH_CONFLICTS} ${kept}`);
+    else if (options.pop) stillThere('Unstashed', `It had conflicts, so ${kept}`);
+  });
 
 /** What's shelved in these lists, as the questions about them say it. */
 function whose(shelves: readonly Shelf[]): string {
@@ -488,6 +616,13 @@ function whose(shelves: readonly Shelf[]): string {
     ? `The changes shelved as “${shelf.message}”`
     : `The changes of ${String(shelves.length)} shelved lists`;
 }
+
+/** Puts recently deleted lists back on the shelf. */
+const restoreShelves = (worktree: string, shelves: readonly Shelf[]) =>
+  change(worktree, 'Couldn’t Restore', 'git.restoreShelf', ...shelves.map(({ id }) => ({ id })));
+
+/** The Shelf tab's View Options menu. */
+const VIEW_MENU = 'shelf/view';
 
 /** The shelf's and stash's commands, shortcuts and menus, and the Git menu's. */
 export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
@@ -504,8 +639,13 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
   commands.register({
     id: 'vcs.showShelf',
     label: 'Show &Shelf',
-    enabled: () => (current()?.shelves.get().length ?? 0) > 0,
+    enabled: () => {
+      const lists = current();
+      return lists !== undefined && lists.shelves.get().length + lists.deleted.get().length > 0;
+    },
     run: () => {
+      // With only recently deleted ones, they're what there is to show.
+      if ((current() as Lists).shelves.peek().length === 0) setOption(showDeleted, true);
       chosen.set('shelf');
       setup.show();
     },
@@ -542,7 +682,7 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
     run: (c) => {
       const view = viewOf(c) as View;
       const files = toShow(view);
-      const file = files[0] as Extract<Item, { kind: 'file' }>;
+      const file = files[0] as FileItem;
       if (files.length === 1) openDiff(setup.open, modelOf(current() as Lists, view), file);
       else
         setup.open(
@@ -601,28 +741,65 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
       run: (c) => act(modelOf(current() as Lists, viewOf(c) as View)),
     });
   }
+  // Kept among the recently deleted, a list goes without asking, and Undo puts it back, as
+  // IntelliJ's; one that's there goes for good, once agreed.
   commands.register({
     id: 'shelf.delete',
     label: '&Delete',
-    enabled: (c) => selectedShelves(c).length > 0,
+    enabled: (c) => selectedShelves(c).length + selectedDeleted(c).length > 0,
     run: async (c) => {
       const shelves = selectedShelves(c);
+      const forGood = selectedDeleted(c);
       const path = worktree();
-      const agreed = await confirm(
-        'Delete Shelved Changes',
-        `Delete ${whose(shelves).replace(/^T/, 't')}?`,
-        'Delete',
-      );
-      if (agreed) {
-        await change(
-          path,
-          'Couldn’t Delete',
-          'git.deleteShelf',
-          ...shelves.map(({ id }) => ({ id })),
-        );
+      if (forGood.length > 0) {
+        const text = `Delete ${whose(forGood).replace(/^T/, 't')} for good?`;
+        if (!(await confirm('Delete Shelved Changes', text, 'Delete'))) return;
       }
+      await changing(path, 'Couldn’t Delete', async (host) => {
+        for (const { id } of [...shelves, ...forGood]) {
+          await host.request('git.deleteShelf', { path, id });
+        }
+        if (shelves.length === 0) return;
+        notifications.notify({
+          title: 'Shelved changes deleted',
+          content: `${whose(shelves)} can be put back for a week, from the shelf’s Recently Deleted.`,
+          actions: [
+            {
+              label: 'Undo',
+              run: () => void restoreShelves(path, shelves),
+            },
+          ],
+        });
+      });
     },
   });
+  commands.register({
+    id: 'shelf.restore',
+    label: 'Restore',
+    visible: (c) => selectedDeleted(c).length > 0,
+    enabled: (c) => selectedDeleted(c).length > 0,
+    run: (c) => restoreShelves(worktree(), selectedDeleted(c)),
+  });
+  // View Options, as the Commit tab's.
+  for (const [id, label, option] of [
+    ['shelf.groupByDirectory', 'Directory', byDirectory],
+    ['shelf.showDeleted', 'Recently Deleted', showDeleted],
+  ] as const) {
+    commands.register({
+      id,
+      label,
+      checked: () => option.get(),
+      // From its menu: elsewhere the name alone doesn't say what it does.
+      enabled: (c) => viewOf(c) === 'shelf',
+      run: () => {
+        setOption(option, !option.peek());
+      },
+    });
+  }
+  menus.contribute({ menu: VIEW_MENU, item: { heading: 'Group By' }, group: 'a' });
+  menus.contribute({ menu: VIEW_MENU, item: { command: 'shelf.groupByDirectory' }, group: 'a' });
+  menus.contribute({ menu: VIEW_MENU, item: { heading: 'Show' }, group: 'b' });
+  menus.contribute({ menu: VIEW_MENU, item: { command: 'shelf.showDeleted' }, group: 'b' });
   // Rename…, as IntelliJ's (ShelvedChanges.Rename): the one list selected, its name edited in its
   // row.
   commands.register({
@@ -650,7 +827,8 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
         const path = worktree();
         const host = hostFor(path) as Host;
         const range = { from: shelf.base, to: shelf.commit };
-        const files = item.kind === 'file' ? patchPaths(item.change) : undefined;
+        const some = filesIn(item);
+        const files = some.length > 0 ? some.flatMap((f) => patchPaths(f.change)) : undefined;
         const changed =
           files ??
           ((await host.request('git.changes', { path, ...range })) as Change[]).flatMap(patchPaths);
@@ -671,12 +849,7 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
       label,
       enabled: (c) => selectedStash(c) !== undefined,
       run: async (c) => {
-        const { ref } = selectedStash(c) as Stash;
-        await change(worktree(), 'Couldn’t Unstash', 'git.unstash', {
-          ref,
-          pop,
-          reinstateIndex: false,
-        });
+        await applyStash(worktree(), selectedStash(c) as Stash, { pop, reinstateIndex: false });
       },
     });
   };
@@ -723,6 +896,7 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
   add('main/git/uncommitted', 'vcs.unstash', 'b');
   add('changes/item', 'vcs.shelve', 'b');
   add('shelf/item', 'shelf.unshelve', 'a');
+  add('shelf/item', 'shelf.restore', 'a');
   add('shelf/item', 'shelf.showDiff', 'a');
   add('shelf/item', 'shelf.createPatch', 'a');
   add('shelf/item', 'shelf.copyPatch', 'a');
@@ -847,16 +1021,26 @@ async function stash(): Promise<void> {
 
 /**
  * Unshelves what's taken, the documents saved first, as IntelliJ's Unshelve and Unshelve Silently:
- * whole lists, or some files of them.
+ * whole lists, or some files of them. Where one conflicts with the files, the Conflicts dialog, as
+ * IntelliJ's merge: it leaves the shelf once they're resolved, and else stays, the rest not tried.
  */
 async function unshelveTaken(path: string, taken: ReturnType<typeof toUnshelve>): Promise<void> {
   await saveBeforeGit();
-  await change(
-    path,
-    'Couldn’t Unshelve',
-    'git.unshelve',
-    ...taken.map(({ shelf, files }) => ({ id: shelf.id, ...(files ? { files } : {}) })),
-  );
+  await changing(path, 'Couldn’t Unshelve', async (host) => {
+    for (const { shelf, files } of taken) {
+      const params = { path, id: shelf.id, ...(files ? { files } : {}) };
+      if ((await host.request('git.unshelve', params)) !== 'conflicts') continue;
+      const resolved = await resolveConflicts(path, `${whose([shelf])} conflict with the files:`);
+      if (!resolved) {
+        stillThere(
+          'Unshelved with conflicts',
+          `${WITH_CONFLICTS} “${shelf.message}” is still on the shelf.`,
+        );
+        return;
+      }
+      await host.request('git.unshelved', params);
+    }
+  });
 }
 
 /** Drops a stash, once agreed: the Stash tab's Drop and Unstash's. Whether it was agreed. */
@@ -1028,12 +1212,11 @@ async function unstash(): Promise<void> {
       </div>
     ),
   }).result;
-  const chosenRef = ref.peek();
-  if (chosen === undefined || chosenRef === undefined) return;
+  const applied = stashes.peek().find((stash) => stash.ref === ref.peek());
+  if (chosen === undefined || applied === undefined) return;
   // As IntelliJ's `GitUnstash`, a `GitRepositoryAction`; the stash list's Apply and Pop don't.
   await saveBeforeGit();
-  await change(path, 'Couldn’t Unstash', 'git.unstash', {
-    ref: chosenRef,
+  await applyStash(path, applied, {
     pop: pop.peek(),
     reinstateIndex: reinstateIndex.peek(),
     ...(branching() ? { branch: branch.peek() } : {}),
@@ -1042,7 +1225,7 @@ async function unstash(): Promise<void> {
 
 /**
  * The Shelf tab's toolbar, above its tree, as IntelliJ's (`ShelvedChangesToolbar`, read from its
- * source): Unshelve Silently, Show Diff, then Expand All and Collapse All.
+ * source): Unshelve Silently, Show Diff, View Options, then Expand All and Collapse All.
  */
 function ShelfToolbar(props: { services: MenuServices }): Node {
   const { services } = props;
@@ -1063,6 +1246,25 @@ function ShelfToolbar(props: { services: MenuServices }): Node {
     <div class="playground-changes__toolbar" role="toolbar" aria-label="Shelf">
       {button('shelf.unshelveSilently')}
       {button('shelf.showDiff')}
+      <span class="playground-changes__separator" />
+      <button
+        type="button"
+        class="cerebro-toolbar-button"
+        aria-label="View Options"
+        data-menu={VIEW_MENU}
+        ref={tooltip({ text: () => 'View Options', placement: 'below' })}
+        on:click={(event) => {
+          const anchor = event.currentTarget as HTMLElement;
+          openMenu(
+            props.services,
+            VIEW_MENU,
+            { anchor, placement: 'below' },
+            { context: FROM_SHELF, owner: anchor },
+          );
+        }}
+      >
+        {icon('eye')}
+      </button>
       <span class="playground-changes__separator" />
       {button('shelf.expandAll')}
       {button('shelf.collapseAll')}
@@ -1137,7 +1339,7 @@ function ListView(props: {
         row={content}
         onOpen={(item) => {
           // A file opens its diff, as in IntelliJ's shelf.
-          openDiff(props.open, modelOf(lists, view), item as Extract<Item, { kind: 'file' }>);
+          openDiff(props.open, modelOf(lists, view), item as FileItem);
         }}
         onContextMenu={(event) => {
           openContextMenu(

@@ -40,6 +40,7 @@ describe('Prettier', () => {
   it('says why it doesn’t: no package, ignored, a type it can’t, or a syntax error', async () => {
     expect(await formatWithPrettier({ path: join(bare, 'a.ts'), text: 'x' })).toEqual({
       refused: NOT_INSTALLED,
+      missing: true,
     });
     expect(
       await formatWithPrettier({ path: join(project, 'src', 'generated', 'b.ts'), text: 'x' }),

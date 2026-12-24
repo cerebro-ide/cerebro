@@ -22,8 +22,15 @@ import {
 /** HEAD before and after an update. */
 const RANGE = { start: 'a1', end: 'b2' };
 
+/** A branch without an upstream: updates only from a branch chosen. */
+const ALONE = { kind: 'noUpstream', branch: 'side' };
+
 const git = {
   updated: { kind: 'nothing' } as unknown,
+  /** How resetting to the upstream goes, each time it's asked. */
+  reset: [] as unknown[],
+  remotes: [] as string[],
+  branches: [] as string[],
   /** Held until it resolves: an update under way. */
   hold: undefined as Promise<void> | undefined,
   /** The files in conflict, and how the update goes on once none is. */
@@ -31,13 +38,19 @@ const git = {
   continued: { kind: 'updated', files: 1, commits: 1, range: RANGE, restored: true } as unknown,
 };
 const host = new FakeHost({
-  'git.state': () => ({ conflicts: false }),
-  'git.update': async () => {
+  'git.state': () => ({ conflicts: git.conflicted.length > 0 }),
+  'git.update': async ({ from }: { from?: unknown }) => {
     await git.hold;
+    if (from && git.updated === ALONE) return { kind: 'nothing' };
     if (git.updated instanceof Error) throw git.updated;
     return git.updated;
   },
   'git.continueUpdate': () => git.continued,
+  'git.resetToUpstream': () => {
+    const next = git.reset.shift();
+    if (next instanceof Error) throw next;
+    return next;
+  },
   'git.conflicts': () => ({
     operation: 'merge',
     files: git.conflicted.map((path) => ({ path, yours: 'modified', theirs: 'modified' })),
@@ -46,6 +59,8 @@ const host = new FakeHost({
     git.conflicted = [];
     return null;
   },
+  'git.tracking': () => ({ remotes: git.remotes }),
+  'git.branches': () => git.branches.map((ref) => ({ ref })),
   'git.shelves': () => [],
   'git.stashes': () => [],
 });
@@ -74,6 +89,8 @@ beforeEach(() => {
   workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
   git.updated = { kind: 'nothing' };
   git.hold = undefined;
+  git.remotes = [];
+  git.branches = [];
   git.conflicted = [];
   shown.length = 0;
 });
@@ -118,6 +135,7 @@ describe('Update Project', () => {
     expect(await radios()).toEqual([
       ['Merge', true],
       ['Rebase', false],
+      ['Branch Default', false],
     ]);
     await userEvent.click(shown.querySelectorAll('input[type="radio"]')[1] as HTMLElement);
     await press('OK');
@@ -131,7 +149,13 @@ describe('Update Project', () => {
     expect(await radios()).toEqual([
       ['Merge', false],
       ['Rebase', true],
+      ['Branch Default', false],
     ]);
+    await userEvent.click((await dialog()).querySelectorAll('input[type="radio"]')[2] as Element);
+    await press('OK');
+    await expect
+      .poll(() => host.params('git.update')[1])
+      .toEqual({ path: '/r', method: 'branchDefault', save: 'shelve' });
   });
 
   it('saves the documents first, as IntelliJ’s `VcsUpdateTask`', async () => {
@@ -148,6 +172,85 @@ describe('Update Project', () => {
       { path: '/r', method: 'rebase', save: 'shelve', from: { remote: 'upstream', branch: 'dev' } },
     ]);
     expect(document.querySelector('.cerebro-dialog')).toBeNull();
+  });
+
+  it('asks which remote branch to update a branch without an upstream from', async () => {
+    git.updated = ALONE;
+    git.remotes = ['origin', 'team/fork'];
+    git.branches = [
+      'refs/heads/side',
+      'refs/remotes/origin/HEAD',
+      'refs/remotes/origin/main',
+      'refs/remotes/team/fork/side',
+    ];
+    silently();
+    const ask = async () => {
+      await expect.poll(() => commands.isEnabled('vcs.update')).toBe(true);
+      host.asked.length = 0;
+      commands.execute('vcs.update');
+      const box = await dialog();
+      await expect.poll(() => box.textContent).toContain('side has no tracked branch.');
+      return {
+        field: box.querySelector('input[aria-label="Branch"]') as HTMLInputElement,
+        track: box.querySelector('input[type="checkbox"]') as HTMLInputElement,
+      };
+    };
+    // The one of its name, tracked from then on.
+    let { field, track } = await ask();
+    expect([field.value, track.checked]).toEqual(['team/fork/side', true]);
+    await userEvent.fill(field, 'origin/HEAD');
+    await expect
+      .poll(async () =>
+        [...(await dialog()).querySelectorAll('button')].find((b) => b.textContent === 'Update'),
+      )
+      .toMatchObject({ disabled: true });
+    await userEvent.fill(field, 'team/fork/side');
+    await press('Update');
+    await expect.poll(() => last()?.title).toBe('Nothing to update');
+    expect(host.params('git.update')).toEqual([
+      { path: '/r', method: 'merge', save: 'shelve' },
+      {
+        path: '/r',
+        method: 'merge',
+        save: 'shelve',
+        from: { remote: 'team/fork', branch: 'side', track: true },
+      },
+    ]);
+    // Without one, main, not tracked unless asked.
+    git.branches.pop();
+    ({ field, track } = await ask());
+    expect([field.value, track.checked]).toEqual(['origin/main', false]);
+    await userEvent.click(track);
+    await press('Update');
+    await expect
+      .poll(() => host.params('git.update')[1])
+      .toMatchObject({ from: { remote: 'origin', branch: 'main', track: true } });
+    git.branches = ['refs/remotes/origin/master'];
+    expect((await ask()).field.value).toBe('origin/master');
+    await press('Cancel');
+    git.branches = ['refs/remotes/origin/dev'];
+    expect((await ask()).field.value).toBe('');
+    await press('Cancel');
+    await expect.poll(() => commands.isEnabled('vcs.update')).toBe(true);
+    expect(host.params('git.update')).toHaveLength(1);
+  });
+
+  it('asks it for Reset to the Remote Branch too', async () => {
+    git.remotes = ['origin'];
+    git.branches = ['refs/remotes/origin/side'];
+    git.reset = [ALONE, { kind: 'nothing' }];
+    commands.execute('vcs.update');
+    await dialog();
+    await press('Reset to the Remote Branch');
+    await expect.poll(async () => (await dialog()).textContent).toContain('no tracked branch');
+    await press('Update');
+    await expect
+      .poll(() => host.params('git.resetToUpstream')[1])
+      .toEqual({
+        path: '/r',
+        save: 'shelve',
+        from: { remote: 'origin', branch: 'side', track: true },
+      });
   });
 
   it('does nothing when the dialog is cancelled', async () => {
@@ -170,6 +273,65 @@ describe('Update Project', () => {
     await expect.poll(() => host.params('git.update')).toHaveLength(2);
     expect(host.params('git.update')[1]).toEqual({ path: '/r', method: 'merge', save: 'stash' });
     expect(document.querySelector('.cerebro-dialog')).toBeNull();
+  });
+
+  it('resets to the remote branch, asking first when commits would be lost', async () => {
+    const losing = (head: string, ...subjects: string[]) => ({
+      kind: 'losing',
+      upstream: 'origin/main',
+      head,
+      commits: subjects.map((subject) => ({ hash: 'abcdef0123456', subject })),
+    });
+    const reset = { kind: 'reset', upstream: 'origin/main', lost: 2, restored: true };
+    /** The dialog's button pressed, then done once the command can run again. */
+    const resetting = async (...went: unknown[]) => {
+      git.reset = went;
+      commands.execute('vcs.update');
+      await dialog();
+      await press('Reset to the Remote Branch');
+    };
+    const done = () => expect.poll(() => commands.isEnabled('vcs.update')).toBe(true);
+    // Once more, HEAD having moved while it asked.
+    await resetting(losing('h1', 'one', 'two'), losing('h2', 'three'), reset);
+    await expect.poll(async () => (await dialog()).textContent).toContain('These 2 commits');
+    expect((await dialog()).querySelector('.cerebro-dialog__title')?.textContent).toBe(
+      'Reset to origin/main',
+    );
+    expect(await dialogText()).toContain('abcdef01 one');
+    await press('Reset');
+    await expect.poll(async () => (await dialog()).textContent).toContain('This commit isn’t');
+    await press('Reset');
+    await expect.poll(() => last()?.title).toBe('Reset to origin/main');
+    expect(last()?.content).toBe('2 local commits dropped');
+    const at = { path: '/r', save: 'shelve' };
+    expect(host.params('git.resetToUpstream')).toEqual([
+      at,
+      { ...at, losing: 'h1' },
+      { ...at, losing: 'h2' },
+    ]);
+    expect(host.params('git.update')).toEqual([]);
+    // The method kept is the other two's.
+    expect(globalSettings.get('git.updateMethod')).toBe('merge');
+    await done();
+    // Cancelled, nothing's said.
+    const before = notifications.all.length;
+    await resetting(losing('h1', 'one'));
+    await expect.poll(async () => (await dialog()).textContent).toContain('This commit isn’t');
+    await press('Cancel');
+    await done();
+    expect(notifications.all.length).toBe(before);
+    // Nothing lost, and local changes that didn't go back.
+    await resetting({ ...reset, lost: 0, restored: false });
+    await expect.poll(() => last()?.title).toBe('Local changes were not restored');
+    expect(notifications.all.get(1)).toMatchObject({ title: 'Reset to origin/main' });
+    expect(notifications.all.get(1)?.content).toBe('');
+    await done();
+    await resetting({ kind: 'nothing' });
+    await expect.poll(() => last()?.title).toBe('Nothing to update');
+    await done();
+    await resetting(new Error('no network'));
+    await expect.poll(() => last()?.title).toBe('Update failed');
+    await done();
   });
 
   it('is disabled while one runs, and outside a git project with a host', async () => {
@@ -277,6 +439,25 @@ describe('Update Project', () => {
     expect(last()?.content).toBe('Before update your uncommitted changes were saved to stash.');
     last()?.actions[0]?.run();
     expect(shown).toEqual(['vcs.showShelf', 'vcs.showStash']);
+  });
+
+  it('resolves the conflicts of local changes put back, which stay saved', async () => {
+    const went = { kind: 'updated', files: 1, commits: 1, range: RANGE, restored: false };
+    git.conflicted = ['a.ts'];
+    git.updated = went;
+    silently();
+    commands.execute('vcs.update');
+    expect((await dialog()).textContent).toContain(
+      'Your uncommitted changes, put back after update, conflict with the files:',
+    );
+    await press('Close');
+    await expect.poll(() => last()?.title).toBe('Local changes were restored with conflicts');
+    expect(last()?.content).toBe('Before update your uncommitted changes were saved to shelf.');
+    await expect.poll(() => commands.isEnabled('vcs.update')).toBe(true);
+    commands.execute('vcs.update');
+    await dialog();
+    await press('Accept Yours');
+    await expect.poll(() => last()?.title).toBe('Local changes were merged back');
   });
 
   it('shows the Conflicts dialog at conflicts, and carries on once none is left', async () => {

@@ -7,9 +7,11 @@ import {
   acceptSide,
   continueUpdate,
   git,
+  type Git,
   listShelves,
   listStashes,
   savedMessage,
+  resetToUpstream,
   update,
   type Updated,
 } from '../src/index.js';
@@ -97,6 +99,36 @@ describe('updating the project, with real git', () => {
     expect(subjects(repo)).toEqual(['mine', 'theirs', 'first']);
   });
 
+  it('merges or rebases as git’s configuration says, by Branch Default', async () => {
+    const { repo, upstream } = cloned();
+    const by = { ...merge, method: 'branchDefault' } as const;
+    /** Whether it rebased: no merge commit on top. */
+    const rebased = async (name: string) => {
+      upstream(name);
+      commit(repo, `mine ${name}`);
+      expect(await update(repo, by, git, git)).toMatchObject({ kind: 'updated' });
+      return run(repo, 'log', '-1', '--format=%p').trim().split(' ').length === 1;
+    };
+    // Set here, whatever the machine's own says.
+    run(repo, 'config', 'pull.rebase', 'false');
+    expect(await rebased('one')).toBe(false);
+    run(repo, 'config', 'pull.rebase', 'true');
+    expect(await rebased('two')).toBe(true);
+    // The branch's own first.
+    run(repo, 'config', 'branch.main.rebase', 'no');
+    expect(await rebased('three')).toBe(false);
+    run(repo, 'config', 'branch.main.rebase', 'merges');
+    run(repo, 'config', 'pull.rebase', 'false');
+    expect(await rebased('four')).toBe(true);
+    // Neither: a merge, git's own default.
+    const bare: Git = (cwd, args, env, input) =>
+      args[0] === 'config' ? Promise.reject(new Error('not set')) : git(cwd, args, env, input);
+    upstream('five');
+    commit(repo, 'mine five');
+    await update(repo, by, bare, git);
+    expect(run(repo, 'log', '-1', '--format=%p').trim().split(' ')).toHaveLength(2);
+  });
+
   it('updates from another remote branch when asked (Pull’s with --rebase), without an upstream', async () => {
     const { repo, upstream } = cloned();
     upstream('theirs');
@@ -110,6 +142,24 @@ describe('updating the project, with real git', () => {
     });
     expect(subjects(repo)).toEqual(['alone', 'theirs', 'first']);
     expect(await update(repo, { ...rebase, from }, git, git)).toEqual({ kind: 'nothing' });
+  });
+
+  it('makes the remote branch chosen the upstream when asked, updating or resetting', async () => {
+    const { repo, upstream } = cloned();
+    upstream('theirs');
+    const tracked = (branch: string) =>
+      run(repo, 'for-each-ref', '--format=%(upstream:short)', `refs/heads/${branch}`).trim();
+    const from = { remote: 'origin', branch: 'main', track: true };
+    run(repo, 'checkout', '-q', '--no-track', '-b', 'alone');
+    expect(await update(repo, { ...merge, from }, git, git)).toMatchObject({ kind: 'updated' });
+    expect(tracked('alone')).toBe('origin/main');
+    run(repo, 'checkout', '-q', '--no-track', '-b', 'other', 'HEAD~1');
+    const save = 'shelve' as const;
+    expect(
+      await resetToUpstream(repo, { save, from: { ...from, track: false } }, git, git),
+    ).toMatchObject({ kind: 'reset', upstream: 'origin/main' });
+    expect(tracked('other')).toBe('');
+    expect(subjects(repo)[0]).toBe('theirs');
   });
 
   it('merges another remote branch when asked (the branches popup’s Pull into Current Using Merge)', async () => {
@@ -186,7 +236,7 @@ describe('updating the project, with real git', () => {
     expect(run(repo, 'status', '--porcelain')).toBe(' M shared.txt\n?? new.txt\n');
   });
 
-  it('keeps the changes saved when they don’t go back over the update', async () => {
+  it('merges the changes back in conflict with the update, keeping them saved', async () => {
     const { repo, upstream } = cloned();
     upstream('theirs', 'shared.txt', 'ONE\ntwo\nthree\n');
     writeFileSync(join(repo, 'shared.txt'), 'uno\ntwo\nthree\n');
@@ -194,7 +244,11 @@ describe('updating the project, with real git', () => {
     expect((await listShelves(repo, git)).map((s) => s.message)).toEqual([
       expect.stringMatching(/^Uncommitted changes before Update at /) as string,
     ]);
-    expect(readFileSync(join(repo, 'shared.txt'), 'utf8')).toBe('ONE\ntwo\nthree\n');
+    // Theirs is what was saved.
+    expect(readFileSync(join(repo, 'shared.txt'), 'utf8')).toBe(
+      '<<<<<<< Local changes\nONE\n=======\nuno\n>>>>>>> Shelved changes\ntwo\nthree\n',
+    );
+    expect(run(repo, 'status', '--porcelain')).toBe('UU shared.txt\n');
   });
 
   it('stops at a merge’s conflicts, then won’t update until they’re resolved', async () => {
@@ -265,6 +319,54 @@ describe('updating the project, with real git', () => {
     // Theirs at the first, so the second's change to the line they changed too conflicts.
     await acceptSide(repo, ['shared.txt'], 'theirs', git);
     expect(await continueUpdate(repo, stopped.resume, git)).toEqual(stopped);
+  });
+
+  it('resets to the upstream, the commits it hasn’t lost only once agreed to, local changes kept', async () => {
+    const { repo, upstream } = cloned();
+    const stash = { save: 'stash' } as const;
+    expect(await resetToUpstream(repo, stash, git, git)).toEqual({ kind: 'nothing' });
+    // Nothing of its own: at once.
+    upstream('theirs', 'shared.txt', 'one\ntwo\nTHREE\n');
+    writeFileSync(join(repo, 'mine.txt'), 'untracked');
+    expect(await resetToUpstream(repo, stash, git, git)).toEqual({
+      kind: 'reset',
+      upstream: 'origin/main',
+      lost: 0,
+      restored: true,
+    });
+    rmSync(join(repo, 'mine.txt'));
+    commit(repo, 'mine: a subject', 'mine.txt');
+    commit(repo, 'more');
+    upstream('again', 'shared.txt', 'one\ntwo\n3\n');
+    // Changed where the upstream did: in the way, and put back.
+    writeFileSync(join(repo, 'shared.txt'), 'ONE\ntwo\nTHREE\n');
+    const [head, before] = run(repo, 'log', '-2', '--format=%H').trim().split('\n');
+    const losing = {
+      kind: 'losing',
+      upstream: 'origin/main',
+      head,
+      commits: [
+        { hash: head, subject: 'more' },
+        { hash: before, subject: 'mine: a subject' },
+      ],
+    };
+    expect(await resetToUpstream(repo, stash, git, git)).toEqual(losing);
+    // Agreed to for another HEAD: asked again.
+    expect(await resetToUpstream(repo, { ...stash, losing: before as string }, git, git)).toEqual(
+      losing,
+    );
+    expect(run(repo, 'rev-parse', 'HEAD').trim()).toBe(head);
+    expect(await resetToUpstream(repo, { ...stash, losing: head as string }, git, git)).toEqual({
+      kind: 'reset',
+      upstream: 'origin/main',
+      lost: 2,
+      restored: true,
+    });
+    expect(subjects(repo)).toEqual(['again', 'theirs', 'first']);
+    expect(readFileSync(join(repo, 'shared.txt'), 'utf8')).toBe('ONE\ntwo\n3\n');
+    expect(run(repo, 'stash', 'list')).toBe('');
+    run(repo, 'checkout', '-q', '--detach');
+    expect(await resetToUpstream(repo, stash, git, git)).toEqual({ kind: 'detached' });
   });
 
   it('won’t update with files unmerged', async () => {

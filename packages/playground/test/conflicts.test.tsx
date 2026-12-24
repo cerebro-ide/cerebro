@@ -72,7 +72,7 @@ describe('the Conflicts dialog’s words', () => {
       'Rebasing  from HEAD',
       'Already rebased commits',
     ]);
-    expect(paneTitles({ files })).toEqual(['Your version', 'Changes from server']);
+    expect(paneTitles({ files })).toEqual(['Local Changes', 'Changes put back']);
   });
 
   it('counts what’s left, and asks about it, as IntelliJ’s', () => {

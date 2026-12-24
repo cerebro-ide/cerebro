@@ -41,12 +41,14 @@ import {
   clearStashes,
   deleteShelf,
   renameShelf,
+  restoreShelf,
   dropStash,
-  listShelves,
+  listAllShelves,
   listStashes,
   shelve,
   stash,
   unshelve,
+  unshelved,
   unstash,
 } from './shelf.js';
 import { IndexService } from './index-service.js';
@@ -78,10 +80,12 @@ import {
   preserving,
   restore,
   saveLocal,
+  resetToUpstream,
   update,
   type Resume,
   type SaveChanges,
   type Saved,
+  type UpdateFrom,
   type UpdateMethod,
 } from './update.js';
 import { blame, lastCommitOf, MOVEMENTS, type BlameOptions } from './blame.js';
@@ -1038,33 +1042,48 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('git.unmerged', (params) => unmerged(text(params, 'path'), git));
   // Update Project: the branch from its upstream, merged or rebased, local changes in the way saved
   // meanwhile (shelved or stashed).
+  /** The remote branch an update is from, if not the upstream: Pull's with --rebase, or one chosen. */
+  const updateFrom = (params: unknown): { from?: UpdateFrom } => {
+    const from = (params as { from?: unknown }).from as Partial<UpdateFrom> | undefined;
+    if (from === undefined) return {};
+    if (typeof from.remote !== 'string' || typeof from.branch !== 'string') {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'from must name a remote and a branch');
+    }
+    return { from: { remote: from.remote, branch: from.branch, track: from.track === true } };
+  };
   connection.onRequest('git.update', (params) => {
     const worktree = text(params, 'path');
     const p = params as { method?: unknown; save?: unknown };
-    if (p.method !== 'merge' && p.method !== 'rebase') {
-      throw new ResponseError(ErrorCodes.InvalidParams, 'method must be merge or rebase');
+    if (p.method !== 'merge' && p.method !== 'rebase' && p.method !== 'branchDefault') {
+      throw new ResponseError(
+        ErrorCodes.InvalidParams,
+        'method must be merge, rebase or branchDefault',
+      );
     }
     if (p.save !== 'shelve' && p.save !== 'stash') {
       throw new ResponseError(ErrorCodes.InvalidParams, 'save must be shelve or stash');
     }
-    // Pull's with --rebase: from the remote branch chosen.
-    const from = (params as { from?: unknown }).from as
-      { remote?: unknown; branch?: unknown } | undefined;
-    if (
-      from !== undefined &&
-      (typeof from.remote !== 'string' || typeof from.branch !== 'string')
-    ) {
-      throw new ResponseError(ErrorCodes.InvalidParams, 'from must name a remote and a branch');
-    }
-    const method: UpdateMethod = p.method;
+    const method: UpdateMethod | 'branchDefault' = p.method;
     const save: SaveChanges = p.save;
-    const options = {
-      method,
-      save,
-      ...(from ? { from: { remote: from.remote as string, branch: from.branch as string } } : {}),
-    };
-    return recording(worktree, from ? 'Pull' : 'Update Project', git, () =>
+    const options = { method, save, ...updateFrom(params) };
+    return recording(worktree, options.from ? 'Pull' : 'Update Project', git, () =>
       update(worktree, options, git, remote),
+    );
+  });
+  // Update Project's Reset to the Remote Branch; `losing`: the HEAD whose commits are agreed to be lost.
+  connection.onRequest('git.resetToUpstream', (params) => {
+    const worktree = text(params, 'path');
+    const { save, losing } = params as { save?: unknown; losing?: unknown };
+    if (save !== 'shelve' && save !== 'stash') {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'save must be shelve or stash');
+    }
+    const options = {
+      save,
+      ...(typeof losing === 'string' ? { losing } : {}),
+      ...updateFrom(params),
+    } as const;
+    return recording(worktree, 'Git reset', git, () =>
+      resetToUpstream(worktree, options, git, remote),
     );
   });
   // Carries on with an update stopped at conflicts, once they're resolved: given back what it gave.
@@ -1802,17 +1821,26 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     await recording(worktree, 'Shelve Changes', git, () => shelve(worktree, changes, message, git));
     return listChanges(worktree, git);
   });
-  connection.onRequest('git.shelves', (params) => listShelves(text(params, 'path'), git));
-  connection.onRequest('git.unshelve', async (params) => {
-    const worktree = text(params, 'path');
+  connection.onRequest('git.shelves', (params) => listAllShelves(text(params, 'path'), git));
+  /** A shelved list's id, and some of its files, if given. */
+  const shelvedOf = (params: unknown) => {
     const id = named(params, 'id', SHELF_ID);
-    // Some of its files, if given.
     const some =
       (params as { files?: unknown }).files === undefined ? undefined : [...files(params)];
     if (some?.length === 0) {
       throw new ResponseError(ErrorCodes.InvalidParams, 'files must be a list of paths');
     }
-    await recording(worktree, 'Unshelve', git, () => unshelve(worktree, id, git, some));
+    return { id, some };
+  };
+  // 'conflicts' leaves the list on the shelf: `git.unshelved` takes it off, once they're resolved.
+  connection.onRequest('git.unshelve', (params) => {
+    const worktree = text(params, 'path');
+    const { id, some } = shelvedOf(params);
+    return recording(worktree, 'Unshelve', git, () => unshelve(worktree, id, git, some));
+  });
+  connection.onRequest('git.unshelved', async (params) => {
+    const { id, some } = shelvedOf(params);
+    await unshelved(text(params, 'path'), id, git, some);
     return null;
   });
   // A commit's files' Cherry-Pick or Revert Selected Changes, recorded as IntelliJ's activities are
@@ -1925,6 +1953,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       () => null,
     );
   });
+  connection.onRequest('git.restoreShelf', (params) =>
+    restoreShelf(text(params, 'path'), named(params, 'id', SHELF_ID), git).then(() => null),
+  );
   connection.onRequest('git.deleteShelf', (params) =>
     deleteShelf(text(params, 'path'), named(params, 'id', SHELF_ID), git).then(() => null),
   );
@@ -1945,7 +1976,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       ),
     ).then(() => null),
   );
-  connection.onRequest('git.unstash', async (params) => {
+  connection.onRequest('git.unstash', (params) => {
     const worktree = text(params, 'path');
     const ref = named(params, 'ref', STASH_REF);
     const options = {
@@ -1956,8 +1987,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
         ? {}
         : { branch: text(params, 'branch') }),
     };
-    await recording(worktree, 'Unstash Changes', git, () => unstash(worktree, ref, options, git));
-    return null;
+    return recording(worktree, 'Unstash Changes', git, () => unstash(worktree, ref, options, git));
   });
   // Local History: a worktree's records, a file's versions in them, and reverting to one.
   // After the saves' records: in the order they were asked for.
