@@ -41,6 +41,7 @@ afterAll(() => {
 afterEach(() => {
   for (const id of ['save.reformatCode', 'save.optimizeImports', 'editor.useTabCharacter'])
     globalSettings.layers.global.reset(id);
+  delete host.answers['git.committed'];
   delete host.answers['lsp.format'];
   delete host.answers['lsp.organizeImports'];
   host.asked.length = 0;
@@ -113,6 +114,48 @@ describe('files tidied', () => {
     host.asked.length = 0;
     await tidyFiles(['/elsewhere/c.ts'], both, going);
     expect(host.params('lsp.format')).toEqual([]);
+  });
+});
+
+describe('only the lines changed', () => {
+  const lines = { imports: false, format: true, changedLines: true };
+  /** Formats as asked: the lines from `from` to `to` indented no more. */
+  const format = ({ text, from, to }: Record<'from' | 'to', { line: number }> & { text: string }) =>
+    text
+      .split('\n')
+      .flatMap((line, i) =>
+        i >= from.line && i <= to.line && line.startsWith(' ')
+          ? [edit(i, 0, line.length - line.trimStart().length, '')]
+          : [],
+      );
+
+  it('are formatted, from the last up; those the last commit has aren’t, nor lines gone', async () => {
+    const doc = await file('/r/part.ts', ' old;\n  new;\n  more;\n was;\n  last;');
+    host.answers['git.committed'] = () => ' old;\r\n was;\r\n gone;\r\n it;\r\n is;';
+    host.answers['lsp.format'] = format;
+    await tidyFiles(['/r/part.ts'], lines, going);
+    expect(textOf(doc)).toBe(' old;\nnew;\nmore;\n was;\nlast;');
+    expect(host.params('git.committed')).toEqual([{ path: '/r', file: 'part.ts' }]);
+    expect(host.params('lsp.format')).toMatchObject([
+      { from: { line: 4, column: 0 }, to: { line: 4, column: 7 } },
+      { from: { line: 1, column: 0 }, to: { line: 2, column: 7 } },
+    ]);
+  });
+
+  it('are none in a file only cut, and all in one the last commit hasn’t, or out of git', async () => {
+    host.answers['lsp.format'] = () => [];
+    host.answers['git.committed'] = () => 'a;\nb;\n';
+    await file('/r/cut.ts', 'a;\n');
+    await tidyFiles(['/r/cut.ts'], lines, going);
+    expect(host.params('lsp.format')).toEqual([]);
+    host.answers['git.committed'] = () => null;
+    await file('/r/new.ts', 'a;\n');
+    await tidyFiles(['/r/new.ts'], lines, going);
+    useProjects([{ ...project('/r', host), git: false }]);
+    await tidyFiles(['/r/cut.ts'], lines, going);
+    useProjects([project('/r', host)]);
+    const asked = host.params('lsp.format') as object[];
+    expect(asked.map((params) => 'from' in params)).toEqual([false, false]);
   });
 });
 

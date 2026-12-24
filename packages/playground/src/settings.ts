@@ -471,6 +471,12 @@ for (const [id, title, description, on] of [
     false,
   ],
   [
+    'changedLines',
+    'Reformat changed lines only',
+    'Reformat code leaves the lines the last commit has as they are, where the language server can format a part of a file.',
+    false,
+  ],
+  [
     'optimizeImports',
     'Optimize imports',
     'Before a commit, takes out the unused imports of the files in it, and puts the rest in order.',
@@ -497,6 +503,11 @@ for (const [id, title, description, on] of [
 // WebStorm's (Tools → Actions on Save), off to start with, as there.
 for (const [id, title, description] of [
   ['reformatCode', 'Reformat code', 'Formats a file as it’s saved, by its language server.'],
+  [
+    'changedLines',
+    'Reformat changed lines only',
+    'Reformat code leaves the lines the last commit has as they are, where the language server can format a part of a file.',
+  ],
   [
     'optimizeImports',
     'Optimize imports',

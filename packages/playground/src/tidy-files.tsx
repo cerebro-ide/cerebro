@@ -33,7 +33,7 @@ interface Asked {
   what: Tidying;
   /** Whether a folder's files are those in its folders too. */
   deep: boolean;
-  /** Whether only files changed since the last commit are tidied. */
+  /** Whether only files changed since the last commit are, and the lines changed in them formatted. */
   changed: boolean;
 }
 
@@ -73,7 +73,11 @@ function ask(
     ok: {
       label: 'Run',
       accept: () => ({
-        what: { format: kind === 'format', imports: imports.peek() },
+        what: {
+          format: kind === 'format',
+          imports: imports.peek(),
+          changedLines: changed.peek(),
+        },
         deep: deep.peek(),
         changed: changed.peek(),
       }),
@@ -84,7 +88,7 @@ function ask(
         {nodes.some((node) => node.kind === 'directory')
           ? check('Include subdirectories', deep)
           : null}
-        {git ? check('Only files changed since the last commit', changed) : null}
+        {git ? check('Only changes since the last commit', changed) : null}
         {kind === 'format' ? check('Optimize imports', imports) : null}
       </div>
     ),

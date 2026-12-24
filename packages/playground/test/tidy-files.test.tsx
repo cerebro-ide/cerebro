@@ -58,6 +58,7 @@ const answers = {
     text.startsWith('let')
       ? [{ from: { line: 0, column: 0 }, to: { line: 0, column: 3 }, text: 'const' }]
       : [],
+  'git.committed': () => 'x;\n',
   'lsp.organizeImports': () => [],
 };
 
@@ -140,7 +141,7 @@ describe('Reformat Code on the Project view’s selection', () => {
     expect(await dialogText()).toContain('Directory ‘src’'.replace(/[‘’]/g, "'"));
     expect(await checks()).toEqual([
       { label: 'Include subdirectories', checked: true },
-      { label: 'Only files changed since the last commit', checked: false },
+      { label: 'Only changes since the last commit', checked: false },
       { label: 'Optimize imports', checked: false },
     ]);
     await press('Run');
@@ -175,10 +176,15 @@ describe('Reformat Code on the Project view’s selection', () => {
     await select('top.ts', { modifiers: ['ControlOrMeta'] });
     commands.execute(FORMAT);
     expect(await dialogText()).toContain('3 selected files and directories');
-    await check('Only files changed since the last commit');
+    await check('Only changes since the last commit');
     await press('Run');
     await expect.poll(said).toEqual(['Reformat Code', '2 files changed, of 2.', 'information']);
     expect(formatted()).toEqual(['src/deep/b.ts', 'top.ts']);
+    // And the lines changed in them.
+    expect(host.params('lsp.format')).toMatchObject([
+      { from: { line: 0 }, to: { line: 0 } },
+      { from: { line: 0 }, to: { line: 0 } },
+    ]);
   });
 
   it('formats a file selected alone, though git ignores it; nothing once cancelled', async () => {
@@ -254,7 +260,7 @@ describe('Optimize Imports on the Project view’s selection', () => {
     expect(commands.isEnabled(IMPORTS)).toBe(true);
     commands.execute(IMPORTS);
     expect((await checks()).map(({ label }) => label)).toEqual([
-      'Only files changed since the last commit',
+      'Only changes since the last commit',
     ]);
     await press('Run');
     await expect.poll(said).toEqual(['Optimize Imports', '1 file changed, of 1.', 'information']);

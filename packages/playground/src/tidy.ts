@@ -4,16 +4,19 @@
 // whose server doesn't answer as it is.
 
 import type { Settings } from '@cerebro-ide/settings';
-import type { FormatEdit } from '@cerebro-ide/ui-editor';
+import { changedLines, EditorDocument, type FormatEdit } from '@cerebro-ide/ui-editor';
+import { askCommitted } from './committed.js';
 import { documentFor, onBeforeSave, textNow, type Text } from './documents.js';
 import { askEditorConfig, indentFor, tabSizeFor } from './editor-config.js';
-import { hostFor, worktreeHolding } from './environments.js';
+import { hostFor, projectOf, worktreeHolding, type Host } from './environments.js';
 import { settingsFor } from './settings.js';
 
 /** What's done to a file. */
 export interface Tidying {
   imports: boolean;
   format: boolean;
+  /** Only the lines changed since the last commit are formatted; every line of a file it hasn't. */
+  changedLines?: boolean;
 }
 
 /** How long a save waits for a language server, in ms: one may be starting. A guess. */
@@ -36,6 +39,26 @@ export function withEdits(text: string, edits: readonly FormatEdit[]): string {
   return made + text.slice(done);
 }
 
+/** The parts of a file's text changed since the last commit, the last first; undefined for all of it. */
+async function changedParts(
+  host: Host,
+  worktree: string,
+  path: string,
+  text: string,
+): Promise<{ from: FormatEdit['from']; to: FormatEdit['to'] }[] | undefined> {
+  if (projectOf(worktree)?.git !== true) return undefined;
+  const committed = await askCommitted(host, worktree, path.slice(worktree.length + 1));
+  if (committed === null) return undefined;
+  const now = new EditorDocument(text).text.peek();
+  return changedLines(new EditorDocument(committed).text.peek(), now)
+    .filter(({ start2, end2 }) => end2 > start2)
+    .map(({ start2, end2 }) => ({
+      from: { line: start2, column: 0 },
+      to: { line: end2 - 1, column: now.line(end2).length },
+    }))
+    .reverse();
+}
+
 /** A file's text with its imports organized, then formatted, as asked. */
 async function tidied(path: string, text: string, what: Tidying): Promise<string> {
   const worktree = worktreeHolding(path);
@@ -51,14 +74,15 @@ async function tidied(path: string, text: string, what: Tidying): Promise<string
     await askEditorConfig(path, host);
     const settings = settingsFor(worktree);
     const indent = indentFor(path, settings);
-    text = withEdits(
-      text,
-      await ask('lsp.format', {
-        // LSP's tabSize is the indent's, in spaces; a tab's with tabs.
-        tabSize: indent.tabs ? tabSizeFor(path, settings) : indent.size,
-        insertSpaces: !indent.tabs,
-      }),
-    );
+    const options = {
+      // LSP's tabSize is the indent's, in spaces; a tab's with tabs.
+      tabSize: indent.tabs ? tabSizeFor(path, settings) : indent.size,
+      insertSpaces: !indent.tabs,
+    };
+    const parts = what.changedLines ? await changedParts(host, worktree, path, text) : undefined;
+    // From the last up, so that formatting one leaves the places of those still to be.
+    for (const part of parts ?? [{}])
+      text = withEdits(text, await ask('lsp.format', { ...options, ...part }));
   }
   return text;
 }
@@ -71,6 +95,7 @@ export function tidyingIn(settings: Settings, page: 'save' | 'commit'): Tidying 
   const what = {
     imports: settings.get(`${page}.optimizeImports`) === true,
     format: settings.get(`${page}.reformatCode`) === true,
+    changedLines: settings.get(`${page}.changedLines`) === true,
   };
   return what.imports || what.format ? what : undefined;
 }

@@ -4751,8 +4751,8 @@ is from memory, a claim.
 - **On files and folders too** (added 2026-12-24): Reformat Code… and Optimize Imports… in the
   Project view's menu, and by their keys while the view has the focus, for all that's selected in it.
   - They're the editor's own commands, as Rename is, so a keymap gives each its keys once.
-  - A dialog asks first: whether folders' folders are included, whether only files changed since the
-    last commit are, and, for Reformat Code, whether imports are optimized too. A folder's files are
+  - A dialog asks first: whether folders' folders are included, whether only what changed since the
+    last commit is, and, for Reformat Code, whether imports are optimized too. A folder's files are
     those Go to File lists, without what git ignores; a file selected by itself is taken regardless.
   - Eight files are asked about at a time (a guess), the status bar says how far it is, and a click
     there stops it, what's done staying done. 300 small TypeScript files, imports and format, took
@@ -4760,8 +4760,15 @@ is from memory, a claim.
   - What changed is saved, and Undo in one of the files offers to undo it in all, as for Rename. A
     file that stays as it is isn't kept as an open document, since those are read again every few
     seconds.
-- **Not yet:** only the lines changed (WebStorm's "Changed lines"), only some kinds of files (its
-  file masks and scopes), Rearrange Code, and Code Cleanup.
+- **Only the lines changed since the last commit,** as WebStorm's "Changed lines" (added 2026-12-24),
+  so a file never formatted doesn't change all over with an agent's few lines: Reformat changed lines
+  only, for saves and for commits apart, in Settings, off to start with; and Only changes since the
+  last commit in the Project view's dialog, which takes only the files changed too.
+  - The lines are those the gutter marks. The server is asked for one part after another, the last
+    first, each as the ones after it left the file.
+  - A file the last commit hasn't, or a folder without git, is formatted whole. A server that can't
+    format a part of a file changes nothing then. Imports are optimized in the whole file.
+- **Not yet:** only some kinds of files (its file masks and scopes), Rearrange Code, and Code Cleanup.
 
 ## Files' encodings (2026-12-23)
 
