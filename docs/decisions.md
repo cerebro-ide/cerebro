@@ -5289,6 +5289,13 @@ folders, and text sources"). The choices below are Claude's, open to change.
   way round, in the same tab or window, so the file that was read-only is the one edited. Back at its
   first change. Not for a folder's files, nor against a commit or a branch (Compare with Branch has
   Swap Branches). Its name is IntelliJ's and its place Claude's (from memory, a claim).
+- **Open Blank Diff** (added 2026-12-24), in Find Action: two empty sides, both typed or pasted into,
+  each change taken to the right by its arrow, as WebStorm's Open Blank Diff Window. In a tab rather
+  than a window, beside the files its texts are copied from; each opened is another. Nothing of it is
+  kept on disk: reopened in another run, it's blank. Unified, the right side alone is edited. (Claude's
+  choices, open to change.)
+- **An edited diff keeps its edits as its viewer's switched** (fixed 2026-12-24): Unified and Side by
+  side started again from the text first read, so the next edit there wrote that over the ones before.
 - **Compare with Clipboard** in the editor's menu: the clipboard on the left, the selection (or the file)
   on the right, in a dialog, neither edited: WebStorm's window edits the file there.
 - **Compare Directories,** for two folders selected, with the same key: the files that differ, are added
@@ -5296,7 +5303,7 @@ folders, and text sources"). The choices below are Claude's, open to change.
   each opens its diff, through the others. By their contents, ignored files left out. A list rather than
   WebStorm's window of two columns, with no copying from one side to the other: that's an agent's work.
 - **Not yet:** three files; a folder outside the worktree; two files both outside the worktree (scratches); the left side
-  edited; Open Blank Diff Window.
+  edited; files dropped on a blank diff, and its language.
 
 ## TODO comments and their tool window (2026-12-23)
 

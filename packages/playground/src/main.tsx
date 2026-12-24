@@ -163,7 +163,16 @@ import {
   watchChanges,
   showTurn,
 } from './changes.js';
-import { allDiffsOf, diffPath, diffRange, diffTab, revisionOf, type Range } from './tab-ids.js';
+import {
+  allDiffsOf,
+  diffPath,
+  diffRange,
+  diffTab,
+  isBlankDiff,
+  revisionOf,
+  type Range,
+} from './tab-ids.js';
+import { BlankDiff } from './blank-diff.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { terminalLink, type FilePlace } from './links.js';
@@ -3305,6 +3314,9 @@ render(
                   ) : (
                     <p class="playground-code__note">Diffs show in the desktop app.</p>
                   );
+                }
+                if (isBlankDiff(tab.id)) {
+                  return <BlankDiff services={services} id={tab.id} worktree={at} />;
                 }
                 const diff = diffPath(tab.id);
                 if (diff !== undefined) {

@@ -13,7 +13,7 @@ import { fileIn, selectedText } from '@cerebro-ide/ui-editor';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 import { tabPath } from './changes.js';
-import { diffPath, diffRange, diffTab } from './tab-ids.js';
+import { blankDiffTab, diffPath, diffRange, diffTab } from './tab-ids.js';
 import type { TabContext } from './commands.js';
 import { DiffViewer, FILE, sidesSwapped } from './diff-viewer.js';
 import { showFoldersDiff } from './diff-with-working-tree.js';
@@ -204,6 +204,15 @@ export function setupCompareFiles(services: MenuServices, setup: CompareSetup): 
   ]) {
     menus.contribute({ menu: 'project/node', item: { command }, group: 'g-compare' });
   }
+
+  commands.register({
+    id: 'diff.blank',
+    label: 'Open Blank Diff',
+    icon: 'diff',
+    run: () => {
+      setup.open(blankDiffTab());
+    },
+  });
 
   /** The editor's selection, or its whole text, with its file; none out of a file's editor. */
   const edited = () => {

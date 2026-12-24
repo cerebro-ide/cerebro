@@ -1,8 +1,9 @@
 import { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
 import type { Tab } from '@cerebro-ide/layout';
-import { describe, expect, it } from 'vitest';
-import { diffPath, diffRange, diffTab } from '../src/tab-ids.js';
+import { describe, expect, it, vi } from 'vitest';
+import { diffPath, diffRange, diffTab, isBlankDiff } from '../src/tab-ids.js';
 import { comparisonOf, setupCompareFiles } from '../src/compare-files.js';
+import { tabPath } from '../src/changes.js';
 import { foldersRange, otherFile, sidesSwapped } from '../src/diff-viewer.js';
 
 describe('two files’ diff', () => {
@@ -45,6 +46,26 @@ describe('two files’ diff', () => {
     expect(diffRange(tab.id)).toEqual(range);
     expect(otherFile(range, 'x:y/c/in/f.ts')).toBe('/r/a.b/in/f.ts');
     expect(tab.title).toBe('a.b/in/f.ts vs c/in/f.ts');
+  });
+
+  it('is of no files, blank, each in a tab of its own', () => {
+    const services = { commands: new CommandRegistry(), menus: new MenuRegistry() };
+    const open = vi.fn<(tab: Tab) => void>();
+    setupCompareFiles(services, {
+      activeTab: () => undefined,
+      open,
+      replace: () => undefined,
+    });
+    services.commands.execute('diff.blank');
+    services.commands.execute('diff.blank');
+    const [one, two] = open.mock.calls.map(([tab]) => tab) as [Tab, Tab];
+    expect(one.title).toBe('Blank Diff');
+    expect(one.id).not.toBe(two.id);
+    expect([isBlankDiff(one.id), diffPath(one.id), tabPath(one.id)]).toEqual([
+      true,
+      undefined,
+      undefined,
+    ]);
   });
 
   it('is offered for what’s selected or edited alone', () => {

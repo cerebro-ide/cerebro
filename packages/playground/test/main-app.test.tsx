@@ -5,7 +5,7 @@ import { diffSource, type EditorDocument } from '@cerebro-ide/ui-editor';
 import { SHOW_DELAY } from '@cerebro-ide/ui-tooltip';
 import { keepEncoding } from '../src/chosen-encodings.js';
 import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/bookmarks.js';
-import { allDiffsTab, diffTab, revisionTab } from '../src/tab-ids.js';
+import { allDiffsTab, blankDiffTab, diffTab, revisionTab } from '../src/tab-ids.js';
 import { compareTab } from '../src/compare-branches.js';
 import { comparisonOf } from '../src/compare-files.js';
 import { icon } from '../src/icons.js';
@@ -3467,6 +3467,27 @@ describe('the Project view’s menu', () => {
     if (was !== undefined) env().editor.activate(group, was);
     for (const method of ['fs.list', 'git.files']) answers.delete(method);
     if (!shown) await userEvent.click(stripe('project'));
+  });
+
+  it('opens a blank diff, its texts kept as its tab’s closed and opened again', async () => {
+    const { id: group, active: was } = env().editor.activeGroup;
+    const tab = blankDiffTab();
+    env().editor.open(tab);
+    const pane = (side: string) =>
+      document
+        .querySelector('.cerebro-editor-tab-content--active .cerebro-editor-diff')
+        ?.shadowRoot?.querySelector(`.cm-diff-${side} .cm-content`) as HTMLElement;
+    await expect.poll(() => pane('a')).toBeTruthy();
+    await userEvent.click(pane('a'));
+    await userEvent.keyboard('one');
+    await userEvent.click(pane('b'));
+    await userEvent.keyboard('two');
+    env().editor.close(group, tab.id);
+    env().editor.open(tab);
+    await expect.poll(() => (pane('a') as HTMLElement | null)?.textContent).toBe('one');
+    expect(pane('b').textContent).toBe('two');
+    env().editor.close(group, tab.id);
+    if (was !== undefined) env().editor.activate(group, was);
   });
 
   it('shows two files’ diff as a tab, read again once the other’s edits are saved', async () => {

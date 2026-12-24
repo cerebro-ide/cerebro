@@ -416,6 +416,8 @@ export interface DiffViewerProps {
   navigation?: ((button: (command: string) => Node) => Child) | undefined;
   /** Makes the right side editable: called with its text as it's edited. */
   onEdit?: (text: string) => void;
+  /** Makes the left side editable too (`DiffEditorProps`). */
+  onEditOriginal?: (text: string) => void;
   /** The file's review notes, on the right side. */
   notes?: DiffNotesProps;
   /** The side that's the file as it is (`DiffEditorProps`). */
@@ -516,12 +518,14 @@ export const fileAmong = (element: Element | null): string | undefined =>
 export function DiffViewer(props: DiffViewerProps): Node {
   const { services, within } = props;
   const control = signal<DiffControl | undefined>(undefined);
+  const { onEdit, onEditOriginal } = props;
+  /** The two texts as edited here: what another viewer starts with. */
+  const texts = { original: props.original, text: props.text };
   const editors = () => {
     // The viewer chosen, made again when another is.
     const shared = {
       path: props.path,
-      original: props.original,
-      text: props.text,
+      ...texts,
       fontSize: props.fontSize,
       tabSize: props.tabSize,
       todos: todosFound,
@@ -541,7 +545,22 @@ export function DiffViewer(props: DiffViewerProps): Node {
         if (props.focus) diff.focus();
       },
       ...(props.scrollTo ? { scrollTo: props.scrollTo } : {}),
-      ...(props.onEdit ? { onEdit: props.onEdit } : {}),
+      ...(onEdit
+        ? {
+            onEdit: (text: string) => {
+              texts.text = text;
+              onEdit(text);
+            },
+          }
+        : {}),
+      ...(onEditOriginal
+        ? {
+            onEditOriginal: (text: string) => {
+              texts.original = text;
+              onEditOriginal(text);
+            },
+          }
+        : {}),
       ...(props.fileSide ? { fileSide: props.fileSide } : {}),
       ...(props.scopes ? { scopes: props.scopes } : {}),
       ...(props.problems ? { problems: props.problems } : {}),
