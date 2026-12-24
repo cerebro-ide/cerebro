@@ -504,6 +504,23 @@ describe('adding and removing worktrees', () => {
   });
 });
 
+describe('source maps', () => {
+  it('are found, and say where places come from', async () => {
+    const { ui } = connect();
+    const folder = mkdtempSync(join(tmpdir(), 'cerebro-maps-'));
+    const path = join(folder, 'a.js.map');
+    writeFileSync(path, JSON.stringify({ version: 3, sources: ['x:a.ts'], mappings: 'AAAA' }));
+    expect(await ui.request('sourceMaps.files', { path: folder })).toEqual(['a.js.map']);
+    const places = [{ line: 0, column: 3 }];
+    expect(await ui.request('sourceMaps.places', { path, places })).toHaveLength(1);
+    for (const wrong of [undefined, [null], [{ line: 1 }], [{ line: 'a', column: 1 }]])
+      await expect(ui.request('sourceMaps.places', { path, places: wrong })).rejects.toThrow(
+        'Not places',
+      );
+    rmSync(folder, { recursive: true });
+  });
+});
+
 describe('git files', () => {
   it('lists a worktree’s files', async () => {
     const { ui, git } = connect(vi.fn(() => Promise.resolve('b.ts\0a.ts\0a.ts\0')));

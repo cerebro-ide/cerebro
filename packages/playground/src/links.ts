@@ -51,9 +51,14 @@ export function linkedFile(folder: string, address: string): FilePlace | undefin
 const reading = new Map<string, Promise<Map<string, string[]>>>();
 
 async function readFiles(worktree: string): Promise<Map<string, string[]>> {
+  return byName(
+    ((await hostFor(worktree)?.request('git.files', { path: worktree })) ?? []) as string[],
+  );
+}
+
+/** Paths by their files' names. */
+function byName(paths: readonly string[]): Map<string, string[]> {
   const files = new Map<string, string[]>();
-  const paths = ((await hostFor(worktree)?.request('git.files', { path: worktree })) ??
-    []) as string[];
   for (const path of paths) {
     const name = path.slice(path.lastIndexOf('/') + 1);
     const same = files.get(name);
@@ -153,43 +158,104 @@ const TRACED =
   /File "(?<python>[^"\n]+)", line (?<row>\d+)|(?<file>(?:[a-z][\w+-]*:\/\/)?[^\s()'"`<>[\]]+\.\w+)(?:\?[^\s():]*)?(?::(?<line>\d+)(?::(?<column>\d+))?|\((?<l>\d+),(?<c>\d+)\))/gi;
 
 /**
- * A stack trace's text in parts, from this machine or another: a path of a continuous integration's
- * checkout, or a page's address, is the project's file whose path is the longest end of it, where
- * one alone has it. A package's, in `node_modules`, is none.
+ * The file a trace's path or address is of, from this machine or another: the one whose path is the
+ * longest end of it, where one alone has it. A package's, in `node_modules`, is none.
+ */
+function fileEnding(files: Map<string, string[]>, written: string): string | undefined {
+  const path = written.replaceAll('\\', '/').replace(/^[a-z][\w+-]*:\/\/[^/]*/i, '');
+  if (path.includes('node_modules/')) return undefined;
+  const named = path.split('/').filter((part) => part !== '' && part !== '.');
+  const same = files.get(named.at(-1) as string) ?? [];
+  // A name alone is one file's only where nothing else was written.
+  for (let from = 0; from < Math.max(named.length - 1, 1); from++) {
+    const end = named.slice(from).join('/');
+    if (same.includes(end)) return end;
+    const ending = same.filter((file) => file.endsWith(`/${end}`));
+    if (ending.length > 0) return ending.length === 1 ? ending[0] : undefined;
+  }
+  return undefined;
+}
+
+/** A place a trace names: the file's path as it's written there. */
+interface Traced {
+  written: string;
+  line: number;
+  /** None where it says the line alone. */
+  column?: number;
+}
+
+/**
+ * Where places in built files come from, by their source maps, each by its place in `traced`: those
+ * whose file has a map in the worktree, and whose source is one of its files. A line alone isn't
+ * enough: a bundle's has many sources.
+ */
+async function sourcesOf(
+  worktree: string,
+  files: Map<string, string[]>,
+  traced: readonly Traced[],
+): Promise<Map<number, Traced>> {
+  const sources = new Map<number, Traced>();
+  const host = hostFor(worktree);
+  const isBuilt = ({ written, column }: Traced) => column !== undefined && BUILT.test(written);
+  if (!host || !traced.some(isBuilt)) return sources;
+  const maps = byName((await host.request('sourceMaps.files', { path: worktree })) as string[]);
+  // Each map is read once.
+  const asked = new Map<string, number[]>();
+  for (const [i, place] of traced.entries()) {
+    const map = isBuilt(place) ? fileEnding(maps, `${place.written}.map`) : undefined;
+    if (map !== undefined) asked.set(map, [...(asked.get(map) ?? []), i]);
+  }
+  await Promise.all(
+    [...asked].map(async ([map, at]) => {
+      const places = at.map((i) => traced[i] as Traced);
+      const found = (await host.request('sourceMaps.places', {
+        path: `${worktree}/${map}`,
+        places: places.map(({ line, column }) => ({ line, column })),
+      })) as ({ source: string; line: number; column: number } | null)[];
+      for (const [n, i] of at.entries()) {
+        const place = found[n];
+        const file = place && fileEnding(files, place.source);
+        if (file) sources.set(i, { written: file, line: place.line, column: place.column });
+      }
+    }),
+  );
+  return sources;
+}
+
+/** A file a build may have made, with a source map. */
+const BUILT = /\.[cm]?js$/i;
+
+/**
+ * A stack trace's text in parts, those that name a place in a file of the project's with it
+ * (`fileEnding`). One in a built file is where that comes from, by its source map, said after it.
  */
 export async function tracedPlaces(worktree: string, trace: string): Promise<TracePart[]> {
   const files = await filesByName(worktree);
-  const fileOf = (written: string): string | undefined => {
-    const path = written.replaceAll('\\', '/').replace(/^[a-z][\w+-]*:\/\/[^/]*/i, '');
-    if (path.includes('node_modules/')) return undefined;
-    const named = path.split('/').filter((part) => part !== '' && part !== '.');
-    const same = files.get(named.at(-1) as string) ?? [];
-    // A name alone is one file's only where nothing else was written.
-    for (let from = 0; from < Math.max(named.length - 1, 1); from++) {
-      const end = named.slice(from).join('/');
-      if (same.includes(end)) return end;
-      const ending = same.filter((file) => file.endsWith(`/${end}`));
-      if (ending.length > 0) return ending.length === 1 ? ending[0] : undefined;
-    }
-    return undefined;
-  };
+  const matches = [...trace.matchAll(TRACED)];
+  const traced = matches.map(({ groups }): Traced => {
+    const { python, row, file, line, column, l, c } = groups as Record<string, string>;
+    const from0 = (n: string) => Math.max(Number(n) - 1, 0);
+    const at = column ?? c;
+    return {
+      written: (python ?? file) as string,
+      line: from0((row ?? line ?? l) as string),
+      ...(at !== undefined && { column: from0(at) }),
+    };
+  });
+  // A map that can't be read, as a build that's writing them leaves one, says nothing.
+  const sources = await sourcesOf(worktree, files, traced).catch(() => new Map<number, Traced>());
   const parts: TracePart[] = [];
   let read = 0;
-  for (const found of trace.matchAll(TRACED)) {
-    const { python, row, file, line, column, l, c } = found.groups as Record<string, string>;
-    const path = fileOf((python ?? file) as string);
+  for (const [i, found] of matches.entries()) {
+    const source = sources.get(i);
+    const named = traced[i] as Traced;
+    const { written, line, column = 0 } = source ?? named;
+    const path = source ? written : fileEnding(files, written);
     if (path === undefined) continue;
-    const from0 = (n = '1') => Math.max(Number(n) - 1, 0);
+    const from = source ? ` → ${path}:${String(line + 1)}:${String(column + 1)}` : '';
     parts.push(
       { text: trace.slice(read, found.index) },
-      {
-        text: found[0],
-        at: {
-          path: `${worktree}/${path}`,
-          line: from0(row ?? line ?? l),
-          column: from0(column ?? c),
-        },
-      },
+      { text: found[0] + from, at: { path: `${worktree}/${path}`, line, column } },
     );
     read = found.index + found[0].length;
   }

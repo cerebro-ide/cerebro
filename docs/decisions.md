@@ -6239,7 +6239,16 @@ claim. Claude's choices, open to change.
 - **What's in `node_modules` stays text,** as does anything else that isn't the project's, so the links
   are where to look.
 - **Resolved in the active worktree,** again as another is shown.
-- **Not yet:** a bundle's places through its source map; thread dumps; several traces at once.
+- **A place in a built file is where it comes from,** by its source map (2026-12-24), said after it:
+  `index-1a.js:1:200 → src/a.ts:12:5`. The map is the `.js.map` in the worktree whose path is the
+  longest end of the built file's, one git ignores too, as `dist` is; its source is matched as any path
+  is. The map read is what was built last: one of an older build with the same name (no hash in it)
+  gives wrong lines, which can't be told. Node reads the maps, so there's no dependency; it leaves
+  `sourceRoot` out of what it answers (measured), so that's added. Without a map, with one that
+  can't be read, or with a line and no column (a bundle's line has many sources), the place is as it's
+  written.
+- **Not yet:** maps written inside the built file, and maps kept elsewhere; thread dumps; several traces
+  at once.
 
 ## Tests run from the gutter (2026-12-24)
 

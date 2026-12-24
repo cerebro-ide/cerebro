@@ -57,6 +57,7 @@ import { IndexService } from './index-service.js';
 import { isOf, rulesIn, styleCompletions, styleNameAt } from './style-names.js';
 import { bytesIfThere, differingFiles, foldersIn } from './folder-changes.js';
 import { filesByRipgrep, folderFiles, otherFiles } from './folder-files.js';
+import { mappedPlaces, sourceMaps } from './source-maps.js';
 import {
   createEntry,
   createScratch,
@@ -700,6 +701,18 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('files.others', (params) =>
     otherFiles(text(params, 'path'), git, options.rg),
   );
+  connection.onRequest('sourceMaps.files', (params) =>
+    sourceMaps(text(params, 'path'), options.rg),
+  );
+  connection.onRequest('sourceMaps.places', (params) => {
+    const { places } = params as { places?: unknown };
+    const isPlace = (place: unknown): place is { line: number; column: number } => {
+      const { line, column } = (place ?? {}) as Record<string, unknown>;
+      return Number.isInteger(line) && Number.isInteger(column);
+    };
+    if (!Array.isArray(places) || !places.every(isPlace)) throw new Error('Not places');
+    return mappedPlaces(text(params, 'path'), places);
+  });
   /** A file's text or bytes; binary (for text) and oversized files are refused with the reason. */
   const refusing = async <T>(reading: Promise<T>): Promise<T> => {
     try {

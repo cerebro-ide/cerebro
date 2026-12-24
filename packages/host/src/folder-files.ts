@@ -11,8 +11,16 @@ export function notARepository(error: unknown): boolean {
   return error instanceof Error && /not a git repository/i.test(error.message);
 }
 
-/** The files ripgrep finds in a folder, relative to it, `/`-separated, sorted; the `ignored` too, or not. */
-export function filesByRipgrep(folder: string, rg = rgPath, ignored = false): Promise<string[]> {
+/**
+ * The files ripgrep finds in a folder, relative to it, `/`-separated, sorted; the `ignored` too, or
+ * not; those some globs take, or all.
+ */
+export function filesByRipgrep(
+  folder: string,
+  rg = rgPath,
+  ignored = false,
+  globs: readonly string[] = [],
+): Promise<string[]> {
   return new Promise((resolve, reject) => {
     execFile(
       rg,
@@ -20,6 +28,7 @@ export function filesByRipgrep(folder: string, rg = rgPath, ignored = false): Pr
         '--files',
         ignored ? '--no-ignore' : '--no-require-git',
         ...['--hidden', '--glob', '!.git', '--null'],
+        ...globs.flatMap((glob) => ['--glob', glob]),
       ],
       { cwd: folder, maxBuffer: 64 * 1024 * 1024 },
       (error, stdout, stderr) => {

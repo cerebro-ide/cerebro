@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { useProjects } from '../src/environments.js';
 import { linkedFile, namedFile, terminalLink, tracedPlaces } from '../src/links.js';
 import { FakeHost, project } from './fakes.js';
@@ -24,7 +24,21 @@ const named = new FakeHost({
     return ['a.ts', 'src/a.ts', 'src/one.ts', 'test/deep/two.ts'];
   },
 });
+const mapped = ({ path }: { path: string }) =>
+  path.endsWith('built.js.map')
+    ? [null]
+    : [
+        { source: '/b/src/a.ts', line: 11, column: 4 },
+        { source: 'webpack://app/./node_modules/x/a.ts', line: 1, column: 1 },
+        null,
+      ];
+const built = new FakeHost({
+  'git.files': () => ['src/a.ts', 'dist/lib/built.js'],
+  'sourceMaps.files': () => ['dist/assets/index-1a.js.map', 'dist/lib/built.js.map'],
+  'sourceMaps.places': mapped,
+});
 useProjects([
+  project('/b', built),
   project('/r', there),
   project('/n', named),
   project('/s', gone),
@@ -163,5 +177,54 @@ describe('a stack trace', () => {
     // Two files end so, from elsewhere.
     const same = await tracedPlaces('/r', 'at /q/y.ts:1 and y.ts:1');
     expect(same).toEqual([{ text: 'at /q/y.ts:1 and y.ts:1' }]);
+  });
+
+  it('are where a built file’s come from, by its source map', async () => {
+    const trace = [
+      'at https://app.example/assets/index-1a.js:1:200',
+      'at x (/ci/app/dist/assets/index-1a.js:1:900)',
+      'at y (/ci/app/dist/assets/index-1a.js:1:7)',
+      'at /ci/app/dist/lib/built.js:3:1',
+      '/ci/app/dist/lib/built.js:4',
+      'at /ci/app/dist/other.js:1:1',
+      'at /ci/app/src/a.ts:4:1',
+    ].join('\n');
+    const parts = await tracedPlaces('/b', trace);
+    expect(
+      parts.flatMap(({ text, at }) => (at ? [[text, at.path, at.line, at.column]] : [])),
+    ).toEqual([
+      ['https://app.example/assets/index-1a.js:1:200 → src/a.ts:12:5', '/b/src/a.ts', 11, 4],
+      // From a package, and from nothing: as it's written. `built.js` is in the project too.
+      ['/ci/app/dist/lib/built.js:3:1', '/b/dist/lib/built.js', 2, 0],
+      // A line alone isn't enough.
+      ['/ci/app/dist/lib/built.js:4', '/b/dist/lib/built.js', 3, 0],
+      ['/ci/app/src/a.ts:4:1', '/b/src/a.ts', 3, 0],
+    ]);
+    // Each map read once, for all its places.
+    expect(built.params('sourceMaps.places')).toEqual([
+      {
+        path: '/b/dist/assets/index-1a.js.map',
+        places: [
+          { line: 0, column: 199 },
+          { line: 0, column: 899 },
+          { line: 0, column: 6 },
+        ],
+      },
+      { path: '/b/dist/lib/built.js.map', places: [{ line: 2, column: 0 }] },
+    ]);
+  });
+
+  it('are as they’re written where a source map can’t be read', async () => {
+    built.answers['sourceMaps.places'] = () => {
+      throw new Error('ENOENT');
+    };
+    onTestFinished(() => {
+      built.answers['sourceMaps.places'] = mapped;
+    });
+    const parts = await tracedPlaces('/b', 'at /ci/dist/lib/built.js:3:1');
+    expect(parts[1]).toEqual({
+      text: '/ci/dist/lib/built.js:3:1',
+      at: { path: '/b/dist/lib/built.js', line: 2, column: 0 },
+    });
   });
 });
