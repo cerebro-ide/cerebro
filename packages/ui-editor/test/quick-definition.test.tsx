@@ -13,7 +13,7 @@ afterEach(async () => {
   await userEvent.cleanup();
 });
 
-function mount(props: Omit<CodeEditorProps, 'path'>) {
+function mount(props: Partial<CodeEditorProps>) {
   const container = document.createElement('div');
   container.style.cssText = 'position: fixed; left: 0; top: 0; width: 800px; height: 500px;';
   document.body.append(container);
@@ -31,6 +31,21 @@ function mount(props: Omit<CodeEditorProps, 'path'>) {
 const popup = (root: ShadowRoot) => root.querySelector('.cerebro-quickDef');
 
 describe('Quick Definition', () => {
+  it('is titled by the whole of a class with hyphens in JSX', async () => {
+    const open = vi.fn();
+    const rule = { name: '.btn-main', path: '/r/a.css', text: '.btn-main {}', open };
+    const root = mount({
+      path: 'a.tsx',
+      document: new EditorDocument('<p className="btn-main" />;'),
+      quickDefinition: () => Promise.resolve([rule]),
+    });
+    await userEvent.keyboard('{End}' + '{ArrowLeft}'.repeat(7));
+    await userEvent.keyboard('{Control>}{Shift>}i{/Shift}{/Control}');
+    await expect
+      .poll(() => popup(root)?.querySelector('.cerebro-quickDef__title')?.textContent)
+      .toBe('Definition of btn-main');
+  });
+
   const definition = 'function area() {\n  return 1;\n}';
 
   it('shows the definition of the symbol at the caret, titled and highlighted, on its keys', async () => {

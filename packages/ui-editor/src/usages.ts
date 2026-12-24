@@ -19,6 +19,7 @@ import {
   type Transaction,
 } from '@codemirror/state';
 import { searchPanelOpen } from '@codemirror/search';
+import { symbolAt } from './style-name.js';
 import { addressAt } from './web-links.js';
 import { errorStripe, lineTooltip, stripeMarks, type StripeMark } from './stripe.js';
 import {
@@ -386,7 +387,7 @@ export function definitionLinks(
       // The nearest place: then whether the pointer is over what's there.
       const pos = view.posAtCoords(at, false);
       const address = addresses ? addressAt(view.state, pos) : undefined;
-      const range = address ?? view.state.wordAt(pos);
+      const range = address ?? symbolAt(view.state, pos);
       if (!range || !over(at, range)) return undefined;
       return { from: range.from, to: range.to, address: address !== undefined };
     };

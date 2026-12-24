@@ -10,6 +10,7 @@ import { EditorState, StateEffect, StateField, type Extension } from '@codemirro
 import { EditorView, keymap, showTooltip, type Command, type Tooltip } from '@codemirror/view';
 import { languageFor } from './languages.js';
 import { stepButton } from './step-button.js';
+import { symbolAt } from './style-name.js';
 import type { Place } from './usages.js';
 import { actionKeys } from './actions.js';
 
@@ -153,7 +154,7 @@ function quickDefinition(ask: AskQuickDefinition, look: Extension): Command {
   return (view) => {
     const { state } = view;
     const head = state.selection.main.head;
-    const word = state.wordAt(head);
+    const word = symbolAt(state, head);
     const line = state.doc.lineAt(head);
     void ask({ line: line.number - 1, column: head - line.from }).then((found) => {
       if (

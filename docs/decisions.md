@@ -2275,7 +2275,9 @@ editor, they give more. Claude's choices, open to change.
     markup names it as it's written: one put together in code isn't seen.
   - **Completion** in those attributes offers the project's classes, or ids in `id`, each with the style
     sheet it's from, before what the language server gives.
-  - **Not yet:** CSS modules' `styles.title`; in JSX, only the part of a name between hyphens is underlined, as its words go.
+  - A name with hyphens is underlined whole in JSX too, and titles Quick Definition so; its words are
+    still selected one by one there.
+  - **Not yet:** CSS modules' `styles.title`.
 - **Not yet:**
   - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.
@@ -5236,6 +5238,12 @@ choice, open to change.
   session ended; a file renamed since opens under its new name. IntelliJ gives it no key; VS Code's
   keymaps and Sublime Text's have theirs, Ctrl+Shift+T, so Go to Test has none there, nor in
   Eclipse's and Visual Studio's, which use it for Go to Class and Go to File.
+- **Navigate → Related Files…** (added 2026-12-24; Ctrl+Alt+Home, Ctrl+Cmd+Up on macOS; in the Go To
+  menu too), WebStorm's Related Symbol: a file's tests, the files beside it with its name
+  (`card.module.css` of `card.tsx`), those it names by their paths, and those that name it, listed in
+  those groups; an only one is opened. A script's imports of scripts are left out, as Go to
+  Declaration and Find Usages have them. Paths are read as text in quotes or brackets, so an alias
+  (`@/card.css`) isn't followed.
 - **Not yet:** creating a test where there's none (an agent does); closed tabs kept between runs.
 
 ## Lines changed since the last commit, marked in the gutter (2026-12-23)

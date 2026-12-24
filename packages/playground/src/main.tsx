@@ -129,6 +129,7 @@ import { onMoved, setupRenameFile } from './rename-file.js';
 import { committedOf, committedText } from './committed.js';
 import { setupCompareFiles } from './compare-files.js';
 import { setupGoToTest } from './go-to-test.js';
+import { setupRelatedFiles } from './related-files.js';
 import { setupFileClipboard } from './file-clipboard.js';
 import {
   OPTIONS_MENU as STRUCTURE_OPTIONS,
@@ -1174,11 +1175,16 @@ services.menus.contribute({
   item: { command: 'navigate.fileStructure' },
   group: 'b',
 });
-setupGoToTest(services, {
+const relatedPlaces = {
   activeFile: () => activeFile()?.id,
-  open: (path) => {
+  open: (path: string) => {
     navigation.open({ id: path, title: path.slice(path.lastIndexOf('/') + 1) });
   },
+};
+setupGoToTest(services, relatedPlaces);
+setupRelatedFiles(services, {
+  ...relatedPlaces,
+  read: atCaret,
 });
 // Type Hierarchy and Call Hierarchy, as IntelliJ's, in its order: the Hierarchy tool window, which
 // appears the first time, on the right (a claim: where IntelliJ's opens), shows the class or

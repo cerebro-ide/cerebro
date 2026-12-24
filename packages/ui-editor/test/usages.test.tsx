@@ -33,7 +33,7 @@ const CTRL_CLICK: EditorMouse = {
     event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey,
 };
 
-function mount(props: Omit<CodeEditorProps, 'path'>, mouse: EditorMouse | null = CTRL_CLICK) {
+function mount(props: Partial<CodeEditorProps>, mouse: EditorMouse | null = CTRL_CLICK) {
   const container = document.createElement('div');
   container.style.cssText = 'position: fixed; left: 0; top: 0; width: 600px; height: 400px;';
   document.documentElement.dataset['cerebroTheme'] = 'dark';
@@ -456,6 +456,34 @@ describe('links with Ctrl held', () => {
     await expect.poll(() => link(root)).not.toBeNull();
     window.dispatchEvent(new Event('blur'));
     expect(link(root)).toBeNull();
+  });
+
+  it('has the whole of a class or id with hyphens in JSX, not a part of other text there', async () => {
+    const canGoToDefinition = vi.fn(() => Promise.resolve(true));
+    const text = [
+      'const a = <p className="btn btn-main" title="big-one" />;',
+      "const b = <p id={open ? 'm-id' : `t-id ${v}`} data-x={'d-xyz'} />;",
+      "const c = 'no-tag';",
+      'const d = <p id="    " />;',
+    ].join('\n');
+    const root = mount({ path: 'a.tsx', text, canGoToDefinition });
+    await userEvent.keyboard('{Control>}');
+    for (const [word, shown] of [
+      ['main', 'btn-main'],
+      ['big', 'big'],
+      ['m-id', 'm-id'],
+      ['t-id', 't-id'],
+      ['open', 'open'],
+      ['xyz', 'xyz'],
+      ['tag', 'tag'],
+    ] as const) {
+      await pointAt(root, word);
+      await expect.poll(() => link(root)?.textContent).toBe(shown);
+    }
+    // Where none is named, nothing.
+    await pointAt(root, '    ');
+    await expect.poll(() => link(root)).toBeNull();
+    await userEvent.keyboard('{/Control}');
   });
 
   it('drops an answer for a word the pointer has left, and a link on an edit', async () => {
