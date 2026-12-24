@@ -33,6 +33,7 @@ import { icon } from './icons.js';
 import { imageType } from './images.js';
 import { notesInDiff, settleNotes } from './review-notes.js';
 import { globalSettings, pairsTyped } from './settings.js';
+import { misspelled } from './spelling.js';
 import { todosFound } from './todo-words.js';
 
 /** The settings, kept between sessions. */
@@ -529,6 +530,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
       fontSize: props.fontSize,
       tabSize: props.tabSize,
       todos: todosFound,
+      typos: () => misspelled.get(),
       pairs: () => pairsTyped(globalSettings),
       collapse: () => collapse.get() && contextLines() !== undefined,
       context: () => contextLines() ?? 0,

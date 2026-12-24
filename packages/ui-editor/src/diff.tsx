@@ -59,6 +59,7 @@ import { shownFile } from './format.js';
 import { languageFor } from './languages.js';
 import { pairing, type Pairs } from './pairs.js';
 import { todoMarks } from './todos.js';
+import { typoMarks, type Misspelled } from './typos.js';
 import {
   cardLines,
   diffNotes,
@@ -89,6 +90,11 @@ export interface DiffEditorProps extends Appearance, DiffNotesProps {
   tabSize?: () => number;
   /** What finds a TODO in a comment (`todoPattern`), read reactively. Default: TODO and FIXME. */
   todos?: (() => RegExp) | undefined;
+  /**
+   * Tells the words that are misspelled, read reactively, on the file's side alone: what's gone is
+   * nothing to mend. Default: no typos are looked for.
+   */
+  typos?: (() => Misspelled | undefined) | undefined;
   /** Puts in the closing one as a bracket or a quote's typed, read reactively. Default: neither. */
   pairs?: (() => Pairs) | undefined;
   /** Scrolling one side scrolls the other, read reactively. Default: true. */
@@ -469,9 +475,11 @@ export function DiffEditor(props: DiffEditorProps): Node {
   const fileSide = props.fileSide ?? 'b';
   const around = aroundText(props, (n) => [String(n + (fileSide === 'a' ? firstA : firstB))]);
   const todos = kept((pattern: RegExp | undefined) => todoMarks(language !== undefined, pattern));
+  const typos = kept((wrong: Misspelled | undefined) => (wrong ? typoMarks(wrong) : []));
   const configure = (side: Side): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
+    side === fileSide ? typos(props.typos?.()) : [],
     props.pairs ? pairing(props.pairs()) : [],
     textSize(props.fontSize?.()),
     appearance(props, numbers[side]),

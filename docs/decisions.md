@@ -4873,7 +4873,9 @@ memory, a claim.
   word '…'". Alt+Enter offers the checker's suggestions, and Save to dictionary. In a name where
   it's declared, a suggestion renames it everywhere, as Rename does, so no use of it is left behind.
 - **Settings → Editor → Proofreading:** Check spelling, and the accepted words, for every project.
-- **Not yet:** typos in diffs and in the commit message; names in languages whose grammar doesn't
+- **In a diff too** (added 2026-12-24), on the file's side alone: what an agent wrote is mostly read
+  there, and what's gone is nothing to mend. Alt+Enter isn't there yet: the file has it.
+- **Not yet:** Alt+Enter at a typo in a diff; a merge; typos in the commit message; names in languages whose grammar doesn't
   tell a declaration; typos in the file's counts, F2 and the Problems window; the bulb at a typo; a
   project's own dictionary; other languages.
 

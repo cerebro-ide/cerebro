@@ -4,7 +4,14 @@ import { render } from '@cerebro-ide/jsx';
 import { signal } from '@cerebro-ide/reactive';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { CodeEditor, EditorDocument, typoAt, type Misspelled } from '../src/index.js';
+import {
+  CodeEditor,
+  DiffEditor,
+  EditorDocument,
+  typoAt,
+  UnifiedDiffEditor,
+  type Misspelled,
+} from '../src/index.js';
 
 /** A dictionary that knows no word with `zz`, and what it was asked. */
 const asked: string[] = [];
@@ -128,5 +135,35 @@ describe('typos', () => {
       name: { text: 'myFuzzle', from: 6 },
     });
     expect([at(20), at(3), at(12, 'a.unknown')]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it.each([
+    ['a diff', DiffEditor],
+    ['a unified diff', UnifiedDiffEditor],
+  ] as const)('are marked in %s, but not in what’s gone', async (_, Diff) => {
+    const wrong = signal<Misspelled | undefined>(zz);
+    const container = document.createElement('div');
+    document.body.append(container);
+    const handle = render(
+      () => (
+        <Diff
+          path="a.ts"
+          original={'// a gozzle\n// a fuzzle\n'}
+          text={'// a wuzzle\n// a fuzzle\n'}
+          typos={() => wrong.get()}
+        />
+      ),
+      container,
+    );
+    cleanup = () => {
+      handle.dispose();
+      container.remove();
+    };
+    const root = container.querySelector('.cerebro-editor-diff')?.shadowRoot;
+    const marked = () =>
+      [...(root?.querySelectorAll('.cerebro-typo') ?? [])].map((typo) => typo.textContent);
+    await expect.poll(marked).toEqual(['wuzzle', 'fuzzle']);
+    wrong.set(undefined);
+    await expect.poll(marked).toEqual([]);
   });
 });

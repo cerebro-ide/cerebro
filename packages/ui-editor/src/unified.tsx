@@ -53,6 +53,7 @@ import { shownFile } from './format.js';
 import { languageFor } from './languages.js';
 import { pairing } from './pairs.js';
 import { todoMarks } from './todos.js';
+import { typoMarks, type Misspelled } from './typos.js';
 import { readsFile } from './diff-reading.js';
 import { findAndReplace } from './find.js';
 import { fullWidth } from './width.js';
@@ -252,9 +253,13 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     return [a, b].map((line) => (line === undefined ? '' : String(line + 1)));
   });
   const todos = kept((pattern: RegExp | undefined) => todoMarks(language !== undefined, pattern));
+  const typos = kept((wrong: Misspelled | undefined) =>
+    wrong ? typoMarks(wrong, (line) => unified.lines[line]?.[fileSide] !== undefined) : [],
+  );
   const configure = (): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
+    typos(props.typos?.()),
     props.pairs ? pairing(props.pairs()) : [],
     textSize(props.fontSize?.()),
     appearance(props, numbers),

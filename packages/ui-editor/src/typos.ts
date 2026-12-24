@@ -168,8 +168,11 @@ export function typoAt(
 
 const mark = Decoration.mark({ class: 'cerebro-typo' });
 
-/** The typos in the part of the text that's drawn, underlined, each saying what it is on hover. */
-export function typoMarks(misspelled: Misspelled): Extension {
+/**
+ * The typos in the part of the text that's drawn, underlined, each saying what it is on hover; those
+ * on the lines `within` takes alone, if it's given.
+ */
+export function typoMarks(misspelled: Misspelled, within?: (line: number) => boolean): Extension {
   const plugin = ViewPlugin.define(
     (view) => ({
       found: seen(view),
@@ -187,7 +190,10 @@ export function typoMarks(misspelled: Misspelled): Extension {
   );
   function seen(view: EditorView) {
     const { from, to } = view.viewport;
-    const all = typos(view.state, misspelled, from, to);
+    const found = typos(view.state, misspelled, from, to);
+    const all = within
+      ? found.filter((typo) => within(view.state.doc.lineAt(typo.from).number - 1))
+      : found;
     return { all, marks: Decoration.set(all.map((typo) => mark.range(typo.from, typo.to))) };
   }
   const tooltip = hoverTooltip((view, pos, side) => {
