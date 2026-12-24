@@ -1225,6 +1225,26 @@ body,
   white-space: pre-wrap;
 }
 
+/* Analyze Stack Trace: the trace in its window, and the dialog's field. */
+.playground-trace {
+  overflow: auto;
+  flex: 1;
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.playground-trace__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.playground-trace__field textarea {
+  height: 300px;
+  font-family: var(--cerebro-font-mono);
+  resize: vertical;
+}
+
 .playground-tests__failure .playground-link {
   font: inherit;
   text-align: start;

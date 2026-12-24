@@ -115,6 +115,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Settings in Find Action (2026-12-24)](#settings-in-find-action-2026-12-24): found after the actions; on or off turned there, any other opened in Settings
+- [Analyze Stack Trace (2026-12-24)](#analyze-stack-trace-2026-12-24): a trace pasted from elsewhere, the project's files in it links
 - [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's, Jest's, Mocha's and Node's own, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests; Run with Coverage, its lines marked in the editor
 - [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
@@ -6199,6 +6200,23 @@ WebStorm parity: Find Action lists options too, from memory, a claim. Claude's c
 - **Any other setting, and a page,** opens Settings there, the setting with the focus.
 - **Not yet:** the choices of a list of values, in Find Action itself; what's on the Keymap and Plugins
   pages.
+
+## Analyze Stack Trace (2026-12-24)
+
+WebStorm parity: an error from a CI log, a browser's console or a colleague's message, read on the code
+itself. What WebStorm does (its dialog, and the trace in a tab of the Run window) is from memory, a
+claim. Claude's choices, open to change.
+
+- **Code → Analyze Stack Trace…** asks for the trace, with what was copied in it already, and shows it
+  in the Stack Trace tool window, which appears the first time. It has the last one alone.
+- **The project's own files are links,** to the line and column. A path of another machine's is the
+  file whose path is the longest end of it (`/home/runner/work/x/x/src/a.ts` is `src/a.ts`), where one
+  file alone has it; one with only its name the same isn't taken. An address of a dev server or of
+  webpack, TypeScript's `a.ts(12,5)` and Python's `File "a.py", line 12` are read too.
+- **What's in `node_modules` stays text,** as does anything else that isn't the project's, so the links
+  are where to look.
+- **Resolved in the active worktree,** again as another is shown.
+- **Not yet:** a bundle's places through its source map; thread dumps; several traces at once.
 
 ## Tests run from the gutter (2026-12-24)
 

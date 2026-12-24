@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { useProjects } from '../src/environments.js';
-import { linkedFile, namedFile, terminalLink } from '../src/links.js';
+import { linkedFile, namedFile, terminalLink, tracedPlaces } from '../src/links.js';
 import { FakeHost, project } from './fakes.js';
 
 const there = new FakeHost({
@@ -126,5 +126,42 @@ describe('a link in a terminal', () => {
     ]) {
       expect(await terminalLink('/r', address, open, openFolder)).toBeUndefined();
     }
+  });
+});
+
+describe('a stack trace', () => {
+  it('has the project’s files in it, whichever machine it’s from', async () => {
+    const trace = [
+      'Error: no',
+      '    at run (/home/runner/work/n/n/src/one.ts:12:5)',
+      '    at http://localhost:5173/src/one.ts?t=17:3:1',
+      '    at webpack:///./src/a.ts:4',
+      '    at C:\\n\\test\\deep\\two.ts:8:2',
+      'one.ts(6,7): error',
+      '  File "/srv/deep/two.ts", line 9, in go',
+      '    at http://localhost:5173/a.ts:0:0',
+      // A package's, Node's own, one of two files, one only a name is the same of, and none.
+      '    at /n/node_modules/x/src/one.ts:1:1',
+      '    at node:internal/main:1:2',
+      '    at /q/other/one.ts:1:1',
+      '  File "/", line 1',
+      'the end.',
+    ].join('\n');
+    const parts = await tracedPlaces('/n', trace);
+    expect(parts.map(({ text }) => text).join('')).toBe(trace);
+    expect(
+      parts.flatMap(({ text, at }) => (at ? [[text, at.path, at.line, at.column]] : [])),
+    ).toEqual([
+      ['/home/runner/work/n/n/src/one.ts:12:5', '/n/src/one.ts', 11, 4],
+      ['http://localhost:5173/src/one.ts?t=17:3:1', '/n/src/one.ts', 2, 0],
+      ['webpack:///./src/a.ts:4', '/n/src/a.ts', 3, 0],
+      ['C:\\n\\test\\deep\\two.ts:8:2', '/n/test/deep/two.ts', 7, 1],
+      ['one.ts(6,7)', '/n/src/one.ts', 5, 6],
+      ['File "/srv/deep/two.ts", line 9', '/n/test/deep/two.ts', 8, 0],
+      ['http://localhost:5173/a.ts:0:0', '/n/a.ts', 0, 0],
+    ]);
+    // Two files end so, from elsewhere.
+    const same = await tracedPlaces('/r', 'at /q/y.ts:1 and y.ts:1');
+    expect(same).toEqual([{ text: 'at /q/y.ts:1 and y.ts:1' }]);
   });
 });

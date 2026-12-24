@@ -6101,6 +6101,35 @@ describe('the Tests tool window', () => {
   });
 });
 
+describe('the Stack Trace tool window', () => {
+  it('shows a trace pasted, its places opened in the editor', async () => {
+    const window_ = () => document.querySelector('.cerebro-tool-window[data-id="stackTrace"]');
+    const copied = vi.spyOn(navigator.clipboard, 'readText');
+    copied.mockResolvedValue('at /ci/r/src/traced.ts:2:3');
+    answers.set('git.files', ['src/traced.ts']);
+    answers.set('fs.read', { text: 'const a = 1;\nconst b = 2;\n' });
+    for (const again of [false, true]) {
+      await userEvent.keyboard('{Control>}{Shift>}a{/Shift}{/Control}');
+      await popupItems();
+      await userEvent.keyboard('Analyze Stack Trace');
+      await expect.poll(popupItems).toEqual(['Analyze Stack Trace…']);
+      await userEvent.keyboard('{Enter}');
+      await userEvent.click(
+        await vi.waitUntil(() =>
+          document.querySelector('.cerebro-dialog .cerebro-dialog__button--primary'),
+        ),
+      );
+      const link = await vi.waitUntil(() => window_()?.querySelector('.playground-trace button'));
+      if (again) await userEvent.click(link);
+    }
+    await expect.poll(() => env().editor.activeGroup.active).toBe('/r/src/traced.ts');
+    await userEvent.click(window_()?.querySelector('[aria-label^="Hide"]') as Element);
+    for (const method of ['git.files', 'fs.read']) answers.delete(method);
+    copied.mockRestore();
+    closeTabs();
+  });
+});
+
 describe('the npm tool window', () => {
   it('lists the packages’ scripts in the npm window, from a package.json’s menu', async () => {
     const window_ = () => document.querySelector('.cerebro-tool-window[data-id="npm"]');

@@ -188,6 +188,7 @@ import { BlankDiff } from './blank-diff.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { terminalLink, type FilePlace } from './links.js';
+import { setupStackTrace, StackTraceView } from './stack-trace.js';
 import { ChatView, chooseView, showChat, showTerminal, viewOf } from './chat.js';
 import { agentLabels, agentSessions, sessionOf, type SessionGroup } from './agents.js';
 import { onReformat } from './reformatters.js';
@@ -997,6 +998,13 @@ const inFindWindow = (occurrences: Occurrences, newTab: boolean) => {
   showOccurrences(occurrences, newTab);
   layout.toolWindows.show('find');
 };
+setupStackTrace(services, () => {
+  if (!layout.toolWindows.windows.has('stackTrace')) {
+    const place = { anchor: 'bottom', icon: 'stackTrace' } as const;
+    layout.toolWindows.register({ id: 'stackTrace', title: 'Stack Trace', ...place });
+  }
+  layout.toolWindows.show('stackTrace');
+});
 setupInspectCode(services, (found) => {
   inFindWindow(found, false);
 });
@@ -2923,6 +2931,7 @@ function Content(props: { id: string }) {
   if (props.id === 'hierarchy') {
     return <HierarchyView services={services} open={navigation.openAt} />;
   }
+  if (props.id === 'stackTrace') return <StackTraceView open={navigation.openAt} />;
   if (props.id === 'npm') return <NpmView services={services} runScript={runScript} />;
   if (props.id === 'tests') return <TestsView services={services} open={navigation.openAt} />;
   if (props.id === 'documentation') {

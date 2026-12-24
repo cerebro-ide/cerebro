@@ -728,6 +728,7 @@ describe('the main menu', () => {
       'Reformat Code',
       'Optimize Imports',
       'Inspect Uncommitted Files',
+      'Analyze Stack Trace…',
       'Add Review Note',
       'Move Statement Down',
       'Move Statement Up',
