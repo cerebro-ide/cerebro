@@ -1178,7 +1178,42 @@ describe('a commit’s pane', () => {
       'Failed to revert changes: error: patch failed: b.ts:1',
     );
     expect(host.params('git.applyChanges')[2]).toMatchObject({ files: ['old.ts', 'b.ts'] });
-    delete host.answers['git.applyChanges'];
+    await closeAll();
+    // Merged where it doesn't apply: the Conflicts dialog, for what's in conflict.
+    let conflicted = ['b.ts'];
+    host.answers['git.applyChanges'] = () => 'conflicts';
+    host.answers['git.conflicts'] = () => ({
+      files: conflicted.map((path) => ({ path, yours: 'modified', theirs: 'modified' })),
+    });
+    host.answers['git.acceptSide'] = () => {
+      conflicted = [];
+      return null;
+    };
+    await userEvent.click(button);
+    expect((await dialog()).textContent).toContain('Undoing the changes conflicts with the files:');
+    await press('Close');
+    await expect
+      .poll(() => notifications.all.get(0))
+      .toMatchObject({
+        title: 'Reverted with conflicts',
+        content: 'There are pending unresolved conflicts.',
+      });
+    const said = notifications.all.length;
+    commands.execute('log.files.cherryPick');
+    expect((await dialog()).textContent).toContain(
+      'Applying the changes conflicts with the files:',
+    );
+    await press('Accept Yours');
+    await expect.poll(() => document.querySelector('.cerebro-dialog')).toBeNull();
+    expect(notifications.all.length).toBe(said);
+    conflicted = ['b.ts'];
+    commands.execute('log.files.cherryPick');
+    await dialog();
+    await press('Close');
+    await expect.poll(() => notifications.all.get(0)?.title).toBe('Applied with conflicts');
+    for (const method of ['git.applyChanges', 'git.conflicts', 'git.acceptSide']) {
+      delete host.answers[method];
+    }
   });
 
   it('shows a file’s history up to the commit, in a tab of its own, as IntelliJ’s', async () => {

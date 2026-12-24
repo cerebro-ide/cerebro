@@ -2785,9 +2785,12 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   read from its source): what the commit changed in the selected file is undone in it, uncommitted,
   by the patch of that change applied reversed (`git apply -R`), as IntelliJ applies it; a rename's
   both paths, so it's undone as one. Documents are saved first, and it's recorded in Local History
-  as "Rollback" (IntelliJ's activity). If the patch doesn't apply, nothing is changed and a "Revert
-  Changes" dialog says "Failed to revert changes: " and git's words (IntelliJ's, from `VcsBundle`;
-  its applier goes on to offer a merge, which Cerebro's doesn't). Cerebro has no changelists, so
+  as "Rollback" (IntelliJ's activity). If the patch doesn't apply, it's merged into the
+  file (changed 2026-12-24, as IntelliJ's applier goes on to offer; nothing was changed before): git's
+  merge, as a shelved list's (decision "The shelf and the stash"), and the Conflicts dialog for what
+  conflicts. What fails besides is said in a "Revert Changes" dialog, "Failed to revert changes: "
+  and git's words (IntelliJ's, from `VcsBundle`). Recent Changes' Undo This Change Only does the
+  same. Cerebro has no changelists, so
   there's no Select Target Changelist dialog, as IntelliJ's without them. Off where History Up to
   Here is. A hunk is matched with one line around it if all of them don't, so it applies where its
   lines moved to: with two, a hunk at a file's first line stays anchored there (measured, git 2.43).
@@ -2797,7 +2800,6 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     window's tree gives all under each selected row, `VcsTreeModelData.selected`, read; the Log's
     browser's isn't read). Those against each of a merge's parents (Show Changes to
     Parents) go as one patch a parent.
-  - **Not yet:** IntelliJ's merge when the patch doesn't apply.
 - **A commit's file's right-click menu** (added 2026-11-13), IntelliJ's `Vcs.Log.ChangesBrowser.Popup`
   in its order, with what Cerebro has of it: Show Diff; Compare with Local and Compare Before with
   Local (the commit's version of the file, or the one before it, against the working tree;

@@ -17,6 +17,7 @@ import { inChosen } from './chosen-encodings.js';
 import { diffPath } from './tab-ids.js';
 import { DiffViewer } from './diff-viewer.js';
 import type { TabContext } from './commands.js';
+import { applyFiles } from './apply-files.js';
 import { documentFor, editFiles, reloadAll, saveBeforeGit } from './documents.js';
 import { target as focused } from './edit.js';
 import { askedTabSize } from './editor-config.js';
@@ -399,8 +400,7 @@ async function showRecent(services: MenuServices, project: HistoryFile): Promise
   const undo = async ({ before, commit }: RecentChange, changes: readonly Change[]) => {
     await saveBeforeGit();
     try {
-      await host.request('git.applyChanges', {
-        path: worktree,
+      await applyFiles(host, worktree, {
         from: before,
         to: commit,
         // A rename's both, undone as one.

@@ -45,6 +45,7 @@ import {
 import { hashIn, isTree, treeRevision } from './diff-viewer.js';
 import { allDiffsTab, diffTab, revisionTab, type Range } from './tab-ids.js';
 import { createPatch, patchPaths } from './create-patch.js';
+import { applyFiles } from './apply-files.js';
 import { directoryTree } from './directory-tree.js';
 import { saveBeforeGit } from './documents.js';
 import { formatCommitDate } from './dates.js';
@@ -1675,8 +1676,7 @@ export function CommitFiles(props: {
       try {
         // Those against each parent of a merge together, as each is one patch.
         for (const from of new Set(chosen.map((node) => rangeFor(node).from))) {
-          await props.host.request('git.applyChanges', {
-            path: props.worktree,
+          const applied = await applyFiles(props.host, props.worktree, {
             from: hashIn(from),
             to: hashIn(range.to as string),
             // A rename's both, applied as one.
@@ -1687,6 +1687,7 @@ export function CommitFiles(props: {
               ),
             reverse,
           });
+          if (!applied) break;
         }
       } catch (error) {
         // IntelliJ's words (VcsBundle's, `choice` for each).
