@@ -123,8 +123,9 @@ function history(
   const focused = last();
   const names = focused && historyNamesIn(focused);
   if (!names) return undefined;
-  // An editor with a history is a file's.
-  const shared = sharedStep(fileIn(focused) as string, action, names[action]);
+  // A diff's editor shares none: it edits its file through the document.
+  const file = fileIn(focused);
+  const shared = file === undefined ? undefined : sharedStep(file, action, names[action]);
   return { name: names[action] ?? shared?.name, shared };
 }
 

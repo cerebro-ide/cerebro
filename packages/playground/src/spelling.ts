@@ -4,8 +4,9 @@
 
 import { computed, signal } from '@cerebro-ide/reactive';
 import { typoAt, type Misspelled } from '@cerebro-ide/ui-editor';
+import type { ContextAction } from './context-actions.js';
 import { notificationsOf } from './notifications.js';
-import { globalSettings } from './settings.js';
+import { change as changeSetting, globalSettings } from './settings.js';
 
 const ACCEPTED = 'editor.spelling.words';
 
@@ -116,10 +117,16 @@ interface Position {
   column: number;
 }
 
-/** What can be done about the typo at a place: another word for it, or it's right. */
-export type TypoAction =
-  | { title: string; edits: { from: Position; to: Position; text: string }[] }
-  | { title: string; run: () => void };
+/** Takes a word for right from now on, in every project. */
+export function acceptWord(word: string): void {
+  const words = [...accepted.peek(), word.toLowerCase()];
+  changeSetting(globalSettings, ACCEPTED, words.join(', '));
+}
+
+/** Says why a name couldn't be changed, if it couldn't. */
+export function sayRefused(refused: string | undefined): void {
+  if (refused) notificationsOf('files').notify({ content: refused, type: 'warning' });
+}
 
 /**
  * As WebStorm's among its context actions (their words from memory, a claim); none at no typo. A
@@ -128,7 +135,8 @@ export type TypoAction =
 export function typoActions<Asked extends { path: string; text: string } & Position>(
   asked: Asked,
   rename: (asked: Asked, name: string) => Promise<string | undefined>,
-): TypoAction[] {
+  accept: (word: string) => void = acceptWord,
+): ContextAction[] {
   const { path, text, line, column } = asked;
   const check = misspelled.peek();
   if (!check) return [];
@@ -138,11 +146,11 @@ export function typoActions<Asked extends { path: string; text: string } & Posit
   const { word, name } = typo;
   const at = (offset: number) => ({ line, column: offset - start });
   const { spelling } = window.cerebro as NonNullable<Window['cerebro']>;
-  const change = (right: string): TypoAction => ({
+  const change = (right: string): ContextAction => ({
     title: `Typo: Change to '${right}'`,
     edits: [{ from: at(typo.from), to: at(typo.to), text: right }],
   });
-  const renames = ({ text: old, from }: NonNullable<typeof name>): TypoAction[] =>
+  const renames = ({ text: old, from }: NonNullable<typeof name>): ContextAction[] =>
     spelling
       .suggestions(word)
       // Two words, or one with an apostrophe, aren't a name.
@@ -151,10 +159,7 @@ export function typoActions<Asked extends { path: string; text: string } & Posit
         const whole = old.slice(0, typo.from - from) + right + old.slice(typo.to - from);
         return {
           title: `Typo: Rename to '${whole}'`,
-          run: () =>
-            void rename(asked, whole).then((refused) => {
-              if (refused) notificationsOf('files').notify({ content: refused, type: 'warning' });
-            }),
+          run: () => void rename(asked, whole).then(sayRefused),
         };
       });
   return [
@@ -162,8 +167,7 @@ export function typoActions<Asked extends { path: string; text: string } & Posit
     {
       title: `Save '${word}' to dictionary`,
       run: () => {
-        const words = [...accepted.peek(), word.toLowerCase()];
-        globalSettings.layers.global.set(ACCEPTED, words.join(', '));
+        accept(word);
       },
     },
   ];

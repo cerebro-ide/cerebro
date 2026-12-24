@@ -20,7 +20,7 @@ import {
   tops,
   type Asked,
 } from '../src/navigation.js';
-import { globalSettings } from '../src/settings.js';
+import { globalSettings, settingsFor } from '../src/settings.js';
 import { closeAll, FakeHost, popupItems, project } from './fakes.js';
 
 const at = (path: string, line: number, extra: object = {}) => ({
@@ -994,6 +994,16 @@ describe('context actions', () => {
     expect(await nav.hasContextActions(here)).toBe(false);
     answers = { 'lsp.contextActions': null };
     expect(await nav.hasContextActions(here)).toBe(false);
+    // ESLint's, which the server isn't asked for.
+    const broken = { from: { line: 0, column: 0 }, to: { line: 0, column: 4 }, rule: 'no-walk' };
+    answers = { 'eslint.lint': { problems: [{ ...broken, message: 'No.', suggestions: [] }] } };
+    settingsFor('/r').layers.repo.set('eslint.run', 'on');
+    const script = { ...here, path: '/r/a.js' };
+    await nav.problems(script.path, script.text, () => undefined);
+    const asked = host.params('lsp.contextActions').length;
+    expect(await nav.hasContextActions(script)).toBe(true);
+    expect(host.params('lsp.contextActions')).toHaveLength(asked);
+    settingsFor('/r').layers.repo.reset('eslint.run');
   });
 
   it('says there are none, as IntelliJ, with no server to ask', async () => {

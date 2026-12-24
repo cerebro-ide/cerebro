@@ -83,6 +83,7 @@ export { editorOrderLines, orderLines } from './order-lines.js';
 export { duplicate, duplicateLines, editorDuplicate, inChangeableEditor } from './duplicate.js';
 export { historyNamesIn } from './history.js';
 export { fileLanguage, languageFor, languageName, languages } from './languages.js';
+export { commentPlace } from './comment-place.js';
 export { typoAt, type Misspelled, type Typo } from './typos.js';
 export { todoPattern, todosIn, type FileTodo } from './todos.js';
 export { type BreadcrumbsPlace } from './breadcrumbs.js';

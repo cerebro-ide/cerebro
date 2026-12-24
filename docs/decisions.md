@@ -4874,13 +4874,16 @@ change.
   slow rule holds nothing up. The first answer took 0.9 s, with typescript-eslint's rules (measured).
   A text it can't parse is left to the server, where that has an error there.
 - **Alt+Enter** at one: "ESLint: Fix 'no-var'", what the rule suggests, and "ESLint: Fix the whole
-  file". **Fix ESLint Problems,** in the editor's menu and Find Action, is the last by itself. Each is
+  file". Then "ESLint: Suppress 'no-var' for current line", and "for current file" (WebStorm's words, a
+  claim), by ESLint's own comments: added to the one there, before its reason, else a new line, after a
+  script's `#!`; in braces among an element's children, and none for a line within a string, a template
+  or a comment. Not in Vue's or HTML's files, whose comments differ by place. **Fix ESLint Problems,** in the editor's menu and Find Action, is the last by itself. Each is
   an edit undo takes back. **Run eslint --fix on save,** off to start with, comes before Prettier's.
 - **Settings → Languages & Frameworks → JavaScript → ESLint:** Run ESLint (Ask for each project, On,
   Off), Run for files (WebStorm's glob, a claim), and on save.
 - **Why it can't** (a configuration that throws, a plugin that isn't installed) is said once, in a
   balloon, until it has worked again.
-- **Not yet:** disabling a rule for a line or a file from Alt+Enter; Alt+Enter in a diff; a folder's or
+- **Not yet:** a folder's or
   the whole project's problems; the package or configuration named in Settings; Yarn's Plug'n'Play;
   the code style taken from ESLint's rules; Stylelint.
 
@@ -4912,7 +4915,7 @@ memory, a claim.
 - **Settings → Editor → Proofreading:** Check spelling, and the accepted words, for every project.
 - **In a diff too** (added 2026-12-24), on the file's side alone: what an agent wrote is mostly read
   there, and what's gone is nothing to mend. Alt+Enter isn't there yet: the file has it.
-- **Not yet:** Alt+Enter at a typo in a diff; a merge; typos in the commit message; names in languages whose grammar doesn't
+- **Not yet:** a merge; typos in the commit message; names in languages whose grammar doesn't
   tell a declaration; typos in the file's counts, F2 and the Problems window; the bulb at a typo; a
   project's own dictionary; other languages.
 
@@ -7201,6 +7204,15 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   keys. In a diff window they go there in the project's window, which comes to the front,
   as Jump to Source does; in documentation there, a symbol's link isn't followed. Another revision's
   lines have none of it, for the reason their folds have no names. That IntelliJ's diffs have these is a claim.
+- **Undo and Redo in a diff** (added 2026-12-24): what's typed there, or moved from the other side, is
+  taken back by the Edit menu's and their keys, as in the file's editor; before, nothing was. Side by
+  side it's the editor's own history. The unified viewer keeps one of the right side's text alone:
+  its editor's lost its place as the lines were compared again (a test showed it stuck). A diff shown
+  again as its file changed elsewhere starts a new one.
+- **Show Context Actions in a diff** (Alt+Enter, added 2026-12-24): on the lines of the file as it is,
+  where it can be edited: the language server's fixes, ESLint's and a typo's, as in the file's editor,
+  each an edit undo takes back. From a diff window, a rename and a word saved to the dictionary are
+  done by its opener. No bulb there yet.
 - **Find in a diff** (Ctrl+F, added 2026-12-24): the editor's find bar, over the side with the
   keyboard, F3 and Shift+F3 going on; a match in a fold opens it. Replace on the side that's edited,
   side by side alone: in the unified viewer Replace All would touch the removed lines. That

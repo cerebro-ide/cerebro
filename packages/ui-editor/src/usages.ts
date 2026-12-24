@@ -15,6 +15,7 @@ import {
   StateEffect,
   StateField,
   type EditorState,
+  type Text,
   type Extension,
   type Transaction,
 } from '@codemirror/state';
@@ -64,8 +65,11 @@ function positionOf(state: EditorState, place: Place): number {
 }
 
 /** A position as a place: a line and a column, zero-based. */
-export function placeAt(state: EditorState, pos: number): Place {
-  const line = state.doc.lineAt(pos);
+export const placeAt = (state: EditorState, pos: number): Place => placeIn(state.doc, pos);
+
+/** Where an offset is in a text. */
+export function placeIn(text: Text, pos: number): Place {
+  const line = text.lineAt(pos);
   return { line: line.number - 1, column: pos - line.from };
 }
 

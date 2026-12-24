@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import {
   DiffEditor,
+  editorHistory,
   runEditorAction,
   UnifiedDiffEditor,
   type DiffReading,
@@ -32,6 +33,7 @@ const reading = (): DiffReading => ({
   documentation: vi.fn(() => Promise.resolve({ text: 'The size.' })),
   hasDefinition: vi.fn(() => Promise.resolve(true)),
   navigate: vi.fn(),
+  contextActions: vi.fn(() => Promise.resolve()),
   link: vi.fn(),
   mouse: () => ({
     isShortcut: (event) => event.ctrlKey,
@@ -41,12 +43,23 @@ const reading = (): DiffReading => ({
   }),
 });
 
-function mount(viewer: typeof DiffEditor | typeof UnifiedDiffEditor, asks: DiffReading) {
+function mount(
+  viewer: typeof DiffEditor | typeof UnifiedDiffEditor,
+  asks: DiffReading,
+  onEdit?: (text: string) => void,
+) {
   const container = document.createElement('div');
   container.style.cssText = 'position: fixed; left: 0; top: 0; width: 800px; height: 300px;';
   document.body.append(container);
   const handle = render(
-    () => viewer({ path: 'a.ts', original: ORIGINAL, text: TEXT, reading: asks }),
+    () =>
+      viewer({
+        path: 'a.ts',
+        original: ORIGINAL,
+        text: TEXT,
+        reading: asks,
+        ...(onEdit ? { onEdit } : {}),
+      }),
     container,
   );
   cleanup = () => {
@@ -124,6 +137,41 @@ describe.each([
     await userEvent.keyboard('{/Control}');
     expect(runEditorAction(line, 'goToDefinition')).toBe(true);
     expect(vi.mocked(asks.navigate).mock.lastCall?.[1]).toBe('size');
+  });
+
+  it('shows what can be done at the caret where the file’s edited, made as an edit undo takes back', async () => {
+    const asks = reading();
+    let text = TEXT;
+    const root = mount(viewer, asks, (now) => {
+      text = now;
+    });
+    const line = () => lineOf(root, 'size; //');
+    await userEvent.click(line(), start);
+    await userEvent.keyboard('{Home}');
+    expect(runEditorAction(line(), 'contextActions')).toBe(true);
+    const [at, box, edit] = vi.mocked(asks.contextActions).mock.lastCall ?? [];
+    expect(at).toEqual(caret);
+    const top = line().getBoundingClientRect().top;
+    expect(Math.abs((box?.getBoundingClientRect().top ?? 0) - top)).toBeLessThan(6);
+    // Beside a removed line, which typing there can't touch, and before the caret, which stays.
+    const made = TEXT.replace('const now', '// why\nconst now').replace('= 2', '= 3');
+    edit?.(made);
+    await expect.poll(() => text).toBe(made);
+    await expect.poll(() => lineOf(root, '= 3')).toBeDefined();
+    await userEvent.keyboard('!');
+    expect(text).toBe(made.replace('size; //', '!size; //'));
+    editorHistory(line(), 'undo');
+    await expect.poll(() => text).toBe(made);
+    editorHistory(line(), 'undo');
+    await expect.poll(() => text).toBe(TEXT);
+    // Not on the other side's lines, nor where nothing's edited.
+    const old = lineOf(root, 'size();');
+    await userEvent.click(old, start);
+    expect(runEditorAction(old, 'contextActions')).toBe(false);
+    cleanup?.();
+    const still = mount(viewer, asks);
+    await userEvent.click(lineOf(still, 'size; //'), start);
+    expect(runEditorAction(lineOf(still, 'size; //'), 'contextActions')).toBe(false);
   });
 
   it('says nothing of the other side’s lines', async () => {

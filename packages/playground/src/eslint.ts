@@ -1,19 +1,19 @@
 // The project's own ESLint, which the host runs (its eslint.ts), as WebStorm's (from memory, a claim):
-// its problems with those of the language server, in editors and diffs; Alt+Enter's fixes; and Fix
-// ESLint Problems, by its command and as files are saved. A project's configuration is code, which
+// its problems with those of the language server, in editors and diffs; Alt+Enter's fixes, and its
+// rules disabled there for a line or the file; and Fix ESLint Problems, by its command and as files are saved. A project's configuration is code, which
 // would run as a file's opened: so the project's asked about first, once, by a balloon.
 
 import type { MenuServices } from '@cerebro-ide/ui-menu';
-import type { Problem, SoFar } from '@cerebro-ide/ui-editor';
+import { commentPlace, type Problem, type SoFar } from '@cerebro-ide/ui-editor';
+import type { ContextAction } from './context-actions.js';
 import { onBeforeSave } from './documents.js';
 import { hostFor, projectOf, worktreeHolding, type ProjectState } from './environments.js';
 import { notificationsOf } from './notifications.js';
 import { matchesGlob } from './prettier-plugin.js';
 import { save, settingsFor } from './settings.js';
-import type { TypoAction } from './spelling.js';
 import { changeFiles, inTime } from './tidy.js';
 
-type Edit = Extract<TypoAction, { edits: unknown }>['edits'][number];
+type Edit = Extract<ContextAction, { edits: unknown }>['edits'][number];
 
 /** A problem as the host tells of it. */
 interface LintProblem {
@@ -102,32 +102,96 @@ export async function withEslint(
 const before = (a: Edit['from'], b: Edit['from']) =>
   a.line < b.line || (a.line === b.line && a.column <= b.column);
 
-/** What ESLint can do about its problems at a place, in the text it found them in. */
+/** A comment that disables rules for the line after it, or the file it's first in: up to its rules' end. */
+const NEXT_LINE =
+  /^\s*(?:\/\/|\{?\s*\/\*)\s*eslint-disable-next-line\s+\S.*?(?=\s+--\s|\s*\*\/|\s*$)/;
+const WHOLE_FILE = /^\s*\/\*\s*eslint-disable\s+\S.*?(?=\s+--\s|\s*\*\/)/;
+
+/** What disables a rule for the line it's broken on, or for the file, by ESLint's own comments. */
+function disabling(path: string, text: string, rule: string, line: number): ContextAction[] {
+  const lines = text.split('\n');
+  const insert = (line: number, column: number, text: string): Edit => {
+    const at = { line, column };
+    return { from: at, to: at, text };
+  };
+  /** Added to the comment that's there, or else a new line. */
+  const edit = (there: number, comment: RegExp, at: number, made: string): Edit => {
+    const already = comment.exec(lines[there] ?? '');
+    return already ? insert(there, already[0].length, `, ${rule}`) : insert(at, 0, `${made}\n`);
+  };
+  const place = commentPlace(path, text, lines.slice(0, line).join('\n').length + (line && 1));
+  const indent = (/^\s*/.exec(lines[line] as string) as RegExpExecArray)[0];
+  const directive = `eslint-disable-next-line ${rule}`;
+  const made = place === 'jsx' ? `{/* ${directive} */}` : `// ${directive}`;
+  // A script's first line, which says what runs it, stays the first.
+  const top = text.startsWith('#!') ? 1 : 0;
+  return [
+    ...(place
+      ? [
+          {
+            title: `ESLint: Suppress '${rule}' for current line`,
+            edits: [edit(line - 1, NEXT_LINE, line, indent + made)],
+          },
+        ]
+      : []),
+    ...(commentPlace(path, text, 0)
+      ? [
+          {
+            title: `ESLint: Suppress '${rule}' for current file`,
+            edits: [edit(top, WHOLE_FILE, top, `/* eslint-disable ${rule} */`)],
+          },
+        ]
+      : []),
+  ];
+}
+
+/**
+ * What ESLint can do about its problems at a place, in the text it found them in; `fixWhole` fixes
+ * the file's others too.
+ */
 export function eslintActions(
   at: { path: string; text: string } & Edit['from'],
-): readonly TypoAction[] {
+  worktree = worktreeHolding(at.path),
+  fixWhole: () => unknown = () => fixFiles([at.path]),
+): readonly ContextAction[] {
   const { path, text } = at;
   const last = said.get(path);
-  if (last?.text !== text || runs(path) !== 'on') return [];
+  if (last?.text !== text || runs(path, worktree) !== 'on') return [];
   const here = last.problems.filter(({ from, to }) => before(from, at) && before(at, to));
-  const actions = here.flatMap(({ rule, fix, suggestions }): TypoAction[] => [
-    ...(fix ? [{ title: `ESLint: Fix '${rule as string}'`, edits: [fix] }] : []),
+  const actions = here.flatMap(({ rule, fix, suggestions }): ContextAction[] => [
+    ...(fix
+      ? [{ title: rule === undefined ? 'ESLint: Fix this' : `ESLint: Fix '${rule}'`, edits: [fix] }]
+      : []),
     ...suggestions.map(({ title, edit }) => ({ title: `ESLint: ${title}`, edits: [edit] })),
   ]);
-  if (here.length === 0 || !last.problems.some(({ fix }) => fix)) return actions;
-  return [...actions, { title: 'ESLint: Fix the whole file', run: () => void fixFiles([path]) }];
+  if (here.length > 0 && last.problems.some(({ fix }) => fix)) {
+    actions.push({ title: 'ESLint: Fix the whole file', run: () => void fixWhole() });
+  }
+  const broken = new Map(here.map(({ rule, from }) => [rule, from.line]));
+  for (const [rule, line] of broken) {
+    if (rule !== undefined) actions.push(...disabling(path, text, rule, line));
+  }
+  return actions;
 }
 
 /** A text with what ESLint can fix by itself fixed. */
-async function fixed(path: string, text: string): Promise<string> {
-  const answer = (await hostFor(path)?.request('eslint.lint', { path, text, fix: true })) as Answer;
+export async function eslintFixed(
+  path: string,
+  text: string,
+  request: Request = async (method, params) => hostFor(path)?.request(method, params),
+): Promise<string> {
+  const answer = (await request('eslint.lint', { path, text, fix: true })) as Answer;
   if (answer && 'refused' in answer) throw new Error(answer.refused);
   return answer?.fixed ?? text;
 }
 
 /** Fixes what ESLint can in files, in their documents: undo takes it back. */
 async function fixFiles(paths: readonly string[]): Promise<void> {
-  const { failed } = await changeFiles(paths, { name: NAME, change: fixed }, () => true);
+  const { failed } = await changeFiles(
+    paths,
+    { name: NAME, change: (path, text) => eslintFixed(path, text) },
+    () => true,
+  );
   const [first] = failed;
   if (first) notifications.notify({ type: 'warning', title: SOURCE, content: first.error });
 }
@@ -180,7 +244,7 @@ export function setupEslint(
       return undefined;
     }
     // One that can't be fixed, or takes long, is saved as it is.
-    const made = await inTime(fixed(path, text).catch(() => undefined));
+    const made = await inTime(eslintFixed(path, text).catch(() => undefined));
     return made === undefined ? undefined : { text: made, name: NAME };
   });
 }

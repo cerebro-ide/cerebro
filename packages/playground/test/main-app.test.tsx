@@ -2560,6 +2560,26 @@ describe('navigation in the editor', () => {
     await expect.poll(active).toBe('/r/src/b.ts');
   });
 
+  it('renames a typo a diff window corrects where it’s declared, and takes a word for right there', async () => {
+    const asked = { path: '/r/src/reads.ts', text: 'let speling;\n', line: 0, column: 5 };
+    answers.set('lsp.rename', { refused: 'Not that one.' });
+    annotationDoes({ env: '/r', action: 'renameTypo', given: [asked, 'spelling'] });
+    await expect
+      .poll(() => host('/r').params('lsp.rename').at(-1))
+      .toEqual({ worktree: '/r', ...asked, name: 'spelling' });
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll('.cerebro-balloon .cerebro-notification__content')].map(
+          (said) => said.textContent,
+        ),
+      )
+      .toContain('Not that one.');
+    answers.delete('lsp.rename');
+    annotationDoes({ env: '/r', action: 'acceptWord', given: ['Speling'] });
+    expect(globalSettings.get('editor.spelling.words')).toBe('speling');
+    globalSettings.layers.global.reset('editor.spelling.words');
+  });
+
   it('says a diff window’s word has no usages in a notification, with no editor to say it in', async () => {
     closeTabs();
     (document.activeElement as HTMLElement).blur();

@@ -59,9 +59,9 @@ import type { Occurrences } from './find-window.js';
 import type { Call, Hierarchy, MethodState } from './hierarchy.js';
 import { active, currentHost, hostFor, workspace, type Host } from './environments.js';
 import { fileIcon } from './file-icons.js';
-import { icon, symbolIcon } from './icons.js';
+import { symbolIcon } from './icons.js';
+import { chooseAction, type ContextAction } from './context-actions.js';
 import { eslintActions, withEslint } from './eslint.js';
-import type { TypoAction } from './spelling.js';
 import { changesSince, openStructure, type FileSymbol, type Inherited } from './structure.js';
 
 interface Located {
@@ -188,12 +188,6 @@ const MARKED: Record<MarkerKind, string> = {
   implemented: 'Implementations of',
   overridden: 'Overriding methods of',
 };
-
-/** What Alt+Enter offers, as the host gives it: a server's fix, made by its edits. */
-interface ContextAction {
-  title: string;
-  edits: { from: Position; to: Position; text: string }[];
-}
 
 /** A place in a file as the editor has it, unsaved edits and all: what a language server is asked. */
 export interface Asked {
@@ -942,26 +936,13 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       caret: Pick<Element, 'getBoundingClientRect'>,
       doc: EditorDocument,
       /** What else can be done there, last: a typo's. */
-      others: readonly TypoAction[] = [],
+      others: readonly ContextAction[] = [],
     ) {
       const before = doc.text.peek();
       const found = (await ask<ContextAction[]>('lsp.contextActions', asked)) ?? [];
-      const actions: TypoAction[] = [...found, ...eslintActions(asked), ...others];
-      const items = actions.map((action) => ({
-        label: action.title,
-        icon: () => icon('bulb'),
-        action,
-      }));
-      const chosen = await openPicker({
-        label: 'Context actions',
-        placeholder: 'Filter',
-        position: { below: caret },
-        // IntelliJ's words (LangBundle).
-        empty: 'No context actions available at this location',
-        items: (query) => fuzzyFilter(items, query),
-      }).result;
+      const actions: ContextAction[] = [...found, ...eslintActions(asked), ...others];
       // Made in the text it was found for: the server's places are in it.
-      const action = chosen?.action;
+      const action = await chooseAction(actions, caret);
       if (action && 'run' in action) action.run();
       else if (action && doc.text.peek() === before) {
         const offset = (at: Position) => before.line(at.line + 1).from + at.column;

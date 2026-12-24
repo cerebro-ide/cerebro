@@ -6,8 +6,10 @@
 // side-by-side viewer's. With `onEdit`, the right's lines are edited, as IntelliJ's: the removed
 // ones aren't, nor the line breaks around them, and it's compared again after each edit.
 
+import { isolateHistory } from '@codemirror/commands';
 import { syntaxHighlighting } from '@codemirror/language';
 import {
+  ChangeSet,
   Compartment,
   EditorSelection,
   EditorState,
@@ -55,6 +57,7 @@ import { pairing } from './pairs.js';
 import { todoMarks } from './todos.js';
 import { lineCoverage, type FileAmong, type LineCoverage } from './line-coverage.js';
 import { typoMarks, type Misspelled } from './typos.js';
+import { textHistory, TextHistory } from './history.js';
 import { readsFile } from './diff-reading.js';
 import { findAndReplace } from './find.js';
 import { fullWidth } from './width.js';
@@ -70,7 +73,7 @@ import { showNotes, type FileLines } from './notes.js';
 import { askingAgain } from './asking.js';
 import { problemActions, problemHighlights, type AskProblems, type Problem } from './problems.js';
 import type { AskScopes, FileScope } from './scopes.js';
-import type { Place } from './usages.js';
+import { placeIn, type Place } from './usages.js';
 
 /** The two texts as one: IntelliJ's unified diff. */
 export interface Unified {
@@ -291,6 +294,8 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       return annotatedLines(asked, { a: ofA, b: ofB });
     };
   });
+  /** What's edited on the right, for undo: the editor's own would lose its place as it's compared again. */
+  const history = new TextHistory(b, rewritten);
   const language = languageFor(props.path);
   const view = new EditorView({
     root: shadow,
@@ -305,7 +310,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       fullWidth,
       selection,
       EditorView.editorAttributes.of({ class: 'cm-diff-unified' }),
-      props.onEdit ? editing(props.onEdit) : EditorState.readOnly.of(true),
+      props.onEdit ? editing() : EditorState.readOnly.of(true),
       EditorView.updateListener.of((update) => {
         const { state } = update;
         if (update.selectionSet) caret.set(state.doc.lineAt(state.selection.main.head).number - 1);
@@ -313,7 +318,9 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       }),
       marks,
       props.problems ? [problemHighlights(askProblems(props.problems)), problemActions] : [],
-      props.reading ? readsFile(props.reading, { inFile, shown: place }) : [],
+      props.reading
+        ? readsFile(props.reading, props.onEdit && write, { inFile, shown: place })
+        : [],
       // Not Replace: Replace All would change the removed lines too.
       findAndReplace(false, FIND_KEYS),
       theme,
@@ -340,9 +347,49 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       .filter(({ start, middle }) => middle > start)
       .map(({ start, middle }) => ({ from: doc.line(start + 1).from, to: doc.line(middle).to }));
   }
+  /** The right's text is another now, `state` what's shown of the one before. */
+  function become(text: Text, state: EditorState): void {
+    const was = b;
+    b = text;
+    draft ??= draftIn(state, view.dom, { a, b: was });
+    // Before the edit's told: the notes are then where they are in its text.
+    const moved = movedNotes(
+      was,
+      b,
+      untracked(() => props.notes?.() ?? []),
+    );
+    if (moved.size > 0) props.noteEvents?.moved(moved);
+    props.onEdit?.(b.toString());
+    queueMicrotask(rediff);
+  }
+  /** The right's text from elsewhere than typing, the caret at an offset in it. */
+  function rewritten(text: Text, caret: number): void {
+    caretAt = placeIn(text, caret);
+    become(text, view.state);
+  }
+  /** Where the caret is in the right's text; from a removed line, in the right's next. */
+  function caretIn(state: EditorState): number {
+    const { line, column } = placeIn(state.doc, state.selection.main.head);
+    const above = unified.lines.slice(0, line).filter(({ b }) => b !== undefined).length;
+    const own = b.line(Math.min(above + 1, b.lines));
+    return Math.min(own.from + column, own.to);
+  }
+  /** The right's text made another, as an edit undo takes back. */
+  function write(shown: EditorView, content: string): void {
+    const changes = ChangeSet.of(changesTo(b, content), b.length);
+    const caret = caretIn(shown.state);
+    const after = changes.mapPos(caret);
+    history.edited(
+      changes,
+      [caret, after],
+      shown.state.update({ annotations: isolateHistory.of('full') }),
+    );
+    rewritten(changes.apply(b), after);
+  }
   /** The right's lines edited, as IntelliJ's unified viewer edits its master side. */
-  function editing(onEdit: (text: string) => void): Extension {
+  function editing(): Extension {
     return [
+      textHistory.of(history),
       // Refused if it touches a removed line, or a line break beside one.
       EditorState.transactionFilter.of((tr) => {
         if (!tr.docChanged || tr.annotation(rebuilt)) return tr;
@@ -363,28 +410,25 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
         const right: string[] = [];
         const { doc, selection } = update.state;
         const head = doc.lineAt(selection.main.head);
+        // The caret's line on the right, for when it's shown again; a removed one's is the next.
+        let caretLine = 0;
         for (let n = 1; n <= doc.lines; n++) {
           const line = doc.line(n);
           if (!zones.some(({ from, to }) => from <= line.from && line.from <= to)) {
-            // The caret's place on the right, for when it's shown again.
-            if (n === head.number) {
-              caretAt = { line: right.length, column: selection.main.head - line.from };
-            }
+            if (n < head.number) caretLine++;
             right.push(line.text);
           }
         }
-        const was = b;
-        b = Text.of(right);
-        draft ??= draftIn(update.startState, view.dom, { a, b: was });
-        // Before the edit's told: the notes are then where they are in its text.
-        const moved = movedNotes(
-          was,
-          b,
-          untracked(() => props.notes?.() ?? []),
+        const text = Text.of(right);
+        const own = text.line(Math.min(caretLine + 1, text.lines));
+        const after = Math.min(own.from + selection.main.head - head.from, own.to);
+        caretAt = placeIn(text, after);
+        history.edited(
+          ChangeSet.of(changesTo(b, text.toString()), b.length),
+          [caretIn(update.startState), after],
+          update.transactions[0] as Transaction,
         );
-        if (moved.size > 0) props.noteEvents?.moved(moved);
-        onEdit(right.join('\n'));
-        queueMicrotask(rediff);
+        become(text, update.startState);
       }),
     ];
   }

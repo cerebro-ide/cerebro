@@ -143,7 +143,7 @@ import {
 } from './structure-view.js';
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
-import { misspelled, setupSpelling, typoActions } from './spelling.js';
+import { acceptWord, misspelled, sayRefused, setupSpelling, typoActions } from './spelling.js';
 import { todosFound } from './todo-words.js';
 import { setupTodos, TODO_FILTER, TodoTabs, TodoView } from './todo.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
@@ -785,13 +785,23 @@ setupAnnotateDiff(services);
 /** Goes from a word in a diff, or finds its usages. */
 const navigateFrom = (action: DiffNavigation, name: string, asked: AskedAt) =>
   void (action === 'findUsages' ? findUsages(name, asked) : navigation[action](name, asked));
-/** What a diff window does here: its annotations' actions, and its navigation. */
-const diffWindowActions = { ...annotationActions, navigate: navigateFrom };
+/** Renames what's declared at a place in a diff, whose name has a typo. */
+const renameTypo = (asked: AskedAt, name: string) =>
+  void navigation.rename(asked, name).then(sayRefused);
+/** What a diff window does here: its annotations' actions, its navigation, and a typo's. */
+const diffWindowActions = {
+  ...annotationActions,
+  navigate: navigateFrom,
+  renameTypo,
+  acceptWord,
+};
+/** Those that show nothing of its worktree. */
+const QUIET = ['failed', 'acceptWord'];
 // In its worktree, if still open.
 window.cerebro?.diff.onAnnotation((does) => {
   const { env, action, given } = does as DiffAnnotationDoes;
   if (!workspace.open.some((e) => e.id === env)) return;
-  if (action !== 'failed') workspace.activate(env);
+  if (!QUIET.includes(action)) workspace.activate(env);
   const run = diffWindowActions[action as keyof typeof diffWindowActions] as (
     ...given: unknown[]
   ) => void;
@@ -3249,6 +3259,8 @@ function Diff(props: {
             { worktree: props.env, path: file, text },
             {
               navigate: navigateFrom,
+              rename: renameTypo,
+              accept: acceptWord,
               link: openLink,
               mouse: () => editorMouseNow.get(),
             },

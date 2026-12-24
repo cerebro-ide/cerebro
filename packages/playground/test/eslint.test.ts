@@ -148,18 +148,20 @@ describe('ESLint', () => {
   });
 
   it('offers its fixes at a problem, in the text it was found in', async () => {
+    const suppress = ['line', 'file'].map((of) => `ESLint: Suppress 'no-var' for current ${of}`);
     const plain = { ...VAR, from: at(2, 0), to: at(3, 1), fix: undefined, suggestions: [] };
     answer = { problems: [VAR, plain] };
-    await ask();
+    await ask(PATH);
     const titles = (place = at(0, 6), text = TEXT, path = PATH) =>
       eslintActions({ path, text, ...place }).map(({ title }) => title);
     expect(titles()).toEqual([
       "ESLint: Fix 'no-var'",
       'ESLint: Say const',
       'ESLint: Fix the whole file',
+      ...suppress,
     ]);
     // At one it can't fix, the others can be; and none elsewhere, or in another text.
-    expect(titles(at(3, 0))).toEqual(['ESLint: Fix the whole file']);
+    expect(titles(at(3, 0))).toEqual(['ESLint: Fix the whole file', ...suppress]);
     expect(titles(at(0, 7))).toEqual([]);
     expect(titles(at(1, 9))).toEqual([]);
     expect(titles(at(0, 0), 'other')).toEqual([]);
@@ -169,7 +171,68 @@ describe('ESLint', () => {
     });
     answer = { problems: [plain] };
     await ask();
-    expect(titles(at(2, 0))).toEqual([]);
+    expect(titles(at(2, 0))).toEqual(suppress);
+    // A comment of ESLint's that disables nothing breaks no rule, and can be taken out.
+    answer = { problems: [{ ...VAR, rule: undefined, suggestions: [] }] };
+    await ask();
+    expect(titles()).toEqual(['ESLint: Fix this', 'ESLint: Fix the whole file']);
+    answer = { problems: [VAR] };
+    await ask();
+  });
+
+  it('disables a rule for a line, or for the file, by ESLint’s comments', async () => {
+    /** The text with the rule broken at a line disabled there, and in the file. */
+    const disabled = async (path: string, lines: string[], line: number) => {
+      const text = lines.join('\n');
+      const broken = {
+        ...VAR,
+        from: at(line, 1),
+        to: at(line, 2),
+        fix: undefined,
+        suggestions: [],
+      };
+      answer = { problems: [broken, broken] };
+      await ask(path, null, text);
+      return eslintActions({ path, text, ...at(line, 1) }).map((action) => {
+        const [edit] = 'edits' in action ? action.edits : [];
+        if (!edit) throw new Error('no edit');
+        const made = [...lines];
+        const whole = made[edit.from.line] as string;
+        made[edit.from.line] =
+          whole.slice(0, edit.from.column) + edit.text + whole.slice(edit.from.column);
+        return made.join('\n').split('\n');
+      });
+    };
+    const script = ['#!/usr/bin/env node', '{', '  var a;', '}'];
+    expect(await disabled('/r/a.js', script, 2)).toEqual([
+      [script[0], '{', '  // eslint-disable-next-line no-var', '  var a;', '}'],
+      [script[0], '/* eslint-disable no-var */', '{', '  var a;', '}'],
+    ]);
+    // Added to the comments there, before the reason they give.
+    const next = '// eslint-disable-next-line max-len -- long';
+    expect(await disabled('/r/a.js', ['/* eslint-disable eqeqeq */', next, 'var a;'], 2)).toEqual([
+      [
+        '/* eslint-disable eqeqeq */',
+        '// eslint-disable-next-line max-len, no-var -- long',
+        'var a;',
+      ],
+      ['/* eslint-disable eqeqeq, no-var */', next, 'var a;'],
+    ]);
+    expect((await disabled('/r/a.js', ['var a;'], 0))[0]).toEqual([
+      '// eslint-disable-next-line no-var',
+      'var a;',
+    ]);
+    // Among an element's children; and not within a text, nor in another language.
+    expect((await disabled('/r/a.jsx', ['x = <a>', '  <b/>', '</a>'], 1))[0]).toEqual([
+      'x = <a>',
+      '  {/* eslint-disable-next-line no-var */}',
+      '  <b/>',
+      '</a>',
+    ]);
+    expect(await disabled('/r/a.js', ['x = `', ' a`'], 1)).toEqual([
+      ['/* eslint-disable no-var */', 'x = `', ' a`'],
+    ]);
+    expect(await disabled('/r/a.vue', ['<p>a</p>'], 0)).toEqual([]);
     answer = { problems: [VAR] };
     await ask();
   });
@@ -187,7 +250,9 @@ describe('ESLint', () => {
     await expect.poll(now).toBe('let a;\n');
     expect(host.params('eslint.lint').at(-1)).toEqual({ path: PATH, text: TEXT, fix: true });
     doc.replace(TEXT);
-    const whole = eslintActions({ path: PATH, text: TEXT, ...at(0, 0) }).at(-1);
+    const whole = eslintActions({ path: PATH, text: TEXT, ...at(0, 0) }).find(
+      ({ title }) => title === 'ESLint: Fix the whole file',
+    );
     if (whole && 'run' in whole) whole.run();
     await expect.poll(now).toBe('let a;\n');
     // Nothing to fix, no ESLint any more, and one that fails.
