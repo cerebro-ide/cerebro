@@ -1,15 +1,18 @@
 import '@cerebro-ide/theme/themes.css';
 import '../src/styles.css';
+import { EditorView } from '@codemirror/view';
 import { render } from '@cerebro-ide/jsx';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import {
+  BULB_AFTER,
   DiffEditor,
   editorHistory,
   runEditorAction,
   UnifiedDiffEditor,
   type DiffReading,
   type Place,
+  type Problem,
 } from '../src/index.js';
 
 let cleanup: (() => void) | undefined;
@@ -33,6 +36,7 @@ const reading = (): DiffReading => ({
   documentation: vi.fn(() => Promise.resolve({ text: 'The size.' })),
   hasDefinition: vi.fn(() => Promise.resolve(true)),
   navigate: vi.fn(),
+  hasContextActions: vi.fn(() => Promise.resolve(true)),
   contextActions: vi.fn(() => Promise.resolve()),
   link: vi.fn(),
   mouse: () => ({
@@ -47,6 +51,8 @@ function mount(
   viewer: typeof DiffEditor | typeof UnifiedDiffEditor,
   asks: DiffReading,
   onEdit?: (text: string) => void,
+  problems?: Problem[],
+  original = ORIGINAL,
 ) {
   const container = document.createElement('div');
   container.style.cssText = 'position: fixed; left: 0; top: 0; width: 800px; height: 300px;';
@@ -55,10 +61,11 @@ function mount(
     () =>
       viewer({
         path: 'a.ts',
-        original: ORIGINAL,
+        original,
         text: TEXT,
         reading: asks,
         ...(onEdit ? { onEdit } : {}),
+        ...(problems ? { problems: () => Promise.resolve(problems) } : {}),
       }),
     container,
   );
@@ -75,6 +82,32 @@ const lineOf = (root: ShadowRoot, text: string, nth = 0) =>
   ] as HTMLElement;
 /** A press at a line's start, on its first word. */
 const start = { position: { x: 12, y: 10 } };
+
+it('shows no bulb on a removed line among a problem’s in the unified viewer', async () => {
+  const asks = reading();
+  const problem: Problem = {
+    from: { line: 0, column: 0 },
+    to: { line: 2, column: 4 },
+    severity: 'warning',
+    message: 'All of it.',
+  };
+  const original = TEXT.replace('const size = 2;', 'gone();');
+  const root = mount(UnifiedDiffEditor, asks, vi.fn(), [problem], original);
+  const bulb = () => root.querySelector('.cerebro-bulb');
+  await userEvent.click(lineOf(root, 'const size'), start);
+  await expect.poll(bulb).not.toBeNull();
+  // By the keyboard: on a busy machine the press came so long after the mouse that the problem's
+  // tooltip had opened, over this line.
+  await userEvent.keyboard('{ArrowUp}');
+  await expect.poll(bulb).toBeNull();
+  const view = EditorView.findFromDOM(lineOf(root, 'gone();')) as EditorView;
+  expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe('gone();');
+  await new Promise((resolve) => setTimeout(resolve, 2 * BULB_AFTER));
+  expect(bulb()).toBeNull();
+  expect(vi.mocked(asks.hasContextActions).mock.calls).toEqual([
+    [expect.objectContaining({ line: 1 })],
+  ]);
+});
 
 describe.each([
   ['side by side', DiffEditor],
@@ -172,6 +205,38 @@ describe.each([
     const still = mount(viewer, asks);
     await userEvent.click(lineOf(still, 'size; //'), start);
     expect(runEditorAction(lineOf(still, 'size; //'), 'contextActions')).toBe(false);
+  });
+
+  it('shows a bulb at a problem something can be done at, where the file’s edited', async () => {
+    const problem: Problem = {
+      from: caret,
+      to: { line: 2, column: 4 },
+      severity: 'error',
+      message: 'No size.',
+    };
+    const asks = reading();
+    const root = mount(viewer, asks, vi.fn(), [problem]);
+    const bulb = () => root.querySelector<HTMLElement>('.cerebro-bulb');
+    const line = () => lineOf(root, 'size; //');
+    await expect.poll(() => root.querySelector('.cerebro-problem')).not.toBeNull();
+    const left = line().getBoundingClientRect().left;
+    await userEvent.click(line(), start);
+    await userEvent.keyboard('{Home}');
+    await expect.poll(bulb).not.toBeNull();
+    expect(asks.hasContextActions).toHaveBeenLastCalledWith(caret);
+    const [box, beside] = [bulb(), line()].map((e) => (e as HTMLElement).getBoundingClientRect());
+    expect(Math.abs((box as DOMRect).top - (beside as DOMRect).top)).toBeLessThan(6);
+    expect((beside as DOMRect).left).toBe(left);
+    await userEvent.click(bulb() as HTMLElement);
+    expect(vi.mocked(asks.contextActions).mock.lastCall?.[0]).toEqual(caret);
+    // Gone with the caret elsewhere: by a key, as documentation may be under the pointer.
+    await userEvent.keyboard('{ArrowUp}');
+    await expect.poll(bulb).toBeNull();
+    cleanup?.();
+    // Nothing can be done where it's only read.
+    const still = mount(viewer, asks, undefined, [problem]);
+    await expect.poll(() => still.querySelector('.cerebro-problem')).not.toBeNull();
+    expect(still.querySelector('.cerebro-bulbs')).toBeNull();
   });
 
   it('says nothing of the other side’s lines', async () => {

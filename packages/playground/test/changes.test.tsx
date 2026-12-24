@@ -43,7 +43,7 @@ import { carets } from '../src/navigation.js';
 import { projectTarget, projectTargets, type FileNode } from '../src/project.js';
 import { readState } from '../src/repository-state.js';
 import { notifications } from '../src/notifications.js';
-import { globalSettings } from '../src/settings.js';
+import { globalSettings, settingsFor } from '../src/settings.js';
 import {
   closeAll,
   dialog,
@@ -2033,6 +2033,40 @@ describe('Commit', () => {
     await expect.poll(() => host.params('git.commit')).toHaveLength(1);
     await expect.poll(found).toEqual([]);
     expect(commitButton()).toBeDefined();
+  });
+
+  it('finds the errors of the project’s linter too, where it’s run', async () => {
+    const app = `${wt}/src/main/app.ts`;
+    git.disk[app] = 'var a;\n';
+    git.problems[app] = [];
+    const at = { from: { line: 0, column: 0 }, to: { line: 0, column: 6 } };
+    const said = { ...at, rule: 'no-var', suggestions: [] };
+    host.answers['eslint.lint'] = ({ path }: { path: string }) => ({
+      problems:
+        path === app
+          ? [
+              { ...said, severity: 'error', message: 'Unexpected var.' },
+              { ...said, severity: 'warning', message: 'Odd.' },
+            ]
+          : [],
+    });
+    const { repo } = settingsFor(wt).layers;
+    repo.set('eslint.run', 'on');
+    try {
+      await changesView();
+      await expect.poll(rows).toHaveLength(9);
+      await userEvent.type(message(), 'm');
+      await userEvent.click(commitButton());
+      await expect.poll(found).toEqual(['1 error Review']);
+      reviewed.length = 0;
+      await userEvent.click(button('Review'));
+      expect(reviewed).toMatchObject([
+        { matches: [{ path: app, line: 0, note: 'ESLint: Unexpected var. (no-var)' }] },
+      ]);
+    } finally {
+      repo.reset('eslint.run');
+      delete host.answers['eslint.lint'];
+    }
   });
 
   it('turns its checks and the sign-off on and off in the commit options', async () => {

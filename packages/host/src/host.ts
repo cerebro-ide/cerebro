@@ -60,6 +60,7 @@ import {
   createEntry,
   createScratch,
   exists,
+  kindOf,
   listFolder,
   shownName,
   fileStamp,
@@ -76,7 +77,7 @@ import { base64, decodeFile, encodeFile, isBinary, isEncoding } from './encoding
 import { BadQuery, searchText, todoFiles } from './search.js';
 import { LanguageServers } from './lsp.js';
 import { editorConfigOf } from './editorconfig.js';
-import { Eslint } from './eslint.js';
+import { Linters } from './linters.js';
 import { formatWithPrettier } from './prettier.js';
 import {
   continueUpdate,
@@ -221,8 +222,8 @@ export interface HostOptions {
   /** Git giving bytes: a file at a commit, for its diff. */
   gitBytes?: GitBytes;
   pty?: SpawnPty;
-  /** Runs projects' ESLints. */
-  eslint?: Eslint;
+  /** Runs projects' ESLints and Stylelints. */
+  linters?: Linters;
   /** The command an agent's hooks run, the hook's name after it. Default: this host's entry. */
   hookCommand?: string;
   /** Claude Code's version, for the hooks it has. Default: what `claude --version` says. */
@@ -637,14 +638,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       ...(folder ? { package: folder } : {}),
     });
   });
-  // ESLint: whether a file's project has it, which runs nothing; and its problems in a text, or the
+  // ESLint and Stylelint: whether a file's project has it, which runs nothing; and its problems in a text, or the
   // text `fix`ed. The page asks the user before the first of those.
-  const eslint = options.eslint ?? new Eslint();
-  connection.onRequest('eslint.has', (params) => eslint.has(text(params, 'path')));
-  connection.onRequest('eslint.lint', (params) => {
-    const file = fileOf(params);
-    return eslint.lint(file.path, file.text, (params as { fix?: unknown }).fix === true);
-  });
+  const linters = options.linters ?? new Linters();
+  for (const tool of ['eslint', 'stylelint'] as const) {
+    connection.onRequest(`${tool}.has`, (params) => linters.has(tool, text(params, 'path')));
+    connection.onRequest(`${tool}.lint`, (params) => {
+      const file = fileOf(params);
+      return linters.lint(tool, file.path, file.text, (params as { fix?: unknown }).fix === true);
+    });
+  }
   connection.onRequest('lsp.markers', (params) =>
     servers.markers(text(params, 'worktree'), fileOf(params)),
   );
@@ -742,6 +745,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   });
   // Whether a file that couldn't be read was deleted: the page closes its tabs, as IntelliJ.
   connection.onRequest('fs.exists', (params) => exists(text(params, 'path')));
+  connection.onRequest('fs.kind', (params) => kindOf(text(params, 'path')));
   // What the .editorconfig files above a file say of it, for its editor and as it's saved.
   connection.onRequest('editorconfig.of', (params) => editorConfigOf(text(params, 'path')));
   // Rename and Move in the Project view: a file or folder, over a file only when asked.
@@ -2460,7 +2464,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     terminals.closeAll();
     watched.closeAll();
     reports.close();
-    eslint.close();
+    linters.close();
     hookServer.close();
     askServer.close();
     rmSync(scripts.folder, { recursive: true, force: true });

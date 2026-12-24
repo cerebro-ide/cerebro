@@ -66,6 +66,12 @@ registry.registerPage({
   title: 'ESLint',
   parent: 'languages/javascript',
 });
+registry.registerPage({ id: 'languages/styles', title: 'Style Sheets', parent: 'languages' });
+registry.registerPage({
+  id: 'languages/styles/stylelint',
+  title: 'Stylelint',
+  parent: 'languages/styles',
+});
 // IntelliJ's Tools → Diff & Merge (`DiffSettingsConfigurable`).
 registry.registerPage({ id: 'tools', title: 'Tools', order: 8 });
 registry.registerPage({ id: 'tools/diff', title: 'Diff & Merge', parent: 'tools' });
@@ -680,38 +686,48 @@ for (const [id, title, description] of [
     default: false,
   });
 }
-// WebStorm's (Languages & Frameworks → JavaScript → Code Quality Tools → ESLint), whose words are from
-// memory, a claim.
-registry.register({
-  id: 'eslint.run',
-  title: 'Run ESLint',
-  description:
-    'The project’s own, by its configuration, on the files opened. The configuration is code of the project’s, which runs then.',
-  page: 'languages/javascript/eslint',
-  type: 'enum',
-  default: 'ask',
-  options: [
-    { value: 'ask', label: 'Ask for each project' },
-    { value: 'on', label: 'On' },
-    { value: 'off', label: 'Off' },
+// WebStorm's (Languages & Frameworks → JavaScript → Code Quality Tools → ESLint, and Style Sheets →
+// Stylelint), whose words are from memory, a claim.
+for (const [id, name, page, files] of [
+  [
+    'eslint',
+    'ESLint',
+    'languages/javascript/eslint',
+    '**/*.{js,ts,jsx,tsx,cjs,cts,mjs,mts,html,vue}',
   ],
-});
-registry.register({
-  id: 'eslint.files',
-  title: 'Run for files',
-  description: 'As a glob.',
-  page: 'languages/javascript/eslint',
-  type: 'string',
-  default: '**/*.{js,ts,jsx,tsx,cjs,cts,mjs,mts,html,vue}',
-});
-registry.register({
-  id: 'eslint.onSave',
-  title: 'Run eslint --fix on save',
-  description: 'What ESLint can fix by itself is fixed as a file’s saved.',
-  page: 'languages/javascript/eslint',
-  type: 'boolean',
-  default: false,
-});
+  ['stylelint', 'Stylelint', 'languages/styles/stylelint', '**/*.{css,scss,sass,less}'],
+] as const) {
+  registry.register({
+    id: `${id}.run`,
+    title: `Run ${name}`,
+    description:
+      'The project’s own, by its configuration, on the files opened. The configuration is code of the project’s, which runs then.',
+    page,
+    type: 'enum',
+    default: 'ask',
+    options: [
+      { value: 'ask', label: 'Ask for each project' },
+      { value: 'on', label: 'On' },
+      { value: 'off', label: 'Off' },
+    ],
+  });
+  registry.register({
+    id: `${id}.files`,
+    title: 'Run for files',
+    description: 'As a glob.',
+    page,
+    type: 'string',
+    default: files,
+  });
+  registry.register({
+    id: `${id}.onSave`,
+    title: `Run ${id} --fix on save`,
+    description: `What ${name} can fix by itself is fixed as a file’s saved.`,
+    page,
+    type: 'boolean',
+    default: false,
+  });
+}
 // IntelliJ's (Version Control → Git), off by default: git's own credential helpers answer instead
 // of Cerebro's login dialog.
 registry.register({

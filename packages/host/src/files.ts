@@ -208,6 +208,12 @@ export async function exists(path: string): Promise<boolean> {
   }
 }
 
+/** What's at a path; nothing when there's nothing. */
+export async function kindOf(path: string): Promise<'file' | 'folder' | null> {
+  if (!(await exists(path))) return null;
+  return (await stat(path)).isDirectory() ? 'folder' : 'file';
+}
+
 /** Fails (EEXIST) when a file or folder is at `path`. */
 async function notThere(path: string): Promise<void> {
   if (await exists(path)) {

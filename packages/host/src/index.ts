@@ -351,8 +351,8 @@ export {
   type Reworded,
 } from './rebase-editor.js';
 export { resetHead, undoCommit, type ResetMode } from './reset.js';
-export { Eslint, type LintAnswer } from './eslint.js';
-export type { Linted, LintProblem } from './eslint-worker.js';
+export { Linters, type LintAnswer } from './linters.js';
+export type { Linted, LintProblem, LintTool } from './lint-worker.js';
 export { hasCode, lineCoverageOf, type FileCoverage } from './line-coverage.js';
 export {
   testReportOf,

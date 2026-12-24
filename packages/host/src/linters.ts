@@ -1,6 +1,6 @@
-// ESLint, as WebStorm runs it (from memory, a claim): the project's own package, by the project's own
-// configuration, on the text as the editor has it. Its configuration is code of the project's, and may
-// be slow, or never end, so it runs in a process of its own (eslint-worker.ts), one for each folder with
+// ESLint and Stylelint, as WebStorm runs them (from memory, a claim): the project's own package, by the
+// project's own configuration, on the text as the editor has it. Its configuration is code of the project's, and may
+// be slow, or never end, so it runs in a process of its own (lint-worker.ts), one for each folder with
 // a configuration, kept for the next question: loading it takes the longest. Started anew once the
 // configuration changes, as what it loads is kept by Node, and ended after a while unasked.
 
@@ -8,38 +8,62 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import type { Linted, LintRequest } from './eslint-worker.js';
+import type { Linted, LintRequest, LintTool } from './lint-worker.js';
 
-/** Where a file's ESLint is, and its configuration. */
+/** Where a file's linter is, and its configuration. */
 interface Found {
-  /** The configuration's folder, which ESLint runs in. */
+  /** The configuration's folder, which it runs in. */
   folder: string;
   config: string;
-  /** Whether it's `eslint.config.js` or the like, not `.eslintrc`. */
+  /** Whether it's ESLint's `eslint.config.js` or the like, not `.eslintrc`. */
   flat: boolean;
   /** The package's file to load. */
   entry: string;
 }
 
-const FLAT = /^eslint\.config\.[cm]?[jt]s$/;
-const LEGACY = /^\.eslintrc(\.([cm]?js|json|ya?ml))?$/;
+/** What a linter's called, its package, and how its configuration's found. */
+const TOOLS: Record<
+  LintTool,
+  {
+    name: string;
+    /** The names of its configuration's file. */
+    config: RegExp;
+    /** What it's under in a `package.json`. */
+    key: string;
+    /** Those looked for before the others, however far above. */
+    flat?: RegExp;
+  }
+> = {
+  eslint: {
+    name: 'ESLint',
+    config: /^\.eslintrc(\.([cm]?js|json|ya?ml))?$/,
+    key: 'eslintConfig',
+    flat: /^eslint\.config\.[cm]?[jt]s$/,
+  },
+  stylelint: {
+    name: 'Stylelint',
+    config: /^(\.stylelintrc(\.([cm]?[jt]s|json|ya?ml))?|stylelint\.config\.[cm]?[jt]s)$/,
+    key: 'stylelint',
+  },
+};
 
 /** The closest configuration above a file, a flat one before the others, and the closest package. */
-async function find(path: string): Promise<Found | undefined> {
-  let legacy: { folder: string; config: string } | undefined;
-  let flat: typeof legacy;
-  for (let folder = dirname(path); !flat; folder = dirname(folder)) {
+async function find(tool: LintTool, path: string): Promise<Found | undefined> {
+  const { config: named, key, flat: before } = TOOLS[tool];
+  let other: { folder: string; config: string } | undefined;
+  let flat: typeof other;
+  for (let folder = dirname(path); !flat && (before || !other); folder = dirname(folder)) {
     const names = await readdir(folder).catch(() => []);
-    const config = names.find((name) => FLAT.test(name));
+    const config = names.find((name) => before?.test(name));
     if (config) flat = { folder, config: join(folder, config) };
-    const older = names.find((name) => LEGACY.test(name)) ?? (await inManifest(folder, names));
-    if (older) legacy ??= { folder, config: join(folder, older) };
+    const own = names.find((name) => named.test(name)) ?? (await inManifest(folder, names, key));
+    if (own) other ??= { folder, config: join(folder, own) };
     if (dirname(folder) === folder) break;
   }
-  const at = flat ?? legacy;
+  const at = flat ?? other;
   if (!at) return undefined;
   try {
-    const entry = createRequire(join(at.folder, 'noop.js')).resolve('eslint');
+    const entry = createRequire(join(at.folder, 'noop.js')).resolve(tool);
     return { ...at, flat: flat !== undefined, entry };
   } catch {
     // Not installed.
@@ -47,12 +71,21 @@ async function find(path: string): Promise<Found | undefined> {
   }
 }
 
-/** The `package.json` of a folder, where it has ESLint's configuration in it. */
-async function inManifest(folder: string, names: readonly string[]): Promise<string | undefined> {
+/** The `package.json` of a folder, where it has the configuration in it, under a key of its own. */
+async function inManifest(
+  folder: string,
+  names: readonly string[],
+  key: string,
+): Promise<string | undefined> {
   const name = 'package.json';
   if (!names.includes(name)) return undefined;
-  const text = await readFile(join(folder, name), 'utf8');
-  return text.includes('"eslintConfig"') ? name : undefined;
+  try {
+    const manifest = JSON.parse(await readFile(join(folder, name), 'utf8')) as object;
+    return key in manifest ? name : undefined;
+  } catch {
+    // Being written, say.
+    return undefined;
+  }
 }
 
 /** How long one question may take before its process is ended, in ms: rules with types are slow. */
@@ -60,7 +93,7 @@ export const PATIENCE = 60_000;
 /** How long a process is kept unasked, in ms: one with a project's types takes much memory. */
 export const IDLE = 5 * 60_000;
 
-/** What ESLint said of a text; or why it couldn't. */
+/** What a linter said of a text; or why it couldn't. */
 export type LintAnswer = Linted | { refused: string };
 
 interface Job {
@@ -76,6 +109,7 @@ class Worker {
   #count = 0;
 
   constructor(
+    private readonly name: string,
     readonly stamp: number,
     private readonly child: ChildProcess,
     private readonly patience: number,
@@ -88,10 +122,10 @@ class Worker {
       if (id === this.#count) this.#answered(answer);
     });
     child.on('error', (error) => {
-      this.end(`ESLint couldn’t be started: ${error.message}`);
+      this.end(`${this.name} couldn’t be started: ${error.message}`);
     });
     child.on('exit', () => {
-      this.end('ESLint ended before it answered');
+      this.end(`${this.name} ended before it answered`);
     });
   }
 
@@ -121,7 +155,7 @@ class Worker {
     this.#current = job;
     this.child.send({ id: ++this.#count, ...job.request } satisfies LintRequest);
     this.#timer = setTimeout(() => {
-      this.end(`ESLint took longer than ${String(this.patience / 1000)} seconds`);
+      this.end(`${this.name} took longer than ${String(this.patience / 1000)} seconds`);
     }, this.patience);
   }
 
@@ -147,17 +181,17 @@ class Worker {
   }
 }
 
-/** This host's own entry point, run as Node, as ESLint's process. */
+/** This host's own entry point, run as Node, as a linter's process. */
 const start = (folder: string): ChildProcess =>
-  fork(process.argv[1] as string, ['eslint'], {
+  fork(process.argv[1] as string, ['lint'], {
     cwd: folder,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     // What a configuration prints isn't anyone's to read.
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
   });
 
-export class Eslint {
-  /** By their folders. */
+export class Linters {
+  /** By what they run, and their folders. */
   readonly #workers = new Map<string, Worker>();
 
   constructor(
@@ -166,29 +200,31 @@ export class Eslint {
     private readonly idle = IDLE,
   ) {}
 
-  /** Whether a file's project has ESLint: its package, and a configuration. Runs none of it. */
-  async has(path: string): Promise<boolean> {
-    return (await find(path)) !== undefined;
+  /** Whether a file's project has a linter: its package, and a configuration. Runs none of it. */
+  async has(tool: LintTool, path: string): Promise<boolean> {
+    return (await find(tool, path)) !== undefined;
   }
 
-  /** ESLint's problems in a text, or the text `fix`ed; null without it, or once another is asked. */
-  async lint(path: string, text: string, fix: boolean): Promise<LintAnswer | null> {
-    const found = await find(path);
+  /** A linter's problems in a text, or the text `fix`ed; null without it, or once another is asked. */
+  async lint(tool: LintTool, path: string, text: string, fix: boolean): Promise<LintAnswer | null> {
+    const found = await find(tool, path);
     if (!found) return null;
     const { folder, config, flat, entry } = found;
     const { mtimeMs: stamp } = await stat(config);
-    let worker = this.#workers.get(folder);
+    const { name } = TOOLS[tool];
+    const key = `${tool} ${folder}`;
+    let worker = this.#workers.get(key);
     if (worker && worker.stamp !== stamp) {
-      worker.end('ESLint’s configuration changed');
+      worker.end(`${name}’s configuration changed`);
       worker = undefined;
     }
     if (!worker) {
-      worker = new Worker(stamp, this.spawn(folder), this.patience, this.idle, () => {
-        this.#workers.delete(folder);
+      worker = new Worker(name, stamp, this.spawn(folder), this.patience, this.idle, () => {
+        this.#workers.delete(key);
       });
-      this.#workers.set(folder, worker);
+      this.#workers.set(key, worker);
     }
-    return worker.ask({ path, text, fix, folder, flat, entry });
+    return worker.ask({ tool, path, text, fix, folder, flat, entry });
   }
 
   close(): void {

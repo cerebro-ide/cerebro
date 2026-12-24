@@ -78,7 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
-- [ESLint (2026-12-24)](#eslint-2026-12-24): the project's own, asked about first: its problems with the language server's in editors, diffs and the Problems window; its fixes on Alt+Enter, by Fix ESLint Problems and on save
+- [ESLint and Stylelint (2026-12-24)](#eslint-and-stylelint-2026-12-24): the project's own, asked about first: their problems with the language server's in editors, diffs and the Problems window; their fixes on Alt+Enter, by a command and on save
 - [Typos (2026-12-24)](#typos-2026-12-24): misspelled words marked in comments, strings, declared names and Markdown, by Chromium's own checker; Alt+Enter's suggestions and Save to dictionary; Settings → Editor → Proofreading
 - [Actions on Save (2026-12-24)](#actions-on-save-2026-12-24): Reformat code and Optimize imports as a file's saved, or before a commit, from its language server, off to start with; and on what's selected in the Project view
 - [Files' encodings (2026-12-23)](#files-encodings-2026-12-23): told by a file's bytes, and kept as it's saved; the status bar's menu converts it, or reads it in another
@@ -1891,8 +1891,9 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   Version Control → Commit, for every project. The choices are Claude's, open to change; WebStorm's
   documentation ("Commit and push changes") names the options, and says nothing of what's shown.
   - **Sign-off Commit:** git's `--signoff`, off to start with.
-  - **Analyze Code:** the errors in the files committed, by their language servers; not warnings, as
-    those don't mark a file elsewhere. A file with no server has none.
+  - **Analyze Code:** the errors in the files committed, by their language servers, and ESLint's and
+    Stylelint's where the project's are run (added 2026-12-24: a rule an agent broke went by unsaid); not
+    warnings, as those don't mark a file elsewhere. A file with none of these has none.
   - **Check TODO:** the TODO comments the last commit hasn't, told by their words, so one moved isn't
     new: what an agent left to do.
   - **Both checks are on to start with:** an agent's work is what's committed here, and its errors and
@@ -4848,7 +4849,7 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
-## ESLint (2026-12-24)
+## ESLint and Stylelint (2026-12-24)
 
 WebStorm parity: a project's own rules, broken by what an agent (or a person) wrote, are seen while
 reading it. What WebStorm does here, and its words, are from memory, a claim. Claude's choices, open to
@@ -4883,9 +4884,16 @@ change.
   Off), Run for files (WebStorm's glob, a claim), and on save.
 - **Why it can't** (a configuration that throws, a plugin that isn't installed) is said once, in a
   balloon, until it has worked again.
+- **Stylelint too** (added 2026-12-24), for `.css`, `.scss`, `.sass` and `.less` files, all as above:
+  asked about by itself, its own page in Settings (Languages & Frameworks → Style Sheets → Stylelint),
+  Fix Stylelint Problems, and its rules suppressed by its comments (`/* stylelint-disable-next-line … */`).
+  The two are one piece of code, told apart by what each is given. Measured with 18.3.0; a fix for each
+  problem by itself comes from 16.15, a claim, and before that only the whole file's. What's wrong
+  with a rule's options in its configuration is said at the file's top. Where the settings name both for
+  a file (`.vue` given to Stylelint), it's ESLint's (Claude's choice, open to change).
 - **Not yet:** a folder's or
   the whole project's problems; the package or configuration named in Settings; Yarn's Plug'n'Play;
-  the code style taken from ESLint's rules; Stylelint.
+  the code style taken from ESLint's rules; both linters on one file.
 
 ## Typos (2026-12-24)
 
@@ -4921,8 +4929,13 @@ memory, a claim.
   part of its text, so the same text lies over it, unseen but for the waves. Alt+Enter at one changes
   or accepts it, and the field's own undo takes it back. **Rejected:** Chromium's own marking of a
   field, which knows neither the words accepted nor a programmer's.
-- **Not yet:** a merge; names in languages whose grammar doesn't
-  tell a declaration; typos in the file's counts, F2 and the Problems window; the bulb at a typo; a
+- **Counted in the editor's corner** (added 2026-12-24), after the errors and warnings, by a green wave
+  of Cerebro's own drawing, so the tick means there are none; F2 goes to them when there's nothing
+  worse, and the bulb shows at one. For this the whole file is gone through as it opens and once an
+  edit has settled, 200 lines at a time, so typing doesn't wait. The marks are still made at once, for
+  what's in view. The Problems window doesn't list them, nor does the error stripe mark them: what they'd
+  bury there is worse than a typo.
+- **Not yet:** a merge; names in languages whose grammar doesn't tell a declaration; a
   project's own dictionary; other languages.
 
 ## Actions on Save (2026-12-24)
@@ -7218,7 +7231,8 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
 - **Show Context Actions in a diff** (Alt+Enter, added 2026-12-24): on the lines of the file as it is,
   where it can be edited: the language server's fixes, ESLint's and a typo's, as in the file's editor,
   each an edit undo takes back. From a diff window, a rename and a word saved to the dictionary are
-  done by its opener. No bulb there yet.
+  done by its opener. The bulb is there too, as in the editor, in a narrow gutter of its own after
+  the line numbers, kept free with no bulb so the text doesn't move (Claude's choice, open to change).
 - **Find in a diff** (Ctrl+F, added 2026-12-24): the editor's find bar, over the side with the
   keyboard, F3 and Shift+F3 going on; a match in a fold opens it. Replace on the side that's edited,
   side by side alone: in the unified viewer Replace All would touch the removed lines. That
@@ -9265,11 +9279,15 @@ worktree, and a Claude tool window running `claude`.
   - A path that isn't there is the one file of the worktree whose path ends so, as in Chat (added
     2026-12-23): Vitest prints a test's from its package, and a shell may have gone elsewhere with
     `cd`. Several files' isn't a link.
+  - A folder shows in its worktree's Project view, as WebStorm's (added 2026-12-24): any text with a slash
+    in it may be a path, and is a link when something's there, so a file with no extension (`bin/run`)
+    is one too. Not in Chat, where a file alone is looked for. Before, a folder a program marked
+    opened as a file.
   - **Links a program marks itself** (OSC 8, as `ls --hyperlink` does; added 2026-12-23) open the
     address it gives, whatever their text says, so that address shows as a tooltip. They're
     underlined from the start (xterm's), and the last 1,000 are kept (Claude's choices, open to
     change). A `file:` address may name the computer; the name isn't checked against this one's.
-  - **Not yet:** a folder, which WebStorm shows in the Project view; its "Open link" in a tooltip; one a program breaks into lines of its own, as Claude Code may (a claim).
+  - **Not yet:** its "Open link" in a tooltip; one a program breaks into lines of its own, as Claude Code may (a claim).
 - **Not done:** small gaps between block characters at line height 1.2, and our cursor's outline
   showing over Claude's own input while unfocused.
 

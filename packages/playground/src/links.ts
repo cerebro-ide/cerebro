@@ -31,8 +31,8 @@ export function placed(text: string): {
 
 /**
  * The file a link names, and the place in it (`placed`): from a folder, or from the root. A `file:`
- * address may name the computer, as `ls --hyperlink`'s do. None for another
- * kind of address.
+ * address may name the computer, as `ls --hyperlink`'s do. A folder's is without the slash it may end
+ * in. None for another kind of address.
  */
 export function linkedFile(folder: string, address: string): FilePlace | undefined {
   const { name: written, place } = placed(address);
@@ -44,7 +44,7 @@ export function linkedFile(folder: string, address: string): FilePlace | undefin
     // A `%` that isn't an address's: not one.
   }
   if (path === undefined) return undefined;
-  return { path, line: 0, column: 0, ...place };
+  return { path: path.replace(/(?<=[^/:])\/+$/, ''), line: 0, column: 0, ...place };
 }
 
 /** Each worktree's files by their names, while they're being read: what's drawn at once reads once. */
@@ -100,13 +100,14 @@ export async function namedFile(folder: string, text: string): Promise<FilePlace
 
 /**
  * What opens a link in a terminal whose program runs in a folder: a web page in the browser, and a
- * file, when it's there and in an open project, with `openFile`. One that isn't there may be named
- * from elsewhere, as Vitest names a test from its package: the one file whose path ends so.
+ * file or a folder, when it's there and in an open project, with `openFile` or `openFolder`. A file
+ * that isn't there may be named from elsewhere, as Vitest names a test from its package: the one file whose path ends so.
  */
 export async function terminalLink(
   folder: string,
   address: string,
   openFile: (at: FilePlace) => void,
+  openFolder?: (path: string) => void,
 ): Promise<(() => void) | undefined> {
   if (/^https?:/i.test(address)) {
     return () => {
@@ -117,8 +118,16 @@ export async function terminalLink(
   if (!named || worktreeHolding(named.path) === undefined) return undefined;
   let at: FilePlace | undefined;
   try {
-    const there = await hostFor(named.path)?.request('fs.exists', { path: named.path });
-    at = there ? named : await namedFile(folder, address);
+    const kind = await hostFor(named.path)?.request('fs.kind', { path: named.path });
+    if (kind === 'folder') {
+      return (
+        openFolder &&
+        (() => {
+          openFolder(named.path);
+        })
+      );
+    }
+    at = kind ? named : await namedFile(folder, address);
   } catch {
     // Its host is gone: there's nothing to open it with.
   }

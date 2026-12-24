@@ -1001,6 +1001,7 @@ describe('context actions', () => {
     const script = { ...here, path: '/r/a.js' };
     await nav.problems(script.path, script.text, () => undefined);
     const asked = host.params('lsp.contextActions').length;
+    expect(await nav.hasContextActions(here, [{ title: 'Save', run: vi.fn() }])).toBe(true);
     expect(await nav.hasContextActions(script)).toBe(true);
     expect(host.params('lsp.contextActions')).toHaveLength(asked);
     settingsFor('/r').layers.repo.reset('eslint.run');

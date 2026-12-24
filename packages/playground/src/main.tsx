@@ -4,7 +4,7 @@ import { inChosen } from './chosen-encodings.js';
 import { installAppScrollbars } from './scrollbars.js';
 import { notesPlugin } from './notes-plugin.js';
 import { prettierPlugin } from './prettier-plugin.js';
-import { eslintIn, setupEslint } from './eslint.js';
+import { lintersIn, setupLinters } from './linters.js';
 import { setupActionsOnSave } from './tidy.js';
 import { formatSelected, setupTidyFiles, tidyingFiles, tidySelected } from './tidy-files.js';
 import { addPlugins } from './plugins-page.js';
@@ -878,7 +878,14 @@ function openLinked(at: FilePlace): void {
   navigation.openAt(at);
 }
 
-setTerminalLinks((folder, address) => terminalLink(folder, address, openLinked));
+/** Shows a folder a link names in its worktree's Project view, as WebStorm does (a claim). */
+function showLinkedFolder(path: string): void {
+  environments.open(worktreeHolding(path) as string);
+  layout.toolWindows.show('project');
+  void selectInTree(path, FILES);
+}
+
+setTerminalLinks((folder, address) => terminalLink(folder, address, openLinked, showLinkedFolder));
 
 // A terminal's context menu, as WebStorm's (from memory, a claim).
 setTerminalMenu((event) => {
@@ -966,7 +973,7 @@ const plugins = new PluginRegistry({
 });
 // Before the plugins' own: Prettier, where it runs on save too, has the last word.
 setupActionsOnSave();
-setupEslint(services, () => activeFile()?.id);
+setupLinters(services, () => activeFile()?.id);
 await addPlugins(plugins, [notesPlugin, prettierPlugin]);
 
 // Find in Files and Replace in Files, through the host: Edit → Find, as IntelliJ's. What's found
@@ -3111,8 +3118,10 @@ function Code(props: { path: string; env: string }) {
                       typoActions(here, (at, name) => navigation.rename(at, name)),
                     );
                   },
-                  hasContextActions: (at: { line: number; column: number }) =>
-                    navigation.hasContextActions(asked(state, at)),
+                  hasContextActions: (at: { line: number; column: number }) => {
+                    const here = asked(state, at);
+                    return navigation.hasContextActions(here, typoActions(here));
+                  },
                   usages: (at: { line: number; column: number }) =>
                     navigation.usages(asked(state, at)),
                   documentation: (at: { line: number; column: number }) =>
@@ -3159,7 +3168,7 @@ function Code(props: { path: string; env: string }) {
                       : (text: string) => navigation.codeVision(props.path, text, kinds);
                   },
                   elsewhere: () =>
-                    [changesIn(props.env), runsOf(props.path), eslintIn(props.env)].join(),
+                    [changesIn(props.env), runsOf(props.path), lintersIn(props.env)].join(),
                   inlays: () => {
                     const kinds = inlaysShown(settings);
                     return kinds.length === 0
@@ -3265,7 +3274,7 @@ function Diff(props: {
               mouse: () => editorMouseNow.get(),
             },
           ),
-          elsewhere: () => [changesIn(props.env), eslintIn(props.env)].join(),
+          elsewhere: () => [changesIn(props.env), lintersIn(props.env)].join(),
         };
   // Read again as a commit's made, whoever made it, for HEAD's side; and with the focus back, as in a
   // diff's window, for a file that's no document: an image an agent wrote over.

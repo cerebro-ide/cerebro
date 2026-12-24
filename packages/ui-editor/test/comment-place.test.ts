@@ -47,6 +47,18 @@ it('tells how a line takes a comment above it', () => {
   ]);
 });
 
+it('tells it of a style sheet', () => {
+  for (const path of ['a.css', 'a.scss', 'a.less']) {
+    expect(lines(path, 'a {\n  color: red;\n}\n/* b\n  c */')).toEqual([
+      ['a {', 'style'],
+      ['color: red;', 'style'],
+      ['}', 'style'],
+      ['/* b', 'style'],
+      ['c */', undefined],
+    ]);
+  }
+});
+
 it('says nothing of other languages', () => {
   expect(commentPlace('a.vue', '<p>a</p>', 0)).toBeUndefined();
   expect(commentPlace('a.unknown', 'a', 0)).toBeUndefined();
