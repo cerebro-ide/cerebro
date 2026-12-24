@@ -2272,6 +2272,22 @@ editor, they give more. Claude's choices, open to change.
     at the page's top.
   - **Not yet:** what a script loaded by `<script src>` declares; inlay hints, folding, call and type
     hierarchies and formatting by TypeScript in a page.
+- **Links to files** (added 2026-12-24): a page's `src`s and `href`s, and `url()`s and imports in its
+  CSS and in style sheets, are changed as a file they go to, of any kind, is renamed or moved, alone
+  or with its folder, and as the page or the style sheet itself is moved. Ctrl+click goes to the
+  file, and Find Usages of a file lists them. Where they are, the libraries say (`web-links.ts`).
+  Claude's choices, open to change:
+  - Each stays as it was written: `./`, what's after a `?` or a `#`, and in Sass and Less a name
+    without its extension, a partial's without its `_`, a folder's `_index.scss`.
+  - One from the root (`/css/main.css`) goes to the nearest folder above the page that has it, as
+    which folder the site is served from, the files don't say. A bundler's `public` folder isn't
+    looked in.
+  - Left alone: links to no file there, those with a template's or Sass's marks (`{`), those of a page
+    with a `<base>`, and a bundler's `~module`.
+  - On this repository a rename takes 1.3 s to ask the first time, the servers starting, and 50 ms
+    after (measured).
+  - **Not yet:** `srcset`, `composes: a from './b.css'`, links to a folder; problems for links that go
+    nowhere; paths completed.
 - **From a class to its styles** (added 2026-12-24): Go to Declaration, a Ctrl+click and Quick Definition
   on a class or an id in HTML's and JSX's `class`, `className` and `id` go to the rules that name it, or
   list them by their selectors, as WebStorm's (from memory, a claim). JSX's strings within braces count
@@ -5073,8 +5089,9 @@ from memory: its help pages couldn't be read that day.
 - **A file's or a folder's** (added 2026-12-24), from the Project view's menu or its key there: who
   imports it. They're the places renaming it would change (LSP's `workspace/willRenameFiles`, which
   only asks: nothing's renamed), so an import by an alias or without the extension counts. Where the
-  servers know of none, as for an image, a style sheet or a page's `<script src>`, they're the lines
-  with the file's name, "by name" in the title. Its own mentions of itself aren't usages.
+  servers know of none, or only of links in documents, pages and style sheets, the lines with the
+  file's name are with them, "by name" in the title: no server knows who imports a picture or a style
+  sheet from a script. Its own mentions of itself aren't usages.
 - **Not yet:** Find Usages' own options.
 
 ## Every file's diff in one tab (2026-12-23)
@@ -5749,10 +5766,8 @@ recommendations", the library. The rest is Claude's choice, open to change.
 - **A move is asked about before it's made,** and the library expects it made: the file is shown to
   it where it goes meanwhile, and its edits are given for where it is.
 - **Links to a file of any kind follow it** (added 2026-12-24): a README's to a script or a picture as
-  it's renamed or moved, alone or with its folder, and Find Usages of the file lists them (with the
-  lines with its name, when only documents link to it: they don't tell of a page's or a style
-  sheet's). Markdown's
-  server is asked of every rename, so it's started by one, and goes once idle as the others do.
+  it's renamed or moved, alone or with its folder, and Find Usages of the file lists them. Markdown's
+  server is asked of every rename (`links` in its spec), so it's started by one, and goes once idle as the others do.
   Before, a folder moved with a document that links to a script in it had that link changed to go to
   where the script had been.
 

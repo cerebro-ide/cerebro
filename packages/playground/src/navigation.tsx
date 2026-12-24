@@ -503,9 +503,9 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
   };
   /**
    * Find Usages of a file or a folder: where its path is written, by its language server, as an
-   * import's is; else, as in a page's `src` or a style sheet's `url`, which none knows of, the lines
-   * with its name. Links in Markdown to a file of another kind don't tell of those, so they're with
-   * them. Not those in it.
+   * import's is; else the lines with its name, as for a picture, which no server knows the imports
+   * of. Links in documents, pages and style sheets, which go to any file, don't tell of those, so
+   * they're with them. Not those in it.
    */
   const fileUsages = async (node: FileNode): Promise<Occurrences> => {
     const { path, name, kind } = node;
@@ -525,8 +525,8 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
         uses: match.ranges.map(([, end]) => usageType(match.text, end, false)),
       }));
     };
-    const isMarkdown = (of: string) => of.toLowerCase().endsWith('.md');
-    const named = isMarkdown(path) ? known.length === 0 : known.every((at) => isMarkdown(at.path));
+    const linksOnly = known.every((at) => /\.(md|html?|css|scss|less)$/i.test(at.path));
+    const named = known.length === 0 || (linksOnly && !/\.md$/i.test(path));
     const matches = await linesAt(known);
     if (named) {
       const seen = new Set(matches.map((match) => `${match.path}:${String(match.line)}`));

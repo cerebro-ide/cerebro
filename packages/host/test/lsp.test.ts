@@ -816,10 +816,11 @@ describe('rename', () => {
     expect(await pool([fake('fails')]).willRename(root, file.path, `${root}/b.fake`)).toBeNull();
   });
 
-  it('asks Markdown’s server too as a file of any kind is renamed, once for each', async () => {
+  it('asks a server whose files link to any, as Markdown’s, of a file of any kind renamed, once', async () => {
     // Its links go to any file: another server's, or one no server knows.
     const markdown: ServerSpec = {
       ...fake('linked'),
+      links: true,
       languageOf: (path) => (path.endsWith('.md') ? 'markdown' : undefined),
     };
     const servers = pool([fake('silent'), markdown]);
