@@ -1,3 +1,4 @@
+import { effect } from '@cerebro-ide/reactive';
 import { Environments, type Tab } from '@cerebro-ide/layout';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -2792,6 +2793,14 @@ describe('bookmarks', () => {
       await userEvent.keyboard(listed ? '{Enter}' : '{Escape}');
       return listed;
     };
+    // What the file and its bookmarks were in turn, told if this fails: once, the bookmark had moved
+    // up a line, cause not found (docs/backlog.md).
+    const seen: unknown[] = [];
+    const watching = effect(() => {
+      const text = documentRead('/r/src/a.ts')?.text.get().toString();
+      seen.push([Math.round(performance.now()), text, linesOf('/r', '/r/src/a.ts')]);
+      return undefined;
+    });
     toggleBookmark('/r', { path: '/r/src/a.ts', line: 1 });
     toggleBookmark('/r', { path: '/r/src/b.ts', line: 0 });
     env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
@@ -2799,7 +2808,9 @@ describe('bookmarks', () => {
     await userEvent.click(await vi.waitUntil(() => code()?.querySelector<HTMLElement>('.cm-line')));
     await expect.poll(() => carets.get('/r/src/a.ts')?.line).toBe(0);
     const recorded = history()?.back.length;
-    expect(await run('Next Line Bookmark in Editor')).toBe(true);
+    const listed = await run('Next Line Bookmark in Editor');
+    watching.dispose();
+    expect(listed, JSON.stringify(seen)).toBe(true);
     await expect.poll(() => carets.get('/r/src/a.ts')?.line).toBe(1);
     // Not gone to through the history; and no further in this file, b.ts's not its.
     expect(history()?.back.length).toBe(recorded);

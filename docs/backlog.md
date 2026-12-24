@@ -307,6 +307,12 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   asked for the mock's exports (`getFactoryModule`, read in its source); why it was served without
   asking isn't known. Not reproduced in 30 runs of the four boot tests (`boot-*`), which each mock
   it, on an otherwise busy machine.
+- **A bookmark had moved up a line in one full local run** (2026-12-24, `main-app.test.tsx`, "are gone
+  through in the focused editor's file alone…"): put on `a.ts`'s second line, it was on its first once
+  the file was opened (the failure's screenshot), so there was no next one to go to; the mnemonics'
+  test after it failed for the bookmarks left. Not seen again in five runs of the file, four of them with
+  every core busy. Nothing was unsaved before it, in a run that passed. The test now tells the file's
+  text and bookmarks in turn when it fails.
 - **Two hover tooltips at once, in one full e2e run** (2026-11-18, fix/tab-switch-flicker): the
   Ctrl+Q test found `module "./lib"` beside its own; not seen in two more runs, nor in the app
   switching tabs by mouse or Ctrl+Tab with a hover showing (each closed it). The test now looks at
