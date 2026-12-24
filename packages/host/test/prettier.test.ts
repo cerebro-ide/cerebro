@@ -43,9 +43,10 @@ describe('Prettier', () => {
     });
     expect(
       await formatWithPrettier({ path: join(project, 'src', 'generated', 'b.ts'), text: 'x' }),
-    ).toEqual({ refused: 'Prettier: file b.ts was ignored with .prettierignore' });
+    ).toEqual({ refused: 'Prettier: file b.ts was ignored with .prettierignore', skip: true });
     expect(await formatWithPrettier({ path: join(project, 'a.unknown'), text: 'x' })).toEqual({
       refused: 'File a.unknown has unsupported type',
+      skip: true,
     });
     const broken = await formatWithPrettier({ path: join(project, 'a.ts'), text: 'const = ;' });
     expect(broken).toEqual({ refused: expect.stringMatching(/^Prettier: .+\(1:7\)$/) as string });

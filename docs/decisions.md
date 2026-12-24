@@ -3076,6 +3076,10 @@ are open to change.
   save (autosave, explicit save invoked with Ctrl+S or by selecting File | Save All)". What it
   formats is an edit undo takes back; text typed while Prettier runs is saved as typed, unformatted.
   A file Prettier can't format is saved as it is.
+- **On files and folders,** Reformat with Prettier… in the Project view's menu and on its key there
+  (added 2026-12-24), as Reformat Code is ("Actions on Save"): the same dialog, though only whole files.
+  A file Prettier has no parser for, or that's ignored, is passed over; one with a syntax error is said.
+  The plugin API gains the view's selection (`selectedFiles`) for it.
 - **A plugin, through the plugin API alone** (`prettier-plugin.ts`), with its host half in the host
   (`prettier.format`) until plugins can bring host code of their own. The API gains settings and
   their pages, a file's settings and host, the focused editor (`fileIn`, `formatIn` in `ui-editor`:
@@ -3086,8 +3090,7 @@ are open to change.
   storage, as the settings are. One that failed to start says why, and is tried again when Apply is
   pressed.
 - **Not yet:**
-  - Run on 'Reformat Code' action, Run on paste, and Reformat with Prettier on a file or folder in
-    the Project tool window.
+  - Run on 'Reformat Code' action, and Run on paste.
   - IntelliJ's Prettier status bar widget, and its check of the package's version.
   - The Plugins page's Marketplace tab, a search field, and plugins loaded from disk.
 

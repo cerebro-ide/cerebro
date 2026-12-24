@@ -51,13 +51,13 @@ export class ViewRegistry {
 
 /**
  * A file's text formatted, or the part of it from `from` to `to` (offsets into the text); or why it
- * can't be.
+ * can't be, `skip` if it isn't a file for this formatter, which is passed over among several.
  */
 export type Formatter = (file: {
   path: string;
   text: string;
   range?: { from: number; to: number };
-}) => Promise<{ text: string } | { refused: string }>;
+}) => Promise<{ text: string } | { refused: string; skip?: true }>;
 
 /** What a formatting is called, for undo, and what its hint says: the lines changed, or none. */
 export interface FormatWords {
@@ -88,6 +88,17 @@ export interface Editors {
   beforeSave(hook: BeforeSave): Disposable;
 }
 
+/** The files and folders selected in the Project view, as plugins reach them. */
+export interface SelectedFiles {
+  /** Whether there are any while the view has the focus, or had it before a menu took it. */
+  any(): boolean;
+  /**
+   * Formats them through `formatter`, as Reformat Code does there: a dialog, titled `name`, asks
+   * which; they're saved, and undone as one, called `name`.
+   */
+  format(formatter: Formatter, name: string): void;
+}
+
 /** A host's requests: the process next to a project's files. */
 export interface Host {
   request(method: string, params?: unknown): Promise<unknown>;
@@ -112,6 +123,8 @@ export interface PluginContext {
   host(path: string): Host | undefined;
   /** The code editors. */
   readonly editors: Pick<Editors, 'focused' | 'format'>;
+  /** The Project view's selection. */
+  readonly selectedFiles: SelectedFiles;
   /** Calls `hook` before each file is saved, as IntelliJ's Actions on Save. */
   beforeSave(hook: BeforeSave): void;
   /** Runs `cleanup` when the plugin is removed. */
@@ -139,6 +152,7 @@ export interface PluginServices {
   /** The host of the project a file is in. */
   hostOf: (path: string) => Host | undefined;
   editors: Editors;
+  selectedFiles: SelectedFiles;
 }
 
 export type PluginState = 'activating' | 'active' | 'failed';
@@ -185,7 +199,8 @@ export class PluginRegistry {
         disposable.dispose();
       });
     };
-    const { commands, menus, keymap, views, settings, settingsOf, hostOf, editors } = this.services;
+    const { commands, menus, keymap, views, settings, settingsOf, hostOf, editors, selectedFiles } =
+      this.services;
     const context: PluginContext = {
       id: plugin.id,
       registerCommand: (spec) => {
@@ -208,6 +223,7 @@ export class PluginRegistry {
       },
       settings: settingsOf,
       host: hostOf,
+      selectedFiles,
       editors: {
         focused: () => editors.focused(),
         format: (formatter, words) => {

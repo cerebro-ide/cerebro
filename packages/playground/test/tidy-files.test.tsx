@@ -13,7 +13,7 @@ import { notifications } from '../src/notifications.js';
 import { setupOptimizeImports } from '../src/optimize-imports.js';
 import { ProjectTree, type FileNode } from '../src/project.js';
 import { sharedStep } from '../src/shared-edits.js';
-import { setupTidyFiles, tidyingFiles, tidySelected } from '../src/tidy-files.js';
+import { formatSelected, setupTidyFiles, tidyingFiles, tidySelected } from '../src/tidy-files.js';
 import { closeAll, dialog, dialogText, FakeHost, press, project } from './fakes.js';
 
 const FORMAT = EDITOR_ACTIONS.format;
@@ -260,11 +260,39 @@ describe('Optimize Imports on the Project view’s selection', () => {
     expect(commands.isEnabled(IMPORTS)).toBe(true);
     commands.execute(IMPORTS);
     expect((await checks()).map(({ label }) => label)).toEqual([
-      'Only changes since the last commit',
+      'Only files changed since the last commit',
     ]);
     await press('Run');
     await expect.poll(said).toEqual(['Optimize Imports', '1 file changed, of 1.', 'information']);
     expect(doc.text.peek().toString()).toBe('let x = 1;\n');
     expect(asked()).toEqual([]);
+  });
+});
+
+describe('A plugin’s formatter on the Project view’s selection', () => {
+  it('formats each file, passing over those that aren’t for it, and says which it couldn’t', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const format = formatSelected(({ path }) => {
+      if (path.endsWith('a.ts')) return Promise.resolve({ refused: 'not mine', skip: true });
+      if (path.endsWith('b.ts')) return Promise.resolve({ refused: 'broken' });
+      return Promise.resolve({ text: 'const y;\n' });
+    }, 'Pretty');
+    await select('src');
+    await select('top.ts', { modifiers: ['ControlOrMeta'] });
+    expect(format.enabled(undefined)).toBe(true);
+    format.run(undefined);
+    expect((await checks()).map(({ label }) => label)).toEqual([
+      'Include subdirectories',
+      'Only files changed since the last commit',
+    ]);
+    await press('Run');
+    await expect
+      .poll(said)
+      .toEqual([
+        'Pretty',
+        `1 file changed, of 4. 1 file failed; ${wt}/src/deep/b.ts: broken`,
+        'warning',
+      ]);
+    expect(formatted()).toEqual(['top.ts']);
   });
 });

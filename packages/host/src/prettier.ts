@@ -56,10 +56,13 @@ async function ignoreFileFor(path: string): Promise<string | undefined> {
   }
 }
 
-/** The text formatted by Prettier, or the part asked for; or why it isn't. */
+/**
+ * The text formatted by Prettier, or the part asked for; or why it isn't, `skip` where the file is
+ * none of Prettier's: one among several is passed over then, not said to have failed.
+ */
 export async function formatWithPrettier(
   request: PrettierRequest,
-): Promise<{ text: string } | { refused: string }> {
+): Promise<{ text: string } | { refused: string; skip?: true }> {
   const { path, text, range } = request;
   const prettier = await load(path, request.package);
   if (!prettier) return { refused: NOT_INSTALLED };
@@ -69,8 +72,12 @@ export async function formatWithPrettier(
     resolveConfig: true,
     ...(ignorePath === undefined ? {} : { ignorePath }),
   });
-  if (info.ignored) return { refused: `Prettier: file ${name} was ignored with .prettierignore` };
-  if (info.inferredParser === null) return { refused: `File ${name} has unsupported type` };
+  if (info.ignored) {
+    return { refused: `Prettier: file ${name} was ignored with .prettierignore`, skip: true };
+  }
+  if (info.inferredParser === null) {
+    return { refused: `File ${name} has unsupported type`, skip: true };
+  }
   const options = (await prettier.resolveConfig(path)) ?? {};
   try {
     return {

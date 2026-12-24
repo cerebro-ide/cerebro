@@ -25,6 +25,7 @@ function setup() {
     worktree: new SettingsLayer(settings, 'worktree'),
   });
   const hooks = new Set<BeforeSave>();
+  const selectedFiles = { any: vi.fn(() => true), format: vi.fn() };
   const editors = {
     focused: vi.fn(() => '/r/a.ts'),
     format: vi.fn<Editors['format']>(),
@@ -49,6 +50,7 @@ function setup() {
     settingsOf,
     hostOf,
     editors,
+    selectedFiles,
   });
   return {
     commands,
@@ -61,6 +63,7 @@ function setup() {
     values,
     hooks,
     editors,
+    selectedFiles,
     host,
     settingsOf,
     hostOf,
@@ -142,7 +145,8 @@ describe('PluginRegistry', () => {
   });
 
   it('adds settings and their page, a step before saving, and reaches settings, hosts and editors', async () => {
-    const { plugins, settings, values, hooks, editors, host, settingsOf, hostOf } = setup();
+    const { plugins, settings, values, hooks, editors, selectedFiles, host, settingsOf, hostOf } =
+      setup();
     const hook: BeforeSave = () => Promise.resolve(undefined);
     const formatter = () => Promise.resolve({ text: '' });
     const words = { name: 'Format', formatted: String, unchanged: 'None' };
@@ -166,6 +170,7 @@ describe('PluginRegistry', () => {
           context.editors.focused(),
         );
         context.editors.format(formatter, words);
+        if (context.selectedFiles.any()) context.selectedFiles.format(formatter, 'F');
       },
     });
     expect(settings.pages.get('format')?.title).toBe('Format');
@@ -174,6 +179,7 @@ describe('PluginRegistry', () => {
     expect(hostOf).toHaveBeenCalledWith('/r/a.ts');
     expect(values.get('format.onSave')).toBe(false);
     expect(editors.format).toHaveBeenCalledWith(formatter, words);
+    expect(selectedFiles.format).toHaveBeenCalledWith(formatter, 'F');
     expect([...hooks]).toEqual([hook]);
     plugins.remove('cerebro.format');
     expect(settings.pages.has('format')).toBe(false);

@@ -3366,7 +3366,14 @@ describe('the Project view’s menu', () => {
     answer();
     await expect.poll(() => notifications.all.get(0)?.title).toBe('Reformat Code stopped');
     await expect.poll(() => item.hidden).toBe(true);
-    for (const method of ['fs.list', 'lsp.format']) answers.delete(method);
+    // With Prettier, on its key there.
+    answers.set('prettier.format', { refused: 'File f1.ts has unsupported type', skip: true });
+    await userEvent.click(row('/r/f1.ts'));
+    await userEvent.keyboard('{Control>}{Alt>}{Shift>}p{/Shift}{/Alt}{/Control}');
+    await press('Run');
+    await expect.poll(() => notifications.all.get(0)?.content).toBe('No files changed, of 1.');
+    expect(notifications.all.get(0)?.title).toBe('Reformat Code With Prettier');
+    for (const method of ['fs.list', 'lsp.format', 'prettier.format']) answers.delete(method);
     if (!shown) await userEvent.click(stripe('project'));
   });
 
@@ -4837,9 +4844,10 @@ describe('the Prettier plugin', () => {
     env().editor.open({ id: '/r/src/pretty.ts', title: 'pretty.ts' });
     await expect.poll(() => code()?.textContent).toContain('// /r/src/pretty.ts');
     await userEvent.click(code() as HTMLElement);
+    const before = host('/r').params('prettier.format').length;
     await userEvent.keyboard('{Control>}{Alt>}{Shift>}P{/Shift}{/Alt}{/Control}');
     await expect.poll(() => code()?.textContent).toContain('const a = 2;');
-    expect(host('/r').params('prettier.format')).toEqual([
+    expect(host('/r').params('prettier.format').slice(before)).toEqual([
       { path: '/r/src/pretty.ts', text: '// /r/src/pretty.ts\nconst a = 1;\n' },
     ]);
     await expect.poll(hint).toBe('Prettier: formatted 1 line');

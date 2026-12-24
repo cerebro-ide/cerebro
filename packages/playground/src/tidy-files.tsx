@@ -3,8 +3,9 @@
 // focus. A dialog asks first which files, since a folder's may be many; then each file's language
 // server is asked what the editor's actions ask it (`tidyFiles`), the status bar says how far it
 // is, and a click there stops it. What changed is saved, and undone in every file as one
-// (`shareEdit`).
+// (`shareEdit`). A plugin's formatter is run on them the same way (Reformat with Prettier).
 
+import type { Formatter } from '@cerebro-ide/plugin-api';
 import { signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
@@ -17,7 +18,7 @@ import { EDITOR_ACTIONS } from './keymaps.js';
 import { notifications } from './notifications.js';
 import { projectTargets, type FileNode } from './project.js';
 import { shareEdit } from './shared-edits.js';
-import { nameOf, tidyFiles, type Tidying } from './tidy.js';
+import { changeFiles, tidying, type Changing } from './tidy.js';
 
 /** The files being tidied: what's done to them, and how many are done. */
 export const tidyingFiles = signal<{ name: string; done: number; total: number } | undefined>(
@@ -30,11 +31,22 @@ const going = () => !stopped;
 
 /** What the dialog asks. */
 interface Asked {
-  what: Tidying;
+  /** Whether imports are optimized too, where that's asked. */
+  imports: boolean;
   /** Whether a folder's files are those in its folders too. */
   deep: boolean;
-  /** Whether only files changed since the last commit are, and the lines changed in them formatted. */
+  /** Whether only what changed since the last commit is changed. */
   changed: boolean;
+}
+
+/** What's done to the files selected. */
+interface Job {
+  title: string;
+  /** Whether it can be done to the lines changed alone, or only to the files changed. */
+  lines: boolean;
+  /** Whether it can optimize imports too, asked in the dialog. */
+  withImports: boolean;
+  changing: (asked: Asked) => Changing;
 }
 
 /** "1 file", "2 files". */
@@ -49,11 +61,11 @@ function selection(nodes: readonly FileNode[]): string {
 
 /** Asks which of the selection's files are tidied, and how; undefined if cancelled. */
 function ask(
-  kind: 'format' | 'imports',
+  { title, lines, withImports }: Job,
   nodes: readonly FileNode[],
   git: boolean,
 ): Promise<Asked | undefined> {
-  const imports = signal(kind === 'imports');
+  const imports = signal(false);
   const deep = signal(true);
   const changed = signal(false);
   const check = (label: string, value: typeof deep) => (
@@ -69,15 +81,11 @@ function ask(
     </label>
   );
   return openDialog<Asked>({
-    title: kind === 'format' ? 'Reformat Code' : 'Optimize Imports',
+    title,
     ok: {
       label: 'Run',
       accept: () => ({
-        what: {
-          format: kind === 'format',
-          imports: imports.peek(),
-          changedLines: changed.peek(),
-        },
+        imports: imports.peek(),
         deep: deep.peek(),
         changed: changed.peek(),
       }),
@@ -88,8 +96,10 @@ function ask(
         {nodes.some((node) => node.kind === 'directory')
           ? check('Include subdirectories', deep)
           : null}
-        {git ? check('Only changes since the last commit', changed) : null}
-        {kind === 'format' ? check('Optimize imports', imports) : null}
+        {git
+          ? check(`Only ${lines ? 'changes' : 'files changed'} since the last commit`, changed)
+          : null}
+        {withImports ? check('Optimize imports', imports) : null}
       </div>
     ),
   }).result;
@@ -121,14 +131,14 @@ async function filesOf(
   return changed ? found : [...new Set([...files, ...found])];
 }
 
-/** Tidies the files, saves those it changed, and says how it went. */
-async function run(paths: readonly string[], what: Tidying): Promise<void> {
-  const name = nameOf(what);
+/** Changes the files, saves those it changed, and says how it went. */
+async function run(paths: readonly string[], changing: Changing): Promise<void> {
+  const { name } = changing;
   stopped = false;
   let done = 0;
   tidyingFiles.set({ name, done, total: paths.length });
   try {
-    const { before, failed } = await tidyFiles(paths, what, going, () => {
+    const { before, failed } = await changeFiles(paths, changing, going, () => {
       tidyingFiles.set({ name, done: ++done, total: paths.length });
     });
     await saveFiles([...before.keys()], name);
@@ -147,7 +157,37 @@ async function run(paths: readonly string[], what: Tidying): Promise<void> {
 }
 
 /** Reformat Code or Optimize Imports on the Project view's selection, while it has the focus. */
-export function tidySelected(kind: 'format' | 'imports'): Elsewhere {
+export const tidySelected = (kind: 'format' | 'imports'): Elsewhere =>
+  onSelected({
+    title: kind === 'format' ? 'Reformat Code' : 'Optimize Imports',
+    lines: kind === 'format',
+    withImports: kind === 'format',
+    changing: ({ imports, changed }) =>
+      tidying(
+        kind === 'format'
+          ? { format: true, imports, changedLines: changed }
+          : { format: false, imports: true },
+      ),
+  });
+
+/** A plugin's formatter, on the same. */
+export const formatSelected = (formatter: Formatter, title: string): Elsewhere =>
+  onSelected({
+    title,
+    lines: false,
+    withImports: false,
+    changing: () => ({
+      name: title,
+      change: async (path, text) => {
+        const answer = await formatter({ path, text });
+        if ('text' in answer) return answer.text;
+        if (answer.skip) return text;
+        throw new Error(answer.refused);
+      },
+    }),
+  });
+
+function onSelected(job: Job): Elsewhere {
   const target = (context: unknown) => {
     const env = active();
     const host = env && hostFor(env.id);
@@ -165,13 +205,13 @@ export function tidySelected(kind: 'format' | 'imports'): Elsewhere {
     run: (context) => {
       const { worktree, host, nodes } = target(context) as NonNullable<ReturnType<typeof target>>;
       void (async () => {
-        const asked = await ask(kind, nodes, projectOf(worktree)?.git === true);
+        const asked = await ask(job, nodes, projectOf(worktree)?.git === true);
         if (!asked) return;
         try {
-          await run(await filesOf(host, worktree, nodes, asked), asked.what);
+          await run(await filesOf(host, worktree, nodes, asked), job.changing(asked));
         } catch (error) {
           notifications.notify({
-            title: `Cannot ${nameOf(asked.what)}`,
+            title: `Cannot ${job.title}`,
             content: (error as Error).message,
             type: 'error',
           });

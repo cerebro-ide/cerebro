@@ -5,7 +5,7 @@ import { installAppScrollbars } from './scrollbars.js';
 import { notesPlugin } from './notes-plugin.js';
 import { prettierPlugin } from './prettier-plugin.js';
 import { setupActionsOnSave } from './tidy.js';
-import { setupTidyFiles, tidyingFiles, tidySelected } from './tidy-files.js';
+import { formatSelected, setupTidyFiles, tidyingFiles, tidySelected } from './tidy-files.js';
 import { addPlugins } from './plugins-page.js';
 import { target, type EditorPopup } from './edit.js';
 import { PluginView } from './plugin-view.js';
@@ -859,6 +859,12 @@ const plugins = new PluginRegistry({
       );
     },
     beforeSave: (hook) => ({ dispose: onBeforeSave(hook) }),
+  },
+  selectedFiles: {
+    any: () => tidySelected('format').enabled(undefined),
+    format: (formatter, name) => {
+      formatSelected(formatter, name).run(undefined);
+    },
   },
 });
 // Before the plugins' own: Prettier, where it runs on save too, has the last word.
