@@ -216,6 +216,7 @@ import {
   otherFile,
   serverAsks,
   setupDiffViewer,
+  sidesSwapped,
   sideTitles,
   type AskedAt,
   type DiffSides,
@@ -677,7 +678,13 @@ setupRemotes(services);
 watchState();
 watchChanges();
 setupHistory(services, { activeTab: () => editor()?.activeGroup.active });
-setupCompareFiles(services, { activeTab: () => editor()?.activeGroup.active, open: openTab });
+setupCompareFiles(services, {
+  activeTab: () => editor()?.activeGroup.active,
+  open: openTab,
+  replace: (id, tab) => {
+    editor()?.replaceTab(id, tab);
+  },
+});
 setupDelete(services, { reload: reloadAll });
 setupRenameFile(services, { editor });
 setupFileClipboard(services, {
@@ -3129,6 +3136,9 @@ function Diff(props: {
       {...(document ? { document } : { now: () => documentRead(file)?.text.get().toString() })}
       stickyLines={() => stickyLinesMost(settings)}
       swapped={props.range?.swapped}
+      {...(props.within || !sidesSwapped(props.env, props.path, props.range)
+        ? {}
+        : { navigation: (button) => button('diff.swapSides') })}
       within={props.within}
       annotations={annotatingDiff(services, {
         worktree: props.env,

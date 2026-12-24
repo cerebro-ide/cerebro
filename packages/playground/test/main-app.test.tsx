@@ -3484,7 +3484,20 @@ describe('the Project view’s menu', () => {
     const before = asked();
     other.saved();
     await expect.poll(asked).toBeGreaterThan(before);
-    env().editor.close(group, tab.id);
+    // The other way round, in the tab's place, by its toolbar.
+    const swap = await vi.waitUntil(() =>
+      document.querySelector<HTMLElement>(
+        '.cerebro-editor-tab-content--active [data-command="diff.swapSides"]',
+      ),
+    );
+    await userEvent.click(swap);
+    const swapped = comparisonOf('/r', '/r/two.ts', '/r/x/one..two.ts') as Tab;
+    await expect.poll(() => env().editor.activeGroup.active).toBe(swapped.id);
+    expect(env().editor.activeGroup.tabs.map((t) => t.id)).not.toContain(tab.id);
+    await expect
+      .poll(() => host('/r').params('git.diff').at(-1))
+      .toMatchObject({ file: 'x/one..two.ts', from: 'file:/r/two.ts' });
+    env().editor.close(group, swapped.id);
     if (was !== undefined) env().editor.activate(group, was);
   });
 

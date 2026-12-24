@@ -884,6 +884,24 @@ export function otherFile(range: { from: string }, path: string): string | undef
     : left + path.slice(decodeURIComponent(right).length);
 }
 
+/**
+ * A diff of two files the other way round, as IntelliJ's Swap Sides: the file and the range of it;
+ * none for any other diff. The one on the right is edited, if it's in the worktree.
+ */
+export function sidesSwapped(
+  worktree: string,
+  path: string,
+  range: { from: string; swapped?: true } | undefined,
+): { path: string; range: { from: string; swapped?: true } } | undefined {
+  if (!range?.from.startsWith(FILE)) return undefined;
+  const { from } = range;
+  if (range.swapped) return { path, range: { from } };
+  const other = from.slice(FILE.length);
+  return other.startsWith(`${worktree}/`)
+    ? { path: other.slice(worktree.length + 1), range: { from: `${FILE}${worktree}/${path}` } }
+    : { path, range: { from, swapped: true } };
+}
+
 /** Two files' names to tell them apart: where they're the same, with their folders' up to the first that isn't. */
 const filesNamed = (a: string, b: string): [string, string] => {
   const last = (path: string, parts: number) => path.split('/').slice(-parts).join('/');

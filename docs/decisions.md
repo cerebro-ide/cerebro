@@ -5279,6 +5279,10 @@ folders, and text sources"). The choices below are Claude's, open to change.
   path, which no ref can be named, so tabs, windows and the host needed no second kind of diff.
 - **The right side is edited,** being the file's document; the left is read from the disk, so edits are
   saved before it opens. It's read again once its edits are saved, or, in a window, with the focus back.
+- **Swap Sides** (added 2026-12-24), in the toolbar of two files' diff and in Find Action: the other
+  way round, in the same tab or window, so the file that was read-only is the one edited. Back at its
+  first change. Not for a folder's files, nor against a commit or a branch (Compare with Branch has
+  Swap Branches). Its name is IntelliJ's and its place Claude's (from memory, a claim).
 - **Compare with Clipboard** in the editor's menu: the clipboard on the left, the selection (or the file)
   on the right, in a dialog, neither edited: WebStorm's window edits the file there.
 - **Compare Directories,** for two folders selected, with the same key: the files that differ, are added
@@ -5286,7 +5290,7 @@ folders, and text sources"). The choices below are Claude's, open to change.
   each opens its diff, through the others. By their contents, ignored files left out. A list rather than
   WebStorm's window of two columns, with no copying from one side to the other: that's an agent's work.
 - **Not yet:** three files; a folder outside the worktree; two files both outside the worktree (scratches); the left side
-  edited; Open Blank Diff Window and Swap Sides.
+  edited; Open Blank Diff Window.
 
 ## TODO comments and their tool window (2026-12-23)
 

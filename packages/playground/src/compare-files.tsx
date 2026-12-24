@@ -13,9 +13,9 @@ import { fileIn, selectedText } from '@cerebro-ide/ui-editor';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 import { tabPath } from './changes.js';
-import { diffTab } from './tab-ids.js';
+import { diffPath, diffRange, diffTab } from './tab-ids.js';
 import type { TabContext } from './commands.js';
-import { DiffViewer, FILE } from './diff-viewer.js';
+import { DiffViewer, FILE, sidesSwapped } from './diff-viewer.js';
 import { showFoldersDiff } from './diff-with-working-tree.js';
 import { documentRead, saveBeforeGit } from './documents.js';
 import { target } from './edit.js';
@@ -31,6 +31,8 @@ export interface CompareSetup {
   /** The tab shown in the active group: its file is the one being edited. */
   activeTab: () => string | undefined;
   open: (tab: Tab) => void;
+  /** Puts a tab in the place of the tab `id`. */
+  replace: (id: string, tab: Tab) => void;
 }
 
 /**
@@ -70,6 +72,27 @@ export function setupCompareFiles(services: MenuServices, setup: CompareSetup): 
     await saveBeforeGit();
     setup.open(tab);
   };
+
+  /** The diff of two files in the active tab, the other way round. */
+  const swapped = () => {
+    const id = setup.activeTab();
+    const path = id === undefined ? undefined : diffPath(id);
+    const env = active();
+    if (id === undefined || path === undefined || !env) return undefined;
+    const other = sidesSwapped(env.id, path, diffRange(id));
+    return other && { id, tab: diffTab(other.path, other.range) };
+  };
+  commands.register({
+    id: 'diff.swapSides',
+    label: 'Swap Sides',
+    icon: 'swapSides',
+    enabled: () => swapped() !== undefined,
+    run: async () => {
+      const { id, tab } = swapped() as { id: string; tab: Tab };
+      await saveBeforeGit();
+      setup.replace(id, tab);
+    },
+  });
 
   /** The two folders selected in the Project view, the worktree's both: each one's node. */
   const folders = (context: unknown) => {
