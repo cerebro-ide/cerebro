@@ -216,6 +216,7 @@ export {
   type TypeItem,
 } from './markers.js';
 export { filesByRipgrep, folderFiles, notARepository, otherFiles } from './folder-files.js';
+export { mappedPlaces, sourceMaps } from './source-maps.js';
 export {
   fileHistory,
   folderChanges,

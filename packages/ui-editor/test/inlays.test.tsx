@@ -95,6 +95,34 @@ describe('inlay hints', () => {
     expect(drawn()[1]).not.toBe(second);
   });
 
+  it('know the function a parameter’s is of, and are left out for those excluded', async () => {
+    const text = [
+      "pad('a');",
+      "new Box.Of!('a');",
+      "a.get<string, (n: 'x') => 1>(b(1), 'a');",
+      "make()('a');",
+      "x = 'a';",
+      '',
+    ].join('\n');
+    const before = (line: number, column: number): Inlay => ({
+      line,
+      column,
+      text: 'p: ',
+      kind: 'parameter',
+    });
+    const hints = [before(0, 4), before(1, 12), before(2, 35), before(3, 7), before(4, 4)];
+    const excluded = signal<ReadonlySet<string>>(new Set());
+    const { root, lines } = mount(new EditorDocument(text), () => () => Promise.resolve(hints), {
+      inlaysExcluded: () => excluded.get(),
+    });
+    const called = () =>
+      [...root.querySelectorAll<HTMLElement>('.cerebro-inlay')].map((h) => h.dataset['called']);
+    await expect.poll(called).toEqual(['pad', 'Of', 'get', undefined, undefined]);
+    expect(lines()[2]).toBe("a.get<string, (n: 'x') => 1>(b(1), p: 'a');");
+    excluded.set(new Set(['get', 'Of']));
+    await expect.poll(called).toEqual(['pad', undefined, undefined]);
+  });
+
   it('are asked again as what’s asked changes, an answer to the one before dropped', async () => {
     const [type, parameter] = HINTS as [Inlay, Inlay];
     let late!: (found: Inlay[]) => void;

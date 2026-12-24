@@ -145,7 +145,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Annotate with Git Blame (2026-11-09)](#annotate-with-git-blame-2026-11-09): who last changed each line and when, in a column of the gutter before the line numbers, as IntelliJ's; from the gutter's menu and Git → Current File; its menu's Close Annotations, Show Diff, View (columns, Colors, Names, Show Diff On Hover), Copy Revision Number, Annotate Revision, Annotate Previous Revision and Options; a click shows the commit in the Log
 - [Reformat Code (2026-11-04)](#reformat-code-2026-11-04): the file, or the selection, formatted by its language server on Ctrl+Alt+L, undone as one, with IntelliJ's hint of the lines changed; JSON, CSS and HTML by Cerebro's server; each keymap's keys
 - [File Structure (2026-11-04)](#file-structure-2026-11-04): the file's symbols in a popup on Ctrl+F12, as a tree, narrowed as one types; bash's flat symbols nested by the host; JSON, CSS and HTML's from Cerebro's server; each keymap's keys
-- [Rename (2026-11-04)](#rename-2026-11-04): in place on Shift+F6, as IntelliJ's; the servers' edits in every file, saved; Next and Previous Highlighted Error in the keymaps
+- [Rename (2026-11-04)](#rename-2026-11-04): in place on Shift+F6, as IntelliJ's, the file's other uses changing as it's typed (2026-12-24); the servers' edits in every file, saved; Next and Previous Highlighted Error in the keymaps
 - [Local History (2026-11-03)](#local-history-2026-11-03): IntelliJ's Show History (a file's or a folder's), Revert and Put Label; records kept as a chain of worktree snapshots
 - [Saving: one save at a time (2026-11-03)](#saving-one-save-at-a-time-2026-11-03): saves run one after another; a file's read while it's saved isn't a change on disk; on Windows, a save waits for git to let go of the file
 - [The shelf and the stash (2026-11-03)](#the-shelf-and-the-stash-2026-11-03): IntelliJ's Shelve and Unshelve, git's stash; Shelf and Stash tabs in the Commit window; the Git menu; Create Patch from the shelf (2026-11-13)
@@ -2313,7 +2313,13 @@ editor, they give more. Claude's choices, open to change.
   project's packages' names out (Claude's choice, open to change).
 - **Paths in any JSON file** (added 2026-12-24), as `tsconfig.json`'s `extends` or `package.json`'s `main`:
   a Ctrl+click goes to the file, from the file's folder or in a package.
-  - **Not yet:** following these when the file they go to is renamed; a warning for one that isn't there.
+  - They change as the file they go to, or the JSON file itself, is renamed or moved, and Find Usages
+    of a file lists them. Claude's choices, open to change: only a string with a folder or an
+    extension is a path, as a word (`LICENSE`) may be anything; npm's lockfiles are left to npm.
+  - TypeScript's server changes a `tsconfig.json`'s `files` and `include` as well, without the `./`
+    they had (measured): where two servers change one place, the one whose files link counts.
+  - Not told where there's no such file: which strings are paths a JSON file doesn't say, and one may
+    be of what's built later (`dist/index.js`).
 - **From a class to its styles** (added 2026-12-24): Go to Declaration, a Ctrl+click and Quick Definition
   on a class or an id in HTML's and JSX's `class`, `className` and `id` go to the rules that name it, or
   list them by their selectors, as WebStorm's (from memory, a claim). JSX's strings within braces count
@@ -2389,8 +2395,13 @@ basic controls like zoom and grid)". As IntelliJ's image editor, from its source
 - **Image files open in an image viewer**, a package of its own (`ui-image`), in place of the
   code editor: PNG, JPEG, GIF, BMP, WebP, ICO and AVIF, the formats the page can show. The host
   gives the file's bytes (`fs.readBytes`, in base64, up to the editor's 10 MB). **Claims:** the
-  list of formats (IntelliJ's are what Java's ImageIO reads); SVG stays text, where IntelliJ shows
-  its text beside a preview.
+  list of formats (IntelliJ's are what Java's ImageIO reads).
+- **An SVG opens as its text beside what it draws** (added 2026-12-24), as IntelliJ's, with the viewer
+  and its toolbar as the preview: Editor, Editor and Preview, or Preview, from the buttons Markdown's
+  tabs have, whose last choice it shares (`previewed-editor.tsx`; Claude's choice, open to change).
+  It's drawn again as the text's typed, zoomed as it was; what's shown stays while the text isn't
+  XML. One without a size is its `viewBox`'s. As an image, it can't run scripts or load anything. Its
+  diff is its text's, and a version at a commit is text alone.
 - **The zoom is IntelliJ's:** an image is fitted as it opens and as its area is resized, until the
   zoom is changed by hand. A small one (under 128x128) is enlarged to about that size, a large one
   shrunk to the area less 2px each side, else shown at 1:1. Zoom In doubles above 1:1 and goes up
@@ -4651,8 +4662,12 @@ Claude's choices, open to change.
   2026-12-24): one of the text selected in the editor with the keyboard, a read-only one or a side of
   a diff in a tab too (a diff's own window has no Find Action), in its file's language: its name's extension, `txt` for a name without one. Off with
   nothing selected. Its name and place are Claude's, open to change.
-- **Not yet:** a scratch file has no language server (they're asked for the worktree's files);
-  Consoles, Extensions and the rest of IntelliJ's root
+- **Language servers answer in one** (added 2026-12-24), as in WebStorm's: completion, types, usages,
+  problems. Only TypeScript's was held back, for want of a `tsconfig.json`; a file outside the worktree
+  is of no project, so it's asked, and takes the file alone. What it says for a file having no packages
+  isn't told: a module or its types not found, Node's names (`process`). Claude's choice, open to
+  change: a mistyped import isn't told of either.
+- **Not yet:** Consoles, Extensions and the rest of IntelliJ's root
   types; a scratch file's language changed without renaming it.
 
 ## Several rows selected in a tree (2026-11-23)
@@ -5733,8 +5748,12 @@ each definitions"; the other two are "Code vision".
   hints, so each kind is as it was once they're back. Code vision isn't one of the kinds: its own
   settings are in "Code vision".
   Claude's choices, open to change.
+- **No names for one function's arguments** (added 2026-12-24): Hide Parameter Names of ‘pad’, in a
+  hint's menu, or Settings' "No parameter names for", as WebStorm's Exclude list (its documentation).
+  By name alone, whichever function has it, where WebStorm's are patterns with parameters: Claude's
+  choice, open to change. The name's read from the editor's own parse, as no server says it.
 - **Not yet:** the hints' background; which contexts of a kind show (WebStorm's checkboxes under each
-  language); types in a chain of calls; the Exclude list.
+  language); types in a chain of calls.
 
 ## Review notes (2026-12-22)
 
@@ -6220,7 +6239,16 @@ claim. Claude's choices, open to change.
 - **What's in `node_modules` stays text,** as does anything else that isn't the project's, so the links
   are where to look.
 - **Resolved in the active worktree,** again as another is shown.
-- **Not yet:** a bundle's places through its source map; thread dumps; several traces at once.
+- **A place in a built file is where it comes from,** by its source map (2026-12-24), said after it:
+  `index-1a.js:1:200 → src/a.ts:12:5`. The map is the `.js.map` in the worktree whose path is the
+  longest end of the built file's, one git ignores too, as `dist` is; its source is matched as any path
+  is. The map read is what was built last: one of an older build with the same name (no hash in it)
+  gives wrong lines, which can't be told. Node reads the maps, so there's no dependency; it leaves
+  `sourceRoot` out of what it answers (measured), so that's added. Without a map, with one that
+  can't be read, or with a line and no column (a bundle's line has many sources), the place is as it's
+  written.
+- **Not yet:** maps written inside the built file, and maps kept elsewhere; thread dumps; several traces
+  at once.
 
 ## Tests run from the gutter (2026-12-24)
 
@@ -8277,6 +8305,10 @@ Code and folding). Claude's choices, open to change.
   to rename, a hint at the caret says why: IntelliJ's words ("Cannot perform refactoring. Caret
   should be positioned at the name of element to be refactored."), or the server's ("You cannot
   rename this element.", TypeScript's).
+- **The file's other uses change as it's typed** (added 2026-12-24), as IntelliJ's: those the
+  language server gives as the symbol's in the file (`lsp.highlights`, the usages shown at the
+  caret), where they're the name as it's written. Other files' change once it's entered. All are put
+  back before the server is asked to rename, so its edits are of the text as it was.
 - **One change, undone as one:** the typing in the box isn't kept in the undo history. The name is
   put back, and the server's edits are made in each file's document as one edit, as Replace in
   Files does. They're saved, labelled "Rename" in the Local History.
@@ -8318,7 +8350,6 @@ Code and folding). Claude's choices, open to change.
   - macOS System Shortcuts: Ctrl+, and F2; Ctrl+Shift+, (written Ctrl+Shift+<) and Shift+F2.
   - Sublime Text (both): none.
 - **Not yet:**
-  - The other places the name is in the file don't change as it's typed, as IntelliJ's do.
   - Renaming files, and IntelliJ's Rename dialog (Shift+F6 again), with its options for comments
     and strings.
 

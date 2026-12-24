@@ -156,6 +156,7 @@ import {
   breadcrumbsPlace,
   foldedFirst,
   INLAY_MENU,
+  inlaysExcluded,
   inlaysShown,
   setupEditorAppearance,
   STICKY_MENU,
@@ -254,7 +255,7 @@ import {
   type DiffSides,
   type DiffViewerProps,
 } from './diff-viewer.js';
-import { ImageTab, isImage, RepositoryImage, setupImages } from './images.js';
+import { ImageTab, isImage, isSvg, RepositoryImage, setupImages, SvgEditor } from './images.js';
 import {
   active,
   activeProject,
@@ -372,14 +373,8 @@ import type { Settings } from '@cerebro-ide/settings';
 import { dark, menuVisible, setupCommands, type TabContext } from './commands.js';
 import '@cerebro-ide/ui-layout/styles.css';
 import { icon, letterIcon } from './icons.js';
-import {
-  browse,
-  isMarkdown,
-  isMarkdownTab,
-  MarkdownEditor,
-  markdownActions,
-  setupMarkdown,
-} from './markdown.js';
+import { browse, isMarkdown, MarkdownEditor } from './markdown.js';
+import { isPreviewedTab, previewActions, setupPreviews } from './previewed-editor.js';
 import { pointedAt } from './editor-actions.js';
 import { EDITOR_ACTIONS, editorKeys, editorMouse } from './keymaps.js';
 import {
@@ -551,11 +546,13 @@ function editorMenu(event: MouseEvent, file: string, content: string | undefined
     event
       .composedPath()
       .find((e): e is HTMLElement => e instanceof HTMLElement && e.matches(selector))?.dataset;
-  const inlay = on('.cerebro-inlay')?.['kind'] as InlayKind | undefined;
+  const hint = on('.cerebro-inlay');
+  const inlay = hint?.['kind'] as InlayKind | undefined;
   const vision = on('.cerebro-vision__entry')?.['entry'] as VisionKind | undefined;
   if (inlay || vision) {
     const pointed: HintPointed = {
       shownBy: inlay ? `editor.inlays.${inlay}` : `editor.codeVision.${vision as VisionKind}`,
+      called: hint?.['called'],
     };
     openContextMenu(services, inlay ? INLAY_MENU : VISION_MENU, event, pointed);
     return;
@@ -631,7 +628,7 @@ setupFileHistory(services, () => {
   layout.toolWindows.show('git');
 });
 setupImages(services);
-setupMarkdown(services.commands, () => editor()?.activeGroup.active);
+setupPreviews(services.commands, () => editor()?.activeGroup.active);
 // In the app, Show Diff in Separate Window from a diff tab: every diff tab closes, and opens in a
 // window, as IntelliJ's `reopenDiffEditorsForFiles` moves every diff open; the one it was chosen
 // in last, so its window is the one in front.
@@ -3234,6 +3231,7 @@ function Code(props: { path: string; env: string }) {
                       ? undefined
                       : (text: string) => navigation.inlays(props.path, text, kinds);
                   },
+                  inlaysExcluded: () => inlaysExcluded(settings),
                   onInlayLink: jumpTo,
                   // As IntelliJ's click on a definition's author: Annotate.
                   onCodeAuthor: () => void services.commands.execute('vcs.annotate'),
@@ -3285,6 +3283,13 @@ function Code(props: { path: string; env: string }) {
             open={navigation.open}
             openAt={navigation.openAt}
             textOf={textOf}
+          />
+        ) : isSvg(props.path) ? (
+          <SvgEditor
+            path={props.path}
+            editor={code}
+            text={() => state.text.get().toString()}
+            services={services}
           />
         ) : (
           code
@@ -3592,8 +3597,8 @@ render(
                 return owner && owner !== env ? envName(owner.id, owner.name) : undefined;
               }}
               tabActions={(tab, group) =>
-                isMarkdownTab(tab.id)
-                  ? markdownActions(services.commands, { group: group.id, tab: tab.id })
+                isPreviewedTab(tab.id)
+                  ? previewActions(services.commands, { group: group.id, tab: tab.id })
                   : sessionOf(tab.id) !== undefined
                     ? (['terminal', 'chat'] as const).map((view) => (
                         <ToolbarButton

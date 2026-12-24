@@ -311,6 +311,17 @@ describe('a repository version’s tab', () => {
     env().editor.close(env().editor.activeGroup.id, tab.id);
     answers.delete('git.fileAt');
   });
+
+  it('shows an SVG’s text beside what it draws', async () => {
+    const path = '/r/src/icon.svg';
+    fileReads(path, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 16"/>');
+    env().editor.open({ id: path, title: 'icon.svg' });
+    await expect
+      .poll(() => document.querySelector('.playground-image__info')?.textContent)
+      .toMatch(/^24x16 SVG /);
+    expect(document.querySelector('.playground-previewed .cerebro-editor-code')).not.toBeNull();
+    env().editor.close(env().editor.activeGroup.id, path);
+  });
 });
 
 describe('a diff tab', () => {
@@ -2295,6 +2306,39 @@ describe('navigation in the editor', () => {
       }
       answers.delete('lsp.codeVision');
       answers.delete('git.blame');
+    }
+  });
+
+  it('leaves a function’s parameters’ names out, from a hint’s menu', async () => {
+    closeTabs();
+    const path = '/r/src/padded.ts';
+    fileReads(path, "pad('a');\npad('b');\nfill('c');\n");
+    answers.set(
+      'lsp.inlays',
+      [4, 4, 5].map((column, line) => ({ line, column, text: 'text: ', kind: 'parameter' })),
+    );
+    const { global } = globalSettings.layers;
+    global.set('editor.inlays.exclude', 'trim');
+    try {
+      env().editor.open({ id: path, title: 'padded.ts' });
+      const hints = () => [
+        ...(editorRoot()?.querySelectorAll<HTMLElement>('.cerebro-inlay') ?? []),
+      ];
+      await expect.poll(() => hints().length).toBe(3);
+      await userEvent.click(hints()[0] as HTMLElement, { button: 'right' });
+      expect(await menuItems()).toEqual([
+        'Hide Parameter Names of ‘pad’',
+        'Hide ‘Parameter names’ Inlay Hints',
+        'Hide All Inlay Hints',
+        'Configure Inlay Hints…',
+      ]);
+      await userEvent.click(menuItem('Hide Parameter Names of ‘pad’'));
+      await expect.poll(() => hints().map((hint) => hint.dataset['called'])).toEqual(['fill']);
+      expect(globalSettings.get('editor.inlays.exclude')).toBe('trim, pad');
+    } finally {
+      global.reset('editor.inlays.exclude');
+      answers.delete('lsp.inlays');
+      closeTabs();
     }
   });
 

@@ -28,6 +28,9 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+/** Indexing starts git and parses: 0.2 s, and nearly 1 s, `waitFor`'s default, on a busy machine (measured). */
+const INDEXED = { timeout: 15_000 };
+
 describe('IndexService', () => {
   it('answers with paths in the worktree', async () => {
     const service = new IndexService(git);
@@ -162,7 +165,7 @@ describe('IndexService', () => {
       const [worktree, done, total] = reports.at(-1) ?? [];
       expect(worktree).toBe(repo);
       expect(done).toBe(total);
-    });
+    }, INDEXED);
     // A worktree that can't be indexed fails quietly when warmed.
     service.warm(join(root, 'not-a-repo'));
   });
@@ -187,7 +190,7 @@ describe('IndexService', () => {
         { worktree: string; done: number; total: number } | undefined;
       expect(last?.worktree).toBe(repo);
       expect(last?.done).toBe(last?.total);
-    });
+    }, INDEXED);
     expect(await ui.request('index.symbols', { worktree: repo, query: 'Shape' })).toHaveLength(1);
     expect(
       await ui.request('index.symbols', { worktree: repo, query: 'Shape', kinds: ['function'] }),

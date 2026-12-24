@@ -1,12 +1,21 @@
 import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
+import { signal } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { reloadAll, setupSaving } from '../src/documents.js';
 import { useProjects } from '../src/environments.js';
-import { ImageTab, isImage, RepositoryImage, setupImages } from '../src/images.js';
+import {
+  ImageTab,
+  isImage,
+  isSvg,
+  RepositoryImage,
+  setupImages,
+  SvgEditor,
+} from '../src/images.js';
 import { focusing } from '../src/navigation.js';
+import { chooseLayout } from '../src/previewed-editor.js';
 import { FakeHost, project } from './fakes.js';
 
 /** A 100x50 PNG, in base64, as the host gives a file's bytes. */
@@ -84,10 +93,12 @@ const viewer = () => document.querySelector('.cerebro-image') as HTMLElement;
 const loaded = () => expect.poll(info).toBe(`100x50 PNG (32-bit color) ${String(PNG_SIZE)} B`);
 
 describe('images', () => {
-  it('are the files the page can show, by extension; SVG stays text', () => {
+  it('are the files the page can show, by extension; an SVG’s text, with a preview', () => {
     expect(isImage('/r/a.PNG')).toBe(true);
     expect(isImage('/r/photo.jpeg')).toBe(true);
     expect(isImage('/r/icon.svg')).toBe(false);
+    expect(isSvg('/r/icon.SVG')).toBe(true);
+    expect(isSvg('/r/svg')).toBe(false);
     expect(isImage('/r/png')).toBe(false);
     // Named so, with no extension.
     expect(isImage('png')).toBe(false);
@@ -252,6 +263,66 @@ describe('an image’s tab', () => {
     const before = host.params('fs.readBytes').length;
     await reloadAll();
     expect(host.params('fs.readBytes')).toHaveLength(before);
+  });
+});
+
+describe('an SVG', () => {
+  const svg = (width: number, inside = '') =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="50">${inside}</svg>`;
+  /** An SVG's tab, its text in a signal. */
+  const open = (first: string) => {
+    const text = signal(first);
+    show(() => (
+      <SvgEditor
+        path="/r/icon.svg"
+        editor={<p class="test-text">text</p>}
+        text={() => text.get()}
+        services={services}
+      />
+    ));
+    return text;
+  };
+  const size = (text: string) => String(new TextEncoder().encode(text).length);
+
+  it('shows its text beside what it draws, as it’s typed, zoomed as it was', async () => {
+    chooseLayout('/r/icon.svg', 'preview');
+    chooseLayout('/r/icon.svg', 'split');
+    const first = svg(200, '<!-- é # % -->');
+    const text = open(first);
+    await expect.poll(info).toBe(`200x50 SVG ${size(first)} B`);
+    expect(document.querySelector('.test-text')?.textContent).toBe('text');
+    await userEvent.click(button('image.zoomIn'));
+    // Half typed: what it drew stays.
+    text.set(svg(300).replace('</svg>', '<rect'));
+    expect(info()).toBe(`200x50 SVG ${size(first)} B`);
+    text.set(svg(300));
+    await expect.poll(info).toBe(`300x50 SVG ${size(svg(300))} B`);
+    expect(img().width).toBe(600);
+    // Its text alone, and back: as it was looked at.
+    chooseLayout('/r/icon.svg', 'editor');
+    expect(document.querySelector('.playground-image')).toBeNull();
+    chooseLayout('/r/icon.svg', 'preview');
+    await expect.poll(() => img().width).toBe(600);
+  });
+
+  it('is its viewBox’s size, without one of its own', async () => {
+    chooseLayout('/r/icon.svg', 'preview');
+    const boxed = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24,16"/>';
+    const text = open(boxed);
+    await expect.poll(info).toBe(`24x16 SVG ${size(boxed)} B`);
+    const wide = boxed.replace('viewBox', 'width="48" viewBox');
+    text.set(wide);
+    await expect.poll(info).toBe(`48x32 SVG ${size(wide)} B`);
+  });
+
+  it('says so where its text draws nothing, until it does', async () => {
+    chooseLayout('/r/icon.svg', 'preview');
+    const text = open('<svg');
+    await expect
+      .poll(() => document.querySelector('.cerebro-image__error')?.textContent)
+      .toBe('Image not loaded');
+    text.set(svg(100));
+    await expect.poll(info).toBe(`100x50 SVG ${size(svg(100))} B`);
   });
 });
 

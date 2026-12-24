@@ -1542,7 +1542,10 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
   });
 }
 
-/** Whether one of `names` is in a file's folder or one above it, up to the worktree's. */
+/**
+ * Whether one of `names` is in a file's folder or one above it, up to the worktree's (or, of a file
+ * outside it, about as far up).
+ */
 function inProject(worktree: string, path: string, names: readonly string[] | undefined): boolean {
   if (!names) return true;
   for (let folder = path.slice(0, path.lastIndexOf('/')); ;) {
@@ -1598,14 +1601,17 @@ export class LanguageServers {
 
   /**
    * The server for a file in a worktree, started if it isn't; none for a language without one, or
-   * for a file outside any project its server needs.
+   * for a file of the worktree's outside any project its server needs.
    */
   serverFor(
     worktree: string,
     path: string,
   ): { server: LanguageServer; languageId: string } | undefined {
     const found = serverFor(path, this.specs);
-    if (!found || !inProject(worktree, path, found.spec.projectFiles)) return undefined;
+    if (!found) return undefined;
+    if (path.startsWith(`${worktree}/`) && !inProject(worktree, path, found.spec.projectFiles)) {
+      return undefined;
+    }
     return { server: this.#started(worktree, found.spec), languageId: found.languageId };
   }
 
@@ -1707,7 +1713,12 @@ export class LanguageServers {
         return problems.filter((problem) => found.embedded.shows(problem));
       }, patience),
     ]);
-    return own && inside ? [...own, ...inside] : (own ?? inside);
+    const spec = serverFor(file.path, this.specs)?.spec;
+    const unpackaged = inProject(worktree, file.path, spec?.projectFiles)
+      ? undefined
+      : spec?.unpackaged;
+    const told = own?.filter(({ code }) => code === undefined || !unpackaged?.includes(code));
+    return told && inside ? [...told, ...inside] : (told ?? inside);
   }
 
   /** What a server says of the symbol at a place; null when it says nothing, or not in time. */
@@ -1759,7 +1770,7 @@ export class LanguageServers {
     const linking = this.specs.filter(({ links }) => links);
     const links = linking.map((spec) => this.#started(worktree, spec));
     for (const file of files) {
-      for (const server of new Set([this.serverFor(worktree, file)?.server, ...links])) {
+      for (const server of new Set([...links, this.serverFor(worktree, file)?.server])) {
         if (!server) continue;
         const renamed = asked.get(server) ?? [];
         renamed.push({ from: file, to: to + file.slice(from.length) });
@@ -1778,13 +1789,23 @@ export class LanguageServers {
     // (an importing file's for each), all counting from its text as it is (measured). An import of
     // one of them from another is given twice, as if only the one, then only the other, were moved
     // (measured: `../new/a.js`, then `../old/a.js`): they move together, so it stays as it is.
+    // Where two servers change one place, it's the one's whose files link that counts, asked first:
+    // it keeps a path as it's written, where TypeScript's drops a `./` in a tsconfig.json (measured).
     const byPath = new Map<string, FileEdits['edits'][number][]>();
-    for (const file of answered.flat())
-      byPath.set(file.path, [...(byPath.get(file.path) ?? []), ...file.edits]);
-    return [...byPath].flatMap(([path, all]) => {
-      const edits = all.filter(
-        (edit) => !all.some((other) => samePlace(edit, other) && edit.text !== other.text),
-      );
+    for (const answer of answered) {
+      const own = new Map<string, FileEdits['edits'][number][]>();
+      for (const { path, edits } of answer) own.set(path, [...(own.get(path) ?? []), ...edits]);
+      for (const [path, all] of own) {
+        const before = byPath.get(path) ?? [];
+        const edits = all.filter(
+          (edit) =>
+            !all.some((other) => samePlace(edit, other) && edit.text !== other.text) &&
+            !before.some((other) => samePlace(edit, other)),
+        );
+        byPath.set(path, [...before, ...edits]);
+      }
+    }
+    return [...byPath].flatMap(([path, edits]) => {
       edits.sort((a, b) => a.from.line - b.from.line || a.from.column - b.from.column);
       return edits.length > 0 ? [{ path, edits }] : [];
     });

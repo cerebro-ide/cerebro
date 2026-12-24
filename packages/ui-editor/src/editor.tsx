@@ -309,6 +309,8 @@ export interface CodeEditorProps extends Appearance {
    * setting); none while it gives nothing to ask.
    */
   inlays?: () => AskInlays | undefined;
+  /** The functions whose calls show no parameters' names, by name; none left out without. */
+  inlaysExcluded?: () => ReadonlySet<string>;
   /**
    * Goes to a type or parameter named in a hint, clicked with Go to Declaration's click's modifiers
    * held (`mouse`). None: they aren't links.
@@ -375,7 +377,8 @@ export interface CodeEditorProps extends Appearance {
   parameterInfo?: AskSignatures;
   /**
    * Where the name at a place is that Rename renames, and what renames it everywhere: in place on
-   * its keys (Shift+F6), as IntelliJ's, when the document can be edited. None: no Rename.
+   * its keys (Shift+F6), as IntelliJ's, when the document can be edited; the file's other `usages`
+   * change as it's typed. None: no Rename.
    */
   renaming?: AskRenaming;
   /**
@@ -1906,7 +1909,9 @@ export function CodeEditor(props: CodeEditorProps): Node {
     // After the problems: below a problem's message, in the same tooltip, as IntelliJ's.
     props.documentation ? documentation(props.documentation, props.onLink) : [],
     props.parameterInfo ? parameterInfo(props.parameterInfo) : [],
-    doc && props.renaming && props.onRename ? renaming(props.renaming, props.onRename) : [],
+    doc && props.renaming && props.onRename
+      ? renaming(props.renaming, props.onRename, props.usages)
+      : [],
     // Marks the caret's line (`cm-activeLine`), painted by the layer.
     highlightActiveLine(),
     indenting.of(indentUnit.of(indentUnitOf(props.indent?.() ?? DEFAULT_INDENT))),
@@ -2079,7 +2084,9 @@ export function CodeEditor(props: CodeEditorProps): Node {
     const { onInlayLink: go, mouse } = props;
     const links = go &&
       mouse && { linking: (event: MouseEvent | KeyboardEvent) => mouse().isLink(event), go };
-    view.dispatch({ effects: hinting.reconfigure(ask ? inlayHints(ask, links) : []) });
+    view.dispatch({
+      effects: hinting.reconfigure(ask ? inlayHints(ask, links, props.inlaysExcluded?.()) : []),
+    });
     return undefined;
   });
   // The settings apply as they change, without rebuilding the editor.

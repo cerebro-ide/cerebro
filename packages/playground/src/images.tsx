@@ -4,19 +4,26 @@
 // Turning the chessboard or the grid on or off makes it the default for images opened after, as
 // IntelliJ's toggles do; kept in the browser's storage.
 //
-// The files that open so: the formats the page can show (a claim: IntelliJ's are ImageIO's, and
-// its SVG opens as text beside a preview; here SVG stays text).
+// The files that open so: the formats the page can show (a claim: IntelliJ's are ImageIO's). An SVG
+// opens as text, with the viewer as its preview (`previewed-editor.tsx`), as IntelliJ's does.
 
 import { formatSequence } from '@cerebro-ide/commands';
 import { onCleanup } from '@cerebro-ide/jsx';
 import { computed, effect, signal } from '@cerebro-ide/reactive';
-import { imageFormat, imageInfo, ImageView, ImageViewer } from '@cerebro-ide/ui-image';
+import {
+  imageFormat,
+  imageInfo,
+  ImageView,
+  ImageViewer,
+  type ImageFormat,
+} from '@cerebro-ide/ui-image';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
 import { deleted, readWithDocuments } from './documents.js';
 import { hostFor, type Host } from './environments.js';
 import { icon } from './icons.js';
 import { focusing } from './navigation.js';
+import { PreviewedEditor } from './previewed-editor.js';
 
 /** The image files, by extension, and their media types. */
 const TYPES = new Map([
@@ -36,6 +43,9 @@ export const imageType = (path: string): string | undefined =>
 
 /** Whether a file opens in the image viewer. */
 export const isImage = (path: string): boolean => imageType(path) !== undefined;
+
+/** Whether a file is an SVG: text, shown as an image beside it. */
+export const isSvg = (path: string): boolean => /\.svg$/i.test(path);
 
 /** The chessboard and grid for images opened next. */
 const DEFAULTS_KEY = 'cerebro.images';
@@ -198,11 +208,30 @@ class Showing {
   /** Shows these bytes, in base64. */
   show(data: string): void {
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-    const format = imageFormat(bytes);
-    this.content.set({
-      src: `data:${imageType(this.path) as string};base64,${data}`,
-      info: (view) => imageInfo(view, format, bytes.length),
-    });
+    const src = `data:${imageType(this.path) as string};base64,${data}`;
+    this.set(src, imageFormat(bytes), bytes.length);
+  }
+
+  /** Shows an SVG's text; what's shown stays while the text isn't XML, as while a tag's typed. */
+  showSvg(text: string): void {
+    const parsed = new DOMParser().parseFromString(text, 'image/svg+xml');
+    if (this.shown.peek() && parsed.querySelector('parsererror')) return;
+    // One without a size is its `viewBox`'s: the browser would make it 150 pixels high.
+    const root = parsed.documentElement;
+    const [, , width, height] = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/);
+    const sized = root.hasAttribute('width') || root.hasAttribute('height');
+    if (!sized && width !== undefined && height !== undefined) {
+      root.setAttribute('width', width);
+      root.setAttribute('height', height);
+    }
+    // In an image it can't run scripts, nor load anything.
+    const drawn = new XMLSerializer().serializeToString(parsed);
+    const src = `data:image/svg+xml,${encodeURIComponent(drawn)}`;
+    this.set(src, { format: 'SVG' }, new TextEncoder().encode(text).length);
+  }
+
+  private set(src: string, format: ImageFormat | undefined, size: number): void {
+    this.content.set({ src, info: (view) => imageInfo(view, format, size) });
     this.view.retry();
   }
 }
@@ -244,6 +273,30 @@ export function ImageTab(props: { path: string; services: MenuServices }): Node 
   return <ImagePane image={image} tab={path} services={services} />;
 }
 
+/** An SVG file's text and what it draws, as it's edited. */
+export function SvgEditor(props: {
+  path: string;
+  editor: Node;
+  text: () => string;
+  services: MenuServices;
+}): Node {
+  const image = new Showing(props.path);
+  const following = effect(() => {
+    image.showSvg(props.text());
+    return undefined;
+  });
+  onCleanup(() => {
+    following.dispose();
+  });
+  return (
+    <PreviewedEditor
+      path={props.path}
+      editor={props.editor}
+      preview={() => <ImagePane image={image} services={props.services} />}
+    />
+  );
+}
+
 /** An image as it was at a commit, as Open Repository Version opens it: `tab` is its tab's id. */
 export function RepositoryImage(props: {
   host: Host | undefined;
@@ -269,8 +322,11 @@ export function RepositoryImage(props: {
   return <ImagePane image={image} tab={props.tab} services={props.services} />;
 }
 
-/** The toolbar, the image's line, and the image; or why there's none. */
-function ImagePane(props: { image: Showing; tab: string; services: MenuServices }): Node {
+/**
+ * The toolbar, the image's line, and the image; or why there's none. `tab`: the tab it's all of, which
+ * gives it the keyboard.
+ */
+function ImagePane(props: { image: Showing; tab?: string; services: MenuServices }): Node {
   const { image, tab, services } = props;
   const { view, shown, failure, path } = image;
   // Asked only where it's shown.
@@ -326,7 +382,7 @@ function ImagePane(props: { image: Showing; tab: string; services: MenuServices 
   views.set(element, view);
   // Opened from a list, it takes the keyboard, as a code editor does: once it's shown.
   const focus = effect(() => {
-    if (focusing.get(tab) === undefined || !shown.get()) return undefined;
+    if (tab === undefined || focusing.get(tab) === undefined || !shown.get()) return undefined;
     // After the current task: a new tab isn't in the document yet.
     queueMicrotask(() => {
       element.querySelector<HTMLElement>('.cerebro-image')?.focus();
