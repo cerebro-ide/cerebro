@@ -24,7 +24,7 @@ beforeAll(async () => {
   window.cerebro = {
     app: true,
     platform: 'linux',
-    window: { setColours: () => undefined },
+    window: { setColours: () => undefined, setToolbarHeight: () => undefined },
     host: {
       request: (_project: string, method: string, params: { file: string }) => {
         if (method === 'editorconfig.of') return Promise.resolve(null);
