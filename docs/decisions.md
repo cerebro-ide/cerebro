@@ -6320,7 +6320,15 @@ choices, open to change.
   pnpm, Yarn or Bun; npm where there's none.
 - **A script whose name isn't plain** (letters, digits and `_.:@/+-`) isn't offered: a name is given to
   the shell as it is, and quoting differs by shell.
-- **Not yet:** a window that lists them; running one with arguments; debugging; test results as a tree.
+- **Packages that aren't installed are told of** (added 2026-12-24), as a worktree is first shown: one
+  just made, by a session or by hand, has none, so its tests, checks and types can't work. A
+  notification offers `npm install`, or the lockfile's manager's, in a tab of the Terminal; **Install
+  npm Packages** in Find Action does it any time. Nothing is installed unasked: an install runs the
+  packages' own scripts. It isn't said where a folder above has a `node_modules`, as Node finds
+  packages there, nor with Yarn's `.pnp.cjs`. Settings → Notifications → npm packages says whether it
+  shows.
+- **Not yet:** a window that lists them; running one with arguments; debugging; test results as a tree;
+  telling of packages installed but older than `package.json` or the lockfile asks for.
 
 ## Paired brackets and quotes (2026-12-24)
 

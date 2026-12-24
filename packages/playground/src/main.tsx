@@ -123,7 +123,7 @@ import { setupEncodings } from './encodings.js';
 import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
-import { scriptMarks, setupNpmScripts } from './npm-scripts.js';
+import { scriptMarks, setupNpmInstall, setupNpmScripts } from './npm-scripts.js';
 import { runsOf, setupTestResults } from './test-results.js';
 import { coverageOf, setupTestCoverage } from './test-coverage.js';
 import { setupTestRuns } from './test-runs.js';
@@ -2742,6 +2742,7 @@ const openTerminal = () => {
   layout.toolWindows.show('terminal');
 };
 const { runScript } = setupNpmScripts(services, openTerminal);
+setupNpmInstall(services, openTerminal);
 setupLastRun(services);
 setupTestsWindow(services);
 /** Shows the Tests tool window as a run in the active worktree begins, and as it ends. */

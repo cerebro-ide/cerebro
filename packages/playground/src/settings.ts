@@ -586,6 +586,7 @@ export const NOTIFICATION_KINDS = {
   shelf: 'Shelf, stash and patches',
   git: 'Log and annotations',
   files: 'Files and code',
+  packages: 'npm packages',
   sessions: 'Agent sessions',
 } as const;
 export type NotificationKind = keyof typeof NOTIFICATION_KINDS;
