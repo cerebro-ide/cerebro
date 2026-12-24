@@ -62,8 +62,7 @@ export const branchName = (ref: string): string => {
 /** Whether a ref in full is a tag's. */
 export const isTag = (ref: string): boolean => ref.startsWith(TAG);
 
-const byName = (a: string, b: string) =>
-  a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
 
 /**
  * IntelliJ's order (BranchTreeNodeComparator): the branch checked out, favorites, directories with

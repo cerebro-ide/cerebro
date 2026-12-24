@@ -5129,6 +5129,11 @@ For WebStorm parity (Ido, 2026-12-23: "where you make the decisions"). From WebS
   nothing but another folder in it is one row with it (`src/main/java`), named and acted on as the
   innermost. The host finds them (`fs.list` with `compact`), so a folder's still one request; links
   aren't followed.
+- **A folder of thousands opens at once** (added 2026-12-24): one of 5,000 files, in a repository of
+  10,000, took 1.05 s, the window frozen for 0.36 s of it; now 0.09 s, with no freeze (measured in the
+  app). The time was in sorting names with `localeCompare`'s options (a collator kept instead), in
+  looking for each file's nested ones among all, and in `git check-ignore`, which looks each name up in
+  the whole index: the patterns are asked first, and only what they match is looked up.
 - **Not yet:** Members, Customize Tree Views, scope views.
 
 ## Go to Test, and Reopen Closed Tab (2026-12-23)

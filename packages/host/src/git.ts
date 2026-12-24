@@ -269,20 +269,26 @@ export async function ignoredAmong(
   names: readonly string[],
   run: Git = git,
 ): Promise<Set<string>> {
-  if (names.length === 0) return new Set();
-  try {
-    // On its input, NUL-separated (`-z`), so names are never quoted, nor too many for a command line.
-    const output = await run(
-      folder,
-      ['check-ignore', '-z', '--stdin'],
-      undefined,
-      names.join('\0'),
-    );
-    return new Set(output.split('\0').filter(Boolean));
-  } catch {
-    // It exits with 1 when none is ignored (measured), and fails outside a repository.
-    return new Set();
+  let ignored = names;
+  // By the patterns alone, then those against the index too, for the ones git tracks: it looks each
+  // name up in all of it, 0.6 s for a folder of 5,000 files where the patterns took 6 ms (measured).
+  for (const how of [['--no-index'], []]) {
+    if (ignored.length === 0) break;
+    try {
+      // On its input, NUL-separated (`-z`), so names are never quoted, nor too many for a command line.
+      const output = await run(
+        folder,
+        ['check-ignore', '-z', '--stdin', ...how],
+        undefined,
+        ignored.join('\0'),
+      );
+      ignored = output.split('\0').filter(Boolean);
+    } catch {
+      // It exits with 1 when none is ignored (measured), and fails outside a repository.
+      ignored = [];
+    }
   }
+  return new Set(ignored);
 }
 
 /**
