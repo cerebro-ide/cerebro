@@ -4,7 +4,7 @@
 
 import { Settings, SettingsLayer, SettingsRegistry, type Scope } from '@cerebro-ide/settings';
 import type { TabPolicy } from '@cerebro-ide/layout';
-import type { LineSeparator } from '@cerebro-ide/ui-editor';
+import type { LineSeparator, Pairs } from '@cerebro-ide/ui-editor';
 import { sessionOf } from './agents.js';
 import { PRESETS } from './keymaps.js';
 
@@ -30,6 +30,7 @@ registry.registerPage({
   title: 'Sticky Lines',
   parent: 'editor/general',
 });
+registry.registerPage({ id: 'editor/smartKeys', title: 'Smart Keys', parent: 'editor/general' });
 registry.registerPage({ id: 'editor/folding', title: 'Code Folding', parent: 'editor/general' });
 registry.registerPage({ id: 'editor/font', title: 'Font', parent: 'editor', order: 2 });
 // IntelliJ's Code Style, for every language (IntelliJ has a page per language too).
@@ -207,6 +208,22 @@ registry.register({
   page: 'editor/general',
   type: 'boolean',
   default: false,
+});
+// WebStorm's (Editor → General → Smart Keys), on by default (a claim, from memory).
+registry.register({
+  id: 'editor.pairBrackets',
+  title: 'Insert paired brackets (), [], {}',
+  description: 'The closing one as the opening one is typed, or both around what’s selected.',
+  page: 'editor/smartKeys',
+  type: 'boolean',
+  default: true,
+});
+registry.register({
+  id: 'editor.pairQuotes',
+  title: 'Insert pair quote',
+  page: 'editor/smartKeys',
+  type: 'boolean',
+  default: true,
 });
 // WebStorm's (Editor → General → Gutter Icons), on by default (its documentation).
 registry.register({
@@ -894,6 +911,12 @@ export const tabPolicy = (): TabPolicy => ({
   afterClose: globalSettings.get('editor.tabs.afterClose') as TabPolicy['afterClose'],
   // A session's: closing it by itself would put an agent at work out of sight.
   stays: (id) => sessionOf(id) !== undefined,
+});
+
+/** What's put in with its closing one as it's typed, as Settings' Smart Keys says. */
+export const pairsTyped = (settings: Settings): Pairs => ({
+  brackets: settings.get('editor.pairBrackets') as boolean,
+  quotes: settings.get('editor.pairQuotes') as boolean,
 });
 
 /** The most sticky lines an editor shows, as the settings say: 0 when they aren't shown. */

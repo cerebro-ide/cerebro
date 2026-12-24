@@ -147,6 +147,8 @@ export interface BranchFieldOptions {
   placeholder?: () => string;
   disabled?: () => boolean;
   focus?: boolean;
+  /** Suggests what holds the text typed in any case. */
+  anyCase?: boolean;
   update?: { chord: string; hint: string; run: () => void };
 }
 
@@ -160,6 +162,8 @@ export function branchField(
   branches: () => readonly string[],
   options: BranchFieldOptions = {},
 ): Child {
+  const holds = (one: string, typed: string) =>
+    options.anyCase ? one.toLowerCase().includes(typed.toLowerCase()) : one.includes(typed);
   const suggesting = signal(false);
   /** The field, which the suggestions show under. */
   let field!: HTMLInputElement;
@@ -204,7 +208,7 @@ export function branchField(
       {() => {
         const typed = branch.get();
         const list = suggesting.get()
-          ? branches().filter((b) => b !== typed && b.includes(typed))
+          ? branches().filter((b) => b !== typed && holds(b, typed))
           : [];
         return list.length === 0 ? null : (
           <ul

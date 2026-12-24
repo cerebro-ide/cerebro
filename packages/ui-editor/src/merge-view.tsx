@@ -44,6 +44,7 @@ import {
 import { kept } from './kept.js';
 import { shownFile } from './format.js';
 import { languageFor } from './languages.js';
+import { pairing, type Pairs } from './pairs.js';
 import { todoMarks } from './todos.js';
 import { linesText, mergeChanges, resolveConflict, type Lines, type MergeChange } from './merge.js';
 import { fullWidth } from './width.js';
@@ -60,6 +61,8 @@ export interface MergeEditorProps {
   tabSize?: () => number;
   /** What finds a TODO in a comment (`todoPattern`), read reactively. Default: TODO and FIXME. */
   todos?: (() => RegExp) | undefined;
+  /** Puts in the closing one as a bracket or a quote's typed, read reactively. Default: neither. */
+  pairs?: (() => Pairs) | undefined;
   /** Given the merge's controls, once it shows. */
   control?: (merge: MergeControl) => void;
 }
@@ -258,6 +261,7 @@ export function MergeEditor(props: MergeEditorProps): Node {
   const configure = (): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
+    props.pairs ? pairing(props.pairs()) : [],
     textSize(props.fontSize?.()),
   ];
   let modified = false;

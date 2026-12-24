@@ -1161,6 +1161,15 @@ describe('with real git', () => {
     await commit(path, [], 'Reworded', { amend: true, signOff: true }, as);
     await commit(path, [], await lastMessage(path), { amend: true, signOff: true }, as);
     expect(await lastMessage(path)).toBe('Reworded\n\nSigned-off-by: t <t@t>');
+    // By someone else, committed by the user; a name alone is one git finds among the authors.
+    const by = () => run(path, 'log', '--format=%an <%ae> %cn', '-1').trim();
+    await commit(path, [], 'Ada’s', { amend: true, author: 'Ada <ada@x>' }, as);
+    expect(by()).toBe('Ada <ada@x> t');
+    await commit(path, [], 'Mine', { amend: true, author: 't' }, as);
+    expect(by()).toBe('t <t@t> t');
+    await expect(commit(path, [], 'No', { amend: true, author: 'Nobody' }, as)).rejects.toThrow(
+      'Nobody',
+    );
   });
 
   it('leaves an untracked file untracked when its commit fails', async () => {

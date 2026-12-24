@@ -30,6 +30,23 @@ describe('the colours of files’ names', () => {
     watching.dispose();
   });
 
+  it('are an ignored file’s, in an ignored folder too, by the worktree it’s in', () => {
+    setFileStatuses('/r', [{ path: 'a.ts', status: 'modified' }], ['x.log', 'out/', 'trees/']);
+    setFileStatuses('/r/trees/one', [], ['y.log']);
+    const colour = (path: string) => fileStatusClass(`/r/${path}`);
+    const ignored = 'playground-change--ignored';
+    expect(['x.log', 'out/deep/b.js', 'trees/one/y.log'].map(colour)).toEqual(
+      Array.from({ length: 3 }, () => ignored),
+    );
+    expect(['src/x.log', 'outer.ts', 'trees/one/c.ts'].map(colour)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(fileStatusClass('/elsewhere/x.log')).toBeUndefined();
+    setFileStatuses('/r/trees/one', []);
+  });
+
   it('are a changed file’s folders’ too, up to the worktree’s, where asked for', () => {
     setFileStatuses('/r', [
       { path: 'src/deep/a.ts', status: 'untracked' },

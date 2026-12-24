@@ -62,6 +62,7 @@ const host = new FakeHost({
     git.conflicted = [];
     return null;
   },
+  'git.ignored': () => [],
   'git.changes': ({ from, to }: { from?: string; to?: string }) => {
     fails('git.changes');
     return from === undefined ? git.changes : (git.files[`${from}..${String(to)}`] ?? []);

@@ -3677,6 +3677,108 @@ describe('the Project view’s menu', () => {
     if (!shown) await userEvent.click(stripe('project'));
   });
 
+  it('finds the usages of the file or folder it’s opened on, asked before it’s deleted too', async () => {
+    const entry = (name: string, kind = 'file') => ({ path: `/r/${name}`, name, kind });
+    let entries = [entry('old', 'directory'), entry('a.ts'), entry('b.ts')];
+    answers.set('fs.list', ({ path }: { path: string }) => (path === '/r' ? entries : []));
+    const shown = document.querySelector('.cerebro-tool-window[data-id="project"]') !== null;
+    if (!shown) await userEvent.click(stripe('project'));
+    window.dispatchEvent(new Event('focus'));
+    const title = () =>
+      document.querySelector('.cerebro-tool-window[data-id="find"] .playground-occurrences__title')
+        ?.textContent;
+    const box = () => document.querySelector('.cerebro-dialog');
+    const heading = () => document.querySelector('.cerebro-dialog__title')?.textContent;
+    const trashed = () => calls.filter((call) => call[0] === 'trash').length;
+    const press = (label: string) =>
+      userEvent.click(
+        [...document.querySelectorAll('.cerebro-dialog button')].find(
+          (b) => b.textContent === label,
+        ) as Element,
+      );
+    const before = trashed();
+    // None: said so.
+    await userEvent.click(await vi.waitUntil(() => row('/r/a.ts')), { button: 'right' });
+    await userEvent.click(menuItem('Find Usages'));
+    await expect.poll(() => notifications.all.get(0)?.content).toBe('No usages of a.ts');
+    // By its key, in the Find window.
+    const used = (path: string, line: number) => ({ path, line, column: 0, length: 3 });
+    answers.set('lsp.fileUsages', [used('/r/b.ts', 0)]);
+    answers.set('fs.lines', [['abc']]);
+    await userEvent.click(row('/r/a.ts'));
+    await userEvent.keyboard('{Alt>}{F7}{/Alt}');
+    await expect.poll(title).toBe("Usages of 'a.ts' in Project1 usage in 1 file");
+    // Deleted, it's used: shown instead, or not deleted, or deleted all the same.
+    const remove = async () => {
+      await userEvent.click(row('/r/a.ts'));
+      await userEvent.keyboard('{Delete}');
+      await expect.poll(heading).toBe('Delete');
+      await press('Delete');
+    };
+    answers.set('lsp.fileUsages', [used('/r/b.ts', 0), used('/r/c.ts', 0), used('/r/c.ts', 1)]);
+    answers.set('fs.lines', [['abc'], ['abc', 'abc']]);
+    await remove();
+    await expect.poll(heading).toBe('Usages Detected');
+    expect(box()?.querySelector('p')?.textContent).toBe(
+      "Usages of 'a.ts' in Project: 3 lines in 2 files.",
+    );
+    await press('View Usages');
+    await expect.poll(title).toBe("Usages of 'a.ts' in Project3 usages in 2 files");
+    answers.set('lsp.fileUsages', [used('/r/b.ts', 0)]);
+    answers.set('fs.lines', [['abc']]);
+    await remove();
+    await expect.poll(heading).toBe('Usages Detected');
+    expect(box()?.querySelector('p')?.textContent).toBe(
+      "Usages of 'a.ts' in Project: 1 line in 1 file.",
+    );
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(box).toBeNull();
+    expect(trashed()).toBe(before);
+    // Of several, those outside them all, a line once, found again from the window.
+    answers.set('lsp.fileUsages', [
+      used('/r/b.ts', 0),
+      used('/r/old/in.ts', 0),
+      used('/r/c.ts', 0),
+    ]);
+    answers.set('fs.lines', [['abc'], ['abc'], ['abc']]);
+    await userEvent.click(row('/r/b.ts'));
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(row('/r/old'));
+    await userEvent.keyboard('{/Shift}{Delete}');
+    await expect.poll(heading).toBe('Delete');
+    await press('Delete');
+    await expect.poll(heading).toBe('Usages Detected');
+    await press('View Usages');
+    await expect.poll(title).toBe('Usages of 3 files in Project1 usage in 1 file');
+    await userEvent.click(q('[data-command="find.rerun"]'));
+    await expect.poll(title).toBe('Usages of 3 files in Project1 usage in 1 file');
+    // Not looked for, once unticked; ticked again for the next.
+    const ask = async () => {
+      await userEvent.click(row('/r/a.ts'));
+      await userEvent.keyboard('{Delete}');
+      await expect.poll(heading).toBe('Delete');
+      await userEvent.click(box()?.querySelector('input') as Element);
+    };
+    await ask();
+    entries = [entry('old', 'directory'), entry('b.ts')];
+    await press('Delete');
+    await expect.poll(trashed).toBe(before + 1);
+    await expect.poll(() => row('/r/a.ts')).toBeUndefined();
+    entries = [entry('a.ts')];
+    window.dispatchEvent(new Event('focus'));
+    await vi.waitUntil(() => row('/r/a.ts'));
+    await ask();
+    answers.set('lsp.fileUsages', [used('/r/b.ts', 0)]);
+    answers.set('fs.lines', [['abc']]);
+    await press('Delete');
+    await expect.poll(heading).toBe('Usages Detected');
+    entries = [];
+    await press('Delete Anyway');
+    await expect.poll(trashed).toBe(before + 2);
+    for (const method of ['lsp.fileUsages', 'fs.lines', 'fs.list']) answers.delete(method);
+    if (!shown) await userEvent.click(stripe('project'));
+  });
+
   it('renames the file or folder it’s opened on, its tabs following it', async () => {
     // Folders of its own, as the tests before.
     const folders: Record<string, { path: string; name: string; kind: string }[]> = {

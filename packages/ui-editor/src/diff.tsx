@@ -57,6 +57,7 @@ import { nameFolds, namesAt } from './fold-names.js';
 import { kept } from './kept.js';
 import { shownFile } from './format.js';
 import { languageFor } from './languages.js';
+import { pairing, type Pairs } from './pairs.js';
 import { todoMarks } from './todos.js';
 import {
   cardLines,
@@ -88,6 +89,8 @@ export interface DiffEditorProps extends Appearance, DiffNotesProps {
   tabSize?: () => number;
   /** What finds a TODO in a comment (`todoPattern`), read reactively. Default: TODO and FIXME. */
   todos?: (() => RegExp) | undefined;
+  /** Puts in the closing one as a bracket or a quote's typed, read reactively. Default: neither. */
+  pairs?: (() => Pairs) | undefined;
   /** Scrolling one side scrolls the other, read reactively. Default: true. */
   syncScroll?: () => boolean;
   /** Each change lined up across the sides, read reactively. Default: false, as IntelliJ's. */
@@ -469,6 +472,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
   const configure = (side: Side): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
+    props.pairs ? pairing(props.pairs()) : [],
     textSize(props.fontSize?.()),
     appearance(props, numbers[side]),
     side === fileSide ? around() : [],

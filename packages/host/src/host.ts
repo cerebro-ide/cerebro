@@ -52,6 +52,7 @@ import {
   unstash,
 } from './shelf.js';
 import { IndexService } from './index-service.js';
+import { rulesIn, styleCompletions, styleNameAt } from './style-names.js';
 import { bytesIfThere, differingFiles, foldersIn } from './folder-changes.js';
 import { filesByRipgrep, folderFiles, otherFiles } from './folder-files.js';
 import {
@@ -479,21 +480,54 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     servers.open(text(params, 'worktree'), fileOf(params));
     return null;
   });
-  connection.onRequest('lsp.definitions', (params) =>
-    servers.definitions(text(params, 'worktree'), fileOf(params), placeOf(params)),
-  );
-  connection.onRequest('lsp.definitionSpans', (params) =>
-    servers.definitionSpans(text(params, 'worktree'), fileOf(params), placeOf(params)),
-  );
+  /** What a place's class or id is, in markup or in a style sheet's selector, by the index. */
+  const styleAt = (params: unknown) => styleNameAt(fileOf(params), placeOf(params));
+  /** The rules a class or an id there goes to: its own in a style sheet, all that name it in markup. */
+  const rulesAt = async (params: unknown) => {
+    const style = styleAt(params);
+    if (!style) return [];
+    if (style.rule) return [{ path: fileOf(params).path, ...style.rule, name: style.name }];
+    return index.selectors(text(params, 'worktree'), style.name).catch(() => []);
+  };
+  connection.onRequest('lsp.definitions', async (params) => {
+    const rules = await rulesAt(params);
+    if (rules.length > 0) {
+      return rules.map(({ path, line, column, length, name }) => ({
+        path,
+        line,
+        column,
+        length,
+        name,
+      }));
+    }
+    return servers.definitions(text(params, 'worktree'), fileOf(params), placeOf(params));
+  });
+  connection.onRequest('lsp.definitionSpans', async (params) => {
+    const rules = await rulesAt(params);
+    if (rules.length > 0) {
+      return rules.map(({ path, line, column, last }) => ({
+        path,
+        line,
+        column,
+        first: line,
+        last,
+      }));
+    }
+    return servers.definitionSpans(text(params, 'worktree'), fileOf(params), placeOf(params));
+  });
   connection.onRequest('lsp.implementations', (params) =>
     servers.implementations(text(params, 'worktree'), fileOf(params), placeOf(params)),
   );
   connection.onRequest('lsp.typeDefinitions', (params) =>
     servers.typeDefinitions(text(params, 'worktree'), fileOf(params), placeOf(params)),
   );
-  connection.onRequest('lsp.usages', (params) =>
-    servers.usages(text(params, 'worktree'), fileOf(params), placeOf(params)),
-  );
+  connection.onRequest('lsp.usages', async (params) => {
+    const style = styleAt(params);
+    const used = style
+      ? await index.styled(text(params, 'worktree'), style.name).catch(() => undefined)
+      : undefined;
+    return used ?? servers.usages(text(params, 'worktree'), fileOf(params), placeOf(params));
+  });
   connection.onRequest('lsp.highlights', (params) =>
     servers.highlights(text(params, 'worktree'), fileOf(params), placeOf(params)),
   );
@@ -515,13 +549,26 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('lsp.willRename', (params) =>
     servers.willRename(text(params, 'worktree'), text(params, 'path'), text(params, 'to')),
   );
+  connection.onRequest('lsp.fileUsages', (params) =>
+    servers.fileUsages(text(params, 'worktree'), text(params, 'path')),
+  );
   connection.onRequest('lsp.format', (params) => {
     const { options, range } = formatOf(params);
     return servers.format(text(params, 'worktree'), fileOf(params), options, range);
   });
-  connection.onRequest('lsp.completions', (params) =>
-    servers.completions(text(params, 'worktree'), fileOf(params), placeOf(params)),
-  );
+  connection.onRequest('lsp.completions', async (params) => {
+    const worktree = text(params, 'worktree');
+    const [file, { path, ...at }] = [fileOf(params), placeOf(params)];
+    const [found, styles] = await Promise.all([
+      servers.completions(worktree, file, { path, ...at }),
+      styleCompletions(file, at, (mark) => index.styleNames(worktree, mark)).catch(() => []),
+    ]);
+    if (styles.length === 0) return found;
+    return {
+      incomplete: found?.incomplete ?? false,
+      items: [...styles, ...(found?.items ?? [])],
+    };
+  });
   // The item as the server gave it, kept by the UI: only the server reads it.
   connection.onRequest('lsp.prepareCalls', (params) =>
     servers.prepareCalls(text(params, 'worktree'), fileOf(params), placeOf(params)),
@@ -584,13 +631,25 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('lsp.inlays', (params) =>
     servers.inlays(text(params, 'worktree'), fileOf(params)),
   );
-  connection.onRequest('lsp.codeVision', (params) =>
-    servers.codeVision(
-      text(params, 'worktree'),
-      fileOf(params),
-      (params as { usages?: unknown }).usages === true,
-    ),
-  );
+  connection.onRequest('lsp.codeVision', async (params) => {
+    const worktree = text(params, 'worktree');
+    const file = fileOf(params);
+    const counted = (params as { usages?: unknown }).usages === true;
+    const found = await servers.codeVision(worktree, file, counted);
+    const rules = counted ? rulesIn(file) : [];
+    if (!found || rules.length === 0) return found;
+    // A rule's by the markup that names it, as its usages show: its server counts its own file's.
+    const at = ({ line, column }: { line: number; column: number }) =>
+      `${String(line)}:${String(column)}`;
+    const names = new Map(rules.map((rule) => [at(rule), rule.name]));
+    const counts = await index
+      .styledCounts(worktree, new Set(names.values()))
+      .catch(() => new Map<string, number>());
+    return found.map((definition) => {
+      const usages = counts.get(names.get(at(definition)) ?? '');
+      return usages === undefined ? definition : { ...definition, usages };
+    });
+  });
   connection.onRequest('lsp.prepareTypes', (params) =>
     servers.prepareTypes(text(params, 'worktree'), fileOf(params), placeOf(params)),
   );
@@ -1788,13 +1847,17 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('git.commit', async (params) => {
     const worktree = text(params, 'path');
     const message = text(params, 'message');
-    const p = params as { files?: unknown; amend?: unknown; signOff?: unknown };
+    const p = params as { files?: unknown; amend?: unknown; signOff?: unknown; author?: unknown };
     if (!Array.isArray(p.files) || !p.files.every((f) => typeof f === 'string')) {
       throw new ResponseError(ErrorCodes.InvalidParams, 'files must be a list of paths');
     }
     const files = new Set(p.files);
     const changes = (await listChanges(worktree, git)).filter((c) => files.has(c.path));
-    const options = { amend: p.amend === true, signOff: p.signOff === true };
+    const options = {
+      amend: p.amend === true,
+      signOff: p.signOff === true,
+      ...(p.author === undefined ? {} : { author: text(params, 'author') }),
+    };
     await commit(worktree, changes, message, options, git);
     return listChanges(worktree, git);
   });

@@ -51,6 +51,7 @@ import { projectTarget, projectTargets } from './project.js';
 import { formatBriefDate, formatCommitDate } from './dates.js';
 import type { LogCommit } from './git-log.js';
 import { COMMIT_OPTIONS, commitChecks, setupCommitOptions, type Finding } from './commit-checks.js';
+import { chooseAuthor } from './commit-author.js';
 import { compareRefs } from './compare-branches.js';
 import { sessionOf } from './agents.js';
 import { sessionName, sessionShown } from './sessions.js';
@@ -322,6 +323,8 @@ interface Changes {
   /** The commit message being written, and whether it amends the last commit. */
   message: Signal<string>;
   amend: Signal<boolean>;
+  /** Who the next commit is by, `Name <email>`; empty for the user git commits as. */
+  author: Signal<string>;
   /** Amend's message, and the one it replaced: put back if Amend is turned off before an edit. */
   amended: { before: string; message: string } | undefined;
   /** What the last Commit's checks found, for which it didn't: the next one does, if it's the same. */
@@ -588,7 +591,8 @@ function made(worktree: string): Changes {
       const [listed, readTurns, readIgnored, ...changed] = (await Promise.all([
         host.request('git.changes', { path: worktree }),
         host.request('agent.turns', { path: worktree }),
-        ignoredToo ? host.request('git.ignored', { path: worktree }) : [],
+        // Shown or not, for the names' colours: 4 to 6 ms, with 10,000 files too (measured).
+        host.request('git.ignored', { path: worktree }),
         ...open.map(readWork),
       ])) as [Change[], Turn[], string[], ...SessionChange[][]];
       const unsaved = unsavedFiles();
@@ -608,6 +612,7 @@ function made(worktree: string): Changes {
         readChanges,
         readTurns,
         readIgnored,
+        ignoredToo,
         open,
         changed,
         byDirectory.peek(),
@@ -619,8 +624,8 @@ function made(worktree: string): Changes {
         (change) => change.status !== 'untracked' && change.status !== 'conflict',
       );
       unversioned = readChanges.filter((change) => change.status === 'untracked');
-      ignored = readIgnored.map((path) => ({ path, status: 'ignored' }));
-      setFileStatuses(worktree, readChanges);
+      ignored = ignoredToo ? readIgnored.map((path) => ({ path, status: 'ignored' })) : [];
+      setFileStatuses(worktree, readChanges, readIgnored);
       turns = readTurns;
       // The last active one's open to start with; then as the user leaves them, but for the one
       // whose tab shows (`AgentChangesView`).
@@ -644,6 +649,7 @@ function made(worktree: string): Changes {
       included: new ObservableSet<string>(),
       message,
       amend: signal(false),
+      author: signal(''),
       amended: undefined,
       found: signal<readonly Finding[]>([]),
       refresh: (force = false) => (latestRead = read(force)),
@@ -1089,6 +1095,7 @@ async function commit(changes: Changes): Promise<boolean> {
   );
   const message = changes.message.peek();
   const amend = changes.amend.peek();
+  const author = changes.author.peek();
   const noFiles = files.length === 0 && !amend;
   const noMessage = message.trim() === '';
   if (noFiles || noMessage) {
@@ -1123,12 +1130,15 @@ async function commit(changes: Changes): Promise<boolean> {
       message,
       amend,
       signOff: globalSettings.get('commit.signOff') === true,
+      ...(author === '' ? {} : { author }),
     });
     saveDraft(changes.path, '');
     messagesOf(changes.path).remember(message);
     batch(() => {
       changes.message.set('');
       changes.amend.set(false);
+      // For the one commit: the next is the user's own again.
+      changes.author.set('');
       changes.amended = undefined;
       changes.found.set([]);
     });
@@ -1383,6 +1393,17 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
     enabled: (c) => here(c) && current() !== undefined,
     run: () => flipAmend(current() as Changes).catch(fail('Couldn’t Read the Last Commit')),
   });
+  commands.register({
+    id: 'changes.author',
+    label: 'Author',
+    dialog: true,
+    enabled: () => current() !== undefined,
+    run: () => {
+      const { path, author } = current() as Changes;
+      return chooseAuthor(hostFor(path) as Host, path, author);
+    },
+  });
+  menus.contribute({ menu: COMMIT_OPTIONS, item: { command: 'changes.author' }, group: '0' });
   commands.register({
     id: 'changes.refresh',
     label: '&Refresh',
@@ -2550,6 +2571,22 @@ function CommitPanel(props: { changes: Changes; services: MenuServices }): Node 
           </p>
         ));
       }}
+      {() =>
+        changes.author.get() === '' ? null : (
+          <p class="playground-commit__found" role="status">
+            {`Author: ${changes.author.get()}`}{' '}
+            <button
+              type="button"
+              class="playground-link"
+              on:click={() => {
+                changes.author.set('');
+              }}
+            >
+              Reset
+            </button>
+          </p>
+        )
+      }
       <div class="playground-commit__buttons">
         <button
           type="button"

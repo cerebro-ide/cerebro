@@ -2046,6 +2046,7 @@ describe('Commit', () => {
     try {
       await userEvent.click(options());
       expect(await menuItems()).toEqual([
+        'Author…',
         'Sign-off Commit',
         'Reformat Code',
         'Optimize Imports',
@@ -2086,6 +2087,88 @@ describe('Commit', () => {
         globalSettings.layers.global.reset(`commit.${id}`);
       }
     }
+  });
+
+  describe('by someone else, as its options’ Author', () => {
+    const field = () => document.querySelector<HTMLInputElement>('[aria-label="Author"]');
+    const suggested = () =>
+      [...document.querySelectorAll('.playground-git-branch__suggestion')].map(
+        (s) => s.textContent,
+      );
+    const shown = () => found().filter((line) => line.startsWith('Author'));
+    const ada = { name: 'Ada', email: 'ada@x' };
+    const me = { name: 'Me', email: 'me@x' };
+    const ask = async () => {
+      await userEvent.click(
+        document.querySelector('[aria-label="Show Commit Options"]') as Element,
+      );
+      await userEvent.click(menuItem('Author…'));
+      await expect.poll(field).not.toBeNull();
+    };
+    const start = async () => {
+      await changesView();
+      await expect.poll(rows).toHaveLength(9);
+      await ask();
+    };
+    afterEach(() => {
+      delete host.answers['git.authors'];
+    });
+
+    it('is one of the authors, for one commit', async () => {
+      host.answers['git.authors'] = () => ({ authors: [me, ada], me });
+      await start();
+      await expect.poll(() => field()?.placeholder).toBe('Me <me@x>');
+      await userEvent.keyboard('AD');
+      expect(suggested()).toEqual(['Ada <ada@x>']);
+      await userEvent.click(
+        document.querySelector('.playground-git-branch__suggestion') as Element,
+      );
+      await userEvent.keyboard('{Enter}');
+      await expect.poll(shown).toEqual(['Author: Ada <ada@x> Reset']);
+      await userEvent.type(message(), 'm');
+      await userEvent.click(commitButton());
+      await expect.poll(() => host.params('git.commit')).toMatchObject([{ author: 'Ada <ada@x>' }]);
+      await expect.poll(shown).toEqual([]);
+    });
+
+    it('is the user again once reset, or chosen; as it was once cancelled', async () => {
+      host.answers['git.authors'] = () => ({ authors: [me, ada], me });
+      await start();
+      await userEvent.keyboard('Bo <bo@x>{Enter}');
+      await expect.poll(shown).toEqual(['Author: Bo <bo@x> Reset']);
+      await ask();
+      expect(field()?.value).toBe('Bo <bo@x>');
+      await userEvent.keyboard('x{Escape}');
+      await expect.poll(field).toBeNull();
+      expect(shown()).toEqual(['Author: Bo <bo@x> Reset']);
+      await ask();
+      await expect.poll(() => field()?.placeholder).toBe('Me <me@x>');
+      await userEvent.keyboard('Me <me@x>{Enter}');
+      await expect.poll(shown).toEqual([]);
+      await ask();
+      await userEvent.keyboard('Bo{Enter}');
+      await expect.poll(shown).toEqual(['Author: Bo Reset']);
+      await userEvent.click(button('Reset'));
+      expect(shown()).toEqual([]);
+    });
+
+    it('is typed whole where the authors can’t be read, or none is set', async () => {
+      const failed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      host.answers['git.authors'] = () => {
+        throw new Error('no');
+      };
+      await start();
+      await expect.poll(() => failed.mock.calls.length).toBe(1);
+      failed.mockRestore();
+      expect(field()?.placeholder).toBe('Name <email>');
+      await userEvent.keyboard('{Escape}');
+      await expect.poll(field).toBeNull();
+      host.answers['git.authors'] = () => ({ authors: [ada] });
+      await ask();
+      await userEvent.keyboard('a');
+      await expect.poll(suggested).toEqual(['Ada <ada@x>']);
+      await userEvent.keyboard('{Escape}');
+    });
   });
 
   describe('changing the files first, as its options ask', () => {

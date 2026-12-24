@@ -111,6 +111,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The installer (2026-12-22)](#the-installer-2026-12-22): electron-builder; NSIS for Windows, a disk image for macOS, an AppImage for Linux; unsigned for now; made and tested by a workflow run by hand
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
+- [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
@@ -1901,8 +1902,13 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   number are claims, from memory.
   - **Reformat Code and Optimize Imports** (added 2026-12-24), off to start with: they change the
     files before the checks look at them; see "Actions on Save".
-- **Not yet:** partial commits (lines or chunks) and changelists; the commit options' Author, and the
-  check that runs tests.
+- **Author…** (added 2026-12-24), first in the commit options, as WebStorm's Author field (from memory, a
+  claim): who the next commit is by, for a colleague's work or an agent's under a name of its own; the
+  repository's authors are suggested as it's typed. Empty is the user git commits as, who is always
+  the committer (git's `--author`). Claude's, open to change: a dialog, as menus hold no fields; it's
+  shown above the buttons, with Reset, so a commit isn't by someone else unseen; and it's for one
+  commit. A name alone is found by git among the authors, or the commit fails, saying so.
+- **Not yet:** partial commits (lines or chunks) and changelists; the check that runs tests.
 
 ## Changing keys on the Keymap page (2026-11-01)
 
@@ -2250,8 +2256,24 @@ editor, they give more. Claude's choices, open to change.
     at the page's top.
   - **Not yet:** what a script loaded by `<script src>` declares; inlay hints, folding, call and type
     hierarchies and formatting by TypeScript in a page.
+- **From a class to its styles** (added 2026-12-24): Go to Declaration, a Ctrl+click and Quick Definition
+  on a class or an id in HTML's and JSX's `class`, `className` and `id` go to the rules that name it, or
+  list them by their selectors, as WebStorm's (from memory, a claim). JSX's strings within braces count
+  too (`className={open ? 'a' : 'b'}`), in `.js` files as well.
+  - The shared index has them, from the project's CSS, SCSS, Less and pages' `<style>`s, so all of the
+    project's style sheets are looked in, imported or not. Go to Symbol finds them too.
+  - Found by a scan of Cerebro's own (`selectors.ts`): **rejected, tree-sitter's CSS grammar,** a new
+    dependency that knows neither SCSS nor Less, where a nested `&__title` names a class written
+    nowhere whole. A name put together from a variable (`.item-#{$size}`) is left out.
+  - The host answers before the language server, and asks it when no rule names the class.
+  - **And back:** a rule's usages are where markup names its class or id, by Find Usages, Ctrl+B on it
+    and the count over it. That count was the CSS server's, of the style sheet's own mentions. Other
+    rules that name it aren't among them (Claude's choice, open to change), so none means that no
+    markup names it as it's written: one put together in code isn't seen.
+  - **Completion** in those attributes offers the project's classes, or ids in `id`, each with the style
+    sheet it's from, before what the language server gives.
+  - **Not yet:** CSS modules' `styles.title`; in JSX, only the part of a name between hyphens is underlined, as its words go.
 - **Not yet:**
-  - A class's styles from a `class` attribute.
   - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.
 
@@ -4175,8 +4197,10 @@ IntelliJ's line bookmarks, which WebStorm has. Claude's choices, open to change.
   system's trash, as IntelliJ does by default (GeneralSettings' `deleteToBin`, true). The view is
   read again, and the tabs of what's gone close as files deleted outside Cerebro do. It's the
   desktop app's (Electron's `shell.trashItem`): a remote host's files can't go to this machine's
-  trash, which is for remote mode to settle. Not yet: IntelliJ's Safe Delete for code files (its
-  usage search), and the worktree itself. Several rows at once since 2026-11-23 (decision "Several
+  trash, which is for remote mode to settle. With "Safe delete (with usage search)" ticked (added
+  2026-12-24, WebStorm's from memory, a claim), what refers to it from outside is looked for first,
+  as Find Usages does, and shown or deleted all the same as one chooses ("Usages Detected"). On to
+  start with, then as last left: Claude's choices, open to change. Not yet: the worktree itself. Several rows at once since 2026-11-23 (decision "Several
   rows selected in a tree"). So is Rename (added 2026-11-14),
   before Bookmarks, as IntelliJ's `RenameElement`, and on Rename's key while the view has the focus:
   it's the editor's Rename command, so each keymap's keys and a change to them serve both (measured
@@ -4229,8 +4253,8 @@ IntelliJ's line bookmarks, which WebStorm has. Claude's choices, open to change.
   without modifiers, lets it go, nothing else done with the key (PsiCopyPasteManager's
   EscapeHandler). Not yet: several files at once; the directory field's
   history, completion and folder chooser; the paths shortened as IntelliJ's (`shortenPath`); and
-  the Move dialog's Preview. IntelliJ's menu's Find Usages isn't in it yet
-  (Compare With is, see Comparing files).
+  the Move dialog's Preview. Find Usages is in its menu since
+  2026-12-24 (decision "Find Usages in the Find window").
 - **Delete, and a menu, in the Bookmarks window** (added 2026-12-22, from Claude's own look over the
   trees; Ido: "just go on"): Delete, on its key or from the menu, takes away the bookmarks of every
   row selected, a file's lines' with it, and the row in the first one's place is selected, the
@@ -4911,6 +4935,11 @@ from memory: its help pages couldn't be read that day.
   highlights: 25 ms for 41 files, measured); a call is a name with a `(` after it, and an import a line
   that is one, so a name on its own line in an import of several lines counts as a read.
   By name, without a server, none is a write.
+- **A file's or a folder's** (added 2026-12-24), from the Project view's menu or its key there: who
+  imports it. They're the places renaming it would change (LSP's `workspace/willRenameFiles`, which
+  only asks: nothing's renamed), so an import by an alias or without the extension counts. Where the
+  servers know of none, as for an image, a style sheet or a page's `<script src>`, they're the lines
+  with the file's name, "by name" in the title. Its own mentions of itself aren't usages.
 - **Not yet:** Find Usages' own options.
 
 ## Every file's diff in one tab (2026-12-23)
@@ -5958,6 +5987,21 @@ sessions belong to the project, many to it, each knowing where it's working now.
 - **Not yet** (the design's, to come): the usage limits (the status line's alone); the
   state of sessions started outside Cerebro (no hooks of its own reach them; Session History finds
   them, 2026-12-23).
+
+## Paired brackets and quotes (2026-12-24)
+
+WebStorm's Smart Keys, which the editor had none of. What WebStorm does here is from memory, a claim.
+Claude's choices, open to change.
+
+- **A bracket or a quote puts in the one that closes it,** the caret between them: CodeMirror's
+  `closeBrackets`, by each language's own pairs. The closing one is typed over, Backspace takes both of
+  an empty pair, and with a selection the pair goes around it. An apostrophe within a word stays alone.
+- **Settings → Editor → General → Smart Keys:** Insert paired brackets and Insert pair quote, both on
+  to start with.
+- **In a diff's edited side and a merge's result too,** as in an editor.
+- **Parameter Info** still shows after a call's `(`, now that its `)` comes with it.
+- **Not yet:** the page's other settings (surrounding a
+  selection as a choice of its own, a tag's closing one, which CodeMirror always puts in).
 
 ## Tabs kept open when switching (2026-12-22)
 
@@ -8866,8 +8910,9 @@ The POC's second step: the worktree's changed files, each opening its diff in an
   - A folder with changed files in it is coloured too with Settings → Version Control → "Highlight
     directories that contain modified files in the Project tree", off to start with (IntelliJ's words
     and default from memory, a claim).
-  - **Not yet:** an ignored file's tab in its colour; the colours of other worktrees than the active
-    one's, which are as last read.
+  - An ignored file's too (added 2026-12-24), on its tab and in the lists: what git ignores is read
+    with the changes, shown in the Commit window or not (4 to 6 ms, on 10,000 files too, measured).
+  - **Not yet:** the colours of other worktrees than the active one's, which are as last read.
 - **A diff tab** is the file's path marked `diff:`; it reads both sides through the host when it
   shows (`git.diff`), so it's current each time it's switched to.
 - **From a diff to the code** (added 2026-11-02, the next stage's second item): Jump to Source (F4,

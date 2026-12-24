@@ -9,7 +9,9 @@ import {
   BATCH,
   indexWorktree,
   languageOf,
+  styleNames,
   symbols,
+  usageCounts,
   usages,
   type Git,
 } from '../src/index.js';
@@ -32,6 +34,8 @@ describe('languageOf', () => {
     expect(languageOf('a.py')).toBe('python');
     expect(languageOf('a.sh')).toBe('bash');
     expect(languageOf('a.bash')).toBe('bash');
+    expect(languageOf('a.scss')).toBe('css');
+    expect(languageOf('a.html')).toBe('html');
     expect(languageOf('a.md')).toBeUndefined();
   });
 });
@@ -69,6 +73,44 @@ describe('BlobIndex', () => {
     // Every place a name appears, definitions included.
     expect(blob.identifiers.get('Shape')).toEqual([0, 13, 8, 21]);
     expect(blob.identifiers.get('area')).toEqual([2, 2, 8, 43]);
+  });
+
+  it('has a style sheet’s and a page’s selectors for definitions', () => {
+    const selector = { name: '.a', kind: 'selector', line: 0 };
+    expect(index.parse('.a { }', 'css')).toEqual({
+      definitions: [{ ...selector, column: 0 }],
+      identifiers: new Map(),
+    });
+    expect(index.parse('<style>.a { }</style>\n\n<p class="a b"><p class="a">', 'html')).toEqual({
+      definitions: [{ ...selector, column: 7 }],
+      identifiers: new Map([
+        ['.a', [2, 10, 2, 25]],
+        ['.b', [2, 12]],
+      ]),
+    });
+    // With the code's own names.
+    const { identifiers } = index.parse('const a = <p\n  className="a" />;', 'tsx');
+    expect([identifiers.get('a'), identifiers.get('.a')]).toEqual([
+      [0, 6],
+      [1, 13],
+    ]);
+  });
+
+  it('gives the classes or ids style sheets have, by name, each file once', () => {
+    index.add('one', () => '.b { } .a, #c { } .a { }', 'css');
+    index.add('two', () => '.a { }', 'css');
+    index.add('code', () => 'class A {}', 'typescript');
+    const files = new Map([
+      ['1.css', 'one'],
+      ['2.css', 'two'],
+      ['a.ts', 'code'],
+      ['new.css', 'not parsed'],
+    ]);
+    expect([...styleNames(index, files, '.')]).toEqual([
+      ['.a', ['1.css', '2.css']],
+      ['.b', ['1.css']],
+    ]);
+    expect([...styleNames(index, files, '#')]).toEqual([['#c', ['1.css']]]);
   });
 
   it('parses TSX and JavaScript', () => {
@@ -249,6 +291,12 @@ describe('a worktree', () => {
       { path: 'src/shape.ts', line: 0, column: 13 },
     ]);
     expect(usages(index, files, 'nothing')).toEqual([]);
+    expect(usageCounts(index, files, new Set(['Shape', 'nothing']))).toEqual(
+      new Map([
+        ['Shape', 3],
+        ['nothing', 0],
+      ]),
+    );
   });
 });
 

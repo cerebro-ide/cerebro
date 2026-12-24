@@ -30,8 +30,8 @@ export interface Signatures {
   active: number;
 }
 
-/** Asks what's called at a place; nothing outside a call. */
-export type AskSignatures = (at: Place) => Promise<Signatures | null | undefined>;
+/** Asks what's called at a place, given the text as the editor has it; nothing outside a call. */
+export type AskSignatures = (text: string, at: Place) => Promise<Signatures | null | undefined>;
 
 /**
  * How long after a `(` or `,` is typed it shows: IntelliJ's "Show parameter info popup in
@@ -84,13 +84,13 @@ const shown = StateField.define<Tooltip | null>({
   provide: (field) => showTooltip.from(field),
 });
 
-/** Whether an edit typed a call's `(` or a `,`. */
+/** Whether an edit typed a call's `(`, its `)` put in with it or not, or a `,`. */
 function typedOpener(update: ViewUpdate): boolean {
   return update.transactions.some((tr) => {
     if (!tr.isUserEvent('input.type')) return false;
     let typed = false;
     tr.changes.iterChanges((_from, _to, _at, _end, text) => {
-      if (/[(,]$/.test(text.toString())) typed = true;
+      if (/(?:[(,]|\(\))$/.test(text.toString())) typed = true;
     });
     return typed;
   });
@@ -123,7 +123,8 @@ export function parameterInfo(ask: AskSignatures, delay = PARAMETERS_AFTER): Ext
         const { state } = this.view;
         const head = state.selection.main.head;
         const asked = ++this.asked;
-        void ask(placeAt(state, head)).then((found) => {
+        // With its text: it asks as the view updates, before the file's document has the edit.
+        void ask(state.doc.toString(), placeAt(state, head)).then((found) => {
           const now = this.view.state;
           if (asked !== this.asked || now.doc !== state.doc || now.selection.main.head !== head) {
             return;

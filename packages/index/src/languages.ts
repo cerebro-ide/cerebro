@@ -1,6 +1,7 @@
 // The languages the index parses, with tree-sitter's WASM grammars: TypeScript, TSX and JavaScript,
-// as the spike measured them (spike-multi-worktree.md), Python and Bash. The other target languages
-// (JSON, YAML, CSS, HTML, Markdown) have no definitions or identifiers to navigate by name.
+// as the spike measured them (spike-multi-worktree.md), Python and Bash. Style sheets, and pages for
+// their `<style>`s, are scanned for the classes and ids they style (selectors.ts). The other target
+// languages (JSON, YAML, Markdown) have no definitions or identifiers to navigate by name.
 //
 // Definitions come from each grammar's own tags query, plus the definitions name-based navigation
 // needs that those don't cover; identifiers are every name, for usages.
@@ -50,7 +51,10 @@ const bashIdentifiers = `
 (command_name (word) @id)
 `;
 
-export type LanguageId = 'typescript' | 'tsx' | 'javascript' | 'python' | 'bash';
+/** Those parsed by a grammar. */
+export type GrammarId = 'typescript' | 'tsx' | 'javascript' | 'python' | 'bash';
+
+export type LanguageId = GrammarId | 'css' | 'html';
 
 export interface LanguageSpec {
   wasm: string;
@@ -58,7 +62,7 @@ export interface LanguageSpec {
   identifiers: string;
 }
 
-export const LANGUAGES: Readonly<Record<LanguageId, LanguageSpec>> = {
+export const LANGUAGES: Readonly<Record<GrammarId, LanguageSpec>> = {
   typescript: {
     wasm: join(tsDir, 'tree-sitter-typescript.wasm'),
     tags: jsTags + tsTags + extraDefinitions,
@@ -98,6 +102,11 @@ const EXTENSIONS: Readonly<Record<string, LanguageId>> = {
   '.py': 'python',
   '.sh': 'bash',
   '.bash': 'bash',
+  '.css': 'css',
+  '.scss': 'css',
+  '.less': 'css',
+  '.html': 'html',
+  '.htm': 'html',
 };
 
 /** The language of a file by its extension, if the index parses it. */

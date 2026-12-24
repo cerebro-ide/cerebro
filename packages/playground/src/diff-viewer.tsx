@@ -32,7 +32,7 @@ import { ImageDiff, type ImageDiffMode } from '@cerebro-ide/ui-image';
 import { icon } from './icons.js';
 import { imageType } from './images.js';
 import { notesInDiff, settleNotes } from './review-notes.js';
-import { globalSettings } from './settings.js';
+import { globalSettings, pairsTyped } from './settings.js';
 import { todosFound } from './todo-words.js';
 
 /** The settings, kept between sessions. */
@@ -529,6 +529,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
       fontSize: props.fontSize,
       tabSize: props.tabSize,
       todos: todosFound,
+      pairs: () => pairsTyped(globalSettings),
       collapse: () => collapse.get() && contextLines() !== undefined,
       context: () => contextLines() ?? 0,
       ignore: () => ignore.get(),

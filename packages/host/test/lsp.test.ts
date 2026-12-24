@@ -806,7 +806,9 @@ describe('rename', () => {
 
   it('asks a server nothing before a file’s renamed when it names no files', async () => {
     writeFileSync(file.path, file.text);
-    expect(await pool([fake('links')]).willRename(root, file.path, `${root}/b.fake`)).toBeNull();
+    const servers = pool([fake('links')]);
+    expect(await servers.willRename(root, file.path, `${root}/b.fake`)).toBeNull();
+    expect(await servers.fileUsages(root, file.path)).toBeNull();
   });
 
   it('changes nothing before a file’s renamed when its server fails to answer', async () => {
@@ -1325,6 +1327,10 @@ describe('TypeScript 7’s server', () => {
     const servers = pool(undefined, { patience: 60_000 });
     // Open, so the server has the project loaded, as the editor has it.
     servers.open(project, user);
+    // Where it's referred to, by the same: nothing's renamed.
+    expect(await servers.fileUsages(project, `${project}/sums.ts`)).toEqual([
+      { path: user.path, line: 0, column: 21, length: 6 },
+    ]);
     const edits = await servers.willRename(project, `${project}/sums.ts`, `${project}/adds.ts`);
     expect(edits).toEqual([
       {

@@ -51,6 +51,7 @@ import { changesTo } from './document.js';
 import { kept } from './kept.js';
 import { shownFile } from './format.js';
 import { languageFor } from './languages.js';
+import { pairing } from './pairs.js';
 import { todoMarks } from './todos.js';
 import { readsFile } from './diff-reading.js';
 import { findAndReplace } from './find.js';
@@ -254,6 +255,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
   const configure = (): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
+    props.pairs ? pairing(props.pairs()) : [],
     textSize(props.fontSize?.()),
     appearance(props, numbers),
     around(),

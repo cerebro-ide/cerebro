@@ -166,3 +166,4 @@ export { CHANGES_AFTER, changedLines, type ChangedLines, type Committed } from '
 export type { LineNote, NoteEvents, NotePlace } from './notes.js';
 export { followLines } from './diff-notes.js';
 export type { DiffNotesProps, NoteDraft } from './diff-notes.js';
+export type { Pairs } from './pairs.js';

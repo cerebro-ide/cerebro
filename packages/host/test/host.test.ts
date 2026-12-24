@@ -171,6 +171,7 @@ describe('language servers', () => {
       renaming: vi.fn(() => Promise.resolve(null)),
       rename: vi.fn(() => Promise.resolve(null)),
       willRename: vi.fn(() => Promise.resolve(null)),
+      fileUsages: vi.fn(() => Promise.resolve(null)),
       completionDetails: vi.fn(() => Promise.resolve({ edits: [] })),
       codeVision: vi.fn(() => Promise.resolve([])),
       prepareTypes: vi.fn(() => Promise.resolve([])),
@@ -334,6 +335,8 @@ describe('language servers', () => {
       await ui.request('lsp.willRename', { worktree: '/w', path: '/w/a.ts', to: '/w/b.ts' }),
     ).toBeNull();
     expect(servers.willRename).toHaveBeenCalledWith('/w', '/w/a.ts', '/w/b.ts');
+    expect(await ui.request('lsp.fileUsages', { worktree: '/w', path: '/w/a.ts' })).toBeNull();
+    expect(servers.fileUsages).toHaveBeenCalledWith('/w', '/w/a.ts');
     expect(servers.signatures).toHaveBeenCalledWith(
       '/w',
       { path: '/w/b.ts', text: 'x' },
@@ -1342,10 +1345,19 @@ describe('ignored files and rolling back', () => {
       'Message',
     );
     expect(await ui.request('git.lastMessage', { path: '/w' })).toBe('Last');
+    const author = 'Ada <ada@x>';
+    await ui.request('git.commit', { path: '/w', files: ['a.ts'], message: 'm', author });
+    expect(git).toHaveBeenCalledWith(
+      '/w',
+      ['commit', '--only', '--file=-', `--author=${author}`, '--', 'a.ts'],
+      literal,
+      'm',
+    );
     for (const params of [
       { path: '/w', files: ['a.ts'] },
       { path: '/w', files: 'a.ts', message: 'm' },
       { path: '/w', message: 'm' },
+      { path: '/w', files: ['a.ts'], message: 'm', author: 1 },
     ]) {
       await expect(ui.request('git.commit', params)).rejects.toMatchObject({
         code: ErrorCodes.InvalidParams,
