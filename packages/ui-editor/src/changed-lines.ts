@@ -198,16 +198,63 @@ function rollBack(view: EditorView, changes: readonly ChangedLines[]): void {
   });
 }
 
-/** Rollback Lines: the changes on the selections' lines. False where there's none. */
+/** Lines selected, from 0, the last included; `caret` where nothing is. */
+interface Selected {
+  first: number;
+  last: number;
+  caret: boolean;
+}
+
+/**
+ * The part of a change on the lines selected, where each line is one that was added, or has the one
+ * it was: all of it from a caret, and where the lines were as many as others.
+ */
+function selectedOf(change: ChangedLines, on: readonly Selected[]): ChangedLines[] {
+  const { start1, end1, start2, end2 } = change;
+  const added = start1 === end1;
+  if (on.some(({ caret }) => caret) || (!added && end1 - start1 !== end2 - start2)) return [change];
+  const parts: ChangedLines[] = [];
+  for (let line = start2; line < end2; line++) {
+    if (!on.some(({ first, last }) => first <= line && line <= last)) continue;
+    const before = parts.at(-1);
+    if (before?.end2 === line) {
+      before.end2++;
+      if (!added) before.end1++;
+      continue;
+    }
+    const was = added ? start1 : start1 + line - start2;
+    parts.push({
+      ...change,
+      start1: was,
+      end1: added ? was : was + 1,
+      start2: line,
+      end2: line + 1,
+    });
+  }
+  return parts;
+}
+
+/**
+ * Rollback Lines: the changes the selections are on, or the lines of them that are selected. False
+ * where there's none.
+ */
 export const rollBackLines: Command = (view) => {
   const { doc, selection } = view.state;
-  const on = selection.ranges.map(({ from, to }) => ({
-    first: doc.lineAt(from).number - 1,
-    last: doc.lineAt(to).number - 1,
-  }));
-  const changes = changesOf(view.state).filter((change) =>
-    on.some(({ first, last }) => lineOf(change, doc) <= last && endOf(change, doc) > first),
-  );
+  const on = selection.ranges.map(({ from, to, empty }): Selected => {
+    const last = doc.lineAt(to);
+    return {
+      first: doc.lineAt(from).number - 1,
+      // One that ends as a line starts has none of it.
+      last: last.number - (!empty && to === last.from ? 2 : 1),
+      caret: empty,
+    };
+  });
+  const changes = changesOf(view.state).flatMap((change) => {
+    const here = on.filter(
+      ({ first, last }) => lineOf(change, doc) <= last && endOf(change, doc) > first,
+    );
+    return here.length > 0 ? selectedOf(change, here) : [];
+  });
   if (changes.length === 0) return false;
   rollBack(view, changes);
   return true;

@@ -5379,12 +5379,15 @@ change.
   closes it.
 - **Next Change, Previous Change** (Ctrl+Alt+Shift+Down and Up, in the Navigate menu) go from the
   caret and show the same popup. **Rollback Lines** (Ctrl+Alt+Z) puts back the changes the
-  selection touches, as one edit, which Undo names. The keys are IntelliJ's from memory, a claim;
-  VS Code's keymap on Linux and Visual Studio's have other uses for the first two, so none there.
+  caret or the selection is on, as one edit, which Undo names; of a change, only the lines selected
+  (added 2026-12-24), where each was added or has the one it was: a part of what an agent wrote is
+  turned down so. Where the lines were more or fewer, it's all of the change, as from a caret. The
+  keys are IntelliJ's from memory, a claim; VS Code's keymap on Linux and Visual Studio's have other
+  uses for the first two, so none there.
 - **Settings → Version Control** has WebStorm's three, in its words: Highlight modified lines in the
   gutter (on), in error stripe on the scrollbar (on), and lines with whitespace-only modifications
   in a different color (off). The defaults are a claim.
-- **Not yet:** rolling back part of a change; the popup's highlighting of words turned on and off;
+- **Not yet:** the popup's highlighting of words turned on and off;
   marks in a diff's editor.
 
 ## Icons per file type (2026-12-23)
