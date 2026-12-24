@@ -4619,6 +4619,7 @@ describe('context actions', () => {
       "Typo: Rename to 'hello'",
       "Typo: Rename to 'help'",
       "Save 'helo' to dictionary",
+      "Save 'helo' to project dictionary",
     ]);
     await userEvent.keyboard('{Enter}');
     await expect.poll(() => code()?.textContent).toContain('const hello = 1;');

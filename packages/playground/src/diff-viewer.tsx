@@ -37,7 +37,7 @@ import { notesInDiff, settleNotes } from './review-notes.js';
 import { globalSettings, pairsTyped } from './settings.js';
 import { chooseAction, type ContextAction } from './context-actions.js';
 import { lintActions, lintFixed, withLinter } from './linters.js';
-import { misspelled, typoActions } from './spelling.js';
+import { misspelledIn, typoActions } from './spelling.js';
 import { coverageOf } from './test-coverage.js';
 import { withEdits } from './tidy.js';
 import { todosFound } from './todo-words.js';
@@ -407,6 +407,8 @@ export function setupDiffViewer(services: MenuServices, files?: DiffFiles, move?
 
 export interface DiffViewerProps {
   services: MenuServices;
+  /** Whose project's words aren't typos; undefined with none open. */
+  worktree: string | undefined;
   path: string;
   original: string;
   text: string;
@@ -538,7 +540,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
       fontSize: props.fontSize,
       tabSize: props.tabSize,
       todos: todosFound,
-      typos: () => misspelled.get(),
+      typos: () => misspelledIn(props.worktree),
       ...(props.coverage ? { coverage: props.coverage } : {}),
       pairs: () => pairsTyped(globalSettings),
       collapse: () => collapse.get() && contextLines() !== undefined,
@@ -680,8 +682,8 @@ export const fileActions = (
   }: {
     /** For a typo in a name where it's declared: renames it, everywhere. Default: changed there. */
     rename?: (asked: AskedAt, name: string) => void;
-    /** For a typo: takes a word for right. Default: here. */
-    accept?: (word: string) => void;
+    /** For a typo: takes a word for right, in the worktree's project alone if given. Default: here. */
+    accept?: (word: string, worktree?: string) => void;
   } = {},
 ): FileActions => {
   // Shown, it's read.
@@ -698,7 +700,8 @@ export const fileActions = (
   return {
     hasContextActions: async (place) => {
       const asked = at(place);
-      if (typoActions(asked).length > 0 || lintActions(asked, worktree).length > 0) return true;
+      if (typoActions(asked, worktree).length > 0 || lintActions(asked, worktree).length > 0)
+        return true;
       return (await found(asked)).length > 0;
     },
     // As the file's own editor lists them (navigation.tsx), made in this one.
@@ -714,7 +717,7 @@ export const fileActions = (
           ...lintActions(asked, worktree, async () => {
             make(await lintFixed(path, asked.text, request));
           }),
-          ...typoActions(asked, renames, accept),
+          ...typoActions(asked, worktree, renames, accept),
         ],
         caret,
       );
@@ -735,7 +738,7 @@ export const serverAsks = (
     navigate: (action: DiffNavigation, word: string, asked: AskedAt) => void;
     /** For a typo: renames what's declared at a place, everywhere; and takes a word for right. */
     rename: (asked: AskedAt, name: string) => void;
-    accept: (word: string) => void;
+    accept: (word: string, worktree?: string) => void;
   },
 ): Pick<DiffDocument, 'scopes' | 'problems' | 'reading'> => {
   const ask = asking(request, { worktree, path });
@@ -905,6 +908,7 @@ export function FileDiff(props: {
         return (
           <DiffViewer
             services={props.services}
+            worktree={worktree}
             path={props.path}
             original={state.original}
             text={state.text}

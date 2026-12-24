@@ -60,6 +60,7 @@ function mount(
   const handle = render(
     () => (
       <DiffViewer
+        worktree="/r"
         services={services}
         path="a.txt"
         original={original.join('\n')}

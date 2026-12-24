@@ -143,7 +143,7 @@ import {
 } from './structure-view.js';
 import { currentBranch } from './git-fields.js';
 import { setupLog, showHistory, showInLog } from './git-log.js';
-import { acceptWord, misspelled, sayRefused, setupSpelling, typoActions } from './spelling.js';
+import { acceptWord, misspelledIn, sayRefused, setupSpelling, typoActions } from './spelling.js';
 import { todosFound } from './todo-words.js';
 import { setupTodos, TODO_FILTER, TodoTabs, TodoView } from './todo.js';
 import { GitTabs, GitWindow, setupFileHistory } from './file-history.js';
@@ -3148,12 +3148,12 @@ function Code(props: { path: string; env: string }) {
                       here,
                       caret,
                       state,
-                      typoActions(here, (at, name) => navigation.rename(at, name)),
+                      typoActions(here, props.env, (at, name) => navigation.rename(at, name)),
                     );
                   },
                   hasContextActions: (at: { line: number; column: number }) => {
                     const here = asked(state, at);
-                    return navigation.hasContextActions(here, typoActions(here));
+                    return navigation.hasContextActions(here, typoActions(here, props.env));
                   },
                   usages: (at: { line: number; column: number }) =>
                     navigation.usages(asked(state, at)),
@@ -3240,7 +3240,7 @@ function Code(props: { path: string; env: string }) {
             stickyLines={() => stickyLinesMost(settings)}
             tabSize={() => tabSizeFor(props.path, settings)}
             todos={todosFound}
-            typos={() => misspelled.get()}
+            typos={() => misspelledIn(props.env)}
             indent={indent}
             detectIndent={() =>
               detecting(settings) && !declined.has(props.path) && !indentSaid(props.path)

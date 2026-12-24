@@ -32,7 +32,7 @@ import { stateOf } from './repository-state.js';
 import { changesIn } from './server-changes.js';
 import { pairsTyped, settingsFor } from './settings.js';
 import { refreshAll } from './shelf.js';
-import { misspelled } from './spelling.js';
+import { misspelledIn } from './spelling.js';
 import { todosFound } from './todo-words.js';
 import { editorFontSize } from './viewing.js';
 
@@ -375,7 +375,7 @@ async function mergeFile(
               text: () => control.get()?.text(),
             })}
             elsewhere={() => [changesIn(worktree), lintersIn(worktree)].join()}
-            typos={() => misspelled.get()}
+            typos={() => misspelledIn(worktree)}
             control={(given) => {
               if (settings.get('diff.merge.autoApplyNonConflicting') === true) {
                 given.applyNonConflicting('all');

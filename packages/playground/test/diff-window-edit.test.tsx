@@ -323,6 +323,7 @@ describe('a diff window of a file as it is', () => {
     expect(await titles(0, right5)).toEqual([
       "Typo: Change to 'spelling'",
       "Save 'speling' to dictionary",
+      "Save 'speling' to project dictionary",
     ]);
     await userEvent.keyboard('{Escape}');
     // Its bulb, with the errors' counts.

@@ -239,6 +239,7 @@ export function setupCompareFiles(services: MenuServices, setup: CompareSetup): 
           <div class="playground-compare-clipboard">
             <DiffViewer
               services={services}
+              worktree={active()?.id}
               path={path}
               original={clipboard}
               text={text}

@@ -548,11 +548,12 @@ registry.register({
 registry.register({
   id: 'editor.spelling.words',
   title: 'Accepted words',
-  description: 'Never typos, in either case. Save to dictionary, at a typo, adds one.',
+  description:
+    'Never typos, in either case. Save to dictionary, at a typo, adds one. A project’s are added to those of every project.',
   page: 'editor/spelling',
   type: 'string',
   default: '',
-  scopes: ['global'],
+  scopes: ['global', 'repo'],
 });
 // WebStorm's page (its documentation, "TODO comments"), of words here where its are patterns.
 registry.register({

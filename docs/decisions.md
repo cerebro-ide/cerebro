@@ -4976,7 +4976,12 @@ memory, a claim.
 - **The mark** is a green wave, apart from errors' and warnings', and the pointer on it says "Typo: In
   word '…'". Alt+Enter offers the checker's suggestions, and Save to dictionary. In a name where
   it's declared, a suggestion renames it everywhere, as Rename does, so no use of it is left behind.
-- **Settings → Editor → Proofreading:** Check spelling, and the accepted words, for every project.
+- **Settings → Editor → Proofreading:** Check spelling, and the accepted words, for every project or
+  for one.
+- **A project's own dictionary** (added 2026-12-24): Alt+Enter has Save to project dictionary after Save
+  to dictionary, for a word that's right in this project alone. Its words are added to those of every
+  project, where another setting's value would replace it; they're kept as the project's other
+  settings are, shared by its worktrees, not in a file of the repository.
 - **In a diff too** (added 2026-12-24), on the file's side alone: what an agent wrote is mostly read
   there, and what's gone is nothing to mend. Alt+Enter offers there what it does in the file.
 - **A commit message's typos** (added 2026-12-24) are marked too, as WebStorm's commit message
@@ -4992,8 +4997,8 @@ memory, a claim.
   what's in view. The Problems window doesn't list them, nor does the error stripe mark them: what they'd
   bury there is worse than a typo.
 - **In a merge's result too** (added 2026-12-24): marked, counted and gone to (see "Merge conflicts").
-- **Not yet:** names in languages whose grammar doesn't tell a declaration; a
-  project's own dictionary; other languages.
+- **Not yet:** names in languages whose grammar doesn't tell a declaration; other
+  languages.
 
 ## Actions on Save (2026-12-24)
 
