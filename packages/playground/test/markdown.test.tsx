@@ -5,18 +5,20 @@ import { userEvent } from 'vitest/browser';
 import { useProjects } from '../src/environments.js';
 import {
   browse,
-  chooseLayout,
   imageLoader,
   imagePath,
   isMarkdown,
-  isMarkdownTab,
-  layoutOf,
   localPath,
   MarkdownEditor,
-  markdownActions,
-  readKept,
-  setupMarkdown,
 } from '../src/markdown.js';
+import {
+  chooseLayout,
+  isPreviewedTab,
+  layoutOf,
+  previewActions,
+  readKept,
+  setupPreviews,
+} from '../src/previewed-editor.js';
 import { FakeHost, project } from './fakes.js';
 
 const KEY = 'cerebro.markdown.editor';
@@ -26,7 +28,7 @@ const host = new FakeHost({
   'fs.readBytes': ({ path }: { path: string }) => ({ data: btoa(path) }),
 });
 beforeAll(() => {
-  setupMarkdown(commands, () => active);
+  setupPreviews(commands, () => active);
   useProjects([project('/r', host), project('/s', undefined)]);
 });
 
@@ -62,11 +64,13 @@ describe('what a Markdown file’s editor keeps', () => {
 });
 
 describe('a Markdown file', () => {
-  it('is a .md file’s own tab, not its diff’s', () => {
+  it('is a .md file, with a preview in its own tab, not its diff’s, as an SVG', () => {
     expect(isMarkdown('/r/README.MD')).toBe(true);
     expect(isMarkdown('/r/a.ts')).toBe(false);
-    expect(isMarkdownTab('/r/README.md')).toBe(true);
-    expect(isMarkdownTab('diff:/r:/r/README.md')).toBe(false);
+    expect(isPreviewedTab('/r/README.md')).toBe(true);
+    expect(isPreviewedTab('diff:/r:/r/README.md')).toBe(false);
+    expect(isPreviewedTab('/r/icon.svg')).toBe(true);
+    expect(isPreviewedTab('/r/a.ts')).toBe(false);
   });
 });
 
@@ -114,7 +118,7 @@ describe('the layouts', () => {
     editor.className = 'test-editor';
     const container = mount(() => (
       <>
-        <div class="test-actions">{markdownActions(commands, { group: 'g', tab: '/r/d.md' })}</div>
+        <div class="test-actions">{previewActions(commands, { group: 'g', tab: '/r/d.md' })}</div>
         <MarkdownEditor
           path="/r/d.md"
           editor={editor}
@@ -129,7 +133,7 @@ describe('the layouts', () => {
     container.style.cssText = 'position: fixed; inset: 0; width: 800px; height: 400px;';
     const q = (selector: string) => container.querySelector<HTMLElement>(selector);
     const shown = () => ({
-      text: !(q('.playground-markdown__text') as HTMLElement).hidden,
+      text: !(q('.playground-previewed__text') as HTMLElement).hidden,
       preview: q('.cerebro-markdown-preview') !== null,
     });
     /** Drags the splitter by so much down, and across. */
@@ -147,7 +151,7 @@ describe('the layouts', () => {
     expect(shown()).toEqual({ text: true, preview: true });
     expect(button('split').getAttribute('aria-pressed')).toBe('true');
     // Side by side, halves.
-    const text = q('.playground-markdown__text') as HTMLElement;
+    const text = q('.playground-previewed__text') as HTMLElement;
     expect(text.getBoundingClientRect().width).toBeCloseTo(400, 0);
     // Dragged, the share is kept.
     drag(0, -200);
@@ -162,7 +166,7 @@ describe('the layouts', () => {
     await userEvent.click(button('split'));
     const sideBySide = button('split').innerHTML;
     await userEvent.click(button('split'));
-    expect(q('.playground-markdown--vertical')).not.toBeNull();
+    expect(q('.playground-previewed--vertical')).not.toBeNull();
     expect(button('split').innerHTML).not.toBe(sideBySide);
     expect(text.getBoundingClientRect().height).toBeCloseTo(100, 0);
     expect(q('.cerebro-splitter--horizontal')).not.toBeNull();

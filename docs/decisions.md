@@ -2395,8 +2395,13 @@ basic controls like zoom and grid)". As IntelliJ's image editor, from its source
 - **Image files open in an image viewer**, a package of its own (`ui-image`), in place of the
   code editor: PNG, JPEG, GIF, BMP, WebP, ICO and AVIF, the formats the page can show. The host
   gives the file's bytes (`fs.readBytes`, in base64, up to the editor's 10 MB). **Claims:** the
-  list of formats (IntelliJ's are what Java's ImageIO reads); SVG stays text, where IntelliJ shows
-  its text beside a preview.
+  list of formats (IntelliJ's are what Java's ImageIO reads).
+- **An SVG opens as its text beside what it draws** (added 2026-12-24), as IntelliJ's, with the viewer
+  and its toolbar as the preview: Editor, Editor and Preview, or Preview, from the buttons Markdown's
+  tabs have, whose last choice it shares (`previewed-editor.tsx`; Claude's choice, open to change).
+  It's drawn again as the text's typed, zoomed as it was; what's shown stays while the text isn't
+  XML. One without a size is its `viewBox`'s. As an image, it can't run scripts or load anything. Its
+  diff is its text's, and a version at a commit is text alone.
 - **The zoom is IntelliJ's:** an image is fitted as it opens and as its area is resized, until the
   zoom is changed by hand. A small one (under 128x128) is enlarged to about that size, a large one
   shrunk to the area less 2px each side, else shown at 1:1. Zoom In doubles above 1:1 and goes up

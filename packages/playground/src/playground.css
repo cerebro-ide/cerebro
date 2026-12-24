@@ -453,16 +453,17 @@ body,
 }
 
 /* A Markdown file's text and preview, side by side or one above the other (markdown.tsx). */
-.playground-markdown {
+.playground-previewed {
   display: flex;
   height: 100%;
 }
 
-.playground-markdown--vertical {
+.playground-previewed--vertical {
   flex-direction: column;
 }
 
-.playground-markdown__text,
+.playground-previewed__text,
+.playground-previewed > .playground-image,
 .cerebro-documentation,
 .cerebro-markdown-preview {
   flex: 1 1 0;
@@ -471,11 +472,11 @@ body,
 }
 
 /* While both show, the text's share is set (its flex basis); the preview takes the rest. */
-.playground-markdown[data-layout='split'] > .playground-markdown__text {
+.playground-previewed[data-layout='split'] > .playground-previewed__text {
   flex: none;
 }
 
-.playground-markdown__text[hidden] {
+.playground-previewed__text[hidden] {
   display: none;
 }
 

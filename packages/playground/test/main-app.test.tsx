@@ -311,6 +311,17 @@ describe('a repository version’s tab', () => {
     env().editor.close(env().editor.activeGroup.id, tab.id);
     answers.delete('git.fileAt');
   });
+
+  it('shows an SVG’s text beside what it draws', async () => {
+    const path = '/r/src/icon.svg';
+    fileReads(path, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 16"/>');
+    env().editor.open({ id: path, title: 'icon.svg' });
+    await expect
+      .poll(() => document.querySelector('.playground-image__info')?.textContent)
+      .toMatch(/^24x16 SVG /);
+    expect(document.querySelector('.playground-previewed .cerebro-editor-code')).not.toBeNull();
+    env().editor.close(env().editor.activeGroup.id, path);
+  });
 });
 
 describe('a diff tab', () => {
