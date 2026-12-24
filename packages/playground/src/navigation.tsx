@@ -61,7 +61,7 @@ import { active, currentHost, hostFor, workspace, type Host } from './environmen
 import { fileIcon } from './file-icons.js';
 import { symbolIcon } from './icons.js';
 import { chooseAction, type ContextAction } from './context-actions.js';
-import { eslintActions, withEslint } from './eslint.js';
+import { lintActions, withLinter } from './linters.js';
 import { changesSince, openStructure, type FileSymbol, type Inherited } from './structure.js';
 
 interface Located {
@@ -910,19 +910,19 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       }
     },
 
-    /** A file's errors and warnings, from its language server and ESLint; none without them. */
+    /** A file's errors and warnings, from its language server and its linter; none without them. */
     async problems(path: string, text: string, soFar: SoFar): Promise<readonly Problem[] | null> {
       const env = active();
       const host = env ? hostFor(env.id) : undefined;
       if (!env || !host) return null;
       const file = { worktree: env.id, path, text };
       const server = host.request('lsp.problems', file).catch(() => null);
-      return withEslint(host.request.bind(host), file, server as Promise<Problem[] | null>, soFar);
+      return withLinter(host.request.bind(host), file, server as Promise<Problem[] | null>, soFar);
     },
 
     /** Whether anything can be done at the caret, `others` too: the bulb's question. */
     async hasContextActions(asked: Asked, others: readonly ContextAction[] = []): Promise<boolean> {
-      if (others.length > 0 || eslintActions(asked).length > 0) return true;
+      if (others.length > 0 || lintActions(asked).length > 0) return true;
       return ((await ask<ContextAction[]>('lsp.contextActions', asked)) ?? []).length > 0;
     },
 
@@ -940,7 +940,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
     ) {
       const before = doc.text.peek();
       const found = (await ask<ContextAction[]>('lsp.contextActions', asked)) ?? [];
-      const actions: ContextAction[] = [...found, ...eslintActions(asked), ...others];
+      const actions: ContextAction[] = [...found, ...lintActions(asked), ...others];
       // Made in the text it was found for: the server's places are in it.
       const action = await chooseAction(actions, caret);
       if (action && 'run' in action) action.run();

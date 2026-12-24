@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { Connection, ErrorCodes } from '@cerebro-ide/protocol';
-import type { Eslint } from '../src/eslint.js';
+import type { Linters } from '../src/linters.js';
 import { repoFile } from '../src/host.js';
 import { encodeFile } from '../src/encoding.js';
 import { describe, expect, it, onTestFailed, vi, type Mock } from 'vitest';
@@ -88,7 +88,7 @@ function connect(
   rg?: string,
   // A file at a commit: the mocked git's text, as bytes.
   gitBytes: GitBytes = async (cwd, args) => new TextEncoder().encode(await git(cwd, args)),
-  eslint?: Eslint,
+  linters?: Linters,
 ) {
   // eslint-disable-next-line prefer-const -- the two refer to each other
   let host: Connection;
@@ -114,7 +114,7 @@ function connect(
     ...(pty ? { pty } : {}),
     ...(languageServers ? { languageServers } : {}),
     ...(rg ? { rg } : {}),
-    ...(eslint ? { eslint } : {}),
+    ...(linters ? { linters } : {}),
   });
   return { ui, git, stop };
 }
@@ -433,11 +433,11 @@ describe('Prettier', () => {
   });
 });
 
-describe('ESLint', () => {
+describe('ESLint and Stylelint', () => {
   it('is asked whether a file’s project has it, and of a text', async () => {
-    const eslint = {
-      has: vi.fn(() => Promise.resolve(true)),
-      lint: vi.fn(() => Promise.resolve({ problems: [] })),
+    const linters = {
+      has: vi.fn<Linters['has']>(() => Promise.resolve(true)),
+      lint: vi.fn<Linters['lint']>(() => Promise.resolve({ problems: [] })),
       close: vi.fn(),
     };
     const { ui, stop } = connect(
@@ -446,18 +446,26 @@ describe('ESLint', () => {
       undefined,
       undefined,
       undefined,
-      eslint as unknown as Eslint,
+      linters as unknown as Linters,
     );
     const file = { path: '/r/a.js', text: 'x' };
     expect(await ui.request('eslint.has', file)).toBe(true);
     expect(await ui.request('eslint.lint', file)).toEqual({ problems: [] });
     await ui.request('eslint.lint', { ...file, fix: true });
-    expect(eslint.lint.mock.calls).toEqual([
-      ['/r/a.js', 'x', false],
-      ['/r/a.js', 'x', true],
+    const sheet = { path: '/r/a.css', text: 'y' };
+    expect(await ui.request('stylelint.has', sheet)).toBe(true);
+    await ui.request('stylelint.lint', sheet);
+    expect(linters.has.mock.calls).toEqual([
+      ['eslint', '/r/a.js'],
+      ['stylelint', '/r/a.css'],
+    ]);
+    expect(linters.lint.mock.calls).toEqual([
+      ['eslint', '/r/a.js', 'x', false],
+      ['eslint', '/r/a.js', 'x', true],
+      ['stylelint', '/r/a.css', 'y', false],
     ]);
     await stop();
-    expect(eslint.close).toHaveBeenCalled();
+    expect(linters.close).toHaveBeenCalled();
   });
 });
 

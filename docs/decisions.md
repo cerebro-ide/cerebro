@@ -78,7 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
-- [ESLint (2026-12-24)](#eslint-2026-12-24): the project's own, asked about first: its problems with the language server's in editors, diffs and the Problems window; its fixes on Alt+Enter, by Fix ESLint Problems and on save
+- [ESLint and Stylelint (2026-12-24)](#eslint-and-stylelint-2026-12-24): the project's own, asked about first: their problems with the language server's in editors, diffs and the Problems window; their fixes on Alt+Enter, by a command and on save
 - [Typos (2026-12-24)](#typos-2026-12-24): misspelled words marked in comments, strings, declared names and Markdown, by Chromium's own checker; Alt+Enter's suggestions and Save to dictionary; Settings → Editor → Proofreading
 - [Actions on Save (2026-12-24)](#actions-on-save-2026-12-24): Reformat code and Optimize imports as a file's saved, or before a commit, from its language server, off to start with; and on what's selected in the Project view
 - [Files' encodings (2026-12-23)](#files-encodings-2026-12-23): told by a file's bytes, and kept as it's saved; the status bar's menu converts it, or reads it in another
@@ -4848,7 +4848,7 @@ use needs them. Claude's choices below are open to change.
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
 
-## ESLint (2026-12-24)
+## ESLint and Stylelint (2026-12-24)
 
 WebStorm parity: a project's own rules, broken by what an agent (or a person) wrote, are seen while
 reading it. What WebStorm does here, and its words, are from memory, a claim. Claude's choices, open to
@@ -4883,9 +4883,16 @@ change.
   Off), Run for files (WebStorm's glob, a claim), and on save.
 - **Why it can't** (a configuration that throws, a plugin that isn't installed) is said once, in a
   balloon, until it has worked again.
+- **Stylelint too** (added 2026-12-24), for `.css`, `.scss`, `.sass` and `.less` files, all as above:
+  asked about by itself, its own page in Settings (Languages & Frameworks → Style Sheets → Stylelint),
+  Fix Stylelint Problems, and its rules suppressed by its comments (`/* stylelint-disable-next-line … */`).
+  The two are one piece of code, told apart by what each is given. Measured with 18.3.0; a fix for each
+  problem by itself comes from 16.15, a claim, and before that only the whole file's. What's wrong
+  with a rule's options in its configuration is said at the file's top. Where the settings name both for
+  a file (`.vue` given to Stylelint), it's ESLint's (Claude's choice, open to change).
 - **Not yet:** a folder's or
   the whole project's problems; the package or configuration named in Settings; Yarn's Plug'n'Play;
-  the code style taken from ESLint's rules; Stylelint.
+  the code style taken from ESLint's rules; both linters on one file.
 
 ## Typos (2026-12-24)
 

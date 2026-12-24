@@ -35,7 +35,7 @@ import { imageType } from './images.js';
 import { notesInDiff, settleNotes } from './review-notes.js';
 import { globalSettings, pairsTyped } from './settings.js';
 import { chooseAction, type ContextAction } from './context-actions.js';
-import { eslintActions, eslintFixed, withEslint } from './eslint.js';
+import { lintActions, lintFixed, withLinter } from './linters.js';
 import { misspelled, typoActions } from './spelling.js';
 import { coverageOf } from './test-coverage.js';
 import { withEdits } from './tidy.js';
@@ -678,7 +678,7 @@ export const serverAsks = (
   return {
     scopes: (text) => ask('lsp.structure', { text }) as ReturnType<AskScopes>,
     problems: (text, soFar) =>
-      withEslint(
+      withLinter(
         request,
         { worktree, path, text },
         ask('lsp.problems', { text }) as Promise<Problem[] | null>,
@@ -703,7 +703,7 @@ export const serverAsks = (
       },
       hasContextActions: async (place) => {
         const asked = { path, ...at(place) };
-        if (typoActions(asked).length > 0 || eslintActions(asked, worktree).length > 0) return true;
+        if (typoActions(asked).length > 0 || lintActions(asked, worktree).length > 0) return true;
         const found = (await ask('lsp.contextActions', asked)) as ContextAction[] | null;
         return (found ?? []).length > 0;
       },
@@ -722,8 +722,8 @@ export const serverAsks = (
         const action = await chooseAction(
           [
             ...(found ?? []),
-            ...eslintActions(asked, worktree, async () => {
-              make(await eslintFixed(path, asked.text, request));
+            ...lintActions(asked, worktree, async () => {
+              make(await lintFixed(path, asked.text, request));
             }),
             ...typoActions(asked, rename, own.accept),
           ],

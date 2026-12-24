@@ -3,7 +3,7 @@ import type { Problem } from '@cerebro-ide/ui-editor';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { documentFor, saveFiles } from '../src/documents.js';
 import { useProjects, workspace } from '../src/environments.js';
-import { eslintActions, eslintIn, setupEslint, withEslint } from '../src/eslint.js';
+import { lintActions, lintersIn, setupLinters, withLinter } from '../src/linters.js';
 import { notifications } from '../src/notifications.js';
 import { settingsFor } from '../src/settings.js';
 import { FakeHost, project } from './fakes.js';
@@ -37,6 +37,8 @@ const host = new FakeHost({
     if (answer instanceof Error) throw answer;
     return answer;
   },
+  'stylelint.has': () => true,
+  'stylelint.lint': () => answer,
   'fs.read': () => ({ text: TEXT }),
   'fs.write': () => ({}),
 });
@@ -48,7 +50,7 @@ const set = (id: string, value: string | boolean) => {
 };
 const soFar = vi.fn();
 const ask = (path = PATH, server: readonly Problem[] | null = [SERVER], text = TEXT) =>
-  withEslint(
+  withLinter(
     host.request.bind(host),
     { worktree: '/r', path, text },
     Promise.resolve(server),
@@ -70,7 +72,7 @@ describe('ESLint', () => {
     // Nobody asks where nothing's set up to: a diff's window.
     expect(await ask()).toEqual([SERVER]);
     expect(host.params('eslint.has')).toEqual([]);
-    setupEslint({ commands, menus }, () => file);
+    setupLinters({ commands, menus }, () => file);
     has = () => {
       throw new Error('gone');
     };
@@ -94,10 +96,10 @@ describe('ESLint', () => {
     const [run, not] = balloon?.actions ?? [];
     expect([run?.label, not?.label]).toEqual(['Run ESLint', 'Don’t Run']);
     not?.run();
-    expect(eslintIn('/r')).toBe('off');
+    expect(lintersIn('/r')).toBe('off,ask');
     expect(commands.isEnabled('eslint.fix')).toBe(false);
     run?.run();
-    expect(eslintIn('/r')).toBe('on');
+    expect(lintersIn('/r')).toBe('on,ask');
     // Kept for the project.
     expect(JSON.stringify(localStorage)).toContain('eslint.run');
   });
@@ -153,7 +155,7 @@ describe('ESLint', () => {
     answer = { problems: [VAR, plain] };
     await ask(PATH);
     const titles = (place = at(0, 6), text = TEXT, path = PATH) =>
-      eslintActions({ path, text, ...place }).map(({ title }) => title);
+      lintActions({ path, text, ...place }).map(({ title }) => title);
     expect(titles()).toEqual([
       "ESLint: Fix 'no-var'",
       'ESLint: Say const',
@@ -166,7 +168,7 @@ describe('ESLint', () => {
     expect(titles(at(1, 9))).toEqual([]);
     expect(titles(at(0, 0), 'other')).toEqual([]);
     expect(titles(at(0, 0), TEXT, '/r/none.js')).toEqual([]);
-    expect(eslintActions({ path: PATH, text: TEXT, ...at(0, 1) })[0]).toMatchObject({
+    expect(lintActions({ path: PATH, text: TEXT, ...at(0, 1) })[0]).toMatchObject({
       edits: [VAR.fix],
     });
     answer = { problems: [plain] };
@@ -193,7 +195,7 @@ describe('ESLint', () => {
       };
       answer = { problems: [broken, broken] };
       await ask(path, null, text);
-      return eslintActions({ path, text, ...at(line, 1) }).map((action) => {
+      return lintActions({ path, text, ...at(line, 1) }).map((action) => {
         const [edit] = 'edits' in action ? action.edits : [];
         if (!edit) throw new Error('no edit');
         const made = [...lines];
@@ -250,7 +252,7 @@ describe('ESLint', () => {
     await expect.poll(now).toBe('let a;\n');
     expect(host.params('eslint.lint').at(-1)).toEqual({ path: PATH, text: TEXT, fix: true });
     doc.replace(TEXT);
-    const whole = eslintActions({ path: PATH, text: TEXT, ...at(0, 0) }).find(
+    const whole = lintActions({ path: PATH, text: TEXT, ...at(0, 0) }).find(
       ({ title }) => title === 'ESLint: Fix the whole file',
     );
     if (whole && 'run' in whole) whole.run();
@@ -293,5 +295,91 @@ describe('ESLint', () => {
     set('eslint.run', 'off');
     answer = { problems: [], fixed: 'let a;\n' };
     expect(await saved()).toBe('as it is');
+  });
+});
+
+describe('Stylelint', () => {
+  const sheet = '/r/a.scss';
+  const text = 'a {\n  color: RED;\n}\n';
+  const wrong = {
+    from: at(1, 9),
+    to: at(1, 12),
+    severity: 'warning',
+    message: 'Expected "RED" to be "red"',
+    rule: 'value-keyword-case',
+    fix: { from: at(1, 9), to: at(1, 12), text: 'red' },
+    suggestions: [],
+  };
+
+  it('is asked about for a style sheet, by itself, and says its problems and fixes', async () => {
+    answer = { problems: [wrong] };
+    const before = host.params('eslint.lint').length;
+    expect(await ask(sheet, [SERVER], text)).toEqual([SERVER]);
+    await expect.poll(() => balloons()[0]?.title).toBe('This project has Stylelint');
+    balloons()[0]?.actions[0]?.run();
+    expect(lintersIn('/r')).toBe('off,on');
+    soFar.mockClear();
+    expect(await ask(sheet, [SERVER], text)).toEqual([
+      SERVER,
+      {
+        from: wrong.from,
+        to: wrong.to,
+        severity: 'warning',
+        message: 'Stylelint: Expected "RED" to be "red" (value-keyword-case)',
+        source: 'Stylelint',
+        code: 'value-keyword-case',
+      },
+    ]);
+    expect(soFar.mock.calls).toEqual([[[SERVER], 'Stylelint']]);
+    expect(host.params('eslint.lint')).toHaveLength(before);
+    const place = (line: number) => ({ from: at(line, 0), to: at(line, 0) });
+    expect(lintActions({ path: sheet, text, ...at(1, 10) })).toMatchObject([
+      { title: "Stylelint: Fix 'value-keyword-case'", edits: [wrong.fix] },
+      { title: 'Stylelint: Fix the whole file' },
+      {
+        title: "Stylelint: Suppress 'value-keyword-case' for current line",
+        edits: [{ ...place(1), text: '  /* stylelint-disable-next-line value-keyword-case */\n' }],
+      },
+      {
+        title: "Stylelint: Suppress 'value-keyword-case' for current file",
+        edits: [{ ...place(0), text: '/* stylelint-disable value-keyword-case */\n' }],
+      },
+    ]);
+  });
+
+  it('adds a rule to its comments that are there', async () => {
+    const lines = [
+      '/* stylelint-disable no-empty-source */',
+      'a {',
+      '  /* stylelint-disable-next-line color-named -- ours */',
+      '  color: RED;',
+      '}',
+    ];
+    const there = { ...wrong, from: at(3, 9), to: at(3, 12), fix: undefined };
+    answer = { problems: [there] };
+    await ask(sheet, null, lines.join('\n'));
+    const actions = lintActions({ path: sheet, text: lines.join('\n'), ...at(3, 9) });
+    const put = (line: number, column: number) => ({
+      from: at(line, column),
+      to: at(line, column),
+      text: ', value-keyword-case',
+    });
+    expect(actions).toMatchObject([
+      { edits: [put(2, '  /* stylelint-disable-next-line color-named'.length)] },
+      { edits: [put(0, '/* stylelint-disable no-empty-source'.length)] },
+    ]);
+  });
+
+  it('fixes one by its command, which shows for a style sheet', async () => {
+    file = sheet;
+    expect(commands.isEnabled('eslint.fix')).toBe(false);
+    expect(commands.get('stylelint.fix')?.label).toBe('Fix Stylelint Problems');
+    const doc = await documentFor(sheet);
+    if ('error' in doc) throw new Error(doc.error);
+    answer = { problems: [], fixed: 'a { color: red; }\n' };
+    commands.execute('stylelint.fix');
+    await expect.poll(() => doc.text.peek().toString()).toBe('a { color: red; }\n');
+    file = undefined;
+    expect(commands.isEnabled('stylelint.fix')).toBe(false);
   });
 });
