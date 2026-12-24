@@ -1090,6 +1090,12 @@ for (const [id, label, key, asking] of [
     (asked: Asked) => navigation.typeHierarchy(asked),
   ],
   [
+    'navigate.methodHierarchy',
+    '&Method Hierarchy',
+    'Ctrl+Shift+H',
+    (asked: Asked) => navigation.methodHierarchy(asked),
+  ],
+  [
     'navigate.callHierarchy',
     'Call Hierarch&y',
     'Ctrl+Alt+H',

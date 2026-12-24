@@ -9,6 +9,7 @@ import {
   setupCallHierarchy,
   showHierarchy,
   type Call,
+  type MethodState,
 } from '../src/hierarchy.js';
 import { setupOccurrences } from '../src/occurrences.js';
 import { workspace } from '../src/environments.js';
@@ -432,6 +433,81 @@ describe('a type hierarchy', () => {
       subtypes: () => Promise.resolve([]),
     });
     await expect.poll(rows).toEqual(['CAloneAlone.ts']);
+  });
+});
+
+describe('a method hierarchy', () => {
+  const type = (name: string, state: MethodState, kind = 'class'): Call => ({
+    name,
+    kind,
+    detail: `${name}.ts`,
+    path: `/r/${name}.ts`,
+    at: { line: 2, column: 6 },
+    calls: [],
+    item: undefined,
+    method: { state, ...(state === 'defined' ? { at: { line: 4, column: 2 } } : {}) },
+  });
+  const shape = type('Shape', 'defined', 'interface');
+  const base = type('Base', 'inherited');
+  const square = type('Square', 'defined');
+  const subs: Record<string, Call[]> = {
+    Shape: [type('Other', 'missing'), base],
+    Base: [square],
+  };
+  const show = (chain: Call[]) => {
+    showHierarchy({
+      of: 'methods',
+      worktree: '/r',
+      root: chain[0] as Call,
+      method: 'area',
+      chain,
+      subtypes: (of) => Promise.resolve(subs[of.name] ?? null),
+    });
+  };
+
+  it('opens from the topmost type to the one asked about, each marked with what it is to the method', async () => {
+    show([shape, base, square]);
+    mount();
+    expect(document.querySelector('.playground-occurrences__title')?.textContent).toBe(
+      'Method area',
+    );
+    await expect
+      .poll(rows)
+      .toEqual(['+IShapeShape.ts', '!COtherOther.ts', '−CBaseBase.ts', '+CSquareSquare.ts']);
+    await expect
+      .poll(() => document.querySelector('[aria-selected="true"]')?.textContent)
+      .toBe('+CSquareSquare.ts');
+    expect(
+      [...document.querySelectorAll<HTMLElement>('.playground-occurrences__state')].map(
+        ({ title }) => title,
+      ),
+    ).toEqual([
+      'Defines the method',
+      'Should define the method',
+      'Doesn’t define the method',
+      'Defines the method',
+    ]);
+    // The other hierarchies' buttons aren't its.
+    expect(
+      document.querySelector('[role="toolbar"][aria-label="Hierarchy"] button')?.ariaLabel,
+    ).toBe('Alphabetically');
+    // The method, or the type where it isn't defined.
+    await userEvent.dblClick(row('0/1/0'));
+    await userEvent.dblClick(row('0/1'));
+    expect(opened).toEqual([
+      { path: '/r/Square.ts', line: 4, column: 2 },
+      { path: '/r/Base.ts', line: 2, column: 6 },
+    ]);
+    // No menu.
+    await userEvent.click(row('0'), { button: 'right' });
+    expect(menu()).toEqual([]);
+  });
+
+  it('selects the topmost, when it’s the one asked about', async () => {
+    show([shape]);
+    mount();
+    await expect.poll(rows).toHaveLength(3);
+    expect(document.querySelector('[aria-selected="true"]')?.textContent).toBe('+IShapeShape.ts');
   });
 });
 

@@ -598,6 +598,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       servers[of](text(params, 'worktree'), { ...placeOf(params), path: text(params, 'path') }),
     );
   }
+  connection.onRequest('lsp.prepareMethod', (params) =>
+    servers.prepareMethod(text(params, 'worktree'), fileOf(params), placeOf(params)),
+  );
+  connection.onRequest('lsp.methodSubtypes', (params) =>
+    servers.methodSubtypes(
+      text(params, 'worktree'),
+      { ...placeOf(params), path: text(params, 'path') },
+      text(params, 'method'),
+    ),
+  );
   connection.onRequest('git.files', (params) => folderFiles(text(params, 'path'), git, options.rg));
   connection.onRequest('files.others', (params) =>
     otherFiles(text(params, 'path'), git, options.rg),

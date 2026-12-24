@@ -3121,7 +3121,7 @@ change.
   else), imports, documentation comments (`/**`) and custom folding regions. They're the kinds a
   language server tells; where only the grammar folds (Python), nothing does.
   - Folded on the server's first answer, so the text moves up as the file opens; not once it's
-    edited, and not a part the caret is in.
+    edited (its file read again from disk isn't an edit), and not a part the caret is in.
   - Only the first time a file opens: one opened before is as it was left.
 - **A folded part's lines under the pointer** (added 2026-11-16), as IntelliJ's
   (`FoldingPopupManager`, `DocumentFragmentTooltipRenderer`, read from its source): resting on a
@@ -4210,6 +4210,20 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
 - **Every call is highlighted** (added 2026-12-23) in the file a row opens, not only the first it goes
   to, and marked on the error stripe. They take the place of what Highlight Usages in File kept; F3
   goes to the next, and Escape lets them go. That IntelliJ highlights them is from memory, a claim.
+- **Method Hierarchy** (added 2026-12-24, Claude's choices, open to change), as IntelliJ's, in the
+  same window, between the other two in the Navigate menu: "Method {name}", the types from the
+  topmost that has the method down, open to the one asked about's, which is selected. The method is
+  the one named at the caret (a call's too), else the one it's in; a property is taken as one, as
+  the gutter markers take it.
+  - **Each type is marked:** `+` where it defines the method, `−` where it has it from a class above
+    or needs none (an interface, an abstract class), `!` where it should define it. A row opens the
+    method, or the type where it isn't defined. That these are IntelliJ's marks is from memory, a
+    claim; they're drawn as text.
+  - **Worked out as Type Hierarchy is,** by the method's name. With several ways up, the longest.
+  - **Its keys,** from memory, a claim: Ctrl+Shift+H, Cmd+Shift+H on macOS. None in the keymaps where
+    those keys are Replace in Files or Call Hierarchy, or that have none for Type Hierarchy.
+  - Seen in the app: an interface, an abstract class under it, and its three subclasses, the one
+    TypeScript has an error on marked `!`.
 - **Based on a row** (added 2026-12-23): a row's menu has Base on This Method, or Base on This Type
   in a type hierarchy (IntelliJ's `BaseOnThisMethodAction` and `BaseOnThisTypeAction`; the words
   are from memory, a claim), which shows the hierarchy anew with it as the one asked about, the same
@@ -4219,7 +4233,7 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
   WebStorm counts as a test file isn't in IntelliJ's open source, so it waits for Ido); Expand All
   (a function that calls itself would expand forever, and how IntelliJ stops at a recursive call
   for JavaScript isn't in its open source); Pin, Export to Text File, Close, and its tabs, one per
-  hierarchy; and Method Hierarchy.
+  hierarchy; and in a method hierarchy, a row's menu, and hiding the types that don't define it.
 
 ## Quick Definition (2026-11-14)
 

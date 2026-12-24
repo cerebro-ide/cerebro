@@ -19,6 +19,10 @@
 // from the top down to the type, open, and its subtypes under it; Supertypes Hierarchy, what it
 // extends or implements, and so on up; Subtypes Hierarchy, what extends or implements it, and so on
 // down. An interface opens on its subtypes, its Class Hierarchy disabled, as IntelliJ's.
+// Method Hierarchy, as IntelliJ's (Ctrl+Shift+H), in the same window: "Method {name}", the types from
+// the topmost that has the method down, open to the one asked about's, each marked with whether it
+// defines the method (+), has it from above or needs none (−), or should define it (!). A row opens
+// the method, or the type where it doesn't define it.
 // A row's menu bases the hierarchy on it (`BaseOnThisMethodAction`, `BaseOnThisTypeAction`): shown
 // anew with it as the one asked about, the same way round where it has that one.
 
@@ -54,7 +58,15 @@ export interface Call {
   calls: Position[];
   /** The server's item, given back to ask for its callers or callees. */
   item: unknown;
+  /** A type in a method hierarchy: what it is to the method, and where it defines it. */
+  method?: { state: MethodState; at?: Position };
 }
+
+/**
+ * What a type is to a method: it defines it, has it from a class above or needs none (an interface,
+ * an abstract class), or has no implementation though it needs one.
+ */
+export type MethodState = 'defined' | 'inherited' | 'missing';
 
 /** What calls a call, or what it calls, from its file's language server; null with none. */
 export type AskCalls = (call: Call) => Promise<readonly Call[] | null>;
@@ -77,10 +89,22 @@ export interface TypeHierarchy {
   subtypes: AskCalls;
 }
 
-export type Hierarchy = CallHierarchy | TypeHierarchy;
+/** A method hierarchy shown: its worktree, and the topmost type that has the method. */
+export interface MethodHierarchy {
+  of: 'methods';
+  worktree: string;
+  root: Call;
+  /** The method's name. */
+  method: string;
+  /** The types from the topmost down to the one asked about's. */
+  chain: readonly Call[];
+  subtypes: AskCalls;
+}
+
+export type Hierarchy = CallHierarchy | TypeHierarchy | MethodHierarchy;
 
 /** Which way the tree goes: IntelliJ's view types. */
-type Kind = 'callers' | 'callees' | 'class' | 'supertypes' | 'subtypes';
+type Kind = 'callers' | 'callees' | 'class' | 'supertypes' | 'subtypes' | 'method';
 
 /** How far up Class Hierarchy follows the superclasses (a claim: deeper ones are rare). */
 const DEPTH = 8;
@@ -145,9 +169,11 @@ const kindOf = (hierarchy: Hierarchy) => {
     kind = signal<Kind>(
       hierarchy.of === 'calls'
         ? 'callers'
-        : hierarchy.root.kind === 'interface'
-          ? 'subtypes'
-          : 'class',
+        : hierarchy.of === 'methods'
+          ? 'method'
+          : hierarchy.root.kind === 'interface'
+            ? 'subtypes'
+            : 'class',
     );
     kinds.set(hierarchy, kind);
   }
@@ -291,6 +317,7 @@ const VIEWS = {
     ['hierarchy.supertypes', 'supertypes'],
     ['hierarchy.subtypes', 'subtypes'],
   ],
+  methods: [],
 } as const;
 
 const TOOLBAR = [
@@ -303,7 +330,7 @@ const TOOLBAR = [
 /** What a hierarchy's view asks for under a node. */
 function askerOf(hierarchy: Hierarchy, kind: Kind): AskCalls {
   if (hierarchy.of === 'calls') return kind === 'callees' ? hierarchy.callees : hierarchy.callers;
-  return kind === 'supertypes' ? hierarchy.supertypes : hierarchy.subtypes;
+  return kind === 'supertypes' ? (hierarchy as TypeHierarchy).supertypes : hierarchy.subtypes;
 }
 
 const placeKey = (call: Call) => `${call.path}:${String(call.at.line)}:${String(call.at.column)}`;
@@ -322,9 +349,17 @@ async function chainOf(root: Call, supertypes: AskCalls): Promise<Call[]> {
   return chain;
 }
 
+/** A method hierarchy's marks, and what each says of its type. */
+const STATES: Record<MethodState, readonly [string, string]> = {
+  defined: ['+', 'Defines the method'],
+  inherited: ['−', 'Doesn’t define the method'],
+  missing: ['!', 'Should define the method'],
+};
+
 /** The title over the tree, as IntelliJ's names its content (IdeBundle's `title.hierarchy.*`). */
-function titleOf(kind: Kind, root: Call): string {
-  const name = named(root);
+function titleOf(kind: Kind, hierarchy: Hierarchy): string {
+  if (kind === 'method') return `Method ${(hierarchy as MethodHierarchy).method}`;
+  const name = named(hierarchy.root);
   if (kind === 'class') return `Class ${name}`;
   const of = {
     callers: 'Callers',
@@ -350,8 +385,10 @@ function Calls(props: {
   const nodeOf = (key: string, call: Call): Node => ({
     key,
     call,
-    site: { path: call.path, ...call.at },
+    site: { path: call.path, ...(call.method?.at ?? call.at) },
   });
+  /** In Method Hierarchy, the types still to open to, down to the one asked about's. */
+  const way = props.hierarchy.of === 'methods' ? props.hierarchy.chain.slice(1).map(placeKey) : [];
   const top = async (): Promise<Node> => {
     if (props.kind !== 'class') return nodeOf('0', root);
     const chain = await chainOf(root, (props.hierarchy as TypeHierarchy).supertypes);
@@ -369,6 +406,7 @@ function Calls(props: {
       if (node === undefined) {
         const first = await top();
         model.expand(first);
+        if (props.kind === 'method' && way.length === 0) model.select(first.key);
         return [first];
       }
       if (node.next) return [node.next];
@@ -384,8 +422,15 @@ function Calls(props: {
               ...call.calls[0],
               marks: call.calls,
             }
-          : { path: call.path, ...call.at },
+          : nodeOf('', call).site,
       }));
+      // On the way down: open to the one asked about's, which is selected.
+      const down = nodes.find(({ call }) => placeKey(call) === way[0]);
+      if (down) {
+        way.shift();
+        if (way.length > 0) model.expand(down);
+        else model.select(down.key);
+      }
       return alphabetical.peek()
         ? nodes.sort((a, b) => natural(named(a.call), named(b.call)))
         : nodes;
@@ -434,7 +479,7 @@ function Calls(props: {
     // A tree goes before the next one's made.
     shownTree.set(undefined);
   });
-  const title = titleOf(props.kind, root);
+  const title = titleOf(props.kind, props.hierarchy);
   return [
     <div class="playground-changes__toolbar" role="toolbar" aria-label="Hierarchy">
       {[...VIEWS[props.hierarchy.of], ...TOOLBAR].map(([command, name]) => (
@@ -450,6 +495,14 @@ function Calls(props: {
         const { call } = node;
         const usages = call.calls.length;
         return [
+          call.method ? (
+            <span
+              class={`playground-occurrences__state playground-occurrences__state--${call.method.state}`}
+              title={STATES[call.method.state][1]}
+            >
+              {STATES[call.method.state][0]}
+            </span>
+          ) : null,
           symbolIcon(call.kind),
           <span class="playground-occurrences__name">{named(call)}</span>,
           usages > 1 ? (
@@ -460,6 +513,11 @@ function Calls(props: {
       }}
       openSelected
       onContextMenu={(event, node) => {
+        // Its rows have none.
+        if (props.hierarchy.of === 'methods') {
+          event.preventDefault();
+          return;
+        }
         const context: RowContext = { hierarchy: props.hierarchy, call: node.call };
         openContextMenu(props.services, ROW_MENU, event, context);
       }}

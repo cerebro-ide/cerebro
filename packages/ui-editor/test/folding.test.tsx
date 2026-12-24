@@ -255,6 +255,13 @@ describe('folding', () => {
       expect(boxes(root)).toBe(0);
     });
 
+    it('folds a file read again from disk before its first answer', async () => {
+      const document = new EditorDocument('old\n');
+      const root = mount({ document, folds, foldedFirst: () => ['imports'] });
+      document.changedOnDisk(text);
+      await expect.poll(() => boxes(root), { timeout: 5000 }).toBe(1);
+    });
+
     it('waits for the first answer, but folds nothing once the text is edited', async () => {
       const document = new EditorDocument(text);
       const answers = [null, answer];

@@ -12,6 +12,8 @@
 // - **Type Hierarchy:** a type's supertypes are its bases, as above; its subtypes, those of its
 //   implementations whose bases include it (both servers give every subtype, however deep, and the
 //   type itself: measured).
+// - **Method Hierarchy:** the types from the topmost that has a method, by name, down to the one
+//   asked about's, and a type's subtypes, each with whether it defines the method.
 
 /** A place in a file, zero-based, its path with `/`. */
 export interface Place {
@@ -207,12 +209,11 @@ const itemOf = (type: Type): TypeItem => ({
 });
 
 /** Types once each, by where they are (a base named twice). */
-const once = (types: Type[]): TypeItem[] => {
-  const items = new Map(
+const once = (types: Type[]): Type[] => [
+  ...new Map(
     types.map((t) => [`${t.path}:${String(t.symbol.selectionRange.start.line)}`, t]),
-  );
-  return [...items.values()].map(itemOf);
-};
+  ).values(),
+];
 
 /**
  * The type a Type Hierarchy is of, from a place in a file: the type named there (as in a base's
@@ -223,27 +224,32 @@ export async function typeAtPlace(at: Place, ask: Ask): Promise<TypeItem | undef
   const named = await Promise.all((await ask.definitions(at).catch(() => [])).map(typeAt));
   const type = named.find((t) => t !== undefined);
   if (type) return itemOf(type);
-  const inside = (await typesOf(at.path)).filter((t) => {
-    const { start, end } = t.range;
-    const after = at.line > start.line || (at.line === start.line && at.column >= start.character);
-    const before = at.line < end.line || (at.line === end.line && at.column <= end.character);
-    return after && before;
-  });
+  const inside = (await typesOf(at.path)).filter((t) => isAround(t, at));
   // Nested ones come after the one they're in.
   const innermost = inside.at(-1);
   return innermost && itemOf({ path: at.path, symbol: innermost });
+}
+
+/** Whether a symbol, its body too, is around a place in its file. */
+function isAround({ range: { start, end } }: DocumentSymbol, at: Place): boolean {
+  const after = at.line > start.line || (at.line === start.line && at.column >= start.character);
+  const before = at.line < end.line || (at.line === end.line && at.column <= end.character);
+  return after && before;
 }
 
 /** A type's supertypes: the types its header names. */
 export async function supertypesOf(at: Place, ask: Ask): Promise<TypeItem[]> {
   const { typeAt, basesOf } = typesKnown(ask);
   const type = await typeAt(at);
-  return type ? once(await basesOf(type)) : [];
+  return type ? once(await basesOf(type)).map(itemOf) : [];
 }
 
-/** A type's subtypes: the types that name it in their header. */
-export async function subtypesOf(at: Place, ask: Ask): Promise<TypeItem[]> {
-  const { typeAt, basesOf } = typesKnown(ask);
+/** The types that name the type at a place in their header. */
+async function directSubtypes(
+  at: Place,
+  ask: Ask,
+  { typeAt, basesOf }: ReturnType<typeof typesKnown>,
+): Promise<Type[]> {
   const found = (await ask.implementations(at).catch(() => [])).filter((t) => !same(t, at));
   const types = (await Promise.all(found.map(typeAt))).filter((t): t is Type => t !== undefined);
   const direct = await Promise.all(
@@ -252,6 +258,98 @@ export async function subtypesOf(at: Place, ask: Ask): Promise<TypeItem[]> {
     ),
   );
   return once(direct.flat());
+}
+
+/** A type's subtypes: the types that name it in their header. */
+export async function subtypesOf(at: Place, ask: Ask): Promise<TypeItem[]> {
+  return (await directSubtypes(at, ask, typesKnown(ask))).map(itemOf);
+}
+
+/** A type in a method's hierarchy, and what it is to the method. */
+export interface MethodItem extends TypeItem {
+  /** The method's name. */
+  method: string;
+  /**
+   * Whether the type defines it itself, has it from a class above or needs none (an interface, an
+   * abstract class), or has no implementation though it needs one.
+   */
+  state: 'defined' | 'inherited' | 'missing';
+  /** Where it defines it. */
+  at?: { line: number; column: number };
+}
+
+const memberNamed = (type: Type, name: string) =>
+  membersOf(type.symbol).find((m) => m.name === name);
+
+/** What a type is to the method of a name. */
+async function methodItem(
+  type: Type,
+  method: string,
+  { textOf, basesOf }: ReturnType<typeof typesKnown>,
+): Promise<MethodItem> {
+  const item = { ...itemOf(type), method };
+  const own = memberNamed(type, method);
+  if (own) {
+    const { line, column } = placeOf(type.path, own);
+    return { ...item, state: 'defined', at: { line, column } };
+  }
+  const concrete = async ({ path, symbol }: Type, at: DocumentSymbol) =>
+    symbol.kind === CLASS && !isAbstract(await textOf(path), placeOf(path, at));
+  if (!(await concrete(type, type.symbol))) return { ...item, state: 'inherited' };
+  for await (const level of levelsAbove(type, basesOf)) {
+    for (const base of level) {
+      const member = memberNamed(base, method);
+      if (member && (await concrete(base, member))) return { ...item, state: 'inherited' };
+    }
+  }
+  return { ...item, state: 'missing' };
+}
+
+/**
+ * The method a Method Hierarchy is of, from a place in a file: the one named there (as in a call),
+ * else the one it's in; as the types from the topmost that has it down to its own, by the longest
+ * way there is. None outside a method.
+ */
+export async function methodAtPlace(at: Place, ask: Ask): Promise<MethodItem[]> {
+  const known = typesKnown(ask);
+  /** The innermost type of a file with a member that `is`, and the member's name. */
+  const having = async (path: string, is: (member: DocumentSymbol) => boolean) => {
+    const found = (await known.typesOf(path)).flatMap((symbol) =>
+      membersOf(symbol)
+        .filter(is)
+        .map((member) => ({ type: { path, symbol }, name: member.name })),
+    );
+    return found.at(-1);
+  };
+  const named = await Promise.all(
+    (await ask.definitions(at).catch(() => [])).map((place) =>
+      having(place.path, (member) => same(placeOf(place.path, member), place)),
+    ),
+  );
+  const found =
+    named.find((one) => one !== undefined) ??
+    (await having(at.path, (member) => isAround(member, at)));
+  if (!found) return [];
+  const { type, name } = found;
+  const chainTo = async (to: Type, below: readonly Type[]): Promise<Type[]> => {
+    let longest: Type[] = [];
+    const passed = [to, ...below];
+    // Not too far up, nor to one passed already (a broken project's cycle).
+    for (const base of passed.length <= DEPTH ? await known.basesOf(to) : []) {
+      if (passed.some((t) => t.path === base.path && t.symbol === base.symbol)) continue;
+      const chain = await chainTo(base, passed);
+      if (chain.length > longest.length) longest = chain;
+    }
+    return longest.length > 0 || memberNamed(to, name) ? [...longest, to] : [];
+  };
+  return Promise.all((await chainTo(type, [])).map((t) => methodItem(t, name, known)));
+}
+
+/** A type's subtypes, as `subtypesOf`, each with what it is to the method of a name. */
+export async function methodSubtypesOf(at: Place, method: string, ask: Ask): Promise<MethodItem[]> {
+  const known = typesKnown(ask);
+  const types = await directSubtypes(at, ask, known);
+  return Promise.all(types.map((type) => methodItem(type, method, known)));
 }
 
 /** A type of a file, by where its name is, and the members it has from its bases. */

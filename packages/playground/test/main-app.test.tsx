@@ -2036,7 +2036,7 @@ describe('navigation in the editor', () => {
       await expect.poll(() => editorRoot()?.querySelector('.cerebro-fold--open')).toBeTruthy();
       expect(shown()).toHaveLength(4);
       global.set('editor.folded.imports', true);
-      env().editor.open({ id: '/r/src/folded.ts', title: 'folded.ts' });
+      env().editor.open({ id: '/r/src/folds-first.ts', title: 'folds-first.ts' });
       await expect.poll(shown).toEqual(["import a from 'a';...", 'let c;', '']);
     } finally {
       global.reset('editor.folded.imports');
@@ -2362,6 +2362,9 @@ describe('navigation in the editor', () => {
     answers.set('lsp.prepareTypes', null);
     await userEvent.keyboard('{Control>}h{/Control}');
     await expect.poll(hint).toBe('No language server answered.');
+    answers.set('lsp.prepareMethod', []);
+    await userEvent.keyboard('{Control>}{Shift>}H{/Shift}{/Control}');
+    await expect.poll(hint).toBe('No method at the caret.');
     // With the keyboard in no editor, as after closing what had it: nowhere to say so.
     await onA();
     await expect.poll(hint).toBeUndefined();

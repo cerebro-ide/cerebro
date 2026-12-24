@@ -27,7 +27,13 @@ import {
   unfoldCode,
   unfoldEffect,
 } from '@codemirror/language';
-import { EditorState, StateEffect, StateField, type Extension } from '@codemirror/state';
+import {
+  EditorState,
+  StateEffect,
+  StateField,
+  Transaction,
+  type Extension,
+} from '@codemirror/state';
 import { EditorView, keymap, showTooltip, type Rect, type Tooltip } from '@codemirror/view';
 import type { Place } from './usages.js';
 import { actionKeys } from './actions.js';
@@ -278,7 +284,11 @@ export function folding(
           view.dispatch({ effects: [setFolds.of(found ?? null), ...first] });
         }),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) kinds = [];
+          // Not by its file being read again, which isn't for undo.
+          const edited = update.transactions.some(
+            (tr) => tr.docChanged && tr.annotation(Transaction.addToHistory) !== false,
+          );
+          if (edited) kinds = [];
         }),
       ]
     : [];

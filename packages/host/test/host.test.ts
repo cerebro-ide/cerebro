@@ -175,6 +175,8 @@ describe('language servers', () => {
       prepareTypes: vi.fn(() => Promise.resolve([])),
       supertypes: vi.fn(() => Promise.resolve(null)),
       subtypes: vi.fn(() => Promise.resolve([])),
+      prepareMethod: vi.fn(() => Promise.resolve([])),
+      methodSubtypes: vi.fn(() => Promise.resolve(null)),
       dispose: vi.fn(() => Promise.resolve()),
     };
     const { ui, stop } = connect(undefined, undefined, servers as unknown as LanguageServers);
@@ -256,6 +258,18 @@ describe('language servers', () => {
     expect(servers.supertypes).toHaveBeenCalledWith('/w', { path: '/w/a.ts', line: 3, column: 6 });
     expect(await ui.request('lsp.subtypes', type)).toEqual([]);
     expect(servers.subtypes).toHaveBeenCalledWith('/w', { path: '/w/a.ts', line: 3, column: 6 });
+    expect(await ui.request('lsp.prepareMethod', { ...file, line: 1, column: 7 })).toEqual([]);
+    expect(servers.prepareMethod).toHaveBeenCalledWith(
+      '/w',
+      { path: '/w/b.ts', text: 'x' },
+      { path: '', line: 1, column: 7 },
+    );
+    expect(await ui.request('lsp.methodSubtypes', { ...type, method: 'area' })).toBeNull();
+    expect(servers.methodSubtypes).toHaveBeenCalledWith(
+      '/w',
+      { path: '/w/a.ts', line: 3, column: 6 },
+      'area',
+    );
     await expect(ui.request('lsp.subtypes', { ...type, line: 'x' })).rejects.toMatchObject({
       code: ErrorCodes.InvalidParams,
     });
