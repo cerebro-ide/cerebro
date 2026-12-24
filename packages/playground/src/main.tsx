@@ -4,6 +4,7 @@ import { inChosen } from './chosen-encodings.js';
 import { installAppScrollbars } from './scrollbars.js';
 import { notesPlugin } from './notes-plugin.js';
 import { prettierPlugin } from './prettier-plugin.js';
+import { eslintIn, setupEslint } from './eslint.js';
 import { setupActionsOnSave } from './tidy.js';
 import { formatSelected, setupTidyFiles, tidyingFiles, tidySelected } from './tidy-files.js';
 import { addPlugins } from './plugins-page.js';
@@ -75,6 +76,7 @@ import {
   type InlayKind,
   type LineSeparator,
   type Mark,
+  type SoFar,
   type Place,
 } from '@cerebro-ide/ui-editor';
 import {
@@ -954,6 +956,7 @@ const plugins = new PluginRegistry({
 });
 // Before the plugins' own: Prettier, where it runs on save too, has the last word.
 setupActionsOnSave();
+setupEslint(services, () => activeFile()?.id);
 await addPlugins(plugins, [notesPlugin, prettierPlugin]);
 
 // Find in Files and Replace in Files, through the host: Edit → Find, as IntelliJ's. What's found
@@ -2945,7 +2948,9 @@ function Content(props: { id: string }) {
           const anchor = layout.toolWindows.windows.get('problems')?.anchor;
           return anchor === 'left' || anchor === 'right';
         }}
-        problems={(path, text) => askProblems(path, () => navigation.problems(path, text))}
+        problems={(path, text) =>
+          askProblems(path, (soFar) => navigation.problems(path, text, soFar))
+        }
       />
     );
   }
@@ -3143,8 +3148,8 @@ function Code(props: { path: string; env: string }) {
                       ? undefined
                       : (text: string) => navigation.codeVision(props.path, text, kinds);
                   },
-                  // Both only grow, so another sum says either has changed.
-                  elsewhere: () => changesIn(props.env) + runsOf(props.path),
+                  elsewhere: () =>
+                    [changesIn(props.env), runsOf(props.path), eslintIn(props.env)].join(),
                   inlays: () => {
                     const kinds = inlaysShown(settings);
                     return kinds.length === 0
@@ -3163,8 +3168,12 @@ function Code(props: { path: string; env: string }) {
                       void runScript(props.env, props.path, mark.name);
                     } else void runTests(props.env, props.path, mark.line);
                   },
-                  problems: (text: string) =>
-                    askProblems(props.path, () => navigation.problems(props.path, text)),
+                  problems: (text: string, soFar: SoFar) =>
+                    askProblems(
+                      props.path,
+                      (soFar) => navigation.problems(props.path, text, soFar),
+                      soFar,
+                    ),
                   onShowProblems: () => {
                     layout.toolWindows.show('problems');
                   },
@@ -3244,7 +3253,7 @@ function Diff(props: {
               mouse: () => editorMouseNow.get(),
             },
           ),
-          elsewhere: () => changesIn(props.env),
+          elsewhere: () => [changesIn(props.env), eslintIn(props.env)].join(),
         };
   // Read again as a commit's made, whoever made it, for HEAD's side; and with the focus back, as in a
   // diff's window, for a file that's no document: an image an agent wrote over.

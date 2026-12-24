@@ -131,6 +131,33 @@ describe('the Problems tool window', () => {
     expect(box.textContent).toBe('No problems in notes.txt');
   });
 
+  it('lists what’s found so far, a slower source’s as they were', async () => {
+    const path = '/w/slow.ts';
+    const [error] = PROBLEMS as [Problem];
+    const slow = { ...error, message: 'slow', source: 'S' };
+    await askProblems(path, () => Promise.resolve([error, slow]));
+    const told: unknown[] = [];
+    const known = askProblems(
+      path,
+      (soFar) => {
+        soFar([], 'S');
+        return Promise.resolve([error]);
+      },
+      (...given) => {
+        told.push(given, fileProblems.get(path));
+      },
+    );
+    expect(told).toEqual([[[], 'S'], [slow]]);
+    await known;
+    expect(fileProblems.get(path)).toEqual([error]);
+    // One not asked about before, and nobody to tell.
+    await askProblems('/w/first.ts', (soFar) => {
+      soFar([error], 'S');
+      return Promise.resolve(null);
+    });
+    expect(fileProblems.get('/w/first.ts')).toEqual([]);
+  });
+
   it('lists the same problem twice as two rows', async () => {
     const box = mount();
     file.set('/w/a.ts');

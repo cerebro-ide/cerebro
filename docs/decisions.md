@@ -78,6 +78,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Multiple carets (2026-11-23)](#multiple-carets-2026-11-23): several carets, as IntelliJ's: Add or Remove Caret (Alt+Shift+click) and rectangular selection (Alt or middle drag), read from the keymap; Add Selection for Next Occurrence, Unselect Occurrence, Select All Occurrences, Add Carets to Ends of Selected Lines; Clone Caret Above and Below; Column Selection Mode (2026-12-04)
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
+- [ESLint (2026-12-24)](#eslint-2026-12-24): the project's own, asked about first: its problems with the language server's in editors, diffs and the Problems window; its fixes on Alt+Enter, by Fix ESLint Problems and on save
 - [Typos (2026-12-24)](#typos-2026-12-24): misspelled words marked in comments, strings, declared names and Markdown, by Chromium's own checker; Alt+Enter's suggestions and Save to dictionary; Settings → Editor → Proofreading
 - [Actions on Save (2026-12-24)](#actions-on-save-2026-12-24): Reformat code and Optimize imports as a file's saved, or before a commit, from its language server, off to start with; and on what's selected in the Project view
 - [Files' encodings (2026-12-23)](#files-encodings-2026-12-23): told by a file's bytes, and kept as it's saved; the status bar's menu converts it, or reads it in another
@@ -4846,6 +4847,42 @@ use needs them. Claude's choices below are open to change.
   development macOS names the app by Electron's own bundle ("Electron"), which `app.setName` doesn't
   change (its typings: "does not affect the name that the OS uses"), and renaming the app moves its
   data folder; a release names its bundle and can move the folder once.
+
+## ESLint (2026-12-24)
+
+WebStorm parity: a project's own rules, broken by what an agent (or a person) wrote, are seen while
+reading it. What WebStorm does here, and its words, are from memory, a claim. Claude's choices, open to
+change.
+
+- **The project's own ESLint, by its own configuration:** the closest `eslint.config.*` above the file,
+  else the closest `.eslintrc*` or `package.json` with `eslintConfig`, and the `eslint` package found
+  from there, run in that folder. Without either, nothing's said. Tried with 10.13; the ways in for 8
+  and 9 are from ESLint's documentation as remembered, a claim.
+- **A project's asked about first,** by a balloon, once, as a file it would be run on is opened: Run
+  ESLint, or Don't Run, kept for the project (the Repository level, which is in Cerebro's storage, not
+  the project's files). A configuration is code, and opening a file of a project just cloned would run
+  it. Rejected: on by itself, as WebStorm's, which asks whether the whole project's trusted instead.
+  Whether there's an ESLint is looked up without running it.
+- **In a process of its own,** the host's entry point run as Node, one for each folder with a
+  configuration: it runs the project's code, which may be slow, never end, or leave with
+  `process.exit`. One question at a time; of a file, only the last asked. It's ended after 60 s on one
+  question, 5 minutes unasked (guesses), and when the configuration's own file changes; one it imports
+  isn't watched.
+- **With the language server's problems,** in the editor, diffs, the Problems window and on the names
+  of files with errors: "ESLint: Unexpected var, use let or const instead. (no-var)", in the severity
+  the configuration gives. The server's show first; ESLint's stay as they were until it answers, so a
+  slow rule holds nothing up. The first answer took 0.9 s, with typescript-eslint's rules (measured).
+  A text it can't parse is left to the server, where that has an error there.
+- **Alt+Enter** at one: "ESLint: Fix 'no-var'", what the rule suggests, and "ESLint: Fix the whole
+  file". **Fix ESLint Problems,** in the editor's menu and Find Action, is the last by itself. Each is
+  an edit undo takes back. **Run eslint --fix on save,** off to start with, comes before Prettier's.
+- **Settings → Languages & Frameworks → JavaScript → ESLint:** Run ESLint (Ask for each project, On,
+  Off), Run for files (WebStorm's glob, a claim), and on save.
+- **Why it can't** (a configuration that throws, a plugin that isn't installed) is said once, in a
+  balloon, until it has worked again.
+- **Not yet:** disabling a rule for a line or a file from Alt+Enter; Alt+Enter in a diff; a folder's or
+  the whole project's problems; the package or configuration named in Settings; Yarn's Plug'n'Play;
+  the code style taken from ESLint's rules; Stylelint.
 
 ## Typos (2026-12-24)
 

@@ -316,7 +316,7 @@ describe('what a language server says of a file', () => {
       { from: { line: 0, column: 1 }, to: { line: 2, column: 0 } },
     ]);
     expect(host.params('lsp.folds')).toEqual([{ worktree: '/r', path: '/r/a.ts', text: 'text' }]);
-    expect(await nav.problems('/r/a.ts', 'text')).toEqual([{ message: 'no' }]);
+    expect(await nav.problems('/r/a.ts', 'text', () => undefined)).toEqual([{ message: 'no' }]);
     expect(await nav.inlays('/r/a.ts', 'text', ['type', 'parameter'])).toEqual([
       { kind: 'type' },
       { kind: 'parameter' },
@@ -331,7 +331,7 @@ describe('what a language server says of a file', () => {
     expect(await nav.completionDetails('/r/a.ts', { label: 'a' })).toBeNull();
     expect(await nav.markers('/r/a.ts', 'text')).toBeNull();
     expect(await nav.folds('/r/a.ts', 'text')).toBeNull();
-    expect(await nav.problems('/r/a.ts', 'text')).toBeNull();
+    expect(await nav.problems('/r/a.ts', 'text', () => undefined)).toBeNull();
     expect(await nav.inlays('/r/a.ts', 'text', ['type'])).toBeNull();
   });
 
@@ -382,7 +382,7 @@ describe('what a language server says of a file', () => {
     expect(await nav.markers('/s/a.ts', 'text')).toBeNull();
     expect(await nav.codeVision('/s/a.ts', 'text', ['usages'])).toBeNull();
     expect(await nav.folds('/s/a.ts', 'text')).toBeNull();
-    expect(await nav.problems('/s/a.ts', 'text')).toBeNull();
+    expect(await nav.problems('/s/a.ts', 'text', () => undefined)).toBeNull();
     expect(await nav.inlays('/s/a.ts', 'text', ['type'])).toBeNull();
     expect(await nav.hasDefinition('a', asked)).toBe(false);
     workspace.close('/s');
@@ -393,7 +393,7 @@ describe('what a language server says of a file', () => {
       expect(await nav.markers('/r/a.ts', 'text')).toBeNull();
       expect(await nav.codeVision('/r/a.ts', 'text', ['usages'])).toBeNull();
       expect(await nav.folds('/r/a.ts', 'text')).toBeNull();
-      expect(await nav.problems('/r/a.ts', 'text')).toBeNull();
+      expect(await nav.problems('/r/a.ts', 'text', () => undefined)).toBeNull();
       expect(await nav.inlays('/r/a.ts', 'text', ['type'])).toBeNull();
       nav.opened('/r/a.ts', 'text');
       expect(host.asked).toEqual([]);

@@ -18,6 +18,7 @@ import {
   type DiffReading,
   type AskProblems,
   type AskScopes,
+  type Problem,
   type DiffEditorProps,
   type DiffNotesProps,
   type DiffScroll,
@@ -33,6 +34,7 @@ import { icon } from './icons.js';
 import { imageType } from './images.js';
 import { notesInDiff, settleNotes } from './review-notes.js';
 import { globalSettings, pairsTyped } from './settings.js';
+import { withEslint } from './eslint.js';
 import { misspelled } from './spelling.js';
 import { coverageOf } from './test-coverage.js';
 import { todosFound } from './todo-words.js';
@@ -670,7 +672,13 @@ export const serverAsks = (
   const at = (place: Place) => ({ text: untracked(text) as string, ...place });
   return {
     scopes: (text) => ask('lsp.structure', { text }) as ReturnType<AskScopes>,
-    problems: (text) => ask('lsp.problems', { text }) as ReturnType<AskProblems>,
+    problems: (text, soFar) =>
+      withEslint(
+        request,
+        { worktree, path, text },
+        ask('lsp.problems', { text }) as Promise<Problem[] | null>,
+        soFar,
+      ),
     reading: {
       ...own,
       usages: (place) => ask('lsp.highlights', at(place)) as ReturnType<DiffReading['usages']>,

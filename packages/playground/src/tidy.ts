@@ -179,20 +179,25 @@ export async function changeFiles(
   return { before, failed };
 }
 
+/** What's made of a file as it's saved; undefined where that takes too long. */
+export async function inTime<T>(made: Promise<T>): Promise<T | undefined> {
+  let timer: number | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = window.setTimeout(resolve, SAVE_WAITS);
+  });
+  try {
+    return await Promise.race([made, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Tidies each file as it's saved, as the settings say. */
 export function setupActionsOnSave(): () => void {
   return onBeforeSave(async ({ path, text }) => {
     const what = tidyingIn(settingsFor(worktreeHolding(path)), 'save');
     if (!what) return undefined;
-    let timer: number | undefined;
-    const late = new Promise<undefined>((resolve) => {
-      timer = window.setTimeout(resolve, SAVE_WAITS);
-    });
-    try {
-      const made = await Promise.race([tidied(path, text, what), late]);
-      return made === undefined ? undefined : { text: made, name: nameOf(what) };
-    } finally {
-      clearTimeout(timer);
-    }
+    const made = await inTime(tidied(path, text, what));
+    return made === undefined ? undefined : { text: made, name: nameOf(what) };
   });
 }

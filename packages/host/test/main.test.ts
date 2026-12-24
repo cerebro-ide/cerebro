@@ -21,6 +21,8 @@ const lsp = vi.hoisted(() => ({
   }),
 }));
 vi.mock('../src/lsp.js', () => lsp);
+const eslint = vi.hoisted(() => ({ serveEslint: vi.fn() }));
+vi.mock('../src/eslint-worker.js', () => eslint);
 const slow = vi.hoisted(() => ({ watchEventLoop: vi.fn() }));
 vi.mock('../src/slow.js', () => slow);
 const shell = vi.hoisted(() => ({ shellEnvironment: vi.fn(() => Promise.resolve({})) }));
@@ -173,6 +175,24 @@ it('is git’s askpass when asked: it asks the host, exiting as the client says'
     process.stderr,
   );
   process.exitCode = undefined;
+  process.argv = argv;
+  expect(host.serve).not.toHaveBeenCalled();
+});
+
+it('is a project’s ESLint when asked, until the host that started it has gone', async () => {
+  vi.resetModules();
+  host.serve.mockClear();
+  const argv = process.argv;
+  process.argv = [argv[0] as string, 'main.js', 'eslint'];
+  const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+  const before = process.listeners('disconnect');
+  await import('../src/main.js');
+  expect(eslint.serveEslint).toHaveBeenCalledWith(process);
+  const [ends] = process.listeners('disconnect').filter((each) => !before.includes(each));
+  ends?.();
+  expect(exit).toHaveBeenCalled();
+  process.off('disconnect', ends as () => void);
+  exit.mockRestore();
   process.argv = argv;
   expect(host.serve).not.toHaveBeenCalled();
 });

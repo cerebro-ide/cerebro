@@ -68,7 +68,7 @@ import {
 } from './diff-notes.js';
 import { showNotes, type FileLines } from './notes.js';
 import { askingAgain } from './asking.js';
-import { problemActions, problemHighlights, type AskProblems } from './problems.js';
+import { problemActions, problemHighlights, type AskProblems, type Problem } from './problems.js';
 import type { AskScopes, FileScope } from './scopes.js';
 import type { Place } from './usages.js';
 
@@ -246,8 +246,14 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
   };
   const askProblems =
     (ask: AskProblems): AskProblems =>
-    async () =>
-      (await ask(fileText()))?.map((p) => ({ ...p, from: place(p.from), to: place(p.to) }));
+    async (_, soFar) => {
+      const placed = (found: readonly Problem[]) =>
+        found.map((p) => ({ ...p, from: place(p.from), to: place(p.to) }));
+      const found = await ask(fileText(), (found, waiting) => {
+        soFar(placed(found), waiting);
+      });
+      return found && placed(found);
+    };
   const settings = new Compartment();
   const around = aroundText(props, (n) => {
     const { a, b } = unified.lines[n - 1] as Unified['lines'][number];

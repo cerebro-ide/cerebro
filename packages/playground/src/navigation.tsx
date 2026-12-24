@@ -29,6 +29,7 @@ import type {
   Mark,
   MarkerKind,
   Problem,
+  SoFar,
   QuickDefinition,
   Renaming,
   Signatures,
@@ -59,6 +60,7 @@ import type { Call, Hierarchy, MethodState } from './hierarchy.js';
 import { active, currentHost, hostFor, workspace, type Host } from './environments.js';
 import { fileIcon } from './file-icons.js';
 import { icon, symbolIcon } from './icons.js';
+import { eslintActions, withEslint } from './eslint.js';
 import type { TypoAction } from './spelling.js';
 import { changesSince, openStructure, type FileSymbol, type Inherited } from './structure.js';
 
@@ -914,21 +916,19 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       }
     },
 
-    /** A file's errors and warnings, from its language server; none without one. */
-    async problems(path: string, text: string): Promise<Problem[] | null> {
+    /** A file's errors and warnings, from its language server and ESLint; none without them. */
+    async problems(path: string, text: string, soFar: SoFar): Promise<readonly Problem[] | null> {
       const env = active();
       const host = env ? hostFor(env.id) : undefined;
       if (!env || !host) return null;
-      try {
-        return (await host.request('lsp.problems', { worktree: env.id, path, text })) as
-          Problem[] | null;
-      } catch {
-        return null;
-      }
+      const file = { worktree: env.id, path, text };
+      const server = host.request('lsp.problems', file).catch(() => null);
+      return withEslint(host.request.bind(host), file, server as Promise<Problem[] | null>, soFar);
     },
 
     /** Whether anything can be done at the caret: the bulb's question. */
     async hasContextActions(asked: Asked): Promise<boolean> {
+      if (eslintActions(asked).length > 0) return true;
       return ((await ask<ContextAction[]>('lsp.contextActions', asked)) ?? []).length > 0;
     },
 
@@ -946,7 +946,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
     ) {
       const before = doc.text.peek();
       const found = (await ask<ContextAction[]>('lsp.contextActions', asked)) ?? [];
-      const actions: TypoAction[] = [...found, ...others];
+      const actions: TypoAction[] = [...found, ...eslintActions(asked), ...others];
       const items = actions.map((action) => ({
         label: action.title,
         icon: () => icon('bulb'),

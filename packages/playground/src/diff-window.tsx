@@ -54,7 +54,7 @@ import { fileIcon } from './file-icons.js';
 import { userKeymaps } from './keymap-page.js';
 import { editorMouse, keymapPlatform, PRESETS } from './keymaps.js';
 import { browse } from './markdown.js';
-import { globalSettings, settingsFor, stickyLinesMost } from './settings.js';
+import { globalSettings, setSettingsRepository, settingsFor, stickyLinesMost } from './settings.js';
 import { setupSpelling } from './spelling.js';
 import { followCoverage } from './test-coverage.js';
 import { applyTheme, followCompact, themeIsDark } from './theme.js';
@@ -325,6 +325,8 @@ function documentOf(path: string): { document: DiffDocument; read: () => Promise
 /** The sides annotated, kept from a file to the next. */
 const annotatedSides = new Set<DiffSide>();
 
+// The project's own too, not only the worktree's.
+setSettingsRepository(() => spec.project);
 const settings = settingsFor(spec.env);
 // The file may have changed while the window was in the background: read again with the focus
 // back, as the Log does.

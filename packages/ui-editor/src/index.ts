@@ -131,6 +131,7 @@ export {
   problemIcon,
   PROBLEMS_AFTER,
   type AskProblems,
+  type SoFar,
   type Problem,
   type Severity,
 } from './problems.js';

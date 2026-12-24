@@ -76,6 +76,7 @@ import { base64, decodeFile, encodeFile, isBinary, isEncoding } from './encoding
 import { BadQuery, searchText, todoFiles } from './search.js';
 import { LanguageServers } from './lsp.js';
 import { editorConfigOf } from './editorconfig.js';
+import { Eslint } from './eslint.js';
 import { formatWithPrettier } from './prettier.js';
 import {
   continueUpdate,
@@ -220,6 +221,8 @@ export interface HostOptions {
   /** Git giving bytes: a file at a commit, for its diff. */
   gitBytes?: GitBytes;
   pty?: SpawnPty;
+  /** Runs projects' ESLints. */
+  eslint?: Eslint;
   /** The command an agent's hooks run, the hook's name after it. Default: this host's entry. */
   hookCommand?: string;
   /** Claude Code's version, for the hooks it has. Default: what `claude --version` says. */
@@ -633,6 +636,14 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       ...(range ? { range: range as { from: number; to: number } } : {}),
       ...(folder ? { package: folder } : {}),
     });
+  });
+  // ESLint: whether a file's project has it, which runs nothing; and its problems in a text, or the
+  // text `fix`ed. The page asks the user before the first of those.
+  const eslint = options.eslint ?? new Eslint();
+  connection.onRequest('eslint.has', (params) => eslint.has(text(params, 'path')));
+  connection.onRequest('eslint.lint', (params) => {
+    const file = fileOf(params);
+    return eslint.lint(file.path, file.text, (params as { fix?: unknown }).fix === true);
   });
   connection.onRequest('lsp.markers', (params) =>
     servers.markers(text(params, 'worktree'), fileOf(params)),
@@ -2449,6 +2460,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     terminals.closeAll();
     watched.closeAll();
     reports.close();
+    eslint.close();
     hookServer.close();
     askServer.close();
     rmSync(scripts.folder, { recursive: true, force: true });

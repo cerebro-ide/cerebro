@@ -6,11 +6,13 @@
 // way is done. Run as `main.js hook <name>`, it's an agent's hook instead, telling the host that
 // started the agent (agents.ts); as `main.js askpass <kind> <prompt>`, git's or ssh's askpass,
 // asking the host that ran git (askpass.ts); as `main.js rebase-editor sequence|message <file>`,
-// git's editors in an interactive rebase (rebase-editor.ts).
+// git's editors in an interactive rebase (rebase-editor.ts); as `main.js eslint`, a project's ESLint
+// (eslint-worker.ts).
 
 import { servers } from '@cerebro-ide/servers';
 import { parseHookInput, sendHook } from './agents.js';
 import { askPassClient } from './askpass.js';
+import { serveEslint } from './eslint-worker.js';
 import { rebaseEditor } from './rebase-editor.js';
 import { serve } from './host.js';
 import { LanguageServers } from './lsp.js';
@@ -25,6 +27,10 @@ if (process.argv[2] === 'askpass') {
   );
 } else if (process.argv[2] === 'rebase-editor') {
   process.exitCode = rebaseEditor(process.argv.slice(3), process.env, process.stderr);
+} else if (process.argv[2] === 'eslint') {
+  serveEslint(process);
+  // With what it loaded watching files, say, it wouldn't end with the host.
+  process.on('disconnect', () => process.exit());
 } else if (process.argv[2] === 'hook') {
   let text = '';
   process.stdin.setEncoding('utf8');
