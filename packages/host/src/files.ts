@@ -160,11 +160,16 @@ export const readTextFile = async (path: string): Promise<string> =>
 
 /**
  * An editor's text as the file at `path` is written, for git to compare with its versions: in
- * UTF-8 when the file can't be read, or its encoding hasn't all of the text.
+ * UTF-8 when the file can't be read, or its encoding hasn't all of the text. `chosen`: the encoding
+ * chosen for it, as `readEncodedFile` takes it.
  */
-export async function textAsWritten(path: string, text: string): Promise<string | Uint8Array> {
+export async function textAsWritten(
+  path: string,
+  text: string,
+  chosen?: string,
+): Promise<string | Uint8Array> {
   try {
-    return encodeFile(text, (await readEncodedFile(path)).encoding);
+    return encodeFile(text, (await readEncodedFile(path, chosen)).encoding);
   } catch {
     return text;
   }

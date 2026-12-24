@@ -149,17 +149,21 @@ const stages = (worktree: string, path: string, run: GitBytes) =>
     [1, 2, 3].map((n) => run(worktree, ['show', `:${String(n)}:${path}`]).catch(() => undefined)),
   );
 
-/** A conflicted file's base, yours and theirs, as IntelliJ's merge window shows them. */
+/**
+ * A conflicted file's base, yours and theirs, as IntelliJ's merge window shows them, read in `chosen`
+ * where they aren't Unicode.
+ */
 export async function mergeRevisions(
   worktree: string,
   path: string,
   run: Git,
   runBytes: GitBytes = gitBytes,
+  chosen?: string,
 ): Promise<Revisions> {
   const op = await operation(worktree, run);
   const versions = await stages(worktree, path, runBytes);
   if (versions.some((bytes) => bytes && isBinary(bytes))) return { binary: true };
-  const [base, ours, theirs] = versions.map((bytes) => bytes && decodeFile(bytes).text);
+  const [base, ours, theirs] = versions.map((bytes) => bytes && decodeFile(bytes, chosen).text);
   // Added on both sides, there's no base: all of it is in conflict (Cerebro's choice; IntelliJ
   // takes the file with git's markers as the base).
   const sides = reversed(op) ? { yours: theirs, theirs: ours } : { yours: ours, theirs };
@@ -198,13 +202,17 @@ export async function acceptSide(
   await markResolved(worktree, keep, gone, run);
 }
 
-/** Resolves a file with the text merged in IntelliJ's merge window, in its versions' encoding. */
+/**
+ * Resolves a file with the text merged in IntelliJ's merge window, in its versions' encoding: the one
+ * they were read in for it (`chosen`).
+ */
 export async function resolveWith(
   worktree: string,
   path: string,
   text: string,
   run: Git,
   runBytes: GitBytes = gitBytes,
+  chosen?: string,
 ): Promise<void> {
   // Only a file in conflict: nothing else is written, inside the worktree or out of it.
   const op = await operation(worktree, run);
@@ -212,7 +220,7 @@ export async function resolveWith(
     throw new Error(`${path} isn't in conflict`);
   }
   const [base, ...sides] = (await stages(worktree, path, runBytes)).map(
-    (bytes) => bytes && decodeFile(bytes),
+    (bytes) => bytes && decodeFile(bytes, chosen),
   );
   const encoding = mergedEncoding(
     sides.filter((side): side is Decoded => side !== undefined),

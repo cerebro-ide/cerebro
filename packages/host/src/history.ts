@@ -338,15 +338,16 @@ export async function searchHistory(
   return commits.filter((commit) => found.has(commit));
 }
 
-/** A file's text in a record; undefined if it wasn't there. */
+/** A file's text in a record, read in `chosen` where it isn't Unicode; undefined if it wasn't there. */
 export async function textIn(
   worktree: string,
   commit: string,
   path: string,
   run: GitBytes = gitBytes,
+  chosen?: string,
 ): Promise<string | undefined> {
   const bytes = await bytesAt(worktree, commit, path, run);
-  return bytes && decodeFile(bytes).text;
+  return bytes && decodeFile(bytes, chosen).text;
 }
 
 /** Puts a file back as it was in a record, as IntelliJ's Revert: deleted if it wasn't there. */

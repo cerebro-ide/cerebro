@@ -64,6 +64,12 @@ function keep(): void {
 /** The encoding chosen for a file, if one was: how it's read where it isn't Unicode. */
 export const chosenEncoding = (path: string): string | undefined => chosen.get(path);
 
+/** It, as a request to the host for the file's text, or a version of it, takes it. */
+export function inChosen(path: string): { chosen?: string } {
+  const encoding = chosenEncoding(path);
+  return encoding === undefined ? {} : { chosen: encoding };
+}
+
 /** A file was written in `encoding`: read in it from now on. Unicode shows in the file itself. */
 export function keepEncoding(path: string, encoding: string): void {
   if (chosen.get(path) === (isUnicode(encoding) ? undefined : encoding)) return;

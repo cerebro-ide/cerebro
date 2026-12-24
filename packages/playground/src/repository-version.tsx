@@ -1,5 +1,6 @@
 import { signal } from '@cerebro-ide/reactive';
 import { CodeEditor, type AskAnnotation } from '@cerebro-ide/ui-editor';
+import { inChosen } from './chosen-encodings.js';
 import type { EditorLooks } from './active-editor.js';
 import type { Host } from './environments.js';
 import { todosFound } from './todo-words.js';
@@ -35,14 +36,21 @@ export function RepositoryVersion(props: {
   // Revealed once, as each object is.
   const at = props.line === undefined ? undefined : { line: props.line, column: 0 };
   const loaded = signal<FileAt | { error: string } | undefined>(undefined);
-  host.request('git.fileAt', { path: props.worktree, hash: props.hash, file: props.path }).then(
-    (result) => {
-      loaded.set(result as FileAt);
-    },
-    (error: unknown) => {
-      loaded.set({ error: (error as Error).message });
-    },
-  );
+  host
+    .request('git.fileAt', {
+      path: props.worktree,
+      hash: props.hash,
+      file: props.path,
+      ...inChosen(`${props.worktree}/${props.path}`),
+    })
+    .then(
+      (result) => {
+        loaded.set(result as FileAt);
+      },
+      (error: unknown) => {
+        loaded.set({ error: (error as Error).message });
+      },
+    );
   return (
     <div class="playground-code" on:contextmenu={props.onContextMenu}>
       {() => {

@@ -2,6 +2,7 @@ import { CommandRegistry, MenuRegistry } from '@cerebro-ide/commands';
 import type { Tab } from '@cerebro-ide/layout';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { keepEncoding } from '../src/chosen-encodings.js';
 import { formatCommitDate } from '../src/dates.js';
 import { setupLog, type LogCommit } from '../src/git-log.js';
 import {
@@ -165,8 +166,10 @@ describe('History for Selection', () => {
     // c3 renamed old/a.ts to src/a.ts: c2 has it under its old name.
     names = ['src/a.ts', 'old/a.ts'];
     nameAt = { [COMMITS[1]?.hash as string]: 'old/a.ts' };
+    keepEncoding('/r/src/a.ts', 'windows-1255');
     open();
     await expect.poll(status).toBe('');
+    keepEncoding('/r/src/a.ts', 'utf-8');
     expect(rows()).toEqual([
       ['Local Changes', '', '', ''],
       ['22222222', formatCommitDate(1000), 'Author 2', 'Second'],
@@ -178,6 +181,10 @@ describe('History for Selection', () => {
         return `${hash.slice(0, 1)} ${file}`;
       }),
     ).toEqual(['3 src/a.ts', '2 src/a.ts', '2 old/a.ts', '1 old/a.ts']);
+    // In the encoding chosen for the file, whatever its name was.
+    expect(host.params('git.fileAt')).toContainEqual(
+      expect.objectContaining({ file: 'old/a.ts', chosen: 'windows-1255' }),
+    );
   });
 
   it('shows every commit without Changes only, kept for the next time; keys move the selection', async () => {

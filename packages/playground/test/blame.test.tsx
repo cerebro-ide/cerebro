@@ -2,6 +2,7 @@ import { CommandRegistry, Keymap, MenuRegistry, displayText } from '@cerebro-ide
 import { visibleEntries, type MenuServices } from '@cerebro-ide/ui-menu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LineAnnotation, TextAnnotation } from '@cerebro-ide/ui-editor';
+import { keepEncoding } from '../src/chosen-encodings.js';
 import {
   annotationFor,
   PALETTE,
@@ -465,6 +466,17 @@ describe('Annotate with Git Blame', () => {
     });
     annotate('vcs.annotate')?.run({ file: version });
     expect(annotationFor(version)).toBeUndefined();
+  });
+
+  it('is blamed in the encoding chosen for the file, by git and among the turns', async () => {
+    keepEncoding('/r/a.ts', 'windows-1255');
+    annotate('vcs.annotate')?.run({ file: '/r/a.ts' });
+    await annotationFor('/r/a.ts')?.('שלום');
+    for (const request of ['git.blame', 'agent.writers']) {
+      expect(host.params(request).at(-1)).toMatchObject({ file: 'a.ts', chosen: 'windows-1255' });
+    }
+    annotate('vcs.annotate')?.run({ file: '/r/a.ts' });
+    keepEncoding('/r/a.ts', 'utf-8');
   });
 
   it('shows the file’s annotations, asked of git with its text, until closed', async () => {

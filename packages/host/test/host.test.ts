@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { Connection, ErrorCodes } from '@cerebro-ide/protocol';
 import { repoFile } from '../src/host.js';
+import { encodeFile } from '../src/encoding.js';
 import { describe, expect, it, onTestFailed, vi, type Mock } from 'vitest';
 import {
   SESSIONS,
@@ -876,6 +877,58 @@ describe('changes', () => {
     await expect(sides('refs/tags/v1.0', 'untracked.ts')).rejects.toMatchObject({
       message: "File untracked.ts doesn't exist in tag 'v1.0'",
     });
+    await stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('reads a file that isn’t Unicode in the encoding chosen for it, in every version', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-chosen-')));
+    const run = (...args: string[]) =>
+      execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+    run('init', '-q', '-b', 'main');
+    run('config', 'user.name', 'Test');
+    run('config', 'user.email', 'test@example.com');
+    const put = (text: string) => {
+      writeFileSync(join(dir, 'a.txt'), encodeFile(text, 'windows-1255'));
+    };
+    put('שלום\nאחד\n');
+    run('add', '.');
+    run('commit', '-qm', 'first');
+    const hash = run('rev-parse', 'HEAD');
+    put('שלום\nשתיים\n');
+    const { ui, stop } = connect(vi.fn<Git>(runGit), undefined, undefined, undefined, realBytes);
+    const file = { path: dir, file: 'a.txt', chosen: 'windows-1255' };
+    expect(await ui.request('git.diff', file)).toEqual({
+      original: 'שלום\nאחד\n',
+      text: 'שלום\nשתיים\n',
+    });
+    expect(await ui.request('git.committed', file)).toBe('שלום\nאחד\n');
+    expect(await ui.request('git.fileAt', { ...file, hash })).toEqual({ text: 'שלום\nאחד\n' });
+    expect(await ui.request('history.text', { ...file, commit: hash })).toEqual({
+      text: 'שלום\nאחד\n',
+    });
+    // The first line as it's committed, so the commit's.
+    const blamed = (await ui.request('git.blame', { ...file, contents: 'שלום\nשתיים\n' })) as {
+      lines: string[];
+    };
+    expect(blamed.lines.map((line) => line === hash)).toEqual([true, false]);
+    await expect(ui.request('git.diff', { ...file, chosen: 'x' })).rejects.toMatchObject({
+      code: ErrorCodes.InvalidParams,
+    });
+    // In conflict: its versions, and what they're resolved with.
+    run('commit', '-qam', 'second');
+    run('checkout', '-q', '-b', 'side', hash);
+    put('שלום\nשלוש\n');
+    run('commit', '-qam', 'third');
+    expect(() => run('merge', 'main')).toThrow();
+    expect(await ui.request('git.mergeRevisions', file)).toMatchObject({
+      yours: 'שלום\nשלוש\n',
+      theirs: 'שלום\nשתיים\n',
+    });
+    await ui.request('git.resolve', { ...file, text: 'שלום\nארבע\n' });
+    expect(readFileSync(join(dir, 'a.txt'))).toEqual(
+      Buffer.from(encodeFile('שלום\nארבע\n', 'windows-1255')),
+    );
     await stop();
     rmSync(dir, { recursive: true, force: true });
   });

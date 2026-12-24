@@ -12,7 +12,7 @@
 import { effect, ObservableMap, untracked } from '@cerebro-ide/reactive';
 import type { Position } from '@cerebro-ide/layout';
 import { EditorDocument, type LineSeparator } from '@cerebro-ide/ui-editor';
-import { chosenEncoding, keepEncoding } from './chosen-encodings.js';
+import { inChosen, keepEncoding } from './chosen-encodings.js';
 import { currentHost, hostFor, type Host } from './environments.js';
 
 /** How often open files are read again for changes on disk, while the window has the focus. */
@@ -72,10 +72,7 @@ async function conflicts(path: string, doc: EditorDocument, disk: string): Promi
 export type Text = ReturnType<EditorDocument['text']['peek']>;
 
 /** What asks the host for a file's text: read in the encoding chosen for it, if one was. */
-function reading(path: string): { path: string; chosen?: string } {
-  const chosen = chosenEncoding(path);
-  return { path, ...(chosen === undefined ? {} : { chosen }) };
-}
+const reading = (path: string) => ({ path, ...inChosen(path) });
 
 type Loaded = EditorDocument | { error: string };
 

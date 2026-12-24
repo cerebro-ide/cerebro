@@ -1,6 +1,7 @@
 import { render } from '@cerebro-ide/jsx';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { keepEncoding } from '../src/chosen-encodings.js';
 import { tabPath } from '../src/changes.js';
 import { revisionOf, revisionTab } from '../src/tab-ids.js';
 import type { AskAnnotation } from '@cerebro-ide/ui-editor';
@@ -86,6 +87,14 @@ describe('a file as it was at a commit', () => {
     await userEvent.keyboard('x');
     expect(content.textContent).toBe('const then = 1;');
     expect(host.params('git.fileAt')).toEqual([{ path: '/r', hash: 'c0ffee', file: 'src/a.ts' }]);
+  });
+
+  it('is read in the encoding chosen for the file', () => {
+    keepEncoding('/r/src/a.ts', 'windows-1255');
+    const host = new FakeHost({ 'git.fileAt': () => ({ text: 'x' }) });
+    show(host);
+    keepEncoding('/r/src/a.ts', 'utf-8');
+    expect(host.params('git.fileAt')).toMatchObject([{ chosen: 'windows-1255' }]);
   });
 
   it('gives a right-click in it to its menu', async () => {

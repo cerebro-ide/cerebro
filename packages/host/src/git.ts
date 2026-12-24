@@ -497,17 +497,18 @@ export async function bytesAt(
 
 /**
  * A file's text as last committed, where it was if it's been renamed since; null where the last
- * commit hasn't it, or it isn't text.
+ * commit hasn't it, or it isn't text. `chosen`: the encoding chosen for it, as `decodeFile` takes it.
  */
 export async function committedText(
   worktree: string,
   path: string,
   run: Git,
   runBytes: GitBytes,
+  chosen?: string,
 ): Promise<string | null> {
   const change = (await listChanges(worktree, run)).find((c) => c.path === path);
   const bytes = await bytesAt(worktree, 'HEAD', change?.from ?? path, runBytes);
-  return bytes === undefined || isBinary(bytes) ? null : decodeFile(bytes).text;
+  return bytes === undefined || isBinary(bytes) ? null : decodeFile(bytes, chosen).text;
 }
 
 /** A commit, as the Git tool window's Log lists it. */

@@ -1,5 +1,6 @@
 import { onCleanup, render } from '@cerebro-ide/jsx';
 import { PluginRegistry, ViewRegistry } from '@cerebro-ide/plugin-api';
+import { inChosen } from './chosen-encodings.js';
 import { installAppScrollbars } from './scrollbars.js';
 import { notesPlugin } from './notes-plugin.js';
 import { prettierPlugin } from './prettier-plugin.js';
@@ -3053,6 +3054,7 @@ function Diff(props: {
         const diff = host.request('git.diff', {
           path: props.env,
           file: props.path,
+          ...inChosen(file),
           ...props.range,
         });
         // The document read first, if it can be; between commits, for the notes alone.

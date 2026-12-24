@@ -1,5 +1,6 @@
 import type { EditorArea } from '@cerebro-ide/layout';
 import type { Mark } from '@cerebro-ide/ui-editor';
+import { keepEncoding } from '../src/chosen-encodings.js';
 import type { CallHierarchy, MethodHierarchy, TypeHierarchy } from '../src/hierarchy.js';
 import { effect } from '@cerebro-ide/reactive';
 import { EditorDocument } from '@cerebro-ide/ui-editor';
@@ -354,8 +355,11 @@ describe('what a language server says of a file', () => {
     expect(host.params('git.blame')).toEqual([
       { path: '/r', file: '/r/a.ts', contents: 'function f() {}' },
     ]);
-    // Only what's shown is asked for: not the usages, nor the blame.
+    // Only what's shown is asked for: not the usages, nor the blame. In the encoding chosen for it.
+    keepEncoding('/r/a.ts', 'windows-1255');
     await nav.codeVision('/r/a.ts', 'x', ['author']);
+    keepEncoding('/r/a.ts', 'utf-8');
+    expect(host.params('git.blame')[1]).toMatchObject({ chosen: 'windows-1255' });
     expect(host.params('lsp.codeVision')).toHaveLength(2);
     expect(host.params('lsp.codeVision')[1]).toMatchObject({ usages: false });
     expect(host.params('git.blame')).toHaveLength(2);

@@ -67,7 +67,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Comment with Line Comment and Block Comment (2026-11-13)](#comment-with-line-comment-and-block-comment-2026-11-13): IntelliJ's `CommentByLineComment` and `CommentByBlockComment` on Ctrl+/ and Ctrl+Shift+/, in place of CodeMirror's own keys; each keymap's keys
 - [Move Line Up and Down (2026-11-13)](#move-line-up-and-down-2026-11-13): IntelliJ's `MoveLineUp` and `MoveLineDown` on Alt+Shift+Up and Down; each keymap's keys; Delete Line on Ctrl+Y; Start New Line, Move Caret to Matching Brace, Extend and Shrink Selection, Join Lines, Toggle Case, Scroll Up and Down, Cyclic Expand Word, Start New Line Before Current, Split Line, Scroll to Center, Page Top and Bottom, Move Caret to Code Block Start and End, Increase and Decrease Font Size, Move Statement Up and Down (JSON's, YAML's and HTML's too)
 - [Bookmarks (2026-11-14)](#bookmarks-2026-11-14): IntelliJ's line bookmarks, Toggle Bookmark on F11, in the gutter and the Bookmarks tool window, kept per worktree
-- [Call Hierarchy (2026-11-14)](#call-hierarchy-2026-11-14): IntelliJ's `CallHierarchy` on Ctrl+Alt+H, the callers of the function at the caret in the Hierarchy tool window; Type Hierarchy on Ctrl+H (2026-12-03)
+- [Call Hierarchy (2026-11-14)](#call-hierarchy-2026-11-14): IntelliJ's `CallHierarchy` on Ctrl+Alt+H, the callers of the function at the caret in the Hierarchy tool window; Type Hierarchy on Ctrl+H (2026-12-03) and Method Hierarchy on Ctrl+Shift+H (2026-12-24)
 - [Quick Definition (2026-11-14)](#quick-definition-2026-11-14): IntelliJ's `QuickImplementations` on Ctrl+Shift+I, a popup of the declaration's lines
 - [Go to Implementation and Go to Type Declaration (2026-11-14)](#go-to-implementation-and-go-to-type-declaration-2026-11-14): IntelliJ's `GotoImplementation` and `GotoTypeDeclaration` on Ctrl+Alt+B and Ctrl+Shift+B, from the language servers
 - [Go to Super Method (2026-11-14)](#go-to-super-method-2026-11-14): IntelliJ's `GotoSuperMethod` on Ctrl+U, where the gutter's up marker goes
@@ -4725,8 +4725,13 @@ Claude's, open to change; what WebStorm does is from memory, a claim.
   the file's bytes. Patches (Unshelve, Cherry-Pick and Revert Selected Changes, undoing a turn, Create
   Patch) go from git to git in a file, never read as text: as text, a Latin-1 line added would have
   been written with U+FFFD.
-- **Not yet:** the encoding chosen in diffs, versions, merges and blame, which read a file that isn't
-  Unicode as windows-1252; East Asian encodings (more than a byte a character, some of whose bytes
+- **The encoding chosen is every version's** (added 2026-12-24): diffs, the marks of changed lines,
+  blame, who wrote each line, repository versions, the file's and the selection's history, the Local
+  History, and the merge window, which writes it so too. Before, those read a file that isn't Unicode
+  as windows-1252, so each of its lines looked changed (seen in the app: a windows-1255 file with one
+  line changed, only that one marked now). It's the one chosen for the file as it is, for an earlier
+  version in another encoding too; a diff open meanwhile shows it once it's read again.
+- **Not yet:** East Asian encodings (more than a byte a character, some of whose bytes
   don't come back the same); a project's or folder's encoding, and `.editorconfig`'s `charset`;
   Find in Files for a text that isn't ASCII itself, in a file that isn't Unicode: ripgrep looks for its
   UTF-8 bytes.

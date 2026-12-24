@@ -8,6 +8,7 @@ import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { computed, signal } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import { previousBlock, type Block } from '@cerebro-ide/ui-editor';
+import { inChosen } from './chosen-encodings.js';
 import { diffTab } from './tab-ids.js';
 import { formatCommitDate } from './dates.js';
 import { DiffViewer } from './diff-viewer.js';
@@ -187,7 +188,12 @@ export async function showSelectionHistory(
     let block: Block = { start: of.first, end: of.last + 1 };
     let name = 0;
     const fileAt = (hash: string) =>
-      host.request('git.fileAt', { path: worktree, hash, file: names[name] }) as Promise<{
+      host.request('git.fileAt', {
+        path: worktree,
+        hash,
+        file: names[name],
+        ...inChosen(`${worktree}/${path}`),
+      }) as Promise<{
         text?: string;
       } | null>;
     for (const commit of commits) {

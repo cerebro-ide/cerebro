@@ -12,6 +12,7 @@ import { Splitter, ToolTabs } from '@cerebro-ide/ui-layout';
 import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { ToolbarButton, ToolbarRow } from '@cerebro-ide/ui-toolbar';
 import { TreeView } from '@cerebro-ide/ui-tree';
+import { inChosen } from './chosen-encodings.js';
 import { annotatedAt } from './blame.js';
 import { type Change } from './changes.js';
 import { diffTab } from './tab-ids.js';
@@ -330,6 +331,7 @@ function FileHistoryView(props: {
               return (await host.request('git.diff', {
                 path: worktree,
                 file: change.path,
+                ...inChosen(file),
                 ...range,
               })) as DiffSides;
             }}

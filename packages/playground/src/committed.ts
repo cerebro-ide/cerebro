@@ -5,6 +5,7 @@
 import { computed, effect, signal } from '@cerebro-ide/reactive';
 import type { Settings } from '@cerebro-ide/settings';
 import type { Committed } from '@cerebro-ide/ui-editor';
+import { inChosen } from './chosen-encodings.js';
 import { hostFor } from './environments.js';
 import { stateOf } from './repository-state.js';
 
@@ -24,7 +25,7 @@ export function committedText(
     if (refs.get() === undefined) return undefined;
     const mine = ++asked;
     hostFor(worktree)
-      ?.request('git.committed', { path: worktree, file: path })
+      ?.request('git.committed', { path: worktree, file: path, ...inChosen(`${worktree}/${path}`) })
       .then(
         (found) => {
           if (mine === asked) text.set((found as string | null) ?? undefined);

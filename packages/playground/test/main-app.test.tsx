@@ -2,6 +2,7 @@ import { Environments, type Tab } from '@cerebro-ide/layout';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { diffSource, type EditorDocument } from '@cerebro-ide/ui-editor';
+import { keepEncoding } from '../src/chosen-encodings.js';
 import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/bookmarks.js';
 import { allDiffsTab, diffTab, revisionTab } from '../src/tab-ids.js';
 import { compareTab } from '../src/compare-branches.js';
@@ -575,6 +576,7 @@ describe('every file’s diff in one tab', () => {
     answers.set('git.diff', { original: 'a\nb\n', text: 'a\nc\n' });
     const { id: group, active: before } = env().editor.activeGroup;
     const tab = allDiffsTab({ from: 'a1', to: 'b2' });
+    keepEncoding('/r/src/a.ts', 'windows-1255');
     env().editor.open(tab);
     const shown = () =>
       document.querySelector<HTMLElement>(
@@ -585,7 +587,12 @@ describe('every file’s diff in one tab', () => {
         ?.querySelector('.cerebro-editor-diff')
         ?.shadowRoot?.querySelector<HTMLElement>('.cm-diff-b .cm-content');
     await expect.poll(() => right()?.textContent).toBe('ac');
-    expect(host('/r').params('git.diff').at(-1)).toMatchObject({ file: 'src/a.ts', from: 'a1' });
+    expect(host('/r').params('git.diff').at(-1)).toMatchObject({
+      file: 'src/a.ts',
+      from: 'a1',
+      chosen: 'windows-1255',
+    });
+    keepEncoding('/r/src/a.ts', 'utf-8');
     // It isn't one file's: none in the status bar, and no window of its own to move to.
     expect(status().join(' ')).not.toContain('diffs@');
     await userEvent.click(shown()?.querySelector('[data-menu="diff/settings"]') as Element);

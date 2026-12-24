@@ -25,6 +25,7 @@ import {
 } from '@cerebro-ide/ui-editor';
 import type { Tab } from '@cerebro-ide/layout';
 import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
+import { inChosen } from './chosen-encodings.js';
 import { diffTab, revisionTab } from './tab-ids.js';
 import { formatCommitDate, formatPrettyDate } from './dates.js';
 import type { Host } from './environments.js';
@@ -435,6 +436,7 @@ export function annotationFor(file: string): AskAnnotation | undefined {
   const shown = view.get();
   /** The file as it is, not at a commit. */
   const asIs = target.hash === undefined;
+  const chosen = inChosen(`${target.worktree}/${target.path}`);
   /** Whether git's authors showed, the turns not yet known: from then on, both at once. */
   let known = false;
   return async (text) => {
@@ -448,6 +450,7 @@ export function annotationFor(file: string): AskAnnotation | undefined {
               path: target.worktree,
               file: target.path,
               text,
+              ...chosen,
               ...(asIs ? {} : { at: target.hash }),
               ...options,
             })
@@ -463,7 +466,7 @@ export function annotationFor(file: string): AskAnnotation | undefined {
         host?.request('git.blame', {
           path: target.worktree,
           file: target.path,
-          ...(byText ? { contents: text } : { hash: target.hash }),
+          ...(byText ? { contents: text, ...chosen } : { hash: target.hash }),
           ...options,
         }),
         // A commit's version doesn't move. Unread, none: as IntelliJ's, which then never closes it.
@@ -497,7 +500,12 @@ export function annotationFor(file: string): AskAnnotation | undefined {
         let read = texts.get(key);
         if (!read) {
           read = (
-            host?.request('git.fileAt', { path: target.worktree, hash, file: path }) as Promise<{
+            host?.request('git.fileAt', {
+              path: target.worktree,
+              hash,
+              file: path,
+              ...chosen,
+            }) as Promise<{
               text?: string;
             } | null>
           ).then(
@@ -726,6 +734,7 @@ export function setupBlame(services: MenuServices, setup: BlameSetup): void {
         path: c.worktree,
         hash: at.hash,
         file: at.path,
+        ...inChosen(`${c.worktree}/${c.annotated.path}`),
       })) as { text?: string } | null;
       if (typeof file?.text === 'string') line = translateLine(c.text, file.text, c.line);
     } catch {

@@ -34,6 +34,7 @@ import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 import '@cerebro-ide/ui-popup/styles.css';
 import { MainToolbar } from '@cerebro-ide/ui-toolbar';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
+import { inChosen } from './chosen-encodings.js';
 import { installAppScrollbars } from './scrollbars.js';
 import type { DiffSpec } from './bridge.js';
 import { agentSessions, type Session } from './agents.js';
@@ -320,6 +321,7 @@ render(
               const diff = app.host.request(spec.project, 'git.diff', {
                 path: spec.env,
                 file: path,
+                ...inChosen(`${spec.env}/${path}`),
                 ...spec.range,
               });
               const read = file.read();

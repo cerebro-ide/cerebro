@@ -89,7 +89,10 @@ beforeAll(async () => {
   const app = document.createElement('div');
   app.id = 'app';
   document.body.append(app);
+  // The encoding chosen for the file, as the main window kept it.
+  localStorage.setItem('cerebro.encodings', '{"/r/w/src/a.ts":"windows-1255"}');
   await import('../src/diff-window.js');
+  localStorage.removeItem('cerebro.encodings');
 });
 
 const root = () => document.querySelector('.cerebro-editor-diff')?.shadowRoot;
@@ -105,7 +108,7 @@ describe('a diff window', () => {
     );
     await expect.poll(sides).toEqual(['onetwo', 'onethree']);
     expect(requests).toEqual([
-      ['/r', 'git.diff', { path: '/r/w', file: 'src/a.ts', ...SPEC.range }],
+      ['/r', 'git.diff', { path: '/r/w', file: 'src/a.ts', chosen: 'windows-1255', ...SPEC.range }],
     ]);
     // The diff's toolbar, as in a tab, with Jump to Source; one file alone, none of a list's.
     expect(document.querySelector('[data-command="diff.nextDifference"]')).not.toBeNull();

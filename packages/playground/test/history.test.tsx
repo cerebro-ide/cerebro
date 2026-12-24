@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { userEvent } from 'vitest/browser';
 import { render } from '@cerebro-ide/jsx';
 import { CodeEditor, EditorDocument } from '@cerebro-ide/ui-editor';
+import { keepEncoding } from '../src/chosen-encodings.js';
 import { documentFor, saveFiles } from '../src/documents.js';
 import { useProjects, workspace } from '../src/environments.js';
 import { setupHistory } from '../src/history.js';
@@ -189,13 +190,20 @@ describe('Local History', () => {
     await userEvent.click(revision('c1'));
     expect(selected()).toBe('c1');
     await expect.poll(diff).toEqual(['one', 'three']);
-    // A version where the file wasn't is empty; each version is read once.
+    // A version where the file wasn't is empty; each version is read once. In the encoding chosen.
+    keepEncoding('/r/src/a.ts', 'windows-1255');
     await userEvent.click(revision('c0'));
     await expect.poll(diff).toEqual(['', 'three']);
+    keepEncoding('/r/src/a.ts', 'utf-8');
     await userEvent.click(revision('c1'));
     await expect.poll(diff).toEqual(['one', 'three']);
     expect(host.params('history.text')).toEqual(
-      ['c2', 'c1', 'c0'].map((commit) => ({ path: '/r', file: 'src/a.ts', commit })),
+      ['c2', 'c1', 'c0'].map((commit) => ({
+        path: '/r',
+        file: 'src/a.ts',
+        commit,
+        ...(commit === 'c0' ? { chosen: 'windows-1255' } : {}),
+      })),
     );
     await press('Close');
     expect(host.params('history.revert')).toEqual([]);

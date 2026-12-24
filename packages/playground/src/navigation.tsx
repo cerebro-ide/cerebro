@@ -36,6 +36,7 @@ import type {
   Usage,
   Vision,
 } from '@cerebro-ide/ui-editor';
+import { inChosen } from './chosen-encodings.js';
 import type { Blame } from './blame.js';
 import { diffPath } from './tab-ids.js';
 import { visionOf, type Definition } from './code-vision.js';
@@ -836,7 +837,7 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
         // repository (measured), leaving no author.
         kinds.includes('author')
           ? (host
-              .request('git.blame', { path: env.id, file: path, contents: text })
+              .request('git.blame', { path: env.id, file: path, contents: text, ...inChosen(path) })
               .catch(() => null) as Promise<Blame | null>)
           : null,
       ]);

@@ -1,5 +1,6 @@
 import { Settings, SettingsLayer, type SettingValue } from '@cerebro-ide/settings';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { keepEncoding } from '../src/chosen-encodings.js';
 import { committedOf } from '../src/committed.js';
 import { useProjects } from '../src/environments.js';
 import { readState } from '../src/repository-state.js';
@@ -60,6 +61,17 @@ describe('a file as last committed', () => {
     answer = () => null;
     await move('three');
     await expect.poll(committed).toBeUndefined();
+  });
+
+  it('is read in the encoding chosen for the file, again as one is', async () => {
+    const committed = open();
+    await expect.poll(() => committed()?.text).toBe('was');
+    keepEncoding('/r/src/a.ts', 'windows-1255');
+    await expect
+      .poll(() => asked().at(-1))
+      .toEqual({ path: '/r', file: 'src/a.ts', chosen: 'windows-1255' });
+    keepEncoding('/r/src/a.ts', 'utf-8');
+    await expect.poll(() => asked().at(-1)).toEqual({ path: '/r', file: 'src/a.ts' });
   });
 
   it('is the last asked for, whichever answer comes last; none once its editor’s closed', async () => {
