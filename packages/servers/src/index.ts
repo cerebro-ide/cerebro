@@ -47,9 +47,12 @@ export interface ServerSpec {
   command(): ServerCommand;
   /**
    * Files that make a project it sees whole, one of which must be in a file's folder or above
-   * (within the worktree) for it to be asked: without one, it sees only the files it's shown.
+   * (within the worktree) for it to be asked: without one, it sees only the files it's shown. A file
+   * outside the worktree (a scratch file) is asked about all the same: it's of no project.
    */
   projectFiles?: readonly string[];
+  /** Its problems, by code, that a file of no project has for having no packages: not told there. */
+  unpackaged?: readonly string[];
   /**
    * A line it logs once it's read the project (`window/logMessage`), before which its answers miss
    * files: questions wait for it.
@@ -125,6 +128,9 @@ export function typescriptServer(
     // Without one, TypeScript's server makes a project of the open files alone: no usages in the
     // others (measured: "No usages" where main.ts calls lib.ts's run, main.ts not open).
     projectFiles: ['tsconfig.json', 'jsconfig.json'],
+    // A module not found, its types not found, and Node's names without its types (measured, of a
+    // scratch file importing `node:fs`).
+    unpackaged: ['2307', '2580', '2591', '7016'],
     settings: Object.fromEntries(
       ['typescript', 'javascript'].map((section) => [section, TYPESCRIPT_SETTINGS]),
     ),

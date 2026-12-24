@@ -2582,7 +2582,29 @@ describe('LanguageServers', () => {
     const outside = { path: `${project}/a.fake`, text: 'x' };
     expect(await servers.definitions(project, outside, at(0, 0))).toBeNull();
     expect(servers.size).toBe(1);
+    // Outside the worktree, it's of no project: asked.
+    const scratch = { path: `${root}/scratches/a.fake`, text: 'x' };
+    expect(await servers.definitions(project, scratch, at(0, 0))).not.toBeNull();
   });
+
+  it('tells a scratch file’s problems, but not that it has no packages', async () => {
+    const project = `${root}/ts`;
+    const servers = pool(undefined, { patience: 60_000, problemsPatience: 60_000 });
+    const text = "import { join } from 'node:path';\nconst n: number = join(process.cwd());\n";
+    const wrong = "import a from 'nowhere';\nexport const n: number = 'a' + String(a);\n";
+    const problems = async (path: string, of: string) =>
+      (await servers.problems(project, { path, text: of }))?.map(({ message }) => message);
+    expect(await problems(`${root}/scratches/scratch.ts`, text)).toEqual([
+      "'n' is declared but its value is never read.",
+    ]);
+    const mistyped = "Type 'string' is not assignable to type 'number'.";
+    expect(await problems(`${root}/scratches/scratch_1.ts`, wrong)).toEqual([mistyped]);
+    // A project's file says it.
+    expect(await problems(`${project}/wrong.ts`, wrong)).toEqual([
+      expect.stringContaining("Cannot find module 'nowhere'"),
+      mistyped,
+    ]);
+  }, 60_000);
 
   it('waits for a server to say it’s loaded, when it can say so, before asking it', async () => {
     const loads: ServerSpec = { ...fake('loads'), readyWhen: /^Loaded \d+ files/ };

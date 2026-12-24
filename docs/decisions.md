@@ -4662,8 +4662,12 @@ Claude's choices, open to change.
   2026-12-24): one of the text selected in the editor with the keyboard, a read-only one or a side of
   a diff in a tab too (a diff's own window has no Find Action), in its file's language: its name's extension, `txt` for a name without one. Off with
   nothing selected. Its name and place are Claude's, open to change.
-- **Not yet:** a scratch file has no language server (they're asked for the worktree's files);
-  Consoles, Extensions and the rest of IntelliJ's root
+- **Language servers answer in one** (added 2026-12-24), as in WebStorm's: completion, types, usages,
+  problems. Only TypeScript's was held back, for want of a `tsconfig.json`; a file outside the worktree
+  is of no project, so it's asked, and takes the file alone. What it says for a file having no packages
+  isn't told: a module or its types not found, Node's names (`process`). Claude's choice, open to
+  change: a mistyped import isn't told of either.
+- **Not yet:** Consoles, Extensions and the rest of IntelliJ's root
   types; a scratch file's language changed without renaming it.
 
 ## Several rows selected in a tree (2026-11-23)

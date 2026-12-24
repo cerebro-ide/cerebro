@@ -1542,7 +1542,10 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
   });
 }
 
-/** Whether one of `names` is in a file's folder or one above it, up to the worktree's. */
+/**
+ * Whether one of `names` is in a file's folder or one above it, up to the worktree's (or, of a file
+ * outside it, about as far up).
+ */
 function inProject(worktree: string, path: string, names: readonly string[] | undefined): boolean {
   if (!names) return true;
   for (let folder = path.slice(0, path.lastIndexOf('/')); ;) {
@@ -1598,14 +1601,17 @@ export class LanguageServers {
 
   /**
    * The server for a file in a worktree, started if it isn't; none for a language without one, or
-   * for a file outside any project its server needs.
+   * for a file of the worktree's outside any project its server needs.
    */
   serverFor(
     worktree: string,
     path: string,
   ): { server: LanguageServer; languageId: string } | undefined {
     const found = serverFor(path, this.specs);
-    if (!found || !inProject(worktree, path, found.spec.projectFiles)) return undefined;
+    if (!found) return undefined;
+    if (path.startsWith(`${worktree}/`) && !inProject(worktree, path, found.spec.projectFiles)) {
+      return undefined;
+    }
     return { server: this.#started(worktree, found.spec), languageId: found.languageId };
   }
 
@@ -1707,7 +1713,12 @@ export class LanguageServers {
         return problems.filter((problem) => found.embedded.shows(problem));
       }, patience),
     ]);
-    return own && inside ? [...own, ...inside] : (own ?? inside);
+    const spec = serverFor(file.path, this.specs)?.spec;
+    const unpackaged = inProject(worktree, file.path, spec?.projectFiles)
+      ? undefined
+      : spec?.unpackaged;
+    const told = own?.filter(({ code }) => code === undefined || !unpackaged?.includes(code));
+    return told && inside ? [...told, ...inside] : (told ?? inside);
   }
 
   /** What a server says of the symbol at a place; null when it says nothing, or not in time. */
