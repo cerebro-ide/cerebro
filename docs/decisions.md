@@ -4902,6 +4902,11 @@ an agent's work, or any change, from top to bottom without opening each file.
 - **A file's name stays at the top** while its diff scrolls by; it folds the file, and has Jump to
   Source. A deleted file starts folded.
 - **A diff is made as it's scrolled near,** so a change of many files opens at once.
+- **Thousands of files scroll** (added 2026-12-24), measured in the app on 2,000 changed files, 40,000
+  pixels scrolled: the page held up 56 times for 50 to 190 ms before, 18 for 55 to 101 now. Two causes:
+  each editor made a theme of its own for its text's size, which had the browser style every other
+  editor again (all of CodeMirror's are in one style sheet) and stayed after it, so there's one for
+  each size now; and the files not made yet, which `content-visibility` has the browser skip.
 - **It follows the files** where one side is as they are now; a file's diff and the caret in it stay
   as others come and go. Switching the viewer keeps the file at the top (without that it jumped three
   files on, measured).

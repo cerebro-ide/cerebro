@@ -1525,12 +1525,25 @@ export const activeLine: Extension = layer({
   },
 });
 
-/** Lines 22px apart at 13px, as WebStorm (measured), in whole pixels so they don't drift. */
-export function scroller(fontSize: number) {
-  return {
-    fontSize: `${String(fontSize)}px`,
-    lineHeight: `${String(Math.round(fontSize * 1.7))}px`,
-  };
+const textSizes = new Map<number, Extension>();
+/**
+ * The text's size: lines 22px apart at 13px, as WebStorm (measured), in whole pixels so they don't
+ * drift. One theme for each size, whatever editors use it: CodeMirror keeps every editor's rules in
+ * one style sheet, so a theme of an editor's own would have the browser style all the others again,
+ * and stay there once it's gone.
+ */
+export function textSize(fontSize = 13): Extension {
+  let size = textSizes.get(fontSize);
+  if (!size) {
+    size = EditorView.theme({
+      '.cm-scroller': {
+        fontSize: `${String(fontSize)}px`,
+        lineHeight: `${String(Math.round(fontSize * 1.7))}px`,
+      },
+    });
+    textSizes.set(fontSize, size);
+  }
+  return size;
 }
 
 /** Syntax colours, from the theme's variables. */
@@ -1788,7 +1801,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
     editorAppearance(props),
-    EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
+    textSize(props.fontSize?.()),
     sticky(props.stickyLines?.() ?? 0),
     crumbs(props.breadcrumbs?.()),
     props.methodSeparators?.() ? separators : [],

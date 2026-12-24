@@ -192,7 +192,6 @@ export function AllDiffs(props: {
       make: () => {
         if (diff) return;
         near.unobserve(frame);
-        body.className = '';
         diff = render(
           () =>
             props.diff(path, (shown) => {
@@ -203,6 +202,8 @@ export function AllDiffs(props: {
             }),
           body,
         );
+        // Its room kept until its diff's in: with none between, what shows below it would move up.
+        body.className = '';
       },
       dispose: () => {
         near.unobserve(frame);

@@ -36,8 +36,8 @@ import {
   DEFAULT_KEYS,
   gutterObstacle,
   highlight,
-  scroller,
   selection,
+  textSize,
   theme,
   variable,
 } from './editor.js';
@@ -257,7 +257,7 @@ export function MergeEditor(props: MergeEditorProps): Node {
   const configure = (): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
-    EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
+    textSize(props.fontSize?.()),
   ];
   let modified = false;
   const pane = (doc: string, compartment: Compartment, editable: boolean) =>

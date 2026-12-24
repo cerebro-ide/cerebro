@@ -39,7 +39,7 @@ import {
 } from '@codemirror/view';
 import { onCleanup } from '@cerebro-ide/jsx';
 import { effect, signal, untracked } from '@cerebro-ide/reactive';
-import { gutterObstacle, highlight, scroller, selection, theme } from './editor.js';
+import { gutterObstacle, highlight, selection, textSize, theme } from './editor.js';
 import { diffTheme } from './diff-theme.js';
 import {
   compare,
@@ -466,7 +466,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
   const configure = (side: Side): Extension => [
     EditorState.tabSize.of(props.tabSize?.() ?? 4),
     todos(props.todos?.()),
-    EditorView.theme({ '.cm-scroller': scroller(props.fontSize?.() ?? 13) }),
+    textSize(props.fontSize?.()),
     appearance(props, numbers[side]),
     side === fileSide ? around() : [],
   ];
