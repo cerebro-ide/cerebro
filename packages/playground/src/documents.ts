@@ -260,13 +260,14 @@ export interface FileEdits {
 
 /**
  * Makes a language server's edits in the files' documents, and saves those it made in, `label` in
- * the Local History and Undo's name: the files it couldn't read, and why; and the others' texts
- * before, for a change undone in them all (`shareEdit`).
+ * the Local History and Undo's name, by `save`, given their texts before (`saveShared`, for a change
+ * undone in them all): the files it couldn't read, and why.
  */
 export async function editFiles(
   files: readonly FileEdits[],
   label: string,
-): Promise<{ failed: { path: string; error: string }[]; before: Map<string, Text> }> {
+  save = (name: string, before: ReadonlyMap<string, Text>) => saveFiles([...before.keys()], name),
+): Promise<{ failed: { path: string; error: string }[] }> {
   const before = new Map<string, Text>();
   const failed: { path: string; error: string }[] = [];
   for (const file of files) {
@@ -283,8 +284,8 @@ export async function editFiles(
     );
     before.set(file.path, text);
   }
-  await saveFiles([...before.keys()], label);
-  return { failed, before };
+  await save(label, before);
+  return { failed };
 }
 
 /**
