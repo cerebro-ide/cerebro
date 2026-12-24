@@ -18,11 +18,13 @@ import { active, hostFor, type Host } from './environments.js';
 import { currentBranch, currentBranchRow, revisionField } from './git-fields.js';
 import { oneCommit, type LogCommitContext } from './git-log.js';
 import { shortenText } from './log-paths.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { PROTECTED } from './push.js';
 import { refreshAll } from './shelf.js';
 import { savingAs, smartOperationDialog } from './smart-operation.js';
 import { restoredWithConflicts } from './update.js';
+
+const notifications = notificationsOf('commits');
 
 type ResetMode = 'mixed' | 'soft' | 'hard' | 'keep';
 

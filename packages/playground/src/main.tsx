@@ -40,9 +40,18 @@ import { tooltip } from '@cerebro-ide/ui-tooltip';
 import '@cerebro-ide/ui-scrollbar/styles.css';
 import { StatusBar, StatusBarView, type Progress } from '@cerebro-ide/ui-statusbar';
 import '@cerebro-ide/ui-statusbar/styles.css';
-import { NotificationBalloons, NotificationsTimeline } from '@cerebro-ide/ui-notifications';
+import {
+  NotificationBalloons,
+  NotificationsTimeline,
+  type OpenNotificationMenu,
+} from '@cerebro-ide/ui-notifications';
 import '@cerebro-ide/ui-notifications/styles.css';
-import { notifications } from './notifications.js';
+import {
+  notifications,
+  notificationsOf,
+  openNotificationMenu,
+  setupNotifications,
+} from './notifications.js';
 import '@cerebro-ide/ui-tree/styles.css';
 import '@cerebro-ide/ui-editor/styles.css';
 import {
@@ -732,7 +741,11 @@ const annotationActions: AnnotationActions = {
   openSession: (worktree, turn) =>
     showPrompt(projectOf(worktree) as ProjectState, turn, goToSession),
   failed: (message) => {
-    notifications.notify({ title: 'Cannot load annotations', content: message, type: 'error' });
+    notificationsOf('git').notify({
+      title: 'Cannot load annotations',
+      content: message,
+      type: 'error',
+    });
   },
 };
 setupBlame(services, { host: hostFor, ...annotationActions });
@@ -768,6 +781,7 @@ const jumpTo = (at: { path: string; line: number; column: number }) => {
   navigation.openAt(at);
   focusing.set(at.path, {});
 };
+setupNotifications(services);
 setupProblems(services, { openAt: jumpTo });
 // Show Diff in Editor Tab from a diff window: its diff as a tab of its worktree, if still open.
 window.cerebro?.diff.onTab((spec) => {
@@ -907,7 +921,7 @@ const findUsages = async (name: string, asked: Asked) => {
     const none = `No usages of ${name}`;
     // From a diff window, this one may have none to say it in.
     if (!editor || !showHintIn(editor, document.createTextNode(none))) {
-      notifications.notify({ content: none, type: 'information' });
+      notificationsOf('files').notify({ content: none, type: 'information' });
     }
   }
 };
@@ -1725,7 +1739,7 @@ if (currentHost()) {
     },
     // A balloon, as IntelliJ's for a session that needs you.
     calls: (session) =>
-      notifications.notify({
+      notificationsOf('sessions').notify({
         title: sessionTab(session.id).title,
         content: lastWords(session),
         group: `agentSessions:${session.id}`,
@@ -2691,6 +2705,10 @@ function TerminalTabs() {
   };
 }
 
+const notificationMenu: OpenNotificationMenu = (notification, anchor) => {
+  openNotificationMenu(services, notification, anchor);
+};
+
 /** A tool window's title button that opens a menu below it: Options, IntelliJ's gear, say. */
 function menuButton(label: string, menu: string, name: string) {
   return (
@@ -2812,7 +2830,9 @@ function Content(props: { id: string }) {
         }}
       />
     );
-  if (props.id === 'notifications') return <NotificationsTimeline notifications={notifications} />;
+  if (props.id === 'notifications') {
+    return <NotificationsTimeline notifications={notifications} onMenu={notificationMenu} />;
+  }
   if (props.id === 'problems') {
     return (
       <ProblemsView
@@ -3496,4 +3516,7 @@ render(
   document.getElementById('app') as HTMLElement,
 );
 // Balloons show over the window, in its bottom right corner.
-render(() => <NotificationBalloons notifications={notifications} />, document.body);
+render(
+  () => <NotificationBalloons notifications={notifications} onMenu={notificationMenu} />,
+  document.body,
+);

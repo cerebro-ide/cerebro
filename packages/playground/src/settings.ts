@@ -515,6 +515,34 @@ registry.register({
   default: true,
   scopes: ['global'],
 });
+/** What notifications are about, by which Settings → Notifications says where they show. */
+export const NOTIFICATION_KINDS = {
+  commits: 'Commits',
+  update: 'Update and fetch',
+  push: 'Push',
+  branches: 'Branches and tags',
+  merge: 'Merge and rebase',
+  shelf: 'Shelf, stash and patches',
+  git: 'Log and annotations',
+  files: 'Files and code',
+  sessions: 'Agent sessions',
+} as const;
+export type NotificationKind = keyof typeof NOTIFICATION_KINDS;
+for (const [kind, title] of Object.entries(NOTIFICATION_KINDS)) {
+  registry.register({
+    id: `notifications.show.${kind}`,
+    title,
+    page: 'notifications',
+    type: 'enum',
+    default: 'balloon',
+    options: [
+      { value: 'balloon', label: 'Balloon' },
+      { value: 'toolWindow', label: 'Tool window only' },
+      { value: 'none', label: 'Don’t show' },
+    ],
+    scopes: ['global'],
+  });
+}
 // The system's notifications of agent sessions, while no window of Cerebro is in use
 // (docs/design-needs-you.md).
 registry.register({

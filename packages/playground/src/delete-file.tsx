@@ -7,8 +7,10 @@ import { openDialog } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import type { TabContext } from './commands.js';
 import { active } from './environments.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { projectTargets, refreshTree, type FileNode } from './project.js';
+
+const notifications = notificationsOf('files');
 
 export interface DeleteSetup {
   /** Reads the open files again, closing the tabs of those gone. */

@@ -115,6 +115,29 @@ describe('NotificationBalloons', () => {
     expect(root.querySelector('.cerebro-balloon')).toBeNull();
   });
 
+  it('has a button for the menu of one of a kind, in both', async () => {
+    vi.useRealTimers();
+    const notifications = new Notifications();
+    const onMenu = vi.fn();
+    const root = mount(() => (
+      <div>
+        <NotificationBalloons notifications={notifications} onMenu={onMenu} />
+        <NotificationsTimeline notifications={notifications} onMenu={onMenu} />
+      </div>
+    ));
+    notifications.notify({ content: 'of none' });
+    expect(root.querySelector('[aria-label="More"]')).toBeNull();
+    const pushed = notifications.notify({ content: 'pushed', kind: 'push' });
+    for (const place of ['.cerebro-balloons', '.cerebro-notifications']) {
+      const button = root.querySelector(`${place} [aria-label="More"]`) as HTMLElement;
+      await userEvent.hover(
+        button.closest('.cerebro-balloon, .cerebro-notification') as HTMLElement,
+      );
+      await userEvent.click(button);
+      expect(onMenu).toHaveBeenLastCalledWith(pushed, button);
+    }
+  });
+
   it('closes them when it goes', () => {
     const notifications = new Notifications();
     mount(() => <NotificationBalloons notifications={notifications} />);

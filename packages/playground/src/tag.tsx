@@ -11,8 +11,10 @@ import { saveBeforeGit } from './documents.js';
 import { active, hostFor, type Host } from './environments.js';
 import { oneCommit, type LogCommitContext } from './git-log.js';
 import { currentBranchRow, revisionField } from './git-fields.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { refreshAll } from './shelf.js';
+
+const notifications = notificationsOf('branches');
 
 interface NewTag {
   name: string;

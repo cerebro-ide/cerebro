@@ -20,9 +20,11 @@ import type { EditorArea, Tab } from '@cerebro-ide/layout';
 import { tabFile } from './commands.js';
 import { provideClipboard } from './edit.js';
 import { active, hostFor, type Host } from './environments.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { kept, projectNode, projectTargets, selectNew, type FileNode } from './project.js';
 import { moveEntry, nameEnd } from './rename-file.js';
+
+const notifications = notificationsOf('files');
 
 export interface FileClipboardSetup {
   /** Opens a file with its editor focused. */

@@ -64,13 +64,15 @@ import { fileIcon, folderIcon } from './file-icons.js';
 import { setFileStatuses } from './file-status.js';
 import { favoriteIcon, icon } from './icons.js';
 import { carets } from './navigation.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { openPush } from './push.js';
 import { stateOf } from './repository-state.js';
 import { flipReviewed, isReviewed, type Reviewed, type SessionChange } from './reviewed.js';
 import { SearchHistory } from './search-history.js';
 import { globalSettings } from './settings.js';
 import { tidyFiles, tidyingIn } from './tidy.js';
+
+const notifications = notificationsOf('commits');
 
 export interface Change {
   path: string;

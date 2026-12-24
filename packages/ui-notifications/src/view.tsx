@@ -53,6 +53,33 @@ export function notificationIcon(type: NotificationType): Node {
   );
 }
 
+/** Opens a notification's menu, at the button pressed. */
+export type OpenNotificationMenu = (notification: Notification, anchor: HTMLElement) => void;
+
+/** The button of a notification's menu, which is about its kind: none without one. */
+function MenuButton(props: {
+  notification: Notification;
+  onMenu: OpenNotificationMenu | undefined;
+}): Node | null {
+  const { notification, onMenu } = props;
+  if (!onMenu || notification.kind === undefined) return null;
+  return (
+    <button
+      type="button"
+      class="cerebro-notification__button cerebro-notification__menu"
+      aria-label="More"
+      aria-haspopup="menu"
+      on:click={(event) => {
+        onMenu(notification, event.currentTarget as HTMLElement);
+      }}
+    >
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+        <path d="M8 3.5v0M8 8v0M8 12.5v0" />
+      </svg>
+    </button>
+  );
+}
+
 /** Its text and links, as a balloon and the timeline show it. */
 function Body(props: { notification: Notification; done?: () => void; aside?: Node }): Node {
   const { notification } = props;
@@ -87,7 +114,10 @@ function Body(props: { notification: Notification; done?: () => void; aside?: No
   );
 }
 
-function Balloon(props: { notification: Notification }): Node {
+function Balloon(props: {
+  notification: Notification;
+  onMenu: OpenNotificationMenu | undefined;
+}): Node {
   const { notification } = props;
   const hide = () => {
     notification.balloon.set(false);
@@ -115,24 +145,38 @@ function Balloon(props: { notification: Notification }): Node {
     >
       {notificationIcon(notification.type)}
       <Body notification={notification} done={hide} />
-      <button type="button" class="cerebro-balloon__close" aria-label="Close" on:click={hide}>
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-          <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
-        </svg>
-      </button>
+      <div class="cerebro-balloon__buttons">
+        <MenuButton notification={notification} onMenu={props.onMenu} />
+        <button
+          type="button"
+          class="cerebro-notification__button cerebro-balloon__close"
+          aria-label="Close"
+          on:click={hide}
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+          </svg>
+        </button>
+      </div>
     </div>
   );
 }
 
-/** The balloons of `notifications` that show. */
-export function NotificationBalloons(props: { notifications: Notifications }): Node {
+/** The balloons of `notifications` that show, each with its menu's button when `onMenu` is given. */
+export function NotificationBalloons(props: {
+  notifications: Notifications;
+  onMenu?: OpenNotificationMenu;
+}): Node {
   const views = new Map<Notification, { element: HTMLElement; dispose: () => void }>();
   const viewOf = (notification: Notification): HTMLElement => {
     let view = views.get(notification);
     if (!view) {
       const element = document.createElement('div');
       element.className = 'cerebro-balloons__holder';
-      const handle = render(() => <Balloon notification={notification} />, element);
+      const handle = render(
+        () => <Balloon notification={notification} onMenu={props.onMenu} />,
+        element,
+      );
       view = {
         element,
         dispose: () => {
@@ -170,7 +214,10 @@ export function NotificationBalloons(props: { notifications: Notifications }): N
  * The Notifications tool window's Timeline: every notification, newest first, when it came (kept
  * up to date each minute), the ones not seen yet marked, and Clear all.
  */
-export function NotificationsTimeline(props: { notifications: Notifications }): Node {
+export function NotificationsTimeline(props: {
+  notifications: Notifications;
+  onMenu?: OpenNotificationMenu;
+}): Node {
   const now = signal(Date.now());
   const ticking = setInterval(() => {
     now.set(Date.now());
@@ -224,6 +271,7 @@ export function NotificationsTimeline(props: { notifications: Notifications }): 
                     {notificationIcon(notification.type)}
                     <Body notification={notification} aside={time} />
                     {notification.title === '' ? time : null}
+                    <MenuButton notification={notification} onMenu={props.onMenu} />
                   </div>
                 );
               })}

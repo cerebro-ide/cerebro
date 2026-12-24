@@ -7,7 +7,9 @@
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import type { EditorDocument } from '@cerebro-ide/ui-editor';
 import { documentRead, saveFiles, type Text } from './documents.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
+
+const notifications = notificationsOf('files');
 
 interface SharedEdit {
   /** As the editor's Undo names it. */

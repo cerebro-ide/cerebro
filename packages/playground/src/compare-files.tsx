@@ -22,10 +22,12 @@ import { target } from './edit.js';
 import { tabSizeFor } from './editor-config.js';
 import { active, hostFor, type Host } from './environments.js';
 import { fileIcon } from './file-icons.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { projectTargets, type FileNode } from './project.js';
 import { settingsFor } from './settings.js';
 import { editorFontSize } from './viewing.js';
+
+const notifications = notificationsOf('files');
 
 export interface CompareSetup {
   /** The tab shown in the active group: its file is the one being edited. */

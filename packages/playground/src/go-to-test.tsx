@@ -8,7 +8,9 @@ import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 import { active, hostFor } from './environments.js';
 import { fileIcon } from './file-icons.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
+
+const notifications = notificationsOf('files');
 
 /** Languages whose files test each other's: one with TypeScript's tests may be a component. */
 const SCRIPTS = /^([cm]?[jt]sx?|vue|svelte)$/;

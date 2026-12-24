@@ -16,10 +16,12 @@ import { target } from './edit.js';
 import { active, hostFor } from './environments.js';
 import { commitAt, oneCommit } from './git-log.js';
 import { browse } from './markdown.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { projectTarget } from './project.js';
 import { stateOf } from './repository-state.js';
 import { revisionOf } from './tab-ids.js';
+
+const notifications = notificationsOf('git');
 
 /** IntelliJ's `removeProtocolPrefix`: what follows the user's `@`, else the scheme's `://`. */
 function removeProtocolPrefix(url: string): string {

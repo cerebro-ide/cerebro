@@ -4,7 +4,9 @@
 
 import { resolveConflicts } from './conflicts.js';
 import type { Host } from './environments.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
+
+const notifications = notificationsOf('files');
 
 /**
  * Applies what `from..to` changed in `files` (a rename's both paths), or undoes it. False when

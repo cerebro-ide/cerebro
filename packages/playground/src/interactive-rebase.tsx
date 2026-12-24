@@ -20,7 +20,7 @@ import { currentBranch } from './git-fields.js';
 import type { LogCommitContext } from './git-log.js';
 import { icon } from './icons.js';
 import { abort, continueRebase } from './merge-rebase.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import {
   groupOf,
   initialRows,
@@ -33,6 +33,8 @@ import {
   type TodoRow,
 } from './rebase-todo.js';
 import { resetting } from './reset.js';
+
+const notifications = notificationsOf('merge');
 
 /** What the dialog gives git: each commit's action, a reword's message. */
 export type RebaseEntries = ReturnType<RebaseTodo['entries']>;

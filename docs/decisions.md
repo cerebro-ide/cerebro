@@ -3464,11 +3464,17 @@ themes. A package of its own, `ui-notifications`. Claude's choices, open to chan
   as WebStorm's (its documentation, "Notifications"): off, they're in the tool window alone, its
   button's dot saying so. For those that come after it's changed. The system's notifications of agent
   sessions have their own two settings there.
-- **Not yet:** the rest of Settings → Notifications: each group's popup type, Show in tool window and
-  Play sound (Cerebro's notifications name no groups to list: nearly all are git's), and the
-  balloons' location;
-  Suggestions, the timeline's other section; a notification's menu (Don't Show Again); search in
-  the tool window; other events as notifications.
+- **Where each kind shows** (added 2026-12-24): Settings → Notifications lists what they're about
+  (commits, update and fetch, push, branches and tags, merge and rebase, shelf and patches, the log,
+  files and code, agent sessions), each as a balloon, in the tool window only, or not at all.
+  WebStorm lists its notification groups with a popup type and Show in tool window. Nine kinds, each
+  a source file's, rather than a group per message, and no Sticky to choose: a notification says
+  itself whether it stays, as failures do (Claude's choices, open to change).
+  - **A notification's menu,** the ⋮ by a balloon's × and in the timeline: Show in Tool Window Only,
+    Don't Show Again, and Notification Settings…, under its kind's name. Both close the balloons of
+    that kind; what's in the timeline stays, its links with it.
+- **Not yet:** Play sound, and the balloons' location; Suggestions, the timeline's other section;
+  search in the tool window; other events as notifications.
 
 ## Code Style: the indent (2026-11-08)
 

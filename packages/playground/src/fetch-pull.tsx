@@ -13,10 +13,12 @@ import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { active, gitRepository, hostFor, type Host } from './environments.js';
 import { branchField, gitOptions, type GitOption } from './git-options.js';
 import { mergeAction } from './merge-action.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { stateOf } from './repository-state.js';
 import { refreshAll } from './shelf.js';
 import { updateProject, updating } from './update.js';
+
+const notifications = notificationsOf('update');
 
 /** A fetch under way, as IntelliJ's background task "Fetching…". */
 export const fetching = signal(false);

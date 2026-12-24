@@ -8,9 +8,11 @@ import { fuzzyFilter, openPicker, type PickerHandle } from '@cerebro-ide/ui-popu
 import { agentLabels, agentSessions, type AgentState, type Session } from './agents.js';
 import type { SessionAtWork } from './bridge.js';
 import { projects } from './environments.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { sessionTab, unseen } from './sessions.js';
 import { globalSettings } from './settings.js';
+
+const notifications = notificationsOf('sessions');
 
 /** This window's sessions at work. */
 const own = computed<SessionAtWork[]>(() =>

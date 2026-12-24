@@ -11,8 +11,10 @@ import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup';
 import { target } from './edit.js';
 import { active, hostFor, type Host } from './environments.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { refreshTree } from './project.js';
+
+const notifications = notificationsOf('files');
 
 /** Where the languages last chosen are kept, by name, the latest first, if storage allows. */
 export const RECENT_LANGUAGES = 'cerebro.scratchLanguages';

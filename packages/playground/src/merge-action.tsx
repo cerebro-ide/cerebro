@@ -6,9 +6,11 @@ import { resolveConflicts } from './conflicts.js';
 import { saveBeforeGit } from './documents.js';
 import type { Host } from './environments.js';
 import { viewCommits, type HashRange } from './git-log.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { readState } from './repository-state.js';
 import { refreshAll } from './shelf.js';
+
+const notifications = notificationsOf('merge');
 
 /** The host's `git.pull` and `git.merge`. */
 type Merged =

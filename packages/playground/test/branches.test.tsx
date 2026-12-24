@@ -1532,12 +1532,13 @@ describe('the Log’s branches pane', () => {
     const notify = vi.spyOn(notifications, 'notify');
     await run('log.branches.update', tracking('side'));
     expect(host.params('git.updateBranch')).toEqual([{ path: '/r', branch: 'side' }]);
-    expect(notify).toHaveBeenLastCalledWith({ title: 'Fetched 1 target' });
+    expect(notify).toHaveBeenLastCalledWith({ title: 'Fetched 1 target', kind: 'branches' });
     expect(refresh).toHaveBeenCalledTimes(1);
     git.updated = { worktree: '/r-side' };
     await run('log.branches.update', tracking('side'));
     expect(notify).toHaveBeenLastCalledWith({
       title: 'Updated 1 branch checked out in other worktrees',
+      kind: 'branches',
     });
     git.updated = new Error('not a fast-forward');
     await run('log.branches.update', tracking('side'));
@@ -1546,6 +1547,7 @@ describe('the Log’s branches pane', () => {
       content: 'not a fast-forward',
       type: 'error',
       display: 'sticky',
+      kind: 'branches',
     });
     // Off while it runs, as a fetch.
     git.updated = {};

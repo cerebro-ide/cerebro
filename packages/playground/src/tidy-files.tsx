@@ -15,10 +15,12 @@ import { saveFiles } from './documents.js';
 import type { Elsewhere } from './editor-actions.js';
 import { active, hostFor, projectOf, type Host } from './environments.js';
 import { EDITOR_ACTIONS } from './keymaps.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { projectTargets, type FileNode } from './project.js';
 import { shareEdit } from './shared-edits.js';
 import { changeFiles, tidying, type Changing } from './tidy.js';
+
+const notifications = notificationsOf('files');
 
 /** The files being tidied: what's done to them, and how many are done. */
 export const tidyingFiles = signal<{ name: string; done: number; total: number } | undefined>(

@@ -16,9 +16,11 @@ import { saveBeforeGit } from './documents.js';
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
 import { branchField } from './git-options.js';
 import { viewCommits, type HashRange } from './git-log.js';
-import { notifications } from './notifications.js';
+import { notificationsOf } from './notifications.js';
 import { globalSettings, save } from './settings.js';
 import { refreshAll } from './shelf.js';
+
+const notifications = notificationsOf('update');
 
 type UpdateMethod = 'merge' | 'rebase';
 /** What's chosen: Branch Default does as git's configuration says for the branch. */
