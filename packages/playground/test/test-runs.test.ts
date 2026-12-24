@@ -1,0 +1,155 @@
+import { CommandRegistry } from '@cerebro-ide/commands';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { useProjects, workspace } from '../src/environments.js';
+import { shellsFor } from '../src/terminals.js';
+import { setupTestRuns, testsIn, type TestRuns } from '../src/test-runs.js';
+import { notifications } from '../src/notifications.js';
+import { FakeHost, project } from './fakes.js';
+
+describe('a test file’s tests', () => {
+  const named = (text: string) => testsIn('a.test.ts', text).map(({ name, line }) => [name, line]);
+
+  it('are the tests and the groups, with a pattern of plain characters for each', () => {
+    const text = `describe('a (group)', () => {
+  it("doesn't", () => {});
+  test(\`has \${n} of %i $name\`, () => {});
+  suite('in\\'s', () => { it('x', { timeout: 1 }, () => {}); });
+});
+it('other', () => {});
+`;
+    expect(testsIn('a.test.ts', text)).toEqual([
+      { name: 'a (group)', line: 0, pattern: 'a..group.' },
+      { name: "doesn't", line: 1, pattern: 'a..group..*doesn.t' },
+      { name: 'has ${n} of %i $name', line: 2, pattern: 'a..group..*has..*.of..*..*' },
+      { name: "in\\'s", line: 3, pattern: 'a..group..*in.s' },
+      { name: 'x', line: 3, pattern: 'a..group..*in.s.*x' },
+      { name: 'other', line: 5, pattern: 'other' },
+    ]);
+  });
+
+  it('are on the line the runner knows each by', () => {
+    // As measured with Vitest: the last name's, what each and runIf returned called, and the name's
+    // own after a table.
+    expect(named('it(\n"long", () => {});')).toEqual([['long', 0]]);
+    expect(named('test.describe\n  .only("g", () => {});')).toEqual([['g', 1]]);
+    expect(named('it.each([\n1,\n])("n %i", () => {});')).toEqual([['n %i', 2]]);
+    expect(named('it.runIf(true)(\n"r", () => {});')).toEqual([['r', 0]]);
+    expect(named('it.each`\na\n${1}\n`(\n"n $a", () => {});')).toEqual([['n $a', 4]]);
+  });
+
+  it('are none of the other calls', () => {
+    const text = `test.step('a step', () => {});
+test.skip(slow, 'why');
+it.todo('later');
+run('it', () => {});
+it('half
+`;
+    expect(named(text)).toEqual([]);
+    expect(testsIn('test_a.py', "it('x', 1)")).toEqual([]);
+  });
+});
+
+describe('running tests', () => {
+  const commands = new CommandRegistry();
+  const show = vi.fn();
+  let files: Record<string, string> = {};
+  let file: string | undefined;
+  const host = new FakeHost({
+    'fs.read': ({ path }: { path: string }) => {
+      if (!(path in files)) throw new Error('ENOENT');
+      return { text: files[path] };
+    },
+    'fs.list': ({ path }: { path: string }) => {
+      if (path.endsWith('/gone')) throw new Error('ENOENT');
+      return Object.keys(files)
+        .filter((name) => name.slice(0, name.lastIndexOf('/')) === path)
+        .map((name) => ({ name: name.slice(path.length + 1) }));
+    },
+  });
+  let runs: TestRuns;
+  const TEST = "describe('g', () => {\n  it('x y', () => {});\n});\n";
+  const declaring = (name: string) => `{ "devDependencies": { "${name}": "1.0.0" } }`;
+
+  beforeAll(() => {
+    useProjects([project('/r', host)]);
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    runs = setupTestRuns({ commands }, { activeFile: () => file, show });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    show.mockClear();
+    file = undefined;
+  });
+  const ran = () => vi.spyOn(shellsFor('/r'), 'run').mockImplementation(() => undefined);
+
+  it('gives Vitest and Playwright a line, and Jest a name', async () => {
+    const run = ran();
+    const path = '/r/packages/a/test/x.test.ts';
+    files = { [path]: TEST, '/r/packages/a/package.json': '{}' };
+    // Declared above the package, which it runs in; the lockfile's package manager.
+    files['/r/package.json'] = declaring('vitest');
+    await runs.runTests('/r', path, 1);
+    files['/r/package.json'] = declaring('jest');
+    files['/r/pnpm-lock.yaml'] = '';
+    await runs.runTests('/r', path, 1);
+    await runs.runTests('/r', path);
+    // Its settings are above: it runs there.
+    files['/r/package.json'] = declaring('@playwright/test');
+    files['/r/playwright.config.ts'] = '';
+    await runs.runTests('/r', path, 0);
+    expect(run.mock.calls).toEqual([
+      ['x.test.ts', '/r/packages/a', 'npx vitest run test/x.test.ts:2'],
+      ['x.test.ts', '/r/packages/a', 'pnpm exec jest test/x.test.ts -t "g.*x.y"'],
+      ['x.test.ts', '/r/packages/a', 'pnpm exec jest test/x.test.ts'],
+      ['x.test.ts', '/r', 'pnpm exec playwright test packages/a/test/x.test.ts:1'],
+    ]);
+    expect(show).toHaveBeenCalledTimes(4);
+  });
+
+  it('marks the tests of a file named as one, or that imports a runner', async () => {
+    const marks = async (path: string, text = TEST) =>
+      (await runs.testMarks('/r', path, text)).map(({ line, kind, name }) => [line, kind, name]);
+    const both = [
+      [0, 'run', 'g'],
+      [1, 'run', 'x y'],
+    ];
+    files = { '/r/jest.config.js': '' };
+    expect(await marks('/r/x.test.ts')).toEqual(both);
+    expect(await marks('/r/x.ts')).toEqual([]);
+    expect(await marks('/r/test_x.py')).toEqual([]);
+    // Nothing says what runs it, but what it imports.
+    files = {};
+    expect(await marks('/r/x.test.ts')).toEqual([]);
+    expect(await marks('/r/x.ts', `import { it } from 'vitest'; ${TEST}`)).toEqual(both);
+    // A path the shell would read as more, a file outside the worktree, a folder gone.
+    expect(await marks('/r/a b.test.ts', `import 'x' from "@jest/globals"; ${TEST}`)).toEqual([]);
+    expect(await marks('/elsewhere/x.test.ts')).toEqual([]);
+    expect(await marks('/r/gone/x.test.ts')).toEqual([]);
+    expect(await runs.testMarks('/none', '/none/x.test.ts', TEST)).toEqual([]);
+  });
+
+  it('runs the active file by its command, and says when nothing is known to run it', async () => {
+    const run = ran();
+    vi.stubGlobal('cerebro', {});
+    expect(commands.isEnabled('test.runFile')).toBe(false);
+    file = '/r/y.ts';
+    expect(commands.isEnabled('test.runFile')).toBe(false);
+    file = '/r/y.test.ts';
+    files = { [file]: TEST, '/r/vite.config.ts': '' };
+    commands.execute('test.runFile');
+    await expect
+      .poll(() => run.mock.calls)
+      .toEqual([['y.test.ts', '/r', 'npx vitest run y.test.ts']]);
+    files = { [file]: TEST };
+    await runs.runTests('/r', file);
+    // Nor for a file that can't be read.
+    files = {};
+    await runs.runTests('/r', '/r/z.test.ts');
+    expect([0, 1].map((n) => notifications.all.get(n)?.title)).toEqual([
+      'No Test Runner Found',
+      'No Test Runner Found',
+    ]);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+});

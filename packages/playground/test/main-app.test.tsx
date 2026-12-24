@@ -2335,6 +2335,25 @@ describe('navigation in the editor', () => {
     closeTabs();
   });
 
+  it('runs a test from the gutter, in its file’s tab of the Terminal', async () => {
+    closeTabs();
+    const text = "import { it } from 'vitest';\nit('adds', () => {});\n\n\n\n\n";
+    answers.set('fs.read', { text });
+    env().editor.open({ id: '/r/src/sum.test.ts', title: 'sum.test.ts' });
+    const mark = await vi.waitUntil(() =>
+      editorRoot()?.querySelector<HTMLElement>('.cerebro-marker'),
+    );
+    expect(mark.title).toBe("Run 'adds'");
+    await userEvent.click(mark);
+    await expect
+      .poll(() => host('/r').params('terminal.write').at(-1))
+      .toMatchObject({ data: expect.stringContaining('vitest run src/sum.test.ts:2\r') as string });
+    expect(shellsFor('/r').numbers.map((n) => shellsFor('/r').titleOf(n))).toContain('sum.test.ts');
+    shellsFor('/r').close(shellsFor('/r').active);
+    answers.delete('fs.read');
+    closeTabs();
+  });
+
   it('goes where a gutter mark says, where a click with Ctrl does, and to a method', async () => {
     // c.ts's editor asks for its gutter marks as it's made, after the answer's set.
     closeTabs();
@@ -2378,7 +2397,7 @@ describe('navigation in the editor', () => {
       {
         name: 'a',
         from: { line: 0, column: 0 },
-        to: { line: 3, column: 0 },
+        to: { line: 2, column: 0 },
         at: { line: 1, column: 0 },
         children: [],
       },

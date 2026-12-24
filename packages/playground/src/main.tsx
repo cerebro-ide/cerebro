@@ -122,6 +122,7 @@ import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
 import { scriptMarks, setupNpmScripts } from './npm-scripts.js';
+import { setupTestRuns } from './test-runs.js';
 import { onMoved, setupRenameFile } from './rename-file.js';
 import { committedOf, committedText } from './committed.js';
 import { setupCompareFiles } from './compare-files.js';
@@ -2666,8 +2667,13 @@ function TerminalPane() {
   };
 }
 
-const { runScript } = setupNpmScripts(services, () => {
+const openTerminal = () => {
   layout.toolWindows.show('terminal');
+};
+const { runScript } = setupNpmScripts(services, openTerminal);
+const { testMarks, runTests } = setupTestRuns(services, {
+  activeFile: () => activeFile()?.id,
+  show: openTerminal,
 });
 
 /** A Terminal tab, for its context menu's commands. */
@@ -3061,11 +3067,14 @@ function Code(props: { path: string; env: string }) {
                     navigation.completionDetails(props.path, item),
                   canGoToDefinition: (name: string, at: { line: number; column: number }) =>
                     navigation.hasDefinition(name, asked(state, at)),
-                  marks: (text: string) => {
+                  marks: async (text: string) => {
                     const scripts = scriptMarks(props.path, text);
-                    return scripts
-                      ? Promise.resolve(scripts)
-                      : navigation.markers(props.path, text);
+                    if (scripts) return scripts;
+                    const [tests, others] = await Promise.all([
+                      testMarks(props.env, props.path, text),
+                      navigation.markers(props.path, text),
+                    ]);
+                    return [...tests, ...(others ?? [])];
                   },
                   codeVision: () => {
                     const kinds = visionShown(settings);
@@ -3087,8 +3096,10 @@ function Code(props: { path: string; env: string }) {
                   foldedFirst: () => foldedFirst(settings),
                   scopes: (text: string) => navigation.structure(props.path, text),
                   onMark: (mark: Mark) => {
-                    if (mark.kind === 'run') void runScript(props.env, props.path, mark.name);
-                    else void navigation.goToMarked(mark);
+                    if (mark.kind !== 'run') void navigation.goToMarked(mark);
+                    else if (scriptMarks(props.path, '')) {
+                      void runScript(props.env, props.path, mark.name);
+                    } else void runTests(props.env, props.path, mark.line);
                   },
                   problems: (text: string) =>
                     askProblems(props.path, () => navigation.problems(props.path, text)),

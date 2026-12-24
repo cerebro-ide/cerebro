@@ -111,6 +111,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The installer (2026-12-22)](#the-installer-2026-12-22): electron-builder; NSIS for Windows, a disk image for macOS, an AppImage for Linux; unsigned for now; made and tested by a workflow run by hand
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
+- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's and Jest's, one, a group or a whole file, in the file's tab of the Terminal
 - [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
@@ -5988,6 +5989,34 @@ sessions belong to the project, many to it, each knowing where it's working now.
 - **Not yet** (the design's, to come): the usage limits (the status line's alone); the
   state of sessions started outside Cerebro (no hooks of its own reach them; Session History finds
   them, 2026-12-23).
+
+## Tests run from the gutter (2026-12-24)
+
+WebStorm parity, after npm scripts: running one test is how a person checks what an agent says it
+fixed. That WebStorm has a triangle beside each test is from memory, a claim. Claude's choices, open to
+change.
+
+- **A triangle beside each test and group** (`test`, `it`, `describe`, `suite`, and `.only`, `.each(…)`
+  and the like) of a JavaScript or TypeScript test file: one named as a test, or that imports a runner.
+  It runs that one. **Run Tests in File,** in Find Action, runs the whole file.
+- **Which runner:** the one the file imports from (Vitest, Playwright, Jest); else the first the nearest
+  `package.json` that names one does; else the one whose settings' file is found. It runs where its
+  settings are, else in the nearest package, by the lockfile's package manager. With none found there are
+  no triangles.
+- **Vitest and Playwright are given the test's line** (`a.test.ts:12`), which is exact and has nothing
+  for a shell to read. The line is where the runner sees the call, not always where it starts: the
+  `.only` of a call over several lines, or what `each(…)` returned (measured with Vitest 5.0.5, and
+  Playwright for `.only`). Vitest before version 3 takes no lines, a claim: there it finds no file.
+- **Jest takes no line, so it's given the name,** its groups' before it, as a pattern: anything but
+  letters, digits and `_` is any character, and what `each` fills in is anything (measured). Another test
+  whose name contains the same is run with it.
+- **One tab of the Terminal for a test file,** named after it: another of its tests is run there, in
+  place of the last.
+- **A test file whose path isn't plain** (npm scripts, below) has no triangles, as a path with `[id]`
+  or a space: its path is given to the shell as it is.
+- **Not yet:** the results as a tree, and passed or failed in the gutter; debugging; the test at the
+  caret by a key; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
+  file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)
 

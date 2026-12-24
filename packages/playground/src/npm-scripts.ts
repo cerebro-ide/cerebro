@@ -22,7 +22,7 @@ export interface Script {
  * Names given to a shell as they are, whichever it is. One with anything else isn't offered: how it's
  * quoted differs by shell, and what it says may be a command itself.
  */
-const PLAIN = /^[\w.:@/][\w.:@/+-]*$/;
+export const PLAIN = /^[\w.:@/][\w.:@/+-]*$/;
 
 /** The scripts of a package.json's text, as it's edited too, when it may not be JSON. */
 export function scriptsIn(text: string): Script[] {
@@ -83,7 +83,7 @@ const LOCKFILES: Readonly<Record<string, string>> = {
 };
 
 /** The package manager of the nearest lockfile, from the package's folder up to the worktree's. */
-async function managerOf(host: Host, worktree: string, folder: string): Promise<string> {
+export async function managerOf(host: Host, worktree: string, folder: string): Promise<string> {
   for (let at = folder; ; at = at.slice(0, at.lastIndexOf('/'))) {
     const entries = (await host.request('fs.list', { path: at })) as { name: string }[];
     const manager = entries.map(({ name }) => LOCKFILES[name]).find(Boolean);

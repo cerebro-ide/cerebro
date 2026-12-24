@@ -81,7 +81,7 @@ export {
 export { extendSelection, selectionSteps, shrinkSelection } from './extend-selection.js';
 export { duplicate, duplicateLines, editorDuplicate, inChangeableEditor } from './duplicate.js';
 export { historyNamesIn } from './history.js';
-export { languageFor, languageName, languages } from './languages.js';
+export { fileLanguage, languageFor, languageName, languages } from './languages.js';
 export { todoPattern, todosIn, type FileTodo } from './todos.js';
 export { type BreadcrumbsPlace } from './breadcrumbs.js';
 export { type AskScopes, type FileScope } from './scopes.js';
