@@ -1067,6 +1067,43 @@ describe('Find Usages', () => {
     expect(matches.map((match) => match.uses)).toEqual(lines.map(([, type]) => [type]));
   });
 
+  it('finds a file’s or a folder’s, by its server, or else the lines with its name', async () => {
+    const file = { path: '/r/lib/sums.ts', name: 'sums.ts', kind: 'file' } as const;
+    answers = {
+      'lsp.fileUsages': [
+        at('/r/src/u1.ts', 1, { length: 4 }),
+        // Its own mention of itself.
+        at('/r/lib/sums.ts', 3, { length: 4 }),
+      ],
+    };
+    const found = await nav.fileUsages(file);
+    expect(found).toMatchObject({
+      worktree: '/r',
+      tab: "Usages of 'sums.ts'",
+      title: "Usages of 'sums.ts' in Project",
+      matches: [{ path: '/r/src/u1.ts', line: 1, ranges: [[2, 6]], uses: ['read'] }],
+    });
+    expect(host.params('lsp.fileUsages')).toEqual([{ worktree: '/r', path: '/r/lib/sums.ts' }]);
+    // None knows of any: by name, as a page's script.
+    const text = '<script src="sums.ts">';
+    const line = (path: string) => ({ path, line: 2, text, ranges: [[13, 20]] });
+    answers = {
+      'lsp.fileUsages': [],
+      'search.text': { matches: [line('/r/page.html'), line('/r/lib/sums.ts')], limited: false },
+    };
+    expect(await found.again?.()).toMatchObject({
+      title: "Usages of 'sums.ts' in Project, by name",
+      matches: [{ ...line('/r/page.html'), uses: ['read'] }],
+    });
+    answers = { 'search.text': { matches: [line('/r/lib/deep/a.ts')], limited: false } };
+    const folder = { path: '/r/lib', name: 'lib', kind: 'directory' } as const;
+    expect(await nav.fileUsages(folder)).toMatchObject({ matches: [] });
+    expect(host.params('search.text')).toMatchObject([
+      { path: '/r', query: 'sums.ts', matchCase: true },
+      { path: '/r', query: 'lib/', matchCase: true },
+    ]);
+  });
+
   it('finds them again from where the name is now, the nearest to where it was', async () => {
     const doc = (await documentFor('/r/src/again.ts', () => 'sample')) as EditorDocument;
     const again = async (text: string) => {

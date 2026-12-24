@@ -1786,6 +1786,32 @@ export class LanguageServers {
     });
   }
 
+  /**
+   * Where a file, or a folder's files, are referred to, by what renaming it would change, which every
+   * server that knows of files is asked anyway: nothing's renamed. Null where no server's told of any.
+   */
+  async fileUsages(
+    worktree: string,
+    path: string,
+  ): Promise<(Located & { length: number })[] | null> {
+    const name = path.lastIndexOf('/') + 1;
+    const edits = await this.willRename(
+      worktree,
+      path,
+      `${path.slice(0, name)}_${path.slice(name)}`,
+    );
+    return (
+      edits?.flatMap((file) =>
+        // A path is on one line.
+        file.edits.map(({ from, to }) => ({
+          path: file.path,
+          ...from,
+          length: to.column - from.column,
+        })),
+      ) ?? null
+    );
+  }
+
   /** A file's symbols, for File Structure; null when no server answers in time. */
   structure(worktree: string, file: OpenFile): Promise<FileSymbol[] | null> {
     return this.#ask(worktree, file.path, async (server, languageId) =>

@@ -549,6 +549,9 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('lsp.willRename', (params) =>
     servers.willRename(text(params, 'worktree'), text(params, 'path'), text(params, 'to')),
   );
+  connection.onRequest('lsp.fileUsages', (params) =>
+    servers.fileUsages(text(params, 'worktree'), text(params, 'path')),
+  );
   connection.onRequest('lsp.format', (params) => {
     const { options, range } = formatOf(params);
     return servers.format(text(params, 'worktree'), fileOf(params), options, range);

@@ -37,6 +37,7 @@ const DEFAULTS: Record<string, (params: Record<string, unknown>) => unknown> = {
   'prettier.format': () => ({ refused: 'Prettier: package is not installed', missing: true }),
   'git.diff': () => ({ original: 'a\n', text: 'b\n' }),
   'terminal.open': () => ({ id: ++terminals, buffer: '' }),
+  'lsp.fileUsages': () => null,
   'search.text': () => ({ matches: [], limited: false }),
 };
 // What lists things lists nothing, unless a test says.

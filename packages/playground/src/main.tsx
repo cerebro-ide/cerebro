@@ -589,6 +589,10 @@ const services = setupCommands(editor, layout.toolWindows, FILES, tabOf, {
   open: navigation.open,
   recent: () => recentTabs()?.tabs ?? [],
   available: navigation.available,
+  fileUsages: {
+    enabled: (context) => usagesTarget(context) !== undefined,
+    run: (context) => void findFileUsages(usagesTarget(context) as FileNode),
+  },
 });
 /**
  * Closes the active project: its tabs, then its host. The window's last closes the window, which
@@ -704,7 +708,13 @@ setupCompareFiles(services, {
     editor()?.replaceTab(id, tab);
   },
 });
-setupDelete(services, { reload: reloadAll });
+setupDelete(services, {
+  reload: reloadAll,
+  usages: navigation.fileUsages,
+  show: (found) => {
+    inFindWindow(found, false);
+  },
+});
 setupRenameFile(services, { editor });
 setupFileClipboard(services, {
   open: (tab) => {
@@ -927,14 +937,25 @@ const findUsages = async (name: string, asked: Asked) => {
   const editor = target();
   const found = await navigation.findUsages(name, asked);
   if (found.matches.length > 0) inFindWindow(found, false);
-  else {
-    const none = `No usages of ${name}`;
-    // From a diff window, this one may have none to say it in.
-    if (!editor || !showHintIn(editor, document.createTextNode(none))) {
-      notificationsOf('files').notify({ content: none, type: 'information' });
-    }
+  // From a diff window, this one may have none to say it in.
+  else if (!editor || !showHintIn(editor, document.createTextNode(noUsages(name)))) {
+    sayNoUsages(name);
   }
 };
+const noUsages = (name: string) => `No usages of ${name}`;
+const sayNoUsages = (name: string) => {
+  notificationsOf('files').notify({ content: noUsages(name), type: 'information' });
+};
+/** The file or folder selected in the Project view, for Find Usages: not the worktree itself. */
+function usagesTarget(context: unknown): FileNode | undefined {
+  const node = navigation.available() && projectTarget(context as TabContext | undefined);
+  return node && node.path !== active()?.id ? node : undefined;
+}
+async function findFileUsages(node: FileNode): Promise<void> {
+  const found = await navigation.fileUsages(node);
+  if (found.matches.length > 0) inFindWindow(found, false);
+  else sayNoUsages(node.name);
+}
 services.commands.register({
   id: 'find.recentUsages',
   label: 'Recent Find Usages',
@@ -1006,6 +1027,13 @@ services.menus.contribute({
 for (const command of ['find.inFiles', 'replace.inFiles']) {
   services.menus.contribute({ menu: 'project/node', item: { command }, group: 'c-find' });
 }
+// Before them, as in the editor's.
+services.menus.contribute({
+  menu: 'project/node',
+  item: { command: 'editor.findUsages' },
+  group: 'c-find',
+  order: -1,
+});
 // Back and Forward through the places the caret was, as IntelliJ's Navigate menu, its shortcuts,
 // and the mouse's own back and forward buttons.
 services.commands.register({

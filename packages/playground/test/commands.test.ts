@@ -29,6 +29,7 @@ const navigation = {
   open: (tab: Tab) => void opened.push(tab.id),
   recent: () => recent,
   available: () => available,
+  fileUsages: { enabled: () => false, run: () => undefined },
 };
 
 const tools = new ToolWindows();

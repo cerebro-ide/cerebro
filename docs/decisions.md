@@ -4197,8 +4197,10 @@ IntelliJ's line bookmarks, which WebStorm has. Claude's choices, open to change.
   system's trash, as IntelliJ does by default (GeneralSettings' `deleteToBin`, true). The view is
   read again, and the tabs of what's gone close as files deleted outside Cerebro do. It's the
   desktop app's (Electron's `shell.trashItem`): a remote host's files can't go to this machine's
-  trash, which is for remote mode to settle. Not yet: IntelliJ's Safe Delete for code files (its
-  usage search), and the worktree itself. Several rows at once since 2026-11-23 (decision "Several
+  trash, which is for remote mode to settle. With "Safe delete (with usage search)" ticked (added
+  2026-12-24, WebStorm's from memory, a claim), what refers to it from outside is looked for first,
+  as Find Usages does, and shown or deleted all the same as one chooses ("Usages Detected"). On to
+  start with, then as last left: Claude's choices, open to change. Not yet: the worktree itself. Several rows at once since 2026-11-23 (decision "Several
   rows selected in a tree"). So is Rename (added 2026-11-14),
   before Bookmarks, as IntelliJ's `RenameElement`, and on Rename's key while the view has the focus:
   it's the editor's Rename command, so each keymap's keys and a change to them serve both (measured
@@ -4251,8 +4253,8 @@ IntelliJ's line bookmarks, which WebStorm has. Claude's choices, open to change.
   without modifiers, lets it go, nothing else done with the key (PsiCopyPasteManager's
   EscapeHandler). Not yet: several files at once; the directory field's
   history, completion and folder chooser; the paths shortened as IntelliJ's (`shortenPath`); and
-  the Move dialog's Preview. IntelliJ's menu's Find Usages isn't in it yet
-  (Compare With is, see Comparing files).
+  the Move dialog's Preview. Find Usages is in its menu since
+  2026-12-24 (decision "Find Usages in the Find window").
 - **Delete, and a menu, in the Bookmarks window** (added 2026-12-22, from Claude's own look over the
   trees; Ido: "just go on"): Delete, on its key or from the menu, takes away the bookmarks of every
   row selected, a file's lines' with it, and the row in the first one's place is selected, the
@@ -4933,6 +4935,11 @@ from memory: its help pages couldn't be read that day.
   highlights: 25 ms for 41 files, measured); a call is a name with a `(` after it, and an import a line
   that is one, so a name on its own line in an import of several lines counts as a read.
   By name, without a server, none is a write.
+- **A file's or a folder's** (added 2026-12-24), from the Project view's menu or its key there: who
+  imports it. They're the places renaming it would change (LSP's `workspace/willRenameFiles`, which
+  only asks: nothing's renamed), so an import by an alias or without the extension counts. Where the
+  servers know of none, as for an image, a style sheet or a page's `<script src>`, they're the lines
+  with the file's name, "by name" in the title. Its own mentions of itself aren't usages.
 - **Not yet:** Find Usages' own options.
 
 ## Every file's diff in one tab (2026-12-23)

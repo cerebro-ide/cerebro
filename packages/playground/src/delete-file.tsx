@@ -2,12 +2,15 @@
 // first in IntelliJ's words (DeleteUtil's message), then moved to the system's trash, as IntelliJ
 // does by default (GeneralSettings' `deleteToBin`). The view is read again, and the tabs of what's
 // gone close as files deleted outside Cerebro do. Only in the desktop app, whose shell has the trash.
+// Safe delete, as WebStorm's (from memory, a claim), looks first for what refers to them.
 
 import { openDialog } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import type { TabContext } from './commands.js';
 import { active } from './environments.js';
 import { notificationsOf } from './notifications.js';
+import type { Occurrences } from './find-window.js';
+import { Choice } from './project-view.js';
 import { projectTargets, refreshTree, type FileNode } from './project.js';
 
 const notifications = notificationsOf('files');
@@ -15,6 +18,52 @@ const notifications = notificationsOf('files');
 export interface DeleteSetup {
   /** Reads the open files again, closing the tabs of those gone. */
   reload: () => Promise<void>;
+  /** Where a file or a folder is referred to, from outside it. */
+  usages: (node: FileNode) => Promise<Occurrences>;
+  /** Shows usages in the Find window. */
+  show: (found: Occurrences) => void;
+}
+
+/** Whether what refers to them is looked for first. On to start with, Claude's choice, open to change. */
+const safely = new Choice('safeDelete', true);
+
+/** What refers to any of `nodes` from outside them all, a line once. */
+async function usagesOfAll(
+  nodes: readonly FileNode[],
+  usages: DeleteSetup['usages'],
+): Promise<Occurrences> {
+  const found = await Promise.all(nodes.map(usages));
+  const [first] = found as [Occurrences];
+  if (nodes.length === 1) return first;
+  const lines = new Map(
+    found
+      .flatMap(({ matches }) => matches)
+      .filter(({ path }) => !nodes.some((n) => path === n.path || path.startsWith(`${n.path}/`)))
+      .map((match) => [`${match.path}:${String(match.line)}`, match]),
+  );
+  const tab = `Usages of ${String(nodes.length)} files`;
+  const matches = [...lines.values()];
+  const again = () => usagesOfAll(nodes, usages);
+  return { ...first, tab, title: `${tab} in Project`, matches, again };
+}
+
+/** Asked where they're used: whether they go all the same; the usages are shown if that's chosen. */
+async function deleteUsed(found: Occurrences, show: DeleteSetup['show']): Promise<boolean> {
+  const files = new Set(found.matches.map(({ path }) => path)).size;
+  const chosen = await openDialog<'view' | 'delete'>({
+    title: 'Usages Detected',
+    ok: { label: 'View Usages', accept: () => 'view' },
+    choices: [{ label: 'Delete Anyway', accept: () => 'delete' }],
+    content: () => (
+      <p class="cerebro-selectable">
+        {`${found.title}: ${String(found.matches.length)} ${
+          found.matches.length === 1 ? 'line' : 'lines'
+        } in ${String(files)} ${files === 1 ? 'file' : 'files'}.`}
+      </p>
+    ),
+  }).result;
+  if (chosen === 'view') show(found);
+  return chosen === 'delete';
 }
 
 /**
@@ -71,11 +120,26 @@ export function setupDelete(services: MenuServices, setup: DeleteSetup): void {
       const yes = await openDialog<true>({
         title: 'Delete',
         ok: { label: 'Delete', accept: () => true },
-        content: () =>
-          deleteQuestion(nodes).map((line) => <p class="cerebro-selectable">{line}</p>),
+        content: () => [
+          ...deleteQuestion(nodes).map((line) => <p class="cerebro-selectable">{line}</p>),
+          <label class="playground-rollback__option">
+            <input
+              type="checkbox"
+              checked={safely.peek()}
+              on:change={(event) => {
+                safely.set((event.currentTarget as HTMLInputElement).checked);
+              }}
+            />
+            Safe delete (with usage search)
+          </label>,
+        ],
       }).result;
       if (!yes) return;
       try {
+        if (safely.peek()) {
+          const found = await usagesOfAll(nodes, setup.usages);
+          if (found.matches.length > 0 && !(await deleteUsed(found, setup.show))) return;
+        }
         // One by one, as IntelliJ's; the first the trash won't take stops the rest, and those
         // before it are gone, so the view is read again all the same.
         for (const node of nodes) await window.cerebro?.shell.trash(node.path);
