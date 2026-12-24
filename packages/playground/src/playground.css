@@ -163,6 +163,11 @@ body,
   flex: 1;
 }
 
+/* What one of them changes, over it. */
+.playground-unstash__view {
+  height: 320px;
+}
+
 .playground-unstash__buttons {
   display: flex;
   flex-direction: column;

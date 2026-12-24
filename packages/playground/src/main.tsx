@@ -684,6 +684,7 @@ setupChanges(services, {
 });
 setupShelf(services, {
   open: openTab,
+  openOver: openOverDialog,
   show: () => {
     layout.toolWindows.show('commit');
   },

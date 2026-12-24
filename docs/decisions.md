@@ -1758,8 +1758,9 @@ aside, and back.
     index show ticked and are off, as IntelliJ's, and are as they were when it's cleared. The name
     is checked as the New Branch dialog's (IntelliJ's `GitBranchValidator.validateName`, now shared
     in `branch-name.ts`), against the branches as the dialog opens; where they can't be read, git
-    says if it's taken. IntelliJ's Git Root and Current Branch rows aren't there (one repository),
-    nor its View button.
+    says if it's taken. IntelliJ's Git Root and Current Branch rows aren't there (one repository).
+    Its View (added 2026-12-24) shows what the stash changes, as the Stash tab does, over the dialog,
+    and each file's diff in a window of its own.
 - **Shelf and Stash tabs** in the Commit tool window's header, after Commit, while there's
   something in them, as IntelliJ's. Each lists its lists or stashes, the latest first, with when
   they were made; each expands to its files, which open their diff (double click, Enter,
@@ -1787,11 +1788,11 @@ aside, and back.
   from its source): a list whose row is selected goes whole; else the files selected in it, a
   rename's both paths, and they leave the list, which keeps the rest, or leaves the shelf when none
   are left (the host's `git.unshelve` with `files`: the list's commit made again with them as on
-  its last commit). IntelliJ removes them from the list only with "Remove successfully applied
+  its last commit). Its dialog lists every file of those lists with a checkbox (added 2026-12-24), the
+  selected ones checked, so what goes can be chosen there too; a list with none checked is left as it is. IntelliJ removes them from the list only with "Remove successfully applied
   files from the shelf" on (off to start with); Cerebro's dialog has that
   option (added 2026-12-24), on to start with, as what it unshelved always left the shelf (Claude's
-  choice, open to change). It's kept for the next time, and Unshelve Silently goes by it. The
-  question says what goes: "2 files of the changes shelved as “X” will be applied to the files."
+  choice, open to change). It's kept for the next time, and Unshelve Silently goes by it.
 - **A stash's staged and untracked files** (added 2026-12-04), as IntelliJ's Stash tab
   (`GitStashProvider.toChangeObjects`, `GitStashOperations.loadStashChanges`, read from their
   source): under the stash's own files, a group for each commit git keeps with it that has some,
@@ -1834,8 +1835,6 @@ aside, and back.
   - Delete no longer asks, as Undo in its notification puts the list back; deleting for good asks.
   - With nothing else on the shelf the tab shows only while the recently deleted do; Show Shelf
     turns them on then (Claude's choices, open to change).
-- **Not yet:** the files' checkboxes in IntelliJ's Unshelve dialog (those selected on the shelf are
-  taken instead); Unstash's View.
 
 ## Committing from the Commit tool window (2026-11-02)
 
