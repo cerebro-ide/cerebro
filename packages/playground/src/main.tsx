@@ -210,6 +210,7 @@ import {
   serverAsks,
   setupDiffViewer,
   sideTitles,
+  type AskedAt,
   type DiffSides,
   type DiffViewerProps,
 } from './diff-viewer.js';
@@ -338,7 +339,7 @@ import {
   markdownActions,
   setupMarkdown,
 } from './markdown.js';
-import type { Pointed } from './editor-actions.js';
+import { pointedAt } from './editor-actions.js';
 import { editorKeys, editorMouse } from './keymaps.js';
 import {
   endSession,
@@ -715,12 +716,19 @@ const annotationActions: AnnotationActions = {
 };
 setupBlame(services, { host: hostFor, ...annotationActions });
 setupAnnotateDiff(services);
-// What an annotation in a diff window does, here: in its worktree, if still open.
+/** What a diff window does here: its annotations' actions, and Go to Declaration. */
+const diffWindowActions = {
+  ...annotationActions,
+  goToDefinition: (name: string, asked: AskedAt) => void navigation.goToDefinition(name, asked),
+};
+// In its worktree, if still open.
 window.cerebro?.diff.onAnnotation((does) => {
   const { env, action, given } = does as DiffAnnotationDoes;
   if (!workspace.open.some((e) => e.id === env)) return;
   if (action !== 'failed') workspace.activate(env);
-  const run = annotationActions[action as keyof AnnotationActions] as (...given: unknown[]) => void;
+  const run = diffWindowActions[action as keyof typeof diffWindowActions] as (
+    ...given: unknown[]
+  ) => void;
   run(...given);
 });
 setupSelectionHistory(services, {
@@ -1516,16 +1524,11 @@ effect(() => {
 const mouseShortcuts = new MouseDispatcher(services.keymap, services.commands);
 /** The keymap's mouse shortcuts for the editors, made again as the keymap changes. */
 const editorMouseNow = computed(() => editorMouse(services.keymap));
-/** What the pointer is on, inside an editor's shadow root too: the commands' context (`Pointed`). */
-const pointed = (event: MouseEvent): Pointed | undefined => {
-  const element = event.composedPath()[0];
-  return element instanceof Element ? { pointed: element } : undefined;
-};
 window.addEventListener('mousedown', (event) => {
-  if (mouseShortcuts.press(event, pointed(event))) event.preventDefault();
+  if (mouseShortcuts.press(event, pointedAt(event))) event.preventDefault();
 });
 window.addEventListener('mouseup', (event) => {
-  if (mouseShortcuts.release(event, pointed(event))) event.preventDefault();
+  if (mouseShortcuts.release(event, pointedAt(event))) event.preventDefault();
 });
 // Not passive: a turn a shortcut takes doesn't scroll, or zoom.
 window.addEventListener(
@@ -3020,15 +3023,24 @@ function Diff(props: {
   if (!host) return <p class="playground-code__note">Diffs show in the desktop app.</p>;
   const file = `${props.env}/${props.path}`;
   // The file as it is, but for a diff between two commits.
+  const text = () => documentRead(file)?.text.get().toString();
   const document =
     props.range?.to !== undefined
       ? undefined
       : {
-          text: () => documentRead(file)?.text.get().toString(),
+          text,
           edit: (text: string) => {
             documentRead(file)?.replace(text);
           },
-          ...serverAsks((method, params) => host.request(method, params), props.env, file),
+          ...serverAsks(
+            (method, params) => host.request(method, params),
+            { worktree: props.env, path: file, text },
+            {
+              goToDefinition: (name, asked) => void navigation.goToDefinition(name, asked),
+              link: openLink,
+              mouse: () => editorMouseNow.get(),
+            },
+          ),
           elsewhere: () => changesIn(props.env),
         };
   // Read again as a commit's made, whoever made it, for HEAD's side; and with the focus back, as in a

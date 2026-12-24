@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { diffSource } from '@cerebro-ide/ui-editor';
 import type { DiffSpec } from '../src/bridge.js';
@@ -23,6 +23,15 @@ const SHAPE = {
 };
 let told: (path: string, text: string | null) => void = () => undefined;
 const FILE = '/r/w/src/a.ts';
+/** What its language server says at a place, none of definitions: the index's then. */
+const READING = {
+  'lsp.highlights': [],
+  'lsp.hover': { text: 'The first.' },
+  'lsp.definitions': null,
+  'index.definitions': [{ path: '/r/w/src/b.ts', line: 3, column: 1 }],
+};
+const reading: unknown[] = [];
+const annotated = vi.fn(() => Promise.resolve());
 /** The problems asked for, by project. */
 const problems: unknown[] = [];
 const FIRST_WORD = { from: { line: 0, column: 0 }, to: { line: 0, column: 3 } };
@@ -47,6 +56,10 @@ beforeAll(async () => {
                 { ...FIRST_WORD, severity: 'error', message: `Broken ${String(problems.length)}.` },
               ]);
         }
+        if (method in READING) {
+          reading.push([project, method, params]);
+          return Promise.resolve(READING[method as keyof typeof READING]);
+        }
         if (method !== 'lsp.structure') {
           return Promise.resolve({ original, text: 'one\nsaved\n' });
         }
@@ -58,6 +71,7 @@ beforeAll(async () => {
       },
     },
     diff: {
+      annotation: annotated,
       document: (path: string, text: string | null) => {
         asked.push([path, text]);
         if (text === null) {
@@ -138,6 +152,32 @@ describe('a diff window of a file as it is', () => {
     const before = problems.length;
     window.dispatchEvent(new Event('focus'));
     await expect.poll(() => problems.length).toBe(before + 1);
+  });
+
+  it('is read as its file is: documentation, and Go to Declaration by its key and its click, in its opener', async () => {
+    const asked = { worktree: '/r/w', path: FILE, text: 'one\nretyped\n', line: 0, column: 0 };
+    const goes = {
+      env: '/r/w',
+      action: 'goToDefinition',
+      given: ['one', { path: FILE, text: 'one\nretyped\n', line: 0, column: 0 }],
+    };
+    const first = () => right().querySelector('.cm-line') as Element;
+    await userEvent.click(first(), { position: { x: 12, y: 10 } });
+    await userEvent.keyboard('{Home}{Control>}q{/Control}');
+    await expect
+      .poll(() => root()?.querySelector('.cerebro-quickDoc')?.textContent)
+      .toContain('The first.');
+    expect(reading).toContainEqual(['/r', 'lsp.hover', asked]);
+    await expect.poll(() => reading).toContainEqual(['/r', 'lsp.highlights', asked]);
+    await userEvent.keyboard('{Control>}b{/Control}');
+    expect(annotated.mock.calls).toEqual([[goes, true]]);
+    await userEvent.keyboard('{Control>}');
+    await userEvent.hover(first(), { position: { x: 12, y: 10 } });
+    await expect.poll(() => root()?.querySelector('.cerebro-link')?.textContent).toBe('one');
+    expect(reading).toContainEqual(['/r', 'index.definitions', { worktree: '/r/w', name: 'one' }]);
+    await userEvent.click(first(), { position: { x: 12, y: 10 } });
+    await userEvent.keyboard('{/Control}');
+    expect(annotated).toHaveBeenCalledTimes(2);
   });
 
   it('names what its folds are in, from its project’s language servers', async () => {

@@ -6721,6 +6721,13 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
     for the pointer and selecting all.
   - Claude's, open to change. The counts don't open the Problems window; in the unified viewer, one
     over several lines is marked over the removed lines among them too.
+- **The file as it is reads as in its editor** (added 2026-12-24), on its lines in either viewer:
+  the usages of the symbol at the caret, documentation with the pointer resting on a word and on
+  Quick Documentation's keys, and Go to Declaration by its keys and its click, a link shown under
+  the pointer. In a diff window it goes there in the project's window, which comes to the front,
+  as Jump to Source does; in documentation there, a symbol's link isn't followed. Another revision's
+  lines have none of it, for the reason their folds have no names. Not yet: Find Usages and the
+  other navigation. That IntelliJ's diffs have these is a claim.
 - **Find in a diff** (Ctrl+F, added 2026-12-24): the editor's find bar, over the side with the
   keyboard, F3 and Shift+F3 going on; a match in a fold opens it. Replace on the side that's edited,
   side by side alone: in the unified viewer Replace All would touch the removed lines. That
@@ -7689,7 +7696,7 @@ colour and underlined.
   Go to Declaration (its click, Ctrl+B, the menu's) opens it in the system's browser. That WebStorm
   does so is a claim. The sentence's punctuation after it isn't in it, nor a bracket opened before
   it; in a template, it ends where something's put in (`https://a.dev/${page}`), and that is a word
-  of its own. `http` and `https` only, as `shell.browse` opens. Not in a diff's sides.
+  of its own. `http` and `https` only, as `shell.browse` opens. In a diff, on the lines of the file as it is.
 - **Their marks on the scrollbar** (added 2026-11-01), as IntelliJ's error stripe: one per usage,
   over the scrollbar's band, written apart from read, always shown (not only with the thumb). From
   IntelliJ's source (`EditorMarkupModelImpl`): where the usage is in the whole text, scaled to the

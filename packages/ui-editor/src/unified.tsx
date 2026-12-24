@@ -51,6 +51,7 @@ import { changesTo } from './document.js';
 import { kept } from './kept.js';
 import { languageFor } from './languages.js';
 import { todoMarks } from './todos.js';
+import { readsFile } from './diff-reading.js';
 import { findAndReplace } from './find.js';
 import { fullWidth } from './width.js';
 import {
@@ -234,6 +235,11 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     // Past its last line, where a range to its end may go: past the last here too.
     return { line: at < 0 ? unified.lines.length : at, column };
   };
+  /** The other way: a place's in the file as it is, if its line is there. */
+  const inFile = ({ line, column }: Place): Place | undefined => {
+    const own = unified.lines[line]?.[fileSide];
+    return own === undefined ? undefined : { line: own, column };
+  };
   const askProblems =
     (ask: AskProblems): AskProblems =>
     async () =>
@@ -283,6 +289,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       }),
       marks,
       props.problems ? [problemHighlights(askProblems(props.problems)), problemActions] : [],
+      props.reading ? readsFile(props.reading, { inFile, shown: place }) : [],
       // Not Replace: Replace All would change the removed lines too.
       findAndReplace(false, FIND_KEYS),
       theme,

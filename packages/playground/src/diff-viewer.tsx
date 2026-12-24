@@ -14,6 +14,7 @@ import {
   HIGHLIGHT_POLICIES,
   IGNORE_POLICIES,
   type DiffControl,
+  type DiffReading,
   type AskProblems,
   type AskScopes,
   type DiffEditorProps,
@@ -21,6 +22,7 @@ import {
   type DiffScroll,
   type HighlightPolicy,
   type IgnorePolicy,
+  type Place,
 } from '@cerebro-ide/ui-editor';
 import { openMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
@@ -423,6 +425,8 @@ export interface DiffViewerProps {
   scopes?: AskScopes;
   /** Asks for the problems of the file as it is, and again as what `elsewhere` reads changes. */
   problems?: AskProblems;
+  /** What it says of its code at a place. */
+  reading?: DiffReading;
   elsewhere?: () => unknown;
   /** The most sticky lines on that side, read reactively. */
   stickyLines?: (() => number) | undefined;
@@ -540,6 +544,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
       ...(props.fileSide ? { fileSide: props.fileSide } : {}),
       ...(props.scopes ? { scopes: props.scopes } : {}),
       ...(props.problems ? { problems: props.problems } : {}),
+      ...(props.reading ? { reading: props.reading } : {}),
       ...(props.elsewhere ? { elsewhere: props.elsewhere } : {}),
       ...(props.stickyLines ? { stickyLines: props.stickyLines } : {}),
       ...props.notes,
@@ -612,21 +617,50 @@ export interface DiffDocument {
   /** Its symbols and its problems, from its language server, for its side (`serverAsks`). */
   scopes: AskScopes;
   problems: AskProblems;
+  /** What it says of its code at a place. */
+  reading: DiffReading;
   /** Read reactively: the problems are asked for again as what it reads changes. */
   elsewhere(): unknown;
 }
 
-/** What a diff asks of its document's language server, through `request`: none without one. */
+/** A place in a file, as the host is asked about it: with the file's text. */
+export type AskedAt = Place & { path: string; text: string };
+
+/**
+ * What a diff asks of its document's language server, through `request`, of the document's `text`:
+ * none without one. The rest of reading it is the window's.
+ */
 export const serverAsks = (
   request: (method: string, params: unknown) => Promise<unknown>,
-  worktree: string,
-  path: string,
-): Pick<DiffDocument, 'scopes' | 'problems'> => {
-  const ask = (method: string, text: string) =>
-    request(method, { worktree, path, text }).catch(() => null);
+  { worktree, path, text }: { worktree: string; path: string; text: () => string | undefined },
+  own: Pick<DiffReading, 'link' | 'mouse'> & {
+    goToDefinition: (word: string, asked: AskedAt) => void;
+  },
+): Pick<DiffDocument, 'scopes' | 'problems' | 'reading'> => {
+  const ask = (method: string, params: object) =>
+    request(method, { worktree, path, ...params }).catch(() => null);
+  // The diff shows it: it's read.
+  const at = (place: Place) => ({ text: untracked(text) as string, ...place });
   return {
-    scopes: (text) => ask('lsp.structure', text) as ReturnType<AskScopes>,
-    problems: (text) => ask('lsp.problems', text) as ReturnType<AskProblems>,
+    scopes: (text) => ask('lsp.structure', { text }) as ReturnType<AskScopes>,
+    problems: (text) => ask('lsp.problems', { text }) as ReturnType<AskProblems>,
+    reading: {
+      ...own,
+      usages: (place) => ask('lsp.highlights', at(place)) as ReturnType<DiffReading['usages']>,
+      documentation: (place) =>
+        ask('lsp.hover', at(place)) as ReturnType<DiffReading['documentation']>,
+      // Its server's, or without one, a name's match in the index.
+      hasDefinition: async (name, place) => {
+        const found =
+          (await ask('lsp.definitions', at(place))) ??
+          (await request('index.definitions', { worktree, name }).catch(() => null)) ??
+          [];
+        return (found as unknown[]).length > 0;
+      },
+      goToDefinition: (word, place) => {
+        own.goToDefinition(word, { path, ...at(place) });
+      },
+    },
   };
 };
 
@@ -775,6 +809,7 @@ export function FileDiff(props: {
               ? {
                   scopes: document.scopes,
                   problems: document.problems,
+                  reading: document.reading,
                   elsewhere: () => document.elsewhere(),
                 }
               : {})}
