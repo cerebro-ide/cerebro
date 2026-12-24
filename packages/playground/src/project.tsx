@@ -23,6 +23,7 @@ import { active, currentHost, hostFor, type Host } from './environments.js';
 import { fileIcon, folderIcon } from './file-icons.js';
 import { nestingDialog } from './file-nesting.js';
 import { icon } from './icons.js';
+import { fileStatusClass, folderStatusClass } from './file-status.js';
 import { hasErrors, hasErrorsBeneath } from './problems.js';
 import {
   arrange,
@@ -453,7 +454,11 @@ export function ProjectTree(props: {
                     kept.get()?.cut === true &&
                       kept.get()?.nodes.some((one) => one.path === node.path) === true &&
                       'playground-project--cut',
-                    node.ignored && 'playground-change--ignored',
+                    node.ignored
+                      ? 'playground-change--ignored'
+                      : node.kind === 'directory'
+                        ? folderStatusClass(node.path)
+                        : fileStatusClass(node.path),
                     (node.kind === 'directory'
                       ? hasErrorsBeneath(node.path)
                       : [node, ...(node.nested ?? [])].some((one) => hasErrors(one.path))) &&

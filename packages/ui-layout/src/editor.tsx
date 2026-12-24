@@ -39,6 +39,8 @@ export interface EditorAreaViewProps {
    * IntelliJ marks problem files. Read reactively.
    */
   hasErrors?: (tab: Tab) => boolean;
+  /** A class for a tab's title: a changed file's colour, say. Read reactively. */
+  titleClass?: (tab: Tab) => string | undefined;
   /**
    * A tab's title, where it isn't the tab's own: one that changes while the tab stays the same (a
    * tab put in another's place has its content made again). Read reactively.
@@ -389,6 +391,7 @@ function TabView(props: { ctx: Context; group: EditorGroup; tab: Tab }): Node {
           cls(
             'cerebro-editor-tab__title',
             ctx.props.hasErrors?.(tab) === true && 'cerebro-editor-tab__title--errors',
+            ctx.props.titleClass?.(tab),
           )
         }
       >

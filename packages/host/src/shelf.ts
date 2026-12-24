@@ -168,20 +168,22 @@ async function shelfOf(worktree: string, id: string, run: Git): Promise<Shelf> {
  * Unshelves a list, as IntelliJ's Unshelve: its changes are applied to the files as they are, where
  * their lines are, and it leaves the shelf. If they don't apply (a file changed since in the same
  * place), they're merged into the files: 'conflicts' says some are left in conflict, for the
- * Conflicts dialog, the list still on the shelf until `unshelved` takes it off. With `files` (a rename's both paths), only theirs, as IntelliJ's
- * with files selected: they leave the list, which keeps the rest, or leaves the shelf with none.
+ * Conflicts dialog, the list still on the shelf until `unshelved` takes it off. With `files` (a
+ * rename's both paths), only theirs, as IntelliJ's with files selected: they leave the list, which
+ * keeps the rest, or leaves the shelf with none. With `keep`, the shelf stays as it is.
  */
 export async function unshelve(
   worktree: string,
   id: string,
   run: Git,
   files?: readonly string[],
+  keep = false,
 ): Promise<'done' | 'conflicts'> {
   const shelf = await shelfOf(worktree, id, run);
   const range = { from: shelf.base, to: shelf.commit };
   const how = await applyOrMerge(worktree, range, files, 'Shelved changes', run);
   if (how === 'conflicts') return how;
-  await unshelved(worktree, id, run, files);
+  if (!keep) await unshelved(worktree, id, run, files);
   return 'done';
 }
 

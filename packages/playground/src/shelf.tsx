@@ -105,30 +105,43 @@ const keyOf = (item: Item) =>
       ? `stash:${item.stash.hash}`
       : item.key;
 
-/** The Shelf tab's View Options, kept in the browser's storage: both off to start with. */
+/** The Shelf tab's View Options, and Unshelve's, kept in the browser's storage: off to start with. */
 const OPTIONS_KEY = 'cerebro.shelf.view';
 
-/** The Shelf tab's View Options, as kept. */
-export function readShelfOptions(): { byDirectory: boolean; showDeleted: boolean } {
+interface ShelfOptions {
+  byDirectory: boolean;
+  showDeleted: boolean;
+  /** What's unshelved stays on the shelf too. */
+  keep: boolean;
+}
+
+/** The Shelf tab's View Options and Unshelve's, as kept. */
+export function readShelfOptions(): ShelfOptions {
   try {
     const stored = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? '{}') as Record<string, unknown>;
-    return { byDirectory: stored.byDirectory === true, showDeleted: stored.showDeleted === true };
+    const on = (option: keyof ShelfOptions) => stored[option] === true;
+    return { byDirectory: on('byDirectory'), showDeleted: on('showDeleted'), keep: on('keep') };
   } catch {
-    return { byDirectory: false, showDeleted: false };
+    return { byDirectory: false, showDeleted: false, keep: false };
   }
 }
 
 const options = readShelfOptions();
 const byDirectory = signal(options.byDirectory);
 const showDeleted = signal(options.showDeleted);
+const keepUnshelved = signal(options.keep);
 
-/** Turns a View Option on or off, kept, and draws the shelves again. */
+/** Turns an option on or off, kept, and draws the shelves again. */
 function setOption(option: Signal<boolean>, on: boolean): void {
   option.set(on);
   try {
     localStorage.setItem(
       OPTIONS_KEY,
-      JSON.stringify({ byDirectory: byDirectory.peek(), showDeleted: showDeleted.peek() }),
+      JSON.stringify({
+        byDirectory: byDirectory.peek(),
+        showDeleted: showDeleted.peek(),
+        keep: keepUnshelved.peek(),
+      } satisfies ShelfOptions),
     );
   } catch {
     // Not kept: it still applies until the page is reloaded.
@@ -701,15 +714,35 @@ export function setupShelf(services: MenuServices, setup: ShelfSetup): void {
       const path = worktree();
       const [one] = taken as [(typeof taken)[0]];
       const files = (count: number) => (count === 1 ? '1 file' : `${String(count)} files`);
-      // Whole lists leave the shelf; some files leave their list.
       const text = taken.every(({ files: some }) => some === undefined)
-        ? `${whose(taken.map(({ shelf }) => shelf))} will be applied to the files, and leave the shelf.`
+        ? `${whose(taken.map(({ shelf }) => shelf))} will be applied to the files.`
         : taken.length === 1
-          ? `${files(one.count)} of ${whose([one.shelf]).replace(/^T/, 't')} will be applied to the files, and leave the list.`
-          : `The changes selected in ${String(taken.length)} shelved lists will be applied to the files, and leave the shelf.`;
-      const agreed = await confirm('Unshelve Changes', text, 'Unshelve');
-      // As IntelliJ's `UnshelveWithDialogAction`.
-      if (agreed) await unshelveTaken(path, taken);
+          ? `${files(one.count)} of ${whose([one.shelf]).replace(/^T/, 't')} will be applied to the files.`
+          : `The changes selected in ${String(taken.length)} shelved lists will be applied to the files.`;
+      const remove = signal(!keepUnshelved.peek());
+      // As IntelliJ's `UnshelveWithDialogAction`, its dialog's option with it.
+      const agreed = await openDialog<true>({
+        title: 'Unshelve Changes',
+        ok: { label: 'Unshelve', accept: () => true },
+        content: () => (
+          <div class="playground-form">
+            <p>{text}</p>
+            <label class="playground-form__check">
+              <input
+                type="checkbox"
+                checked={() => remove.get()}
+                on:change={(event) => {
+                  remove.set((event.currentTarget as HTMLInputElement).checked);
+                }}
+              />
+              Remove successfully applied files from the shelf
+            </label>
+          </div>
+        ),
+      }).result;
+      if (agreed !== true) return;
+      setOption(keepUnshelved, !remove.peek());
+      await unshelveTaken(path, taken);
     },
   });
   // As IntelliJ's (`UnshelveSilentlyAction`, read from its source), first in the Shelf tab's
@@ -1023,13 +1056,16 @@ async function stash(): Promise<void> {
  * Unshelves what's taken, the documents saved first, as IntelliJ's Unshelve and Unshelve Silently:
  * whole lists, or some files of them. Where one conflicts with the files, the Conflicts dialog, as
  * IntelliJ's merge: it leaves the shelf once they're resolved, and else stays, the rest not tried.
+ * All stay on it with Unshelve's option so, Unshelve Silently's too.
  */
 async function unshelveTaken(path: string, taken: ReturnType<typeof toUnshelve>): Promise<void> {
   await saveBeforeGit();
+  const keep = keepUnshelved.peek();
   await changing(path, 'Couldn’t Unshelve', async (host) => {
     for (const { shelf, files } of taken) {
       const params = { path, id: shelf.id, ...(files ? { files } : {}) };
-      if ((await host.request('git.unshelve', params)) !== 'conflicts') continue;
+      const how = await host.request('git.unshelve', { ...params, ...(keep ? { keep } : {}) });
+      if (how !== 'conflicts') continue;
       const resolved = await resolveConflicts(path, `${whose([shelf])} conflict with the files:`);
       if (!resolved) {
         stillThere(
@@ -1038,7 +1074,7 @@ async function unshelveTaken(path: string, taken: ReturnType<typeof toUnshelve>)
         );
         return;
       }
-      await host.request('git.unshelved', params);
+      if (!keep) await host.request('git.unshelved', params);
     }
   });
 }

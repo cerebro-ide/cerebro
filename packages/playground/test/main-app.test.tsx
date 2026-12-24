@@ -4454,6 +4454,44 @@ describe('New Scratch File', () => {
     answers.delete('scratches.create');
     await closeAll();
   });
+
+  it('makes one of the text selected, in its file’s language; off with none', async () => {
+    /** Runs it through Find Action, from the focused editor; whether it was listed, on. */
+    const run = async () => {
+      const name = 'New Scratch File from Selection';
+      await userEvent.keyboard('{Control>}{Shift>}A{/Shift}{/Control}');
+      await popupItems();
+      await userEvent.keyboard(name);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const listed = [...document.querySelectorAll('.cerebro-popup-item__label')].some(
+        (label) => label.textContent === name,
+      );
+      await userEvent.keyboard(listed ? '{Enter}' : '{Escape}');
+      return listed;
+    };
+    answers.set(
+      'scratches.create',
+      ({ extension }: { extension: string }) => `/data/scratches/scratch.${extension}`,
+    );
+    const asked = () => host('/r').params('scratches.create').at(-1);
+    // Each file's text is `// <path>` then `const a = 1;`.
+    env().editor.open({ id: '/r/src/from.ts', title: 'from.ts' });
+    await userEvent.click(await vi.waitUntil(code));
+    expect(await run()).toBe(false);
+    await userEvent.keyboard('{Control>}{Home}{/Control}{Shift>}{End}{/Shift}');
+    expect(await run()).toBe(true);
+    await expect.poll(asked).toEqual({ extension: 'ts', text: '// /r/src/from.ts' });
+    await expect.poll(() => env().editor.activeGroup.active).toBe('/data/scratches/scratch.ts');
+    await closeAll();
+    // A file whose name has no extension, a dot file among them: plain text.
+    env().editor.open({ id: '/r/.env', title: '.env' });
+    await userEvent.click(await vi.waitUntil(code));
+    await userEvent.keyboard('{Control>}{Home}{/Control}{Shift>}{End}{/Shift}');
+    expect(await run()).toBe(true);
+    await expect.poll(asked).toEqual({ extension: 'txt', text: '// /r/.env' });
+    answers.delete('scratches.create');
+    await closeAll();
+  });
 });
 
 describe('Go to Test', () => {
@@ -4465,6 +4503,47 @@ describe('Go to Test', () => {
     await expect.poll(() => env().editor.activeGroup.active).toBe('/r/test/tested.test.ts');
     expect(env().editor.activeGroup.activeTab?.title).toBe('tested.test.ts');
     answers.delete('git.files');
+    closeTabs();
+  });
+});
+
+describe('files’ names', () => {
+  it('are in the colour of what git says of them, in the Project view and on their tabs', async () => {
+    answers.set('git.changes', [
+      { path: 'src/a.ts', status: 'modified' },
+      { path: 'gone.ts', status: 'deleted' },
+    ]);
+    env().editor.open({ id: '/r/src/a.ts', title: 'a.ts' });
+    env().editor.open({ id: '/r/src/b.ts', title: 'b.ts' });
+    window.dispatchEvent(new Event('focus'));
+    const title = (id: string) =>
+      document.querySelector(`[data-tab="${id}"] .cerebro-editor-tab__title`)?.classList;
+    await expect.poll(() => title('/r/src/a.ts')).toContain('playground-change--modified');
+    expect(title('/r/src/b.ts')).not.toContain('playground-change--modified');
+    // Go to File's too.
+    answers.set('git.files', ['src/a.ts', 'src/b.ts']);
+    await userEvent.keyboard('{Control>}{Shift>}n{/Shift}{/Control}');
+    await popupItems();
+    await userEvent.keyboard('.ts');
+    const changed = () =>
+      [...document.querySelectorAll('.cerebro-popup .playground-change--modified')].map(
+        (label) => label.textContent,
+      );
+    await expect.poll(changed).toEqual(['a.ts']);
+    await userEvent.keyboard('{Escape}');
+    answers.delete('git.files');
+    // And Recent Files'.
+    await userEvent.keyboard('{Control>}e{/Control}');
+    const recent = () =>
+      [...document.querySelectorAll('.cerebro-switcher .playground-change--modified')].map(
+        (label) => label.textContent,
+      );
+    await expect.poll(recent).toEqual(['a.ts']);
+    await userEvent.keyboard('{Escape}');
+    // Committed: as any other.
+    answers.delete('git.changes');
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => title('/r/src/a.ts')).not.toContain('playground-change--modified');
     closeTabs();
   });
 });
@@ -4827,7 +4906,9 @@ describe('Annotate with Git Blame', () => {
       )
       .toContain(`blamed.ts (${hash})`);
     await expect.poll(() => annotation()?.textContent).toContain('Lovelace');
-    expect(host('/r').params('git.blame').at(-1)).toEqual({
+    // Code vision asks who wrote other files too.
+    const blames = host('/r').params('git.blame') as { file: string }[];
+    expect(blames.findLast(({ file }) => file === 'src/blamed.ts')).toEqual({
       path: '/r',
       file: 'src/blamed.ts',
       hash,

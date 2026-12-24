@@ -192,6 +192,19 @@ describe('the shelf', () => {
     expect((await listConflicts(repo, git)).files.map((f) => f.path)).toEqual(['b.txt']);
   });
 
+  it('keeps the list on the shelf where asked to, all of it', async () => {
+    const repo = repository('kept');
+    writeFileSync(join(repo, 'a.txt'), 'shelved');
+    writeFileSync(join(repo, 'b.txt'), 'b shelved');
+    const id = await shelve(repo, await listChanges(repo), 'Aside', git);
+    const before = await listShelves(repo, git);
+    expect(await unshelve(repo, id, git, ['a.txt'], true)).toBe('done');
+    expect(read(repo, 'a.txt')).toBe('shelved');
+    expect(await unshelve(repo, id, git, ['b.txt'], true)).toBe('done');
+    expect(read(repo, 'b.txt')).toBe('b shelved');
+    expect(await listShelves(repo, git)).toEqual(before);
+  });
+
   it('leaves a file deleted since in conflict, as the list has it', async () => {
     const repo = repository('deleted-since');
     writeFileSync(join(repo, 'a.txt'), 'shelved');

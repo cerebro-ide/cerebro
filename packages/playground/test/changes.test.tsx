@@ -16,6 +16,7 @@ import {
   fileTab,
   readOptions,
   REFRESH_MS,
+  watchChanges,
   refreshChanges,
   setCommitMessage,
   setupChanges,
@@ -26,6 +27,7 @@ import {
 import { allDiffsTab, diffPath, diffRange, diffTab } from '../src/tab-ids.js';
 import { DiffWithWorkingTree, setupDiffWithWorkingTree } from '../src/diff-with-working-tree.js';
 import { formatBriefDate, formatCommitDate } from '../src/dates.js';
+import { fileStatusClass } from '../src/file-status.js';
 import { documentFor, unsavedFiles } from '../src/documents.js';
 import {
   active,
@@ -443,9 +445,17 @@ describe('the Commit window', () => {
     await changesView([CHANGES[0] as Change]);
     await expect.poll(rows).toHaveLength(3);
     const reads = () => host.params('git.changes').length;
+    /** The time gone by for a read, once the one before is over. */
+    const tick = () =>
+      expect
+        .poll(() => {
+          const before = reads();
+          vi.advanceTimersByTime(REFRESH_MS);
+          return reads() - before;
+        })
+        .toBe(1);
     const first = row(GROUP);
-    vi.advanceTimersByTime(REFRESH_MS);
-    await expect.poll(reads).toBe(2);
+    await tick();
     expect(row(GROUP)).toBe(first);
     git.changes = [CHANGES[0] as Change, CHANGES[2] as Change];
     window.dispatchEvent(new Event('focus'));
@@ -453,7 +463,7 @@ describe('the Commit window', () => {
     // Failing, it says so in the console, and tries again.
     git.failing = 'git.changes';
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.advanceTimersByTime(REFRESH_MS);
+    await tick();
     await expect
       .poll(() => logged.mock.calls[0]?.[0] as unknown)
       .toBe('Reading the changes failed');
@@ -469,6 +479,62 @@ describe('the Commit window', () => {
     vi.advanceTimersByTime(REFRESH_MS);
     window.dispatchEvent(new Event('focus'));
     expect(reads()).toBe(now);
+  });
+
+  it('waits for a slow read before the next, rather than drop it for one as slow', async () => {
+    await changesView([CHANGES[0] as Change]);
+    await expect.poll(rows).toHaveLength(3);
+    let release!: () => void;
+    git.holdChanges = new Promise((resolve) => (release = resolve));
+    git.changes = [CHANGES[2] as Change];
+    window.dispatchEvent(new Event('focus'));
+    const reads = host.params('git.changes').length;
+    vi.advanceTimersByTime(3 * REFRESH_MS);
+    expect(host.params('git.changes')).toHaveLength(reads);
+    release();
+    await expect.poll(rows).toEqual(['Changes1 file', 'README.md']);
+  });
+
+  it('are read whether or not a window lists them, for the active worktree’s names’ colours', async () => {
+    git.changes = [{ path: 'a.ts', status: 'modified' }];
+    const watching = watchChanges();
+    await expect.poll(() => fileStatusClass(`${wt}/a.ts`)).toBe('playground-change--modified');
+    // Listed too: read once each time.
+    await changesView([{ path: 'b.ts', status: 'added' }]);
+    await expect.poll(() => fileStatusClass(`${wt}/b.ts`)).toBe('playground-change--added');
+    expect(fileStatusClass(`${wt}/a.ts`)).toBeUndefined();
+    dispose?.();
+    dispose = undefined;
+    git.changes = [];
+    await expect
+      .poll(() => {
+        vi.advanceTimersByTime(REFRESH_MS);
+        return fileStatusClass(`${wt}/b.ts`);
+      })
+      .toBeUndefined();
+    watching.dispose();
+  });
+
+  it('are read once more after a read, however often the focus comes meanwhile', async () => {
+    const reads = () => host.asked.filter(({ method }) => method === 'git.changes').length;
+    let release!: () => void;
+    git.holdChanges = new Promise((resolve) => (release = resolve));
+    const watching = watchChanges();
+    await expect.poll(reads).toBe(1);
+    for (let i = 0; i < 50; i++) window.dispatchEvent(new Event('focus'));
+    git.changes = [{ path: 'late.ts', status: 'modified' }];
+    release();
+    await expect.poll(() => fileStatusClass(`${wt}/late.ts`)).toBe('playground-change--modified');
+    expect(reads()).toBe(2);
+    // None once it's no longer asked for.
+    git.holdChanges = new Promise((resolve) => (release = resolve));
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(reads).toBe(3);
+    window.dispatchEvent(new Event('focus'));
+    watching.dispose();
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(reads()).toBe(3);
   });
 
   it('takes the latest read when reads overlap, not an earlier one answered after', async () => {

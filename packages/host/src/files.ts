@@ -226,11 +226,11 @@ export async function createEntry(path: string, kind: 'file' | 'directory'): Pro
 }
 
 /**
- * Makes a new, empty scratch file in `folder` (made if it isn't there), its name as IntelliJ's
+ * Makes a new scratch file of `text` in `folder` (made if it isn't there), its name as IntelliJ's
  * (ScratchFileCreator, read from its source): `scratch`, or `scratch_` and the lowest number no
  * file there has, whatever its extension, then the language's extension. Its path.
  */
-export async function createScratch(folder: string, extension: string): Promise<string> {
+export async function createScratch(folder: string, extension: string, text = ''): Promise<string> {
   await mkdir(folder, { recursive: true });
   const taken = new Set<number>();
   for (const entry of await readdir(folder, { withFileTypes: true })) {
@@ -243,7 +243,7 @@ export async function createScratch(folder: string, extension: string): Promise<
   let number = 0;
   while (taken.has(number)) number++;
   const path = `${folder}/scratch${number === 0 ? '' : `_${String(number)}`}.${extension}`;
-  await writeFile(path, '', { flag: 'wx' });
+  await writeFile(path, text, { flag: 'wx' });
   return path;
 }
 

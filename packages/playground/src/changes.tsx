@@ -29,6 +29,7 @@ import {
   ObservableSet,
   signal,
   untracked,
+  type Disposable,
   type Signal,
 } from '@cerebro-ide/reactive';
 import { openDialog } from '@cerebro-ide/ui-dialog';
@@ -60,6 +61,7 @@ import { BEFORE_SESSION, fileAmong } from './diff-viewer.js';
 import { allDiffsOf, allDiffsTab, diffPath, diffTab, revisionOf, type Range } from './tab-ids.js';
 import type { Occurrences } from './find-window.js';
 import { fileIcon, folderIcon } from './file-icons.js';
+import { setFileStatuses } from './file-status.js';
 import { favoriteIcon, icon } from './icons.js';
 import { carets } from './navigation.js';
 import { notifications } from './notifications.js';
@@ -125,7 +127,7 @@ export function tabIcon(tabId: string): Node {
   return fileIcon(tabPath(tabId) as string);
 }
 
-/** How often the list is read again while it shows. */
+/** How often the changes are read again. */
 export const REFRESH_MS = 2000;
 
 const GROUPS: Readonly<Record<Group, string>> = {
@@ -606,6 +608,7 @@ function made(worktree: string): Changes {
       );
       unversioned = readChanges.filter((change) => change.status === 'untracked');
       ignored = readIgnored.map((path) => ({ path, status: 'ignored' }));
+      setFileStatuses(worktree, readChanges);
       turns = readTurns;
       // The last active one's open to start with; then as the user leaves them, but for the one
       // whose tab shows (`AgentChangesView`).
@@ -651,8 +654,74 @@ function made(worktree: string): Changes {
   return changes;
 }
 
+/** The changes kept read (`keepRead`): by how many, and what stops it once none does. */
+const kept = new Map<Changes, { by: number; refresh: () => void; stop: () => void }>();
+
 /**
- * The active worktree's changes, once the Commit window has shown them. Only looked up, not made:
+ * Reads the changes now, every few seconds after, and as the window gets the focus, until what it
+ * returns is called: once for all that ask, the windows that list them and the names' colours. One at
+ * a time: asked for during one, one more follows it, however many ask (the focus coming and going
+ * piled them up, and what else the host was asked, a save, waited behind them).
+ */
+function keepRead(changes: Changes): () => void {
+  let reads = kept.get(changes);
+  if (!reads) {
+    let reading = false;
+    let again = false;
+    const refresh = () => {
+      if (reading) {
+        again = true;
+        return;
+      }
+      reading = true;
+      changes
+        .refresh()
+        .catch((error: unknown) => {
+          console.error('Reading the changes failed', error);
+        })
+        .finally(() => {
+          reading = false;
+          if (!again) return;
+          again = false;
+          refresh();
+        });
+    };
+    // Not one more after a slow one: they'd never stop.
+    const timer = setInterval(() => {
+      if (!reading) refresh();
+    }, REFRESH_MS);
+    window.addEventListener('focus', refresh);
+    reads = {
+      by: 0,
+      refresh,
+      stop: () => {
+        again = false;
+        clearInterval(timer);
+        window.removeEventListener('focus', refresh);
+        kept.delete(changes);
+      },
+    };
+    kept.set(changes, reads);
+  }
+  const { refresh, stop } = reads;
+  refresh();
+  reads.by++;
+  return () => {
+    if (--reads.by === 0) stop();
+  };
+}
+
+/** Keeps the active worktree's changes read, whatever shows: files' names are in their colours. */
+export function watchChanges(): Disposable {
+  return effect(() => {
+    const env = active();
+    if (!env || !currentHost() || !gitRepository.get()) return undefined;
+    return keepRead(changesOf(env.id));
+  });
+}
+
+/**
+ * The active worktree's changes, once they've been read. Only looked up, not made:
  * commands' `enabled` call this, and may run in a computed value (Search Everywhere's list), which
  * must not write to observables, as making the tree does.
  */
@@ -2541,19 +2610,8 @@ export function ChangesView(props: {
           return <p class="playground-project__empty">Not a git repository</p>;
         }
         const changes = changesOf(env.id);
-        const { model, empty, refresh: read } = changes;
-        const refresh = () => {
-          read().catch((error: unknown) => {
-            console.error('Reading the changes failed', error);
-          });
-        };
-        refresh();
-        const timer = setInterval(refresh, REFRESH_MS);
-        window.addEventListener('focus', refresh);
-        onCleanup(() => {
-          clearInterval(timer);
-          window.removeEventListener('focus', refresh);
-        });
+        const { model, empty } = changes;
+        onCleanup(keepRead(changes));
         return [
           <Toolbar services={props.services} />,
           // Only whether there are any: the tree itself follows the lists.
@@ -2614,20 +2672,12 @@ export function AgentChangesView(props: {
           return <p class="playground-project__empty">Not a git repository</p>;
         }
         const changes = changesOf(env.id);
-        const { turnsModel, refresh: read } = changes;
-        const refresh = () => {
-          read().catch((error: unknown) => {
-            console.error('Reading the changes failed', error);
-          });
-        };
+        const { turnsModel } = changes;
         changes.agentShown = true;
-        refresh();
-        const timer = setInterval(refresh, REFRESH_MS);
-        window.addEventListener('focus', refresh);
+        const stop = keepRead(changes);
         onCleanup(() => {
           changes.agentShown = false;
-          clearInterval(timer);
-          window.removeEventListener('focus', refresh);
+          stop();
         });
         // The session whose tab shows opens by itself.
         const follow = effect(() => {

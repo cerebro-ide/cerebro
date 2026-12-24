@@ -38,6 +38,7 @@ import { tabIcon, tabPath } from './changes.js';
 import { diffPath } from './tab-ids.js';
 import { active } from './environments.js';
 import { fileIcon } from './file-icons.js';
+import { fileStatusClass } from './file-status.js';
 import { icon } from './icons.js';
 import { recentTabs } from './navigation.js';
 import { tabTitle } from './sessions.js';
@@ -134,6 +135,7 @@ function tabEntries(area: EditorArea | undefined, count: number): Entry[] {
       kind: 'tab',
       tab,
       label: title,
+      labelClass: () => fileStatusClass(tab.id),
       icon: () => tabIcon(tab.id),
       ...(twin && relative !== '' ? { detail: relative } : {}),
       status: full,
@@ -156,6 +158,7 @@ function recentEntries(tabs: readonly Tab[]): Entry[] {
         kind: 'tab',
         tab,
         label: tab.title,
+        labelClass: () => fileStatusClass(tab.id),
         icon: () => fileIcon(file),
         ...(slash < 0 ? {} : { detail: path.slice(0, slash) }),
         status: file.slice(0, Math.max(0, file.lastIndexOf('/'))),

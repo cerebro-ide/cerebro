@@ -45,6 +45,7 @@ export {
 export {
   ALREADY_FORMATTED,
   fileIn,
+  shownIn,
   selectedLines,
   formatIn,
   reindentIn,

@@ -4,7 +4,11 @@ type Listener = (...args: unknown[]) => unknown;
 
 const electron = vi.hoisted(() => {
   const ipc = new Map<string, Listener>();
-  const window = { setBackgroundColor: vi.fn(), setTitleBarOverlay: vi.fn() };
+  const window = {
+    setBackgroundColor: vi.fn(),
+    setTitleBarOverlay: vi.fn(),
+    setWindowButtonPosition: vi.fn(),
+  };
   return {
     ipc,
     window,
@@ -23,7 +27,7 @@ vi.mock('electron', () => ({ BrowserWindow: electron.BrowserWindow, ipcMain: ele
 const greyFullScreenButtons = vi.hoisted(() => vi.fn());
 vi.mock('../src/fullscreen.js', () => ({ greyFullScreenButtons }));
 
-const { installWindowColours, SET_COLOURS } = await import('../src/colours.js');
+const { installWindowColours, SET_COLOURS, SET_TOOLBAR_HEIGHT } = await import('../src/colours.js');
 
 const send = (id: number, ...args: unknown[]) =>
   (electron.ipc.get(SET_COLOURS) as Listener)({ sender: { id } }, ...args);
@@ -55,5 +59,25 @@ describe('installWindowColours', () => {
     send(1, '#ebecf0', '#1e1f22', 'grey');
     send(1, '#ebecf0', '#1e1f22');
     expect(greyFullScreenButtons).not.toHaveBeenCalled();
+  });
+
+  it('has the window’s controls as high as the page’s toolbar', () => {
+    const height = (id: number, value: unknown) =>
+      (electron.ipc.get(SET_TOOLBAR_HEIGHT) as Listener)({ sender: { id } }, value);
+    installWindowColours('win32');
+    vi.clearAllMocks();
+    height(1, 35);
+    expect(electron.window.setTitleBarOverlay.mock.calls).toEqual([[{ height: 35 }]]);
+    height(1, 'tall');
+    height(2, 35);
+    expect(electron.window.setTitleBarOverlay).toHaveBeenCalledTimes(1);
+    installWindowColours('darwin');
+    height(1, 35);
+    height(1, 43);
+    expect(electron.window.setWindowButtonPosition.mock.calls).toEqual([
+      [{ x: 14, y: 9 }],
+      [{ x: 14, y: 13 }],
+    ]);
+    expect(electron.window.setTitleBarOverlay).toHaveBeenCalledTimes(1);
   });
 });

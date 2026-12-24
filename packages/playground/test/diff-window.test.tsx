@@ -33,7 +33,7 @@ beforeAll(async () => {
   window.cerebro = {
     app: true,
     platform: 'linux',
-    window: { setColours: () => undefined },
+    window: { setColours: () => undefined, setToolbarHeight: () => undefined },
     host: {
       request: (project: string, method: string, params: unknown) => {
         // What its .editorconfig says: how wide a tab is.

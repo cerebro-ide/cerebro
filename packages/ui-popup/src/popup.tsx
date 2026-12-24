@@ -223,6 +223,12 @@ function cls(...names: (string | false | undefined)[]): string {
   return names.filter(Boolean).join(' ');
 }
 
+/** A label's class, its item's own with it. */
+export function labelClass(item: Pick<PickerItem, 'labelClass'>): string {
+  const more = item.labelClass?.();
+  return more ? `cerebro-popup-item__label ${more}` : 'cerebro-popup-item__label';
+}
+
 /** A label with its matched characters in bold (the Switcher's speed search's too). */
 export function highlighted(label: string, highlight: readonly number[] | undefined): Child {
   if (!highlight?.length) return label;
@@ -594,14 +600,7 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
           >
             {item.icon?.()}
           </span>
-          <span
-            class={() => {
-              const more = item.labelClass?.();
-              return more ? `cerebro-popup-item__label ${more}` : 'cerebro-popup-item__label';
-            }}
-          >
-            {highlighted(item.label, item.highlight)}
-          </span>
+          <span class={() => labelClass(item)}>{highlighted(item.label, item.highlight)}</span>
           <span class="cerebro-popup-item__detail">{item.detail ?? ''}</span>
           <span class="cerebro-popup-item__shortcut">{item.shortcut ?? ''}</span>
           {item.submenu ? (

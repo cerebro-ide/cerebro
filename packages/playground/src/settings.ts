@@ -92,6 +92,15 @@ registry.register({
   scopes: ['global'],
 });
 registry.register({
+  id: 'appearance.compactMode',
+  title: 'Compact mode',
+  description: 'The toolbar, the tabs, the tool windows’ bars and the trees’ rows take less room.',
+  page: 'appearance',
+  type: 'boolean',
+  default: false,
+  scopes: ['global'],
+});
+registry.register({
   id: 'appearance.presentationFontSize',
   title: 'Presentation mode font size',
   page: 'appearance',
@@ -618,6 +627,14 @@ registry.register({
 registry.register({
   id: 'vcs.whitespaceMarkers',
   title: 'Highlight lines with whitespace-only modifications with a different color',
+  page: 'vcs',
+  type: 'boolean',
+  default: false,
+  scopes: ['global'],
+});
+registry.register({
+  id: 'vcs.changedFolders',
+  title: 'Highlight directories that contain modified files in the Project tree',
   page: 'vcs',
   type: 'boolean',
   default: false,

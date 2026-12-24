@@ -690,7 +690,12 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   });
   connection.onRequest('scratches.create', (params) => {
     if (options.scratches === undefined) throw new Error('No folder for scratch files');
-    return createScratch(options.scratches, text(params, 'extension'));
+    const extension = text(params, 'extension');
+    const { text: content } = params as { text?: unknown };
+    if (content !== undefined && typeof content !== 'string') {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'text must be a string');
+    }
+    return createScratch(options.scratches, extension, content);
   });
   connection.onRequest('fs.create', (params) =>
     createEntry(
@@ -1836,7 +1841,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('git.unshelve', (params) => {
     const worktree = text(params, 'path');
     const { id, some } = shelvedOf(params);
-    return recording(worktree, 'Unshelve', git, () => unshelve(worktree, id, git, some));
+    const keep = (params as { keep?: unknown }).keep === true;
+    return recording(worktree, 'Unshelve', git, () => unshelve(worktree, id, git, some, keep));
   });
   connection.onRequest('git.unshelved', async (params) => {
     const { id, some } = shelvedOf(params);

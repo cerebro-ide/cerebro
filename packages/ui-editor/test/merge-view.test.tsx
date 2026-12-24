@@ -5,7 +5,7 @@ import { signal } from '@cerebro-ide/reactive';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EditorView } from '@codemirror/view';
 import { userEvent } from 'vitest/browser';
-import { MergeEditor, type MergeControl, type MergeEditorProps } from '../src/index.js';
+import { MergeEditor, type MergeControl, type MergeEditorProps, shownIn } from '../src/index.js';
 
 let cleanup: (() => void) | undefined;
 
@@ -58,6 +58,13 @@ const controls = (root: ShadowRoot) =>
 const base = 'a\nb\nc\nd\ne\n';
 
 describe('the merge editor', () => {
+  it('knows the file it shows, in each pane', () => {
+    const { yours, result, theirs } = mount({ path: 'a.ts', base, yours: base, theirs: base });
+    for (const pane of [yours, result, theirs]) {
+      expect(shownIn(pane.querySelector('.cm-content') as Element)).toBe('a.ts');
+    }
+  });
+
   it('shows yours, the base as the result, and theirs, each change marked in its colour', () => {
     const { yours, result, theirs, control } = mount({
       path: 'a.txt',

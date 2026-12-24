@@ -43,7 +43,7 @@ beforeAll(async () => {
   window.cerebro = {
     app: true,
     platform: 'linux',
-    window: { setColours: () => undefined },
+    window: { setColours: () => undefined, setToolbarHeight: () => undefined },
     host: {
       // As on disk: the document has its edits, unsaved.
       request: (project: string, method: string, params: unknown) => {

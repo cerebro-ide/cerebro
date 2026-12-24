@@ -29,6 +29,7 @@ function mount(
     errors?: ObservableSet<string>;
     detail?: (t: { id: string }) => string | undefined;
     title?: (t: { id: string; title: string }) => string;
+    titleClass?: (t: { id: string }) => string | undefined;
     tabActions?: (t: { id: string }) => Node | null;
     onTabDoubleClick?: (t: { id: string }) => void;
   } = {},
@@ -58,6 +59,7 @@ function mount(
         {...(options.tabActions ? { tabActions: options.tabActions } : {})}
         {...(options.detail ? { detail: options.detail } : {})}
         {...(options.title ? { title: options.title } : {})}
+        {...(options.titleClass ? { titleClass: options.titleClass } : {})}
       />
     ),
     container,
@@ -159,6 +161,17 @@ describe('rendering', () => {
     ).toBe('a');
     area.activate(group.id, 'b');
     expect(container.querySelector('.cerebro-editor-tab-actions')).toBeNull();
+  });
+
+  it('gives a tab’s title a class of the app’s, as it changes', () => {
+    const changed = new ObservableSet<string>(['b']);
+    const { tabEl } = mount(['a', 'b'], {
+      titleClass: ({ id }) => (changed.has(id) ? 'changed' : undefined),
+    });
+    const title = (id: string) => tabEl(id).querySelector('.cerebro-editor-tab__title')?.className;
+    expect(title('b')).toBe('cerebro-editor-tab__title changed');
+    changed.delete('b');
+    expect(title('b')).toBe('cerebro-editor-tab__title');
   });
 
   it('marks the title of a tab whose file has errors with the error colour’s wave', () => {

@@ -32,7 +32,7 @@ import { openContextMenu, openMenu, type MenuServices } from '@cerebro-ide/ui-me
 import { fuzzyFilter, showSearchHistory, type PickerItem } from '@cerebro-ide/ui-popup';
 import { ToolbarButton, ToolbarDropdown, ToolbarRow } from '@cerebro-ide/ui-toolbar';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
-import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
+import { TreeModel, treeRowHeight, TreeView } from '@cerebro-ide/ui-tree';
 import { isFavorite, setFavorite } from './branch-favorites.js';
 import {
   changeContent,
@@ -188,41 +188,42 @@ export function refsOf(decorations: readonly string[]): Ref[] {
 }
 
 /**
- * A column's width and a row's height (the tree's), in pixels: IntelliJ's column is 16 of its 22
- * pixel rows (`PaintParameters`), here 17 of 24, as its painter rounds it; its dot 4 of 22 (3.5).
+ * A column's width, in pixels: IntelliJ's is 16 of its 22 pixel rows (`PaintParameters`), here 17 of
+ * the tree's 24, as its painter rounds it; its dot 4 of 22 (3.5). In lower rows (`treeRowHeight`)
+ * they're the same.
  */
 const COLUMN = 17;
-const ROW = 24;
-const CENTER = Math.floor((16 * ROW) / 22 / 2);
+const CENTER = Math.floor(COLUMN / 2);
 /** IntelliJ's arrow: 0.3 of a row long, at an angle whose cosine squared is 0.7. */
-const ARROW = 0.3 * ROW;
+const ARROW = 0.3;
 const ARROW_COS = Math.sqrt(0.7);
 const ARROW_SIN = Math.sqrt(0.3);
 
 const x = (position: number) => position * COLUMN + CENTER;
 
-/** IntelliJ's arrow at (tipX, tipY), its two lines back toward (fromX, fromY). */
-function arrowHead(fromX: number, fromY: number, tipX: number, tipY: number): string {
+/** IntelliJ's arrow at (tipX, tipY), its two lines, each `long`, back toward (fromX, fromY). */
+function arrowHead(long: number, fromX: number, fromY: number, tipX: number, tipY: number): string {
   const dx = fromX - tipX;
   const dy = fromY - tipY;
   const d = Math.hypot(dx, dy);
   const end = (sin: number) => {
-    const sx = (ARROW * dx) / d;
-    const sy = (ARROW * dy) / d;
+    const sx = (long * dx) / d;
+    const sy = (long * dy) / d;
     return `${String(tipX + sx * ARROW_COS - sy * sin)} ${String(tipY + sx * sin + sy * ARROW_COS)}`;
   };
   return `M${end(ARROW_SIN)} L${String(tipX)} ${String(tipY)} L${end(-ARROW_SIN)}`;
 }
 
 /**
- * One of a row's elements, as IntelliJ's `SimpleGraphCellPainter` draws it: a line to the column
- * in the row above or below is drawn to that row's middle, twice its half, and cut at the row's
- * edge, so the two halves meet; an arrow at its middle. A line straight down or up (or cut short)
- * runs to the row's edge, an arrow at its end.
+ * One of the elements of a row `height` high, as IntelliJ's `SimpleGraphCellPainter` draws it: a
+ * line to the column in the row above or below is drawn to that row's middle, twice its half, and
+ * cut at the row's edge, so the two halves meet; an arrow at its middle. A line straight down or up
+ * (or cut short) runs to the row's edge, an arrow at its end.
  */
-function graphElement(element: PrintElement): Node {
+function graphElement(element: PrintElement, height: number): Node {
   const color = `playground-log__color-${String(colorToken(element.color))}`;
-  const middle = ROW / 2;
+  const middle = height / 2;
+  const arrow = ARROW * height;
   if (element.kind === 'node') {
     return (
       <circle
@@ -240,23 +241,25 @@ function graphElement(element: PrintElement): Node {
   if (to === element.position) {
     // A terminal arrow stops short of the edge, as IntelliJ's (half the dot's radius, and 1).
     const gap = element.kind === 'terminal' ? 3.5 / 2 + 1 : 0;
-    const y2 = down ? ROW - gap : gap;
+    const y2 = down ? height - gap : gap;
     d = `M${String(x1)} ${String(middle)} L${String(x1)} ${String(y2)}`;
-    if (element.kind === 'terminal' || element.arrow) d += ` ${arrowHead(x1, middle, x1, y2)}`;
+    if (element.kind === 'terminal' || element.arrow) {
+      d += ` ${arrowHead(arrow, x1, middle, x1, y2)}`;
+    }
   } else {
     const x2 = x(to);
-    const y2 = down ? ROW + middle : middle - ROW;
+    const y2 = down ? height + middle : middle - height;
     d = `M${String(x1)} ${String(middle)} L${String(x2)} ${String(y2)}`;
     if (element.kind === 'edge' && element.arrow) {
-      d += ` ${arrowHead(x1, middle, (x1 + x2) / 2, (middle + y2) / 2)}`;
+      d += ` ${arrowHead(arrow, x1, middle, (x1 + x2) / 2, (middle + y2) / 2)}`;
     }
   }
   if (element.kind === 'edge' && element.dotted && !element.arrow) {
     // IntelliJ's dashes (`getDashLength`): over an edge's length, whole dashes and spaces of half a
     // row less 2, starting half a dash in.
-    const length = to === element.position ? ROW : Math.hypot(x(to) - x1, ROW);
-    const space = ROW / 2 - 2;
-    const dash = length / Math.max(1, Math.floor(length / ROW)) - space;
+    const length = to === element.position ? height : Math.hypot(x(to) - x1, height);
+    const space = height / 2 - 2;
+    const dash = length / Math.max(1, Math.floor(length / height)) - space;
     return (
       <path
         class={`playground-log__line ${color}`}
@@ -286,7 +289,7 @@ interface GraphClicks {
  * in: an arrow goes to the commit it leads to, as WebStorm's (its documentation, "Log tab"); a line
  * folds the run of commits it's in; a dotted one opens it.
  */
-function clickable(element: PrintElement, drawn: Node, clicks: GraphClicks): Node {
+function clickable(element: PrintElement, drawn: Node, clicks: GraphClicks, height: number): Node {
   const { fold } = clicks;
   if (element.kind === 'node') return drawn;
   const { position, direction, leads } = element;
@@ -303,9 +306,9 @@ function clickable(element: PrintElement, drawn: Node, clicks: GraphClicks): Nod
       <rect
         class="playground-log__leading-area"
         x={String(x(position) - COLUMN / 2)}
-        y={direction === 'down' ? String(ROW / 2) : '0'}
+        y={direction === 'down' ? String(height / 2) : '0'}
         width={String(COLUMN)}
-        height={String(ROW / 2)}
+        height={String(height / 2)}
       />
     );
   } else if (line && fold) {
@@ -350,15 +353,18 @@ function clickable(element: PrintElement, drawn: Node, clicks: GraphClicks): Nod
 /** A row's graph: its lines, then its dot over them; nothing while the graph isn't read. */
 function Graph(props: { row: GraphRow | undefined; clicks: GraphClicks }) {
   const row = props.row;
+  // The rows are made again as it changes.
+  const height = treeRowHeight.peek();
   return (
     <svg
       class="playground-log__graph"
       width={String((row?.width ?? 0) * COLUMN)}
-      height={String(ROW)}
+      height={String(height)}
       aria-hidden="true"
     >
-      {row?.elements.map((element) => clickable(element, graphElement(element), props.clicks)) ??
-        []}
+      {row?.elements.map((element) =>
+        clickable(element, graphElement(element, height), props.clicks, height),
+      ) ?? []}
     </svg>
   );
 }

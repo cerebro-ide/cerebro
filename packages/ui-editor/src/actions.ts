@@ -32,7 +32,7 @@ export function actionKeys(
 }
 
 /** The editor `element` is in, if any. */
-function viewOf(element: Element): EditorView | undefined {
+export function viewOf(element: Element): EditorView | undefined {
   const editor = element.closest('.cm-editor');
   return (editor && EditorView.findFromDOM(editor as HTMLElement)) ?? undefined;
 }

@@ -1193,7 +1193,8 @@ describe('ignored files and rolling back', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('shelves, lists, unshelves and deletes shelved changes, and stashes', async () => {
+  /** A repository with a.txt changed and b.txt new, and a host that can stash there. */
+  const changed = () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-host-shelf-')));
     execFileSync('git', ['init', '-q', '-b', 'main', dir]);
     writeFileSync(join(dir, 'a.txt'), 'a');
@@ -1208,6 +1209,11 @@ describe('ignored files and rolling back', () => {
     const { ui, stop } = connect(git);
     writeFileSync(join(dir, 'a.txt'), 'changed');
     writeFileSync(join(dir, 'b.txt'), 'b');
+    return { dir, ui, stop };
+  };
+
+  it('shelves, lists, unshelves and deletes shelved changes', async () => {
+    const { dir, ui, stop } = changed();
     // Only the files named; what's left is given back.
     expect(
       await ui.request('git.shelve', { path: dir, files: ['a.txt'], message: 'Aside' }),
@@ -1224,7 +1230,10 @@ describe('ignored files and rolling back', () => {
     const [again] = await lists();
     await ui.request('git.renameShelf', { path: dir, id: again?.id, message: 'Renamed' });
     expect(await lists()).toMatchObject([{ message: 'Renamed' }]);
-    // Without files, all of it.
+    // Without files, all of it; kept on the shelf where asked to.
+    const kept = { path: dir, id: again?.id, keep: true };
+    expect(await ui.request('git.unshelve', kept)).toBe('done');
+    expect(await lists()).toMatchObject([{ message: 'Renamed' }]);
     expect(await ui.request('git.unshelve', { path: dir, id: again?.id })).toBe('done');
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('changed');
     expect(await lists()).toEqual([]);
@@ -1244,7 +1253,25 @@ describe('ignored files and rolling back', () => {
     expect(await ui.request('git.restoreShelf', { path: dir, id: fourth?.id })).toBeNull();
     expect(await lists()).toMatchObject([{ message: 'Fourth' }]);
     await ui.request('git.deleteShelf', { path: dir, id: fourth?.id });
-    // The stash, with and without a message.
+    for (const [method, params] of [
+      ['git.shelve', { path: dir, files: 'a.txt', message: 'm' }],
+      ['git.unshelve', { path: dir, id: '../x' }],
+      ['git.unshelve', { path: dir, id: '1-1', files: [] }],
+      ['git.deleteShelf', { path: dir }],
+      ['git.renameShelf', { path: dir, id: 'x' }],
+      ['git.renameShelf', { path: dir, id: '../x', message: 'm' }],
+    ] as const) {
+      await expect(ui.request(method, params)).rejects.toMatchObject({
+        code: ErrorCodes.InvalidParams,
+      });
+    }
+    await stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('stashes, unstashes, on a new branch too, and drops stashes', async () => {
+    const { dir, ui, stop } = changed();
+    // With and without a message.
     writeFileSync(join(dir, 'a.txt'), 'stashed');
     await ui.request('git.stash', { path: dir, message: 'Mine', includeUntracked: true });
     expect(existsSync(join(dir, 'b.txt'))).toBe(false);
@@ -1273,12 +1300,6 @@ describe('ignored files and rolling back', () => {
     await ui.request('git.clearStashes', { path: dir });
     expect(await ui.request('git.stashes', { path: dir })).toEqual([]);
     for (const [method, params] of [
-      ['git.shelve', { path: dir, files: 'a.txt', message: 'm' }],
-      ['git.unshelve', { path: dir, id: '../x' }],
-      ['git.unshelve', { path: dir, id: '1-1', files: [] }],
-      ['git.deleteShelf', { path: dir }],
-      ['git.renameShelf', { path: dir, id: 'x' }],
-      ['git.renameShelf', { path: dir, id: '../x', message: 'm' }],
       ['git.unstash', { path: dir, ref: 'HEAD' }],
       ['git.unstash', { path: dir, ref: 'stash@{0}', branch: '' }],
       ['git.dropStash', { path: dir, ref: 'stash@{x}' }],
@@ -2823,9 +2844,15 @@ describe('scratch files', () => {
     expect(await ui.request('scratches.create', { extension: 'md' })).toBe(
       `${folder}/scratch_1.md`,
     );
+    const selected = await ui.request('scratches.create', { extension: 'ts', text: 'a();\n' });
+    expect(selected).toBe(`${folder}/scratch_2.ts`);
+    expect(readFileSync(selected as string, 'utf8')).toBe('a();\n');
     await expect(ui.request('scratches.create', {})).rejects.toMatchObject({
       code: ErrorCodes.InvalidParams,
     });
+    await expect(
+      ui.request('scratches.create', { extension: 'ts', text: 1 }),
+    ).rejects.toMatchObject({ code: ErrorCodes.InvalidParams });
   });
 
   it('has none without a folder for them', async () => {

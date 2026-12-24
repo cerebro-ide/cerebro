@@ -6,7 +6,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { RELOAD_EVERY } from '../src/documents.js';
 import { useProjects, workspace } from '../src/environments.js';
+import { setFileStatuses } from '../src/file-status.js';
 import { fileProblems } from '../src/problems.js';
+import { globalSettings } from '../src/settings.js';
 import {
   alwaysSelectOpened,
   kept,
@@ -142,6 +144,25 @@ describe('the Project tool window', () => {
     expect(menus).toHaveLength(1);
     expect(selected('/r/src')).toBe('true');
     expect(projectNode()?.path).toBe('/r/src');
+  });
+
+  it('has a changed file’s name in the colour of its change, and its folders’ where asked for', async () => {
+    workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    mount();
+    await expect.poll(rows).toContain('main.ts');
+    const modified = () =>
+      [...document.querySelectorAll('.playground-change--modified')].map((m) => m.textContent);
+    setFileStatuses('/r', [
+      { path: 'src/main.ts', status: 'modified' },
+      { path: 'dist/out.js', status: 'modified' },
+    ]);
+    expect(modified()).toEqual(['main.ts']);
+    globalSettings.layers.global.set('vcs.changedFolders', true);
+    // One git ignores is in that colour all the same.
+    expect(modified()).toEqual(['r', 'src', 'main.ts']);
+    globalSettings.layers.global.set('vcs.changedFolders', false);
+    setFileStatuses('/r', []);
+    expect(modified()).toEqual([]);
   });
 
   it('marks a file with errors, and the folders it’s in, with the error’s wave', async () => {

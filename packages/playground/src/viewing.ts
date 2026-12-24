@@ -1,6 +1,7 @@
 // WebStorm's viewing modes, in View → Appearance, by its documentation ("IDE viewing modes"): Full
 // Screen, Distraction Free (the editor alone, its text in the middle), Zen, both at once, and
-// Presentation, Zen in a larger font. And the tool window bars and the status bar, each shown or not.
+// Presentation, Zen in a larger font. And the tool window bars and the status bar, each shown or not, and
+// Compact Mode, all of them lower.
 
 import type { ToolWindows } from '@cerebro-ide/layout';
 import { effect, signal } from '@cerebro-ide/reactive';
@@ -41,6 +42,12 @@ const BARS = {
   },
   footer: { setting: 'appearance.statusBar', id: 'statusBar', label: 'Status Bar' },
 } as const;
+
+/** What's on or off by a setting, in the menu: the bars, and Compact Mode (theme.ts). */
+const TOGGLES = [
+  ...Object.values(BARS),
+  { setting: 'appearance.compactMode', id: 'compactMode', label: 'Compact Mode' },
+];
 
 /** Whether a part of the window is hidden, for the shell. */
 export const barHidden = (part: keyof typeof BARS): boolean =>
@@ -126,7 +133,7 @@ export function setupViewing({ commands, menus }: MenuServices, tools: ToolWindo
       },
     );
   }
-  for (const { setting, id, label } of Object.values(BARS)) {
+  for (const { setting, id, label } of TOGGLES) {
     commands.register({
       id: `view.${id}`,
       label,

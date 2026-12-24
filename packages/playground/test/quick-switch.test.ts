@@ -64,7 +64,12 @@ describe('Quick Switch Scheme', () => {
     await userEvent.keyboard('3');
     await expect
       .poll(() => shown()[1])
-      .toEqual(['Enter Distraction Free Mode', '✓ Tool Window Bars', '✓ Status Bar']);
+      .toEqual([
+        'Enter Distraction Free Mode',
+        '✓ Tool Window Bars',
+        '✓ Status Bar',
+        'Compact Mode',
+      ]);
     // Its choices are the popup's alone.
     expect(services.commands.isEnabled('quickSwitch/keymap/vscode')).toBe(false);
   });

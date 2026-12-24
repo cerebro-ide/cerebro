@@ -33,6 +33,7 @@ import { setupEditorActions } from './editor-actions.js';
 import { tidySelected } from './tidy-files.js';
 import { projectTarget } from './project.js';
 import { fileIcon } from './file-icons.js';
+import { fileStatusClass } from './file-status.js';
 import { icon } from './icons.js';
 import { keymapPage, userKeymaps } from './keymap-page.js';
 import { pluginsPage } from './plugins-page.js';
@@ -154,7 +155,12 @@ export function setupCommands(
         ...(slash < 0 ? {} : { detail: path.slice(0, slash) }),
         group: 'Files',
         icon: () => fileIcon(path),
-        ...(absolute ? { at: { path: absolute(path), line: 0, column: 0 } } : {}),
+        ...(absolute
+          ? {
+              at: { path: absolute(path), line: 0, column: 0 },
+              labelClass: () => fileStatusClass(absolute(path)),
+            }
+          : {}),
         run: () => {
           open(path);
         },
@@ -677,6 +683,7 @@ export function setupCommands(
     menus.contribute({ menu, item: { command }, group });
   add('main/file', 'file.new', 'a');
   add('main/file', 'file.newScratch', 'a');
+  add('main/file', 'file.scratchFromSelection', 'a');
   add('main/file', 'file.open', 'a');
   menus.contribute({
     menu: 'main/file',

@@ -44,7 +44,7 @@
 .cerebro-toolbar-dropdown {
   display: flex;
   align-items: center;
-  height: 30px;
+  height: var(--cerebro-toolbar-button);
   border: none;
   border-radius: var(--cerebro-radius);
   background: transparent;
@@ -54,7 +54,7 @@
 
 .cerebro-toolbar-button {
   justify-content: center;
-  width: 30px;
+  width: var(--cerebro-toolbar-button);
   padding: 0;
 }
 

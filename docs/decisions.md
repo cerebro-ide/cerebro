@@ -1781,9 +1781,10 @@ aside, and back.
   rename's both paths, and they leave the list, which keeps the rest, or leaves the shelf when none
   are left (the host's `git.unshelve` with `files`: the list's commit made again with them as on
   its last commit). IntelliJ removes them from the list only with "Remove successfully applied
-  files from the shelf" on (off to start with); Cerebro has no such option, and always did take
-  what it unshelved off the shelf (Claude's choice, open to change). The question says which:
-  "2 files of the changes shelved as “X” will be applied to the files, and leave the list."
+  files from the shelf" on (off to start with); Cerebro's dialog has that
+  option (added 2026-12-24), on to start with, as what it unshelved always left the shelf (Claude's
+  choice, open to change). It's kept for the next time, and Unshelve Silently goes by it. The
+  question says what goes: "2 files of the changes shelved as “X” will be applied to the files."
 - **A stash's staged and untracked files** (added 2026-12-04), as IntelliJ's Stash tab
   (`GitStashProvider.toChangeObjects`, `GitStashOperations.loadStashChanges`, read from their
   source): under the stash's own files, a group for each commit git keeps with it that has some,
@@ -1826,8 +1827,8 @@ aside, and back.
   - Delete no longer asks, as Undo in its notification puts the list back; deleting for good asks.
   - With nothing else on the shelf the tab shows only while the recently deleted do; Show Shelf
     turns them on then (Claude's choices, open to change).
-- **Not yet:** IntelliJ's Unshelve dialog's options (it asks to confirm
-  instead); Unstash's View.
+- **Not yet:** the files' checkboxes in IntelliJ's Unshelve dialog (those selected on the shelf are
+  taken instead); Unstash's View.
 
 ## Committing from the Commit tool window (2026-11-02)
 
@@ -2692,11 +2693,14 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   its name alone). It gives each remote's first fetch URL and its push URLs; IntelliJ's takes every
   fetch URL too, so a remote's second fetch URL is missed. **Not yet:** GitHub Enterprise and other
   servers, which IntelliJ adds from its GitHub accounts and by asking the server (Cerebro has no
-  GitHub accounts), and its `github.aliases` setting; the GitHub icon; Open on GitHub for a
-  repository version's tab, and in the editor tab's menu (Cerebro's has no Open In). A file's
+  GitHub accounts), and its `github.aliases` setting; the GitHub icon; Open on GitHub
+  in the editor tab's menu (Cerebro's has no Open In). A file's
   history has it already, last in its rows' menu (IntelliJ's `VcsHistoryActionsGroup` gives the
   commit's page there too; changed 2026-12-21: a file's history has a tab of its own); the editor's Open In's other items (IntelliJ's Reveal In, Open in Associated
   Application).
+  - **A repository version's page** (added 2026-12-24): the file at that commit, without asking for
+    its last one, with the lines selected in its tab. For this every editor knows the file it shows
+    (`shownIn`), not only one that can be edited (`fileIn`).
   - **A file's page** (added 2026-11-16), as IntelliJ's (`HostedGitRepositoryReferenceUtil`,
     `GHPathUtil`, read from its source), last in Open In (`RevealGroup`), as "View in Browser": the
     Project view's, and the editor's, a new submenu before its Local History and Git (IntelliJ's
@@ -4529,8 +4533,12 @@ Claude's choices, open to change.
   name none and take their parent's. New File (an untitled file, which IntelliJ hasn't) had these
   keys until now (decision "Ready-made keymaps"); it keeps VS Code's Ctrl+N and Cmd+N, and has none
   in IntelliJ's.
+- **New Scratch File from Selection** (`file.scratchFromSelection`, after New Scratch File; added
+  2026-12-24): one of the text selected in the editor with the keyboard, a read-only one or a side of
+  a diff in a tab too (a diff's own window has no Find Action), in its file's language: its name's extension, `txt` for a name without one. Off with
+  nothing selected. Its name and place are Claude's, open to change.
 - **Not yet:** a scratch file has no language server (they're asked for the worktree's files);
-  New Scratch File from the editor's selection; Consoles, Extensions and the rest of IntelliJ's root
+  Consoles, Extensions and the rest of IntelliJ's root
   types; a scratch file's language changed without renaming it.
 
 ## Several rows selected in a tree (2026-11-23)
@@ -4943,7 +4951,14 @@ Claude's, open to change.
 - **Find Action names a command by what it would do now** (added 2026-12-24), as the menus do: Exit
   Presentation Mode in it, Undo Typing, Restore Tool Windows. It knew them by one name before, so the
   way out of a mode wasn't found.
-- **Not yet:** Compact mode; hiding the toolbar, which is the window's title bar.
+- **Compact Mode** (added 2026-12-24), under the bars and in Settings → Appearance, off to start with,
+  as WebStorm's (its place from memory, a claim): the toolbar, the tool windows' headers and bars, the
+  tabs, the status bar and the trees' rows are lower, the text as large. Its sizes are the theme's
+  (`:root.cerebro-compact` in themes.css; Claude's, not measured from WebStorm): a toolbar of 35 pixels
+  for 43, headers and tabs of 32 for 40, trees' rows of 20 for 24, 26 for the status bar's 32. The
+  app draws the window's controls at the toolbar's height (`setToolbarHeight`).
+- **Not yet:** the menus and the popups in Compact Mode; hiding the toolbar, which is the window's
+  title bar.
 
 ## The editor's tabs, as Settings say (2026-12-23)
 
@@ -8311,7 +8326,10 @@ after IntelliJ, open to change.
   - Its title says what was searched and where ("Occurrences of 'shape' in Project", with the
     mask), then the count.
   - The tree has a node per folder (its whole path, flattened), then per file, then per line, each
-    with how many matches it holds, all open.
+    with how many matches it holds, all open. What a tree loads together shows together (added
+    2026-12-24): a folder and a file at a time drew it all again for each, so 2,000 matches took
+    4.8 s to show, 22,000 took 18.7 s and the most, 100,000, froze the app; each is under 0.2 s now
+    (measured in the app).
   - Double click or Enter on a line opens it there.
   - **Its tabs** (added 2026-11-29), as IntelliJ's (`UsageViewContentManagerImpl.addContent`,
     `FindInProjectUtil.setupViewPresentation`, `FindPopupPanel`, read from their source): each
@@ -8800,6 +8818,17 @@ The POC's second step: the worktree's changed files, each opening its diff in an
   shadow root. Diff colours and the status colours are theme tokens, not measured. (Changed
   2026-11-11: two editors and a divider, in IntelliJ's colours, each side scrolling by itself, as
   IntelliJ's; see "The diff viewer, as IntelliJ's".)
+- **Files' names are in their change's colour everywhere** (added 2026-12-24), as WebStorm's (from
+  memory, a claim): in the Project view, on the editor's tabs, in Go to File, Recent Files and the
+  Switcher, not only in the Commit window. So the active worktree's changes are read every 2 seconds
+  whatever shows, once for all that ask (`keepRead`; `git status` took 20 ms on 10,000 files with
+  2,000 changed), and not again while a slow read runs. Commands that go by them (Shelve Changes, Show
+  Diff) know them before the Commit window has shown.
+  - A folder with changed files in it is coloured too with Settings → Version Control → "Highlight
+    directories that contain modified files in the Project tree", off to start with (IntelliJ's words
+    and default from memory, a claim).
+  - **Not yet:** an ignored file's tab in its colour; the colours of other worktrees than the active
+    one's, which are as last read.
 - **A diff tab** is the file's path marked `diff:`; it reads both sides through the host when it
   shows (`git.diff`), so it's current each time it's switched to.
 - **From a diff to the code** (added 2026-11-02, the next stage's second item): Jump to Source (F4,

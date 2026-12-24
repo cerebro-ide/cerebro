@@ -11,6 +11,7 @@ import {
   formatIn,
   formattedLines,
   reindentIn,
+  shownIn,
   type FormatWords,
   historyNamesIn,
   type AskFormat,
@@ -163,6 +164,9 @@ describe('Reformat Code', () => {
     const readOnly = mount({ text: TEXT });
     const shown = readOnly.querySelector('.cm-content') as HTMLElement;
     expect(fileIn(shown)).toBeUndefined();
+    // It tells what it shows all the same.
+    expect(shownIn(shown)).toBe('a.ts');
+    expect(shownIn(document.body)).toBeUndefined();
     expect(formatIn(shown, format)).toBe(false);
     expect(format).toHaveBeenCalledTimes(2);
   });
