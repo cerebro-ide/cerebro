@@ -10,6 +10,7 @@ import {
   testsBegun,
   testsStopped,
   awaitReport,
+  setupTestResults,
   type FileFound,
   type TestFound,
 } from '../src/test-results.js';
@@ -59,8 +60,10 @@ const TESTS = [
   test(['g'], 'later'),
   test([], 'top', passed),
 ];
+let runs = 0;
 const ran = (...files: FileFound[]) => {
-  lastRuns.set('/r', { worktree: '/r', targets: [], again, only, files });
+  const report = `/t/${String(++runs)}.json`;
+  lastRuns.set('/r', { worktree: '/r', report, targets: [], again, only, files });
 };
 
 let dispose: (() => void) | undefined;
@@ -86,8 +89,17 @@ const rows = () =>
 const text = (selector: string) => document.querySelector(selector)?.textContent;
 const row = (key: string) => document.querySelector(`[data-key="${key}"]`) as HTMLElement;
 
+/** Tells of what a run found, as its host does. */
+let told: (report: string, soFar: boolean, ...files: FileFound[]) => void;
+const ended = vi.fn();
+
 beforeAll(() => {
   setupTestsWindow(services);
+  setupTestResults((listener) => {
+    told = (report, soFar, ...files) => {
+      listener('tests.reported', { report, ...(soFar ? { soFar } : {}), files });
+    };
+  }, ended);
   setupOccurrences(services);
   useProjects([project('/r', host)]);
   workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
@@ -136,10 +148,94 @@ describe('the Tests tool window', () => {
     const found = 'Tests passed: 1 of 1 tests – 2 ms';
     await expect.poll(said).toBe(found);
     begin();
-    await expect.poll(said).toBe('Running a.test.ts…');
+    // Over what the last found, till it finds something itself.
+    await expect.poll(said).toBe(`Running a.test.ts… ${found}`);
     expect(rows()).toHaveLength(2);
     testsStopped('/t/now.json');
     await expect.poll(said).toBe(found);
+    lastRuns.clear();
+  });
+
+  it('fills in as the run goes, leaving what’s been closed or selected since', async () => {
+    const report = '/t/going.json';
+    const stop = vi.fn();
+    void awaitReport(report, { worktree: '/r', targets: [], again, only });
+    testsBegun('/r', { report, title: '2 test files', stop });
+    mount();
+    const waiting = { waiting: true } as const;
+    const no = { passed: false, duration: 5, failure: 'no' };
+    const a = (...tests: TestFound[]) => ({ path: '/r/a.test.ts', tests });
+    const b = (...tests: TestFound[]) => ({ path: '/r/b.test.ts', tests });
+    told(report, true, a(test(['g'], 'one', waiting), test(['g'], 'two', waiting)));
+    // The only file: open.
+    await expect.poll(rows).toEqual(['waiting: a.test.ts', 'waiting: g']);
+    const said = () => text('.playground-tests__summary');
+    expect(said()).toBe('Running 2 test files…');
+    const tree = document.querySelector('.cerebro-tree-row')?.parentElement;
+    told(
+      report,
+      true,
+      a(test(['g'], 'one', passed), test(['g'], 'two', waiting)),
+      b(test([], 'three', waiting), test([], 'four', no)),
+    );
+    await expect
+      .poll(rows)
+      .toEqual([
+        'waiting: a.test.ts',
+        'waiting: g',
+        'failed: b.test.ts5 ms',
+        'waiting: three',
+        'failed: four5 ms',
+      ]);
+    expect(said()).toBe('Running 2 test files… Tests failed: 1, passed: 1 of 4 tests – 7 ms');
+    const selected = () => text('.cerebro-tree-row[aria-selected="true"]');
+    await expect.poll(selected).toBe('four5 ms');
+    // One that fails before it leaves the failure being read.
+    const two = test(['g'], 'two', { ...no, failure: 'nor this' });
+    told(
+      report,
+      true,
+      a(test(['g'], 'one', passed), two),
+      b(test([], 'three', waiting), test([], 'four', no)),
+    );
+    await expect.poll(rows).toHaveLength(7);
+    expect(selected()).toBe('four5 ms');
+    expect(text('.playground-tests__failure')).toBe('no');
+    // Selected and closed by hand: left so.
+    await userEvent.click(row('/r/a.test.ts/g/0'));
+    commands.execute('tests.show.passed');
+    commands.execute('tests.show.passed');
+    await userEvent.dblClick(row('/r/b.test.ts'));
+    await userEvent.click(row('/r/a.test.ts/g/0'));
+    await userEvent.keyboard('{ArrowUp}{ArrowLeft}');
+    await expect.poll(() => rows().includes('passed: one2 ms')).toBe(false);
+    // Stopped, one that was still to run wasn't.
+    expect(ended).not.toHaveBeenCalled();
+    testsStopped(report);
+    await expect.poll(said).toBe('Tests failed: 2, passed: 1, ignored: 1 of 4 tests – 12 ms');
+    // What it still says is of the run shown; and its end is told of.
+    told(report, true, a(test(['g'], 'one', passed), two));
+    await expect.poll(said).toBe('Tests failed: 1, passed: 1 of 2 tests – 7 ms');
+    told(report, false, a(test(['g'], 'one', passed), two), b(test([], 'four', no)));
+    await expect.poll(said).toBe('Tests failed: 2, passed: 1 of 3 tests – 12 ms');
+    expect(ended).toHaveBeenCalledExactlyOnceWith('/r');
+    expect(rows()).not.toContain('passed: one2 ms');
+    expect(document.querySelector('.cerebro-tree-row')?.parentElement).toBe(tree);
+    // Of two at once, the one begun last.
+    for (const each of ['/t/x.json', '/t/y.json']) {
+      void awaitReport(each, { worktree: '/r', targets: [], again, only });
+      testsBegun('/r', { report: each, title: each, stop });
+    }
+    told('/t/x.json', true, a(test([], 'x', passed)));
+    expect(lastRuns.get('/r')?.report).toBe(report);
+    // Its first finds show in place of the last run's, whose tree goes.
+    // Of several files, closed till one fails.
+    told('/t/y.json', true, a(test([], 'y', waiting)), b(test([], 'z', waiting)));
+    await expect.poll(rows).toEqual(['waiting: a.test.ts', 'waiting: b.test.ts']);
+    told('/t/y.json', true, a(test([], 'y', waiting)));
+    await expect.poll(rows).toEqual(['waiting: a.test.ts', 'waiting: y']);
+    testsStopped('/t/y.json');
+    await expect.poll(rows).toEqual(['ignored: a.test.ts', 'ignored: y']);
     lastRuns.clear();
   });
 

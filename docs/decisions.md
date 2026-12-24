@@ -6249,7 +6249,18 @@ change.
     run in the tab, its shell's end and its closing end it too, as the runner may write no report then;
     one it writes all the same is shown. Of two at once in a worktree, it's the one begun last.
     Sublime Text's keymap has none, as those keys are its bookmarks'.
-- **Not yet:** the tree while the tests run; debugging; Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
+  - **It fills in as the run goes** (added 2026-12-24), so a failure is read, and the run stopped, before
+    the rest has ended: at most every 300 ms, each test still to run with an empty circle, and the
+    counts so far. The first failure is selected as it comes; what a person has selected, opened or
+    closed since stays so, to the run's end. A run stopped keeps what it had found.
+    - Vitest is given a reporter of Cerebro's too, beside its `json`, which writes only as it ends;
+      Playwright's and Node's write what they have so far as well (all three seen in the app; Vitest
+      takes its reporter by a Windows path too, measured).
+    - Node tells of a group's tests once the group ends, and of a file's once those before it have, so
+      its tree comes in larger pieces and says nothing of what's still to run (measured).
+    - Jest's shows at its end: a reporter given by its command takes the place of the project's own, a
+      claim. The gutter's marks change at the end, for every runner.
+- **Not yet:** Jest's tree while its tests run; debugging; Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)

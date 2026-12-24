@@ -214,7 +214,7 @@ interface Asked {
   report: string;
   /** The folder for its coverage, for a run with it. */
   coverage?: string;
-  /** Playwright's or Node's reporter, which writes it. */
+  /** The runner's reporter, which writes what's found so far, and Playwright's and Node's all of it. */
   reporter?: string;
 }
 
@@ -263,7 +263,9 @@ function commandFor(
     // `list` is what it prints by itself in a terminal.
     return words(exec, 'playwright test', ...at, reporter ? `"--reporter=list,${reporter}"` : '');
   }
-  const written = report ? `--reporter=default --reporter=json "--outputFile.json=${report}"` : '';
+  const written = reporter
+    ? `--reporter=default --reporter=json "--reporter=${reporter}" "--outputFile.json=${report as string}"`
+    : '';
   // Vitest writes none of a run with a failure unless it's asked to (measured).
   const measured = coverage
     ? `--coverage.enabled --coverage.reporter=json --coverage.reportOnFailure "--coverage.reportsDirectory=${coverage}"`
@@ -368,7 +370,8 @@ export function setupTestRuns(
     const asked = (await host
       .request('tests.report', {
         coverage: covered,
-        ...(runner === 'playwright' || runner === 'node' ? { reporter: runner } : {}),
+        // One given to Jest by its command would take the place of those its project names.
+        ...(runner === 'jest' ? {} : { reporter: runner }),
       })
       .catch(() => undefined)) as Asked | undefined;
     const only: AskedRun['only'] = (failed) =>

@@ -107,14 +107,17 @@ describe('a test run’s report', () => {
 
 describe('reports awaited', () => {
   const told: TestReport[] = [];
+  /** What was told of runs that go on. */
+  const soFar: TestReport[] = [];
   const covered: CoverageReport[] = [];
   const made = () =>
     new TestReports(
-      (report) => told.push(report),
+      (report) => (report.soFar ? soFar : told).push(report),
       (coverage) => covered.push(coverage),
     );
   afterEach(() => {
     told.length = 0;
+    soFar.length = 0;
     covered.length = 0;
   });
 
@@ -178,11 +181,90 @@ describe('reports awaited', () => {
     expect(covered).toHaveLength(1);
   });
 
+  it('are Vitest’s so far by the reporter it’s given, a test still to run said to be', async () => {
+    const reports = made();
+    const { report, reporter = '' } = await reports.next({ reporter: 'vitest' });
+    type Reporter = new () => Record<
+      'onTestModuleCollected' | 'onTestCaseResult' | 'onTestModuleEnd' | 'onTestRunEnd',
+      (file?: unknown) => void
+    >;
+    const run = new (createRequire(import.meta.url)(reporter) as Reporter)();
+    const results = [{ state: 'pending' }, { state: 'pending' }] as {
+      state: string;
+      errors?: object[];
+    }[];
+    const errors: object[] = [];
+    const root = { type: 'module' };
+    const test = (at: number, name: string, parent: object) => ({
+      name,
+      parent,
+      result: () => results[at],
+      diagnostic: () => (results[at]?.state === 'pending' ? undefined : { duration: 5 }),
+    });
+    const all = [
+      test(0, 'adds', {
+        type: 'suite',
+        name: 'deep',
+        parent: { type: 'suite', name: 'g', parent: root },
+      }),
+      test(1, 'bare', root),
+    ];
+    const file = {
+      moduleId: '/r/a.test.ts',
+      errors: () => errors,
+      children: { allTests: () => all.values() },
+    };
+    const adds = { name: 'g deep adds', groups: ['g', 'deep'], title: 'adds' };
+    const bare = { name: 'bare', groups: [], title: 'bare' };
+    run.onTestModuleCollected(file);
+    const a = (...tests: object[]) => ({
+      report,
+      soFar: true,
+      files: [{ path: '/r/a.test.ts', tests }],
+    });
+    await expect
+      .poll(() => soFar)
+      .toEqual([a({ ...adds, waiting: true }, { ...bare, waiting: true })]);
+    results[0] = { state: 'failed', errors: [{ stack: '', message: 'no' }, { stack: 'and no' }] };
+    run.onTestCaseResult();
+    const failed = { ...adds, passed: false, duration: 5, failure: 'no\n\nand no' };
+    await expect.poll(() => soFar.at(-1)).toEqual(a(failed, { ...bare, waiting: true }));
+    // Half of it, as a look between two writes finds it.
+    const part = report.replace('.json', '.part.json');
+    writeFileSync(part, '{"testRes');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(soFar).toHaveLength(2);
+    results[1] = { state: 'skipped' };
+    run.onTestModuleEnd(file);
+    // One that couldn't be loaded.
+    run.onTestModuleEnd({
+      moduleId: '/r/b.test.ts',
+      errors: () => [{ message: 'No such module' }],
+      children: { allTests: () => [] },
+    });
+    await expect
+      .poll(() => soFar.at(-1)?.files)
+      .toEqual([
+        ...a(failed, bare).files,
+        { path: '/r/b.test.ts', tests: [], failure: 'No such module' },
+      ]);
+    // Ended before it wrote the rest: Vitest's own has it all.
+    run.onTestCaseResult();
+    run.onTestRunEnd();
+    expect(told).toEqual([]);
+    writeFileSync(report, '{}');
+    await expect.poll(() => told).toEqual([{ report, files: [] }]);
+    for (const each of [report, part, reporter]) expect(existsSync(each)).toBe(false);
+    expect(soFar).toHaveLength(3);
+    reports.close();
+  });
+
   it('are Playwright’s by the reporter it’s given, which goes with its report', async () => {
     const reports = made();
     const { report, reporter = '' } = await reports.next({ reporter: 'playwright' });
     type Reporter = new () => {
       onBegin: (config: unknown, suite: unknown) => void;
+      onTestEnd: (test: unknown) => void;
       onError: (error: unknown) => void;
       onEnd: () => void;
     };
@@ -195,6 +277,24 @@ describe('reports awaited', () => {
     });
     const threw = (text: string) => ({ duration: 2, errors: [{ message: 'no', stack: text }] });
     const passed = { duration: 3, errors: [] };
+    const begun = [
+      test(['', 'a.spec.ts', 'first'], 'expected', passed),
+      test(['', 'a.spec.ts', 'then'], 'skipped'),
+    ];
+    run.onBegin({}, { allTests: () => begun });
+    run.onTestEnd(begun[0]);
+    const plain = (title: string) => ({ name: title, groups: [], title });
+    await expect
+      .poll(() => soFar.at(-1)?.files)
+      .toEqual([
+        {
+          path: '/r/a.spec.ts',
+          tests: [
+            { ...plain('first'), passed: true, duration: 3 },
+            { ...plain('then'), waiting: true },
+          ],
+        },
+      ]);
     run.onBegin(
       {},
       {
@@ -333,6 +433,33 @@ describe('broken', () => {
     expect(found.get(at('empty.test.mjs'))).toEqual({ path: at('empty.test.mjs'), tests: [] });
     const lines = covered[0]?.files.find(({ path }) => path === at('sign.mjs'));
     expect(lines).toMatchObject({ covered: [0, 2, 3, 5, 7], partial: [4], missed: [8] });
+    reports.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  it('are Node’s so far too, each test at the top as it ends', async () => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-node-')));
+    writeFileSync(
+      join(folder, 'a.test.mjs'),
+      `import { test } from 'node:test';
+test('first', () => {});
+test('then', () => new Promise((resolve) => setTimeout(resolve, 2000)));
+`,
+    );
+    const reports = made();
+    const { reporter = '' } = await reports.next({ reporter: 'node' });
+    const env = { ...process.env };
+    delete env['NODE_TEST_CONTEXT'];
+    execFile(
+      process.execPath,
+      ['--test', `--test-reporter=${reporter}`, '--test-reporter-destination=stdout'],
+      { cwd: folder, env },
+      () => undefined,
+    );
+    const titles = (reports: TestReport[]) =>
+      reports.at(-1)?.files.flatMap(({ tests }) => tests.map(({ title }) => title));
+    await expect.poll(() => titles(told), { timeout: 20_000 }).toEqual(['first', 'then']);
+    expect(titles(soFar)).toEqual(['first']);
     reports.close();
     rmSync(folder, { recursive: true });
   });

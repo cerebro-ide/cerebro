@@ -2091,7 +2091,7 @@ describe('Commit', () => {
     ];
     const again = () => Promise.resolve();
     runTests.mockImplementation((worktree) =>
-      Promise.resolve({ worktree, targets: [], again, only: again, files }),
+      Promise.resolve({ worktree, report: '/t/1.json', targets: [], again, only: again, files }),
     );
     globalSettings.layers.global.set('commit.runTests', true);
     try {

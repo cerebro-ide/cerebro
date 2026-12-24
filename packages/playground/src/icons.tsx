@@ -94,7 +94,7 @@ const PATHS: Record<string, string> = {
   more: 'M7.4 3.5a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0zM7.4 8a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0zM7.4 12.5a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0z',
   locate: 'M8 3.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3',
   // The Tests tool window: a check in a flask's place, a triangle in Refresh's arrow, one with a
-  // cross, and a circle crossed out (Claude's drawings, not IntelliJ's).
+  // cross, a circle crossed out, and an empty one for a test still to run (Claude's drawings, not IntelliJ's).
   tests: 'M2.5 2.5h11v11h-11zM5 8l2 2 4-4.5',
   stop: 'M4 4h8v8H4z',
   rerun: 'M13 8a5 5 0 1 1-1.5-3.5M12 2v2.8H9.2M7 6l3 2-3 2z',
@@ -104,6 +104,7 @@ const PATHS: Record<string, string> = {
   passed: 'M3.5 8.5l3 3 6-7',
   failed: 'M4 4l8 8M12 4l-8 8',
   ignored: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM4.1 11.9l7.8-7.8',
+  waiting: 'M8 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   expandAll: 'M5 5.5l3-3 3 3M5 10.5l3 3 3-3',
   collapseAll: 'M5 2.5l3 3 3-3M5 13.5l3-3 3 3',
   // A label: a tag (a claim: not IntelliJ's drawing).
