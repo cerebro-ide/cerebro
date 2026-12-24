@@ -10,6 +10,7 @@ import {
   UnifiedDiffEditor,
   type DiffReading,
   type Place,
+  type Problem,
 } from '../src/index.js';
 
 let cleanup: (() => void) | undefined;
@@ -33,6 +34,7 @@ const reading = (): DiffReading => ({
   documentation: vi.fn(() => Promise.resolve({ text: 'The size.' })),
   hasDefinition: vi.fn(() => Promise.resolve(true)),
   navigate: vi.fn(),
+  hasContextActions: vi.fn(() => Promise.resolve(true)),
   contextActions: vi.fn(() => Promise.resolve()),
   link: vi.fn(),
   mouse: () => ({
@@ -47,6 +49,7 @@ function mount(
   viewer: typeof DiffEditor | typeof UnifiedDiffEditor,
   asks: DiffReading,
   onEdit?: (text: string) => void,
+  problems?: Problem[],
 ) {
   const container = document.createElement('div');
   container.style.cssText = 'position: fixed; left: 0; top: 0; width: 800px; height: 300px;';
@@ -59,6 +62,7 @@ function mount(
         text: TEXT,
         reading: asks,
         ...(onEdit ? { onEdit } : {}),
+        ...(problems ? { problems: () => Promise.resolve(problems) } : {}),
       }),
     container,
   );
@@ -172,6 +176,38 @@ describe.each([
     const still = mount(viewer, asks);
     await userEvent.click(lineOf(still, 'size; //'), start);
     expect(runEditorAction(lineOf(still, 'size; //'), 'contextActions')).toBe(false);
+  });
+
+  it('shows a bulb at a problem something can be done at, where the file’s edited', async () => {
+    const problem: Problem = {
+      from: caret,
+      to: { line: 2, column: 4 },
+      severity: 'error',
+      message: 'No size.',
+    };
+    const asks = reading();
+    const root = mount(viewer, asks, vi.fn(), [problem]);
+    const bulb = () => root.querySelector<HTMLElement>('.cerebro-bulb');
+    const line = () => lineOf(root, 'size; //');
+    await expect.poll(() => root.querySelector('.cerebro-problem')).not.toBeNull();
+    const left = line().getBoundingClientRect().left;
+    await userEvent.click(line(), start);
+    await userEvent.keyboard('{Home}');
+    await expect.poll(bulb).not.toBeNull();
+    expect(asks.hasContextActions).toHaveBeenLastCalledWith(caret);
+    const [box, beside] = [bulb(), line()].map((e) => (e as HTMLElement).getBoundingClientRect());
+    expect(Math.abs((box as DOMRect).top - (beside as DOMRect).top)).toBeLessThan(6);
+    expect((beside as DOMRect).left).toBe(left);
+    await userEvent.click(bulb() as HTMLElement);
+    expect(vi.mocked(asks.contextActions).mock.lastCall?.[0]).toEqual(caret);
+    // Gone with the caret elsewhere: by a key, as documentation may be under the pointer.
+    await userEvent.keyboard('{ArrowUp}');
+    await expect.poll(bulb).toBeNull();
+    cleanup?.();
+    // Nothing can be done where it's only read.
+    const still = mount(viewer, asks, undefined, [problem]);
+    await expect.poll(() => still.querySelector('.cerebro-problem')).not.toBeNull();
+    expect(still.querySelector('.cerebro-bulbs')).toBeNull();
   });
 
   it('says nothing of the other side’s lines', async () => {

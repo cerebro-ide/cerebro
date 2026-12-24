@@ -83,9 +83,9 @@ beforeAll(async () => {
         if (method === 'eslint.lint') {
           return Promise.resolve((params as { fix?: true }).fix ? { fixed: linted } : LINT);
         }
-        if (method === 'lsp.contextActions' && !serverFixes) return Promise.resolve(null);
         if (method in READING) {
           reading.push([project, method, params]);
+          if (method === 'lsp.contextActions' && !serverFixes) return Promise.resolve(null);
           if ((params as { name?: string }).name === 'retyped') {
             return Promise.reject(new Error('no index'));
           }
@@ -225,6 +225,39 @@ describe('a diff window of a file as it is', () => {
     await userEvent.click(first(), { position: { x: 12, y: 10 } });
     await userEvent.keyboard('{/Control}');
     expect(annotated).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a bulb where its error can be fixed, by its language server or by ESLint', async () => {
+    const bulb = () => root()?.querySelector<HTMLElement>('.cm-diff-b .cerebro-bulb');
+    const at = async (line: number) => {
+      await userEvent.click(right().querySelectorAll('.cm-line')[line] as Element);
+      await userEvent.keyboard('{Home}');
+    };
+    await at(1);
+    await expect.poll(bulb).toBeNull();
+    await at(0);
+    await expect.poll(bulb).not.toBeNull();
+    await userEvent.click(bulb() as HTMLElement);
+    await expect.poll(popup).toEqual(['Add a mark']);
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(popup).toEqual([]);
+    // No server's: none, then ESLint's.
+    serverFixes = false;
+    const asks = () =>
+      reading.filter((asked) => (asked as string[])[1] === 'lsp.contextActions').length;
+    const before = asks();
+    await at(1);
+    await at(0);
+    await expect.poll(asks).toBeGreaterThan(before);
+    expect(bulb()).toBeNull();
+    settingsFor('/r/w').layers.repo.set('eslint.run', 'on');
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => root()?.querySelector('.cerebro-problems')?.textContent).toMatch(/2/);
+    await expect.poll(bulb).not.toBeNull();
+    settingsFor('/r/w').layers.repo.reset('eslint.run');
+    serverFixes = true;
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => root()?.querySelector('.cerebro-problems')?.textContent).toMatch(/1/);
   });
 
   it('does what can be done at the caret (Alt+Enter), and undoes an edit by its key', async () => {

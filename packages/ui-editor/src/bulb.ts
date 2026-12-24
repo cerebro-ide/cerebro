@@ -3,7 +3,13 @@
 // click lists them, as Alt+Enter. Drawn in the markers' gutter, after the line numbers.
 
 import { RangeSet, StateEffect, StateField, type Extension } from '@codemirror/state';
-import { GutterMarker, ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view';
+import {
+  gutter,
+  GutterMarker,
+  ViewPlugin,
+  type EditorView,
+  type ViewUpdate,
+} from '@codemirror/view';
 import { problemsAt } from './problems.js';
 import { placeAt, type Place } from './usages.js';
 
@@ -82,6 +88,9 @@ const bulbField = StateField.define<Shown>({
 /** The bulb's marker, for the markers' gutter. */
 export const bulbMarkers = (view: EditorView): RangeSet<GutterMarker> =>
   view.state.field(bulbField).markers;
+
+/** A gutter of the bulb's own, where there are no markers' to draw it in: a diff's. */
+export const bulbGutter: Extension = gutter({ class: 'cerebro-bulbs', markers: bulbMarkers });
 
 /**
  * The bulb where `ask` says something can be done, asked once the caret stays at a problem: the

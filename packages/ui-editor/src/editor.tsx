@@ -1007,6 +1007,9 @@ export const theme = EditorView.theme({
     display: 'flex',
     alignItems: 'center',
   },
+  // Its width kept with no bulb, so the text doesn't move as one shows.
+  '.cerebro-bulbs': { width: '18px' },
+  '.cerebro-bulbs .cm-gutterElement': { display: 'flex', alignItems: 'center' },
   '.cerebro-markers__line': { display: 'flex', gap: '2px' },
   '.cerebro-marker': { display: 'flex', cursor: 'pointer' },
   '.cerebro-swatches': { display: 'flex', gap: '2px' },

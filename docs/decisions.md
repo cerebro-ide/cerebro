@@ -7218,7 +7218,8 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
 - **Show Context Actions in a diff** (Alt+Enter, added 2026-12-24): on the lines of the file as it is,
   where it can be edited: the language server's fixes, ESLint's and a typo's, as in the file's editor,
   each an edit undo takes back. From a diff window, a rename and a word saved to the dictionary are
-  done by its opener. No bulb there yet.
+  done by its opener. The bulb is there too, as in the editor, in a narrow gutter of its own after
+  the line numbers, kept free with no bulb so the text doesn't move (Claude's choice, open to change).
 - **Find in a diff** (Ctrl+F, added 2026-12-24): the editor's find bar, over the side with the
   keyboard, F3 and Shift+F3 going on; a match in a fold opens it. Replace on the side that's edited,
   side by side alone: in the unified viewer Replace All would touch the removed lines. That

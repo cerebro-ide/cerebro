@@ -701,6 +701,12 @@ export const serverAsks = (
       navigate: (action, word, place) => {
         own.navigate(action, word, { path, ...at(place) });
       },
+      hasContextActions: async (place) => {
+        const asked = { path, ...at(place) };
+        if (eslintActions(asked, worktree).length > 0) return true;
+        const found = (await ask('lsp.contextActions', asked)) as ContextAction[] | null;
+        return (found ?? []).length > 0;
+      },
       // As the file's own editor lists them (navigation.tsx), made in the diff's.
       contextActions: async (place, caret, edit) => {
         const asked = { path, ...at(place) };

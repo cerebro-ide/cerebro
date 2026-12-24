@@ -6,6 +6,7 @@
 import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { editorActions } from './actions.js';
+import { bulbGutter, contextActionsBulb, type AskContextActions } from './bulb.js';
 import { caretBox } from './caret-box.js';
 import {
   documentation,
@@ -41,6 +42,8 @@ export interface DiffReading {
   hasDefinition: AskDefinition;
   /** Goes from the word at a place, or finds its usages. */
   navigate: (action: DiffNavigation, word: string, at: Place) => void;
+  /** Whether anything can be: the bulb's question. */
+  hasContextActions: AskContextActions;
   /**
    * Shows what can be done at a place, below the caret; `edit` makes the file's text another, as an
    * edit undo takes back.
@@ -78,6 +81,19 @@ export function readsFile(
       const own = places.inFile(at);
       return own ? asked(own) : null;
     };
+  /** Lists what can be done at the caret, on a line of the file's. */
+  const showActions = (view: EditorView, edit: (view: EditorView, text: string) => void) => {
+    const own = places.inFile(placeAt(view.state, view.state.selection.main.head));
+    if (!own) return false;
+    void reading
+      .contextActions(own, caretBox(view), (text) => {
+        edit(view, text);
+      })
+      .then(() => {
+        view.focus();
+      });
+    return true;
+  };
   const usages = ask(reading.usages);
   const documented = ask(reading.documentation);
   return [
@@ -100,20 +116,14 @@ export function readsFile(
       mousedown: (event, view) => shortcutPress(event, view, reading.mouse()),
     }),
     edit
-      ? editorActions.of({
-          contextActions: (view) => {
-            const own = places.inFile(placeAt(view.state, view.state.selection.main.head));
-            if (!own) return false;
-            void reading
-              .contextActions(own, caretBox(view), (text) => {
-                edit(view, text);
-              })
-              .then(() => {
-                view.focus();
-              });
-            return true;
-          },
-        })
+      ? [
+          editorActions.of({ contextActions: (view) => showActions(view, edit) }),
+          contextActionsBulb(
+            async (at) => (await ask(reading.hasContextActions)(at)) ?? false,
+            (view) => showActions(view, edit),
+          ),
+          bulbGutter,
+        ]
       : [],
     ...NAVIGATIONS.map((action) =>
       editorActions.of({
