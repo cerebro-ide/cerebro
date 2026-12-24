@@ -49,6 +49,7 @@ import { Branches } from './log-branches.js';
 import { logView, setLogView, type LogViewOption } from './log-view.js';
 import { stateOf } from './repository-state.js';
 import { settingsFor } from './settings.js';
+import { editorFontSize } from './viewing.js';
 
 /** A history's rows' menu. */
 export const HISTORY_MENU = 'log/history';
@@ -338,7 +339,7 @@ function FileHistoryView(props: {
             worktree={worktree}
             now={() => documentRead(file)?.text.get().toString()}
             titles={sideTitles(range)}
-            fontSize={() => settings.get('editor.fontSize') as number}
+            fontSize={() => editorFontSize(settings)}
             tabSize={askedTabSize(file, settings)}
           />
         );

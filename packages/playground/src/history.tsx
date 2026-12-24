@@ -25,6 +25,7 @@ import { active, currentHost, gitRepository, hostFor, type Host } from './enviro
 import { projectTarget } from './project.js';
 import { blockBefore, changedRevisions, linesIn, type Lines } from './selection-history.js';
 import { settingsFor } from './settings.js';
+import { editorFontSize } from './viewing.js';
 
 /** A file's or a folder's version, as the host gives it. */
 interface Revision {
@@ -319,7 +320,7 @@ function Compared(props: {
         original={texts.original}
         text={texts.text}
         {...(props.firstLines ? { firstLines: props.firstLines } : {})}
-        fontSize={() => settings.get('editor.fontSize') as number}
+        fontSize={() => editorFontSize(settings)}
         tabSize={askedTabSize(`${props.worktree}/${props.path}`, settings)}
       />
     );

@@ -24,6 +24,7 @@ import { stateOf } from './repository-state.js';
 import { settingsFor } from './settings.js';
 import { refreshAll } from './shelf.js';
 import { todosFound } from './todo-words.js';
+import { editorFontSize } from './viewing.js';
 
 type ConflictSide = 'modified' | 'deleted';
 
@@ -340,7 +341,7 @@ async function mergeFile(
             base={revisions.base}
             yours={revisions.yours ?? ''}
             theirs={revisions.theirs ?? ''}
-            fontSize={() => settings.get('editor.fontSize') as number}
+            fontSize={() => editorFontSize(settings)}
             tabSize={askedTabSize(`${worktree}/${path}`, settings)}
             todos={todosFound}
             control={(given) => {

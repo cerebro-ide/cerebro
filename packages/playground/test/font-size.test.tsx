@@ -1,9 +1,11 @@
-import { CommandRegistry } from '@cerebro-ide/commands';
+import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
+import { ToolWindows } from '@cerebro-ide/layout';
 import { CodeEditor, EditorDocument } from '@cerebro-ide/ui-editor';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { setupFontSize } from '../src/font-size.js';
 import { globalSettings } from '../src/settings.js';
+import { setupViewing } from '../src/viewing.js';
 
 const commands = new CommandRegistry();
 beforeAll(() => {
@@ -73,5 +75,24 @@ describe('Increase and Decrease Font Size in All Editors', () => {
     globalSettings.layers.global.set('editor.fontSize', 72);
     commands.execute('editor.increaseFontSize');
     expect(size()).toBe(72);
+  });
+
+  it('change Presentation Mode’s size while in it, and the editors’ own stays', () => {
+    window.cerebro = {
+      window: { fullScreen: () => Promise.resolve(false), onFullScreen: () => () => undefined },
+    } as unknown as NonNullable<Window['cerebro']>;
+    setupViewing(
+      { commands, menus: new MenuRegistry(), keymap: new Keymap('other') },
+      new ToolWindows(),
+    );
+    commands.execute('view.presentation');
+    cleanups.push(() => {
+      commands.execute('view.presentation');
+      globalSettings.layers.global.reset('appearance.presentationFontSize');
+      delete window.cerebro;
+    });
+    focusEditor();
+    commands.execute('editor.increaseFontSize');
+    expect([globalSettings.get('appearance.presentationFontSize'), size()]).toEqual([25, 13]);
   });
 });

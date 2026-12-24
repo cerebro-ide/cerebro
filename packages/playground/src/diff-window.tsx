@@ -55,6 +55,7 @@ import { editorMouse, keymapPlatform, PRESETS } from './keymaps.js';
 import { browse } from './markdown.js';
 import { globalSettings, settingsFor, stickyLinesMost } from './settings.js';
 import { applyTheme, themeIsDark } from './theme.js';
+import { editorFontSize } from './viewing.js';
 import './playground.css';
 
 /** What the window shows, from its hash (`diff=` and the spec, as the app writes it). */
@@ -350,7 +351,7 @@ render(
             version={() => version.get()}
             {...(scrollTo ? { scrollTo } : {})}
             focus
-            fontSize={() => settings.get('editor.fontSize') as number}
+            fontSize={() => editorFontSize(settings)}
             tabSize={askedTabSize(`${spec.env}/${path}`, settings, {
               request: (method, params) => app.host.request(spec.project, method, params),
             })}

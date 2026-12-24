@@ -160,7 +160,7 @@ import { ChatView, chooseView, showChat, showTerminal, viewOf } from './chat.js'
 import { agentLabels, agentSessions, sessionOf, type SessionGroup } from './agents.js';
 import { onReformat } from './reformatters.js';
 import { setupQuickSwitch } from './quick-switch.js';
-import { barHidden, editorOnly, setupViewing } from './viewing.js';
+import { barHidden, editorFontSize, editorOnly, setupViewing } from './viewing.js';
 import { setupEditorTabs, shownTip, shownTitle } from './editor-tabs.js';
 import { sessionHistory, showPast, showPrompt } from './session-history.js';
 import {
@@ -3015,7 +3015,7 @@ function Code(props: { path: string; env: string }) {
                   },
                 }
               : {})}
-            fontSize={() => settings.get('editor.fontSize') as number}
+            fontSize={() => editorFontSize(settings)}
             {...looks}
             breadcrumbs={() => breadcrumbsPlace(settings)}
             methodSeparators={() => settings.get('editor.methodSeparators') as boolean}
@@ -3132,7 +3132,7 @@ function Diff(props: {
         range: props.range,
       })}
       worktree={props.env}
-      fontSize={() => settings.get('editor.fontSize') as number}
+      fontSize={() => editorFontSize(settings)}
       tabSize={askedTabSize(file, settings)}
     />
   );
@@ -3304,7 +3304,7 @@ render(
                       onContextMenu={(event) => {
                         editorMenu(event, tab.id, undefined);
                       }}
-                      fontSize={() => settings.get('editor.fontSize') as number}
+                      fontSize={() => editorFontSize(settings)}
                       tabSize={askedTabSize(`${at}/${version.path}`, settings)}
                       looks={looksOf(tab.id, at)}
                     />

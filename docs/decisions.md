@@ -4925,7 +4925,11 @@ Claude's, open to change.
 - **Tool Window Bars and Status Bar** (added 2026-12-24), under the modes and in Settings →
   Appearance: each hidden or shown on its own, as WebStorm's (their names from memory, a claim). With
   the bars hidden the tool windows open by their keys and from the menu.
-- **Not yet:** Presentation and Compact modes; hiding the toolbar, which is the window's title bar.
+- **Presentation Mode** (added 2026-12-24), in the app alone: Zen Mode with the editors (diffs too) in
+  a larger font, 24 by default, from Settings → Appearance ("Presentation mode font size"; the name and
+  the 24 from memory, a claim). Increase and Decrease Font Size change that size while in it. Leaving
+  Distraction Free or Zen Mode leaves it too.
+- **Not yet:** Compact mode; hiding the toolbar, which is the window's title bar.
 
 ## The editor's tabs, as Settings say (2026-12-23)
 
