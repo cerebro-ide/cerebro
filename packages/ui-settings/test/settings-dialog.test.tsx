@@ -205,6 +205,13 @@ describe('openSettings', () => {
     expect(size.classList.contains('cerebro-setting__input--invalid')).toBe(false);
   });
 
+  it('opens at a setting, which has the focus', () => {
+    open({ page: 'editor/font', setting: 'editor.fontSize' });
+    expect(document.activeElement?.closest('[data-setting]')?.getAttribute('data-setting')).toBe(
+      'editor.fontSize',
+    );
+  });
+
   it('applies on OK, and drops the draft on Cancel', async () => {
     const first = open({ page: 'editor/font' });
     type(input('editor.fontSize'), '16');

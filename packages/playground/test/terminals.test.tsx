@@ -413,6 +413,17 @@ describe('a worktree’s shells', () => {
     expect(hidden).toBe(1);
   });
 
+  it('run a command in its own tab, the same one each time', () => {
+    const shells = new Shells('/t8', () => undefined);
+    // None here to run it in, without a host.
+    shells.run('build', '/t8/a', 'npm run build');
+    shells.run('build', '/t8/b', 'npm run build');
+    shells.select(1);
+    shells.run('build', '/t8/a', 'npm run build');
+    expect([shells.numbers, shells.active]).toEqual([[1, 2, 3], 2]);
+    expect(shells.titleOf(3)).toBe('build');
+  });
+
   it('are kept between runs, unless storage can’t be read or written', () => {
     const shells = new Shells('/t4', () => undefined);
     shells.add();

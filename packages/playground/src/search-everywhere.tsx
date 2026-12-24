@@ -49,6 +49,8 @@ export interface SearchSources {
    * Find Action takes its context from (`GotoActionModel`), not its own search field.
    */
   actions: () => readonly Result[];
+  /** The settings found for a query, as they are now. */
+  settings: (query: string) => readonly Result[];
   /** Opens a file at a place. */
   open: (at: Place) => void;
   /** Has what's opened next open in the split at the right: IntelliJ's Open In Right Split. */
@@ -220,6 +222,8 @@ export async function searchEverywhere(
       };
     });
   };
+  /** The actions, then the settings: Find Action's, as IntelliJ's. */
+  const doing = (q: string) => [...fuzzyFilter(actions, q), ...sources.settings(q)];
   const items = (q: string): Result[] => {
     switch (tab.get()) {
       case 'classes':
@@ -232,7 +236,7 @@ export async function searchEverywhere(
       case 'symbols':
         return symbols.get();
       case 'actions':
-        return grouped(fuzzyFilter(actions, q), undefined);
+        return grouped(doing(q), undefined);
       case 'text':
         return text.get();
       case 'all': {
@@ -244,7 +248,7 @@ export async function searchEverywhere(
           ...(listed('all', 'Classes') ? some(classes.get(), 'Classes') : []),
           ...(listed('all', 'Files') ? some(files(q), typed ? 'Files' : 'Recent Files') : []),
           ...(listed('all', 'Symbols') ? some(others, 'Symbols') : []),
-          ...(typed && listed('all', 'Actions') ? some(fuzzyFilter(actions, q), 'Actions') : []),
+          ...(typed && listed('all', 'Actions') ? some(doing(q), 'Actions') : []),
         ];
       }
     }

@@ -11,6 +11,7 @@ import { comparisonOf } from '../src/compare-files.js';
 import { icon } from '../src/icons.js';
 import { agentSessions } from '../src/agents.js';
 import { sessionTab } from '../src/sessions.js';
+import { shellsFor } from '../src/terminals.js';
 import { documentFor, documentRead } from '../src/documents.js';
 import { workspace } from '../src/environments.js';
 import { readState } from '../src/repository-state.js';
@@ -2311,6 +2312,57 @@ describe('navigation in the editor', () => {
     answers.delete('index.usages');
   });
 
+  it('runs a package.json’s script from the gutter, in a tab of the Terminal', async () => {
+    closeTabs();
+    answers.set('fs.read', { text: '{\n  "scripts": {\n    "build": "tsc"\n  }\n}\n' });
+    env().editor.open({ id: '/r/package.json', title: 'package.json' });
+    const mark = await vi.waitUntil(() =>
+      editorRoot()?.querySelector<HTMLElement>('.cerebro-marker'),
+    );
+    expect(mark.title).toBe("Run 'build'");
+    await userEvent.click(mark);
+    const tab = () =>
+      [...document.querySelectorAll('.cerebro-tool-window[data-id="terminal"] [role="tab"]')].at(
+        -1,
+      );
+    await expect.poll(() => tab()?.textContent).toBe('build');
+    await expect.poll(() => host('/r').params('terminal.open').at(-1)).toMatchObject({ cwd: '/r' });
+    await expect
+      .poll(() => host('/r').params('terminal.write').at(-1))
+      .toMatchObject({ data: 'npm run build\r' });
+    shellsFor('/r').close(shellsFor('/r').active);
+    answers.delete('fs.read');
+    closeTabs();
+  });
+
+  it('runs a test from the gutter, in its file’s tab of the Terminal', async () => {
+    closeTabs();
+    const text = "import { it } from 'vitest';\nit('adds', () => {});\n\n\n\n\n";
+    answers.set('fs.read', { text });
+    // With no language server's marks beside them.
+    answers.set('lsp.markers', null);
+    env().editor.open({ id: '/r/src/sum.test.ts', title: 'sum.test.ts' });
+    const mark = await vi.waitUntil(() =>
+      editorRoot()?.querySelector<HTMLElement>('.cerebro-marker'),
+    );
+    expect(mark.title).toBe("Run 'adds'");
+    await userEvent.click(mark);
+    await expect
+      .poll(() => host('/r').params('terminal.write').at(-1))
+      .toMatchObject({ data: expect.stringContaining('vitest run src/sum.test.ts:2\r') as string });
+    expect(shellsFor('/r').numbers.map((n) => shellsFor('/r').titleOf(n))).toContain('sum.test.ts');
+    // By its key, at the caret, which is in none: the file.
+    await userEvent.click(editorRoot()?.querySelector('.cm-line') as HTMLElement);
+    await userEvent.keyboard('{Control>}{Shift>}{F10}{/Shift}{/Control}');
+    await expect
+      .poll(() => host('/r').params('terminal.write').at(-1))
+      .toMatchObject({ data: expect.stringMatching(/vitest run src\/sum\.test\.ts\r$/) as string });
+    shellsFor('/r').close(shellsFor('/r').active);
+    answers.delete('lsp.markers');
+    answers.delete('fs.read');
+    closeTabs();
+  });
+
   it('goes where a gutter mark says, where a click with Ctrl does, and to a method', async () => {
     // c.ts's editor asks for its gutter marks as it's made, after the answer's set.
     closeTabs();
@@ -2354,7 +2406,7 @@ describe('navigation in the editor', () => {
       {
         name: 'a',
         from: { line: 0, column: 0 },
-        to: { line: 3, column: 0 },
+        to: { line: 2, column: 0 },
         at: { line: 1, column: 0 },
         children: [],
       },

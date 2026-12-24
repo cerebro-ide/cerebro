@@ -111,6 +111,9 @@ Read the index, then the entries that bear on the work at hand.
 - [The installer (2026-12-22)](#the-installer-2026-12-22): electron-builder; NSIS for Windows, a disk image for macOS, an AppImage for Linux; unsigned for now; made and tested by a workflow run by hand
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
+- [Settings in Find Action (2026-12-24)](#settings-in-find-action-2026-12-24): found after the actions; on or off turned there, any other opened in Settings
+- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's and Jest's, one, a group or a whole file, in the file's tab of the Terminal
+- [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
@@ -5987,6 +5990,71 @@ sessions belong to the project, many to it, each knowing where it's working now.
 - **Not yet** (the design's, to come): the usage limits (the status line's alone); the
   state of sessions started outside Cerebro (no hooks of its own reach them; Session History finds
   them, 2026-12-23).
+
+## Settings in Find Action (2026-12-24)
+
+WebStorm parity: Find Action lists options too, from memory, a claim. Claude's choices, open to change.
+
+- **After the actions, once something's typed,** in Find Action and among All's actions: Settings' pages
+  whose title has every word typed, then the settings whose title, with its pages' titles, has them.
+  Whole words' letters, as Settings' own search, not the actions' looser match: a setting's title is a
+  sentence, and most words' letters are found in one in order.
+- **One that's on or off** says which, with a check mark when on, and choosing it turns it there and then,
+  the list staying, as WebStorm's switch does. It's turned where it's set (the worktree, the repository),
+  else for all projects, as the status bar's Indents Detection is.
+- **Any other setting, and a page,** opens Settings there, the setting with the focus.
+- **Not yet:** the choices of a list of values, in Find Action itself; what's on the Keymap and Plugins
+  pages.
+
+## Tests run from the gutter (2026-12-24)
+
+WebStorm parity, after npm scripts: running one test is how a person checks what an agent says it
+fixed. That WebStorm has a triangle beside each test is from memory, a claim. Claude's choices, open to
+change.
+
+- **A triangle beside each test and group** (`test`, `it`, `describe`, `suite`, and `.only`, `.each(…)`
+  and the like) of a JavaScript or TypeScript test file: one named as a test, or that imports a runner.
+  It runs that one. **Run Test at Caret** (Ctrl+Shift+F10; Ctrl+Shift+R on macOS; WebStorm's keys for
+  Run context configuration, from memory) runs the innermost one the caret is in, and the whole file
+  outside them all; **Run Tests in File,** in Find Action, runs the file. VS Code's keymap on Linux and
+  Sublime Text's on macOS use those keys for something else, so it has none there.
+- **Which runner:** the one the file imports from (Vitest, Playwright, Jest); else the first the nearest
+  `package.json` that names one does; else the one whose settings' file is found. It runs where its
+  settings are, else in the nearest package, by the lockfile's package manager. With none found there are
+  no triangles.
+- **Vitest and Playwright are given the test's line** (`a.test.ts:12`), which is exact and has nothing
+  for a shell to read. The line is where the runner sees the call, not always where it starts: the
+  `.only` of a call over several lines, or what `each(…)` returned (measured with Vitest 5.0.5, and
+  Playwright for `.only`). Vitest before version 3 takes no lines, a claim: there it finds no file.
+- **Jest takes no line, so it's given the name,** its groups' before it, as a pattern: anything but
+  letters, digits and `_` is any character, and what `each` fills in is anything (measured). Another test
+  whose name contains the same is run with it.
+- **One tab of the Terminal for a test file,** named after it: another of its tests is run there, in
+  place of the last.
+- **A test file whose path isn't plain** (npm scripts, below) has no triangles, as a path with `[id]`
+  or a space: its path is given to the shell as it is.
+- **Not yet:** the results as a tree, and passed or failed in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
+  file of one's own that re-exports `test`, where the package has two.
+
+## npm scripts (2026-12-24)
+
+WebStorm parity: running a project's checks and tests is how an agent's work is checked. What WebStorm
+does (a triangle beside each script, an npm window, the Run window) is from memory, a claim. Claude's
+choices, open to change.
+
+- **A triangle in the gutter of a `package.json`, beside each script,** runs it; **Run npm Script…** in
+  Find Action lists every package's in the project, the project's own first.
+- **In the Terminal, a tab for each script,** named after it, in the package's folder, not a Run window:
+  it has the shell's environment, its links and colours, and what was printed stays once it ends.
+- **Run again, it's in the same tab:** Ctrl+C first, for a server still running, then the command. The
+  command goes 100 ms after: at bash's prompt one sent with the Ctrl+C was lost, and one 100 ms later
+  wasn't (measured, with a program running, an empty prompt and a half-typed line). After Cerebro is
+  started again, the first run in a tab isn't preceded by Ctrl+C: what runs there isn't known yet.
+- **The package manager is the nearest lockfile's,** from the package's folder up to the worktree's: npm,
+  pnpm, Yarn or Bun; npm where there's none.
+- **A script whose name isn't plain** (letters, digits and `_.:@/+-`) isn't offered: a name is given to
+  the shell as it is, and quoting differs by shell.
+- **Not yet:** a window that lists them; running one with arguments; debugging; test results as a tree.
 
 ## Paired brackets and quotes (2026-12-24)
 

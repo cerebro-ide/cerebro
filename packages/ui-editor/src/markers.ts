@@ -1,6 +1,7 @@
 // IntelliJ's gutter markers, after the line numbers: on a member or a type, what it implements or
 // overrides (an arrow up) and what implements or overrides it (an arrow down), from what's given (a
-// language server, in the app). A click on one goes there.
+// language server, in the app). A click on one goes there. And what can be run (a package.json's
+// script), by a triangle, as WebStorm's: a click runs it.
 //
 // The icons are IntelliJ's own (`platform/icons/src/expui/gutter`, Apache 2.0, © JetBrains s.r.o.
 // and contributors): their shapes, in its colours through the theme's tokens.
@@ -15,7 +16,7 @@ export type MarkerKind = 'implements' | 'overrides' | 'implemented' | 'overridde
 /** A gutter marker on a line, zero-based. */
 export interface Mark {
   line: number;
-  kind: MarkerKind;
+  kind: MarkerKind | 'run';
   name: string;
   /** The types where it goes, named in its tooltip. */
   owners?: readonly string[];
@@ -28,7 +29,8 @@ export type AskMarks = (text: string) => Promise<readonly Mark[] | null | undefi
 export const MARKS_AFTER = 500;
 
 /** What each says, after IntelliJ's tooltips ("Implements method in Shape"; the words a claim). */
-const LABELS: Record<MarkerKind, (name: string) => string> = {
+const LABELS: Record<Mark['kind'], (name: string) => string> = {
+  run: (name) => `Run '${name}'`,
   implements: (name) => `Implements ${name}`,
   overrides: (name) => `Overrides ${name}`,
   implemented: (name) => `${name} is implemented`,
@@ -58,8 +60,10 @@ const DOWN = {
     'M11.5 6C11.7761 6 12 6.22386 12 6.5V12.2929L13.1464 11.1464C13.3417 10.9512 13.6583 10.9512 13.8536 11.1464C14.0488 11.3417 14.0488 11.6583 13.8536 11.8536L11.8536 13.8536C11.6583 14.0488 11.3417 14.0488 11.1464 13.8536L9.14645 11.8536C8.95118 11.6583 8.95118 11.3417 9.14645 11.1464C9.34171 10.9512 9.65829 10.9512 9.85355 11.1464L11 12.2929V6.5C11 6.22386 11.2239 6 11.5 6Z',
 };
 
-/** A marker's icon: a disc with I or O in it, ringed, and its arrow. */
-function iconOf(kind: MarkerKind): SVGSVGElement {
+const RUN = 'M4 2.5L11 7L4 11.5Z';
+
+/** A marker's icon: a disc with I or O in it, ringed, and its arrow; a triangle for what runs. */
+function iconOf(kind: Mark['kind']): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 14 14');
   svg.setAttribute('width', '14');
@@ -68,12 +72,13 @@ function iconOf(kind: MarkerKind): SVGSVGElement {
   const up = kind === 'implements' || kind === 'overrides';
   const { ring, arrow } = up ? UP : DOWN;
   const letter = kind === 'implements' || kind === 'implemented' ? I : O;
-  for (const [d, part] of [
+  const parts = [
     [DISC, 'disc'],
     [letter, 'mark'],
     [arrow, 'arrow'],
     [ring, 'mark'],
-  ] as const) {
+  ] as const;
+  for (const [d, part] of kind === 'run' ? ([[RUN, 'run']] as const) : parts) {
     const path = document.createElementNS(SVG, 'path');
     path.setAttribute('d', d);
     path.setAttribute('fill-rule', 'evenodd');
@@ -106,7 +111,10 @@ class LineMarks extends GutterMarker {
       const button = document.createElement('span');
       const up = mark.kind === 'implements' || mark.kind === 'overrides';
       const family = mark.kind === 'implements' || mark.kind === 'implemented' ? 'i' : 'o';
-      button.className = `cerebro-marker cerebro-marker--${family} cerebro-marker--${up ? 'up' : 'down'}`;
+      button.className =
+        mark.kind === 'run'
+          ? 'cerebro-marker'
+          : `cerebro-marker cerebro-marker--${family} cerebro-marker--${up ? 'up' : 'down'}`;
       button.dataset['marker'] = String(i);
       button.title = labelOf(mark);
       button.setAttribute('aria-label', button.title);

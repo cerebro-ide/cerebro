@@ -2,7 +2,13 @@
 // one repo, `cerebro`) and one per worktree. Saved in the browser's storage until the host can save
 // them to files.
 
-import { Settings, SettingsLayer, SettingsRegistry, type Scope } from '@cerebro-ide/settings';
+import {
+  Settings,
+  SettingsLayer,
+  SettingsRegistry,
+  type Scope,
+  type SettingValue,
+} from '@cerebro-ide/settings';
 import type { TabPolicy } from '@cerebro-ide/layout';
 import type { LineSeparator, Pairs } from '@cerebro-ide/ui-editor';
 import { sessionOf } from './agents.js';
@@ -806,6 +812,13 @@ export function settingsFor(worktree: string | undefined): Settings {
     byWorktree.set(worktree, settings);
   }
   return settings;
+}
+
+/** Changes a setting where it's set, or for all the user's projects when it isn't, and saves it. */
+export function change(settings: Settings, id: string, value: SettingValue): void {
+  const scope = settings.scopeOf(id) ?? 'global';
+  settings.layers[scope].set(id, value);
+  save(settings, [scope]);
 }
 
 /** Saves the layers of `scopes` that `settings` uses. */

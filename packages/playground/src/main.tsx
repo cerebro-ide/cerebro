@@ -121,6 +121,8 @@ import { setupEncodings } from './encodings.js';
 import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
+import { scriptMarks, setupNpmScripts } from './npm-scripts.js';
+import { setupTestRuns } from './test-runs.js';
 import { onMoved, setupRenameFile } from './rename-file.js';
 import { committedOf, committedText } from './committed.js';
 import { setupCompareFiles } from './compare-files.js';
@@ -332,7 +334,7 @@ import {
   globalSettings,
   lineSeparatorFor,
   registry as settingsRegistry,
-  save as saveSettings,
+  change as changeSetting,
   settingsFor,
   pairsTyped,
   stickyLinesMost,
@@ -2191,9 +2193,7 @@ indentItem(
     visible: (context) => !detecting(fileSettings(context as string)) || hasOwnIndent(context),
     run: (context) => {
       const settings = fileSettings(context as string);
-      const scope = settings.scopeOf('editor.detectIndent') ?? 'global';
-      settings.layers[scope].set('editor.detectIndent', !detecting(settings));
-      saveSettings(settings, [scope]);
+      changeSetting(settings, 'editor.detectIndent', !detecting(settings));
     },
   },
   'b',
@@ -2221,10 +2221,7 @@ editorConfigItem({
   id: 'codeStyle.disableEditorConfig',
   label: 'Disable EditorConfig',
   run: (context) => {
-    const settings = fileSettings(context as string);
-    const scope = settings.scopeOf('editor.editorConfig') ?? 'global';
-    settings.layers[scope].set('editor.editorConfig', false);
-    saveSettings(settings, [scope]);
+    changeSetting(fileSettings(context as string), 'editor.editorConfig', false);
   },
 });
 /** Whether files' own indents are used, as `settings` say. */
@@ -2665,6 +2662,16 @@ function TerminalPane() {
   };
 }
 
+const openTerminal = () => {
+  layout.toolWindows.show('terminal');
+};
+const { runScript } = setupNpmScripts(services, openTerminal);
+const { testMarks, runTests } = setupTestRuns(services, {
+  activeFile: () => activeFile()?.id,
+  caretLine: (path) => caretOf(path).line,
+  show: openTerminal,
+});
+
 /** A Terminal tab, for its context menu's commands. */
 interface ShellTab {
   worktree: string;
@@ -3056,7 +3063,14 @@ function Code(props: { path: string; env: string }) {
                     navigation.completionDetails(props.path, item),
                   canGoToDefinition: (name: string, at: { line: number; column: number }) =>
                     navigation.hasDefinition(name, asked(state, at)),
-                  marks: (text: string) => navigation.markers(props.path, text),
+                  marks: (text: string) => {
+                    const scripts = scriptMarks(props.path, text);
+                    if (scripts) return Promise.resolve(scripts);
+                    return Promise.all([
+                      testMarks(props.env, props.path, text),
+                      navigation.markers(props.path, text),
+                    ]).then(([tests, others]) => [...tests, ...(others ?? [])]);
+                  },
                   codeVision: () => {
                     const kinds = visionShown(settings);
                     return kinds.length === 0
@@ -3076,7 +3090,12 @@ function Code(props: { path: string; env: string }) {
                   folds: (text: string) => navigation.folds(props.path, text),
                   foldedFirst: () => foldedFirst(settings),
                   scopes: (text: string) => navigation.structure(props.path, text),
-                  onMark: (mark: Mark) => void navigation.goToMarked(mark),
+                  onMark: (mark: Mark) => {
+                    if (mark.kind !== 'run') void navigation.goToMarked(mark);
+                    else if (scriptMarks(props.path, '')) {
+                      void runScript(props.env, props.path, mark.name);
+                    } else void runTests(props.env, props.path, mark.line);
+                  },
                   problems: (text: string) =>
                     askProblems(props.path, () => navigation.problems(props.path, text)),
                   onShowProblems: () => {

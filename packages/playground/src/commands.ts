@@ -38,6 +38,7 @@ import { icon } from './icons.js';
 import { keymapPage, userKeymaps } from './keymap-page.js';
 import { pluginsPage } from './plugins-page.js';
 import { keymapPlatform, PRESETS } from './keymaps.js';
+import { findSettings, type SettingPlace } from './find-setting.js';
 import { globalSettings, save, settingsFor } from './settings.js';
 import { themeIsDark } from './theme.js';
 
@@ -520,12 +521,13 @@ export function setupCommands(
     dialog: true,
     icon: 'services',
     // At a page when one's given, as the status bar's Configure Indents opens Code Style.
-    run: (context?: { page?: string }) => {
+    run: (context?: SettingPlace) => {
       const env = active();
       const settings = settingsFor(env?.id);
       openSettings({
         settings,
         ...(context?.page === undefined ? {} : { page: context.page }),
+        ...(context?.setting === undefined ? {} : { setting: context.setting }),
         ...(env
           ? {
               scopeLabels: {
@@ -643,6 +645,10 @@ export function setupCommands(
         others: otherItems,
         recent: recentItems,
         actions: actionItems,
+        settings: (query) =>
+          findSettings(settingsFor(active()?.id), query, (at) => {
+            commands.execute('file.settings', at);
+          }),
         open: navigation.openAt,
         toRight: () => ed()?.activateRight(),
       },

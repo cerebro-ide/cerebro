@@ -45,6 +45,8 @@ export interface SettingsDialogOptions {
   scope?: Scope;
   /** The page to show first. Default: the first. */
   page?: string;
+  /** The setting on that page to have the focus. */
+  setting?: string;
   /** Called after changes are applied, with the scopes they changed, to save those layers. */
   onApply?: (scopes: Scope[]) => void;
   /** Pages' own views, by page id. */
@@ -177,6 +179,8 @@ export function openSettings(options: SettingsDialogOptions): DialogHandle<true>
   const Control = (p: { spec: SettingSpec }) => {
     const { spec } = p;
     const disabled = () => !allows(spec, state.scope);
+    // The dialog's first focus.
+    const autofocus = options.setting === spec.id;
     const value = () => draft.valueAt(spec, state.scope);
     const set = (next: unknown) => {
       if (isValid(spec, next)) draft.set(state.scope, spec.id, next as SettingValue);
@@ -187,6 +191,7 @@ export function openSettings(options: SettingsDialogOptions): DialogHandle<true>
           <input
             type="checkbox"
             class="cerebro-setting__checkbox"
+            autofocus={autofocus}
             prop:checked={() => value() === true}
             disabled={disabled}
             aria-label={spec.title}
@@ -199,6 +204,7 @@ export function openSettings(options: SettingsDialogOptions): DialogHandle<true>
         return (
           <select
             class="cerebro-setting__input"
+            autofocus={autofocus}
             disabled={disabled}
             aria-label={spec.title}
             prop:value={() => value()}
@@ -219,6 +225,7 @@ export function openSettings(options: SettingsDialogOptions): DialogHandle<true>
             type={isNumber ? 'number' : 'text'}
             class="cerebro-setting__input"
             spellcheck={false}
+            autofocus={autofocus}
             disabled={disabled}
             aria-label={spec.title}
             prop:value={() => String(value())}

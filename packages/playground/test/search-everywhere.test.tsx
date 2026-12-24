@@ -65,6 +65,7 @@ const sources: SearchSources = {
     failing ? Promise.reject(new Error('no rg')) : Promise.resolve([result('window.js')]),
   recent: () => recent,
   actions: () => actions.map(result),
+  settings: (query) => (query === 'zoom' ? [result('Zoomed')] : []),
   open: (at) => void opened.push(at),
   toRight: () => void ran.push('to the right'),
 };
@@ -411,6 +412,18 @@ describe('Search Everywhere', () => {
     await userEvent.keyboard('{Escape}');
     await done;
     expect(ran).toEqual([]);
+  });
+
+  it('lists the settings found after the actions, in Actions and in All', async () => {
+    actions = ['Zoom In'];
+    for (const tab of ['actions', 'all'] as const) {
+      const { done } = await open(tab);
+      await userEvent.keyboard('zoom');
+      await expect.poll(popupItems).toEqual(['Zoom In', 'Zoomed']);
+      await userEvent.keyboard('{Escape}');
+      await done;
+    }
+    actions = ['Close Widget', 'Undo'];
   });
 
   it('lists the actions as they were when it opened, not as its own field changes them', async () => {

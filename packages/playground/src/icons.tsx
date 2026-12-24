@@ -129,6 +129,7 @@ const PATHS: Record<string, string> = {
   previousFile: 'M13 8H3M6.5 4.5L3 8l3.5 3.5',
   nextFile: 'M3 8h10M9.5 4.5L13 8l-3.5 3.5',
   // The Interactive Rebase dialog's Stop to Edit (IntelliJ's Pause icon; a claim: not its drawing).
+  run: 'M5 3L12.5 8L5 13Z',
   pause: 'M5.5 3.5v9M10.5 3.5v9',
   // A list's Add and Remove, as IntelliJ's toolbar over a table (a claim: not IntelliJ's drawing).
   add: 'M8 3v10M3 8h10',

@@ -564,7 +564,14 @@ describe('Search Everywhere', () => {
     commands().execute('action.find');
     await popupItems();
     await userEvent.keyboard('settings');
-    await expect.poll(popupItems).toEqual(['Settings…']);
+    await expect
+      .poll(popupItems)
+      .toEqual([
+        'Settings…',
+        'System Settings',
+        'Open project in',
+        'Save files if the IDE is idle for',
+      ]);
     expect(document.querySelector('.cerebro-popup-item__shortcut')?.textContent).toBe('Ctrl+Alt+S');
     await userEvent.keyboard('{Escape}');
     commands().execute('action.find');
@@ -577,10 +584,34 @@ describe('Search Everywhere', () => {
     expect(tabs()).toContain('untitled-4');
     commands().execute('action.find');
     await popupItems();
+    // Not Go to File, but a setting with those words.
     await userEvent.keyboard('go to file');
-    await expect.poll(popupItems).toEqual([]);
+    await expect.poll(popupItems).toEqual(['Go to the next file after reaching last change']);
     await userEvent.keyboard('{Escape}');
     commands().execute('editor.closeAll', context());
+  });
+
+  it('opens Settings at a setting chosen, or at a page', async () => {
+    const open = async (query: string) => {
+      commands().execute('action.find');
+      await popupItems();
+      await userEvent.keyboard(query);
+      await expect.poll(async () => (await popupItems())[0]).toBe(query);
+      await userEvent.keyboard('{Enter}');
+      await expect.poll(() => document.querySelector('.cerebro-settings')).not.toBeNull();
+      const at = {
+        page: document.querySelector('.cerebro-settings__node--selected')?.textContent,
+        focused: document.activeElement?.getAttribute('aria-label'),
+      };
+      await userEvent.keyboard('{Escape}');
+      await expect.poll(() => document.querySelector('.cerebro-settings')).toBeNull();
+      return at;
+    };
+    expect(await open('Tab limit')).toEqual({ page: 'Editor Tabs', focused: 'Tab limit' });
+    expect(await open('Version Control')).toEqual({
+      page: 'Version Control',
+      focused: 'Search settings',
+    });
   });
 
   it('names an action by what it would do now, as the menus do', async () => {
