@@ -10,6 +10,7 @@ import {
   listShelves,
   listStashes,
   savedMessage,
+  resetToUpstream,
   update,
   type Updated,
 } from '../src/index.js';
@@ -265,6 +266,54 @@ describe('updating the project, with real git', () => {
     // Theirs at the first, so the second's change to the line they changed too conflicts.
     await acceptSide(repo, ['shared.txt'], 'theirs', git);
     expect(await continueUpdate(repo, stopped.resume, git)).toEqual(stopped);
+  });
+
+  it('resets to the upstream, the commits it hasn’t lost only once agreed to, local changes kept', async () => {
+    const { repo, upstream } = cloned();
+    const stash = { save: 'stash' } as const;
+    expect(await resetToUpstream(repo, stash, git, git)).toEqual({ kind: 'nothing' });
+    // Nothing of its own: at once.
+    upstream('theirs', 'shared.txt', 'one\ntwo\nTHREE\n');
+    writeFileSync(join(repo, 'mine.txt'), 'untracked');
+    expect(await resetToUpstream(repo, stash, git, git)).toEqual({
+      kind: 'reset',
+      upstream: 'origin/main',
+      lost: 0,
+      restored: true,
+    });
+    rmSync(join(repo, 'mine.txt'));
+    commit(repo, 'mine: a subject', 'mine.txt');
+    commit(repo, 'more');
+    upstream('again', 'shared.txt', 'one\ntwo\n3\n');
+    // Changed where the upstream did: in the way, and put back.
+    writeFileSync(join(repo, 'shared.txt'), 'ONE\ntwo\nTHREE\n');
+    const [head, before] = run(repo, 'log', '-2', '--format=%H').trim().split('\n');
+    const losing = {
+      kind: 'losing',
+      upstream: 'origin/main',
+      head,
+      commits: [
+        { hash: head, subject: 'more' },
+        { hash: before, subject: 'mine: a subject' },
+      ],
+    };
+    expect(await resetToUpstream(repo, stash, git, git)).toEqual(losing);
+    // Agreed to for another HEAD: asked again.
+    expect(await resetToUpstream(repo, { ...stash, losing: before as string }, git, git)).toEqual(
+      losing,
+    );
+    expect(run(repo, 'rev-parse', 'HEAD').trim()).toBe(head);
+    expect(await resetToUpstream(repo, { ...stash, losing: head as string }, git, git)).toEqual({
+      kind: 'reset',
+      upstream: 'origin/main',
+      lost: 2,
+      restored: true,
+    });
+    expect(subjects(repo)).toEqual(['again', 'theirs', 'first']);
+    expect(readFileSync(join(repo, 'shared.txt'), 'utf8')).toBe('ONE\ntwo\n3\n');
+    expect(run(repo, 'stash', 'list')).toBe('');
+    run(repo, 'checkout', '-q', '--detach');
+    expect(await resetToUpstream(repo, stash, git, git)).toEqual({ kind: 'detached' });
   });
 
   it('won’t update with files unmerged', async () => {

@@ -1399,6 +1399,32 @@ describe('ignored files and rolling back', () => {
     }
   });
 
+  it('resets to the upstream, its remote fetched with the remote commands’ git', async () => {
+    const answers: Record<string, string> = {
+      'for-each-ref': 'origin\n',
+      'symbolic-ref': 'main\n',
+      'rev-parse': '/nowhere/state\n',
+    };
+    const git = vi.fn((_cwd: string, args: readonly string[]) =>
+      Promise.resolve(answers[bare(args)[0] as string] ?? ''),
+    );
+    const { ui } = connect(git);
+    const params = { path: '/w', save: 'stash' };
+    // HEAD where the upstream is.
+    expect(await ui.request('git.resetToUpstream', params)).toEqual({ kind: 'nothing' });
+    expect(await ui.request('git.resetToUpstream', { ...params, losing: 'a1' })).toEqual({
+      kind: 'nothing',
+    });
+    expect(git).toHaveBeenCalledWith(
+      '/w',
+      [...HELPERLESS, 'fetch', '--quiet', '--end-of-options', 'origin'],
+      ASKING,
+    );
+    await expect(ui.request('git.resetToUpstream', { path: '/w' })).rejects.toMatchObject({
+      code: ErrorCodes.InvalidParams,
+    });
+  });
+
   it('fetches every remote, pulls with the options asked, and says where a pull comes from', async () => {
     const answers: Record<string, string> = {
       remote: 'origin\n',

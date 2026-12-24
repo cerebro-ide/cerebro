@@ -24,6 +24,8 @@ const RANGE = { start: 'a1', end: 'b2' };
 
 const git = {
   updated: { kind: 'nothing' } as unknown,
+  /** How resetting to the upstream goes, each time it's asked. */
+  reset: [] as unknown[],
   /** Held until it resolves: an update under way. */
   hold: undefined as Promise<void> | undefined,
   /** The files in conflict, and how the update goes on once none is. */
@@ -38,6 +40,11 @@ const host = new FakeHost({
     return git.updated;
   },
   'git.continueUpdate': () => git.continued,
+  'git.resetToUpstream': () => {
+    const next = git.reset.shift();
+    if (next instanceof Error) throw next;
+    return next;
+  },
   'git.conflicts': () => ({
     operation: 'merge',
     files: git.conflicted.map((path) => ({ path, yours: 'modified', theirs: 'modified' })),
@@ -170,6 +177,65 @@ describe('Update Project', () => {
     await expect.poll(() => host.params('git.update')).toHaveLength(2);
     expect(host.params('git.update')[1]).toEqual({ path: '/r', method: 'merge', save: 'stash' });
     expect(document.querySelector('.cerebro-dialog')).toBeNull();
+  });
+
+  it('resets to the remote branch, asking first when commits would be lost', async () => {
+    const losing = (head: string, ...subjects: string[]) => ({
+      kind: 'losing',
+      upstream: 'origin/main',
+      head,
+      commits: subjects.map((subject) => ({ hash: 'abcdef0123456', subject })),
+    });
+    const reset = { kind: 'reset', upstream: 'origin/main', lost: 2, restored: true };
+    /** The dialog's button pressed, then done once the command can run again. */
+    const resetting = async (...went: unknown[]) => {
+      git.reset = went;
+      commands.execute('vcs.update');
+      await dialog();
+      await press('Reset to the Remote Branch');
+    };
+    const done = () => expect.poll(() => commands.isEnabled('vcs.update')).toBe(true);
+    // Once more, HEAD having moved while it asked.
+    await resetting(losing('h1', 'one', 'two'), losing('h2', 'three'), reset);
+    await expect.poll(async () => (await dialog()).textContent).toContain('These 2 commits');
+    expect((await dialog()).querySelector('.cerebro-dialog__title')?.textContent).toBe(
+      'Reset to origin/main',
+    );
+    expect(await dialogText()).toContain('abcdef01 one');
+    await press('Reset');
+    await expect.poll(async () => (await dialog()).textContent).toContain('This commit isn’t');
+    await press('Reset');
+    await expect.poll(() => last()?.title).toBe('Reset to origin/main');
+    expect(last()?.content).toBe('2 local commits dropped');
+    const at = { path: '/r', save: 'shelve' };
+    expect(host.params('git.resetToUpstream')).toEqual([
+      at,
+      { ...at, losing: 'h1' },
+      { ...at, losing: 'h2' },
+    ]);
+    expect(host.params('git.update')).toEqual([]);
+    // The method kept is the other two's.
+    expect(globalSettings.get('git.updateMethod')).toBe('merge');
+    await done();
+    // Cancelled, nothing's said.
+    const before = notifications.all.length;
+    await resetting(losing('h1', 'one'));
+    await expect.poll(async () => (await dialog()).textContent).toContain('This commit isn’t');
+    await press('Cancel');
+    await done();
+    expect(notifications.all.length).toBe(before);
+    // Nothing lost, and local changes that didn't go back.
+    await resetting({ ...reset, lost: 0, restored: false });
+    await expect.poll(() => last()?.title).toBe('Local changes were not restored');
+    expect(notifications.all.get(1)).toMatchObject({ title: 'Reset to origin/main' });
+    expect(notifications.all.get(1)?.content).toBe('');
+    await done();
+    await resetting({ kind: 'nothing' });
+    await expect.poll(() => last()?.title).toBe('Nothing to update');
+    await done();
+    await resetting(new Error('no network'));
+    await expect.poll(() => last()?.title).toBe('Update failed');
+    await done();
   });
 
   it('is disabled while one runs, and outside a git project with a host', async () => {

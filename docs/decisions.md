@@ -7582,8 +7582,13 @@ are from its source (`GitUpdateProcess`, `GitMergeUpdater`, `GitRebaseUpdater`,
   alone. IntelliJ opens a Log tab of its own for each, by itself unless Advanced Settings say not
   (`git.update.info.auto.open.enabled`); here the one Log shows it, when asked (Claude's choice, open
   to change: a second Log is a tab beside it, not here yet).
-- **Not yet:** Reset to the Remote Branch
-  (the dialog's left button), Branch Default, Choose upstream branch (on "no tracked branch"),
+- **Reset to the Remote Branch** (added 2026-12-24), the dialog's left button, for a branch rewritten
+  on its remote: the upstream's remote is fetched and the branch put where the upstream is. When it
+  has commits the upstream hasn't, they're listed first and it asks, as they'd be lost; if HEAD moves
+  while it asks, it asks again. Local changes are kept, saved and put back only where they're in the
+  way (`git reset --keep`, then as Smart Reset). The details are Claude's, open to change; Don't show
+  again went from the dialog's foot to under the two ways to update, to make room.
+- **Not yet:** Branch Default, Choose upstream branch (on "no tracked branch"),
   the warning before rebasing published commits, and several repositories at once. (Unshelving a
   hunk whose lines moved, left out before, applies since 2026-11-13: decision "The shelf and the stash".)
 

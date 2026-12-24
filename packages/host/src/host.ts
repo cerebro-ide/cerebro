@@ -78,6 +78,7 @@ import {
   preserving,
   restore,
   saveLocal,
+  resetToUpstream,
   update,
   type Resume,
   type SaveChanges,
@@ -1065,6 +1066,18 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     };
     return recording(worktree, from ? 'Pull' : 'Update Project', git, () =>
       update(worktree, options, git, remote),
+    );
+  });
+  // Update Project's Reset to the Remote Branch; `losing`: the HEAD whose commits are agreed to be lost.
+  connection.onRequest('git.resetToUpstream', (params) => {
+    const worktree = text(params, 'path');
+    const { save, losing } = params as { save?: unknown; losing?: unknown };
+    if (save !== 'shelve' && save !== 'stash') {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'save must be shelve or stash');
+    }
+    const options = { save, ...(typeof losing === 'string' ? { losing } : {}) } as const;
+    return recording(worktree, 'Git reset', git, () =>
+      resetToUpstream(worktree, options, git, remote),
     );
   });
   // Carries on with an update stopped at conflicts, once they're resolved: given back what it gave.

@@ -238,6 +238,8 @@ export {
   type Resume,
   type SaveChanges,
   type Saved,
+  resetToUpstream,
+  type ResetToUpstream,
   type Updated,
   type UpdateMethod,
 } from './update.js';
