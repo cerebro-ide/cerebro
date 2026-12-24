@@ -6029,11 +6029,22 @@ change.
 - **Jest takes no line, so it's given the name,** its groups' before it, as a pattern: anything but
   letters, digits and `_` is any character, and what `each` fills in is anything (measured). Another test
   whose name contains the same is run with it.
+- **What the last run found is on each triangle** (added 2026-12-24): a check once it passed; red, with a
+  cross, once it failed, its first line of failure in the tooltip. A group's is red once any of its
+  tests failed, and checked once all have passed, but those skipped by themselves. A test not in the run stays as it was last found, and an edit changes nothing until the
+  next run; kept while the window's open. WebStorm marks them too, a claim; the drawings are Cerebro's.
+  - It's from a report the runner writes beside what it prints, so what's printed stays as it is in the
+    Terminal: Vitest's and Jest's JSON (the same form, measured), into a temporary file of the host's,
+    read once whole and removed. The command shown has it, longer for it.
+  - `--reporter=default` is given to Vitest with it, over what the project's settings name: a reporter
+    asked for on the command line replaces them all.
+  - Playwright takes a file for its report only by its environment, a claim, which each shell sets its
+    own way: its triangles don't say.
 - **One tab of the Terminal for a test file,** named after it: another of its tests is run there, in
   place of the last.
 - **A test file whose path isn't plain** (npm scripts, below) has no triangles, as a path with `[id]`
   or a space: its path is given to the shell as it is.
-- **Not yet:** the results as a tree, and passed or failed in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
+- **Not yet:** the results as a tree; Playwright's in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)

@@ -21,6 +21,7 @@ import { claudeVersion, findClaude } from './claude.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { projectAt, SessionHistory, titlesIn } from './session-history.js';
 import { SessionStore } from './sessions.js';
+import { TestReports } from './test-reports.js';
 import { Transcripts, TranscriptWatch, type Asked } from './transcripts.js';
 import { sessionChanges, SESSIONS } from './session-changes.js';
 import { lineWriters } from './line-writers.js';
@@ -2414,6 +2415,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     terminals.close(id(params));
     return null;
   });
+  // A file for a test run to write its report to, told of once it has (`tests.reported`).
+  const reports = new TestReports((report) => {
+    connection.notify('tests.reported', report);
+  });
+  connection.onRequest('tests.report', () => reports.next());
   return async () => {
     // What's under way is finished first: the saves' records and the turns' snapshots, made after
     // their answers, and the turns the agents are in, kept as they're cut short. Within a limit,
@@ -2426,6 +2432,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     clearTimeout(late);
     terminals.closeAll();
     watched.closeAll();
+    reports.close();
     hookServer.close();
     askServer.close();
     rmSync(scripts.folder, { recursive: true, force: true });

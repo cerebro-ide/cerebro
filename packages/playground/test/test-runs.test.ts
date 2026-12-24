@@ -2,6 +2,7 @@ import { CommandRegistry } from '@cerebro-ide/commands';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { useProjects, workspace } from '../src/environments.js';
 import { shellsFor } from '../src/terminals.js';
+import { runsOf, setupTestResults } from '../src/test-results.js';
 import { setupTestRuns, testsIn, type TestRuns } from '../src/test-runs.js';
 import { notifications } from '../src/notifications.js';
 import { FakeHost, project } from './fakes.js';
@@ -137,6 +138,109 @@ describe('running tests', () => {
     expect(await marks('/elsewhere/x.test.ts')).toEqual([]);
     expect(await marks('/r/gone/x.test.ts')).toEqual([]);
     expect(await runs.testMarks('/none', '/none/x.test.ts', TEST)).toEqual([]);
+  });
+
+  it('has a report written, and marks what the last run of each test found', async () => {
+    const run = ran();
+    const path = '/r/s/m.test.ts';
+    const text = `describe('g', () => {
+  it('adds', () => {});
+  it('adds two', () => {});
+  it.each([1, 2])('is %i', () => {});
+});
+it('later', () => {});
+`;
+    files = { [path]: text, '/r/package.json': declaring('vitest') };
+    let count = 0;
+    host.answers['tests.report'] = () => `/t/${String(++count)}.json`;
+    const listeners: ((method: string, params: unknown) => void)[] = [];
+    setupTestResults((listener) => listeners.push(listener));
+    const reported = (report: string, name: string, tests: object[]) => {
+      for (const listener of listeners) {
+        listener('lsp.changed', { worktree: '/r' });
+        listener('tests.reported', { report, files: [{ path: name, tests }] });
+      }
+    };
+    const marks = async () =>
+      (await runs.testMarks('/r', path, text)).map(({ name, result }) => [
+        name,
+        result && (result.passed || (result.message ?? 'failed')),
+      ]);
+    await runs.runTests('/r', path);
+    expect(run.mock.calls[0]?.[2]).toBe(
+      'npx vitest run s/m.test.ts --reporter=default --reporter=json "--outputFile.json=/t/1.json"',
+    );
+    const before = runsOf(path);
+    reported('/t/1.json', path, [
+      { name: 'g adds', passed: true },
+      { name: 'g adds two', passed: false, message: 'no' },
+      { name: 'g is 1', passed: true },
+      { name: 'g is 2', passed: false },
+      { name: 'later' },
+    ]);
+    expect(runsOf(path)).toBe(before + 1);
+    expect(await marks()).toEqual([
+      ['g', 'no'],
+      ['adds', true],
+      ['adds two', 'no'],
+      ['is %i', 'failed'],
+      ['later', undefined],
+    ]);
+    // `later` was skipped by itself: it's not waited for.
+    // One run again: the others are as they were. By its name, where a link's followed.
+    await runs.runTests('/r', path, 2);
+    reported('/t/2.json', 'C:\\private\\r\\s\\m.test.ts', [
+      { name: 'g adds' },
+      { name: 'g adds two', passed: true },
+      { name: 'g is 1' },
+      { name: 'later' },
+    ]);
+    const now = [
+      ['g', true],
+      ['adds', true],
+      ['adds two', true],
+      ['is %i', true],
+      ['later', undefined],
+    ];
+    expect(await marks()).toEqual(now);
+    // A test found since, not run with the one asked for: its group isn't known to pass, though it's
+    // still known to fail.
+    const added = async (passed: boolean) => {
+      await runs.runTests('/r', path, 1);
+      reported(`/t/${String(count)}.json`, path, [
+        { name: 'g adds', passed },
+        { name: 'g adds two' },
+        { name: 'g is 1' },
+        { name: 'g is 9' },
+      ]);
+      return (await marks()).map(([, result]) => result);
+    };
+    expect(await added(true)).toEqual([undefined, true, true, undefined, undefined]);
+    expect(await added(false)).toEqual(['failed', 'failed', true, undefined, undefined]);
+    await runs.runTests('/r', path);
+    reported(`/t/${String(count)}.json`, path, [
+      { name: 'g adds', passed: true },
+      { name: 'g adds two', passed: true },
+      { name: 'g is 1', passed: true },
+      { name: 'later' },
+    ]);
+    expect(await marks()).toEqual(now);
+    // Another window's run, one already told of, and one of other files say nothing here.
+    await runs.runTests('/r', path);
+    reported('/t/99.json', path, [{ name: 'later', passed: true }]);
+    reported('/t/2.json', path, [{ name: 'later', passed: true }]);
+    reported(`/t/${String(count)}.json`, '/r/s/other.test.ts', [{ name: 'later', passed: true }]);
+    expect(await marks()).toEqual(now);
+    // Jest's report is the same; Playwright is given none.
+    files['/r/package.json'] = declaring('jest');
+    await runs.runTests('/r', path);
+    files['/r/package.json'] = declaring('@playwright/test');
+    await runs.runTests('/r', path);
+    expect(run.mock.calls.slice(-2).map(([, , command]) => command)).toEqual([
+      'npx jest s/m.test.ts --json "--outputFile=/t/7.json"',
+      'npx playwright test s/m.test.ts',
+    ]);
+    delete host.answers['tests.report'];
   });
 
   it('runs the test at the caret, the innermost, or the file outside them all', async () => {

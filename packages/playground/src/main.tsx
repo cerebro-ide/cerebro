@@ -122,6 +122,7 @@ import { setupNewFile } from './new-file.js';
 import { setupScratches } from './scratches.js';
 import { setupDelete } from './delete-file.js';
 import { scriptMarks, setupNpmScripts } from './npm-scripts.js';
+import { runsOf, setupTestResults } from './test-results.js';
 import { setupTestRuns } from './test-runs.js';
 import { onMoved, setupRenameFile } from './rename-file.js';
 import { committedOf, committedText } from './committed.js';
@@ -1771,6 +1772,7 @@ if (currentHost()) {
     });
   setupIndexing(fromHosts);
   setupServerChanges(fromHosts);
+  setupTestResults(fromHosts);
   setupSessions((listener) => app.host.onNotification(listener), {
     moved: (project) => void environments.readWorktrees(project),
     running: sessionRunning,
@@ -3077,7 +3079,8 @@ function Code(props: { path: string; env: string }) {
                       ? undefined
                       : (text: string) => navigation.codeVision(props.path, text, kinds);
                   },
-                  elsewhere: () => changesIn(props.env),
+                  // Both only grow, so another sum says either has changed.
+                  elsewhere: () => changesIn(props.env) + runsOf(props.path),
                   inlays: () => {
                     const kinds = inlaysShown(settings);
                     return kinds.length === 0
