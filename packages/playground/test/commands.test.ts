@@ -530,6 +530,7 @@ describe('a text field’s editing keys', () => {
     const terminal = document.body.appendChild(document.createElement('div'));
     terminal.className = 'cerebro-terminal';
     const area = terminal.appendChild(document.createElement('textarea'));
+    area.className = 'cerebro-terminal__input';
     await userEvent.click(area);
     const asked = app();
     const pressed = vi.fn();

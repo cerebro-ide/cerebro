@@ -840,6 +840,45 @@ describe('the terminals', () => {
     if (was) await userEvent.click(stripe('project'));
   });
 
+  it('are searched by Find, and cleared, from a menu too; a full-screen program has its key', async () => {
+    const element = () => terminal().querySelector('.cerebro-terminal') as HTMLElement;
+    const bar = () => element().querySelector('.cerebro-terminal__find');
+    await userEvent.click(element());
+    // The shell shown is the last opened but one; what's written goes to it by its number.
+    const id = (host('/r').params('terminal.write').at(-1) as { id: number }).id;
+    let at = 0;
+    const output = (data: string) => {
+      notify('/r', 'terminal.data', { id, data, at });
+      at += data.length;
+    };
+    output('one\r\ntwo');
+    await expect.poll(() => element().textContent).toContain('one');
+    await userEvent.keyboard('{Control>}f{/Control}');
+    await vi.waitUntil(bar);
+    await userEvent.keyboard('one{Escape}');
+    await expect.poll(bar).toBeNull();
+    const before = writes();
+    output('\x1b[?1049h');
+    await expect.poll(() => element().textContent).not.toContain('one');
+    await userEvent.keyboard('{Control>}f{/Control}');
+    await expect.poll(writes).toBe(`${before}\u0006`);
+    expect(bar()).toBeNull();
+    output('\x1b[?1049l');
+    await expect.poll(() => element().textContent).toContain('one');
+    await userEvent.click(element(), { button: 'right' });
+    expect(await menuItems()).toEqual(['Copy', 'Paste', 'Find…', 'Clear Buffer']);
+    await userEvent.click(menuItem('Clear Buffer'));
+    await expect.poll(() => element().textContent).not.toContain('one');
+    await userEvent.click(element(), { button: 'right' });
+    await menuItems();
+    await userEvent.click(menuItem('Find…'));
+    await vi.waitUntil(bar);
+    // The bar has no menu of the terminal's.
+    await userEvent.click(bar()?.querySelector('input') as Element, { button: 'right' });
+    expect(document.querySelector('.cerebro-menu')).toBeNull();
+    await userEvent.click(bar()?.querySelector('[aria-label^="Close"]') as Element);
+  });
+
   it('are renamed and closed from a tab’s menu; the last one closed hides the window', async () => {
     const tab = (i: number) => terminal().querySelectorAll('.cerebro-tool-tab')[i] as HTMLElement;
     await userEvent.click(tab(1), { button: 'right' });
@@ -1430,6 +1469,11 @@ describe('the Agent Sessions window', () => {
     // Its terminal has the keyboard, not the button: Enter there made another.
     const focused = () => document.activeElement?.closest('.cerebro-editor-tab-content--active');
     await expect.poll(() => focused()?.querySelector('.cerebro-terminal')).toBeTruthy();
+    // Every plain Ctrl+key is its agent's, Find's too.
+    await userEvent.keyboard('{Control>}f{/Control}');
+    await expect
+      .poll(() => host('/r').params('terminal.write').at(-1))
+      .toMatchObject({ data: '\u0006' });
     expect(tab().querySelector('.cerebro-editor-tab__icon svg')?.outerHTML).toBe(
       (icon('agent') as Element).outerHTML,
     );

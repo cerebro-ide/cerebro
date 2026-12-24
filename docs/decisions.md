@@ -155,7 +155,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Window buttons in full screen on macOS (2026-10-27)](#window-buttons-in-full-screen-on-macos-2026-10-27): real ones kept in the window, as IntelliJ's
 - [The window's colours follow the theme (2026-10-27)](#the-windows-colours-follow-the-theme-2026-10-27): the window controls in the theme's colours
 - [Tabs that don't fit (2026-10-27)](#tabs-that-dont-fit-2026-10-27): the strip scrolls, the cut edge fades, a chevron lists every tab
-- [Several terminals (2026-10-27)](#several-terminals-2026-10-27): the Terminal tool window's shells as tabs, a + button
+- [Several terminals (2026-10-27)](#several-terminals-2026-10-27): the Terminal tool window's shells as tabs, a + button; Find in a terminal, and Clear Buffer
 - [Islands Dark and Islands Light (2026-10-27)](#islands-dark-and-islands-light-2026-10-27): the light theme measured; chosen in Settings, or synced with the OS
 - [Ready-made keymaps (2026-10-27)](#ready-made-keymaps-2026-10-27): IntelliJ's and VS Code's, for Windows and Linux and for macOS, chosen in Settings; IntelliJ's others (Eclipse, Emacs, NetBeans, Sublime Text, Visual Studio…) from its files
 - [Search Everywhere (2026-10-27)](#search-everywhere-2026-10-27): double Shift; tabs for All, Classes, Files, Symbols, Actions and Text, as IntelliJ's
@@ -8375,6 +8375,22 @@ in the Terminal tool window, as tabs, with a + button.
   is kept with the tabs. Closing a tab drops its name: a new tab with its number is "Local (n)"
   again. IntelliJ's tab menu has more (Close Other Tabs, Move to Editor); left out.
 - These are Claude's choices, open to change.
+- **Find in a terminal** (added 2026-12-24), and a right-click menu: Copy, Paste, Find…, Clear Buffer.
+  WebStorm's terminal has them, from memory, a claim. It's where tests and agents write the most, and
+  its text could only be scrolled through. Claude's choices, open to change:
+  - Ctrl+F (Cmd+F on macOS) opens a bar with Match Case, Words and Regex; what's found is marked, over
+    lines it's wrapped on too, and in what's written since. It's the editor's Find, so a keymap gives
+    both the same keys.
+  - **It starts from the last match, and Enter goes back,** Shift+Enter on: the latest matters most
+    there. As VS Code's terminal, from memory, a claim; the editor's goes the other way.
+  - The bar is over the terminal's corner, not above it: a screen made less high would have its program
+    draw it again.
+  - **Outside macOS, Ctrl+F stays the program's** where a program has the whole screen (vim, less), and in
+    an agent's session: Claude Code's keys are its own. Find is in the menu there. A shell loses
+    Ctrl+F as one character forward, which the right arrow does too.
+  - Clear Buffer forgets what's above the prompt. After the page is loaded again it's back, as the host
+    keeps a process's recent output.
+  - A program that takes the mouse has the right-click too, as before.
 - **Not yet:** several Claude sessions (Ido: to design later); IntelliJ's dropdown for choosing a
   shell.
 

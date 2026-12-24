@@ -23,6 +23,8 @@ export interface Run {
   underline: boolean;
   strike: boolean;
   selected: boolean;
+  /** Part of what Find found. */
+  found: boolean;
 }
 
 /** Columns [start, end) of a line: those selected, or a link's. */
@@ -55,6 +57,7 @@ export function runsOf(
   cell: IBufferCell,
   selection?: Span,
   link?: Span,
+  found: readonly Span[] = [],
 ): Run[] {
   const within = (x: number, span: Span | undefined) =>
     span !== undefined && x >= span.start && x < span.end;
@@ -85,6 +88,7 @@ export function runsOf(
       underline: cell.isUnderline() !== 0 || within(x, link),
       strike: cell.isStrikethrough() !== 0,
       selected: within(x, selection),
+      found: found.some((span) => within(x, span)),
     };
     if (last && !boxed && !last.boxed && same(last, run)) {
       last.text += run.text;
@@ -106,7 +110,8 @@ function same(a: Run, b: Run): boolean {
     a.dim === b.dim &&
     a.underline === b.underline &&
     a.strike === b.strike &&
-    a.selected === b.selected
+    a.selected === b.selected &&
+    a.found === b.found
   );
 }
 
@@ -126,11 +131,12 @@ export function drawRuns(row: HTMLElement, runs: readonly Run[]): void {
       run.italic && 'cerebro-terminal__italic',
       run.dim && 'cerebro-terminal__dim',
       run.selected && 'cerebro-terminal__selected',
+      run.found && !run.selected && 'cerebro-terminal__found',
     ].filter((c) => c !== false);
     if (classes.length > 0) span.className = classes.join(' ');
     if (run.boxed) span.style.width = `${String(run.width)}ch`;
     if (run.fg !== undefined) span.style.color = run.fg;
-    if (run.bg !== undefined && !run.selected) span.style.backgroundColor = run.bg;
+    if (run.bg !== undefined && !run.selected && !run.found) span.style.backgroundColor = run.bg;
     const lines = [run.underline && 'underline', run.strike && 'line-through'].filter(
       (l) => l !== false,
     );

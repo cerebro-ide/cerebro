@@ -28,6 +28,7 @@ import {
 import type { Place } from './find.js';
 import { openFolder } from './projects.js';
 import { searchEverywhere, type Result, type SearchTab } from './search-everywhere.js';
+import { terminalIn, type TerminalView } from '@cerebro-ide/ui-terminal';
 import { isTextField, setupEdit, target } from './edit.js';
 import { setupEditorActions, type Elsewhere } from './editor-actions.js';
 import { tidySelected } from './tidy-files.js';
@@ -554,6 +555,13 @@ export function setupCommands(
   setupEditorActions(commands, menus, {
     format: tidySelected('format'),
     findUsages: navigation.fileUsages,
+    // A terminal's own bar.
+    find: {
+      enabled: () => terminalIn(target()) !== undefined,
+      run: () => {
+        (terminalIn(target()) as TerminalView).find();
+      },
+    },
   });
   for (const id of ['undo', 'redo', 'cut', 'copy', 'paste']) {
     menus.contribute({

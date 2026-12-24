@@ -375,7 +375,7 @@ import {
   setupMarkdown,
 } from './markdown.js';
 import { pointedAt } from './editor-actions.js';
-import { editorKeys, editorMouse } from './keymaps.js';
+import { EDITOR_ACTIONS, editorKeys, editorMouse } from './keymaps.js';
 import {
   endSession,
   sessionRunning,
@@ -384,10 +384,12 @@ import {
   setLastShellClosed,
   setTerminalKeys,
   setTerminalLinks,
+  setTerminalMenu,
   shellsFor,
   terminalTarget,
   tellName,
 } from './terminals.js';
+import { terminalIn, type TerminalView } from '@cerebro-ide/ui-terminal';
 import '@cerebro-ide/ui-terminal/styles.css';
 import './playground.css';
 
@@ -866,14 +868,40 @@ function openLinked(at: FilePlace): void {
 
 setTerminalLinks((folder, address) => terminalLink(folder, address, openLinked));
 
+// A terminal's context menu, as WebStorm's (from memory, a claim).
+setTerminalMenu((event) => {
+  openContextMenu(services, 'terminal/content', event);
+});
+services.commands.register({
+  id: 'terminal.clearBuffer',
+  label: 'Clear Buffer',
+  enabled: () => terminalIn(target()) !== undefined,
+  run: () => {
+    (terminalIn(target()) as TerminalView).clear();
+  },
+});
+for (const [group, command] of [
+  ['a', 'edit.copy'],
+  ['a', 'edit.paste'],
+  ['b', EDITOR_ACTIONS.find],
+  ['c', 'terminal.clearBuffer'],
+] as const) {
+  services.menus.contribute({ menu: 'terminal/content', item: { command }, group });
+}
+
 // Terminals let the app's shortcuts through, except plain Ctrl+key, which programs use (Ctrl+C).
 setTerminalKeys((event) => {
   const keymap = services.keymap;
   const chord = chordFromEvent(event);
   if (chord === undefined) return false;
   const bare = event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey;
-  if (bare && keymap.platform !== 'mac') return false;
-  return keymap.commandsFor(chord).length > 0 || keymap.isPrefix(chord);
+  const commands = keymap.commandsFor(chord);
+  // But for Find's, in a shell no program has the screen of: WebStorm's (from memory, a claim).
+  if (bare && keymap.platform !== 'mac') {
+    const terminal = terminalIn(event.target as Element) as TerminalView;
+    return commands.includes(EDITOR_ACTIONS.find) && !terminal.isAgent && !terminal.fullScreen;
+  }
+  return commands.length > 0 || keymap.isPrefix(chord);
 });
 
 /** The file of the editor that has the focus, or had it before a menu took it: IntelliJ's EDITOR. */
