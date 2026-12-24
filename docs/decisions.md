@@ -3700,8 +3700,8 @@ choose between the "code" the "view" or a side by side display of both". From In
   (`[text][x]`, `[x]`) goes to its address, in any case, and a reference nothing defines is the text
   it is, as CommonMark has both (fixed 2026-12-22: each was drawn as a link that went nowhere, "Ctrl+[
   and Ctrl+]" too). Another Markdown file's anchor (`guide.md#setup`) opens that file with its
-  preview at the heading (added 2026-12-23). **Not yet:** the heading in the text, where that file
-  shows only its editor: it just opens.
+  preview at the heading (added 2026-12-23); where it shows only its editor, at the heading's line in the
+  text (added 2026-12-24).
 - **Not yet:** IntelliJ's setting to turn the auto-scroll off; HTML drawn;
   IntelliJ's Find Action names ("View as Editor"…); its Split Layout menu.
 

@@ -121,6 +121,8 @@ describe('the layouts', () => {
           text={() => '# Hi'}
           line={() => 0}
           open={() => undefined}
+          openAt={() => undefined}
+          textOf={() => Promise.resolve(undefined)}
         />
       </>
     ));
@@ -206,6 +208,8 @@ describe('a Markdown file’s images', () => {
           text={() => '![dot](dot.png)'}
           line={() => 0}
           open={() => undefined}
+          openAt={() => undefined}
+          textOf={() => Promise.resolve(undefined)}
         />
         <MarkdownEditor
           path="/s/e.md"
@@ -213,6 +217,8 @@ describe('a Markdown file’s images', () => {
           text={() => '![dot](dot.png)'}
           line={() => 0}
           open={() => undefined}
+          openAt={() => undefined}
+          textOf={() => Promise.resolve(undefined)}
         />
       </>
     ));
@@ -237,7 +243,7 @@ describe('a Markdown file’s links', () => {
     expect(localPath('/r/docs/a.md', '#part')).toBeUndefined();
   });
 
-  it('open the file a link names when it’s pressed in the preview, a web one’s page in the browser', () => {
+  it('open the file a link names when it’s pressed in the preview, a web one’s page in the browser', async () => {
     chooseLayout('/r/docs/f.md', 'preview');
     const open = vi.fn();
     const container = mount(() => (
@@ -247,6 +253,8 @@ describe('a Markdown file’s links', () => {
         text={() => '[b](../b.md#top) [web](https://x.y) [mail](mailto:a@b.c)'}
         line={() => 0}
         open={open}
+        openAt={() => undefined}
+        textOf={() => Promise.resolve(undefined)}
       />
     ));
     const root = (container.querySelector('.cerebro-markdown-preview') as HTMLElement)
@@ -258,7 +266,7 @@ describe('a Markdown file’s links', () => {
     } finally {
       delete window.cerebro;
     }
-    expect(open.mock.calls).toEqual([[{ id: '/r/b.md', title: 'b.md' }]]);
+    await expect.poll(() => open.mock.calls).toEqual([[{ id: '/r/b.md', title: 'b.md' }]]);
     // A web one's page, in the browser, the app's.
     expect(browse.mock.calls).toEqual([['https://x.y']]);
   });
@@ -266,16 +274,21 @@ describe('a Markdown file’s links', () => {
   it('go to the heading they name in the file’s preview, where it shows', async () => {
     const part = '\n\nText.'.repeat(40);
     const texts: Record<string, string> = {
-      '/r/from.md': '[to](to.md#part-b) [again](/to.md#part-a) [text](text.md#part-b)',
+      '/r/from.md':
+        '[to](to.md#part-b) [again](/to.md#part-a) [text](text.md#part-b) [no](text.md#no) [gone](gone.md#x)',
       '/r/to.md': `# Part A${part}\n\n# Part B${part}`,
     };
+    const open = vi.fn();
+    const openAt = vi.fn();
     const editorOf = (path: string) => (
       <MarkdownEditor
         path={path}
         editor={document.createElement('div')}
         text={() => texts[path] as string}
         line={() => 0}
-        open={() => undefined}
+        open={open}
+        openAt={openAt}
+        textOf={(of) => Promise.resolve(texts[of])}
       />
     );
     for (const path of ['/r/from.md', '/r/to.md']) chooseLayout(path, 'preview');
@@ -298,9 +311,23 @@ describe('a Markdown file’s links', () => {
     links[1]?.click();
     await expect.poll(() => to.scrollTop).toBeLessThan(100);
     // One whose text alone shows: its preview, shown later, starts at its top.
-    links[2]?.click();
-    chooseLayout('/r/text.md', 'preview');
+    // In its text; one with no such heading, or that can't be read, just opened.
     texts['/r/text.md'] = texts['/r/to.md'] as string;
+    links[2]?.click();
+    await expect
+      .poll(() => openAt.mock.calls)
+      .toEqual([[{ path: '/r/text.md', line: 82, column: 0 }]]);
+    open.mockClear();
+    chooseLayout('/r/gone.md', 'editor');
+    links[3]?.click();
+    links[4]?.click();
+    await expect
+      .poll(() => open.mock.calls)
+      .toEqual([
+        [{ id: '/r/text.md', title: 'text.md' }],
+        [{ id: '/r/gone.md', title: 'gone.md' }],
+      ]);
+    chooseLayout('/r/text.md', 'preview');
     const later = mount(() => editorOf('/r/text.md')).querySelector(
       '.cerebro-markdown-preview',
     ) as HTMLElement;

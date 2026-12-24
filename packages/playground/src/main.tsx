@@ -1142,14 +1142,18 @@ services.menus.contribute({
 // language server.
 /** Where a file's caret is: at its start until its editor says (a file just opened). */
 const caretOf = (path: string) => carets.get(path) ?? { line: 0, column: 0 };
+/** A file's text, as it's edited; none unread. */
+const textOf = async (path: string): Promise<string | undefined> => {
+  const doc = await documentFor(path);
+  return 'error' in doc ? undefined : doc.text.peek().toString();
+};
 /** The active file at its caret, as it's asked about; none unread. */
 async function atCaret(): Promise<Asked | undefined> {
   const file = activeFile() as Tab;
   // Where it is when asked: a file just opened says where its caret is while it's read.
   const caret = caretOf(file.id);
-  const doc = await documentFor(file.id);
-  if ('error' in doc) return undefined;
-  return { path: file.id, text: doc.text.peek().toString(), ...caret };
+  const text = await textOf(file.id);
+  return text === undefined ? undefined : { path: file.id, text, ...caret };
 }
 services.commands.register({
   id: 'navigate.fileStructure',
@@ -3139,6 +3143,8 @@ function Code(props: { path: string; env: string }) {
             text={() => state.text.get().toString()}
             line={() => topLine.get()}
             open={navigation.open}
+            openAt={navigation.openAt}
+            textOf={textOf}
           />
         ) : (
           code

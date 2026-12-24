@@ -158,6 +158,7 @@ export { findTextIn, preserveCaseIcon, SELECTION_LIMIT } from './find.js';
 export {
   MarkdownPreview,
   MarkdownText,
+  headingLine,
   type MarkdownPreviewProps,
   type MarkdownTextProps,
 } from './markdown-preview.js';
