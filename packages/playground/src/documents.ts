@@ -127,12 +127,11 @@ function readFrom(host: Host, path: string): Promise<Loaded> {
 
 /**
  * A file's text as it is now, edits not saved with it, or why it can't be read. Unlike `documentFor`
- * it keeps no document, which would be read again every few seconds: for a look at many files.
+ * it keeps no document, which would be read again every few seconds: for a look at many files of a
+ * project's, in the app.
  */
 export async function textNow(path: string): Promise<string | { error: string }> {
-  const host = hostFor(path);
-  const kept = documents.get(path);
-  const doc = await (kept ?? (host ? readFrom(host, path) : documentFor(path)));
+  const doc = await (documents.get(path) ?? readFrom(hostFor(path) as Host, path));
   return 'error' in doc ? doc : doc.text.peek().toString();
 }
 

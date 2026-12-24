@@ -3333,6 +3333,43 @@ describe('the Project view’s menu', () => {
     answers.delete('fs.list');
   });
 
+  it('formats the files selected, the status bar saying how far it is until a click stops it', async () => {
+    const files = ['f1.ts', 'f2.ts'].map((name) => ({ path: `/r/${name}`, name, kind: 'file' }));
+    answers.set('fs.list', ({ path }: { path: string }) => (path === '/r' ? files : []));
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    answers.set('lsp.format', ({ path }: { path: string }) =>
+      path === '/r/f1.ts' ? [] : held.then(() => []),
+    );
+    const shown = document.querySelector('.cerebro-tool-window[data-id="project"]') !== null;
+    if (!shown) await userEvent.click(stripe('project'));
+    window.dispatchEvent(new Event('focus'));
+    await userEvent.click(await vi.waitUntil(() => row('/r/f1.ts')));
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(row('/r/f2.ts'));
+    await userEvent.keyboard('{/Shift}');
+    const item = q('.cerebro-statusbar__item[data-id="tidy"]');
+    expect(item.hidden).toBe(true);
+    await userEvent.click(row('/r/f2.ts'), { button: 'right' });
+    expect(await menuItems()).toEqual(
+      expect.arrayContaining(['Reformat Code…', 'Optimize Imports…']),
+    );
+    await userEvent.keyboard('{Escape}{Control>}{Alt>}l{/Alt}{/Control}');
+    await press('Run');
+    await expect.poll(() => item.hidden).toBe(false);
+    expect(item.textContent).toBe('Reformat Code');
+    await userEvent.hover(item);
+    await expect
+      .poll(() => document.querySelector('.cerebro-tooltip')?.textContent)
+      .toBe('1 of 2 files; click to stop');
+    await userEvent.click(item);
+    answer();
+    await expect.poll(() => notifications.all.get(0)?.title).toBe('Reformat Code stopped');
+    await expect.poll(() => item.hidden).toBe(true);
+    for (const method of ['fs.list', 'lsp.format']) answers.delete(method);
+    if (!shown) await userEvent.click(stripe('project'));
+  });
+
   it('compares the two files selected, or one with another chosen, or with the editor’s', async () => {
     const files = ['a.ts', 'b.ts'].map((name) => ({ path: `/r/${name}`, name, kind: 'file' }));
     answers.set('fs.list', ({ path }: { path: string }) =>
