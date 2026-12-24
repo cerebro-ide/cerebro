@@ -6723,11 +6723,11 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
     over several lines is marked over the removed lines among them too.
 - **The file as it is reads as in its editor** (added 2026-12-24), on its lines in either viewer:
   the usages of the symbol at the caret, documentation with the pointer resting on a word and on
-  Quick Documentation's keys, and Go to Declaration by its keys and its click, a link shown under
-  the pointer. In a diff window it goes there in the project's window, which comes to the front,
+  Quick Documentation's keys, Go to Declaration by its keys and its click, a link shown under the
+  pointer, and Go to Implementation, Go to Type Declaration, Find Usages and Show Usages by their
+  keys. In a diff window they go there in the project's window, which comes to the front,
   as Jump to Source does; in documentation there, a symbol's link isn't followed. Another revision's
-  lines have none of it, for the reason their folds have no names. Not yet: Find Usages and the
-  other navigation. That IntelliJ's diffs have these is a claim.
+  lines have none of it, for the reason their folds have no names. That IntelliJ's diffs have these is a claim.
 - **Find in a diff** (Ctrl+F, added 2026-12-24): the editor's find bar, over the side with the
   keyboard, F3 and Shift+F3 going on; a match in a fold opens it. Replace on the side that's edited,
   side by side alone: in the unified viewer Replace All would touch the removed lines. That

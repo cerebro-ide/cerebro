@@ -31,7 +31,7 @@ const reading = (): DiffReading => ({
   usages: vi.fn(() => Promise.resolve(SIZES)),
   documentation: vi.fn(() => Promise.resolve({ text: 'The size.' })),
   hasDefinition: vi.fn(() => Promise.resolve(true)),
-  goToDefinition: vi.fn(),
+  navigate: vi.fn(),
   link: vi.fn(),
   mouse: () => ({
     isShortcut: (event) => event.ctrlKey,
@@ -98,16 +98,18 @@ describe.each([
       .toContain('The size.');
     expect(asks.documentation).toHaveBeenLastCalledWith(caret);
     expect(runEditorAction(line, 'goToDefinition')).toBe(true);
-    expect(asks.goToDefinition).toHaveBeenLastCalledWith('size', caret);
+    expect(asks.navigate).toHaveBeenLastCalledWith('goToDefinition', 'size', caret);
+    expect(runEditorAction(line, 'findUsages')).toBe(true);
+    expect(asks.navigate).toHaveBeenLastCalledWith('findUsages', 'size', caret);
     await userEvent.keyboard('{End}');
     expect(runEditorAction(line, 'goToDefinition')).toBe(true);
     expect(asks.link).toHaveBeenLastCalledWith('https://a.dev/x');
     // On no word, nowhere.
     await userEvent.keyboard('{Home}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}');
     await userEvent.keyboard('{ArrowRight}');
-    vi.mocked(asks.goToDefinition).mockClear();
+    vi.mocked(asks.navigate).mockClear();
     runEditorAction(lineOf(root, 'const now'), 'goToDefinition');
-    expect(asks.goToDefinition).not.toHaveBeenCalled();
+    expect(asks.navigate).not.toHaveBeenCalled();
   });
 
   it('shows the word under the pointer as a link with the click’s modifiers held, the caret put there', async () => {
@@ -121,7 +123,7 @@ describe.each([
     await userEvent.click(line, start);
     await userEvent.keyboard('{/Control}');
     expect(runEditorAction(line, 'goToDefinition')).toBe(true);
-    expect(vi.mocked(asks.goToDefinition).mock.lastCall?.[0]).toBe('size');
+    expect(vi.mocked(asks.navigate).mock.lastCall?.[1]).toBe('size');
   });
 
   it('says nothing of the other side’s lines', async () => {

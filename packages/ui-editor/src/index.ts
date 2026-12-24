@@ -23,7 +23,7 @@ export {
   type ResolveCompletion,
 } from './completions.js';
 export { DocumentationPage, type DocumentationPageProps } from './documentation-page.js';
-export type { DiffReading } from './diff-reading.js';
+export type { DiffNavigation, DiffReading } from './diff-reading.js';
 export { type AskDocumentation, type Documentation, type OpenLink } from './documentation.js';
 export { type AskQuickDefinition, type QuickDefinition } from './quick-definition.js';
 export {

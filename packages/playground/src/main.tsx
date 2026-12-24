@@ -57,6 +57,7 @@ import {
   showHintIn,
   type AskFormat,
   type CompletionItem,
+  type DiffNavigation,
   type EditorDocument,
   type FileFormat,
   type Indent,
@@ -716,11 +717,11 @@ const annotationActions: AnnotationActions = {
 };
 setupBlame(services, { host: hostFor, ...annotationActions });
 setupAnnotateDiff(services);
-/** What a diff window does here: its annotations' actions, and Go to Declaration. */
-const diffWindowActions = {
-  ...annotationActions,
-  goToDefinition: (name: string, asked: AskedAt) => void navigation.goToDefinition(name, asked),
-};
+/** Goes from a word in a diff, or finds its usages. */
+const navigateFrom = (action: DiffNavigation, name: string, asked: AskedAt) =>
+  void (action === 'findUsages' ? findUsages(name, asked) : navigation[action](name, asked));
+/** What a diff window does here: its annotations' actions, and its navigation. */
+const diffWindowActions = { ...annotationActions, navigate: navigateFrom };
 // In its worktree, if still open.
 window.cerebro?.diff.onAnnotation((does) => {
   const { env, action, given } = does as DiffAnnotationDoes;
@@ -870,10 +871,16 @@ const inFindWindow = (occurrences: Occurrences, newTab: boolean) => {
 /** Find Usages: in the Find window, or why there are none, at the caret. */
 const findUsages = async (name: string, asked: Asked) => {
   // Run in an editor, by its key or a menu over it.
-  const editor = target() as Element;
+  const editor = target();
   const found = await navigation.findUsages(name, asked);
   if (found.matches.length > 0) inFindWindow(found, false);
-  else showHintIn(editor, document.createTextNode(`No usages of ${name}`));
+  else {
+    const none = `No usages of ${name}`;
+    // From a diff window, this one may have none to say it in.
+    if (!editor || !showHintIn(editor, document.createTextNode(none))) {
+      notifications.notify({ content: none, type: 'information' });
+    }
+  }
 };
 services.commands.register({
   id: 'find.recentUsages',
@@ -3036,7 +3043,7 @@ function Diff(props: {
             (method, params) => host.request(method, params),
             { worktree: props.env, path: file, text },
             {
-              goToDefinition: (name, asked) => void navigation.goToDefinition(name, asked),
+              navigate: navigateFrom,
               link: openLink,
               mouse: () => editorMouseNow.get(),
             },

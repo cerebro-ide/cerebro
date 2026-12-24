@@ -31,7 +31,8 @@ export const documentationStyles: Parameters<typeof EditorView.theme>[0] = {
     backgroundColor: variable('tooltip'),
   },
   '.cerebro-doc__history + div': { paddingRight: '56px' },
-  '.cerebro-doc__definition': {
+  // Nothing after it: nothing to set it apart from.
+  '.cerebro-doc__definition:not(:last-child)': {
     paddingBottom: '6px',
     marginBottom: '6px',
     borderBottom: `1px solid ${variable('tooltip-border')}`,

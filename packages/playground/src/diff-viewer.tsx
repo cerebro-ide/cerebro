@@ -14,6 +14,7 @@ import {
   HIGHLIGHT_POLICIES,
   IGNORE_POLICIES,
   type DiffControl,
+  type DiffNavigation,
   type DiffReading,
   type AskProblems,
   type AskScopes,
@@ -634,7 +635,7 @@ export const serverAsks = (
   request: (method: string, params: unknown) => Promise<unknown>,
   { worktree, path, text }: { worktree: string; path: string; text: () => string | undefined },
   own: Pick<DiffReading, 'link' | 'mouse'> & {
-    goToDefinition: (word: string, asked: AskedAt) => void;
+    navigate: (action: DiffNavigation, word: string, asked: AskedAt) => void;
   },
 ): Pick<DiffDocument, 'scopes' | 'problems' | 'reading'> => {
   const ask = (method: string, params: object) =>
@@ -657,8 +658,8 @@ export const serverAsks = (
           [];
         return (found as unknown[]).length > 0;
       },
-      goToDefinition: (word, place) => {
-        own.goToDefinition(word, { path, ...at(place) });
+      navigate: (action, word, place) => {
+        own.navigate(action, word, { path, ...at(place) });
       },
     },
   };

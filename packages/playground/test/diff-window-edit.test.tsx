@@ -26,11 +26,12 @@ const FILE = '/r/w/src/a.ts';
 /** What its language server says at a place, none of definitions: the index's then. */
 const READING = {
   'lsp.highlights': [],
-  'lsp.hover': { text: 'The first.' },
+  'lsp.hover': { text: 'The first. [More](https://a.dev/more)' },
   'lsp.definitions': null,
   'index.definitions': [{ path: '/r/w/src/b.ts', line: 3, column: 1 }],
 };
 const reading: unknown[] = [];
+const browsed = vi.fn();
 const annotated = vi.fn(() => Promise.resolve());
 /** The problems asked for, by project. */
 const problems: unknown[] = [];
@@ -58,6 +59,9 @@ beforeAll(async () => {
         }
         if (method in READING) {
           reading.push([project, method, params]);
+          if ((params as { name?: string }).name === 'retyped') {
+            return Promise.reject(new Error('no index'));
+          }
           return Promise.resolve(READING[method as keyof typeof READING]);
         }
         if (method !== 'lsp.structure') {
@@ -70,6 +74,7 @@ beforeAll(async () => {
         return Promise.resolve(lines > SHAPE.to.line ? [SHAPE] : []);
       },
     },
+    shell: { browse: browsed },
     diff: {
       annotation: annotated,
       document: (path: string, text: string | null) => {
@@ -158,8 +163,8 @@ describe('a diff window of a file as it is', () => {
     const asked = { worktree: '/r/w', path: FILE, text: 'one\nretyped\n', line: 0, column: 0 };
     const goes = {
       env: '/r/w',
-      action: 'goToDefinition',
-      given: ['one', { path: FILE, text: 'one\nretyped\n', line: 0, column: 0 }],
+      action: 'navigate',
+      given: ['goToDefinition', 'one', { path: FILE, text: 'one\nretyped\n', line: 0, column: 0 }],
     };
     const first = () => right().querySelector('.cm-line') as Element;
     await userEvent.click(first(), { position: { x: 12, y: 10 } });
@@ -169,12 +174,23 @@ describe('a diff window of a file as it is', () => {
       .toContain('The first.');
     expect(reading).toContainEqual(['/r', 'lsp.hover', asked]);
     await expect.poll(() => reading).toContainEqual(['/r', 'lsp.highlights', asked]);
+    root()?.querySelector<HTMLElement>('.cerebro-quickDoc .cerebro-doc__link')?.click();
+    expect(browsed.mock.calls).toEqual([['https://a.dev/more']]);
     await userEvent.keyboard('{Control>}b{/Control}');
     expect(annotated.mock.calls).toEqual([[goes, true]]);
+    await userEvent.keyboard('{Escape}');
+    expect(root()?.querySelector('.cerebro-quickDoc')).toBeNull();
     await userEvent.keyboard('{Control>}');
     await userEvent.hover(first(), { position: { x: 12, y: 10 } });
     await expect.poll(() => root()?.querySelector('.cerebro-link')?.textContent).toBe('one');
     expect(reading).toContainEqual(['/r', 'index.definitions', { worktree: '/r/w', name: 'one' }]);
+    // None said, nor asked of the index: no link.
+    const second = right().querySelectorAll('.cm-line')[1] as Element;
+    await userEvent.hover(second, { position: { x: 12, y: 10 } });
+    await expect
+      .poll(() => reading)
+      .toContainEqual(['/r', 'index.definitions', { worktree: '/r/w', name: 'retyped' }]);
+    await expect.poll(() => root()?.querySelector('.cerebro-link')).toBeNull();
     await userEvent.click(first(), { position: { x: 12, y: 10 } });
     await userEvent.keyboard('{/Control}');
     expect(annotated).toHaveBeenCalledTimes(2);

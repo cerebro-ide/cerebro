@@ -1,6 +1,7 @@
 // What a diff's editor says of the code on the lines of the file as it is, as the file's own editor
 // does: the usages of the symbol at the caret, documentation (on the pointer resting on a word, and
-// Quick Documentation), and Go to Declaration, its link under the pointer.
+// Quick Documentation), and where to go from it: its declaration, a link under the pointer, its
+// implementations, its type and its usages.
 
 import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -22,12 +23,23 @@ import {
 } from './usages.js';
 import { openAddress } from './web-links.js';
 
+/** The editor's actions on the word at the caret that a diff has too. */
+const NAVIGATIONS = [
+  'goToDefinition',
+  'goToImplementation',
+  'goToTypeDeclaration',
+  'findUsages',
+  'showUsages',
+] as const;
+export type DiffNavigation = (typeof NAVIGATIONS)[number];
+
 /** What's asked of the file as it is, at places in it. */
 export interface DiffReading {
   usages: AskUsages;
   documentation: AskDocumentation;
   hasDefinition: AskDefinition;
-  goToDefinition: (word: string, at: Place) => void;
+  /** Goes from the word at a place, or finds its usages. */
+  navigate: (action: DiffNavigation, word: string, at: Place) => void;
   /** Opens a link in documentation, or a web address in the text. */
   link: OpenLink;
   /** The mouse's shortcuts: Go to Declaration's click. */
@@ -73,17 +85,19 @@ export function readsFile(
     EditorView.domEventHandlers({
       mousedown: (event, view) => shortcutPress(event, view, reading.mouse()),
     }),
-    editorActions.of({
-      goToDefinition: (view) => {
-        if (openAddress(view, link)) return true;
-        const { state } = view;
-        const { head } = state.selection.main;
-        const word = state.wordAt(head);
-        const own = places.inFile(placeAt(state, head));
-        if (!word || !own) return false;
-        reading.goToDefinition(state.sliceDoc(word.from, word.to), own);
-        return true;
-      },
-    }),
+    ...NAVIGATIONS.map((action) =>
+      editorActions.of({
+        [action]: (view: EditorView) => {
+          if (action === 'goToDefinition' && openAddress(view, link)) return true;
+          const { state } = view;
+          const { head } = state.selection.main;
+          const word = state.wordAt(head);
+          const own = places.inFile(placeAt(state, head));
+          if (!word || !own) return false;
+          reading.navigate(action, state.sliceDoc(word.from, word.to), own);
+          return true;
+        },
+      }),
+    ),
   ];
 }

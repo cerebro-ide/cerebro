@@ -232,7 +232,7 @@ async function goToFile(anchor: Element): Promise<void> {
 }
 const mouseShortcuts = new MouseDispatcher(keymap, services.commands);
 window.addEventListener('mousedown', (event) => {
-  if (mouseShortcuts.press(event, pointedAt(event))) event.preventDefault();
+  mouseShortcuts.press(event, pointedAt(event));
 });
 window.addEventListener('mouseup', (event) => {
   if (mouseShortcuts.release(event, pointedAt(event))) event.preventDefault();
@@ -278,8 +278,8 @@ function documentOf(path: string): { document: DiffDocument; read: () => Promise
         (method, params) => app.host.request(spec.project, method, params),
         { worktree: spec.env, path: file, text },
         {
-          goToDefinition: (...given) => {
-            void app.diff.annotation({ env: spec.env, action: 'goToDefinition', given }, true);
+          navigate: (...given) => {
+            void app.diff.annotation({ env: spec.env, action: 'navigate', given }, true);
           },
           // A symbol's, in documentation, isn't followed here: its file's document is the opener's.
           link: (address) => void browse(address),

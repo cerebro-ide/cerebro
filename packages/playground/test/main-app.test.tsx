@@ -2073,7 +2073,7 @@ describe('navigation in the editor', () => {
       );
       await expect.poll(() => carets.get('/r/src/declares.ts')).toEqual({ line: 1, column: 0 });
       closeTabs();
-      annotationDoes({ env: '/r', action: 'goToDefinition', given: ['c', asked] });
+      annotationDoes({ env: '/r', action: 'navigate', given: ['goToDefinition', 'c', asked] });
       await expect.poll(active).toBe('/r/src/declares.ts');
     } finally {
       for (const answer of ['fs.read', 'git.diff', 'lsp.definitions']) answers.delete(answer);
@@ -2459,6 +2459,22 @@ describe('navigation in the editor', () => {
     await vi.waitUntil(() => editorRoot()?.querySelector('.cerebro-quickDef'));
     await userEvent.keyboard('{F4}');
     await expect.poll(active).toBe('/r/src/b.ts');
+  });
+
+  it('says a diff window’s word has no usages in a notification, with no editor to say it in', async () => {
+    closeTabs();
+    (document.activeElement as HTMLElement).blur();
+    answers.set('lsp.usages', []);
+    const asked = { path: '/r/src/reads.ts', text: 'c;\n', line: 0, column: 0 };
+    annotationDoes({ env: '/r', action: 'navigate', given: ['findUsages', 'c', asked] });
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll('.cerebro-balloon .cerebro-notification__content')].map(
+          (said) => said.textContent,
+        ),
+      )
+      .toContain('No usages of c');
+    answers.delete('lsp.usages');
   });
 });
 
