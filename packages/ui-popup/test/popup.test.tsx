@@ -77,6 +77,121 @@ describe('openPicker', () => {
     expect(labels()).toEqual(['main.ts']);
   });
 
+  describe('several selected', () => {
+    const LETTERS = ['a', 'b', 'c', 'd', 'e'].map((label): PickerItem => ({ label }));
+    const selected = () =>
+      [...document.querySelectorAll('.cerebro-popup-item[aria-selected="true"]')].map(
+        (row) => row.querySelector('.cerebro-popup-item__label')?.textContent,
+      );
+    const row = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>('.cerebro-popup-item')].find(
+        (r) => r.querySelector('.cerebro-popup-item__label')?.textContent === label,
+      ) as HTMLElement;
+    const click = (label: string, init: MouseEventInit = {}) =>
+      row(label).dispatchEvent(new MouseEvent('click', { bubbles: true, ...init }));
+    let x = 0;
+    /** The pointer moves, somewhere it wasn't, over an item. */
+    const move = (label: string, init: PointerEventInit = {}) =>
+      row(label).dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, clientX: ++x, ...init }),
+      );
+    const shift = { shiftKey: true };
+    /** A picker that takes several, all but `d`. */
+    const several = (options: Partial<PickerOptions<PickerItem>> = {}) => {
+      const run = vi.fn<(items: readonly PickerItem[]) => void>();
+      const handle = picker({
+        items: (query) => fuzzyFilter(LETTERS, query),
+        several: { can: (item) => item.label !== 'd', run },
+        ...options,
+      });
+      return { handle, ran: () => run.mock.calls.map(([items]) => items.map((i) => i.label)) };
+    };
+
+    it('selects from one to another with Shift and the arrows, and Enter gives them all', async () => {
+      const { handle, ran } = several({ initial: 1 });
+      expect(document.querySelector('[role="listbox"]')?.ariaMultiSelectable).toBe('true');
+      expect(key('ArrowDown', shift).defaultPrevented).toBe(true);
+      expect(selected()).toEqual(['b', 'c']);
+      key('ArrowUp', shift);
+      key('ArrowUp', shift);
+      // Not around from the first.
+      key('ArrowUp', shift);
+      expect(selected()).toEqual(['a', 'b']);
+      key('PageDown', shift);
+      expect(selected()).toEqual(['b', 'c', 'e']);
+      key('PageUp', shift);
+      expect(selected()).toEqual(['a', 'b']);
+      key('Enter');
+      expect(ran()).toEqual([['a', 'b']]);
+      await expect(handle.result).resolves.toBeUndefined();
+    });
+
+    it('selects one more or one less with Ctrl or Cmd and a click, and a range with Shift', async () => {
+      const { handle, ran } = several();
+      click('b', { ctrlKey: true });
+      expect(selected()).toEqual(['b']);
+      click('e', { metaKey: true });
+      // Can't be.
+      click('d', { ctrlKey: true });
+      expect(selected()).toEqual(['b', 'e']);
+      // The pointer moving over others leaves them.
+      move('a');
+      expect(selected()).toEqual(['b', 'e']);
+      click('c', shift);
+      expect(selected()).toEqual(['c', 'e']);
+      click('e', { ctrlKey: true });
+      expect(selected()).toEqual(['c']);
+      // One alone is chosen as ever, though another was the last clicked.
+      key('Enter');
+      await expect(handle.result).resolves.toMatchObject({ label: 'c' });
+      expect(ran()).toEqual([]);
+    });
+
+    it('selects from the highlighted one with Shift and a click, the pointer passing over others', () => {
+      several();
+      move('b');
+      expect(selected()).toEqual(['b']);
+      move('c', shift);
+      expect(selected()).toEqual(['b']);
+      click('c', shift);
+      expect(selected()).toEqual(['b', 'c']);
+    });
+
+    it('goes back to one with an arrow, a query, or a click', async () => {
+      const { handle, ran } = several();
+      key('ArrowDown', shift);
+      key('ArrowDown');
+      expect(selected()).toEqual(['c']);
+      key('ArrowUp', shift);
+      type('a');
+      expect(selected()).toEqual(['a']);
+      type('');
+      key('ArrowDown', shift);
+      click('e');
+      await expect(handle.result).resolves.toMatchObject({ label: 'e' });
+      expect(ran()).toEqual([]);
+    });
+
+    it('keeps them as others come in, and highlights one when none is listed any more', () => {
+      const listed = signal(LETTERS.slice(1, 4));
+      several({ items: () => listed.get() });
+      key('ArrowDown', shift);
+      listed.set(LETTERS);
+      expect(selected()).toEqual(['b', 'c']);
+      listed.set(LETTERS.slice(3));
+      expect(selected()).toEqual(['e']);
+    });
+
+    it('selects one at a time where the caller takes one', () => {
+      picker({ items: () => LETTERS });
+      expect(document.querySelector('[role="listbox"]')?.ariaMultiSelectable).toBeNull();
+      key('ArrowDown', shift);
+      expect(selected()).toEqual(['b']);
+      move('c', shift);
+      expect(selected()).toEqual(['c']);
+    });
+  });
+
   it('opens with another item highlighted when asked, until the query changes', () => {
     picker({ initial: 1 });
     expect(highlightedLabel()).toBe('main.ts');

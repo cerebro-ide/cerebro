@@ -102,6 +102,12 @@ export interface Pointed {
   readonly pointed: Element;
 }
 
+/** What the pointer is on, inside an editor's shadow root too: a mouse shortcut's context. */
+export const pointedAt = (event: MouseEvent): Pointed | undefined => {
+  const element = event.composedPath()[0];
+  return element instanceof Element ? { pointed: element } : undefined;
+};
+
 /** The editor an action acts on: the one pointed at, or the one with the keyboard. */
 function editorFor(context: unknown): Element | undefined {
   return typeof context === 'object' && context !== null && 'pointed' in context

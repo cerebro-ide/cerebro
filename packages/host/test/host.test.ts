@@ -1878,6 +1878,27 @@ describe('ignored files and rolling back', () => {
     );
   });
 
+  it('gives the two trees several commits’ changes are between', async () => {
+    let trees = 0;
+    const { ui } = connect(
+      vi.fn((_cwd: string, args: readonly string[]) =>
+        Promise.resolve(
+          args[0] === 'rev-list'
+            ? `${String(args.at(-1))} p0\n`
+            : args[0] === 'write-tree'
+              ? `tree-${String(++trees)}\n`
+              : '',
+        ),
+      ),
+    );
+    expect(
+      await ui.request('git.zippedRange', { path: '/w', hashes: ['abc1234', 'def5678'] }),
+    ).toEqual({ from: 'tree-1', to: 'tree-2' });
+    await expect(ui.request('git.zippedRange', { path: '/w', hashes: [] })).rejects.toMatchObject({
+      message: 'hashes must be a list of commit hashes',
+    });
+  });
+
   it('undoes HEAD’s commit, unless a protected branch on a remote has it', async () => {
     const git = vi.fn((_cwd: string, args: readonly string[]) =>
       Promise.resolve(

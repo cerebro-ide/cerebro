@@ -70,6 +70,7 @@ import { askingAgain } from './asking.js';
 import { problemActions, problemHighlights, type AskProblems } from './problems.js';
 import type { AskScopes } from './scopes.js';
 import { stickyLines, type LineNumbers } from './sticky-lines.js';
+import { readsFile, type DiffReading } from './diff-reading.js';
 import { findAndReplace } from './find.js';
 import { fullWidth } from './width.js';
 
@@ -129,6 +130,8 @@ export interface DiffEditorProps extends Appearance, DiffNotesProps {
    * shows them as an editor does, in the text, on its stripe and in its corner.
    */
   problems?: AskProblems;
+  /** What the file as it is (`fileSide`) says of its code at a place, on that side. */
+  reading?: DiffReading;
   /** Read reactively: the problems are asked for again as what it reads changes. */
   elsewhere?: () => unknown;
   /** The most sticky lines at the top of the file as it is, read reactively. Default: 0, none. */
@@ -520,6 +523,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
         props.problems && side === fileSide
           ? [problemHighlights(props.problems), problemActions]
           : [],
+        props.reading && side === fileSide ? readsFile(props.reading) : [],
         findAndReplace(onEdit !== undefined, FIND_KEYS),
         theme,
         diffTheme,

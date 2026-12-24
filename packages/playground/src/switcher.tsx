@@ -183,15 +183,20 @@ export interface SwitcherSetup {
 /** The Switcher's and Recent Files' commands, and their keys. */
 export function setupSwitcher(services: MenuServices, setup: SwitcherSetup): void {
   /** Opens what was chosen: a tab, or a tool window, focused. */
-  const go = (entry: Entry | undefined) => {
-    if (entry?.kind === 'tab') setup.open(entry.tab);
-    else if (entry?.kind === 'locations') {
+  const go = (entry: Entry) => {
+    if (entry.kind === 'tab') setup.open(entry.tab);
+    else if (entry.kind === 'locations') {
       void services.commands.execute('view.recentLocations', { edited: entry.edited });
-    } else if (entry) {
+    } else {
       setup.tools.show(entry.id);
       void focusToolWindow(entry.id);
     }
   };
+  /** Several selected open together, tabs or tool windows; Recent Locations opens a popup, alone. */
+  const together = (run: (entries: readonly Entry[]) => void) => ({
+    can: (entry: Entry) => entry.kind !== 'locations',
+    run,
+  });
   // The press that runs the command, read as it does: which modifiers are held, and Shift.
   window.addEventListener(
     'keydown',
@@ -230,6 +235,9 @@ export function setupSwitcher(services: MenuServices, setup: SwitcherSetup): voi
             ? { side: 'left', index: 0 }
             : { side: 'right', index: first?.index ?? 0 },
         held,
+        several: together((entries) => {
+          entries.forEach(go);
+        }),
         close: (entry) => {
           if (entry.kind === 'tool') {
             setup.tools.hide(entry.id);
@@ -240,7 +248,9 @@ export function setupSwitcher(services: MenuServices, setup: SwitcherSetup): voi
           return true;
         },
       });
-      void switcher.result.then(go);
+      void switcher.result.then((entry) => {
+        if (entry) go(entry);
+      });
     },
   });
   // IntelliJ's, in all its keymaps: Shift starts from the end.
@@ -290,12 +300,18 @@ export function setupSwitcher(services: MenuServices, setup: SwitcherSetup): voi
     const key = keymap?.shortcutsFor('view.recentFiles')[0];
     // Shift+Enter: IntelliJ's Open in Right Split.
     let right = false;
+    const open = (entries: readonly Entry[]) => {
+      // A file listed is the active environment's: its editor is there.
+      if (right && entries[0]?.kind === 'tab') (setup.editor() as EditorArea).activateRight();
+      entries.forEach(go);
+    };
     const switcher: SwitcherHandle<Entry> = openSwitcher<Entry>({
       title: 'Recent Files',
       // Without mnemonics, as IntelliJ's when speed search is on.
       left: left(),
       right: files(),
       initial: { side: 'right', index: first(files()) },
+      several: together(open),
       empty: { left: 'No tool windows', right: 'No recent files' },
       // Delete, as IntelliJ's (`closeTabOrToolWindow`): a tool window hides, and stays listed; a
       // file's tabs close, and it's off the list shown (`closeEditorForFile`, once no editor shows
@@ -345,9 +361,7 @@ export function setupSwitcher(services: MenuServices, setup: SwitcherSetup): voi
       },
     });
     void switcher.result.then((entry) => {
-      // A file listed is the active environment's: its editor is there.
-      if (right && entry?.kind === 'tab') (setup.editor() as EditorArea).activateRight();
-      go(entry);
+      if (entry) open([entry]);
     });
   };
   services.commands.register({

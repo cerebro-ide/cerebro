@@ -1403,7 +1403,12 @@ IntelliJ's; choices of Claude's where IntelliJ doesn't decide, open to change.
     IntelliJ's (`SwitcherRecentLocations`, when there are tool windows). It reads "Recent
     Locations", with its key, or with Show edited only "Recently Edited Locations", without it;
     chosen, it opens Recent Locations so. Delete leaves it.
-  - **Not yet:** selecting several.
+  - **Several selected** (added 2026-12-24), in the Switcher and Recent Files, within one list:
+    Shift with Up, Down, Page Up or Page Down, or with a click, from one to another; Ctrl or Cmd
+    with a click, one more or one less. Enter, or letting Ctrl go, opens them all, and Delete closes
+    them all. Recent Locations' item opens a popup, so it's never one of several. That IntelliJ's
+    works so is a claim. In the Switcher, a click with the Ctrl it was opened with still chooses
+    that one.
   - Claude's choice, open to change: matching as the pickers match (the folder after the name),
     rather than IntelliJ's `SpeedSearchComparator`.
 - **Recent Locations** (added 2026-11-16), as IntelliJ's (Ctrl+Shift+E, Cmd+Shift+E on macOS;
@@ -2403,6 +2408,21 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   `git.log` gives each commit's message whole, so the details need no
   request of their own. **Claims:** the pane's starting width (400px), the details' share (up to
   half the pane), the date's format, and "No commits selected".
+- **Several commits selected show what they changed together** (added 2026-12-24; it showed the
+  last one's files alone), so what an agent did over several commits is reviewed as one change: in
+  the Log, a comparison of branches, and the Push dialog. As IntelliJ's Log, whose zipping of them
+  was read from its source for Create Patch… (see "Create Patch… of several commits").
+  - Each following the one before it: from the oldest's parent to the newest, as one commit's files,
+    all their actions with it. A file changed and changed back isn't listed (Claude's choice, open to
+    change).
+  - Others: each file from before the first of them that changed it to after the last, between two
+    trees the host makes (`git.zippedRange`), so a diff can hold a change made between them that
+    isn't selected, as IntelliJ's. A tab names a side as git writes a tree, `<hash>^{tree}`; its
+    diff's titled "Before the commits" and "After the commits". Trees have no history, so Annotate,
+    History Up to Here, Open Repository Version and both Compares with Local are off (Claude's
+    choice).
+  - Under the files, each commit's message, hash, author and date, fifty at most (IntelliJ's number
+    from memory, a claim), then how many more.
 - **The branches pane** (the third PR), on the Log's left as IntelliJ's, a splitter between: HEAD
   (Current Branch), then Local and Remote (each remote's under its name), grouped by directory (a
   name's parts before a slash), each level in IntelliJ's order (the branch checked out, then
@@ -3324,10 +3344,11 @@ words and behaviour are from its source (`VcsPushDialog`, `PushLog`, `GitPushRes
 - **A commit's message shows under its files** (added 2026-12-22), with its hash, author and date, as
   the Log's details: what an agent says it did, beside what it changed, before it's pushed.
   IntelliJ's Show Details does this; here it's no button, but always there with a commit selected
-  (Claude's choice, open to change). With the repository's row selected there's none.
+  (Claude's choice, open to change). With the repository's row selected there's none; with several
+  commits, each's (added 2026-12-24), under what they changed together, as in the Log.
 - **Not yet:** several repositories at once (asking for credentials: done, see "Logging in to
   remotes"). IntelliJ's actions on a
-  rejected push's notification (Force push…, Force push anyway). In the dialog: selecting several commits.
+  rejected push's notification (Force push…, Force push anyway).
 
 ## Notifications (2026-11-08)
 
@@ -6721,6 +6742,13 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
     for the pointer and selecting all.
   - Claude's, open to change. The counts don't open the Problems window; in the unified viewer, one
     over several lines is marked over the removed lines among them too.
+- **The file as it is reads as in its editor** (added 2026-12-24), on its lines in either viewer:
+  the usages of the symbol at the caret, documentation with the pointer resting on a word and on
+  Quick Documentation's keys, Go to Declaration by its keys and its click, a link shown under the
+  pointer, and Go to Implementation, Go to Type Declaration, Find Usages and Show Usages by their
+  keys. In a diff window they go there in the project's window, which comes to the front,
+  as Jump to Source does; in documentation there, a symbol's link isn't followed. Another revision's
+  lines have none of it, for the reason their folds have no names. That IntelliJ's diffs have these is a claim.
 - **Find in a diff** (Ctrl+F, added 2026-12-24): the editor's find bar, over the side with the
   keyboard, F3 and Shift+F3 going on; a match in a fold opens it. Replace on the side that's edited,
   side by side alone: in the unified viewer Replace All would touch the removed lines. That
@@ -7689,7 +7717,7 @@ colour and underlined.
   Go to Declaration (its click, Ctrl+B, the menu's) opens it in the system's browser. That WebStorm
   does so is a claim. The sentence's punctuation after it isn't in it, nor a bracket opened before
   it; in a template, it ends where something's put in (`https://a.dev/${page}`), and that is a word
-  of its own. `http` and `https` only, as `shell.browse` opens. Not in a diff's sides.
+  of its own. `http` and `https` only, as `shell.browse` opens. In a diff, on the lines of the file as it is.
 - **Their marks on the scrollbar** (added 2026-11-01), as IntelliJ's error stripe: one per usage,
   over the scrollbar's band, written apart from read, always shown (not only with the thumb). From
   IntelliJ's source (`EditorMarkupModelImpl`): where the usage is in the whole text, scaled to the
@@ -8037,6 +8065,13 @@ below, other than following IntelliJ, are Claude's and open to change.
     IntelliJ's keys are VS Code's New File and Open.
   - Go to Symbol's own popup is gone. Its "Name matches" header is gone too, since everything
     here is matched by name.
+- **Several at once** (added 2026-12-24): files, classes, symbols and lines of text can be selected
+  together, and Enter opens them all, in the right split with Shift+Enter. The keys and clicks are
+  the Switcher's; that IntelliJ's works so is a claim. Claude's choices, open to change:
+  - an action can't be one of several: it runs alone;
+  - results that come in later leave what's selected as it is, and a new query drops it;
+  - while several are selected, the pointer moving over the list doesn't move the highlight, which
+    it otherwise does.
 - **"… more" in All** (added 2026-11-01), after a kind with more than it lists, as IntelliJ's
   (its source: `SearchEverywhereUI`, `SEResultsListFactory`). Choosing it lists 15 more of that kind
   (IntelliJ's `MULTIPLE_CONTRIBUTORS_ELEMENTS_LIMIT`) and keeps the popup open. A new query or

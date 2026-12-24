@@ -57,6 +57,7 @@ import {
   showHintIn,
   type AskFormat,
   type CompletionItem,
+  type DiffNavigation,
   type EditorDocument,
   type FileFormat,
   type Indent,
@@ -210,6 +211,7 @@ import {
   serverAsks,
   setupDiffViewer,
   sideTitles,
+  type AskedAt,
   type DiffSides,
   type DiffViewerProps,
 } from './diff-viewer.js';
@@ -338,7 +340,7 @@ import {
   markdownActions,
   setupMarkdown,
 } from './markdown.js';
-import type { Pointed } from './editor-actions.js';
+import { pointedAt } from './editor-actions.js';
 import { editorKeys, editorMouse } from './keymaps.js';
 import {
   endSession,
@@ -715,12 +717,19 @@ const annotationActions: AnnotationActions = {
 };
 setupBlame(services, { host: hostFor, ...annotationActions });
 setupAnnotateDiff(services);
-// What an annotation in a diff window does, here: in its worktree, if still open.
+/** Goes from a word in a diff, or finds its usages. */
+const navigateFrom = (action: DiffNavigation, name: string, asked: AskedAt) =>
+  void (action === 'findUsages' ? findUsages(name, asked) : navigation[action](name, asked));
+/** What a diff window does here: its annotations' actions, and its navigation. */
+const diffWindowActions = { ...annotationActions, navigate: navigateFrom };
+// In its worktree, if still open.
 window.cerebro?.diff.onAnnotation((does) => {
   const { env, action, given } = does as DiffAnnotationDoes;
   if (!workspace.open.some((e) => e.id === env)) return;
   if (action !== 'failed') workspace.activate(env);
-  const run = annotationActions[action as keyof AnnotationActions] as (...given: unknown[]) => void;
+  const run = diffWindowActions[action as keyof typeof diffWindowActions] as (
+    ...given: unknown[]
+  ) => void;
   run(...given);
 });
 setupSelectionHistory(services, {
@@ -862,10 +871,16 @@ const inFindWindow = (occurrences: Occurrences, newTab: boolean) => {
 /** Find Usages: in the Find window, or why there are none, at the caret. */
 const findUsages = async (name: string, asked: Asked) => {
   // Run in an editor, by its key or a menu over it.
-  const editor = target() as Element;
+  const editor = target();
   const found = await navigation.findUsages(name, asked);
   if (found.matches.length > 0) inFindWindow(found, false);
-  else showHintIn(editor, document.createTextNode(`No usages of ${name}`));
+  else {
+    const none = `No usages of ${name}`;
+    // From a diff window, this one may have none to say it in.
+    if (!editor || !showHintIn(editor, document.createTextNode(none))) {
+      notifications.notify({ content: none, type: 'information' });
+    }
+  }
 };
 services.commands.register({
   id: 'find.recentUsages',
@@ -1516,16 +1531,11 @@ effect(() => {
 const mouseShortcuts = new MouseDispatcher(services.keymap, services.commands);
 /** The keymap's mouse shortcuts for the editors, made again as the keymap changes. */
 const editorMouseNow = computed(() => editorMouse(services.keymap));
-/** What the pointer is on, inside an editor's shadow root too: the commands' context (`Pointed`). */
-const pointed = (event: MouseEvent): Pointed | undefined => {
-  const element = event.composedPath()[0];
-  return element instanceof Element ? { pointed: element } : undefined;
-};
 window.addEventListener('mousedown', (event) => {
-  if (mouseShortcuts.press(event, pointed(event))) event.preventDefault();
+  if (mouseShortcuts.press(event, pointedAt(event))) event.preventDefault();
 });
 window.addEventListener('mouseup', (event) => {
-  if (mouseShortcuts.release(event, pointed(event))) event.preventDefault();
+  if (mouseShortcuts.release(event, pointedAt(event))) event.preventDefault();
 });
 // Not passive: a turn a shortcut takes doesn't scroll, or zoom.
 window.addEventListener(
@@ -3020,15 +3030,24 @@ function Diff(props: {
   if (!host) return <p class="playground-code__note">Diffs show in the desktop app.</p>;
   const file = `${props.env}/${props.path}`;
   // The file as it is, but for a diff between two commits.
+  const text = () => documentRead(file)?.text.get().toString();
   const document =
     props.range?.to !== undefined
       ? undefined
       : {
-          text: () => documentRead(file)?.text.get().toString(),
+          text,
           edit: (text: string) => {
             documentRead(file)?.replace(text);
           },
-          ...serverAsks((method, params) => host.request(method, params), props.env, file),
+          ...serverAsks(
+            (method, params) => host.request(method, params),
+            { worktree: props.env, path: file, text },
+            {
+              navigate: navigateFrom,
+              link: openLink,
+              mouse: () => editorMouseNow.get(),
+            },
+          ),
           elsewhere: () => changesIn(props.env),
         };
   // Read again as a commit's made, whoever made it, for HEAD's side; and with the focus back, as in a

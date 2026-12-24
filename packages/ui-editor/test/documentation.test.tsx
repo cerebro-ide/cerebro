@@ -150,6 +150,12 @@ describe('documentation', () => {
       const shown = await vi.waitUntil(() => tooltip(root), { timeout: 2000 });
       const doc = shown.querySelector('.cerebro-doc') as HTMLElement;
       const html = [...doc.children].map((c) => [c.className, c.textContent]);
+      // The rule under a definition, with something there alone.
+      const definition = doc.querySelector('.cerebro-doc__definition');
+      if (definition) {
+        const rule = getComputedStyle(definition).borderBottomWidth;
+        expect(rule).toBe(doc.children.length > 1 ? '1px' : '0px');
+      }
       // Away, outside the editor.
       await userEvent.hover(document.body, { position: { x: 790, y: 790 } });
       await vi.waitUntil(() => !tooltip(root), { timeout: 2000 });

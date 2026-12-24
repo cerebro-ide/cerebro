@@ -20,6 +20,7 @@ import {
   KeyDispatcher,
   Keymap,
   MenuRegistry,
+  MouseDispatcher,
 } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
 import { effect, ObservableMap, signal } from '@cerebro-ide/reactive';
@@ -37,6 +38,7 @@ import { setupBlame, type AnnotationActions } from './blame.js';
 import {
   comparedName,
   FileDiff,
+  isTree,
   setupDiffViewer,
   revisionName,
   serverAsks,
@@ -45,11 +47,12 @@ import {
   type DiffSides,
 } from './diff-viewer.js';
 import '@cerebro-ide/ui-image/styles.css';
-import { setupEditorActions } from './editor-actions.js';
+import { pointedAt, setupEditorActions } from './editor-actions.js';
 import { askedTabSize } from './editor-config.js';
 import { fileIcon } from './file-icons.js';
 import { userKeymaps } from './keymap-page.js';
-import { keymapPlatform, PRESETS } from './keymaps.js';
+import { editorMouse, keymapPlatform, PRESETS } from './keymaps.js';
+import { browse } from './markdown.js';
 import { globalSettings, settingsFor, stickyLinesMost } from './settings.js';
 import { applyTheme, themeIsDark } from './theme.js';
 import './playground.css';
@@ -70,6 +73,7 @@ export function titleOf(spec: DiffSpec): string {
   const compared = comparedName(range, spec.path);
   if (compared !== undefined) return compared;
   if (range.to === undefined) return `${name} (${revisionName(range.from)})`;
+  if (isTree(range.to)) return `${name} (several commits)`;
   return `${name} (${range.from.slice(0, 8)}..${range.to.slice(0, 8)})`;
 }
 
@@ -228,6 +232,13 @@ async function goToFile(anchor: Element): Promise<void> {
   }).result;
   if (chosen) current.set({ path: chosen.path });
 }
+const mouseShortcuts = new MouseDispatcher(keymap, services.commands);
+window.addEventListener('mousedown', (event) => {
+  mouseShortcuts.press(event, pointedAt(event));
+});
+window.addEventListener('mouseup', (event) => {
+  if (mouseShortcuts.release(event, pointedAt(event))) event.preventDefault();
+});
 const dispatcher = new KeyDispatcher(keymap, services.commands);
 window.addEventListener('keydown', (event) => {
   const chord = chordFromEvent(event);
@@ -256,9 +267,10 @@ app.diff.onDocument((path, text) => {
 /** A file of the worktree, as it is: its opener's document. */
 function documentOf(path: string): { document: DiffDocument; read: () => Promise<void> } {
   const file = `${spec.env}/${path}`;
+  const text = () => texts.get(file) ?? undefined;
   return {
     document: {
-      text: () => texts.get(file) ?? undefined,
+      text,
       edit: (text) => {
         sent.set(file, [...(sent.get(file) ?? []), text]);
         texts.set(file, text);
@@ -266,8 +278,15 @@ function documentOf(path: string): { document: DiffDocument; read: () => Promise
       },
       ...serverAsks(
         (method, params) => app.host.request(spec.project, method, params),
-        spec.env,
-        file,
+        { worktree: spec.env, path: file, text },
+        {
+          navigate: (...given) => {
+            void app.diff.annotation({ env: spec.env, action: 'navigate', given }, true);
+          },
+          // A symbol's, in documentation, isn't followed here: its file's document is the opener's.
+          link: (address) => void browse(address),
+          mouse: () => editorMouse(keymap),
+        },
       ),
       elsewhere: () => version.get(),
     },

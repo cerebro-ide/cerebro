@@ -258,6 +258,7 @@ describe('every file’s diff in one tab', () => {
       [{ from: `${BEFORE_SESSION}s1` }, 'Session’s Changes'],
       [{ from: 'refs/tags/v1.0' }, 'Changes from v1.0'],
       [{ from: '0123456789ab', to: 'abcdef012345' }, 'Changes in abcdef01'],
+      [{ from: 'a^{tree}', to: 'b^{tree}' }, 'Changes in several commits'],
     ];
     for (const [range, title] of tabs) {
       const tab = allDiffsTab(range);

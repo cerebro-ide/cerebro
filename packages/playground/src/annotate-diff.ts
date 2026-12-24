@@ -7,7 +7,7 @@ import { onCleanup } from '@cerebro-ide/jsx';
 import type { DiffEditorProps, DiffSide } from '@cerebro-ide/ui-editor';
 import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { annotated, annotationFor, type Annotated } from './blame.js';
-import { BEFORE_SESSION, otherFile } from './diff-viewer.js';
+import { BEFORE_SESSION, isTree, otherFile } from './diff-viewer.js';
 import { EMPTY_TREE } from './git-refs.js';
 import { diffTab, type Range } from './tab-ids.js';
 
@@ -28,14 +28,14 @@ interface DiffOf {
 
 /**
  * What each side is a version of; undefined for one git has no history of: another file, nothing,
- * or the files as they were before a session. The left one is of `from`, if it was renamed since.
+ * the files as they were before a session, or a tree. The left one is of `from`, if it was renamed since.
  */
 export function sidesOf(
   { worktree, path, range }: DiffOf,
   from = path,
 ): Record<DiffSide, Annotated | undefined> {
   const at = (hash: string, file: string) =>
-    hash === EMPTY_TREE || hash.startsWith(BEFORE_SESSION)
+    hash === EMPTY_TREE || isTree(hash) || hash.startsWith(BEFORE_SESSION)
       ? undefined
       : { worktree, path: file, hash };
   const other = range && otherFile(range, path) !== undefined;

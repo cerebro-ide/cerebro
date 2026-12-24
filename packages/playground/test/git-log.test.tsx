@@ -39,7 +39,7 @@ import {
   historyTitle,
   type FileHistory,
 } from '../src/git-log.js';
-import { allDiffsTab } from '../src/tab-ids.js';
+import { allDiffsTab, diffTab } from '../src/tab-ids.js';
 import { EMPTY_TREE } from '../src/git-refs.js';
 import { colorToken, javaHash } from '../src/log-graph.js';
 import { documentFor } from '../src/documents.js';
@@ -3516,6 +3516,94 @@ describe('a commit’s menu', () => {
     ]);
     await userEvent.click(items()[0] as HTMLElement);
     expect(write).toHaveBeenCalledWith('c1');
+  });
+
+  describe('with several selected, shows what they changed together, as IntelliJ’s', () => {
+    /** Clicks a row with Ctrl or Shift held. */
+    const clickWith = async (key: 'Control' | 'Shift', index: number) => {
+      await userEvent.keyboard(`{${key}>}`);
+      await userEvent.click(rows()[index] as HTMLElement);
+      await userEvent.keyboard(`{/${key}}`);
+    };
+    const enabled = (id: string) => {
+      fileRows()[0]?.focus();
+      (document.querySelector('.playground-log__files [role="tree"]') as HTMLElement).focus();
+      return commands.isEnabled(id);
+    };
+
+    it('from the oldest’s parent to the newest, when each follows the one before, over each’s details', async () => {
+      git.log = history(4);
+      git.changes['c3..c0'] = [{ path: 'a.ts', status: 'modified' }];
+      git.changes['c1..c0'] = [{ path: 'one.ts', status: 'modified' }];
+      mount();
+      await expect.poll(subjects).toHaveLength(4);
+      await userEvent.click(rows()[0] as HTMLElement);
+      await expect.poll(files).toEqual(['one.ts']);
+      await clickWith('Shift', 2);
+      await expect.poll(files).toEqual(['a.ts']);
+      expect(host.params('git.zippedRange')).toEqual([]);
+      expect(details()).toEqual([
+        'Change 0',
+        'Why it changed.',
+        expect.stringMatching(/^c0 Ada/),
+        'Change 1',
+        expect.stringMatching(/^c1 Ada/),
+        'Change 2',
+        expect.stringMatching(/^c2 Ada/),
+      ]);
+      await userEvent.dblClick(fileRows()[0] as HTMLElement);
+      expect(opened.at(-1)).toEqual(diffTab('a.ts', { from: 'c3', to: 'c0' }));
+      expect(enabled('log.files.showHistory')).toBe(true);
+    });
+
+    it('between the two sides the host makes, when they don’t; what needs one commit is off', async () => {
+      git.log = history(3);
+      git.changes['before^{tree}..after^{tree}'] = [{ path: 'a.ts', status: 'modified' }];
+      host.answers['git.zippedRange'] = () => ({ from: 'before', to: 'after' });
+      host.answers['git.applyChanges'] = () => null;
+      mount();
+      await expect.poll(subjects).toHaveLength(3);
+      await userEvent.click(rows()[0] as HTMLElement);
+      await clickWith('Control', 2);
+      await expect.poll(files).toEqual(['a.ts']);
+      expect(host.params('git.zippedRange')).toEqual([{ path: '/r', hashes: ['c2', 'c0'] }]);
+      await userEvent.dblClick(fileRows()[0] as HTMLElement);
+      expect(opened.at(-1)?.id).toBe('diff@before^{tree}..after^{tree}:a.ts');
+      const on = ['showDiff', 'editSource', 'revert', 'createPatch', 'get'];
+      const off = [
+        'compareWithLocal',
+        'compareBeforeWithLocal',
+        'openRepositoryVersion',
+        'showHistory',
+      ];
+      expect([...on, ...off].filter((id) => enabled(`log.files.${id}`))).toEqual(on);
+      // The host takes a hash.
+      commands.execute('log.files.revert');
+      await expect
+        .poll(() => host.params('git.applyChanges'))
+        .toEqual([{ path: '/r', from: 'before', to: 'after', files: ['a.ts'], reverse: true }]);
+    });
+
+    it('says why, when the host can’t; and shows fifty commits’ details at most', async () => {
+      git.log = history(54);
+      host.answers['git.zippedRange'] = () => {
+        throw new Error('bad object c2');
+      };
+      mount();
+      await expect.poll(() => rows().length).toBeGreaterThan(3);
+      await userEvent.click(rows()[0] as HTMLElement);
+      await clickWith('Control', 2);
+      await expect.poll(() => pane().textContent).toContain('bad object c2');
+      const count = () => document.querySelectorAll('.playground-log__details-commit').length;
+      expect(count()).toBe(2);
+      await userEvent.keyboard('{Control>}a{/Control}');
+      await expect.poll(count).toBe(50);
+      expect(details().at(-1)).toBe('4 more commits');
+      await clickWith('Control', 0);
+      await clickWith('Control', 1);
+      await clickWith('Control', 2);
+      await expect.poll(() => details().at(-1)).toBe('1 more commit');
+    });
   });
 
   it('with several selected, copies all their hashes, the oldest first; the actions for one are off', async () => {

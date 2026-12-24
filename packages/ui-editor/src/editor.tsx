@@ -688,6 +688,25 @@ function rightPress(event: MouseEvent, view: EditorView): void {
 }
 
 /** The word at a position in the editor, if there is one. */
+/**
+ * A mouse shortcut's press: puts the caret there, and nothing else (not CodeMirror's Ctrl+click,
+ * another caret), for the shortcut to run at it as the button's let go. Back's and Forward's
+ * buttons move none. Whether it was one.
+ */
+export function shortcutPress(
+  event: MouseEvent,
+  view: EditorView,
+  mouse: EditorMouse | undefined,
+): boolean {
+  if (event.button > 2 || mouse?.isShortcut(event) !== true) return false;
+  event.preventDefault();
+  view.focus();
+  // Not precise: the nearest position, never none.
+  const anchor = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
+  view.dispatch({ selection: { anchor }, userEvent: 'select.pointer' });
+  return true;
+}
+
 function wordAt(view: EditorView, pos: number): string | undefined {
   const range = view.state.wordAt(pos);
   return range ? view.state.sliceDoc(range.from, range.to) : undefined;
@@ -1897,9 +1916,6 @@ export function CodeEditor(props: CodeEditorProps): Node {
       ...standardKeymap,
     ]),
     EditorView.domEventHandlers({
-      // A mouse shortcut's press puts the caret there, and nothing else (not CodeMirror's Ctrl+click,
-      // another caret), for the shortcut to run at it as the button's let go. Back's and Forward's
-      // buttons move none.
       mousedown: (event, v) => {
         // A caret added or removed, or a rectangle dragged, is the editor's (`caretMouse`): a
         // click's shortcut on the same press (macOS's middle button) runs at its caret after.
@@ -1909,13 +1925,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
           rightPress(event, v);
           return true;
         }
-        if (event.button > 2 || props.mouse?.().isShortcut(event) !== true) return false;
-        event.preventDefault();
-        v.focus();
-        // Not precise: the nearest position, never none.
-        const anchor = v.posAtCoords({ x: event.clientX, y: event.clientY }, false);
-        v.dispatch({ selection: { anchor }, userEvent: 'select.pointer' });
-        return true;
+        return shortcutPress(event, v, props.mouse?.());
       },
     }),
     props.onLeave ? leaves(props.onLeave) : [],

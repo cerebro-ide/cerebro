@@ -56,7 +56,7 @@ export function setupAffectedFiles(
               openDiff={openDiff}
               selected={path ?? files?.selected()?.path}
             />
-            <CommitDetails commit={commit} />
+            <CommitDetails commits={[commit]} />
           </div>
         ),
       }).result;

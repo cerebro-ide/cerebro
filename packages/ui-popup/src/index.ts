@@ -6,6 +6,7 @@ export {
   type PickerOptions,
   type PopupPosition,
 } from './popup.js';
+export type { Several } from './several.js';
 export {
   openSwitcher,
   type Modifier,
