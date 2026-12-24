@@ -32,6 +32,8 @@ describe('languageOf', () => {
     expect(languageOf('a.py')).toBe('python');
     expect(languageOf('a.sh')).toBe('bash');
     expect(languageOf('a.bash')).toBe('bash');
+    expect(languageOf('a.scss')).toBe('css');
+    expect(languageOf('a.html')).toBe('html');
     expect(languageOf('a.md')).toBeUndefined();
   });
 });
@@ -69,6 +71,17 @@ describe('BlobIndex', () => {
     // Every place a name appears, definitions included.
     expect(blob.identifiers.get('Shape')).toEqual([0, 13, 8, 21]);
     expect(blob.identifiers.get('area')).toEqual([2, 2, 8, 43]);
+  });
+
+  it('has a style sheet’s and a page’s selectors for definitions', () => {
+    const selector = { name: '.a', kind: 'selector', line: 0 };
+    expect(index.parse('.a { }', 'css')).toEqual({
+      definitions: [{ ...selector, column: 0 }],
+      identifiers: new Map(),
+    });
+    expect(index.parse('<style>.a { }</style>', 'html').definitions).toEqual([
+      { ...selector, column: 7 },
+    ]);
   });
 
   it('parses TSX and JavaScript', () => {

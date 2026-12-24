@@ -2,11 +2,12 @@
 // worktrees have it. Per blob: its definitions, and every identifier's positions, by name.
 
 import { Language, Parser, Query, type Tree } from 'web-tree-sitter';
-import { LANGUAGES, type LanguageId } from './languages.js';
+import { LANGUAGES, type GrammarId, type LanguageId } from './languages.js';
+import { selectorsIn, selectorsInPage } from './selectors.js';
 
 export interface Definition {
   name: string;
-  /** From the tags query: `class`, `function`, `method`, `interface`, `type`, `constant`… */
+  /** From the tags query: `class`, `function`, `method`, `interface`, `type`, `constant`…; or `selector`. */
   kind: string;
   /** Zero-based. */
   line: number;
@@ -28,15 +29,15 @@ interface Loaded {
 export class BlobIndex {
   readonly blobs = new Map<string, Blob>();
 
-  private constructor(private readonly languages: ReadonlyMap<LanguageId, Loaded>) {}
+  private constructor(private readonly languages: ReadonlyMap<GrammarId, Loaded>) {}
 
   /** Loads the grammars: once per process, then the index parses synchronously. */
   static async create(): Promise<BlobIndex> {
     await Parser.init();
-    const languages = new Map<LanguageId, Loaded>();
+    const languages = new Map<GrammarId, Loaded>();
     for (const [id, spec] of Object.entries(LANGUAGES) as [
-      LanguageId,
-      (typeof LANGUAGES)[LanguageId],
+      GrammarId,
+      (typeof LANGUAGES)[GrammarId],
     ][]) {
       const language = await Language.load(spec.wasm);
       const parser = new Parser();
@@ -52,6 +53,18 @@ export class BlobIndex {
 
   /** Parses a file's content in a language. */
   parse(source: string, language: LanguageId): Blob {
+    if (language === 'css' || language === 'html') {
+      const named = language === 'css' ? selectorsIn(source) : selectorsInPage(source);
+      return {
+        definitions: named.map(({ name, line, column }) => ({
+          name,
+          kind: 'selector',
+          line,
+          column,
+        })),
+        identifiers: new Map(),
+      };
+    }
     const { parser, tags, identifiers } = this.languages.get(language) as Loaded;
     // Null only without a language, and every parser here has one.
     const tree = parser.parse(source) as Tree;

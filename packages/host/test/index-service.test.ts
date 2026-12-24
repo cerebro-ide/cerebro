@@ -5,7 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Connection, ErrorCodes } from '@cerebro-ide/protocol';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { FRESH_FOR, git, IndexService, SAVE_AFTER, serveOn } from '../src/index.js';
+import {
+  FRESH_FOR,
+  git,
+  IndexService,
+  SAVE_AFTER,
+  serveOn,
+  type LanguageServers,
+} from '../src/index.js';
 import { repoFile } from '../src/host.js';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'cerebro-index-service-')));
@@ -31,6 +38,27 @@ describe('IndexService', () => {
     expect(await service.usages(repo, 'Shape')).toEqual([
       { path: `${repo}/shape.ts`, line: 0, column: 13 },
       { path: `${repo}/shape.ts`, line: 1, column: 4 },
+    ]);
+  });
+
+  it('finds the rules that name a class, with their last lines, as they were indexed', async () => {
+    const styled = join(root, 'styled');
+    execFileSync('git', ['init', '-q', styled]);
+    writeFileSync(join(styled, 'a.css'), 'main .a {\n  color: red;\n}\n');
+    writeFileSync(join(styled, 'b.html'), '<style>\n.a {\n}</style>');
+    const service = new IndexService(git, () => 0);
+    const a = { path: `${styled}/a.css`, line: 0, column: 5, name: '.a' };
+    const b = { path: `${styled}/b.html`, line: 1, column: 0, name: '.a' };
+    expect(await service.selectors(styled, '.a')).toEqual([
+      { ...a, name: 'main .a', last: 2 },
+      { ...b, last: 2 },
+    ]);
+    // Changed, or gone, since.
+    writeFileSync(join(styled, 'a.css'), '\n.a { }\n');
+    rmSync(join(styled, 'b.html'));
+    expect(await service.selectors(styled, '.a')).toEqual([
+      { ...a, last: 0 },
+      { ...b, last: 1 },
     ]);
   });
 
@@ -180,5 +208,39 @@ describe('IndexService', () => {
     await expect(ui.request('index.symbols', { query: 'x' })).rejects.toMatchObject({
       code: ErrorCodes.InvalidParams,
     });
+  });
+
+  it('answers where a class is styled for its definition in markup; else its language server', async () => {
+    const site = join(root, 'site');
+    execFileSync('git', ['init', '-q', site]);
+    writeFileSync(join(site, 'a.css'), 'p { }\n.a {\n}\n');
+    // eslint-disable-next-line prefer-const -- the two refer to each other
+    let host: Connection;
+    const ui = new Connection((line) => {
+      host.receive(line);
+    });
+    host = new Connection((line) => {
+      ui.receive(line);
+    });
+    const asked = { definitions: vi.fn(() => []), definitionSpans: vi.fn(() => null) };
+    serveOn(host, { repo: site, languageServers: asked as unknown as LanguageServers });
+    const at = (column: number, worktree = site) => ({
+      worktree,
+      path: `${site}/a.html`,
+      text: '<!doctype html>\n<p class="a b">',
+      line: 1,
+      column,
+    });
+    const styled = { path: `${site}/a.css`, line: 1, column: 0 };
+    expect(await ui.request('lsp.definitions', at(10))).toEqual([{ ...styled, name: '.a' }]);
+    expect(await ui.request('lsp.definitionSpans', at(10))).toEqual([
+      { ...styled, first: 1, last: 2 },
+    ]);
+    expect(asked.definitions).not.toHaveBeenCalled();
+    // One no style sheet has, a place in no class, and a folder that can't be indexed.
+    expect(await ui.request('lsp.definitions', at(12))).toEqual([]);
+    expect(await ui.request('lsp.definitionSpans', at(1))).toBeNull();
+    expect(await ui.request('lsp.definitions', at(10, join(root, 'missing')))).toEqual([]);
+    expect(asked.definitions).toHaveBeenCalledTimes(2);
   });
 });

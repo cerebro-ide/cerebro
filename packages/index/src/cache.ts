@@ -12,8 +12,8 @@ import { dirname, join } from 'node:path';
 import type { Blob, BlobIndex } from './blob-index.js';
 import { LANGUAGES } from './languages.js';
 
-/** Bumped when what's saved changes shape. */
-const FORMAT = 1;
+/** Bumped when what's saved changes shape, or how selectors are found (selectors.ts). */
+const FORMAT = 2;
 
 /** A blob as saved: its definitions as `[name, kind, line, column]`, its identifiers by name. */
 type SavedBlob = [[string, string, number, number][], Record<string, number[]>];

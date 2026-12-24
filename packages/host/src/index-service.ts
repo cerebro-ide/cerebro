@@ -3,16 +3,21 @@
 // indexing is a moment old, so typing in a search doesn't re-run git on every key. Given a cache
 // file, the index starts from what it saved, and is saved again after indexing parses something.
 
+import { readFile } from 'node:fs/promises';
 import {
   BlobIndex,
   definitions,
   indexVersion,
   indexWorktree,
+  languageOf,
   loadIndex,
   saveIndex,
+  selectorsIn,
+  selectorsInPage,
   symbols,
   usages,
   type IndexedWorktree,
+  type Selector,
 } from '@cerebro-ide/index';
 import type { Git } from './git.js';
 
@@ -118,6 +123,23 @@ export class IndexService {
   async definitions(worktree: string, name: string) {
     const { index, files } = await this.files(worktree);
     return IndexService.absolute(worktree, definitions(index, files, name));
+  }
+
+  /** The rules whose selectors name a class or an id (`.button`, `#main`), each with its last line. */
+  async selectors(worktree: string, name: string) {
+    const found = await this.definitions(worktree, name);
+    const rules = new Map<string, Selector[]>();
+    for (const path of new Set(found.map((place) => place.path))) {
+      const source = await readFile(path, 'utf8').catch(() => '');
+      rules.set(path, languageOf(path) === 'html' ? selectorsInPage(source) : selectorsIn(source));
+    }
+    return found.map(({ path, line, column }) => {
+      const rule = (rules.get(path) as Selector[]).find(
+        (each) => each.line === line && each.column === column,
+      );
+      // A file changed since it was indexed may no longer have it there: its line alone.
+      return { path, line, column, name: rule?.selector ?? name, last: rule?.last ?? line };
+    });
   }
 
   async usages(worktree: string, name: string) {

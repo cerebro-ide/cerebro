@@ -2250,8 +2250,19 @@ editor, they give more. Claude's choices, open to change.
     at the page's top.
   - **Not yet:** what a script loaded by `<script src>` declares; inlay hints, folding, call and type
     hierarchies and formatting by TypeScript in a page.
+- **From a class to its styles** (added 2026-12-24): Go to Declaration, a Ctrl+click and Quick Definition
+  on a class or an id in HTML's and JSX's `class`, `className` and `id` go to the rules that name it, or
+  list them by their selectors, as WebStorm's (from memory, a claim). JSX's strings within braces count
+  too (`className={open ? 'a' : 'b'}`), in `.js` files as well.
+  - The shared index has them, from the project's CSS, SCSS, Less and pages' `<style>`s, so all of the
+    project's style sheets are looked in, imported or not. Go to Symbol finds them too.
+  - Found by a scan of Cerebro's own (`selectors.ts`): **rejected, tree-sitter's CSS grammar,** a new
+    dependency that knows neither SCSS nor Less, where a nested `&__title` names a class written
+    nowhere whole. A name put together from a variable (`.item-#{$size}`) is left out.
+  - The host answers before the language server, and asks it when no rule names the class.
+  - **Not yet:** a class's usages from its rule, and completion of classes in markup; CSS modules'
+    `styles.title`; in JSX, only the part of a name between hyphens is underlined, as its words go.
 - **Not yet:**
-  - A class's styles from a `class` attribute.
   - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.
 

@@ -52,6 +52,7 @@ import {
   unstash,
 } from './shelf.js';
 import { IndexService } from './index-service.js';
+import { styleNameAt } from './style-names.js';
 import { bytesIfThere, differingFiles, foldersIn } from './folder-changes.js';
 import { filesByRipgrep, folderFiles, otherFiles } from './folder-files.js';
 import {
@@ -479,12 +480,35 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     servers.open(text(params, 'worktree'), fileOf(params));
     return null;
   });
-  connection.onRequest('lsp.definitions', (params) =>
-    servers.definitions(text(params, 'worktree'), fileOf(params), placeOf(params)),
-  );
-  connection.onRequest('lsp.definitionSpans', (params) =>
-    servers.definitionSpans(text(params, 'worktree'), fileOf(params), placeOf(params)),
-  );
+  /** The rules that style the class or id a place in markup names, by the index; none without. */
+  const styledBy = async (params: unknown) => {
+    const { path, text: source } = fileOf(params);
+    const { line, column } = placeOf(params);
+    const start = source.split('\n', line).reduce((sum, each) => sum + each.length + 1, 0);
+    const name = styleNameAt(path, source, start + column);
+    if (name === undefined) return [];
+    return index.selectors(text(params, 'worktree'), name).catch(() => []);
+  };
+  connection.onRequest('lsp.definitions', async (params) => {
+    const styled = await styledBy(params);
+    if (styled.length > 0) {
+      return styled.map(({ path, line, column, name }) => ({ path, line, column, name }));
+    }
+    return servers.definitions(text(params, 'worktree'), fileOf(params), placeOf(params));
+  });
+  connection.onRequest('lsp.definitionSpans', async (params) => {
+    const styled = await styledBy(params);
+    if (styled.length > 0) {
+      return styled.map(({ path, line, column, last }) => ({
+        path,
+        line,
+        column,
+        first: line,
+        last,
+      }));
+    }
+    return servers.definitionSpans(text(params, 'worktree'), fileOf(params), placeOf(params));
+  });
   connection.onRequest('lsp.implementations', (params) =>
     servers.implementations(text(params, 'worktree'), fileOf(params), placeOf(params)),
   );

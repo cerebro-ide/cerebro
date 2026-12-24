@@ -1,5 +1,6 @@
 export { BlobIndex, type Blob, type Definition } from './blob-index.js';
 export { languageOf, LANGUAGES, type LanguageId, type LanguageSpec } from './languages.js';
+export { selectorsIn, selectorsInPage, type Selector } from './selectors.js';
 export { definitions, symbols, usages, type Symbol, type Usage } from './queries.js';
 export { BATCH, indexWorktree, type Git, type IndexedWorktree, type Progress } from './worktree.js';
 export { indexVersion, loadIndex, saveIndex } from './cache.js';
