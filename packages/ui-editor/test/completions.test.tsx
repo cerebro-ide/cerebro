@@ -352,6 +352,43 @@ describe('completions', () => {
     expect(doc.text.peek().toString()).toBe('x;\nt');
   });
 
+  it('has the caret in a snippet’s places, Tab going on to the next, and asks again where told', async () => {
+    const edit = { from: { line: 1, column: 0 }, to: { line: 1, column: 1 } };
+    const ask = vi.fn(() =>
+      Promise.resolve(
+        list([
+          {
+            label: 'rule',
+            snippet: true,
+            edit: { ...edit, text: 'rule(${1:red}, "$2") {\n\t$0\n}' },
+            extraEdits: [{ from: edit.from, to: edit.from, text: '' }],
+          },
+          { label: 'top', insert: 'top: $0;', snippet: true, asksAgain: true },
+        ]),
+      ),
+    );
+    const { doc, root } = await editing('x;\n', { completions: ask });
+    const text = () => doc.text.peek().toString();
+    await userEvent.keyboard('r');
+    await shown(root);
+    await userEvent.keyboard('{Enter}');
+    expect(text()).toBe('x;\nrule(red, "") {\n    \n}');
+    // The first is selected, to be typed over; then the next, then the end.
+    await userEvent.keyboard('blue{Tab}a{Shift>}{Tab}{/Shift}green{Tab}b{Tab}');
+    expect(text()).toBe('x;\nrule(green, "b") {\n    \n}');
+    ask.mockClear();
+    await userEvent.keyboard('t');
+    await shown(root);
+    await userEvent.keyboard('{Enter}');
+    expect(text()).toBe('x;\nrule(green, "b") {\n    top: ;\n}');
+    await vi.waitFor(() => {
+      expect(ask).toHaveBeenLastCalledWith(text(), { line: 2, column: 9 });
+    });
+    await shown(root);
+    await userEvent.keyboard('{Escape}1');
+    expect(text()).toContain('top: 1;');
+  });
+
   it('shows what the one selected is beside the list, asked for where it’s had only so', async () => {
     const onLink = vi.fn();
     const items: CompletionItem[] = [

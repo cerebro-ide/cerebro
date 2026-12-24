@@ -2156,7 +2156,15 @@ Documentation").
   that). Enter leaves it.
 - **Each kind's icon** (added 2026-12-24) is Structure's: its letter in a circle. What's no symbol, a
   keyword or a file, has none, the names still lined up. Claude's choice, open to change.
-- **Not yet:** signature help; snippets and placeholders; IntelliJ's ranking
+- **A completion with places to fill in** (added 2026-12-24) has the caret in the first: between an
+  attribute's quotes in HTML, before a CSS property's `;` (its values listed at once, as VS Code's),
+  on `rgb(…)`'s first number, inside a JSON key's value, in a Bash `if`'s condition. Tab goes on to the
+  next, Shift+Tab back, and Tab past the last goes after it; Escape, or the caret moved out, ends it.
+  The servers are told snippets are taken: HTML, CSS, JSON and Bash send them, the last none of its
+  templates otherwise; TypeScript 7's and basedpyright's sent none with places (measured). CodeMirror
+  puts them in, from its own template, which LSP's is turned into. A choice is its first, and a place
+  written twice isn't filled in the second time by the first's name (Claude's choices, open to change).
+- **Not yet:** a snippet's choices offered; IntelliJ's ranking
   (CodeMirror's match score, then the server's order); Smart Completion (Ctrl+Shift+Space);
   completion in Python's e2e test, which the host's test covers.
 
@@ -2346,7 +2354,6 @@ editor, they give more. Claude's choices, open to change.
     resolve, a sheet is known by its file's name, so two of one name share theirs.
   - **Not yet:** in `.ts` files; a name a bundler camel-cases (`styles.isOpen` of `.is-open`); renaming.
 - **Not yet:**
-  - The caret placed inside a completion's quotes, as a snippet would place it.
   - Images in documentation (the CSS hover's "Baseline" icon): their text shows instead.
 
 ## Parameter Info (2026-11-04)

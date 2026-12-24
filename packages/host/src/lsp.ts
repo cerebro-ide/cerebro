@@ -138,6 +138,10 @@ export interface Completion {
    */
   edit?: TextEdit;
   insert?: string;
+  /** Its text is a snippet, as LSP writes one: places to fill in. */
+  snippet?: boolean;
+  /** Once it's in, completion is asked for again (a CSS property's values). */
+  asksAgain?: boolean;
   /** Other edits it makes (an import). */
   extraEdits?: TextEdit[];
   /** What its comments say, as Markdown, when given with it. */
@@ -351,6 +355,9 @@ interface CompletionItem {
   labelDetails?: { description?: string };
   sortText?: string;
   insertText?: string;
+  /** 2 is a snippet's. */
+  insertTextFormat?: number;
+  command?: { command: string };
   textEdit?: { range: Range; newText: string };
   additionalTextEdits?: { range: Range; newText: string }[];
   /** Plain text, or marked. */
@@ -397,6 +404,9 @@ export function completionsOf(result: unknown, resolves: boolean): Completions {
           : { description: labelDetails.description }),
         ...(sortText === undefined ? {} : { sortText }),
         ...(textEdit ? { edit: edited(textEdit) } : text === undefined ? {} : { insert: text }),
+        ...(item.insertTextFormat === 2 ? { snippet: true } : {}),
+        // VS Code's own command, which the CSS server sends any client.
+        ...(item.command?.command === 'editor.action.triggerSuggest' ? { asksAgain: true } : {}),
         ...(extra ? { extraEdits: extra.map(edited) } : {}),
         ...(item.documentation ? { documentation: commentsOf(item.documentation) } : {}),
         ...(resolves ? { resolve: item } : {}),
@@ -1051,10 +1061,10 @@ export class LanguageServer {
             publishDiagnostics: { versionSupport: true, tagSupport: { valueSet: [1, 2] } },
             // Actions as edits, not commands: without it, a server may give only commands (LSP).
             codeAction: { codeActionLiteralSupport: { codeActionKind: { valueSet: KINDS } } },
-            // Plain text, not snippets; a module after the label, as IntelliJ shows one.
+            // A module after the label, as IntelliJ shows one.
             completion: {
               completionItem: {
-                snippetSupport: false,
+                snippetSupport: true,
                 labelDetailsSupport: true,
                 documentationFormat: ['markdown', 'plaintext'],
               },
