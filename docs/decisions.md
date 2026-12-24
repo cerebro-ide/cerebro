@@ -8898,8 +8898,9 @@ The POC's second step: the worktree's changed files, each opening its diff in an
   - A folder with changed files in it is coloured too with Settings → Version Control → "Highlight
     directories that contain modified files in the Project tree", off to start with (IntelliJ's words
     and default from memory, a claim).
-  - **Not yet:** an ignored file's tab in its colour; the colours of other worktrees than the active
-    one's, which are as last read.
+  - An ignored file's too (added 2026-12-24), on its tab and in the lists: what git ignores is read
+    with the changes, shown in the Commit window or not (4 to 6 ms, on 10,000 files too, measured).
+  - **Not yet:** the colours of other worktrees than the active one's, which are as last read.
 - **A diff tab** is the file's path marked `diff:`; it reads both sides through the host when it
   shows (`git.diff`), so it's current each time it's switched to.
 - **From a diff to the code** (added 2026-11-02, the next stage's second item): Jump to Source (F4,

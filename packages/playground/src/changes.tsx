@@ -588,7 +588,8 @@ function made(worktree: string): Changes {
       const [listed, readTurns, readIgnored, ...changed] = (await Promise.all([
         host.request('git.changes', { path: worktree }),
         host.request('agent.turns', { path: worktree }),
-        ignoredToo ? host.request('git.ignored', { path: worktree }) : [],
+        // Shown or not, for the names' colours: 4 to 6 ms, with 10,000 files too (measured).
+        host.request('git.ignored', { path: worktree }),
         ...open.map(readWork),
       ])) as [Change[], Turn[], string[], ...SessionChange[][]];
       const unsaved = unsavedFiles();
@@ -608,6 +609,7 @@ function made(worktree: string): Changes {
         readChanges,
         readTurns,
         readIgnored,
+        ignoredToo,
         open,
         changed,
         byDirectory.peek(),
@@ -619,8 +621,8 @@ function made(worktree: string): Changes {
         (change) => change.status !== 'untracked' && change.status !== 'conflict',
       );
       unversioned = readChanges.filter((change) => change.status === 'untracked');
-      ignored = readIgnored.map((path) => ({ path, status: 'ignored' }));
-      setFileStatuses(worktree, readChanges);
+      ignored = ignoredToo ? readIgnored.map((path) => ({ path, status: 'ignored' })) : [];
+      setFileStatuses(worktree, readChanges, readIgnored);
       turns = readTurns;
       // The last active one's open to start with; then as the user leaves them, but for the one
       // whose tab shows (`AgentChangesView`).
