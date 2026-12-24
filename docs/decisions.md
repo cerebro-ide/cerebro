@@ -113,7 +113,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The name "Cerebro IDE" (2026-12-22)](#the-name-cerebro-ide-2026-12-22): the app's name where it's shown, and its data folder moved once from the earlier name's
 - [Agent sessions (2026-12-22)](#agent-sessions-2026-12-22): the project's Claude Code sessions, kept by the host from their hooks, listed in the Agent Sessions tool window, each opening in a tab kept open when switching; New Session; Follow Session; its menu; indicators; groups; its prompts; its Chat view
 - [Settings in Find Action (2026-12-24)](#settings-in-find-action-2026-12-24): found after the actions; on or off turned there, any other opened in Settings
-- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's and Jest's, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests
+- [Tests run from the gutter (2026-12-24)](#tests-run-from-the-gutter-2026-12-24): Vitest's, Playwright's and Jest's, one, a group or a whole file, in the file's tab of the Terminal; the Tests tool window, with what failed and Rerun Failed Tests; Run with Coverage, its lines marked in the editor
 - [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
@@ -4873,7 +4873,9 @@ memory, a claim.
   word '…'". Alt+Enter offers the checker's suggestions, and Save to dictionary. In a name where
   it's declared, a suggestion renames it everywhere, as Rename does, so no use of it is left behind.
 - **Settings → Editor → Proofreading:** Check spelling, and the accepted words, for every project.
-- **Not yet:** typos in diffs and in the commit message; names in languages whose grammar doesn't
+- **In a diff too** (added 2026-12-24), on the file's side alone: what an agent wrote is mostly read
+  there, and what's gone is nothing to mend. Alt+Enter isn't there yet: the file has it.
+- **Not yet:** Alt+Enter at a typo in a diff; a merge; typos in the commit message; names in languages whose grammar doesn't
   tell a declaration; typos in the file's counts, F2 and the Problems window; the bulb at a typo; a
   project's own dictionary; other languages.
 
@@ -6094,8 +6096,12 @@ change.
     read once whole and removed. The command shown has it, longer for it.
   - `--reporter=default` is given to Vitest with it, over what the project's settings name: a reporter
     asked for on the command line replaces them all.
-  - Playwright takes a file for its report only by its environment, a claim, which each shell sets its
-    own way: its triangles don't say.
+  - Playwright's own JSON reporter takes a file only by its environment, a claim, which each shell sets
+    its own way. So it's given a small reporter of Cerebro's instead, beside `list`, by its path in
+    the host's temporary folder (changed 2026-12-24; its triangles didn't say before). Measured with
+    1.66.1. A test run in several projects is in the tree once for each, named after it, and failed if
+    it did in any; one that passed when tried again passed. An error of no file, as of a server that's
+    not up, is in the Terminal alone.
 - **One tab of the Terminal for a test file,** named after it: another of its tests is run there, in
   place of the last.
 - **A test file whose path isn't plain** (npm scripts, below) has no triangles, as a path with `[id]`
@@ -6117,7 +6123,28 @@ change.
   - A failure is shown without its trace's calls in `node_modules` and in Node, which were nine of
     Vitest's ten (measured). Vitest's report has no comparison of the two values; its Terminal does.
   - A test is gone to by its name in the file as it is by then, or the file is opened.
-- **Not yet:** the tree while the tests run; a run stopped from it; Playwright's in the gutter; debugging; Node's own runner, Mocha, Python's and Go's; coverage; a runner known only through a
+- **Run with Coverage** (added 2026-12-24), as WebStorm's, from memory, a claim: which lines an agent's
+  tests ran is seen on the code itself. Rerun Tests with Coverage in the Tests tool window, Run … with
+  Coverage in the Project view's menu, and Run Tests in File with Coverage in Find Action.
+  - A bar beside the line numbers: green where a line ran, yellow where one of its branches wasn't
+    taken, red where it didn't run. The Project view says how much of each file and folder ran ("66%
+    lines covered", rounded down). Hide Coverage Data, in Find Action, takes both away; so does the
+    window's end, and another run with coverage puts its own in their place.
+  - **Only a line that's still as it ran is marked.** The host sends each file's text with its lines,
+    and the editor compares: a line edited since, by a person or an agent, says nothing until the next
+    run. Rejected: marks at the lines' numbers alone, which would be on the wrong lines after an edit.
+  - **In a diff too** (added 2026-12-24), on the file's side: whether what an agent changed was run by
+    its tests is a question of the review. Of any revision shown, the lines that are as they ran are
+    marked. A diff's own window asks the project's window, on a `BroadcastChannel`: both are the app's
+    pages, so neither the host nor the preload needs to know.
+  - It's from the JSON report that Vitest and Jest both write (Istanbul's form, measured), into the
+    host's temporary folder: the project's own `coverage` folder isn't touched. The project's
+    reporters for coverage are replaced for that run, so its table isn't printed.
+  - Vitest writes none for a run with a failure unless it's told to (measured), so it is.
+  - Vitest's needs `@vitest/coverage-v8` or its like in the project; without it Vitest asks in the
+    Terminal whether to install it. Playwright measures none, a claim, and a balloon says so.
+  - Rerun Failed Tests runs without: the coverage of a few tests would replace that of them all.
+- **Not yet:** the tree while the tests run; a run stopped from it; debugging; Node's own runner, Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)

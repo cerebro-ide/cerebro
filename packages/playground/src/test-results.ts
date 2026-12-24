@@ -1,4 +1,5 @@
-// What the last run of each test found: from the reports its runners write (Vitest's and Jest's),
+// What the last run of each test found: from the reports its runners write (Vitest's, Jest's and
+// Playwright's),
 // which the host tells of as each is written, for the gutter's marks; and each worktree's last run
 // whole, for the Tests tool window. Kept while the window's open.
 
@@ -43,8 +44,8 @@ export interface AskedRun {
   worktree: string;
   /** The files and folders run, and which of a file's tests; all of them with none. */
   targets: readonly { path: string; tests: readonly Named[] }[];
-  /** Runs the same again. */
-  again: () => Promise<void>;
+  /** Runs the same again, with coverage if it was, or as said. */
+  again: (covered?: boolean) => Promise<void>;
   /** Runs those tests of files that have these names. */
   only: (failed: readonly { path: string; names: readonly string[] }[]) => Promise<void>;
 }
@@ -123,12 +124,14 @@ function keep({ path, tests }: FileFound, asked: (name: string) => boolean): voi
   // One no longer there goes.
   const found = new Map<string, Result | undefined>();
   for (const { name, passed, failure } of tests) {
+    // Run in several projects, as Playwright's may be, it failed if it did in any.
+    if (found.get(name)?.passed === false) continue;
     if (passed !== undefined) {
       const message = failure?.split('\n', 1)[0];
       found.set(name, { passed, ...(message ? { message } : {}) });
     }
     // Not asked for this time: as it was last found. One asked for and not run is skipped by itself.
-    else if (!asked(name)) found.set(name, before?.get(name));
+    else if (!asked(name) && !found.has(name)) found.set(name, before?.get(name));
   }
   results.set(path, found);
   runs.set(path, runsOf(path) + 1);

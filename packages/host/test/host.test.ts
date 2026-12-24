@@ -150,12 +150,21 @@ describe('test reports', () => {
     ui.onNotification('tests.reported', (params) => {
       told.push(params);
     });
-    const report = (await ui.request('tests.report')) as string;
+    ui.onNotification('tests.covered', (params) => {
+      told.push(params);
+    });
+    const { report } = (await ui.request('tests.report')) as { report: string };
     writeFileSync(
       report,
       JSON.stringify({ testResults: [{ name: '/r/a', assertionResults: [] }] }),
     );
     await expect.poll(() => told).toEqual([{ report, files: [{ path: '/r/a', tests: [] }] }]);
+    const asked = await ui.request('tests.report', { coverage: true });
+    const { report: second, coverage } = asked as { report: string; coverage: string };
+    mkdirSync(coverage);
+    writeFileSync(join(coverage, 'coverage-final.json'), '{}');
+    writeFileSync(second, '{"testResults":[]}');
+    await expect.poll(() => told.at(-1)).toEqual({ report: second, files: [] });
     await stop();
     expect(existsSync(dirname(report))).toBe(false);
   });

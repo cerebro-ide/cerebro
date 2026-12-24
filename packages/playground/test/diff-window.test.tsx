@@ -31,6 +31,7 @@ const SPEC: DiffSpec = {
 
 beforeAll(async () => {
   window.cerebro = {
+    spelling: { misspelled: () => ['speling'], suggestions: () => [] },
     app: true,
     platform: 'linux',
     window: { setColours: () => undefined, setToolbarHeight: () => undefined },
@@ -115,6 +116,27 @@ describe('a diff window', () => {
     expect(document.querySelector('[data-command="changes.jumpToSource"]')).not.toBeNull();
     expect(document.querySelector('[data-command="diff.nextFile"]')).toBeNull();
     expect(document.querySelector('.playground-diff-window__count')).toBeNull();
+  });
+
+  it('marks the lines the tests ran, as its opener says, until it’s hidden there', async () => {
+    const opener = new BroadcastChannel('cerebro.coverage');
+    const path = '/r/w/src/a.ts';
+    const ask = { kind: 'ask', worktree: '/r/w', path };
+    const heard: unknown[] = [];
+    opener.onmessage = ({ data }: MessageEvent<unknown>) => heard.push(data);
+    const bars = () => root()?.querySelectorAll('.cm-diff-b .cerebro-coverage').length;
+    // Another worktree's changed: nothing's asked.
+    opener.postMessage({ kind: 'changed', worktree: '/other' });
+    opener.postMessage({ kind: 'changed', worktree: '/r/w' });
+    await expect.poll(() => heard).toEqual([ask]);
+    expect(bars()).toBe(0);
+    const lines = { text: 'one\nthree\n', covered: [0], partial: [], missed: [1] };
+    opener.postMessage({ kind: 'told', path, lines });
+    await expect.poll(bars).toBe(1);
+    opener.postMessage({ kind: 'changed', worktree: '/r/w' });
+    await expect.poll(bars).toBe(0);
+    expect(heard).toEqual([ask, ask]);
+    opener.close();
   });
 
   it('has its tabs as wide as the file’s .editorconfig says, asked of its project’s host', async () => {

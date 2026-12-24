@@ -97,7 +97,14 @@ describe('the Tests tool window', () => {
   it('says there’s none before a run', () => {
     mount();
     expect(text('.playground-project__empty')).toBe('No tests were run');
-    for (const id of ['rerun', 'rerunFailed', 'show.passed', 'expandAll', 'collapseAll']) {
+    for (const id of [
+      'rerun',
+      'rerunCovered',
+      'rerunFailed',
+      'show.passed',
+      'expandAll',
+      'collapseAll',
+    ]) {
       expect(commands.isEnabled(`tests.${id}`)).toBe(false);
     }
   });
@@ -158,6 +165,8 @@ describe('the Tests tool window', () => {
     mount();
     commands.execute('tests.rerun');
     expect(again).toHaveBeenCalledTimes(1);
+    commands.execute('tests.rerunCovered');
+    expect(again).toHaveBeenLastCalledWith(true);
     commands.execute('tests.rerunFailed');
     expect(only).toHaveBeenCalledWith([{ path: '/r/a.test.ts', names: ['g fails'] }]);
     commands.execute('tests.show.passed');

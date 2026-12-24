@@ -10,6 +10,7 @@ import { notifications } from '../src/notifications.js';
 import { ProjectTree } from '../src/project.js';
 import { shellsFor } from '../src/terminals.js';
 import { lastRuns, resultOf, setupTestResults } from '../src/test-results.js';
+import { coverageOf, setupTestCoverage } from '../src/test-coverage.js';
 import { setupTestRuns } from '../src/test-runs.js';
 import { FakeHost, project } from './fakes.js';
 
@@ -38,7 +39,10 @@ const host = new FakeHost({
     };
   },
   'scratches.folder': () => SCRATCHES,
-  'tests.report': () => '/t/1.json',
+  'tests.report': ({ coverage }: { coverage: boolean }) => ({
+    report: '/t/1.json',
+    ...(coverage ? { coverage: '/t/1' } : {}),
+  }),
 });
 const commands = new CommandRegistry();
 const RUN = 'test.runSelected';
@@ -62,8 +66,14 @@ beforeAll(async () => {
     { activeFile: () => undefined, caretLine: () => 0, show: () => undefined },
   );
   setupLastRun({ commands });
+  let covered: typeof tell;
+  setupTestCoverage(commands, (listener) => (covered = listener));
   setupTestResults(
-    (listener) => (tell = listener),
+    (listener) =>
+      (tell = (method, params) => {
+        listener(method, params);
+        covered(method, params);
+      }),
     () => undefined,
   );
   const handle = render(
@@ -139,6 +149,79 @@ describe('tests run from the Project view', () => {
     expect(commands.get(RUN)?.text?.(undefined)).toBe("Run 'a.test.ts'");
     commands.execute(RUN);
     expect(await ran()).toEqual(['a.test.ts', '/r', `npx vitest run a.test.ts ${REPORT}`]);
+  });
+
+  it('are run with coverage, each file’s and folder’s share shown until it’s hidden', async () => {
+    const COVER = 'test.coverSelected';
+    const COVERAGE =
+      '--coverage.enabled --coverage.reporter=json --coverage.reportOnFailure "--coverage.reportsDirectory=/t/1"';
+    const HIDE = 'tests.hideCoverage';
+    const share = (path: string) =>
+      row(path).querySelector('.playground-project__location:last-child')?.textContent;
+    expect(commands.isEnabled(HIDE)).toBe(false);
+    await userEvent.click(row('/r/a.test.ts'));
+    expect(commands.get(COVER)?.text?.(undefined)).toBe("Run 'a.test.ts' with Coverage");
+    commands.execute(COVER);
+    expect((await ran())?.[2]).toBe(`npx vitest run a.test.ts ${REPORT} ${COVERAGE}`);
+    const lines = { text: '', covered: [0], partial: [1], missed: [2] };
+    const files = [
+      { path: '/r/a.ts', ...lines },
+      { path: 'C:\\r\\b.ts', ...lines, missed: [] },
+      { path: '/r/src/b.ts', ...lines, covered: [0, 3, 4], missed: [] },
+      { path: '/r/src/types.ts', text: '', covered: [], partial: [], missed: [] },
+    ];
+    const heard: unknown[] = [];
+    const diff = new BroadcastChannel('cerebro.coverage');
+    diff.onmessage = ({ data }: MessageEvent<unknown>) => heard.push(data);
+    // Another window's says nothing here.
+    tell('tests.covered', { report: '/t/9.json', files });
+    expect(commands.isEnabled(HIDE)).toBe(false);
+    tell('tests.covered', { report: '/t/1.json', files });
+    await expect.poll(() => share('/r/a.ts')).toBe('66% lines covered');
+    expect(share('/r/src')).toBe('100% lines covered');
+    expect(share('/r')).toBe('85% lines covered');
+    expect(share('/r/package.json')).toBeUndefined();
+    expect(coverageOf('/r', '/r/a.ts')).toEqual(lines);
+    // A diff's window asks for a file's.
+    const changed = { kind: 'changed', worktree: '/r' };
+    await expect.poll(() => heard).toEqual([changed]);
+    const told = { kind: 'told', path: '/r/a.ts', lines };
+    diff.postMessage(told);
+    for (const path of ['/r/none.ts', '/r/a.ts']) {
+      diff.postMessage({ kind: 'ask', worktree: '/r', path });
+    }
+    diff.postMessage({ kind: 'ask', worktree: '/other', path: '/r/a.ts' });
+    await expect.poll(() => heard).toEqual([changed, told]);
+    commands.execute(HIDE);
+    await expect.poll(() => share('/r/a.ts')).toBeUndefined();
+    expect(coverageOf('/r', '/r/a.ts')).toBeUndefined();
+    await expect.poll(() => heard).toEqual([changed, told, changed]);
+    diff.close();
+    // Again as it was, or without; a folder's, by Jest.
+    tell('tests.reported', { report: '/t/1.json', files: [] });
+    for (const [again, given] of [
+      [undefined, `${REPORT} ${COVERAGE}`],
+      [false, REPORT],
+    ] as const) {
+      run.mockClear();
+      await lastRuns.get('/r')?.again(again);
+      expect((await ran())?.[2]).toBe(`npx vitest run a.test.ts ${given}`);
+    }
+    run.mockClear();
+    await userEvent.click(row('/r/src'));
+    expect(commands.get(COVER)?.text?.(undefined)).toBe('Run Tests with Coverage');
+    runner = 'jest';
+    commands.execute(COVER);
+    expect((await ran())?.[2]).toBe(
+      'npx jest src/ --json "--outputFile=/t/1.json" --coverage --coverageReporters=json "--coverageDirectory=/t/1"',
+    );
+    // Playwright measures none.
+    run.mockClear();
+    runner = '@playwright/test';
+    commands.execute(COVER);
+    await expect.poll(() => notifications.all.get(0)?.title).toBe('No Coverage from Playwright');
+    expect(run).not.toHaveBeenCalled();
+    runner = 'vitest';
   });
 
   it('are none of another file’s, of several, or where nothing runs them', async () => {

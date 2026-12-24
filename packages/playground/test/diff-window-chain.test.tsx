@@ -22,6 +22,7 @@ const SPEC: DiffSpec = {
 
 beforeAll(async () => {
   window.cerebro = {
+    spelling: { misspelled: () => ['speling'], suggestions: () => [] },
     app: true,
     platform: 'linux',
     window: { setColours: () => undefined, setToolbarHeight: () => undefined },
