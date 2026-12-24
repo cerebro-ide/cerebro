@@ -333,15 +333,23 @@ export class Shells {
 
   /**
    * Runs a command in a shell in `dir`, in the tab with this title: the one it ran in before, what
-   * runs there stopped, or a new one.
+   * runs there stopped, or a new one. `stopped` is told once something may have stopped it
+   * (`TerminalView.run`). Gives what stops it.
    */
-  run(title: string, dir: string, command: string): void {
+  run(title: string, dir: string, command: string, stopped?: () => void): (() => void) | undefined {
     const before = this.numbers.find((n) => this.names[n] === title && this.dirs[n] === dir);
     if (before === undefined) {
       this.add(dir);
       this.rename(this.active, title);
     } else this.select(before);
-    this.view(this.active)?.run(command);
+    const view = this.view(this.active);
+    view?.run(command, stopped);
+    return (
+      view &&
+      (() => {
+        view.interrupt();
+      })
+    );
   }
 
   select(number: number): void {

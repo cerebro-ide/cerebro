@@ -133,29 +133,46 @@ async function filesOf(
   return changed ? found : [...new Set([...files, ...found])];
 }
 
-/** Changes the files, saves those it changed, and says how it went. */
-async function run(paths: readonly string[], changing: Changing): Promise<void> {
-  const { name } = changing;
+/**
+ * Goes through files, the status bar saying what's done and how far it is, until a click there stops
+ * it: `going` says whether it hasn't, and `step` that one's done.
+ */
+export async function goingThrough<T>(
+  name: string,
+  total: number,
+  work: (going: () => boolean, step: () => void) => Promise<T>,
+): Promise<{ result: T; done: number; stopped: boolean }> {
   stopped = false;
   let done = 0;
-  tidyingFiles.set({ name, done, total: paths.length });
+  tidyingFiles.set({ name, done, total });
   try {
-    const { before, failed } = await changeFiles(paths, changing, going, () => {
-      tidyingFiles.set({ name, done: ++done, total: paths.length });
+    const result = await work(going, () => {
+      tidyingFiles.set({ name, done: ++done, total });
     });
-    await saveFiles([...before.keys()], name);
-    shareEdit(name, before);
-    const [first] = failed;
-    notifications.notify({
-      title: going() ? name : `${name} stopped`,
-      content:
-        `${before.size === 0 ? 'No files' : counted(before.size)} changed, of ${String(done)}.` +
-        (first ? ` ${counted(failed.length)} failed; ${first.path}: ${first.error}` : ''),
-      type: first ? 'warning' : 'information',
-    });
+    return { result, done, stopped };
   } finally {
     tidyingFiles.set(undefined);
   }
+}
+
+/** Changes the files, saves those it changed, and says how it went. */
+async function run(paths: readonly string[], changing: Changing): Promise<void> {
+  const { name } = changing;
+  const { result, done, stopped } = await goingThrough(name, paths.length, async (going, step) => {
+    const changed = await changeFiles(paths, changing, going, step);
+    await saveFiles([...changed.before.keys()], name);
+    return changed;
+  });
+  const { before, failed } = result;
+  shareEdit(name, before);
+  const [first] = failed;
+  notifications.notify({
+    title: stopped ? `${name} stopped` : name,
+    content:
+      `${before.size === 0 ? 'No files' : counted(before.size)} changed, of ${String(done)}.` +
+      (first ? ` ${counted(failed.length)} failed; ${first.path}: ${first.error}` : ''),
+    type: first ? 'warning' : 'information',
+  });
 }
 
 /** Reformat Code or Optimize Imports on the Project view's selection, while it has the focus. */
@@ -228,6 +245,10 @@ export function setupTidyFiles({ commands, menus }: MenuServices): void {
   commands.register({
     id: 'project.stopTidying',
     label: 'Stop Reformatting Files',
+    text: () => {
+      const under = tidyingFiles.get();
+      return under ? `Stop ${under.name}` : 'Stop Reformatting Files';
+    },
     enabled: () => tidyingFiles.get() !== undefined,
     run: () => {
       stopped = true;

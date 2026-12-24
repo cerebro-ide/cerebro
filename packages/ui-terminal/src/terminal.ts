@@ -117,6 +117,9 @@ interface Match {
   range?: Range;
 }
 
+/** What Ctrl+C sends. */
+const INTERRUPT = '\x03';
+
 /** How long after the program writes what's found is looked for again, in ms (a guess). */
 const FIND_AGAIN = 200;
 
@@ -171,6 +174,8 @@ export class TerminalView {
   private id: number | undefined;
   private starting = false;
   private exited = false;
+  /** Told once the command run last may have been stopped. */
+  private stopped: (() => void) | undefined;
   /** Keys typed before the process started. */
   private queued = '';
   /** How far into the process's output the view has written. */
@@ -317,18 +322,30 @@ export class TerminalView {
 
   /**
    * Runs a command in the shell: what runs there, or is half typed, is stopped first (Ctrl+C). In a
-   * shell not started yet it's typed as it starts.
+   * shell not started yet it's typed as it starts. `stopped` is told once something may have stopped
+   * it, though it may have ended by itself before: Ctrl+C, another command run, or the shell's end.
    */
-  run(command: string): void {
+  run(command: string, stopped?: () => void): void {
     const enter = () => {
       this.type(`${command}\r`);
     };
-    if (!this.running) {
-      enter();
-      return;
-    }
-    this.type('\x03');
-    setTimeout(enter, AFTER_INTERRUPT);
+    if (this.running) {
+      this.interrupt();
+      setTimeout(enter, AFTER_INTERRUPT);
+    } else enter();
+    this.stopped = stopped;
+  }
+
+  /** Stops what runs, as Ctrl+C. */
+  interrupt(): void {
+    this.type(INTERRUPT);
+  }
+
+  /** Tells that the command run last may have been stopped. */
+  private tellStopped(): void {
+    const { stopped } = this;
+    this.stopped = undefined;
+    stopped?.();
   }
 
   /** Whether its process runs, or is starting: else `restart` starts it. */
@@ -406,6 +423,7 @@ export class TerminalView {
   /** Ends the process too. */
   close(): void {
     if (this.id !== undefined && !this.exited) this.backend.close(this.id);
+    this.tellStopped();
     this.dispose();
   }
 
@@ -591,6 +609,7 @@ export class TerminalView {
 
   /** Sends what's typed (or a report the terminal makes) to the process. */
   private send(data: string): void {
+    if (data === INTERRUPT) this.tellStopped();
     if (this.exited) {
       // Enter starts it again.
       if (data === '\r') {
@@ -622,6 +641,7 @@ export class TerminalView {
 
   private ended(exitCode: number): void {
     this.exited = true;
+    this.tellStopped();
     this.options.onExit?.(exitCode);
     this.terminal.write(
       `\r\n\x1b[2mProcess ended with code ${String(exitCode)}. Press Enter to start it again.\x1b[0m\r\n`,

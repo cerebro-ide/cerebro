@@ -65,8 +65,40 @@ const namesOf = ({ pattern, group }: Named) => new RegExp(`^${pattern}${group ? 
 /** Whether a test's run had this name, or was in this group. */
 export const isOf = (test: Named, name: string): boolean => namesOf(test).test(name);
 
-/** The runs, by the report each was asked to write. */
-const awaited = new Map<string, AskedRun>();
+/** What came of a run waited for: one stopped may have found something all the same. */
+export type Ended = TestRun | 'stopped';
+
+/** The runs, by the report each was asked to write, and who waits for what each finds. */
+const awaited = new Map<string, { run: AskedRun; ended: (run: Ended) => void }>();
+
+/** A run under way. */
+interface Running {
+  report: string;
+  /** Its tab's title. */
+  title: string;
+  stop: () => void;
+}
+
+/** Each worktree's run under way, the last begun. */
+export const runningTests = new ObservableMap<string, Running>();
+
+/** Says that a worktree's run is under way. */
+export function testsBegun(worktree: string, running: Running): void {
+  runningTests.set(worktree, running);
+}
+
+/** The run of a report is under way no more. */
+function over(worktree: string, report: string): void {
+  if (runningTests.get(worktree)?.report === report) runningTests.delete(worktree);
+}
+
+/** Says that a report's run may have been stopped. What it writes all the same is still shown. */
+export function testsStopped(report: string): void {
+  const asked = awaited.get(report);
+  if (!asked) return;
+  over(asked.run.worktree, report);
+  asked.ended('stopped');
+}
 /**
  * By file, then by a test's name after its groups', undefined for one not run yet; another map as a
  * run changes it.
@@ -75,9 +107,11 @@ const results = new ObservableMap<string, ReadonlyMap<string, Result | undefined
 /** How many runs each file's results are from. */
 const runs = new ObservableMap<string, number>();
 
-/** Has a report's results be this run's, once it's written. */
-export function awaitReport(report: string, run: AskedRun): void {
-  awaited.set(report, run);
+/** Has a report's results be this run's, and gives them, once it's written or the run's stopped. */
+export function awaitReport(report: string, run: AskedRun): Promise<Ended> {
+  return new Promise((ended) => {
+    awaited.set(report, { run, ended });
+  });
 }
 
 /** Another number once a run of the file's tests has ended. Read reactively. */
@@ -90,9 +124,11 @@ const slashed = (path: string) => path.replaceAll('\\', '/');
 
 /** Keeps what a run found, and says which it was: none, if it wasn't this window's. */
 function reported({ report, files }: TestReport): AskedRun | undefined {
-  const run = awaited.get(report);
-  if (!run) return undefined;
+  const asked = awaited.get(report);
+  if (!asked) return undefined;
+  const { run, ended } = asked;
   awaited.delete(report);
+  over(run.worktree, report);
   const found = files.map((file) => {
     const path = slashed(file.path);
     const target =
@@ -109,13 +145,15 @@ function reported({ report, files }: TestReport): AskedRun | undefined {
     return { file: { ...file, path: target?.path ?? path }, asked };
   });
   for (const { file, asked } of found) keep(file, asked, run.silent);
-  lastRuns.set(run.worktree, {
+  const done: TestRun = {
     ...run,
     files: found.map(({ file, asked }) => ({
       ...file,
       tests: file.tests.filter(({ name, passed }) => passed !== undefined || asked(name)),
     })),
-  });
+  };
+  lastRuns.set(run.worktree, done);
+  ended(done);
   return run;
 }
 

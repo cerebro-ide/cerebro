@@ -426,6 +426,38 @@ describe('typing', () => {
     await expect.poll(() => fresh.written()).toBe('npm run b\r');
   });
 
+  it('tells a command’s runner that it may have been stopped, once', async () => {
+    const { host, view } = await started();
+    const stopped = vi.fn();
+    const next = vi.fn();
+    view.run('a', stopped);
+    expect(stopped).not.toHaveBeenCalled();
+    // Another in its place.
+    view.run('b', next);
+    expect(stopped).toHaveBeenCalledOnce();
+    expect(next).not.toHaveBeenCalled();
+    await expect.poll(() => host.written()).toContain('b\r');
+    view.interrupt();
+    expect(host.written().endsWith('\x03')).toBe(true);
+    view.interrupt();
+    expect(next).toHaveBeenCalledOnce();
+    // Typed, the shell's end, and its tab closed.
+    const typed = vi.fn();
+    view.run('c', typed);
+    view.focus();
+    await userEvent.keyboard('{Control>}c{/Control}');
+    expect(typed).toHaveBeenCalledOnce();
+    const ended = vi.fn();
+    view.run('d', ended);
+    host.exit(1, 0);
+    expect(ended).toHaveBeenCalledOnce();
+    const closed = vi.fn();
+    const other = mount(fakeBackend().backend);
+    other.run('e', closed);
+    other.close();
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
   it('tells of what the program writes, and the cursor’s line without what’s dim', async () => {
     const lines: string[] = [];
     const { host, view } = await started({

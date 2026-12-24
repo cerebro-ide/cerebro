@@ -913,7 +913,12 @@ describe('the terminals', () => {
   it('are renamed and closed from a tab’s menu; the last one closed hides the window', async () => {
     const tab = (i: number) => terminal().querySelectorAll('.cerebro-tool-tab')[i] as HTMLElement;
     await userEvent.click(tab(1), { button: 'right' });
-    expect(await menuItems()).toEqual(['Rename Session…', 'Close Tab']);
+    expect(await menuItems()).toEqual([
+      'Rename Session…',
+      'Close Tab',
+      'Close All Tabs',
+      'Close Other Tabs',
+    ]);
     await userEvent.click(q('.cerebro-menu-item'));
     expect(await dialogText()).toContain('Session name:');
     await press('Cancel');
@@ -927,9 +932,34 @@ describe('the terminals', () => {
     await userEvent.click(document.querySelectorAll('.cerebro-menu-item')[1] as HTMLElement);
     await expect.poll(tabs).toHaveLength(1);
     await userEvent.click(q('.cerebro-tool-window[data-id="terminal"] [aria-label^="Close "]'));
-    await expect
-      .poll(() => document.querySelector('.cerebro-tool-window[data-id="terminal"]'))
-      .toBeNull();
+    const hidden = () =>
+      expect
+        .poll(() => document.querySelector('.cerebro-tool-window[data-id="terminal"]'))
+        .toBeNull();
+    await hidden();
+    // Its other tabs, then all of them.
+    await userEvent.click(stripe('terminal'));
+    const add = () => q('.cerebro-tool-window[data-id="terminal"] [aria-label="New Tab"]');
+    await userEvent.click(add());
+    await userEvent.click(add());
+    await expect.poll(tabs).toEqual(['Local', 'Local (2)', 'Local (3)']);
+    await userEvent.click(tab(1), { button: 'right' });
+    await userEvent.click(menuItem('Close Other Tabs'));
+    await expect.poll(tabs).toEqual(['Local (2)']);
+    await userEvent.click(tab(0), { button: 'right' });
+    expect(menuItem('Close Other Tabs').getAttribute('aria-disabled')).toBe('true');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(add());
+    await expect.poll(tabs).toHaveLength(2);
+    await userEvent.click(tab(0), { button: 'right' });
+    await userEvent.click(menuItem('Close All Tabs'));
+    await hidden();
+    // Not in Find Action, which has no tab to give them.
+    await doubleShift();
+    await userEvent.keyboard('Rename Session');
+    await expect.poll(popupItems).not.toContain('Close Tab');
+    expect(await popupItems()).not.toContain('Rename Session…');
+    await userEvent.keyboard('{Escape}');
   });
 });
 
@@ -1251,6 +1281,31 @@ describe('a commit’s checks', () => {
     await userEvent.click(stripe('commit'));
     answers.delete('git.changes');
     answers.delete('fs.read');
+  });
+
+  it('are asked of every uncommitted file by Inspect Uncommitted Files, in the Find window too', async () => {
+    answers.set('git.changes', [{ path: 'src/odd.ts', status: 'modified' }]);
+    answers.set('lsp.problems', [
+      {
+        from: { line: 0, column: 0 },
+        to: { line: 0, column: 3 },
+        severity: 'warning',
+        message: 'Odd.',
+      },
+    ]);
+    fileReads('/r/src/odd.ts', 'let a;\n');
+    try {
+      await doubleShift();
+      await userEvent.keyboard('Inspect Uncommitted Files');
+      await expect.poll(popupItems).toContain('Inspect Uncommitted Files');
+      await userEvent.keyboard('{Enter}');
+      await expect
+        .poll(() => document.querySelector('.cerebro-tool-window[data-id="find"]')?.textContent)
+        .toContain('1 warning in 1 uncommitted file');
+      await userEvent.click(stripe('find'));
+    } finally {
+      for (const method of ['git.changes', 'lsp.problems', 'fs.read']) answers.delete(method);
+    }
   });
 });
 
@@ -5985,16 +6040,62 @@ describe('the Tests tool window', () => {
     const window = () => document.querySelector('.cerebro-tool-window[data-id="tests"]');
     const asked = { targets: [], again: vi.fn(), only: vi.fn() };
     const file = { path: '/r/a.test.ts', tests: [], failure: 'No such module' };
-    awaitReport('/t/other.json', { ...asked, worktree: '/other' });
+    void awaitReport('/t/other.json', { ...asked, worktree: '/other' });
     notify('/r', 'tests.reported', { report: '/t/other.json', files: [file] });
     expect(window()).toBeNull();
     // Shown again for each run, wherever it was left.
     for (const report of ['/t/1.json', '/t/2.json']) {
-      awaitReport(report, { ...asked, worktree: env().id });
+      void awaitReport(report, { ...asked, worktree: env().id });
       notify('/r', 'tests.reported', { report, files: [file] });
       await expect.poll(() => window()?.textContent).toContain('No such module');
       await userEvent.click(window()?.querySelector('[aria-label^="Hide"]') as Element);
       await expect.poll(window).toBeNull();
+    }
+  });
+
+  it('is shown by Review, where tests a commit ran failed', async () => {
+    const window = () => document.querySelector('.cerebro-tool-window[data-id="tests"]');
+    const { global } = globalSettings.layers;
+    answers.set('git.changes', [{ path: 'src/a.ts', status: 'modified' }]);
+    answers.set('fs.list', [{ path: '/r/package.json', name: 'package.json', kind: 'file' }]);
+    answers.set('fs.read', { text: '{ "devDependencies": { "vitest": "5.0.0" } }' });
+    answers.set('tests.report', { report: '/t/commit.json' });
+    global.set('commit.runTests', true);
+    try {
+      await userEvent.click(stripe('commit'));
+      await userEvent.click(
+        await vi.waitUntil(() =>
+          document.querySelector('.playground-changes [aria-label="Refresh"]'),
+        ),
+      );
+      await expect
+        .poll(() => document.querySelector('.playground-changes')?.textContent)
+        .toContain('a.ts');
+      const asked = host('/r').params('tests.report').length;
+      await userEvent.type(
+        document.querySelector('.playground-commit__message') as Element,
+        'M{Control>}{Enter}{/Control}',
+      );
+      await expect.poll(() => host('/r').params('tests.report')).toHaveLength(asked + 1);
+      const file = { path: '/r/src/a.test.ts', tests: [], failure: 'No such module' };
+      const review = await vi.waitUntil(() => {
+        // Once it's awaited: the answer is on its way.
+        notify('/r', 'tests.reported', { report: '/t/commit.json', files: [file] });
+        return [...document.querySelectorAll('.playground-commit__found')]
+          .find((found) => found.textContent.startsWith('1 failed test'))
+          ?.querySelector<HTMLElement>('button');
+      });
+      await userEvent.click(window()?.querySelector('[aria-label^="Hide"]') as Element);
+      await expect.poll(window).toBeNull();
+      review.click();
+      await expect.poll(() => window()?.textContent).toContain('No such module');
+      expect(host('/r').params('git.commit')).toEqual([]);
+      await userEvent.clear(document.querySelector('.playground-commit__message') as Element);
+      await userEvent.click(window()?.querySelector('[aria-label^="Hide"]') as Element);
+    } finally {
+      global.reset('commit.runTests');
+      for (const method of ['git.changes', 'fs.list', 'fs.read', 'tests.report'])
+        answers.delete(method);
     }
   });
 });

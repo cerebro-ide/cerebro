@@ -1,6 +1,7 @@
 import '@cerebro-ide/theme/themes.css';
 import '../src/styles.css';
-import { Text } from '@codemirror/state';
+import { EditorSelection, Text } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 import { signal } from '@cerebro-ide/reactive';
 import { render } from '@cerebro-ide/jsx';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,7 @@ import {
   type CodeEditorProps,
   type Committed,
 } from '../src/index.js';
+import { rollBackLines } from '../src/changed-lines.js';
 
 let cleanup: (() => void) | undefined;
 
@@ -215,6 +217,42 @@ describe('the lines changed since the last commit', () => {
     await expect.poll(() => marks(root)).toEqual([]);
     editorHistory(content, 'undo');
     expect(text()).toBe('one\nTWO\nthree\nfive');
+  });
+
+  it('are put back by the lines selected, where each was added or has the one it was', async () => {
+    const before = 'a\nb\nc\nd\nkeep\nx\ny\nend';
+    const now = 'A\nB\nC\nD\nkeep\nXY\nend\nn1\nn2\nn3\nn4';
+    const document = new EditorDocument(now);
+    const root = mount({ document, committed: () => committed(before) });
+    await expect.poll(() => marks(root)).toHaveLength(9);
+    const view = EditorView.findFromDOM(
+      root.querySelector('.cm-content') as HTMLElement,
+    ) as EditorView;
+    /** What's left once the lines from one to another are selected, some more too, and put back. */
+    const rolled = (...ranges: [from: number, to: number][]) => {
+      const { doc } = view.state;
+      view.dispatch({
+        selection: EditorSelection.create(
+          ranges.map(([from, to]) => EditorSelection.range(doc.line(from).from, doc.line(to).to)),
+        ),
+      });
+      expect(rollBackLines(view)).toBe(true);
+      const text = document.text.peek().toString().split('\n').join(' ');
+      editorHistory(view.contentDOM, 'undo');
+      return text;
+    };
+    expect(rolled([2, 3])).toBe('A b c D keep XY end n1 n2 n3 n4');
+    expect(rolled([1, 1], [3, 3])).toBe('a B c D keep XY end n1 n2 n3 n4');
+    // Added, in the middle and at the end.
+    expect(rolled([8, 8], [10, 11])).toBe('A B C D keep XY end n2');
+    // Two lines made one: all of it.
+    expect(rolled([5, 6])).toBe('A B C D keep x y end n1 n2 n3 n4');
+    // As a press on a line's number selects it, to the next one's start.
+    const { doc } = view.state;
+    view.dispatch({ selection: { anchor: doc.line(2).from, head: doc.line(3).from } });
+    rollBackLines(view);
+    expect(document.text.peek().line(3).text).toBe('C');
+    expect(document.text.peek().line(2).text).toBe('b');
   });
 
   it('are marked under the last line where the text’s end is gone', async () => {

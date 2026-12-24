@@ -648,10 +648,16 @@ for (const [id, title, description, on] of [
   [
     'analyzeCode',
     'Analyze code',
-    'Before a commit, says which files in it have errors, by their language servers.',
+    'Before a commit, says which files in it have errors, by their language servers and the project’s linters.',
     true,
   ],
   ['checkTodo', 'Check TODO', 'Before a commit, says which TODO comments it adds.', true],
+  [
+    'runTests',
+    'Run tests',
+    'Before a commit, runs the tests of the package its files are in, and says how many failed.',
+    false,
+  ],
 ] as const) {
   registry.register({
     id: `commit.${id}`,

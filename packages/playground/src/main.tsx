@@ -235,6 +235,7 @@ import {
 } from './navigation.js';
 import { changesIn, setupServerChanges } from './server-changes.js';
 import { progress, setupIndexing } from './indexing.js';
+import { setupInspectCode } from './inspect-code.js';
 import { MainToolbar, ToolbarButton, ToolbarDropdown } from '@cerebro-ide/ui-toolbar';
 import '@cerebro-ide/ui-toolbar/styles.css';
 import '@cerebro-ide/ui-image/styles.css';
@@ -673,6 +674,12 @@ setupChanges(services, {
   showOccurrences: (found) => {
     inFindWindow(found, true);
   },
+  tests: {
+    run: (worktree, paths) => runPackage(worktree, paths),
+    show: () => {
+      layout.toolWindows.show('tests');
+    },
+  },
 });
 setupShelf(services, {
   open: openTab,
@@ -987,6 +994,9 @@ const inFindWindow = (occurrences: Occurrences, newTab: boolean) => {
   showOccurrences(occurrences, newTab);
   layout.toolWindows.show('find');
 };
+setupInspectCode(services, (found) => {
+  inFindWindow(found, false);
+});
 /** Find Usages: in the Find window, or why there are none, at the caret. */
 const findUsages = async (name: string, asked: Asked) => {
   // Run in an editor, by its key or a menu over it.
@@ -1836,15 +1846,7 @@ if (currentHost()) {
   setupIndexing(fromHosts);
   setupServerChanges(fromHosts);
   setupTestCoverage(services.commands, fromHosts);
-  setupTestResults(fromHosts, (worktree) => {
-    if (workspace.active?.id !== worktree) return;
-    if (!layout.toolWindows.windows.has('tests')) {
-      // Beside the Terminal, which the tests ran in.
-      const place = { anchor: 'bottom', slot: 'secondary' } as const;
-      layout.toolWindows.register({ id: 'tests', title: 'Tests', ...place, icon: 'tests' });
-    }
-    layout.toolWindows.show('tests');
-  });
+  setupTestResults(fromHosts, showTests);
   setupSessions((listener) => app.host.onNotification(listener), {
     moved: (project) => void environments.readWorktrees(project),
     running: sessionRunning,
@@ -2742,10 +2744,21 @@ const openTerminal = () => {
 const { runScript } = setupNpmScripts(services, openTerminal);
 setupLastRun(services);
 setupTestsWindow(services);
-const { testMarks, runTests } = setupTestRuns(services, {
+/** Shows the Tests tool window as a run in the active worktree begins, and as it ends. */
+function showTests(worktree: string): void {
+  if (workspace.active?.id !== worktree) return;
+  if (!layout.toolWindows.windows.has('tests')) {
+    // Beside the Terminal, which the tests run in.
+    const place = { anchor: 'bottom', slot: 'secondary' } as const;
+    layout.toolWindows.register({ id: 'tests', title: 'Tests', ...place, icon: 'tests' });
+  }
+  layout.toolWindows.show('tests');
+}
+const { testMarks, runTests, runPackage } = setupTestRuns(services, {
   activeFile: () => activeFile()?.id,
   caretLine: (path) => caretOf(path).line,
   show: openTerminal,
+  begun: showTests,
 });
 
 /** A Terminal tab, for its context menu's commands. */
@@ -2753,12 +2766,15 @@ interface ShellTab {
   worktree: string;
   number: number;
 }
+/** Nothing to act on in Find Action, which gives no tab. */
+const onTab = (tab: ShellTab | undefined) => tab !== undefined;
 // The Terminal tab's context menu, as IntelliJ's: Rename Session asks for a name, as its dialog
 // ("Session name:").
 services.commands.register<ShellTab>({
   id: 'terminal.renameSession',
   label: 'Rename Session',
   dialog: true,
+  enabled: onTab,
   run: async ({ worktree, number }) => {
     const shells = shellsFor(worktree);
     const name = await prompt({
@@ -2772,16 +2788,33 @@ services.commands.register<ShellTab>({
 services.commands.register<ShellTab>({
   id: 'terminal.closeTab',
   label: 'Close Tab',
+  enabled: onTab,
   run: ({ worktree, number }) => {
     shellsFor(worktree).close(number);
   },
 });
 services.menus.contribute({ menu: 'terminal/tab', item: { command: 'terminal.renameSession' } });
-services.menus.contribute({
-  menu: 'terminal/tab',
-  item: { command: 'terminal.closeTab' },
-  group: 'b',
+services.commands.register<ShellTab>({
+  id: 'terminal.closeAllTabs',
+  label: 'Close All Tabs',
+  enabled: onTab,
+  run: ({ worktree }) => {
+    const shells = shellsFor(worktree);
+    for (const n of shells.numbers) shells.close(n);
+  },
 });
+services.commands.register<ShellTab>({
+  id: 'terminal.closeOtherTabs',
+  label: 'Close Other Tabs',
+  enabled: (tab) => onTab(tab) && shellsFor(tab.worktree).numbers.length > 1,
+  run: ({ worktree, number }) => {
+    const shells = shellsFor(worktree);
+    for (const n of shells.numbers) if (n !== number) shells.close(n);
+  },
+});
+for (const command of ['terminal.closeTab', 'terminal.closeAllTabs', 'terminal.closeOtherTabs']) {
+  services.menus.contribute({ menu: 'terminal/tab', item: { command }, group: 'b' });
+}
 
 /** The Terminal tool window's tabs: the active worktree's shells. */
 function TerminalTabs() {

@@ -79,6 +79,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Several rows selected in a tree (2026-11-23)](#several-rows-selected-in-a-tree-2026-11-23): Ctrl or Cmd+click, Shift+click and Shift with the keys, Ctrl or Cmd+A, as Swing's trees in IntelliJ; `ui-tree`'s model keeps a lead and a set; the Project view's Delete, Cut, Copy and Paste and the shelf's Unshelve and Delete take them all
 - [The app's icon (2026-11-23)](#the-apps-icon-2026-11-23): Ido's, as SVGs on a blue tile (a small one for 32 px and under, one for the Dock); PNG and ICO made from them for the window and Dock
 - [ESLint and Stylelint (2026-12-24)](#eslint-and-stylelint-2026-12-24): the project's own, asked about first: their problems with the language server's in editors, diffs and the Problems window; their fixes on Alt+Enter, by a command and on save
+- [Inspect Uncommitted Files (2026-12-24)](#inspect-uncommitted-files-2026-12-24): the errors and warnings of every file changed since the last commit, in the Find window
 - [Typos (2026-12-24)](#typos-2026-12-24): misspelled words marked in comments, strings, declared names and Markdown, by Chromium's own checker; Alt+Enter's suggestions and Save to dictionary; Settings → Editor → Proofreading
 - [Actions on Save (2026-12-24)](#actions-on-save-2026-12-24): Reformat code and Optimize imports as a file's saved, or before a commit, from its language server, off to start with; and on what's selected in the Project view
 - [Files' encodings (2026-12-23)](#files-encodings-2026-12-23): told by a file's bytes, and kept as it's saved; the status bar's menu converts it, or reads it in another
@@ -1900,6 +1901,15 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
     what it put off are what one would want to know first. What they find is told above the buttons
     ("2 errors", "1 new TODO item"), each with Review, which lists them in the Find window, an error with its message, and Commit
     turns to Commit Anyway. It checks again, and commits unless it finds something not told yet.
+  - **Run Tests** (added 2026-12-24), off to start with, as it may take minutes: WebStorm's has one choose
+    what to run; here it's the tests of the package the files committed are in, or of the nearest
+    around them all, so that nothing has to be chosen and one package's commit doesn't wait for the
+    others'. They run as a folder's do, in the Terminal, on what's on disk: what isn't committed too.
+    - They run once the other checks have nothing new to say, as those take seconds. "2 failed tests"
+      stops the commit, and Review shows the Tests tool window. Commit Anyway doesn't run them again,
+      unless a file in the commit has changed since.
+    - Where nothing's known to run them, the commit goes on without a word: a project may have none.
+      Stopped, they stop the commit too ("Tests stopped"): whoever did hasn't said to commit.
   - A language server may still be loading, up to 30 seconds: after half a second it's said that the
     files are being checked, with Skip to commit without waiting.
 - **Commit Message History** (added 2026-12-23), as WebStorm's: a button beside the options', and Ctrl+M
@@ -1914,7 +1924,7 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   the committer (git's `--author`). Claude's, open to change: a dialog, as menus hold no fields; it's
   shown above the buttons, with Reset, so a commit isn't by someone else unseen; and it's for one
   commit. A name alone is found by git among the authors, or the commit fails, saying so.
-- **Not yet:** partial commits (lines or chunks) and changelists; the check that runs tests.
+- **Not yet:** partial commits (lines or chunks) and changelists.
 
 ## Changing keys on the Keymap page (2026-11-01)
 
@@ -4895,6 +4905,23 @@ change.
   the whole project's problems; the package or configuration named in Settings; Yarn's Plug'n'Play;
   the code style taken from ESLint's rules; both linters on one file.
 
+## Inspect Uncommitted Files (2026-12-24)
+
+WebStorm's Inspect Code with its Uncommitted Files scope, from memory, a claim. An agent's work is over
+several files, and what's wrong in them was told one open editor at a time, or, its errors alone, once one
+committed. Claude's choices, open to change.
+
+- **In the Code menu and Find Action:** every file changed since the last commit, new ones too, is asked
+  about as its editor would: its language server, and the project's ESLint or Stylelint where it's run.
+  Errors and warnings are listed in the Find window by file, a line each with its message, and Rerun
+  asks again. A server's hints aren't listed, as the editor draws no wave for them.
+- **What isn't known is said:** "2 errors in 4 uncommitted files; 1 file can't be inspected", for one no
+  server or linter answers about. With nothing found a balloon says so, and of how many files.
+- Eight files at a time (a guess), the status bar showing how far it is; a click there stops it, as
+  with Reformat Code on a folder, whose pass over files it shares. What was found by then is shown.
+- **Not here:** the scope chosen in a dialog, and the whole project, which is the Problems window's
+  Project Errors tab and waits for Ido.
+
 ## Typos (2026-12-24)
 
 WebStorm's Typo inspection, on by default: a misspelled word in what an agent (or a person) wrote is
@@ -5370,12 +5397,15 @@ change.
   closes it.
 - **Next Change, Previous Change** (Ctrl+Alt+Shift+Down and Up, in the Navigate menu) go from the
   caret and show the same popup. **Rollback Lines** (Ctrl+Alt+Z) puts back the changes the
-  selection touches, as one edit, which Undo names. The keys are IntelliJ's from memory, a claim;
-  VS Code's keymap on Linux and Visual Studio's have other uses for the first two, so none there.
+  caret or the selection is on, as one edit, which Undo names; of a change, only the lines selected
+  (added 2026-12-24), where each was added or has the one it was: a part of what an agent wrote is
+  turned down so. Where the lines were more or fewer, it's all of the change, as from a caret. The
+  keys are IntelliJ's from memory, a claim; VS Code's keymap on Linux and Visual Studio's have other
+  uses for the first two, so none there.
 - **Settings → Version Control** has WebStorm's three, in its words: Highlight modified lines in the
   gutter (on), in error stripe on the scrollbar (on), and lines with whitespace-only modifications
   in a different color (off). The defaults are a claim.
-- **Not yet:** rolling back part of a change; the popup's highlighting of words turned on and off;
+- **Not yet:** the popup's highlighting of words turned on and off;
   marks in a diff's editor.
 
 ## Icons per file type (2026-12-23)
@@ -6212,7 +6242,13 @@ change.
   - Vitest's needs `@vitest/coverage-v8` or its like in the project; without it Vitest asks in the
     Terminal whether to install it. Playwright measures none, a claim, and a balloon says so.
   - Rerun Failed Tests runs without: the coverage of a few tests would replace that of them all.
-- **Not yet:** the tree while the tests run; a run stopped from it; debugging; Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
+  - **A run under way** (added 2026-12-24): the window opens as the run begins, saying "Running
+    a.test.ts…" over what the last one found, with **Stop Tests** (Ctrl+F2, Cmd+F2 on macOS; WebStorm's
+    Stop, from memory, a claim), which sends the Terminal Ctrl+C. Ctrl+C typed there, another command
+    run in the tab, its shell's end and its closing end it too, as the runner may write no report then;
+    one it writes all the same is shown. Of two at once in a worktree, it's the one begun last.
+    Sublime Text's keymap has none, as those keys are its bookmarks'.
+- **Not yet:** the tree while the tests run; debugging; Mocha, Python's and Go's; coverage from another tool's report, opened; a runner known only through a
   file of one's own that re-exports `test`, where the package has two.
 
 ## npm scripts (2026-12-24)
@@ -8451,7 +8487,8 @@ in the Terminal tool window, as tabs, with a + button.
 - **A tab's context menu has Rename Session and Close Tab** (added 2026-11-01). Rename Session
   asks for the name as IntelliJ's does ("Session name:", its `TerminalBundle` text), and the name
   is kept with the tabs. Closing a tab drops its name: a new tab with its number is "Local (n)"
-  again. IntelliJ's tab menu has more (Close Other Tabs, Move to Editor); left out.
+  again. Close All Tabs and Close Other Tabs came with it on 2026-12-24, as the Find window's: runs of
+  tests and scripts each leave a tab. IntelliJ's Move to Editor is left out.
 - These are Claude's choices, open to change.
 - **Find in a terminal** (added 2026-12-24), and a right-click menu: Copy, Paste, Find…, Clear Buffer.
   WebStorm's terminal has them, from memory, a claim. It's where tests and agents write the most, and

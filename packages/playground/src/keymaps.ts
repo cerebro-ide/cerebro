@@ -122,6 +122,8 @@ export const INTELLIJ: KeymapPreset = {
     'navigate.related': ['Ctrl+Alt+Home'],
     'test.runAtCaret': ['Ctrl+Shift+F10'],
     'run.again': ['Shift+F10'],
+    // WebStorm's Stop, from memory (a claim).
+    'tests.stop': ['Ctrl+F2'],
     'search.everywhere': ['Shift Shift'],
     'action.find': ['Ctrl+Shift+A'],
     'find.inFiles': ['Ctrl+Shift+F'],
@@ -332,6 +334,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'test.runAtCaret': ['Ctrl+Shift+R'],
     // WebStorm's Ctrl+R there would be taken from the Terminal, where it searches the history.
     'run.again': [],
+    'tests.stop': ['Meta+F2'],
     'file.goTo': ['Meta+Shift+O'],
     'search.everywhere': ['Shift Shift'],
     'action.find': ['Meta+Shift+A'],
@@ -1248,6 +1251,7 @@ export const SUBLIME: KeymapPreset = {
     [EDITOR_ACTIONS.goToTypeDeclaration]: [],
     'navigate.lastEdit': [],
     'bookmarks.toggle': ['Ctrl+F2'],
+    'tests.stop': [],
     'bookmarks.next': ['F2'],
     'bookmarks.previous': ['Shift+F2'],
     'bookmarks.show': [],
@@ -1325,6 +1329,7 @@ export const SUBLIME_MAC: KeymapPreset = {
     [EDITOR_ACTIONS.methodUp]: [],
     [EDITOR_ACTIONS.quickDefinition]: ['Alt+Space'],
     'bookmarks.toggle': ['Meta+F2', 'Ctrl+Shift+R'],
+    'tests.stop': [],
     'test.runAtCaret': [],
     'bookmarks.next': ['F2', 'Ctrl+R'],
     'bookmarks.previous': ['Shift+F2'],

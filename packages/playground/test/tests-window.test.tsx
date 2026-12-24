@@ -5,7 +5,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { useProjects, workspace } from '../src/environments.js';
 import { setupOccurrences } from '../src/occurrences.js';
-import { lastRuns, type FileFound, type TestFound } from '../src/test-results.js';
+import {
+  lastRuns,
+  testsBegun,
+  testsStopped,
+  awaitReport,
+  type FileFound,
+  type TestFound,
+} from '../src/test-results.js';
 import { setupTestsWindow, TestsView } from '../src/tests-window.js';
 import { FakeHost, project } from './fakes.js';
 import '../src/playground.css';
@@ -107,6 +114,33 @@ describe('the Tests tool window', () => {
     ]) {
       expect(commands.isEnabled(`tests.${id}`)).toBe(false);
     }
+  });
+
+  it('says what’s under way, which can be stopped, before the first ends and over the last', async () => {
+    const stop = vi.fn();
+    const begin = () => {
+      const report = '/t/now.json';
+      void awaitReport(report, { worktree: '/r', targets: [], again, only });
+      testsBegun('/r', { report, title: 'a.test.ts', stop });
+    };
+    mount();
+    expect(commands.isEnabled('tests.stop')).toBe(false);
+    begin();
+    const said = () => text('.playground-tests__summary');
+    await expect.poll(said).toBe('Running a.test.ts…');
+    await userEvent.click(document.querySelector('[aria-label^="Stop Tests"]') as Element);
+    expect(stop).toHaveBeenCalledOnce();
+    testsStopped('/t/now.json');
+    await expect.poll(() => text('.playground-project__empty')).toBe('No tests were run');
+    ran({ path: '/r/a.test.ts', tests: [test([], 'top', passed)] });
+    const found = 'Tests passed: 1 of 1 tests – 2 ms';
+    await expect.poll(said).toBe(found);
+    begin();
+    await expect.poll(said).toBe('Running a.test.ts…');
+    expect(rows()).toHaveLength(2);
+    testsStopped('/t/now.json');
+    await expect.poll(said).toBe(found);
+    lastRuns.clear();
   });
 
   it('shows a run’s tests in their groups, open at the first that failed, with what it says', async () => {

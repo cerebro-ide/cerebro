@@ -51,7 +51,14 @@ import type { TabContext } from './commands.js';
 import { projectTarget, projectTargets } from './project.js';
 import { formatBriefDate, formatCommitDate } from './dates.js';
 import type { LogCommit } from './git-log.js';
-import { COMMIT_OPTIONS, commitChecks, setupCommitOptions, type Finding } from './commit-checks.js';
+import {
+  COMMIT_OPTIONS,
+  commitChecks,
+  sameFound,
+  setupCommitOptions,
+  type Finding,
+  type RunPackage,
+} from './commit-checks.js';
 import { chooseAuthor } from './commit-author.js';
 import { compareRefs } from './compare-branches.js';
 import { sessionOf } from './agents.js';
@@ -338,6 +345,7 @@ const lists = new Map<string, Changes>();
 let resolveFromList: (() => void) | undefined;
 /** A commit's checks' Review: given by `setupChanges`. */
 let showFound: ChangesSetup['showOccurrences'] | undefined;
+let tests: ChangesSetup['tests'] | undefined;
 
 /**
  * `listed` with the tracked files edited and not saved yet, as modified: IntelliJ lists a file in
@@ -1047,6 +1055,8 @@ export interface ChangesSetup {
   showHistory: (paths: readonly string[]) => void;
   /** Shows lines in the Find tool window: what a commit's checks found. */
   showOccurrences: (occurrences: Occurrences) => void;
+  /** Runs a package's tests before a commit, and shows the Tests tool window, with what they found. */
+  tests: { run: RunPackage; show: () => void };
 }
 
 /** The commit message's field, if it shows. */
@@ -1121,8 +1131,10 @@ async function commit(changes: Changes): Promise<boolean> {
     }
     await saveFiles(paths);
     const host = hostFor(changes.path) as Host;
-    const found = await skippable(() => commitChecks(host, changes.path, files), []);
-    const told = JSON.stringify(found) === JSON.stringify(changes.found.peek());
+    const before = changes.found.peek();
+    const { run } = tests as ChangesSetup['tests'];
+    const found = await skippable(() => commitChecks(host, changes.path, files, before, run), []);
+    const told = sameFound(found, before);
     changes.found.set(found);
     if (found.length > 0 && !told) return false;
     await hostFor(changes.path)?.request('git.commit', {
@@ -1360,6 +1372,7 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
   };
   /** From the window's toolbar or menus, or a shortcut while it has the keyboard. */
   showFound = setup.showOccurrences;
+  tests = setup.tests;
   setupCommitOptions(services, () => current()?.found.set([]));
   /** Whether a command acts on the Commit window. */
   const here = (context: unknown) => viewOf(context) === 'changes';
@@ -2561,13 +2574,17 @@ function CommitPanel(props: { changes: Changes; services: MenuServices }): Node 
             </p>
           );
         }
-        return changes.found.get().map(({ title, matches }) => (
+        return changes.found.get().map(({ title, matches, tested }) => (
           <p class="playground-commit__found" role="alert">
             {title}{' '}
             <button
               type="button"
               class="playground-link"
               on:click={() => {
+                if (tested !== undefined) {
+                  tests?.show();
+                  return;
+                }
                 const tab = `${title} to commit`;
                 showFound?.({ worktree: changes.path, tab, title: tab, matches, limited: false });
               }}

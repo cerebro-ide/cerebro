@@ -424,6 +424,22 @@ describe('a worktree’s shells', () => {
     expect(shells.titleOf(3)).toBe('build');
   });
 
+  it('stop a command they run, as Ctrl+C', async () => {
+    window.cerebro = bridge;
+    const stopped = vi.fn();
+    const before = written().length;
+    const shells = shellsFor('/r');
+    const stop = shells.run('build', '/r', 'npm run build', stopped);
+    // Started as it shows.
+    await shown(shells.view(shells.active)?.element as HTMLElement);
+    await expect.poll(() => written().slice(before).join('')).toContain('npm run build');
+    expect(stopped).not.toHaveBeenCalled();
+    stop?.();
+    expect(stopped).toHaveBeenCalledOnce();
+    await expect.poll(() => written().at(-1)).toBe('\x03');
+    shells.close(shells.active);
+  });
+
   it('are kept between runs, unless storage can’t be read or written', () => {
     const shells = new Shells('/t4', () => undefined);
     shells.add();

@@ -16,7 +16,15 @@ import { managerOf, PLAIN } from './npm-scripts.js';
 import { projectTargets } from './project.js';
 import { shellsFor } from './terminals.js';
 import { awaitCoverage } from './test-coverage.js';
-import { awaitReport, isOf, resultOf, type AskedRun } from './test-results.js';
+import {
+  awaitReport,
+  isOf,
+  resultOf,
+  testsBegun,
+  testsStopped,
+  type AskedRun,
+  type Ended,
+} from './test-results.js';
 
 const notifications = notificationsOf('files');
 
@@ -277,6 +285,8 @@ export interface TestRunsSetup {
   caretLine: (path: string) => number;
   /** Shows the Terminal. */
   show: () => void;
+  /** Shows the Tests tool window, for a worktree's run under way. */
+  begun: (worktree: string) => void;
 }
 
 /** What the gutter needs to mark a test file's tests, and to run one. */
@@ -285,11 +295,21 @@ export interface TestRuns {
   testMarks: (worktree: string, path: string, text: string) => Promise<Mark[]>;
   /** Runs the test on a line, or the whole file without one; `covered` with coverage. */
   runTests: (worktree: string, path: string, line?: number, covered?: boolean) => Promise<void>;
+  /**
+   * Runs the tests of the package that files are in, or of the nearest around them all, and gives
+   * what they found; undefined where nothing's known to run them.
+   */
+  runPackage: (worktree: string, paths: readonly string[]) => Promise<Ended | undefined>;
+}
+
+/** A run begun: what it finds is there once it ends. */
+interface Begun {
+  ended: Promise<Ended>;
 }
 
 export function setupTestRuns(
   { commands, menus, keymap }: MenuServices,
-  { activeFile, caretLine, show }: TestRunsSetup,
+  { activeFile, caretLine, show, begun }: TestRunsSetup,
 ): TestRuns {
   /**
    * How a file's tests are run. Its path is given to the shell as it is, so one that isn't plain
@@ -329,8 +349,8 @@ export function setupTestRuns(
     title: string,
     targets: readonly (Target & { file: string })[],
     covered: boolean,
-    rerun: (covered: boolean) => Promise<void>,
-  ): Promise<void> => {
+    rerun: (covered: boolean) => Promise<unknown>,
+  ): Promise<Begun | undefined> => {
     const { host, runner, folder } = way;
     if (covered && runner === 'playwright') {
       notifications.notify({
@@ -338,9 +358,11 @@ export function setupTestRuns(
         title: 'No Coverage from Playwright',
         content: 'Playwright doesn’t measure which lines its tests run.',
       });
-      return;
+      return undefined;
     }
-    const again = (as = covered) => rerun(as);
+    const again = async (as = covered) => {
+      await rerun(as);
+    };
     const manager = await managerOf(host, worktree, folder);
     // Without a report, the tests run all the same.
     const asked = (await host
@@ -363,7 +385,8 @@ export function setupTestRuns(
             // Without coverage: what's known is of them all.
             false,
           );
-    if (asked)
+    const ended =
+      asked &&
       awaitReport(asked.report, {
         worktree,
         targets,
@@ -372,10 +395,23 @@ export function setupTestRuns(
         only,
       });
     if (asked?.coverage) awaitCoverage(asked.report, worktree);
-    shellsFor(worktree).run(title, folder, commandFor(way, manager, targets, asked));
+    const stop = shellsFor(worktree).run(
+      title,
+      folder,
+      commandFor(way, manager, targets, asked),
+      asked &&
+        (() => {
+          testsStopped(asked.report);
+        }),
+    );
     const [first, ...others] = targets.flatMap(({ tests }) => tests);
     remember(worktree, first && others.length === 0 ? first.name : title, again);
     show();
+    if (asked && stop) {
+      testsBegun(worktree, { report: asked.report, title, stop });
+      begun(worktree);
+    }
+    return ended && { ended };
   };
   /** Runs the tests chosen of each file's, or the whole file where none are. */
   const runFiles = async (
@@ -423,17 +459,21 @@ export function setupTestRuns(
     await launch(worktree, way, title, targets, covered, rerun);
   };
   /** Runs a folder's tests, those of the folders in it too. */
-  const runFolder = async (worktree: string, path: string, covered: boolean): Promise<void> => {
+  const runFolder = async (
+    worktree: string,
+    path: string,
+    covered: boolean,
+  ): Promise<Begun | undefined> => {
     const host = hostFor(worktree) as Host;
     const found = await runnerOf(host, worktree, `${path}/.`, '').catch(() => undefined);
     const way = found && { ...found, host };
     const file = way && givenAs(way, path, true);
     if (file === undefined || (file !== '' && !PLAIN.test(file))) {
       notFound('folder');
-      return;
+      return undefined;
     }
     await saveAll();
-    await launch(
+    return launch(
       worktree,
       way as Way,
       `Tests in ${nameOf(path)}`,
@@ -441,6 +481,23 @@ export function setupTestRuns(
       covered,
       (as) => runFolder(worktree, path, as),
     );
+  };
+  const runPackage: TestRuns['runPackage'] = async (worktree, paths) => {
+    const host = hostFor(worktree) as Host;
+    // The folder around them all, or the nearest above it that's there: a commit may delete it.
+    let folder = paths[0] as string;
+    const listed = () =>
+      host.request('fs.list', { path: folder }).then(
+        () => true,
+        () => false,
+      );
+    do folder = folder.slice(0, folder.lastIndexOf('/'));
+    while (
+      folder !== worktree &&
+      !(paths.every((path) => path.startsWith(`${folder}/`)) && (await listed()))
+    );
+    const way = await runnerOf(host, worktree, `${folder}/.`, '').catch(() => undefined);
+    return way && (await runFolder(worktree, way.folder, false))?.ended;
   };
   const runTests: TestRuns['runTests'] = async (worktree, path, line, covered = false) => {
     const text = await textNow(path);
@@ -510,14 +567,13 @@ export function setupTestRuns(
       },
       enabled: (context) => selected(context) !== undefined,
       visible: (context) => selected(context) !== undefined,
-      run: (context) => {
+      run: async (context) => {
         const { env, node } = selected(context) as NonNullable<ReturnType<typeof selected>>;
-        return node.kind === 'file'
-          ? runTests(env.id, node.path, undefined, covered)
-          : runFolder(env.id, node.path, covered);
+        if (node.kind === 'file') await runTests(env.id, node.path, undefined, covered);
+        else await runFolder(env.id, node.path, covered);
       },
     });
     menus.contribute({ menu: 'project/node', item: { command: id }, group: 'e-open', order });
   }
-  return { testMarks, runTests };
+  return { testMarks, runTests, runPackage };
 }
