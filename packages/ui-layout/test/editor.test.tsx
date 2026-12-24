@@ -619,4 +619,21 @@ describe('tooltips', () => {
     container.remove();
     vi.useRealTimers();
   });
+
+  it('shows a tab’s id, with nothing said for it', () => {
+    vi.useFakeTimers();
+    const area = new EditorArea();
+    area.open({ id: 'src/main.ts', title: 'main.ts' });
+    const container = document.createElement('div');
+    document.body.append(container);
+    const handle = render(() => <EditorAreaView area={area} content={() => null} />, container);
+    const tab = container.querySelector('[data-tab="src/main.ts"]') as HTMLElement;
+    tab.dispatchEvent(new PointerEvent('pointerenter'));
+    vi.advanceTimersByTime(SHOW_DELAY);
+    expect(document.querySelector('.cerebro-tooltip')?.textContent).toBe('src/main.ts');
+    tab.dispatchEvent(new PointerEvent('pointerleave'));
+    handle.dispose();
+    container.remove();
+    vi.useRealTimers();
+  });
 });
