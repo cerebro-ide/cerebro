@@ -856,6 +856,7 @@ export const sideTitles = (
     const local = ref && branch !== undefined ? `${branch} (Local)` : 'Local';
     return [revisionName(range.from), local];
   }
+  if (isTree(range.to)) return ['Before the commits', 'After the commits'];
   return [range.from.slice(0, 8), range.to.slice(0, 8)];
 };
 
@@ -900,6 +901,16 @@ export const comparedName = (
   range && otherFile(range, path) !== undefined
     ? sideTitles(range, undefined, path).join(' vs ')
     : undefined;
+
+/**
+ * A tree as a revision, as git writes one: a side of what several commits that don't follow one
+ * another changed together (the host's `git.zippedRange`). It has files, but no history.
+ */
+const TREE = '^{tree}';
+export const treeRevision = (hash: string) => `${hash}${TREE}`;
+export const isTree = (revision: string | undefined) => revision?.endsWith(TREE) === true;
+/** A commit's or a tree's hash. */
+export const hashIn = (revision: string) => revision.replace(TREE, '');
 
 /** A revision's name to show: a branch's or a tag's (`refs/tags/v1` is `v1`), or a short hash. */
 export const revisionName = (revision: string): string => {

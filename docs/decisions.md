@@ -2408,6 +2408,21 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   `git.log` gives each commit's message whole, so the details need no
   request of their own. **Claims:** the pane's starting width (400px), the details' share (up to
   half the pane), the date's format, and "No commits selected".
+- **Several commits selected show what they changed together** (added 2026-12-24; it showed the
+  last one's files alone), so what an agent did over several commits is reviewed as one change: in
+  the Log, a comparison of branches, and the Push dialog. As IntelliJ's Log, whose zipping of them
+  was read from its source for Create Patch… (see "Create Patch… of several commits").
+  - Each following the one before it: from the oldest's parent to the newest, as one commit's files,
+    all their actions with it. A file changed and changed back isn't listed (Claude's choice, open to
+    change).
+  - Others: each file from before the first of them that changed it to after the last, between two
+    trees the host makes (`git.zippedRange`), so a diff can hold a change made between them that
+    isn't selected, as IntelliJ's. A tab names a side as git writes a tree, `<hash>^{tree}`; its
+    diff's titled "Before the commits" and "After the commits". Trees have no history, so Annotate,
+    History Up to Here, Open Repository Version and both Compares with Local are off (Claude's
+    choice).
+  - Under the files, each commit's message, hash, author and date, fifty at most (IntelliJ's number
+    from memory, a claim), then how many more.
 - **The branches pane** (the third PR), on the Log's left as IntelliJ's, a splitter between: HEAD
   (Current Branch), then Local and Remote (each remote's under its name), grouped by directory (a
   name's parts before a slash), each level in IntelliJ's order (the branch checked out, then
@@ -3329,10 +3344,11 @@ words and behaviour are from its source (`VcsPushDialog`, `PushLog`, `GitPushRes
 - **A commit's message shows under its files** (added 2026-12-22), with its hash, author and date, as
   the Log's details: what an agent says it did, beside what it changed, before it's pushed.
   IntelliJ's Show Details does this; here it's no button, but always there with a commit selected
-  (Claude's choice, open to change). With the repository's row selected there's none.
+  (Claude's choice, open to change). With the repository's row selected there's none; with several
+  commits, each's (added 2026-12-24), under what they changed together, as in the Log.
 - **Not yet:** several repositories at once (asking for credentials: done, see "Logging in to
   remotes"). IntelliJ's actions on a
-  rejected push's notification (Force push…, Force push anyway). In the dialog: selecting several commits.
+  rejected push's notification (Force push…, Force push anyway).
 
 ## Notifications (2026-11-08)
 

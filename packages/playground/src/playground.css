@@ -1867,6 +1867,11 @@ body,
   color: var(--cerebro-text);
 }
 
+.playground-log__details-commit + .playground-log__details-commit {
+  padding-top: 8px;
+  border-top: 1px solid var(--cerebro-border);
+}
+
 .playground-log__details p {
   margin: 0 0 8px;
   white-space: pre-wrap;

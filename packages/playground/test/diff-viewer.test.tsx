@@ -87,6 +87,10 @@ describe('a diff’s sides’ names', () => {
       'abcdef01',
     ]);
     // As IntelliJ's `VcsDiffUtil.getRevisionTitle`: "Local" marks the file as it is.
+    expect(sideTitles({ from: 'a^{tree}', to: 'b^{tree}' })).toEqual([
+      'Before the commits',
+      'After the commits',
+    ]);
     expect(sideTitles({ from: 'refs/heads/feature' }, 'main')).toEqual(['feature', 'main (Local)']);
     expect(sideTitles({ from: 'refs/tags/v1.0' })).toEqual(['v1.0', 'Local']);
     expect(sideTitles({ from: 'refs/heads/feature', swapped: true }, 'main')).toEqual([

@@ -37,6 +37,8 @@ describe('what a diff’s sides are versions of', () => {
     for (const from of ['file:/other.ts', EMPTY_TREE, `${BEFORE_SESSION}s`]) {
       expect(of({ from })).toEqual({ a: undefined, b: file });
     }
+    // Nor of what several commits changed together: two trees.
+    expect(of({ from: 'a^{tree}', to: 'b^{tree}' })).toEqual({ a: undefined, b: undefined });
   });
 });
 

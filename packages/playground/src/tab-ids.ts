@@ -2,10 +2,10 @@
 // between two, and a repository version's. The tabs are reopened from them between runs.
 
 import type { Tab } from '@cerebro-ide/layout';
-import { BEFORE_SESSION, comparedName, revisionName } from './diff-viewer.js';
+import { BEFORE_SESSION, comparedName, isTree, revisionName } from './diff-viewer.js';
 
 /**
- * Two commits to compare (a turn's snapshots); or a commit, a branch or a tag (named in full, as
+ * Two commits to compare (a turn's snapshots), or two trees (`treeRevision`); or a commit, a branch or a tag (named in full, as
  * `refs/tags/v1`) with the file as it is: Compare with Branch or Tag, or a session's changes. The
  * file as it is, is on the right, or on the left if `swapped` (Swap Branches). Or, with another
  * file's path after `file:` (`FILE`), that file and this one, both as they are; or two folders
@@ -75,7 +75,9 @@ export const allDiffsTab = (range?: Range): Tab => ({
       ? 'Session’s Changes'
       : range.to === undefined
         ? `Changes from ${revisionName(range.from)}`
-        : `Changes in ${revisionName(range.to)}`,
+        : isTree(range.to)
+          ? 'Changes in several commits'
+          : `Changes in ${revisionName(range.to)}`,
 });
 
 /** What a tab with every file's diff shows, if it's one: a range's, or with none, the uncommitted. */

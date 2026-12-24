@@ -34,11 +34,12 @@ import {
   CommitDetails,
   CommitFiles,
   oneCommit,
+  rangeOf,
   selectedCommit,
+  SeveralCommitsFiles,
   type LogCommit,
   type LogCommitContext,
 } from './git-log.js';
-import { EMPTY_TREE } from './git-refs.js';
 import { notifications } from './notifications.js';
 import { updateProject } from './update.js';
 
@@ -552,10 +553,11 @@ function PushLog(props: { worktree: string; state: PushState; host: Host }): Nod
   onCleanup(() => {
     following.dispose();
   });
+  /** With the repository selected, all its commits. */
+  const all = () => log.selection.has('\u0000repository');
   const selected = () => {
-    const key = log.selected;
     const { commits } = state.out.get();
-    return key === '\u0000repository' ? commits : commits.filter((c) => c.hash === key);
+    return all() ? commits : commits.filter((c) => log.selection.has(c.hash));
   };
   return (
     <div class="playground-push__panes">
@@ -595,19 +597,21 @@ function PushLog(props: { worktree: string; state: PushState; host: Host }): Nod
           if (commits.length === 0) {
             return <p class="playground-project__empty">No commits selected</p>;
           }
-          // Newest first: from the oldest's parent to the newest.
-          const oldest = commits.at(-1) as LogCommit;
+          const shared = {
+            services: menuServices as MenuServices,
+            host: props.host,
+            worktree: props.worktree,
+            label: 'Changes to push',
+            openDiff,
+          };
+          // Newest first: from the oldest's parent to the newest, merges among them or not.
+          if (all()) {
+            const { from } = rangeOf(commits.at(-1) as LogCommit);
+            return <CommitFiles {...shared} range={{ from, to: (commits[0] as LogCommit).hash }} />;
+          }
           return [
-            <CommitFiles
-              services={menuServices as MenuServices}
-              host={props.host}
-              worktree={props.worktree}
-              range={{ from: oldest.parents[0] ?? EMPTY_TREE, to: (commits[0] as LogCommit).hash }}
-              label="Changes to push"
-              openDiff={openDiff}
-            />,
-            // A commit's own, not the repository's: all of them together have no one message.
-            log.selected === '\u0000repository' ? null : <CommitDetails commit={oldest} />,
+            <SeveralCommitsFiles {...shared} commits={commits} />,
+            <CommitDetails commits={commits} />,
           ];
         }}
       </div>

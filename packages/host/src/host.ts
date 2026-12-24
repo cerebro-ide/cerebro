@@ -1845,6 +1845,10 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       rollBackTurn(worktree, turn, chosen, git),
     );
   });
+  // What several commits changed together (`hashes`, oldest first): the two trees it's between.
+  connection.onRequest('git.zippedRange', (params) =>
+    zippedRange(text(params, 'path'), hashesOf(params, 'hashes'), git),
+  );
   // Create Patch…: what a commit changed in `files` (all, if none), or several commits' changes
   // zipped (`hashes`, oldest first), or without `to`, the working tree's changes (`untracked` files
   // among them), written to `file`, or answered for the clipboard.

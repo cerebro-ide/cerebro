@@ -11,7 +11,15 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createPatch, git, messageHeader, writePatch, zippedRange } from '../src/index.js';
+import {
+  bytesAt,
+  createPatch,
+  git,
+  listChangesBetween,
+  messageHeader,
+  writePatch,
+  zippedRange,
+} from '../src/index.js';
 
 /** A patch, as text. */
 const patchText = async (...args: Parameters<typeof createPatch>) =>
@@ -253,6 +261,18 @@ describe('Create Patch of several commits, zipped as IntelliJ’s, with real git
     run(there, 'apply', '--index', join(root, 'zipped.patch'));
     expect(run(there, 'write-tree')).toBe(run(repo, 'rev-parse', `${third}^{tree}`));
     expect(tree(range.to, 'temp.txt')).toBe('');
+    // As the Log lists them, and a diff reads them: the trees as git writes one as a revision.
+    const [from, to] = [`${range.from}^{tree}`, `${range.to}^{tree}`];
+    expect((await listChangesBetween(repo, from, to)).map(({ path }) => path).sort()).toEqual([
+      'a.txt',
+      'c.txt',
+      'gone.txt',
+      'made.txt',
+      'new.txt',
+    ]);
+    const at = async (rev: string) =>
+      Buffer.from((await bytesAt(repo, rev, 'a.txt')) as Uint8Array).toString();
+    expect([await at(from), await at(to)]).toEqual(['a\n', 'a3\n']);
   });
 
   it('starts from nothing at the first commit, and has nothing before for new files alone', async () => {

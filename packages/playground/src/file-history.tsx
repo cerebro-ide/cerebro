@@ -388,7 +388,7 @@ function FileHistoryView(props: {
         {commits}
         {() => {
           const commit = logView('historyDetails') ? selected.get() : undefined;
-          return commit ? <CommitDetails commit={commit} /> : null;
+          return commit ? <CommitDetails commits={[commit]} /> : null;
         }}
       </div>
       {() =>

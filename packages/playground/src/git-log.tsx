@@ -42,6 +42,7 @@ import {
   type Change,
   OPENED_AT_MOST,
 } from './changes.js';
+import { hashIn, isTree, treeRevision } from './diff-viewer.js';
 import { allDiffsTab, diffTab, revisionTab, type Range } from './tab-ids.js';
 import { createPatch, patchPaths } from './create-patch.js';
 import { directoryTree } from './directory-tree.js';
@@ -1259,6 +1260,18 @@ export const rangeOf = (commit: LogCommit) => ({
   to: commit.hash,
 });
 
+/**
+ * What several commits changed together, given newest first, when each follows the one before it:
+ * from the oldest's parent to the newest. Undefined when they don't.
+ */
+export const lineRange = (commits: readonly LogCommit[]): Range | undefined =>
+  commits.every((commit, i) => i === 0 || commits[i - 1]?.parents[0] === commit.hash)
+    ? {
+        from: rangeOf(commits.at(-1) as LogCommit).from,
+        to: (commits[0] as LogCommit).hash,
+      }
+    : undefined;
+
 /** A commit's whole message: its subject, then its body. */
 export const messageOf = (commit: LogCommit) =>
   commit.body === '' ? commit.subject : `${commit.subject}\n\n${commit.body}`;
@@ -1439,11 +1452,18 @@ const chosenAtCommit = (context: unknown) => {
 /** The files a diff shows, for a command. */
 const toCompare = (context: unknown): Change[] => filesOf(context)?.compared() ?? [];
 
-/** Whether a file is selected in a commit's files, not the working tree's. */
-const atCommit = (context: unknown) => {
-  const files = filesOf(context);
-  return files?.selected() !== undefined && files.range().to !== undefined;
+/**
+ * Whether the files are as a commit left them: not the working tree's, nor those of commits that
+ * don't follow one another, which are of no one commit.
+ */
+const ofCommit = (context: unknown) => {
+  const to = filesOf(context)?.range().to;
+  return to !== undefined && !isTree(to);
 };
+
+/** Whether a file is selected in a commit's files. */
+const atCommit = (context: unknown) =>
+  filesOf(context)?.selected() !== undefined && ofCommit(context);
 
 /** A row of a commit's files: a file's change, or a folder of them. */
 /** A file or folder under "Changes to …" has `parent`, the merge's parent its change is against. */
@@ -1657,8 +1677,8 @@ export function CommitFiles(props: {
         for (const from of new Set(chosen.map((node) => rangeFor(node).from))) {
           await props.host.request('git.applyChanges', {
             path: props.worktree,
-            from,
-            to: range.to,
+            from: hashIn(from),
+            to: hashIn(range.to as string),
             // A rename's both, applied as one.
             files: chosen
               .filter((node) => rangeFor(node).from === from)
@@ -1679,7 +1699,7 @@ export function CommitFiles(props: {
       getRevision(
         props.host,
         props.worktree,
-        range.to as string,
+        hashIn(range.to as string),
         chosenFiles().map((node) => ({ path: node.change.path })),
       ),
     createPatch: () => {
@@ -1687,8 +1707,8 @@ export function CommitFiles(props: {
       return createPatch({
         host: props.host,
         worktree: props.worktree,
-        from: rangeFor(comparedFiles()[0]).from,
-        to: range.to as string,
+        from: hashIn(rangeFor(comparedFiles()[0]).from),
+        to: hashIn(range.to as string),
         files: paths,
         changed: paths,
         message: props.message,
@@ -1941,19 +1961,70 @@ export function CommitFiles(props: {
   };
 }
 
-/** A commit's message, then its hash, author and date: under its files, in the Log and in Push. */
-export function CommitDetails(props: { commit: LogCommit }): Node {
-  const { commit } = props;
+/** The most commits whose details show at once, as IntelliJ's (from memory, a claim). */
+const DETAILS_AT_MOST = 50;
+
+/**
+ * Each commit's message, then its hash, author and date: under their files, in the Log and in Push.
+ */
+export function CommitDetails(props: { commits: readonly LogCommit[] }): Node {
+  const { commits } = props;
+  const more = commits.length - DETAILS_AT_MOST;
   return (
     <div class="playground-log__details cerebro-selectable">
-      <p class="playground-log__details-subject">{commit.subject}</p>
-      {commit.body === '' ? null : <p class="playground-log__details-body">{commit.body}</p>}
-      <p class="playground-log__details-signature">{signature(commit)}</p>
+      {commits.slice(0, DETAILS_AT_MOST).map((commit) => (
+        <div class="playground-log__details-commit">
+          <p class="playground-log__details-subject">{commit.subject}</p>
+          {commit.body === '' ? null : <p class="playground-log__details-body">{commit.body}</p>}
+          <p class="playground-log__details-signature">{signature(commit)}</p>
+        </div>
+      ))}
+      {more > 0 ? (
+        <p class="playground-log__details-signature">{`${String(more)} more ${more === 1 ? 'commit' : 'commits'}`}</p>
+      ) : null}
     </div>
   );
 }
 
-/** The selected commit's changed files, then its details. */
+/**
+ * The files several commits changed together, given newest first, as IntelliJ's Log shows those
+ * selected: each from before the first that changed it to after the last. Of commits that don't
+ * follow one another, the host makes the two sides (`git.zippedRange`), as it does for their patch.
+ */
+export function SeveralCommitsFiles(
+  props: Omit<Parameters<typeof CommitFiles>[0], 'range' | 'message'> & {
+    commits: readonly LogCommit[];
+  },
+) {
+  const { commits, ...rest } = props;
+  const range = signal(lineRange(commits));
+  const failed = signal<string | undefined>(undefined);
+  if (!range.peek()) {
+    props.host
+      .request('git.zippedRange', {
+        path: props.worktree,
+        hashes: commits.map((commit) => commit.hash).reverse(),
+      })
+      .then(
+        (zipped) => {
+          const { from, to } = zipped as { from: string; to: string };
+          range.set({ from: treeRevision(from), to: treeRevision(to) });
+        },
+        (error: unknown) => {
+          failed.set((error as Error).message);
+        },
+      );
+  }
+  // Their patch's message: Create Patch…'s, of the commits.
+  const message = commits.map((commit) => commit.subject).join('\n');
+  return () => {
+    const between = range.get();
+    if (between) return <CommitFiles {...rest} range={between} message={message} />;
+    return <p class="playground-project__empty">{failed.get() ?? ''}</p>;
+  };
+}
+
+/** The selected commit's changed files, or the selected ones', then their details. */
 export function CommitPane(props: {
   services: MenuServices;
   log: Log;
@@ -1962,16 +2033,38 @@ export function CommitPane(props: {
   open: (tab: Tab, chain?: readonly string[]) => void;
 }) {
   const { log } = props;
-  // The selected commit's hash while the Log has it: none once it's gone, read again (after Undo
-  // Commit, say), and the same as more are loaded, so its files aren't made again.
+  // The selected commits' hashes while the Log has them: none once they're gone, read again (after
+  // Undo Commit, say), and the same as more are loaded, so their files aren't made again.
   const shown = computed(() => {
-    const hash = log.model.selected;
-    return log.commits.get().some((commit) => commit.hash === hash) ? hash : undefined;
+    const { model } = log;
+    const hashes =
+      model.selection.size > 1
+        ? model.selectedNodes.map((commit) => commit.hash)
+        : [model.selected];
+    const there = new Set(log.commits.get().map((commit) => commit.hash));
+    return hashes.filter((hash) => hash !== undefined && there.has(hash)).join(' ');
   });
   return () => {
-    const hash = shown.get();
-    const commit = hash === undefined ? undefined : log.commit(hash);
+    const hashes = shown.get().split(' ');
+    const commits = hashes.flatMap((one) => log.commit(one) ?? []);
+    const [commit] = commits;
     if (!commit) return <p class="playground-project__empty">No commits selected</p>;
+    if (commits.length > 1) {
+      return [
+        <SeveralCommitsFiles
+          services={props.services}
+          host={props.host}
+          worktree={props.worktree}
+          commits={commits}
+          label={`Changes in ${String(commits.length)} commits`}
+          empty="No changes"
+          open={props.open}
+          affected={() => log.affected()}
+        />,
+        <CommitDetails commits={commits} />,
+      ];
+    }
+    const { hash } = commit;
     return [
       <CommitFiles
         services={props.services}
@@ -1985,7 +2078,7 @@ export function CommitPane(props: {
         affected={() => log.affected()}
         message={messageOf(commit)}
       />,
-      <CommitDetails commit={commit} />,
+      <CommitDetails commits={[commit]} />,
     ];
   };
 }
@@ -2627,8 +2720,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
     commands.register({
       id,
       label,
-      enabled: (context) =>
-        having(context, before).length > 0 && filesOf(context)?.range().to !== undefined,
+      enabled: (context) => having(context, before).length > 0 && ofCommit(context),
       run: (context) => {
         const files = filesOf(context) as FileTarget;
         const paths = having(context, before).map((change) => change.path);
@@ -2683,7 +2775,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
   commands.register({
     id: 'log.files.openRepositoryVersion',
     label: 'Open Repository Version',
-    enabled: (context) => chosenAtCommit(context) && there(context).length > 0,
+    enabled: (context) => chosenAtCommit(context) && ofCommit(context) && there(context).length > 0,
     run: (context) => {
       const files = filesOf(context) as FileTarget;
       for (const { path } of there(context)) {

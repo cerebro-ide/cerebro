@@ -233,6 +233,26 @@ describe('Push', () => {
     );
   });
 
+  it('shows what the commits selected changed together, and each’s message', async () => {
+    const files = () => texts('.playground-push__files .playground-change');
+    git.outgoing = {
+      ...git.outgoing,
+      commits: [commit('Third', 'Second-hash'), commit('Second', 'First-hash'), commit('First')],
+    };
+    commands.execute('vcs.push');
+    await dialog();
+    const rows = () => [...document.querySelectorAll<HTMLElement>('.playground-push__commit')];
+    await userEvent.click(rows()[0] as HTMLElement);
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(rows()[1] as HTMLElement);
+    await userEvent.keyboard('{/Shift}');
+    await expect.poll(files).toEqual(['First-hash..Third-hash.ts']);
+    expect(texts('.playground-push__files .playground-log__details-subject')).toEqual([
+      'Third',
+      'Second',
+    ]);
+  });
+
   it('says there’s nothing selected for a new branch with no commits of its own', async () => {
     git.outgoing = { ...git.outgoing, isNew: true, commits: [] };
     commands.execute('vcs.push');

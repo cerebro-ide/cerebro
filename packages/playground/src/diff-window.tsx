@@ -38,6 +38,7 @@ import { setupBlame, type AnnotationActions } from './blame.js';
 import {
   comparedName,
   FileDiff,
+  isTree,
   setupDiffViewer,
   revisionName,
   serverAsks,
@@ -72,6 +73,7 @@ export function titleOf(spec: DiffSpec): string {
   const compared = comparedName(range, spec.path);
   if (compared !== undefined) return compared;
   if (range.to === undefined) return `${name} (${revisionName(range.from)})`;
+  if (isTree(range.to)) return `${name} (several commits)`;
   return `${name} (${range.from.slice(0, 8)}..${range.to.slice(0, 8)})`;
 }
 
