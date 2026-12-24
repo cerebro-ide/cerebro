@@ -81,7 +81,7 @@ describe('Parameter Info', () => {
   });
 
   it('shows on its keys, above the caret, follows the caret, and goes outside the call or on Escape', async () => {
-    const ask = vi.fn<AskSignatures>(({ line, column }) =>
+    const ask = vi.fn<AskSignatures>((_text, { line, column }) =>
       Promise.resolve(line === 4 && column >= 4 && column <= 8 ? ADD : null),
     );
     const root = mount({ document: new EditorDocument(TEXT), parameterInfo: ask });
@@ -90,7 +90,7 @@ describe('Parameter Info', () => {
       '{Control>}{Home}{/Control}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Control>}p{/Control}',
     );
     // Outside a call: nothing.
-    await expect.poll(() => ask).toHaveBeenCalledWith({ line: 4, column: 0 });
+    await expect.poll(() => ask).toHaveBeenCalledWith(TEXT, { line: 4, column: 0 });
     expect(info(root)).toBeNull();
     for (let n = 0; n < 7; n++) await userEvent.keyboard('{ArrowRight}');
     await userEvent.keyboard('{Control>}p{/Control}');
@@ -103,7 +103,7 @@ describe('Parameter Info', () => {
     );
     // It asks again as the caret moves, and goes once the caret's out of the call.
     await userEvent.keyboard('{ArrowRight}');
-    await expect.poll(() => ask).toHaveBeenLastCalledWith({ line: 4, column: 8 });
+    await expect.poll(() => ask).toHaveBeenLastCalledWith(TEXT, { line: 4, column: 8 });
     expect(info(root)).not.toBeNull();
     await userEvent.keyboard('{ArrowRight}');
     await expect.poll(() => info(root)).toBeNull();
@@ -144,7 +144,10 @@ describe('Parameter Info', () => {
     await userEvent.keyboard('add(');
     expect(document.text.get().toString()).toBe('add()');
     await expect.poll(() => info(root), { timeout: PARAMETERS_AFTER * 3 }).not.toBeNull();
-    expect(ask).toHaveBeenLastCalledWith({ line: 0, column: 4 });
+    expect(ask).toHaveBeenLastCalledWith('add()', { line: 0, column: 4 });
+    // As it shows, asked with what was just typed, not the text before it.
+    await userEvent.keyboard('1');
+    expect(ask).toHaveBeenLastCalledWith('add(1)', { line: 0, column: 5 });
   });
 
   it('stays hidden after Escape, though a , was typed while it showed', async () => {
