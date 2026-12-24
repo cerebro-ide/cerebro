@@ -206,6 +206,33 @@ describe('typos', () => {
     await expect.poll(() => root.querySelector('.cerebro-problems__ok')).not.toBeNull();
   });
 
+  it('are counted where no language server answers, with no tick when there are none', async () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const doc = new EditorDocument('// fuzzle\n');
+    const handle = render(
+      () => (
+        <CodeEditor
+          path="a.ts"
+          document={doc}
+          typos={() => zz}
+          problems={() => Promise.resolve(null)}
+        />
+      ),
+      container,
+    );
+    cleanup = () => {
+      handle.dispose();
+      container.remove();
+    };
+    const root = container.querySelector('.cerebro-editor-code')?.shadowRoot as ShadowRoot;
+    const corner = () => root.querySelector<HTMLElement>('.cerebro-problems');
+    await expect.poll(() => corner()?.hidden).toBe(false);
+    expect(corner()?.textContent).toBe('1');
+    doc.edit([{ from: 0, to: '// fuzzle'.length, insert: '' }]);
+    await expect.poll(() => corner()?.hidden).toBe(true);
+  });
+
   it.each([
     ['a diff', DiffEditor],
     ['a unified diff', UnifiedDiffEditor],

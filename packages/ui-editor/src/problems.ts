@@ -303,13 +303,14 @@ export function problemIcon(severity: 'error' | 'warning' | 'weak'): SVGSVGEleme
 /**
  * IntelliJ's inspection widget, in the editor's top right corner: the count of errors and of
  * warnings (weak ones counted with them), then of typos, or a tick for none, and arrows to the previous and next.
- * Not shown before the first answer.
+ * Not shown before the first answer, but for typos, which aren't a language server's.
  */
 const widget = (onShow: (() => void) | undefined) =>
   ViewPlugin.define((view) => {
     const element = document.createElement('div');
     element.className = 'cerebro-problems';
     element.hidden = true;
+    let answered = false;
     view.dom.append(element);
     const arrow = (forward: boolean) => {
       const button = document.createElement('button');
@@ -370,9 +371,11 @@ const widget = (onShow: (() => void) | undefined) =>
     return {
       update(update: ViewUpdate) {
         const effects = update.transactions.flatMap((tr) => tr.effects);
-        const answered = effects.some((e) => e.is(setProblems));
-        if (answered) element.hidden = false;
-        if (answered || typosOf(update.startState) !== typosOf(update.state)) draw(update.state);
+        const answer = effects.some((e) => e.is(setProblems));
+        answered ||= answer;
+        const typos = typosOf(update.state);
+        element.hidden = !answered && typos.length === 0;
+        if (answer || typosOf(update.startState) !== typos) draw(update.state);
       },
       destroy() {
         element.remove();
