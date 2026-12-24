@@ -29,7 +29,7 @@ async function start(app = true) {
     } as unknown as NonNullable<Window['cerebro']>;
   }
   vi.resetModules();
-  const { editorOnly, setupViewing } = await import('../src/viewing.js');
+  const { barHidden, editorOnly, setupViewing } = await import('../src/viewing.js');
   const services: MenuServices = {
     commands: new CommandRegistry(),
     menus: new MenuRegistry(),
@@ -39,12 +39,14 @@ async function start(app = true) {
   tools.register({ id: 'project', title: 'Project', anchor: 'left' });
   tools.show('project');
   setupViewing(services, tools);
-  const labels = () =>
+  const items = () =>
     visibleEntries(services, 'main/view/appearance').map((e) =>
       'label' in e ? displayText(e.label) : '-',
     );
+  /** The modes, before the bars. */
+  const labels = () => items().slice(0, items().indexOf('-'));
   const run = (id: string) => services.commands.execute(`view.${id}`);
-  return { editorOnly, tools, labels, run };
+  return { barHidden, commands: services.commands, editorOnly, items, tools, labels, run };
 }
 
 beforeEach(() => {
@@ -131,6 +133,23 @@ describe('View → Appearance', () => {
     run('fullScreen');
     await expect.poll(() => logged.mock.calls).toEqual([['Filling the screen failed', refused]]);
     logged.mockRestore();
+  });
+
+  it('hides the tool window bars and the status bar, each on its own, kept as settings', async () => {
+    const { barHidden, commands, items, run } = await start(false);
+    const { globalSettings: kept } = await import('../src/settings.js');
+    expect(items().slice(-2)).toEqual(['Tool Window Bars', 'Status Bar']);
+    const hidden = () => [barHidden('stripes'), barHidden('footer')];
+    expect(hidden()).toEqual([false, false]);
+    run('statusBar');
+    expect(hidden()).toEqual([false, true]);
+    expect(commands.isChecked('view.statusBar')).toBe(false);
+    expect(kept.get('appearance.statusBar')).toBe(false);
+    run('toolWindowBars');
+    expect(hidden()).toEqual([true, true]);
+    run('statusBar');
+    run('toolWindowBars');
+    expect(hidden()).toEqual([false, false]);
   });
 
   it('has the text as wide as 120 columns of the editor’s font', async () => {

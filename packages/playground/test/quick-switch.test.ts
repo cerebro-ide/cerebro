@@ -62,7 +62,9 @@ describe('Quick Switch Scheme', () => {
     await expect.poll(() => globalSettings.get('keymap')).toBe('vscode');
     services.commands.execute('view.quickSwitch');
     await userEvent.keyboard('3');
-    await expect.poll(() => shown()[1]).toEqual(['Enter Distraction Free Mode']);
+    await expect
+      .poll(() => shown()[1])
+      .toEqual(['Enter Distraction Free Mode', '✓ Tool Window Bars', '✓ Status Bar']);
     // Its choices are the popup's alone.
     expect(services.commands.isEnabled('quickSwitch/keymap/vscode')).toBe(false);
   });

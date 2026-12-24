@@ -26,6 +26,8 @@ export interface ShellLayoutProps {
    * still show. Read reactively.
    */
   only?: () => 'editor' | 'bare' | undefined;
+  /** Whether the stripes, or the footer, are hidden though the rest shows. Read reactively. */
+  hides?: (part: 'stripes' | 'footer') => boolean;
   /** Above everything, full width: the main toolbar and menu bar. */
   header?: () => Child;
   /** Below everything, full width: the status bar. */
@@ -127,7 +129,11 @@ export function ShellLayout(props: ShellLayoutProps): Node {
         </div>
         <Stripe ctx={ctx} side="right" />
       </div>
-      {props.footer && <div class="cerebro-shell__footer">{props.footer()}</div>}
+      {props.footer && (
+        <div class="cerebro-shell__footer" hidden={() => props.hides?.('footer') === true}>
+          {props.footer()}
+        </div>
+      )}
     </div>
   );
 }
@@ -148,7 +154,7 @@ function Stripe(props: { ctx: Context; side: Side }): Node {
       aria-label={`${side} tool windows`}
       aria-orientation="vertical"
       data-side={side}
-      hidden={() => ctx.drag.id === undefined && empty()}
+      hidden={() => ctx.props.hides?.('stripes') === true || (ctx.drag.id === undefined && empty())}
     >
       <StripeGroup ctx={ctx} {...primary} />
       <StripeGroup ctx={ctx} {...secondary} />

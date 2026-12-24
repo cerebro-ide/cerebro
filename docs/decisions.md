@@ -4922,8 +4922,10 @@ Claude's, open to change.
   Theme, Keymap and View Mode, numbered, what's in use checked. Its words and order are from memory, a
   claim; IntelliJ's code style and editor colour schemes aren't there, as Cerebro has none. Ctrl+`
   was Dark Theme's until there was this; Dark Theme keeps its keys in VS Code's keymaps.
-- **Not yet:** Presentation and Compact modes; showing the status
-  bar, the stripes or the toolbar each on its own.
+- **Tool Window Bars and Status Bar** (added 2026-12-24), under the modes and in Settings →
+  Appearance: each hidden or shown on its own, as WebStorm's (their names from memory, a claim). With
+  the bars hidden the tool windows open by their keys and from the menu.
+- **Not yet:** Presentation and Compact modes; hiding the toolbar, which is the window's title bar.
 
 ## The editor's tabs, as Settings say (2026-12-23)
 

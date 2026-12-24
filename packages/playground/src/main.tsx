@@ -160,7 +160,7 @@ import { ChatView, chooseView, showChat, showTerminal, viewOf } from './chat.js'
 import { agentLabels, agentSessions, sessionOf, type SessionGroup } from './agents.js';
 import { onReformat } from './reformatters.js';
 import { setupQuickSwitch } from './quick-switch.js';
-import { editorOnly, setupViewing } from './viewing.js';
+import { barHidden, editorOnly, setupViewing } from './viewing.js';
 import { setupEditorTabs, shownTip, shownTitle } from './editor-tabs.js';
 import { sessionHistory, showPast, showPrompt } from './session-history.js';
 import {
@@ -3223,6 +3223,7 @@ render(
     <ShellLayout
       layout={layout}
       only={editorOnly}
+      hides={barHidden}
       content={(id) => <Content id={id} />}
       editor={() => (
         <EnvironmentEditors

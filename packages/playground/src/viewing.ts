@@ -1,10 +1,11 @@
 // WebStorm's viewing modes, in View → Appearance, by its documentation ("IDE viewing modes"): Full
-// Screen, Distraction Free (the editor alone, its text in the middle) and Zen, both at once.
+// Screen, Distraction Free (the editor alone, its text in the middle) and Zen, both at once. And the
+// tool window bars and the status bar, each shown or not.
 
 import type { ToolWindows } from '@cerebro-ide/layout';
 import { effect, signal } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
-import { globalSettings } from './settings.js';
+import { globalSettings, save } from './settings.js';
 
 /** View → Appearance: the modes. */
 export const APPEARANCE_MENU = 'main/view/appearance';
@@ -18,6 +19,20 @@ const fullScreen = signal(false);
 /** What of the window shows with the editor alone, for the shell; undefined when all of it does. */
 export const editorOnly = (): 'editor' | 'bare' | undefined =>
   alone.get() === null ? undefined : fullScreen.get() ? 'bare' : 'editor';
+
+/** The parts of the window hidden by themselves, by the settings that show them. */
+const BARS = {
+  stripes: {
+    setting: 'appearance.toolWindowBars',
+    id: 'toolWindowBars',
+    label: 'Tool Window Bars',
+  },
+  footer: { setting: 'appearance.statusBar', id: 'statusBar', label: 'Status Bar' },
+} as const;
+
+/** Whether a part of the window is hidden, for the shell. */
+export const barHidden = (part: keyof typeof BARS): boolean =>
+  globalSettings.get(BARS[part].setting) === false;
 
 /** How wide the text is in the middle, in columns: WebStorm's Hard wrap at, 120 by default. */
 const COLUMNS = 120;
@@ -82,6 +97,18 @@ export function setupViewing({ commands, menus }: MenuServices, tools: ToolWindo
         fill(on);
       },
     );
+  }
+  for (const { setting, id, label } of Object.values(BARS)) {
+    commands.register({
+      id: `view.${id}`,
+      label,
+      checked: () => globalSettings.get(setting) === true,
+      run: () => {
+        globalSettings.layers.global.set(setting, globalSettings.get(setting) !== true);
+        save(globalSettings, ['global']);
+      },
+    });
+    menus.contribute({ menu: APPEARANCE_MENU, item: { command: `view.${id}` }, group: 'b-bars' });
   }
   menus.contribute({
     menu: 'main/view',

@@ -76,6 +76,22 @@ registry.register({
   beside: 'appearance.theme',
 });
 registry.register({
+  id: 'appearance.toolWindowBars',
+  title: 'Show tool window bars',
+  page: 'appearance',
+  type: 'boolean',
+  default: true,
+  scopes: ['global'],
+});
+registry.register({
+  id: 'appearance.statusBar',
+  title: 'Show status bar',
+  page: 'appearance',
+  type: 'boolean',
+  default: true,
+  scopes: ['global'],
+});
+registry.register({
   id: 'appearance.displayScale',
   title: 'Display scale',
   description: 'How large the app draws. Auto follows the system. Applies when the app restarts.',
