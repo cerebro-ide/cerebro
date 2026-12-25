@@ -90,7 +90,15 @@ import {
   type FileNode,
 } from './project.js';
 import { fileStatusClass } from './file-status.js';
-import { askProblems, hasErrors, ProblemsView, setupProblems } from './problems.js';
+import {
+  askProblems,
+  hasErrors,
+  ProblemsTabs,
+  ProblemsView,
+  setupProblems,
+  showProblemsTab,
+} from './problems.js';
+import { setupProjectErrors } from './project-errors.js';
 import { fileManagerLabel, fileManagerName, setupSelectIn } from './select-in.js';
 import { CommitTabs, CommitWindow, setupShelf, showCommitTab } from './shelf.js';
 import { fetchingRemote, pushing, setupPush } from './push.js';
@@ -1004,6 +1012,10 @@ setupStackTrace(services, () => {
 });
 setupInspectCode(services, (found) => {
   inFindWindow(found, false);
+});
+setupProjectErrors(services, () => {
+  showProblemsTab('project');
+  layout.toolWindows.show('problems');
 });
 /** Find Usages: in the Find window, or why there are none, at the caret. */
 const findUsages = async (name: string, asked: Asked) => {
@@ -3251,6 +3263,7 @@ function Code(props: { path: string; env: string }) {
                       soFar,
                     ),
                   onShowProblems: () => {
+                    showProblemsTab('file');
                     layout.toolWindows.show('problems');
                   },
                 }
@@ -3668,6 +3681,8 @@ render(
           <GitTabs services={services} />
         ) : id === 'todo' ? (
           <TodoTabs />
+        ) : id === 'problems' ? (
+          <ProblemsTabs file={() => editor()?.activeGroup.active} />
         ) : id === 'find' ? (
           <FindTabs
             contextMenu={(event, tab) => {

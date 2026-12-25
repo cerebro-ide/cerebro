@@ -267,6 +267,27 @@ describe('problems', () => {
   });
 });
 
+describe('a file’s problems asked for once, of many', () => {
+  it('leave it closed in its server, unless it was open', async () => {
+    const closed = () =>
+      readFileSync(log, 'utf8')
+        .split('\n')
+        .filter((line) => line.includes('textDocument/didClose'))
+        .map((line) => (JSON.parse(line) as { params: unknown }).params);
+    for (const mode of ['pulls', 'pushes']) {
+      rmSync(log, { force: true });
+      const servers = pool([fake(mode)]);
+      await servers.problems(root, file);
+      expect(await servers.problems(root, file, true)).toHaveLength(1);
+      const other = { path: `${root}/once.fake`, text: 'o' };
+      expect(await servers.problems(root, other, true)).toHaveLength(1);
+      await expect.poll(closed).toEqual([{ textDocument: { uri: uriOf(other.path) } }]);
+      // Asked again, it's opened again.
+      expect(await servers.problems(root, other, true)).toHaveLength(1);
+    }
+  });
+});
+
 describe('files changed on disk', () => {
   /** The params of what the fake server was sent by `method`, in order. */
   const sent = (method: string) =>

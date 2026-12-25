@@ -73,8 +73,20 @@ export function problemsOf(
   text: string,
 ): Promise<readonly Problem[] | null> {
   const file = { worktree, path, text };
-  const server = host.request('lsp.problems', file) as Promise<Problem[] | null>;
+  const server = serverProblems(host, worktree, path, text);
   return withLinter(host.request.bind(host), file, server, () => undefined);
+}
+
+/** A file's problems as its language server alone tells them: of one of many, not kept open there. */
+export function serverProblems(
+  host: Host,
+  worktree: string,
+  path: string,
+  text: string,
+): Promise<readonly Problem[] | null> {
+  return host.request('lsp.problems', { worktree, path, text, once: true }) as Promise<
+    Problem[] | null
+  >;
 }
 
 /** The lines problems are on, each once, with what they say. */

@@ -555,7 +555,11 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     servers.highlights(text(params, 'worktree'), fileOf(params), placeOf(params)),
   );
   connection.onRequest('lsp.problems', (params) =>
-    servers.problems(text(params, 'worktree'), fileOf(params)),
+    servers.problems(
+      text(params, 'worktree'),
+      fileOf(params),
+      (params as { once?: unknown }).once === true,
+    ),
   );
   connection.onRequest('lsp.hover', (params) =>
     servers.hover(text(params, 'worktree'), fileOf(params), placeOf(params)),

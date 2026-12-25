@@ -344,7 +344,9 @@ describe('language servers', () => {
     }
     expect(servers.markers).toHaveBeenCalledWith('/w', { path: '/w/b.ts', text: 'x' });
     expect(await ui.request('lsp.problems', file)).toBeNull();
-    expect(servers.problems).toHaveBeenCalledWith('/w', { path: '/w/b.ts', text: 'x' });
+    expect(servers.problems).toHaveBeenCalledWith('/w', { path: '/w/b.ts', text: 'x' }, false);
+    await ui.request('lsp.problems', { ...file, once: true });
+    expect(servers.problems).toHaveBeenLastCalledWith('/w', { path: '/w/b.ts', text: 'x' }, true);
     expect(await ui.request('lsp.contextActions', { ...file, line: 1, column: 0 })).toEqual([]);
     expect(await ui.request('lsp.hover', { ...file, line: 0, column: 2 })).toBeNull();
     expect(servers.hover).toHaveBeenCalledWith(

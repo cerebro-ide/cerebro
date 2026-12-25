@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { userEvent } from 'vitest/browser';
 import { diffSource, type EditorDocument } from '@cerebro-ide/ui-editor';
 import { SHOW_DELAY } from '@cerebro-ide/ui-tooltip';
+import { fileProblems } from '../src/problems.js';
 import { keepEncoding } from '../src/chosen-encodings.js';
 import { bookmarkAt, bookmarkMarks, bookmarksOf, toggleBookmark } from '../src/bookmarks.js';
 import { allDiffsTab, blankDiffTab, diffTab, revisionTab } from '../src/tab-ids.js';
@@ -1315,6 +1316,27 @@ describe('a commit’s checks', () => {
       await userEvent.click(stripe('find'));
     } finally {
       for (const method of ['git.changes', 'lsp.problems', 'fs.read']) answers.delete(method);
+    }
+  });
+
+  it('are asked of every file by Check Project for Errors, in the Problems window', async () => {
+    answers.set('git.files', ['src/broken.ts']);
+    const at = { line: 0, column: 0 };
+    answers.set('lsp.problems', [{ from: at, to: at, severity: 'error', message: 'Broken.' }]);
+    fileReads('/r/src/broken.ts', 'let a;\n');
+    try {
+      await doubleShift();
+      await userEvent.keyboard('Check Project for Errors');
+      await expect.poll(popupItems).toContain('Check Project for Errors');
+      await userEvent.keyboard('{Enter}');
+      const shown = () =>
+        document.querySelector('.cerebro-tool-window[data-id="problems"]')?.textContent;
+      await expect.poll(shown).toContain('Broken.');
+      expect(shown()).toContain('Project Errors 1');
+      await userEvent.click(stripe('problems'));
+    } finally {
+      for (const method of ['git.files', 'lsp.problems', 'fs.read']) answers.delete(method);
+      fileProblems.delete('/r/src/broken.ts');
     }
   });
 });
