@@ -20,7 +20,7 @@ Begun 2026-12-25, with the Chat view and the board.
 - **An item of several parts** has a design of its own, `design-<name>.md`, linked from here.
 - **An item goes when it's built or turned down.** What lasts of it goes to `decisions.md`, or to a comment
   in the code where it's local.
-- Numbers aren't used again. The code is as of `ee36ad2b`.
+- Numbers aren't used again. The code is as of `ee36ad2b`, unless an item says otherwise.
 
 ## 1. A session's changes in its tab, in place of the Agent Changes window
 
@@ -100,4 +100,46 @@ Begun 2026-12-25, with the Chat view and the board.
      it's the number you chose, and the only one documented for every size.
   2. For a model with no setting, show the documented default? **Yes,** with "by default" in the tooltip, as
      it can change with a version of Claude Code.
+- **Status:** proposed.
+
+## 5. The Markdown preview runs ahead of its editor
+
+- **Ido (2026-12-25):** "sync scroll in markdown side by side view isn't working properly".
+- **Kind:** a bug, since the preview first followed the editor (`c89d006c`, 2026-11-13). To show it: scroll
+  a long Markdown file in Editor and Preview, in several steps. The preview is soon at its end, and stays.
+- **Now** (measured in the browser tests' Chromium, at `915e30ec`: an editor beside its preview, scrolled to
+  its end in 40 steps): in 30 short parts of plain prose, the preview was at its end with the editor a
+  quarter of the way down, and 31 of the 40 steps didn't move it.
+- **Why:** `follow` (`markdown-preview.tsx`) measures the blocks from
+  `body.getBoundingClientRect().top - container.scrollTop`. The body's top has already moved by the scroll,
+  so it's counted twice, and each step adds what's scrolled so far. The first scroll from the top is right,
+  which is all the test does ("shows the editor's top line's block at its top").
+- **Proposed:** measured from the body's top alone. Tried in a copy: the preview was at 25%, 49%, 74% and
+  98% with the editor at 25%, 50%, 75% and its end, and the 20 tests of `markdown.test.tsx` passed. The
+  test to add scrolls twice.
+- **Question:** build it now? **Yes:** it's one line and a test.
+- **Status:** proposed.
+
+## 6. The Markdown preview in long blocks, and scrolled itself
+
+- **Ido (2026-12-25):** as in 5. What's left once 5 is fixed; that it's part of the remark is Claude's
+  reading.
+- **Kind:** two bugs, and a change of design (the last). It adds to the decision "A Markdown file's preview".
+- **Now** (measured as in 5, with 5 fixed):
+  - **A file's last block isn't followed.** Ending in a table of 60 rows, the preview stopped 1,630 pixels
+    before its end; in a list of 60, 876. `follow` takes the last block to end at a line no file has, so
+    the preview stays at the block's start.
+  - **A long line wrapped in the editor makes it jump.** The editor tells its top line alone, not how far
+    into it: 24 of 40 steps didn't move the preview, and one moved it 834 pixels, more than its height. Only
+    with Soft-Wrap on, which is off to start with.
+  - **Scrolling the preview doesn't move the editor.** It was built one way, as IntelliJ's is by the
+    decision.
+- **Proposed:**
+  - the last block ends at the file's last line, and with the editor at its end, the preview is at its own;
+  - the editor tells how far into its top line it is, and the preview follows within the line;
+  - scrolling the preview moves the editor to what's at the preview's top. Only the side under the pointer,
+    or with the keyboard, leads, so the two don't push each other.
+- **Question:** should the preview move the editor too? **Yes:** it's what side by side leads one to expect,
+  though it's more than the decision has from IntelliJ.
+- **Depends on:** 5.
 - **Status:** proposed.
