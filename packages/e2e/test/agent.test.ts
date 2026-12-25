@@ -424,7 +424,11 @@ describe('the agent', () => {
     // With a change since in the way, nothing is.
     appendFileSync(join(repo, 'agent.txt'), 'and by you\n');
     await button.click();
-    await page.locator('.cerebro-dialog', { hasText: 'Nothing Was Rolled Back' }).waitFor();
+    // Local History's snapshots around it are slow on CI's Windows: 5.8 s in all, in a run where
+    // others took up to 7.6 s (measured, #618).
+    await page
+      .locator('.cerebro-dialog', { hasText: 'Nothing Was Rolled Back' })
+      .waitFor({ timeout: 15_000 });
     await page.locator('.cerebro-dialog__button', { hasText: 'OK' }).click();
     expect(existsSync(join(repo, 'agent.txt'))).toBe(true);
     writeFileSync(join(repo, 'agent.txt'), 'written by the agent\n');

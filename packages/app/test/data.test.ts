@@ -2,11 +2,25 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { EARLIER_NAME, moveData, moveEarlierData } from '../src/data.js';
+import { EARLIER_NAME, moveData, moveEarlierData, useDevData } from '../src/data.js';
 
 const folders = vi.hoisted(() => ({ appData: '', userData: '' }));
+/** What's told of a window made. */
+const made = vi.hoisted(() => ({
+  listener: undefined as ((event: unknown, window: unknown) => void) | undefined,
+}));
 vi.mock('electron', () => ({
-  app: { getPath: (name: 'appData' | 'userData') => folders[name] },
+  app: {
+    name: 'Cerebro IDE',
+    getPath: (name: 'appData' | 'userData') => folders[name],
+    setPath: (name: 'userData', path: string) => {
+      folders[name] = path;
+    },
+    on: (event: string, listener: unknown) => {
+      expect(event).toBe('browser-window-created');
+      made.listener = listener as typeof made.listener;
+    },
+  },
 }));
 
 /** A folder for a test, and a data folder in it holding a file. */
@@ -60,6 +74,24 @@ describe('the data folder', () => {
     );
     said.mockRestore();
     expect(read('Cerebro')).toBe('kept');
+  });
+
+  it('is another beside it for a copy run from its sources, whose windows say so', () => {
+    folders.appData = '/data';
+    useDevData();
+    expect(folders.userData).toBe(join('/data', 'Cerebro IDE Dev'));
+    let titled: ((event: { preventDefault: () => void }, title: string) => void) | undefined;
+    const setTitle = vi.fn();
+    made.listener?.(undefined, {
+      on: (_event: string, listener: typeof titled) => {
+        titled = listener;
+      },
+      setTitle,
+    });
+    const preventDefault = vi.fn();
+    titled?.({ preventDefault }, 'cerebro');
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(setTitle).toHaveBeenCalledWith('cerebro (Dev)');
   });
 
   it('moves from the system’s folder for applications’ data, to the app’s own', () => {

@@ -24,7 +24,7 @@ import { installDisplayScale, zoomFor } from './display.js';
 import { installHosts, type Hosts } from './host.js';
 import { handle } from './ipc.js';
 import { allowCallStacks, logPage, PAGE_LOG, writeLog } from './log.js';
-import { moveEarlierData } from './data.js';
+import { moveEarlierData, useDevData } from './data.js';
 import { keepDumps } from './dumps.js';
 import { installMenu } from './menu.js';
 import { installPasswords, PasswordStore } from './passwords.js';
@@ -300,13 +300,25 @@ export function installProjects(
  * Starts the app: at the display scale chosen, the project CEREBRO_REPO names, else the projects
  * open when it last quit, else the Welcome window; on macOS the application menu from the page,
  * and when re-activated without windows, the same again. `userData` replaces the folder the app
- * keeps its data in.
+ * keeps its data in. One copy runs on a data folder: another started on it shows the first's window.
  */
 export function start(userData = process.env['CEREBRO_USER_DATA']): void {
   // Somewhere else for the app's data, such as a throwaway folder for end-to-end tests; else its
-  // own, moved from the earlier name's.
+  // own, moved from the earlier name's; else, run from its sources, a folder for that.
   if (userData) app.setPath('userData', userData);
-  else moveEarlierData();
+  else if (app.isPackaged) moveEarlierData();
+  else useDevData();
+  // After the move, which is only to an empty folder: the lock is kept in it.
+  if (!app.requestSingleInstanceLock()) {
+    console.log(`${app.name} is already running on this data: its window is shown.`);
+    app.quit();
+    return;
+  }
+  app.on('second-instance', () => {
+    const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    if (window?.isMinimized()) window.restore();
+    window?.focus();
+  });
   const dumps = process.env['CEREBRO_DUMPS'];
   if (dumps) keepDumps(dumps);
   // Before the app is ready: Chromium fixes the scale when it starts.

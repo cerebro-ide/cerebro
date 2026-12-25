@@ -1,3 +1,4 @@
+import { spawn as spawnPty } from 'node-pty';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BUFFER_LIMIT, defaultShell, Terminals, type Pty } from '../src/index.js';
 
@@ -59,16 +60,39 @@ describe('terminals', () => {
     expect(spawn).toHaveBeenLastCalledWith('claude', ['--continue'], expect.anything());
   });
 
-  it('adds to the host’s environment, without Electron’s or a Claude Code session’s', () => {
+  it('adds to the host’s environment, without Electron’s, a Claude Code session’s or its own', () => {
     vi.stubEnv('ELECTRON_RUN_AS_NODE', '1');
     vi.stubEnv('CLAUDECODE', '1');
+    vi.stubEnv('CEREBRO_REPO', '/r');
     const { terminals, spawn } = setup();
-    terminals.open({ ...open, env: { EXTRA: 'yes' } });
+    terminals.open({ ...open, env: { EXTRA: 'yes', CEREBRO_AGENT_KEY: 'k' } });
     vi.unstubAllEnvs();
     const env = (spawn.mock.calls[0] as unknown as [string, string[], { env: object }])[2].env;
-    expect(env).toMatchObject({ EXTRA: 'yes', COLORTERM: 'truecolor' });
-    expect(env).toHaveProperty('ELECTRON_RUN_AS_NODE', undefined);
-    expect(env).toHaveProperty('CLAUDECODE', undefined);
+    expect(env).toMatchObject({ EXTRA: 'yes', CEREBRO_AGENT_KEY: 'k', COLORTERM: 'truecolor' });
+    // Not there at all: node-pty gives one that's undefined as the text "undefined".
+    for (const name of ['ELECTRON_RUN_AS_NODE', 'CLAUDECODE', 'CEREBRO_REPO']) {
+      expect(Object.keys(env)).not.toContain(name);
+    }
+  });
+
+  it('leaves them out of what a real terminal’s programs see', async () => {
+    vi.stubEnv('ELECTRON_RUN_AS_NODE', '1');
+    vi.stubEnv('CEREBRO_REPO', '/r');
+    const notify = vi.fn();
+    const seen = `['ELECTRON_RUN_AS_NODE', 'CEREBRO_REPO'].map((name) => typeof process.env[name]).join()`;
+    new Terminals(spawnPty, notify).open({
+      ...open,
+      cwd: process.cwd(),
+      command: process.execPath,
+      args: ['-p', seen],
+    });
+    vi.unstubAllEnvs();
+    await vi.waitFor(() => {
+      const data = notify.mock.calls
+        .filter(([method]) => method === 'terminal.data')
+        .map(([, params]) => (params as { data: string }).data);
+      expect(data.join('')).toContain('undefined,undefined');
+    }, 15_000);
   });
 
   it('sends output in batches, and the exit after the last of it', () => {
