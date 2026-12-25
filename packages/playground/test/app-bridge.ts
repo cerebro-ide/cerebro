@@ -168,6 +168,10 @@ export function installBridge(platform: string, menu: unknown = {}): void {
         words.filter((word) => /^(speling|helo|recieve)$/i.test(word)),
       suggestions: (word: string) => (word === 'helo' ? ['hello', 'help'] : []),
     },
+    plugins: {
+      // None installed from disk.
+      list: () => Promise.resolve([]),
+    },
     shell: {
       reveal: (path: string) => void calls.push(['reveal', path]),
       browse: (address: string) => void calls.push(['browse', address]),

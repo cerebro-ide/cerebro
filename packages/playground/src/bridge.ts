@@ -23,6 +23,19 @@ export interface RecentProject extends Project {
  */
 export type OpenIn = 'this' | 'new';
 
+/** A plugin installed from disk, or in a folder one may be from, as its manifest says. */
+export interface DiskPlugin {
+  /** Dotted by publisher: `acme.clock`. */
+  id: string;
+  name: string;
+  description?: string;
+  version?: string;
+  /** Who makes it. */
+  vendor?: string;
+  /** The address of its script, a module. */
+  script: string;
+}
+
 /** What a diff window shows: a file of a project's worktree, against its last commit or between two. */
 export interface DiffSpec {
   project: string;
@@ -182,6 +195,15 @@ declare global {
         onDocumentAsked(listener: (path: unknown, text: unknown) => void): () => void;
         /** From a project's window: a document's text (null if unread), for its diff windows. */
         documentText(path: string, text: string | null): Promise<void>;
+      };
+      /** The plugins installed from disk (disk-plugins.tsx). */
+      plugins: {
+        list(): Promise<DiskPlugin[]>;
+        /** The plugin in a folder, before it's installed; rejects, saying why, where it isn't one. */
+        read(folder: string): Promise<DiskPlugin>;
+        /** Installs the plugin in a folder, in place of the one with its id. */
+        install(folder: string): Promise<DiskPlugin>;
+        uninstall(id: string): Promise<void>;
       };
       /** Passwords kept by key, encrypted by the system's keychain; null forgets one. */
       passwords: {

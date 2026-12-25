@@ -154,6 +154,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Phase 1 is WebStorm's functionality (2026-11-03)](#phase-1-is-webstorms-functionality-2026-11-03): phase 1 clones IntelliJ's important parts, phase 2 adds AI features, phase 3 reworks the UI/UX from use; change inspection as IntelliJ's, uncommitted only
 - [Copy Path/Reference on a tab (2026-11-03)](#copy-pathreference-on-a-tab-2026-11-03): absolute path, file name, path from the content root, as IntelliJ's submenu
 - [Paste from History and Paste as Plain Text (2026-12-25)](#paste-from-history-and-paste-as-plain-text-2026-12-25): the last 100 texts copied, in WebStorm's chooser; a paste nothing formats
+- [Plugins loaded from disk (2026-12-25)](#plugins-loaded-from-disk-2026-12-25): Install Plugin from Disk…, a folder with a manifest, copied and run in the page as Cerebro's own, asked about first; no isolation
 - [Generate, Override and Implement Methods (2026-12-25)](#generate-override-and-implement-methods-2026-12-25): a class's constructor, accessors and inherited members, written from what TypeScript's server answers
 - [Changing keys on the Keymap page (2026-11-01)](#changing-keys-on-the-keymap-page-2026-11-01): any action's shortcuts, as IntelliJ's page; kept per ready-made keymap
 - [Gutter markers: what a member implements or overrides (2026-10-28)](#gutter-markers-what-a-member-implements-or-overrides-2026-10-28): worked out from the servers' symbols, definitions and implementations; IntelliJ's icons
@@ -1248,8 +1249,7 @@ Milestone 1's plugin registry and first contribution points: views, commands, me
   (see "No UI framework"). Other kinds of views (editor tabs, status bar items) come later.
 - **A failing activation** removes what the plugin added so far, and its entry records the error
   (state `failed`); the others are unaffected.
-- **Not yet:** loading plugins from disk, manifests, versions, permissions, and running plugins in
-  isolation. Plugins are added in code for now.
+- **From disk** too since 2026-12-25: see "Plugins loaded from disk".
 - **More contribution points** (changed 2026-11-04, for Prettier): settings and their pages, a
   file's settings and host, the editor that has the focus (its file, and formatting it as Reformat
   Code does) and a step before files are saved. See "Prettier, the first plugin".
@@ -2004,6 +2004,38 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
     the checks before the commit (Analyze Code, Run Tests) look at the disk too.
   - **Not yet:** a new file by the line; Create Patch and Shelve Changes take whole files; one file's
     changes in different changelists.
+
+## Plugins loaded from disk (2026-12-25)
+
+The last of WebStorm's parity but the flaky tests (Ido: "If its not too much work I'd rather we finish
+it properly"), from the Plugins decision's Not yet. WebStorm's words where it has them (its
+`IdeBundle` and `CoreBundle`, 2024.2.1); the rest is Claude's, open to change. How to write one:
+`plugins.md`.
+
+- **Install Plugin from Disk…** is on Settings → Plugins, a button under the list where WebStorm has it
+  in the page's gear, which here would hold nothing else. It asks for a folder, with a
+  `cerebro-plugin.json` (its id, name and script), not an archive: Cerebro has nothing to unpack one
+  with, and a plugin's maker has the folder.
+- **It's copied into the app's data folder** by the main process, as WebStorm's: what was agreed to is
+  what runs at each start, whatever happens to the folder. Installed again, the copy's replaced.
+  Each install has an address of its own, as a page keeps a module by its address (else the earlier
+  script would go on running).
+- **It runs in the page as Cerebro's own do,** through the same `PluginContext`: measured in the built
+  app, the page can import a script from a file under its Content-Security-Policy, and the files
+  beside it. So it can do all Cerebro can.
+- **So it's asked first,** as WebStorm's Third-Party Plugins Notice, saying who makes it and what it
+  could do. Isolation (a worker or a frame, and permissions) was rejected: a plugin fills DOM elements
+  of the page (decision "No UI framework"), which neither can, WebStorm has none, and permissions
+  without isolation would only look like safety.
+- **Installed and uninstalled at once,** not with the dialog's Apply, and with no restart. Uninstall is
+  by each one's name, and asks. Turned off or uninstalled, all it added through its context goes.
+- **At the start** they're run together, before the layout is restored, so their tool windows are
+  where they were; one that's slow is waited for for a second at most. One that fails says why on the
+  page, and the others go on.
+- An id Cerebro's own plugins have is refused.
+- **Not yet:** the marketplace, updates, which versions of Cerebro a plugin is for, host code of a
+  plugin's own, and other windows open during an install, which have it at their next start. In the
+  dev server's page they fail to load: a page from the network can't import a file.
 
 ## Generate, Override and Implement Methods (2026-12-25)
 
@@ -3420,7 +3452,7 @@ are open to change.
   pressed.
 - **Not yet:**
   - IntelliJ's Prettier status bar widget, and its check of the package's version.
-  - The Plugins page's Marketplace tab, a search field, and plugins loaded from disk.
+  - The Plugins page's Marketplace tab, and a search field. (Plugins from disk came on 2026-12-25.)
 
 ## Code folding (2026-11-04)
 

@@ -7,7 +7,7 @@ import { prettierPlugin } from './prettier-plugin.js';
 import { lintersIn, setupLinters } from './linters.js';
 import { setupActionsOnSave } from './tidy.js';
 import { formatSelected, setupTidyFiles, tidyingFiles, tidySelected } from './tidy-files.js';
-import { addPlugins } from './plugins-page.js';
+import { addDiskPlugins, addPlugins } from './plugins-page.js';
 import { target, type EditorPopup } from './edit.js';
 import { PluginView } from './plugin-view.js';
 import {
@@ -1007,6 +1007,7 @@ const plugins = new PluginRegistry({
 setupActionsOnSave();
 setupLinters(services, () => activeFile()?.id);
 await addPlugins(plugins, [notesPlugin, prettierPlugin]);
+await addDiskPlugins();
 
 // Find in Files and Replace in Files, through the host: Edit → Find, as IntelliJ's. What's found
 // can go to the Find tool window, which appears the first time, as IntelliJ's.

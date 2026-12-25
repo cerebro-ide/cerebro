@@ -1667,6 +1667,21 @@ body,
   color: var(--cerebro-error);
 }
 
+/* Its version and who makes it, after its name. */
+.playground-plugins__from {
+  margin-left: 8px;
+  color: var(--cerebro-text-muted);
+  font-weight: normal;
+}
+
+.playground-plugins__install {
+  margin-top: 12px;
+}
+
+.playground-plugins__notice {
+  max-width: 420px;
+}
+
 /*
  * The Git tool window's Log, as IntelliJ's: a row per commit, its graph and subject (the refs at
  * it after), then its author and date in columns. The columns' widths are claims.
