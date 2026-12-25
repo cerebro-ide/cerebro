@@ -314,7 +314,7 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
 - **Commit and Push's e2e test failed on Windows in CI, and every push after it** (once, on
   2026-12-22, #515, job 157588857527; the only one in the last 30 Windows runs): "commits and
   pushes" failed after 12.1 s, the eight tests after it failed too, mostly at their 30 s, and
-  closing the app took over 20 s. In the next file `history.record` took 10.2 s. Why isn't known:
+  closing the app took over 20 s. In the next file `history.record` took 10.2 s. In #618's (2026-12-25) it took 5.9 and 7.6 s, and a rollback, which takes two, 5.8 s. Why isn't known:
   the job ran out of its 10 minutes, so Vitest printed no errors and no trace was kept. A push that
   took over 10 s, its balloon then looked for within `expect.poll`'s 1 s, would fit; it's a guess.
   Each failure now says why as it happens (`packages/e2e/test/setup.ts`), and the traces are kept
