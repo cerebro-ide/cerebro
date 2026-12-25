@@ -32,16 +32,21 @@ const closeWindow = () =>
 
 it('shows its window when it’s started again on the same data, the second copy quitting', async () => {
   const { app } = running;
-  const data = await app.evaluate((electron) => {
+  const { data, program, args } = await app.evaluate((electron) => {
     electron.app.once('second-instance', () => {
       Object.assign(globalThis, { startedAgain: true });
     });
-    return electron.app.getPath('userData');
+    return {
+      data: electron.app.getPath('userData'),
+      program: process.execPath,
+      // As the first was started.
+      args: [
+        ...(electron.app.commandLine.hasSwitch('no-sandbox') ? ['--no-sandbox'] : []),
+        ...(electron.app.isPackaged ? [] : [electron.app.getAppPath()]),
+      ],
+    };
   });
-  const { spawnfile, spawnargs } = app.process();
-  // As the first was started, but for what Playwright drives it through.
-  const args = spawnargs.slice(1).filter((arg) => !/^--(inspect|remote-debugging)/.test(arg));
-  const second = spawn(spawnfile, args, {
+  const second = spawn(program, args, {
     env: { ...process.env, TERM: 'xterm', CEREBRO_USER_DATA: data, CEREBRO_REPO: repo },
     stdio: 'ignore',
   });
