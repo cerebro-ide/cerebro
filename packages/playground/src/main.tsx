@@ -355,6 +355,7 @@ import {
   globalSettings,
   lineSeparatorFor,
   registry as settingsRegistry,
+  codeStylePage,
   change as changeSetting,
   settingsFor,
   pairsTyped,
@@ -2276,7 +2277,10 @@ indentItem(
     id: 'codeStyle.configureIndents',
     label: 'Configure Indents…',
     text: (context) => `Configure Indents for ${languageName(context as string)}…`,
-    run: () => services.commands.execute('file.settings', { page: 'editor/codeStyle' }),
+    run: (context) =>
+      services.commands.execute('file.settings', {
+        page: codeStylePage(languageName(context as string)),
+      }),
   },
   'b',
 );

@@ -57,7 +57,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Logging in to remotes (2026-11-08)](#logging-in-to-remotes-2026-11-08): git's and ssh's prompts asked of the page through askpass, as IntelliJ's; its login dialog and SSH dialogs, Remember in the system's keychain, Use credential helper (off by default)
 - [Pushing (2026-11-08)](#pushing-2026-11-08): IntelliJ's Push dialog, from Git → Push… (Ctrl+Shift+K) or the Commit window's Commit and Push…, or the Log's Push All up to Here… (changed 2026-11-11); the remote and the branch there chosen in it, or a remote defined; Push tags; the warning when the remote has diverged, with Fetch and Force Push; the commits and the selected one's files; the checked-out branch to its upstream; Pushing… on the status bar; how it went in a notification
 - [Notifications (2026-11-08)](#notifications-2026-11-08): IntelliJ's balloons and the Notifications tool window's timeline, from its source and theme; a commit says how it went in one
-- [Code Style: the indent (2026-11-08)](#code-style-the-indent-2026-11-08): IntelliJ's options and defaults, a file's indent detected as IntelliJ's, shown on the status bar, with its menu
+- [Code Style: the indent (2026-11-08)](#code-style-the-indent-2026-11-08): IntelliJ's options and defaults, per language too, a file's indent detected as IntelliJ's, shown on the status bar, with its menu
 - [Updating the project (2026-11-09)](#updating-the-project-2026-11-09): IntelliJ's Update Project (Git → Update Project…, Ctrl+T, and the Push banner's Update project…): its dialog, Merge or Rebase; fetch, then merge or rebase, local changes in the way shelved or stashed; Updating… on the status bar; how it went in IntelliJ's words, with View Commits; at conflicts, the Conflicts dialog, then on (changed 2026-11-11)
 - [Merge conflicts (2026-11-09)](#merge-conflicts-2026-11-09): IntelliJ's Conflicts dialog (Accept Yours, Accept Theirs, Merge…) and its merge window, three panes kept level, in its colours; from Git → Resolve Conflicts…, the Commit window's Merge Conflicts group, and Update Project; Resolve Simple Conflicts, Group by directory and undo in the merge window (2026-11-13); the result's problems and typos shown (2026-12-24)
 - [The editor's Git submenu (2026-11-13)](#the-editors-git-submenu-2026-11-13): IntelliJ's `Git.ContextMenu` in the editor's context menu, its tabs' and the Project view's, after Local History: the file's actions, Resolve Conflicts, then the repository's, of the commands Cerebro has
@@ -3629,7 +3629,16 @@ IndentStatusBarUIContributor). Claude's choices, open to change.
 - **Settings → Editor → Code Style,** with IntelliJ's options and defaults: Use tab character
   (off), Tab size (4), Indent (4), and Detect and use existing file indents for editing (on). The
   tab size moved there from General, and its default went from 2 (a sample's) to IntelliJ's 4.
-  IntelliJ has these per language too; here they're for every file.
+  They're for every language, until one has its own (below).
+- **A page per language under it** (added 2026-12-25; Claude's, open to change), as IntelliJ's: CSS,
+  HTML (Vue and Svelte too), JavaScript, JSON, Less, Markdown, Python, Sass, SCSS, Shell Script,
+  TypeScript (TSX too) and YAML, each with Use tab character, Tab size and Indent.
+  - What isn't set for a language is Code Style's, so one change there still does for every file.
+    IntelliJ's languages don't follow its Other File Types. A setting can now say which one it
+    follows (`follows`, in `packages/settings`).
+  - JSON's, YAML's and a shell script's indent is 2 to start with, and YAML doesn't follow Use tab
+    character, as it doesn't allow tabs: IntelliJ's defaults (from memory, a claim).
+  - Configure Indents for… on the status bar opens the language's page.
 - **Typing indents with them:** Tab, Shift+Tab and new lines indent by the Indent's spaces, or by a
   tab with Use tab character.
 - **A file's own indent, detected as IntelliJ's:** from the first 500 lines that start with code,
@@ -3663,7 +3672,8 @@ IndentStatusBarUIContributor). Claude's choices, open to change.
     language's indentation from its grammar (CodeMirror's `indentRange`), which leaves a line
     alone when its language can't tell.
 - **A project's `.editorconfig` goes over all of it** (added 2026-12-23): decision "EditorConfig".
-- **Not yet:** per-language code style; continuation indent and Keep indents on empty lines.
+- **Not yet:** continuation indent and Keep indents on empty lines; the rest of a language's Code
+  Style (spaces, wrapping), which its language server or Prettier formats by.
 
 ## The editor's Git submenu (2026-11-13)
 

@@ -160,6 +160,24 @@ describe('Settings', () => {
     expect(settings.scopeOf('editor.fontSize')).toBe('global');
   });
 
+  it('gives one that follows another its value, until it’s set', () => {
+    const { registry, settings, global, worktree } = setup();
+    registry.register({
+      id: 'editor.fontSize.css',
+      title: 'CSS',
+      page: 'editor/font',
+      type: 'number',
+      default: 1,
+      follows: 'editor.fontSize',
+    });
+    expect(settings.get('editor.fontSize.css')).toBe(13);
+    worktree.set('editor.fontSize', 15);
+    expect(settings.get('editor.fontSize.css')).toBe(15);
+    // Its own, wherever it's set.
+    global.set('editor.fontSize.css', 11);
+    expect(settings.get('editor.fontSize.css')).toBe(11);
+  });
+
   it('ignores values loaded before their setting was registered, if invalid for it', () => {
     const registry = new SettingsRegistry();
     const layer = (scope: 'global' | 'repo' | 'worktree') => new SettingsLayer(registry, scope);
