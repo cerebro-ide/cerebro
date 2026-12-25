@@ -61,6 +61,8 @@ Cerebro has a status bar widget with the counts, and a balloon. To add:
 
 ### 4. The board
 
+**Being built** (2026-12-25): `docs/design-board.md`, and the decision "The board".
+
 Ido's own idea from the first brainstorm ("managing a kanban board for agents"). Orca's worktrees have
 statuses (to do, in progress, in review, completed). A card would be a task, with its session, its
 worktree and its changes. It needs a design with Ido before it's estimated, above all what a card is

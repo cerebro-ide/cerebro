@@ -20,7 +20,7 @@ import {
 import { claudeVersion, findClaude } from './claude.js';
 import { AskPass, listenForAskPass, writeAskPassScripts, type Answer } from './askpass.js';
 import { projectAt, SessionHistory, titlesIn } from './session-history.js';
-import { SessionStore } from './sessions.js';
+import { isCard, SessionStore } from './sessions.js';
 import { TestReports } from './test-reports.js';
 import { Transcripts, TranscriptWatch, type Asked } from './transcripts.js';
 import { sessionChanges, SESSIONS } from './session-changes.js';
@@ -2423,6 +2423,16 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     for (const session of freed) connection.notify('sessions.changed', session);
     return null;
   });
+  // The board's cards: the project's one window keeps them, whole, as they change.
+  connection.onRequest('cards.list', async () => (await sessions).cards());
+  connection.onRequest('cards.keep', async (params) => {
+    const cards = (params as { cards?: unknown } | null)?.cards;
+    if (!Array.isArray(cards) || !cards.every(isCard)) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'cards must be cards');
+    }
+    (await sessions).keepCards(cards);
+    return null;
+  });
   // A session into a group, or none (`group` null).
   connection.onRequest('sessions.group', async (params) => {
     const group = (params as { group?: unknown } | null)?.group;
@@ -2457,7 +2467,12 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       return record(turns.moved(status.key, place));
     }
     // Not waited for: SessionEnd's hooks have 1.5 s between them (Claude Code's hooks reference).
-    if (status.state === 'done') void record(turns.ended(status.key));
+    if (status.state === 'done') {
+      void record(turns.ended(status.key)).then(() => {
+        // Its session was told done before this: only now is what the turn changed known.
+        if (session) connection.notify('sessions.turned', { id: session.id });
+      });
+    }
     return undefined;
   };
   const hookServer = listenForHooks(hooks, heard, async (id, model) => {

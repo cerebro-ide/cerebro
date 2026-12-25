@@ -1,8 +1,8 @@
-# The board: a design to talk over
+# The board: a design
 
-**For Ido's word: not approved, not built.** A starting point for phase 2's fourth piece
-(`docs/phase-2-proposal.md`), from Ido's first brainstorm: "managing a kanban board for agents". It's the
-least certain of the designs: what's below is meant to be corrected.
+**Being built** (Ido, 2026-12-25: "yes", with the recommended answers to the questions at the end; open
+to change). Phase 2's fourth piece (`docs/phase-2-proposal.md`), from Ido's first brainstorm: "managing a
+kanban board for agents". How it's built is in the decision "The board".
 
 ## What a card is
 
@@ -46,7 +46,7 @@ it is.
 Columns of your own, people, due dates, cards from GitHub or Linear, starting cards by themselves, and
 agents making cards.
 
-## For Ido
+## The questions, with the answers it's built with
 
 1. Is a card a task, which may not have a session yet? **Yes:** otherwise it's Agent Sessions, grouped by
    status, which exists.

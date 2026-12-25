@@ -86,6 +86,7 @@ import {
   diffPath,
   diffTab,
   isBlankDiff,
+  isBoard,
   revisionOf,
   type Range,
 } from './tab-ids.js';
@@ -146,11 +147,11 @@ export const fileTab = (worktree: string, path: string): Tab => ({
 
 /**
  * The file a tab shows: its own (its id), its diff's, or the one a repository version is of; none
- * for a comparison of branches or an agent session.
+ * for a comparison of branches, an agent session or the board.
  */
 export function tabPath(tabId: string): string | undefined {
   if (compareRefs(tabId) || allDiffsOf(tabId) || sessionOf(tabId) !== undefined) return undefined;
-  if (isBlankDiff(tabId)) return undefined;
+  if (isBlankDiff(tabId) || isBoard(tabId)) return undefined;
   return diffPath(tabId) ?? revisionOf(tabId)?.path ?? tabId;
 }
 
@@ -159,6 +160,7 @@ export function tabIcon(tabId: string): Node {
   if (sessionOf(tabId) !== undefined) return icon('agent');
   if (compareRefs(tabId) || allDiffsOf(tabId) || diffPath(tabId) !== undefined) return icon('diff');
   if (isBlankDiff(tabId)) return icon('diff');
+  if (isBoard(tabId)) return icon('board');
   return fileIcon(tabPath(tabId) as string);
 }
 
@@ -304,7 +306,7 @@ function tree(
 }
 
 /** What a session's changes are from: a ref the host keeps (its `SESSIONS`), before its first turn. */
-const sessionRange = (session: string): Range => ({ from: `${BEFORE_SESSION}${session}` });
+export const sessionRange = (session: string): Range => ({ from: `${BEFORE_SESSION}${session}` });
 
 /** A session's row's key in Agent Changes. */
 const sessionKey = (session: string | undefined) => `session:${session ?? ''}`;

@@ -121,6 +121,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
 - [What no longer waits for Ido (2026-12-25)](#what-no-longer-waits-for-ido-2026-12-25): the open questions gone through: what Claude builds, what's left as it is, and what's still Ido's
+- [The board (2026-12-25)](#the-board-2026-12-25): the project's tasks for its agents, a card each, in a tab: started in a session, whose state moves it, until the user says it's done
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
 - [Mouse shortcuts in the keymaps (2026-11-16)](#mouse-shortcuts-in-the-keymaps-2026-11-16): IntelliJ's in each ready-made keymap (Ctrl+click, Ctrl+Alt+click, Back on the mouse's button), run as its dispatcher runs them; Add Mouse Shortcut on the Keymap page; the editor's caret put where they're pressed
@@ -2006,6 +2007,36 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
     the checks before the commit (Analyze Code, Run Tests) look at the disk too.
   - **Not yet:** a new file by the line; Create Patch and Shelve Changes take whole files; one file's
     changes in different changelists.
+
+## The board (2026-12-25)
+
+Phase 2's fourth piece, as `docs/design-board.md` has it (Ido, 2026-12-25: "yes" to building it).
+What the design doesn't say is Claude's choice, open to change.
+
+- **A card is a task,** its title and what's to be done. It has no session until it's started, or it's
+  put on the board from one (Put on Board in a session's menu).
+- **Its column isn't kept, but worked out** from its session's state, so the two never disagree: none is
+  To do, one at work or asking is In progress, one that finished is In review. Kept is only that the user
+  said it's done, and when: a session given more to do after that takes its card out of Done.
+  - A session whose background tasks still run is In progress: their end starts another turn.
+  - A card whose session never began (the app closed first) is To do again.
+- **Starting a card shows its session,** with the card's text as its first prompt: a terminal's process
+  begins once its tab shows, and Claude Code may first ask to trust the folder. It starts in the
+  worktree shown, and makes its own if it wants one (Ido: "the session should create the worktree, not
+  us").
+- **The tab is kept open when switching,** as sessions' are: a session that makes a worktree takes the
+  window there, and the board would stay behind. Each project has its own.
+- **Done ends the session** and closes its tab, asking first if it's at work or waiting. Its worktree is
+  left as it is.
+- **In review says how many files the session changed,** and its review notes. The host tells when a
+  turn's snapshot is kept (`sessions.turned`): the session is told done before that, and a count read
+  then would be a turn behind.
+- **The cards are kept with the project's sessions,** in the same file in the app's data folder. The page
+  sends them whole as they change. Until they've been read none can be added, as that would replace
+  those kept.
+- **Added to the design:** a card dragged onto Done is done, Show Changes in a card's menu, and the
+  keyboard: arrows, Enter for its session (its text, in To do), Delete.
+- **Not yet:** what the design leaves out, columns of your own to cards that start by themselves.
 
 ## Plugins loaded from disk (2026-12-25)
 

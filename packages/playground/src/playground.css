@@ -718,6 +718,152 @@ body,
   }
 }
 
+/* The board: its columns side by side, each with its cards under its name. */
+.playground-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(160px, 1fr));
+  gap: 12px;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 12px;
+  overflow: auto;
+  outline: none;
+  user-select: none;
+}
+
+.playground-board__column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: 8px;
+  background: var(--cerebro-frame);
+}
+
+.playground-board__column--drop {
+  outline: 1px solid var(--cerebro-drop);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--cerebro-drop) 16%, transparent);
+}
+
+.playground-board__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 6px 0 12px;
+  font-weight: 600;
+}
+
+.playground-board__header .cerebro-toolbar-button {
+  margin-left: auto;
+}
+
+.playground-board__count {
+  color: var(--cerebro-text-muted);
+  font-weight: 400;
+}
+
+.playground-board__cards {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 4px 8px 8px;
+  overflow-y: auto;
+}
+
+.playground-board__card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px 8px 10px;
+  border: 1px solid var(--cerebro-border);
+  border-radius: 6px;
+  background: var(--cerebro-background);
+}
+
+.playground-board__card--selected {
+  border-color: var(--cerebro-text-muted);
+}
+
+.playground-board:focus .playground-board__card--selected {
+  border-color: var(--cerebro-accent);
+}
+
+.playground-board__card--dragged {
+  opacity: 0.5;
+}
+
+.playground-board__card--before {
+  box-shadow: 0 -3px 0 var(--cerebro-drop);
+}
+
+.playground-board__title {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* Taller than a title's line: into the card's padding, so a card is as high as its text. */
+.playground-board__title .cerebro-toolbar-button {
+  margin: -3px -4px -8px 0;
+}
+
+.playground-board__name {
+  flex: 1;
+  min-width: 0;
+  padding-top: 3px;
+  overflow-wrap: anywhere;
+}
+
+.playground-board__what {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--cerebro-text-muted);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.playground-board__line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.playground-board__line .playground-agent {
+  flex: none;
+}
+
+.playground-board__words,
+.playground-board__place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playground-board__place {
+  display: block;
+  color: var(--cerebro-text-muted);
+}
+
+.playground-board__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.playground-board__form .playground-board__text {
+  height: auto;
+  min-height: 120px;
+  padding: 4px 8px;
+  resize: vertical;
+}
+
 /* The File Cache Conflict's difference: the disk's text and the edits, side by side, titled. */
 .playground-conflict {
   display: flex;

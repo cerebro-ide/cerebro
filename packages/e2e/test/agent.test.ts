@@ -378,6 +378,37 @@ describe('the agent', () => {
     expect(await review.locator('.playground-review__sent').count()).toBe(1);
   });
 
+  it('starts a card of the board in a session, which moves it as it works, and keeps it', async () => {
+    const page = running.page;
+    // The session the note went to is done writing first.
+    await expect
+      .poll(shown, { timeout: 15_000 })
+      .toMatch(/Say which agent\.(?:(?!pretend claude).)*hook Stop ran/);
+    const open = page.locator('button[aria-label="Board"]');
+    if ((await open.count()) === 0) {
+      await page.locator('.cerebro-stripe-button[data-id="agentSessions"]').click();
+    }
+    await open.click();
+    await page.locator('.playground-board button[aria-label^="New Card"]').click();
+    await page.keyboard.type('Retry on 503');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('Three times at most.');
+    await page.locator('.cerebro-dialog__button', { hasText: 'Create' }).click();
+    const inColumn = (name: string) => page.locator(`[data-column="${name}"] [data-card]`);
+    await inColumn('todo').locator('button').click();
+    await expect
+      .poll(shown, { timeout: 15_000 })
+      .toMatch(/--session-id [0-9a-f-]{36} Retry on 503\s*Three times at most\./);
+    // Its turn over, it's to review, by itself: nothing changed, as the file was the same before it.
+    await page.locator('.cerebro-editor-tab', { hasText: 'Board' }).click();
+    await expect
+      .poll(() => inColumn('review').textContent(), { timeout: 15_000 })
+      .toMatch(/Retry on 503.*0 files/);
+    await inColumn('review').locator('button').click();
+    await expect.poll(() => inColumn('done').textContent()).toBe('Retry on 503');
+    await page.locator('.cerebro-editor-tab--active .cerebro-editor-tab__close').click();
+  });
+
   it('rolls back a turn: the file it wrote is gone', async () => {
     const page = running.page;
     // The session the note went to writes the file too: once it's done, nothing else does.

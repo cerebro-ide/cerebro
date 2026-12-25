@@ -3,7 +3,7 @@
 // folder (`cwd`, measured: a session that enters a worktree with Claude Code's EnterWorktree gives
 // the worktree from then on). Kept in a file of the project's in the app's data folder, so they
 // outlast a restart (decision "Agent sessions"). The user's groups are kept with them, in their
-// order, each session in one at most.
+// order, each session in one at most; and the board's cards, which the page alone changes.
 
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -53,6 +53,29 @@ export interface Group {
   name: string;
 }
 
+/** A task for an agent, on the project's board (docs/design-board.md): it may have no session yet. */
+export interface Card {
+  id: string;
+  title: string;
+  /** What's to be done, as in a prompt; empty when the title says it all. */
+  text: string;
+  /** The session it was started in, or put on the board from. */
+  session?: string;
+  /** When the user said it's done, in milliseconds since the epoch. */
+  done?: number;
+}
+
+export function isCard(value: unknown): value is Card {
+  const c = value as Partial<Card> | null;
+  return (
+    typeof c?.id === 'string' &&
+    typeof c.title === 'string' &&
+    typeof c.text === 'string' &&
+    (c.session === undefined || typeof c.session === 'string') &&
+    (c.done === undefined || typeof c.done === 'number')
+  );
+}
+
 function isGroup(value: unknown): value is Group {
   const g = value as Partial<Group> | null;
   return typeof g?.id === 'string' && typeof g.name === 'string';
@@ -89,6 +112,8 @@ export class SessionStore {
   readonly #sessions = new Map<string, Session>();
   /** The groups, in the order shown. */
   #groups: Group[] = [];
+  /** The board's cards, in the order shown in each of its columns. */
+  #cards: readonly Card[] = [];
   /** The groups of sessions not heard of yet: one started in a group is in it from its first hook. */
   readonly #pending = new Map<string, string>();
   /** Saves, one after another, so the last one written is the latest. */
@@ -108,9 +133,11 @@ export class SessionStore {
       const saved = JSON.parse(await readFile(file, 'utf8')) as {
         sessions?: unknown;
         groups?: unknown;
+        cards?: unknown;
       } | null;
       const list = (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : []);
       store.#groups = list(saved?.groups).filter(isGroup);
+      store.#cards = list(saved?.cards).filter(isCard);
       for (const session of list(saved?.sessions).filter(isSession)) {
         // Its agent ended with the last run, and its tasks with it (a claim), whatever it was at.
         delete session.tasks;
@@ -309,6 +336,17 @@ export class SessionStore {
     return session;
   }
 
+  /** The board's cards, in their order. */
+  cards(): readonly Card[] {
+    return this.#cards;
+  }
+
+  /** Keeps the board's cards, as they are now: all of them, in their order. */
+  keepCards(cards: readonly Card[]): void {
+    this.#cards = cards;
+    this.#save();
+  }
+
   /** Done once what was asked to be kept is written. */
   saved(): Promise<void> {
     return this.#saving;
@@ -317,7 +355,11 @@ export class SessionStore {
   #save(): void {
     const file = this.file;
     if (file === undefined) return;
-    const text = JSON.stringify({ sessions: this.list(), groups: this.#groups });
+    const text = JSON.stringify({
+      sessions: this.list(),
+      groups: this.#groups,
+      cards: this.#cards,
+    });
     this.#saving = this.#saving.then(async () => {
       try {
         await mkdir(dirname(file), { recursive: true });

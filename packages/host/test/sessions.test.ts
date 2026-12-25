@@ -113,6 +113,24 @@ describe('the sessions', () => {
     expect(store.list()).toHaveLength(1);
   });
 
+  it('are kept with the board’s cards, but for those that aren’t cards', async () => {
+    const file = join(dir, 'x', 'cards.json');
+    const store = await SessionStore.open(file);
+    const card = { id: 'a', title: 'A', text: 'Do a' };
+    const started = { ...card, id: 'b', session: 's', done: 2 };
+    store.keepCards([started, card]);
+    await store.saved();
+    expect((await SessionStore.open(file)).cards()).toEqual([started, card]);
+    const wrong = [null, { ...card, id: 1 }, { ...card, title: 1 }, { ...card, text: 1 }];
+    writeFileSync(
+      file,
+      JSON.stringify({
+        cards: [...wrong, { ...card, session: 1 }, { ...card, done: 'yes' }, card],
+      }),
+    );
+    expect((await SessionStore.open(file)).cards()).toEqual([card]);
+  });
+
   it('are put in the user’s groups, in their order, and kept so', async () => {
     const file = join(dir, 'x', 'groups.json');
     const store = await SessionStore.open(file, () => 1);

@@ -3311,6 +3311,17 @@ describe('terminals', () => {
         [expect.objectContaining({ id: 's', model: 'claude-sonnet-5-6' })],
       ]);
     });
+    // Its turn ended: told once what it changed is kept.
+    const turned = vi.fn();
+    ui.onNotification('sessions.turned', turned);
+    await sendHook(socket, {
+      key: 'claude:/r',
+      event: 'Stop',
+      input: { session_id: 's', cwd: '/r' },
+    });
+    await vi.waitFor(() => {
+      expect(turned.mock.calls).toEqual([[{ id: 's' }]]);
+    });
     await stop();
     rmSync(folder, { recursive: true, force: true });
   });
@@ -3447,10 +3458,19 @@ describe('terminals', () => {
     expect(changed).toHaveBeenLastCalledWith(renamed);
     await ui.request('sessions.group', { id: 's', group: null });
     expect(changed).toHaveBeenCalledTimes(5);
+    // The board's cards: kept whole, as they're given; what isn't cards, refused.
+    expect(await ui.request('cards.list', {})).toEqual([]);
+    const card = { id: 'c', title: 'Retry on 503', text: '', session: 's', done: 1 };
+    await ui.request('cards.keep', { cards: [card] });
+    expect(await ui.request('cards.list', {})).toEqual([card]);
+    for (const params of [null, { cards: card }, { cards: [{ ...card, title: 1 }] }]) {
+      await expect(ui.request('cards.keep', params)).rejects.toThrow('cards must be cards');
+    }
     await stop();
     expect(JSON.parse(readFileSync(repoFile(folder, '/r'), 'utf8'))).toEqual({
       sessions: [renamed],
       groups: [],
+      cards: [card],
     });
     rmSync(folder, { recursive: true, force: true });
   });

@@ -30,7 +30,8 @@ unique; the strength is combining them in one focused, simple tool.
 - **IntelliJ-grade git**: 3-way conflict resolution, blame, history.
 - **Agent management**: each worktree bound to an agent session automatically; sessions survive
   CLI updates (restart and resume); IDE-wide skills and instructions every session gets.
-- **Grows from there**: kanban board for agents, dedicated views for inspecting agent changes.
+- **A board of tasks for agents**: a card each, started in a session, which moves it as it works.
+- **Dedicated views for inspecting agent changes.**
 - **Free to use** and standalone: no IntelliJ licence, not a VS Code fork.
 - **Local and remote**: run against repos on the local machine, or connect to a server (such as
   the NAS) and work against repos stored there.

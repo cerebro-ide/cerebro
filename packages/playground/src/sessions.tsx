@@ -42,7 +42,7 @@ import {
   worktreeHolding,
   type ProjectState,
 } from './environments.js';
-import { allDiffsOf, diffPath, diffRange, isBlankDiff, revisionOf } from './tab-ids.js';
+import { allDiffsOf, diffPath, diffRange, isBlankDiff, isBoard, revisionOf } from './tab-ids.js';
 
 /** A session's tab, named as the session is. */
 export function sessionTab(id: string): Tab {
@@ -78,7 +78,9 @@ export function tabTip(tab: Tab): string {
   if (version) return `${version.path} (${version.hash})`;
   const path = diffPath(tab.id);
   if (path !== undefined) return comparedName(diffRange(tab.id), path) ?? path;
-  return compareRefs(tab.id) || allDiffsOf(tab.id) || isBlankDiff(tab.id) ? tab.title : tab.id;
+  return compareRefs(tab.id) || allDiffsOf(tab.id) || isBlankDiff(tab.id) || isBoard(tab.id)
+    ? tab.title
+    : tab.id;
 }
 
 /** The session whose tab shows, if one's does. Read reactively. */
@@ -215,6 +217,10 @@ export function setupSessions(
       const { id } = params as { id: string };
       written.set(id, (written.get(id) ?? 0) + 1);
     }
+    if (method === 'sessions.turned') {
+      const { id } = params as { id: string };
+      turnsKept.set(id, (turnsKept.get(id) ?? 0) + 1);
+    }
     if (method !== 'sessions.changed') return;
     const session = params as Session;
     const before = agentSessions.get(session.id);
@@ -246,6 +252,9 @@ export function setupSessions(
  * again on each, as its host watches it from then on.
  */
 export const written = new ObservableMap<string, number>();
+
+/** How often a turn of each session was kept, once ended: only then is what it changed all known. */
+export const turnsKept = new ObservableMap<string, number>();
 
 /** How many background tasks a session has running, beside it; nothing when none. */
 export function TaskCount(props: { id: string }): Node {

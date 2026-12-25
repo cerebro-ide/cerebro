@@ -184,20 +184,25 @@ import {
   fileTab,
   tabIcon,
   tabPath,
+  sessionRange,
   setupChanges,
   watchChanges,
   showTurn,
 } from './changes.js';
 import {
   allDiffsOf,
+  allDiffsTab,
+  boardTab,
   diffPath,
   diffRange,
   diffTab,
   isBlankDiff,
+  isBoard,
   revisionOf,
   type Range,
 } from './tab-ids.js';
 import { BlankDiff } from './blank-diff.js';
+import { Board, setupBoard } from './board.js';
 import { RepositoryVersion } from './repository-version.js';
 import { setupCredentials } from './credentials.js';
 import { terminalLink, type FilePlace } from './links.js';
@@ -2567,7 +2572,7 @@ function newSession(group: string | undefined): void {
   openSession(id);
 }
 
-/** Sends a review to a session, or a new one, and shows it there; gives the session's id. */
+/** Sends a review, or a card's task, to a session, or a new one, and shows it there; gives the session's id. */
 function sendReview(session: string | undefined, text: string): string {
   const id = session ?? crypto.randomUUID();
   sendPrompt(id, text);
@@ -2588,6 +2593,14 @@ async function newGroup(): Promise<string | undefined> {
 interface SessionContext {
   ids: readonly string[];
   row: Element;
+}
+/** Ends a session's agent, if it runs, and closes its tabs. */
+function end(session: string): void {
+  endSession(session);
+  const tab = sessionTab(session).id;
+  for (const env of workspace.open) {
+    for (const group of env.editor.groups) env.editor.close(group.id, tab, true);
+  }
 }
 // The menu of the sessions selected in the Agent Sessions window: Open shows each one's tab,
 // resuming it if it isn't running; Rename asks for one's name, as the Terminal's Rename Session; End
@@ -2621,13 +2634,7 @@ services.commands.register<SessionContext | undefined>({
   label: 'End Session',
   enabled: (c) => c?.ids.some(sessionRunning) === true,
   run: (c) => {
-    for (const id of (c as SessionContext).ids.filter(sessionRunning)) {
-      endSession(id);
-      const tab = sessionTab(id).id;
-      for (const env of workspace.open) {
-        for (const group of env.editor.groups) env.editor.close(group.id, tab, true);
-      }
-    }
+    for (const id of (c as SessionContext).ids.filter(sessionRunning)) end(id);
   },
 });
 // Move to Group, as IntelliJ's Move to Another Changelist: the groups, none, or a new one; not one
@@ -2669,6 +2676,29 @@ for (const [command, group] of [
 ] as const) {
   services.menus.contribute({ menu: SESSION_MENU, item: { command }, group });
 }
+// The board (docs/design-board.md), in a tab kept open when switching, as it's the project's: a
+// session it starts may move the window to a worktree of its own.
+setupBoard(
+  services,
+  () => {
+    const env = active() as Environment;
+    const tab = boardTab((projectOf(env.id) as ProjectState).path);
+    navigation.open(tab);
+    workspace.keep(tab, env.id);
+  },
+  {
+    start: (project, prompt) => {
+      if (project !== activeProject()?.path) environments.showProject(project);
+      return sendReview(undefined, prompt);
+    },
+    open: goToSession,
+    end,
+    changes: (session, worktree) => {
+      environments.open(worktree);
+      navigation.open(allDiffsTab(sessionRange(session)));
+    },
+  },
+);
 
 /** A group of the user's, for its menu's commands. */
 interface GroupContext {
@@ -3571,6 +3601,7 @@ render(
                 if (isBlankDiff(tab.id)) {
                   return <BlankDiff services={services} id={tab.id} worktree={at} />;
                 }
+                if (isBoard(tab.id)) return <Board worktree={at} services={services} />;
                 const diff = diffPath(tab.id);
                 if (diff !== undefined) {
                   const line = tabLines.get(tab.id);
@@ -3762,6 +3793,11 @@ render(
                     commands={services.commands}
                     command="agentSessions.history"
                     icon={icon('history')}
+                  />,
+                  <ToolbarButton
+                    commands={services.commands}
+                    command="board.open"
+                    icon={icon('board')}
                   />,
                   <ToolbarButton
                     commands={services.commands}
