@@ -164,11 +164,11 @@ export async function smartCompletions(
       // Called only where the function itself doesn't fit, which is before it.
       .filter(({ item }, i, all) => all[i - 1]?.item !== item);
     if (fits.length === 0) return undefined;
-    // One of any type fits everywhere, and is of a type nothing else is: after the others.
+    // One of type any fits everywhere, and has a member no other does: after the others.
     const loose = await trying(
       piece,
       around,
-      fits.map(({ name, called }) => `(${name}${called ? '()' : ''} satisfies { __cerebro: 1 })`),
+      fits.map(({ name, called }) => `${name}${called ? '()' : ''}.__cerebro`),
     );
     const found = completionsOf(
       fits.map(({ item, name, called, errors }, i) => {

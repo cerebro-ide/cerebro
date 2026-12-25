@@ -23,7 +23,7 @@ declare function take(n: number, s: Shape): void;
 declare function kinds(k: Kind): void;
 declare function make(kind: string, big: boolean): Shape;
 declare function made(): Shape;
-declare const box: { shape: Shape; width: number; name: string; loose: any };
+declare const box: { aLoose: any; shape: Shape; width: number; name: string };
 declare const aKind: Kind;
 declare const big: boolean;
 `;
@@ -36,7 +36,9 @@ async function fits(source: string, name = 'a.ts') {
     smartCompletions(asked, { path: '', ...at } as { line: number; column: number }),
   );
   // As the editor's list sorts them, whose locale is never the `C` a shell here may have.
-  return found?.items.sort((a, b) => (a.sortText as string).localeCompare(b.sortText as string));
+  return found?.items.sort((a, b) =>
+    (a.sortText as string).localeCompare(b.sortText as string, 'en'),
+  );
 }
 const GLOBAL = /^(parse(Int|Float)|eval|(en|de)codeURI(Component)?|(un)?escape|Infinity|NaN)\b/;
 /** Their labels, by name. */
@@ -68,7 +70,8 @@ describe('smart completion, from TypeScript’s real server', () => {
 
   it('is told of members, any’s last, in place of the name typed', async () => {
     const found = await fits('take(1, box.sh|a);');
-    expect(found?.map((item) => item.label)).toEqual(['shape', 'loose']);
+    expect(found?.map((item) => item.label)).toEqual(['shape', 'aLoose']);
+    expect((await fits('const s: Shape = |;'))?.at(-1)?.label).toBe('eval()');
     expect(await labels("kinds('|');")).toEqual(['a', 'b']);
   });
 
