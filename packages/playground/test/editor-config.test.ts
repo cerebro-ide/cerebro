@@ -12,7 +12,7 @@ import {
   type EditorConfig,
 } from '../src/editor-config.js';
 import { useProjects } from '../src/environments.js';
-import { settingsFor } from '../src/settings.js';
+import { codeStylePage, settingsFor } from '../src/settings.js';
 import { FakeHost, project } from './fakes.js';
 
 const disk = new Map<string, string>();
@@ -81,6 +81,11 @@ describe('what a file’s .editorconfig says', () => {
     answer = null;
     const said = (path: string) => [indentFor(path, settings), tabSizeFor(path, settings)];
     const { worktree } = settings.layers;
+    expect(['TypeScript JSX', 'JSON', 'Go'].map(codeStylePage)).toEqual([
+      'editor/codeStyle/TypeScript',
+      'editor/codeStyle/JSON',
+      'editor/codeStyle',
+    ]);
     // IntelliJ's defaults.
     expect(['/r/b.ts', '/r/a.json', '/r/a.yml', '/r/a.sh', '/r/a.go'].map(said)).toEqual([
       [{ tabs: false, size: 4 }, 4],

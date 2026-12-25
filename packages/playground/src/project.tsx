@@ -317,11 +317,9 @@ export function setupOpenInRightSplit(
 export async function selectInTree(path: string, samples: readonly string[]): Promise<boolean> {
   const env = active();
   if (!env) return false;
-  const app = currentHost() !== undefined;
-  const root = app ? `${env.id}/` : '';
+  const root = currentHost() ? `${env.id}/` : '';
   // One from outside the worktree is under External Files, if it's open; a scratch file isn't.
   if (!path.startsWith(root)) {
-    if (!app) return false;
     const model = modelFor(env, samples);
     // Just opened, it may not be listed yet.
     await model.refresh();

@@ -282,8 +282,9 @@ describe('a file’s problems asked for once, of many', () => {
       const other = { path: `${root}/once.fake`, text: 'o' };
       expect(await servers.problems(root, other, true)).toHaveLength(1);
       await expect.poll(closed).toEqual([{ textDocument: { uri: uriOf(other.path) } }]);
-      // Asked again, it's opened again.
+      // Asked again, it's opened again; closed before the next server's log, as this one's writes it.
       expect(await servers.problems(root, other, true)).toHaveLength(1);
+      await expect.poll(closed).toHaveLength(2);
     }
   });
 });

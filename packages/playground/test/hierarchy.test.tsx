@@ -185,6 +185,8 @@ describe('the Hierarchy tool window', () => {
     it('shows what’s in the scope chosen: all, what isn’t in a test, or what is; kept', async () => {
       const caller = (path: string) => ({ ...call(path, 'function', 1), path: `/r/${path}` });
       const callers = ['src/a.ts', 'src/a.test.ts', '__tests__/b.ts'].map(caller);
+      // From outside the worktree.
+      callers.push({ ...call('lib.ts', 'function', 1), path: '/lib.ts' });
       showHierarchy({
         of: 'calls',
         worktree: '/r',
@@ -193,7 +195,7 @@ describe('the Hierarchy tool window', () => {
         callees: () => Promise.resolve([]),
       });
       mount();
-      await expect.poll(rows).toHaveLength(4);
+      await expect.poll(rows).toHaveLength(5);
       const scope = async (name: string) => {
         await userEvent.click(document.querySelector('[aria-label="Scope"]') as HTMLElement);
         const item = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find(
@@ -201,14 +203,18 @@ describe('the Hierarchy tool window', () => {
         );
         await userEvent.click(item as HTMLElement);
       };
+      await userEvent.hover(document.querySelector('[aria-label="Scope"]') as HTMLElement);
+      await expect
+        .poll(() => document.querySelector('.cerebro-tooltip')?.textContent)
+        .toBe('Scope');
       await scope('Tests');
       await expect.poll(rows).toEqual(['farea()', 'fsrc/a.test.ts()', 'f__tests__/b.ts()']);
       expect(readHierarchySettings().scope).toBe('tests');
       await scope('Production');
-      await expect.poll(rows).toEqual(['farea()', 'fsrc/a.ts()']);
+      await expect.poll(rows).toEqual(['farea()', 'fsrc/a.ts()', 'flib.ts()']);
       expect(readHierarchySettings().scope).toBe('production');
       await scope('All');
-      await expect.poll(rows).toHaveLength(4);
+      await expect.poll(rows).toHaveLength(5);
     });
 
     it('shows what it calls, a callee opening where the one above calls it', async () => {
