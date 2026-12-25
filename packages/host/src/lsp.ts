@@ -1500,10 +1500,10 @@ export class LanguageServer {
   }
 
   /**
-   * Asks of a file for Code → Generate…, with texts that may not be the file's; `done` gives the
+   * Asks of a file with texts that may not be the file's (Generate, smart completion); `done` gives the
    * server the file's own again.
    */
-  generating(file: OpenFile, languageId: string): FileAsked & { done: () => void } {
+  trying(file: OpenFile, languageId: string): FileAsked & { done: () => void } {
     const { path } = file;
     const uri = uriOf(path);
     const request = (method: string, params: object) => this.#connection.request(method, params);
@@ -2035,14 +2035,14 @@ export class LanguageServers {
     });
   }
 
-  /** What Code → Generate… asks of a file's server; null when it doesn't answer in time. */
-  async generating<T>(
+  /** What `question` asks of a file's server, with texts of its own; null when it doesn't answer in time. */
+  async trying<T>(
     worktree: string,
     file: OpenFile,
     question: (asked: FileAsked) => Promise<T>,
   ): Promise<T | null> {
     return this.#ask(worktree, file.path, async (server, languageId) => {
-      const asked = server.generating(file, languageId);
+      const asked = server.trying(file, languageId);
       try {
         return await question(asked);
       } finally {

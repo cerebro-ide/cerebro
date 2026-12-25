@@ -186,7 +186,7 @@ describe('language servers', () => {
       implementations: vi.fn(() => Promise.resolve([])),
       typeDefinitions: vi.fn(() => Promise.resolve(null)),
       organizeImports: vi.fn(() => Promise.resolve([])),
-      generating: vi.fn(
+      trying: vi.fn(
         async (_: string, file: { path: string; text: string }, ask: (a: unknown) => unknown) =>
           (await ask({ ...file, symbols: () => Promise.resolve([]) })) ?? null,
       ),
@@ -356,7 +356,8 @@ describe('language servers', () => {
       const what = { what: 'getters', names: ['a'], indent: '  ' };
       expect(await ui.request(method, { ...file, ...what, line: 0, column: 0 })).toBeNull();
     }
-    expect(servers.generating).toHaveBeenCalledTimes(3);
+    expect(await ui.request('lsp.smartCompletions', { ...file, line: 0, column: 0 })).toBeNull();
+    expect(servers.trying).toHaveBeenCalledTimes(4);
     for (const bad of [{ what: 'other' }, { names: 'a' }, { names: [1] }]) {
       const params = { ...file, what: 'getters', names: [], indent: '  ', line: 0, column: 0 };
       await expect(ui.request('lsp.generate', { ...params, ...bad })).rejects.toMatchObject({

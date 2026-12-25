@@ -468,6 +468,8 @@ export interface EditorKeys {
   replace?: readonly string[];
   /** Basic code completion: what can go at the caret. */
   complete?: readonly string[];
+  /** Type-Matching completion: only what's of the type expected at the caret. */
+  completeMatching?: readonly string[];
   /** Quick Documentation: what the symbol at the caret is. */
   quickDocumentation?: readonly string[];
   /** Quick Definition: where the symbol at the caret is defined, in a popup. */
@@ -578,6 +580,7 @@ export const DEFAULT_KEYS: Required<EditorKeys> = {
   find: ['Mod-f'],
   replace: ['Mod-r'],
   complete: ['Ctrl-Space'],
+  completeMatching: ['Ctrl-Shift-Space'],
   quickDocumentation: ['Ctrl-q'],
   quickDefinition: ['Ctrl-Shift-i'],
   parameterInfo: ['Ctrl-p'],
@@ -1820,7 +1823,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       // Before the find bar's, which has them while it's open.
       keymap.of([{ key: 'F3', run: goingToUsage(true), shift: goingToUsage(false) }]),
       findAndReplace(doc !== undefined, keys),
-      doc && props.completions ? completionKeys(keys.complete) : [],
+      doc && props.completions ? completionKeys(keys.complete, keys.completeMatching) : [],
       props.documentation
         ? documentationKeys(
             props.documentation,

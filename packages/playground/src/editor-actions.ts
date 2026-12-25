@@ -31,6 +31,7 @@ const LABELS: Readonly<Record<Exclude<EditorAction, 'rename'>, string>> = {
   showUsages: '&Show Usages',
   highlightUsages: '&Highlight Usages in File',
   complete: '&Basic',
+  completeMatching: 'Type-Matching',
   quickDocumentation: 'Quick &Documentation',
   quickDefinition: 'Quic&k Definition',
   parameterInfo: '&Parameter Info',
@@ -201,6 +202,7 @@ function contributeMenus(menus: MenuRegistry): void {
   });
   submenu('main/code', 'main/code/completion', 'Code &Completion', 'a');
   add('main/code/completion', 'complete', 'a');
+  add('main/code/completion', 'completeMatching', 'a');
   submenu('main/code', 'main/code/folding', 'Folding', 'b');
   add('main/code/folding', 'unfold', 'a');
   add('main/code/folding', 'unfoldAll', 'a');

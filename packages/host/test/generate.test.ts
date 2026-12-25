@@ -75,7 +75,7 @@ const marked = (text: string) => {
 const made = async (name: string, source: string, generating: Omit<Generating, 'indent'>) => {
   const { text, at } = marked(source);
   const path = join(root, name);
-  const done = await servers.generating(root, { path, text }, (asked) =>
+  const done = await servers.trying(root, { path, text }, (asked) =>
     generate(asked, at, { indent: '  ', ...generating }),
   );
   return done?.text;
@@ -86,7 +86,7 @@ const asking = <T>(
   ask: (asked: FileAsked, at: { line: number; column: number }) => Promise<T>,
 ) => {
   const { text, at } = marked(source);
-  return servers.generating(root, { path: join(root, name), text }, (asked) => ask(asked, at));
+  return servers.trying(root, { path: join(root, name), text }, (asked) => ask(asked, at));
 };
 
 const CIRCLE = `import { Base, type Shape } from './base.js';
@@ -578,7 +578,7 @@ class E extends Odd {
       ['stack', false],
       ['cause', false],
     ]);
-    const declared = await servers.generating(
+    const declared = await servers.trying(
       root,
       { path: join(root, 'j.ts'), text: '' },
       async ({ declaring }) => [

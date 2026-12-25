@@ -208,6 +208,7 @@ describe('the editor', () => {
       'Folding',
       'Rename…',
       'Refactor',
+      'Generate…',
       'Local History',
       'Compare with Clipboard',
       'Reformat with Prettier',

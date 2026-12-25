@@ -85,6 +85,8 @@ export interface CompletionList {
 export type AskCompletions = (
   text: string,
   at: Place,
+  /** Only what's of the type expected there (IntelliJ's Type-Matching), where that can be told. */
+  matching: boolean,
 ) => Promise<CompletionList | null | undefined>;
 
 /** What's told of a completion when it's asked about. */
@@ -226,6 +228,16 @@ async function describe(
   return dom;
 }
 
+/** The editors whose list, about to be asked for, is only of what's of the type expected. */
+const matching = new WeakSet<EditorView>();
+
+/** Type-Matching completion: in place of the list that shows, if one does. */
+function startMatching(view: EditorView): boolean {
+  closeCompletion(view);
+  matching.add(view);
+  return startCompletion(view);
+}
+
 /** The list at the caret, from what `ask` answers. */
 function source(
   ask: AskCompletions,
@@ -233,6 +245,7 @@ function source(
   link: OpenLink | undefined,
 ) {
   return async (context: CompletionContext): Promise<CompletionResult | null> => {
+    const only = matching.delete(context.view as EditorView);
     const word = context.matchBefore(WORD);
     const from = word?.from ?? context.pos;
     const typed = word?.text ?? '';
@@ -242,10 +255,8 @@ function source(
       (typed === '' ? context.state.sliceDoc(from - 1, from) === '.' : !/^\p{N}/u.test(typed));
     if (!shows) return null;
     const line = context.state.doc.lineAt(context.pos);
-    const list = await ask(context.state.doc.toString(), {
-      line: line.number - 1,
-      column: context.pos - line.from,
-    });
+    const at = { line: line.number - 1, column: context.pos - line.from };
+    const list = await ask(context.state.doc.toString(), at, only);
     if (!list || context.aborted) return null;
     return {
       from,
@@ -305,12 +316,18 @@ export function completions(
 }
 
 /** The keys that open the list, and those that move in it and choose from it, as IntelliJ's. */
-export function completionKeys(keys: readonly string[]): Extension {
+export function completionKeys(
+  keys: readonly string[],
+  matchingKeys: readonly string[],
+): Extension {
   const complete = actionKeys('complete', keys, startCompletion);
+  const smart = actionKeys('completeMatching', matchingKeys, startMatching);
   return Prec.highest([
     complete.action,
+    smart.action,
     keymap.of([
       ...complete.bindings,
+      ...smart.bindings,
       {
         key: 'Escape',
         run: (view: EditorView) => {

@@ -45,7 +45,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Usages at the caret, and links with Ctrl held (2026-10-28)](#usages-at-the-caret-and-links-with-ctrl-held-2026-10-28): the language server's document highlights, IntelliJ's colours; a word with a definition as a link
 - [Errors and warnings in the editor (2026-11-03)](#errors-and-warnings-in-the-editor-2026-11-03): from the language servers, pulled or pushed; IntelliJ's underlines, error stripe marks, the file's status, F2; the Problems tool window's File and Project Errors tabs; shell scripts' problems from the machine's `shellcheck`; files with errors marked in tabs and the Project tree
 - [Quick fixes: Alt+Enter (2026-11-03)](#quick-fixes-altenter-2026-11-03): the language server's fixes at the caret, listed as IntelliJ's Show Context Actions, made as one edit; each keymap's keys
-- [Code completion (2026-11-03)](#code-completion-2026-11-03): the language server's completions as one types and on Ctrl+Space, an import with them, undone as one; each keymap's keys
+- [Code completion (2026-11-03)](#code-completion-2026-11-03): the language server's completions as one types and on Ctrl+Space, an import with them, undone as one; only those of the type expected on Ctrl+Shift+Space; each keymap's keys
 - [Quick Documentation (2026-11-03)](#quick-documentation-2026-11-03): the language server's hover, on the pointer resting on a symbol and on Ctrl+Q; its Markdown drawn as DOM, the definition highlighted; each keymap's keys; a symbol's link shows its documentation in place; the Documentation tool window, following the caret (changed 2026-12-23)
 - [JSON, CSS and HTML: a language server of Cerebro's own (2026-11-04)](#json-css-and-html-a-language-server-of-cerebros-own-2026-11-04): Microsoft's libraries behind LSP; schemas from the file or SchemaStore; per-file edits for Cerebro's client
 - [Parameter Info (2026-11-04)](#parameter-info-2026-11-04): what's called at the caret, above it, on Ctrl+P and as arguments are typed; Escape passes a list not shown
@@ -2282,9 +2282,25 @@ Documentation").
   templates otherwise; TypeScript 7's and basedpyright's sent none with places where tried. CodeMirror
   puts them in, from its own template, which LSP's is turned into. A choice is its first, and a place
   written twice isn't filled in the second time by the first's name (Claude's choices, open to change).
+- **Only what's of the type expected** (added 2026-12-25): WebStorm's Type-Matching (Smart
+  Completion), in Code > Code Completion and on Ctrl+Shift+Space, in place of the list that shows.
+  - **How it's told:** TypeScript 7's server has no request that says which type a place expects. So
+    each completion is tried: the caret's statement is copied before itself once for each, and the
+    server is asked for that text's errors, once. Those whose copy has no error that any value there
+    would have fit. Measured: 1,000 in 60 to 180 ms. The copies are the server's alone.
+  - **A function whose result fits** is offered called, `make()`, the caret between its parentheses
+    where it takes something. One of type `any` fits everywhere, so it comes last.
+  - **Where it can't be told, or nothing fits,** the whole list shows: in JavaScript, in other
+    languages, in a statement with a syntax error. One to import isn't offered, as it can't be tried
+    without its import. A statement so long that its copies pass 2 million characters has the later
+    ones untried (that limit is a guess, not measured).
+  - **Each keymap's keys,** from WebStorm's files (`SmartTypeCompletion`): Ctrl+Shift+Space on macOS
+    too; Eclipse's Alt+Shift+Space; Emacs' also Ctrl+Alt+/; NetBeans' also Ctrl+Shift+|; Visual
+    Studio's Ctrl+Alt+Space, on macOS also Alt+Shift+Space. VS Code's and Sublime Text's have none.
+  - Trying each, and what's offered called or last, are Claude's choices, open to change.
 - **Not yet:** a snippet's choices offered; IntelliJ's ranking
-  (CodeMirror's match score, then the server's order); Smart Completion (Ctrl+Shift+Space);
-  completion in Python's e2e test, which the host's test covers.
+  (CodeMirror's match score, then the server's order); Type-Matching's items to import, and in
+  JavaScript; completion in Python's e2e test, which the host's test covers.
 
 ## Quick Documentation (2026-11-03)
 

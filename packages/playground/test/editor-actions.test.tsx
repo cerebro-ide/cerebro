@@ -105,7 +105,7 @@ describe('the editor’s actions as commands', () => {
       'Move Line Do&wn',
       'Move Line &Up',
     ]);
-    expect(shown('main/code/completion')).toEqual(['&Basic']);
+    expect(shown('main/code/completion')).toEqual(['&Basic', 'Type-Matching']);
     expect(shown('main/code/folding')).toEqual([
       'E&xpand',
       '&Expand All',

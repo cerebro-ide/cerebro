@@ -3234,8 +3234,11 @@ function Code(props: { path: string; env: string }) {
                       tabSizeFor(props.path, settings),
                       range,
                     ),
-                  completions: (text: string, at: { line: number; column: number }) =>
-                    navigation.completions({ path: props.path, text, ...at }),
+                  completions: (
+                    text: string,
+                    at: { line: number; column: number },
+                    matching: boolean,
+                  ) => navigation.completions({ path: props.path, text, ...at }, matching),
                   completionIcon: letterIcon,
                   resolveCompletion: (item: CompletionItem) =>
                     navigation.completionDetails(props.path, item),

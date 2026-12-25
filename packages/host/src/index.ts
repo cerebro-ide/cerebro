@@ -335,6 +335,7 @@ export {
 } from './patch.js';
 export { protectedBranchHolding } from './protected-branches.js';
 export { drop, editCheck, reword, squash, undoEdit, type Editing } from './commit-editing.js';
+export { smartCompletions } from './smart-completion.js';
 export {
   classAt,
   generate,

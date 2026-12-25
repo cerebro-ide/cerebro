@@ -832,8 +832,10 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
     },
 
     /** What can go at a place, from its file's language server; none without one. */
-    completions(asked: Asked): Promise<CompletionList | null> {
-      return ask<CompletionList>('lsp.completions', asked);
+    async completions(asked: Asked, matching: boolean): Promise<CompletionList | null> {
+      // All of it where the type expected can't be told, or nothing's of it.
+      const found = matching ? await ask<CompletionList>('lsp.smartCompletions', asked) : null;
+      return found ?? ask<CompletionList>('lsp.completions', asked);
     },
 
     /** A completion's other edits (an import) and documentation, from the server that gave it. */

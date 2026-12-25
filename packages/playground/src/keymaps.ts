@@ -39,6 +39,7 @@ export const EDITOR_ACTIONS = {
   showUsages: 'editor.showUsages',
   highlightUsages: 'editor.highlightUsages',
   complete: 'editor.codeCompletion',
+  completeMatching: 'editor.typeMatchingCompletion',
   quickDocumentation: 'editor.quickDocumentation',
   quickDefinition: 'editor.quickDefinition',
   parameterInfo: 'editor.parameterInfo',
@@ -218,6 +219,7 @@ export const INTELLIJ: KeymapPreset = {
     [EDITOR_ACTIONS.find]: ['Ctrl+F'],
     [EDITOR_ACTIONS.replace]: ['Ctrl+R'],
     [EDITOR_ACTIONS.complete]: ['Ctrl+Space'],
+    [EDITOR_ACTIONS.completeMatching]: ['Ctrl+Shift+Space'],
     [EDITOR_ACTIONS.quickDocumentation]: ['Ctrl+Q', 'Alt+MiddleClick'],
     [EDITOR_ACTIONS.parameterInfo]: ['Ctrl+P'],
     [EDITOR_ACTIONS.rename]: ['Shift+F6'],
@@ -429,6 +431,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     [EDITOR_ACTIONS.replace]: ['Meta+R'],
     // Its file gives Ctrl+Space, over the swap's Meta+Space.
     [EDITOR_ACTIONS.complete]: ['Ctrl+Space'],
+    [EDITOR_ACTIONS.completeMatching]: ['Ctrl+Shift+Space'],
     [EDITOR_ACTIONS.quickDocumentation]: ['F1', 'Ctrl+J', 'Ctrl+MiddleClick'],
     [EDITOR_ACTIONS.parameterInfo]: ['Meta+P'],
     [EDITOR_ACTIONS.rename]: ['Shift+F6'],
@@ -574,6 +577,7 @@ const VSCODE_WINDOWS: KeymapPreset = {
   name: 'VS Code',
   parent: INTELLIJ,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: [],
     'code.overrideMethods': [],
     'code.implementMethods': [],
     'editor.reopenClosed': ['Ctrl+Shift+T'],
@@ -807,6 +811,7 @@ export const ECLIPSE: KeymapPreset = {
   name: 'Eclipse',
   parent: INTELLIJ,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Alt+Shift+Space'],
     'code.overrideMethods': [],
     'code.implementMethods': ['Alt+Shift+P'],
     // Type Hierarchy, as its keymap file has it.
@@ -886,6 +891,7 @@ export const ECLIPSE_MAC: KeymapPreset = {
   name: 'Eclipse (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Alt+Shift+Space'],
     'code.overrideMethods': [],
     'code.implementMethods': [],
     // Type Hierarchy, as its keymap file has it.
@@ -965,6 +971,7 @@ export const EMACS: KeymapPreset = {
   name: 'Emacs',
   parent: INTELLIJ,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Ctrl+Shift+Space', 'Ctrl+Alt+/'],
     'code.overrideMethods': [],
     // Its file leaves Add Carets to Ends of Selected Lines without keys.
     [EDITOR_ACTIONS.addCaretsToLineEnds]: [],
@@ -1020,6 +1027,7 @@ export const INTELLIJ_CLASSIC: KeymapPreset = {
   name: 'IntelliJ IDEA Classic (macOS)',
   parent: forMac(INTELLIJ),
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Ctrl+Shift+Space'],
     'code.generate': ['Ctrl+N', 'Ctrl+Enter'],
     'diff.nextFile': ['Ctrl+Shift+Right'],
     'diff.previousFile': ['Ctrl+Shift+Left'],
@@ -1125,6 +1133,7 @@ export const NETBEANS: KeymapPreset = {
   name: 'NetBeans',
   parent: INTELLIJ,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Ctrl+Shift+Space', 'Ctrl+Shift+|'],
     'code.overrideMethods': [],
     'code.implementMethods': [],
     // Type Hierarchy, as its keymap file has it.
@@ -1211,6 +1220,7 @@ export const SUBLIME: KeymapPreset = {
   name: 'Sublime Text',
   parent: INTELLIJ,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: [],
     'code.overrideMethods': [],
     'code.implementMethods': [],
     'editor.reopenClosed': ['Ctrl+Shift+T'],
@@ -1298,6 +1308,7 @@ export const SUBLIME_MAC: KeymapPreset = {
   name: 'Sublime Text (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: [],
     'code.overrideMethods': [],
     'code.implementMethods': [],
     'editor.reopenClosed': ['Meta+Shift+T'],
@@ -1381,6 +1392,7 @@ export const VISUAL_STUDIO: KeymapPreset = {
   name: 'Visual Studio',
   parent: INTELLIJ,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Ctrl+Alt+Space'],
     'code.overrideMethods': [],
     'code.implementMethods': ['Ctrl+Shift+I'],
     // Type Hierarchy, as its keymap file has it.
@@ -1473,6 +1485,7 @@ export const VISUAL_STUDIO_MAC: KeymapPreset = {
   name: 'Visual Studio (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Alt+Shift+Space', 'Ctrl+Alt+Space'],
     'code.generate': ['Ctrl+Meta+N'],
     'code.overrideMethods': [],
     // Type Hierarchy, as its keymap file has it.
