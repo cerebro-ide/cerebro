@@ -300,9 +300,16 @@ it('asks about a file changed both in the editor and on disk: keep, load, or mer
 it.skipIf(process.platform === 'darwin')(
   'undoes, copies and pastes in the editor through the Edit menu',
   async () => {
-    const edit = async (item: string) => {
+    // The items to click, one in each menu it opens.
+    const edit = async (...items: string[]) => {
       await page().keyboard.press('Alt+E');
-      await page().locator('.cerebro-menu-item', { hasText: item }).click();
+      for (const [i, item] of items.entries()) {
+        const label = page().locator('.cerebro-menu').nth(i).locator('.cerebro-menu-item__label');
+        await label
+          .filter({ hasText: new RegExp(`^${item}`) })
+          .first()
+          .click();
+      }
       await page().locator('.cerebro-menu').first().waitFor({ state: 'detached' });
     };
     await open('second.ts');
@@ -315,7 +322,7 @@ it.skipIf(process.platform === 'darwin')(
     await page().keyboard.press('Shift+End');
     await edit('Copy');
     await page().keyboard.press('End');
-    await edit('Paste');
+    await edit('Paste', 'Paste');
     await expect.poll(shown).toBe(before.replace(line, line + line));
     await edit('Undo');
     await expect.poll(shown).toBe(before);
