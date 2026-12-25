@@ -186,6 +186,10 @@ describe('language servers', () => {
       implementations: vi.fn(() => Promise.resolve([])),
       typeDefinitions: vi.fn(() => Promise.resolve(null)),
       organizeImports: vi.fn(() => Promise.resolve([])),
+      generating: vi.fn(
+        async (_: string, file: { path: string; text: string }, ask: (a: unknown) => unknown) =>
+          (await ask({ ...file, symbols: () => Promise.resolve([]) })) ?? null,
+      ),
       highlights: vi.fn(() => Promise.resolve([])),
       markers: vi.fn(() => Promise.resolve([])),
       structure: vi.fn(() => Promise.resolve(null)),
@@ -348,6 +352,17 @@ describe('language servers', () => {
     await ui.request('lsp.problems', { ...file, once: true });
     expect(servers.problems).toHaveBeenLastCalledWith('/w', { path: '/w/b.ts', text: 'x' }, true);
     expect(await ui.request('lsp.contextActions', { ...file, line: 1, column: 0 })).toEqual([]);
+    for (const method of ['lsp.class', 'lsp.inheritedMembers', 'lsp.generate']) {
+      const what = { what: 'getters', names: ['a'], indent: '  ' };
+      expect(await ui.request(method, { ...file, ...what, line: 0, column: 0 })).toBeNull();
+    }
+    expect(servers.generating).toHaveBeenCalledTimes(3);
+    for (const bad of [{ what: 'other' }, { names: 'a' }, { names: [1] }]) {
+      const params = { ...file, what: 'getters', names: [], indent: '  ', line: 0, column: 0 };
+      await expect(ui.request('lsp.generate', { ...params, ...bad })).rejects.toMatchObject({
+        code: ErrorCodes.InvalidParams,
+      });
+    }
     expect(await ui.request('lsp.hover', { ...file, line: 0, column: 2 })).toBeNull();
     expect(servers.hover).toHaveBeenCalledWith(
       '/w',

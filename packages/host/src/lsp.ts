@@ -14,6 +14,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Connection, ErrorCodes, ResponseError } from '@cerebro-ide/protocol';
+import type { FileAsked } from './generate.js';
 import { frame, FrameReader } from './framing.js';
 import { serverFor, servers, type Embedded, type ServerSpec } from '@cerebro-ide/servers';
 import { filesUnder } from './files.js';
@@ -1499,6 +1500,47 @@ export class LanguageServer {
   }
 
   /**
+   * Asks of a file for Code → Generate…, with texts that may not be the file's; `done` gives the
+   * server the file's own again.
+   */
+  generating(file: OpenFile, languageId: string): FileAsked & { done: () => void } {
+    const { path } = file;
+    const uri = uriOf(path);
+    const request = (method: string, params: object) => this.#connection.request(method, params);
+    return {
+      path,
+      text: file.text,
+      typed: languageId.startsWith('typescript'),
+      at: (method, text, at, more) =>
+        this.#ask(method, { path, text }, languageId, { path, ...at }, { ...more }),
+      resolve: (item) => request('completionItem/resolve', item as object),
+      symbols: (text) => this.symbols({ path, text }, languageId),
+      declaring: async (at) => {
+        const from = pathOf(at);
+        const text = this.opened(from)?.text ?? (await readFile(from, 'utf8').catch(() => null));
+        if (text === null) return undefined;
+        // Not opened for it: the server reads it itself.
+        const answer = await request('textDocument/documentSymbol', { textDocument: { uri: at } });
+        return { text, symbols: symbolsOf(answer) };
+      },
+      diagnostics: (text) => this.#diagnostics({ path, text }, languageId),
+      fixes: async (text, diagnostic) => {
+        this.sync({ path, text }, languageId);
+        const { range } = diagnostic as { range: Range };
+        const answer = await request('textDocument/codeAction', {
+          textDocument: { uri },
+          range,
+          context: { diagnostics: [diagnostic], triggerKind: 1 },
+        });
+        return actionsOf(path, answer);
+      },
+      done: () => {
+        this.sync(file, languageId);
+      },
+    };
+  }
+
+  /**
    * A file's diagnostics, as it is now and as the server gave them: asked for, of a server that
    * answers (TypeScript's), or as the server sends them for this version of it (basedpyright's,
    * bash-language-server's).
@@ -1990,6 +2032,22 @@ export class LanguageServers {
             edits.every((edit) => embedded.has(edit.from) && embedded.has(edit.to)),
           )
         : found;
+    });
+  }
+
+  /** What Code → Generate… asks of a file's server; null when it doesn't answer in time. */
+  async generating<T>(
+    worktree: string,
+    file: OpenFile,
+    question: (asked: FileAsked) => Promise<T>,
+  ): Promise<T | null> {
+    return this.#ask(worktree, file.path, async (server, languageId) => {
+      const asked = server.generating(file, languageId);
+      try {
+        return await question(asked);
+      } finally {
+        asked.done();
+      }
     });
   }
 

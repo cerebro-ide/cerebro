@@ -143,6 +143,7 @@ import { createPatch, writePatch, zippedRange } from './patch.js';
 import { protectedBranchHolding } from './protected-branches.js';
 import { resetHead, undoCommit } from './reset.js';
 import { drop, editCheck, reword, squash, undoEdit, type Editing } from './commit-editing.js';
+import { classAt, generate, inheritedMembers, type Generating } from './generate.js';
 import {
   autoSquashes,
   interactiveRebase,
@@ -630,6 +631,31 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   connection.onRequest('lsp.contextActions', (params) =>
     servers.contextActions(text(params, 'worktree'), fileOf(params), placeOf(params)),
   );
+  // Code → Generate…: the class at a place, what it inherits, and the text with what's chosen in it.
+  connection.onRequest('lsp.class', (params) =>
+    servers.generating(text(params, 'worktree'), fileOf(params), (asked) =>
+      classAt(asked, placeOf(params)),
+    ),
+  );
+  connection.onRequest('lsp.inheritedMembers', (params) =>
+    servers.generating(text(params, 'worktree'), fileOf(params), (asked) =>
+      inheritedMembers(asked, placeOf(params)),
+    ),
+  );
+  connection.onRequest('lsp.generate', (params) => {
+    const { what, names } = params as { what?: unknown; names?: unknown };
+    const kinds: readonly unknown[] = ['constructor', 'getters', 'setters', 'accessors', 'members'];
+    if (!kinds.includes(what)) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'what must be something to generate');
+    }
+    if (!Array.isArray(names) || !names.every((name) => typeof name === 'string')) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'names must be a list of names');
+    }
+    const generating = { what: what as Generating['what'], names, indent: text(params, 'indent') };
+    return servers.generating(text(params, 'worktree'), fileOf(params), (asked) =>
+      generate(asked, placeOf(params), generating),
+    );
+  });
   connection.onRequest('lsp.organizeImports', (params) =>
     servers.organizeImports(text(params, 'worktree'), fileOf(params)),
   );
