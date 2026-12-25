@@ -27,7 +27,7 @@ import {
 import { icon } from './icons.js';
 import { notificationsOf } from './notifications.js';
 import { notesOf } from './review-notes.js';
-import { placeOf, SESSION_MENU, sessionTab, turned } from './sessions.js';
+import { placeOf, SESSION_MENU, sessionTab, turnsKept } from './sessions.js';
 
 /** A task for an agent, as the host keeps it. */
 export interface Card {
@@ -262,7 +262,7 @@ export function setupBoard(services: MenuServices, show: () => void, actions: Bo
     dialog: true,
     enabled: (c) => c !== undefined || activeBoard() !== undefined,
     run: async (c) => {
-      const project = c?.project ?? (activeBoard());
+      const { project } = c ?? { project: activeBoard() as string };
       const asked = await askCard('New Card', 'Create');
       if (asked) keep(project, (cards) => [...cards, { id: crypto.randomUUID(), ...asked }]);
     },
@@ -400,7 +400,7 @@ function FilesChanged(props: { session: string; project: ProjectState }): () => 
   // Not read again for all else that's told of the session.
   const worktree = computed(() => worktreeOf(props.session));
   const reading = effect(() => {
-    turned.get(props.session);
+    turnsKept.get(props.session);
     const path = worktree.get();
     if (path === undefined) return undefined;
     const read = ++reads;

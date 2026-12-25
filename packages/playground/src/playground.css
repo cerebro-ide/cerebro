@@ -807,6 +807,11 @@ body,
   gap: 6px;
 }
 
+/* Taller than a title's line: into the card's padding, so a card is as high as its text. */
+.playground-board__title .cerebro-toolbar-button {
+  margin: -3px -4px -8px 0;
+}
+
 .playground-board__name {
   flex: 1;
   min-width: 0;

@@ -7,7 +7,7 @@ import { Board, setupBoard, type BoardActions, type Card } from '../src/board.js
 import { useProjects, workspace } from '../src/environments.js';
 import { notifications } from '../src/notifications.js';
 import { addReviewNote, notesOf, notesSent, removeNotes } from '../src/review-notes.js';
-import { SESSION_MENU, turned } from '../src/sessions.js';
+import { SESSION_MENU, turnsKept } from '../src/sessions.js';
 import {
   closeAll,
   dialog,
@@ -164,11 +164,11 @@ describe('the board', () => {
     heard('f', { state: 'done' });
     await expect.poll(() => host.params('agent.changes').length).toBe(1);
     // The later answer stays, whichever comes first.
-    turned.set('f', 1);
+    turnsKept.set('f', 1);
     await expect.poll(() => lines('e')[0]).toBe('2 files');
     await slow;
     expect(lines('e')[0]).toBe('2 files');
-    turned.set('f', 2);
+    turnsKept.set('f', 2);
     await expect.poll(() => failed.mock.calls.length).toBe(1);
     expect(lines('e')[0]).toBe('2 files');
     failed.mockRestore();

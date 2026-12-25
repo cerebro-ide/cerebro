@@ -219,7 +219,7 @@ export function setupSessions(
     }
     if (method === 'sessions.turned') {
       const { id } = params as { id: string };
-      turned.set(id, (turned.get(id) ?? 0) + 1);
+      turnsKept.set(id, (turnsKept.get(id) ?? 0) + 1);
     }
     if (method !== 'sessions.changed') return;
     const session = params as Session;
@@ -254,7 +254,7 @@ export function setupSessions(
 export const written = new ObservableMap<string, number>();
 
 /** How often a turn of each session was kept, once ended: only then is what it changed all known. */
-export const turned = new ObservableMap<string, number>();
+export const turnsKept = new ObservableMap<string, number>();
 
 /** How many background tasks a session has running, beside it; nothing when none. */
 export function TaskCount(props: { id: string }): Node {

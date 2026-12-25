@@ -25,13 +25,14 @@ import {
   setupFollow,
   setupSessions,
   tabTip,
+  turnsKept,
   tabTitle,
   toggleByStatus,
   toggleFollow,
   unseen,
   written,
 } from '../src/sessions.js';
-import { allDiffsTab, diffTab, revisionTab } from '../src/tab-ids.js';
+import { allDiffsTab, boardTab, diffTab, revisionTab } from '../src/tab-ids.js';
 import type { Tab } from '@cerebro-ide/layout';
 import { FakeHost, project } from './fakes.js';
 
@@ -152,6 +153,7 @@ describe('a tab’s tooltip', () => {
     expect(tabTip(files)).toBe(files.title);
     expect(tabTip(compareTab('main', 'x'))).toBe('Compare: x and main');
     expect(tabTip(allDiffsTab())).toBe('Uncommitted Changes');
+    expect(tabTip(boardTab('/r'))).toBe('Board');
     expect(tabTip({ id: '/r/a.ts', title: 'a.ts' })).toBe('/r/a.ts');
   });
 });
@@ -166,6 +168,9 @@ describe('the Agent Sessions window', () => {
     // A transcript written, counted.
     listener?.('/r', 'sessions.transcript', { id: 'h' });
     listener?.('/r', 'sessions.transcript', { id: 'h' });
+    listener?.('/r', 'sessions.turned', { id: 'h' });
+    listener?.('/r', 'sessions.turned', { id: 'h' });
+    expect(turnsKept.get('h')).toBe(2);
     expect(written.get('h')).toBe(2);
     // A tab of its project's waits for them; another's, or one's without a host, doesn't.
     await expect.poll(() => sessionsRead('/s')).toBe(true);
