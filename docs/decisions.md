@@ -2061,7 +2061,8 @@ open to change.
   TypeScript. It goes in at the caret's blank line, or after the member the caret is in, as one change
   undo takes back. An implemented member throws "Method not implemented."; an overridden one calls
   the base's. A field whose accessors would have its name becomes `_name`, private in TypeScript, and
-  the class's own uses of it by `this.` follow.
+  the class's own uses of it by `this.` follow. One
+  that says `override` leaves the word to its accessors: they override what it did.
 - **Not yet:** choosing among a base constructor's overloads (the first is taken); toString; the test
   frameworks' items; outside a class, and in Vue or Svelte files.
 

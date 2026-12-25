@@ -253,6 +253,28 @@ class Circle extends Base<string> implements Shape {
 `);
   });
 
+  it('writes accessors that override what their field did', async () => {
+    const source = `abstract class Base {
+  abstract size: number;
+  protected abstract _x: number;
+  protected abstract y: number;
+}
+class A extends Base {
+  override size = 1;|
+  protected override _x = 2;
+  protected override y = 3;
+}
+`;
+    const text = await made('o.ts', source, { what: 'getters', names: ['size', '_x', 'y'] });
+    expect(text).toContain('  private _size = 1;\n');
+    expect(text).toContain('  override get size(): number {\n    return this._size;');
+    // Its own name kept: it still overrides, and the accessor is new.
+    expect(text).toContain('  protected override _x = 2;\n');
+    expect(text).toContain('  get x(): number {\n    return this._x;');
+    expect(text).toContain('  protected _y = 3;\n');
+    expect(text).toContain('  override get y(): number {\n    return this._y;');
+  });
+
   it('writes getters and setters, a field named as they’d be renamed', async () => {
     const source = `class A {
   private _x?: number;

@@ -619,7 +619,10 @@ async function typeOf(asked: FileAsked, field: Member): Promise<string> {
   const hover = (await asked.at('textDocument/hover', asked.text, place)) as {
     contents?: { value?: string };
   } | null;
-  const said = (hover?.contents?.value ?? '').replace(/^```\w*\n|\n```[^]*$/g, '');
+  // Without its "(property) ", which a field named "y" would be found in.
+  const said = (hover?.contents?.value ?? '')
+    .replace(/^```\w*\n|\n```[^]*$/g, '')
+    .replace(/^\(\w+\) /, '');
   const colon = outside(said, Math.max(said.indexOf(field.name), 0), (c) => c === ':');
   return (
     said
@@ -728,6 +731,12 @@ async function accessorsOf(
     }
     // Before the name's own `_`, where nothing's between them.
     if (style.typed) {
+      // What it overrode, the accessors do now.
+      const overriding = /\boverride\b\s*/.exec(field.before);
+      if (overriding) {
+        const from = field.from + overriding.index;
+        changes.push({ from, to: from + overriding[0].length, insert: '' });
+      }
       const word = /\b(public|protected|private)\b\s*/.exec(field.before);
       if (!word) changes.push({ from: field.from, to: field.from, insert: 'private ' });
       else if (word[1] === 'public') {
@@ -739,7 +748,8 @@ async function accessorsOf(
   }
   const type = style.typed ? await typeOf(asked, field) : '';
   const fixed = has(field, 'static');
-  const words = fixed ? 'static ' : '';
+  const overrides = name !== field.name && has(field, 'override');
+  const words = `${fixed ? 'static ' : ''}${overrides ? 'override ' : ''}`;
   const own = `${fixed ? found.name : 'this'}.${name}`;
   const made = [
     ...(kinds.get
