@@ -1312,7 +1312,7 @@ describe('with real git', () => {
     run(path, 'checkout', '-q', 'commit-merge-parts');
     writeFileSync(join(path, 'n.txt'), 'n');
     commitAll('mine');
-    run(path, 'merge', '-q', '--no-commit', 'commit-merge-parts-theirs');
+    await as(path, ['merge', '-q', '--no-commit', 'commit-merge-parts-theirs']);
     writeFileSync(join(path, 'm.txt'), 'one\n2\nthree\n');
     const parts = [{ path: 'm.txt', contents: 'one\n2\n3\n' }];
     await commit(path, await listChanges(path), 'Merged', { parts }, as);
