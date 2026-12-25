@@ -22,18 +22,6 @@ last (the test in "Phase 1's end"). Everything else in this file marked for Ido'
 
 ## To fix soon
 
-### The project's files under a virtual root, with scratch and external files
-
-From Ido (2026-11-14): "the project files in intellij are under a product virtual "directory" -
-that opens the door to a few things, like something to select for search within all the project
-files, and having files which aren't part of the project like scratch files and external files -
-that's missing and should be implemented as well". IntelliJ's Project view lists the project's
-content under its own node, beside Scratches and Consoles and External Libraries; Find in Files
-can then be scoped to the whole project from it. Done: the worktree's folder at the tree's top
-(decision "The project tree"), and Scratches and Consoles with New Scratch File (decision
-"Scratch files"), and External Files, those opened from outside the project (decision "The project
-tree").
-
 ### Several Claude sessions, as tabs (phase 1; approved 2026-12-18)
 
 Raised by Ido (2026-10-26): IntelliJ lets several Claude Code sessions open as tabs. Ido: "that's
