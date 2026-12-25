@@ -93,6 +93,8 @@ export interface Editors {
   beforeSave(hook: BeforeSave): Disposable;
   /** Asks `reformat` before the language server, wherever Reformat Code runs. */
   onReformat(reformat: Reformat): Disposable;
+  /** Asks `format` for what's pasted, as `range`, formatted: a change of its own, called `name`. */
+  onPaste(format: Reformat, name: string): Disposable;
 }
 
 /** The files and folders selected in the Project view, as plugins reach them. */
@@ -136,6 +138,8 @@ export interface PluginContext {
   beforeSave(hook: BeforeSave): void;
   /** Asks `reformat` before the language server, wherever Reformat Code runs. */
   onReformat(reformat: Reformat): void;
+  /** Asks `format` for what's pasted, as `range`, formatted: a change of its own, called `name`. */
+  onPaste(format: Reformat, name: string): void;
   /** Runs `cleanup` when the plugin is removed. */
   onDispose(cleanup: () => void): void;
 }
@@ -244,6 +248,9 @@ export class PluginRegistry {
       },
       onReformat: (reformat) => {
         track(editors.onReformat(reformat));
+      },
+      onPaste: (format, name) => {
+        track(editors.onPaste(format, name));
       },
       onDispose: keep,
     };

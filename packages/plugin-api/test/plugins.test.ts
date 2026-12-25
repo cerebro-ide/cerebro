@@ -27,6 +27,7 @@ function setup() {
   });
   const hooks = new Set<BeforeSave>();
   const reformats = new Set<Reformat>();
+  const pastes = new Map<Reformat, string>();
   const selectedFiles = { any: vi.fn(() => true), format: vi.fn() };
   const editors = {
     focused: vi.fn(() => '/r/a.ts'),
@@ -44,6 +45,14 @@ function setup() {
       return {
         dispose: () => {
           reformats.delete(reformat);
+        },
+      };
+    },
+    onPaste: (format: Reformat, name: string) => {
+      pastes.set(format, name);
+      return {
+        dispose: () => {
+          pastes.delete(format);
         },
       };
     },
@@ -73,6 +82,7 @@ function setup() {
     values,
     hooks,
     reformats,
+    pastes,
     editors,
     selectedFiles,
     host,
@@ -162,6 +172,7 @@ describe('PluginRegistry', () => {
       values,
       hooks,
       reformats,
+      pastes,
       editors,
       selectedFiles,
       host,
@@ -186,6 +197,7 @@ describe('PluginRegistry', () => {
         });
         context.beforeSave(hook);
         context.onReformat(formatter);
+        context.onPaste(formatter, 'P');
         seen.push(
           context.settings('/r/a.ts').get('format.onSave'),
           context.host('/r/a.ts'),
@@ -204,11 +216,13 @@ describe('PluginRegistry', () => {
     expect(selectedFiles.format).toHaveBeenCalledWith(formatter, 'F');
     expect([...hooks]).toEqual([hook]);
     expect([...reformats]).toEqual([formatter]);
+    expect([...pastes]).toEqual([[formatter, 'P']]);
     plugins.remove('cerebro.format');
     expect(settings.pages.has('format')).toBe(false);
     expect(settings.get('format.onSave')).toBeUndefined();
     expect(hooks.size).toBe(0);
     expect(reformats.size).toBe(0);
+    expect(pastes.size).toBe(0);
   });
 
   it('waits for an async activation', async () => {

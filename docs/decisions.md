@@ -43,7 +43,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Language servers, first part (2026-10-27)](#language-servers-first-part-2026-10-27): TypeScript 7's own server, basedpyright, bash-language-server, yaml-language-server (changed 2026-11-03), a lazy pool in the host, name matches meanwhile; a declaration's Go to definition shows its usages (changed 2026-11-13)
 - [Navigation (2026-10-27)](#navigation-2026-10-27): Back and Forward, Recent Files (IntelliJ's Switcher, changed 2026-11-16), Recent Locations (added 2026-11-16), Go to Line, Select Opened File, Next and Previous Occurrence (added 2026-11-16), as IntelliJ's
 - [Usages at the caret, and links with Ctrl held (2026-10-28)](#usages-at-the-caret-and-links-with-ctrl-held-2026-10-28): the language server's document highlights, IntelliJ's colours; a word with a definition as a link
-- [Errors and warnings in the editor (2026-11-03)](#errors-and-warnings-in-the-editor-2026-11-03): from the language servers, pulled or pushed; IntelliJ's underlines, error stripe marks, the file's status, F2; the Problems tool window's File tab; files with errors marked in tabs and the Project tree
+- [Errors and warnings in the editor (2026-11-03)](#errors-and-warnings-in-the-editor-2026-11-03): from the language servers, pulled or pushed; IntelliJ's underlines, error stripe marks, the file's status, F2; the Problems tool window's File and Project Errors tabs; shell scripts' problems from the machine's `shellcheck`; files with errors marked in tabs and the Project tree
 - [Quick fixes: Alt+Enter (2026-11-03)](#quick-fixes-altenter-2026-11-03): the language server's fixes at the caret, listed as IntelliJ's Show Context Actions, made as one edit; each keymap's keys
 - [Code completion (2026-11-03)](#code-completion-2026-11-03): the language server's completions as one types and on Ctrl+Space, an import with them, undone as one; each keymap's keys
 - [Quick Documentation (2026-11-03)](#quick-documentation-2026-11-03): the language server's hover, on the pointer resting on a symbol and on Ctrl+Q; its Markdown drawn as DOM, the definition highlighted; each keymap's keys; a symbol's link shows its documentation in place; the Documentation tool window, following the caret (changed 2026-12-23)
@@ -52,7 +52,7 @@ Read the index, then the entries that bear on the work at hand.
 - [The Git Log (2026-11-04)](#the-git-log-2026-11-04): the Git tool window's commits of every branch and tag, with IntelliJ's graph and ref colours, a page at a time; the selected commit's files, diffs and details; the branches pane, the Branch filter and Refresh; the text, User, Date and Paths filters; a toolbar that keeps to its width (changed 2026-11-07); a commit's right-click menu (changed 2026-11-11); Go To Hash/Branch/Tag (2026-11-11); Go to Parent and Child Commit (2026-11-11); the branches pane's toolbar (2026-11-12); the Log follows the refs (2026-11-12); refs that don't fit as one mark (2026-11-13); a merge's files, those it changes against every parent, as IntelliJ's (changed 2026-11-13), and Show Changes to Parents (2026-11-13); Compare Before with Local for a rename (2026-11-13); Graph Options (2026-11-13), with Collapse and Expand Linear Branches (2026-12-21); Create Patch… (2026-11-13), from the Commit window and the Shelf too (2026-11-13); Open on GitHub in a commit's menu (2026-11-16), and for a file, opened or its link copied (2026-11-16); the graph laid out as IntelliJ's, the whole graph at once, with long edges cut short (changed 2026-12-18), and View Options' Long Edges (2026-12-18)
 - [The Switcher (2026-11-04)](#the-switcher-2026-11-04): Ctrl+Tab's popup of tool windows and open tabs, as IntelliJ's; letting Ctrl go opens the one selected; IntelliJ's mnemonics
 - [The image viewer (2026-11-04)](#the-image-viewer-2026-11-04): image files in a viewer of their own, as IntelliJ's: its zoom, chessboard, grid, toolbar, keys and image line
-- [Prettier, the first plugin, and Settings → Plugins (2026-11-04)](#prettier-the-first-plugin-and-settings--plugins-2026-11-04): Reformat with Prettier from the editor's menu, on Ctrl+Alt+Shift+P and on save, with the project's own package; its settings where IntelliJ has them; a Plugins page, each on until turned off
+- [Prettier, the first plugin, and Settings → Plugins (2026-11-04)](#prettier-the-first-plugin-and-settings--plugins-2026-11-04): Reformat with Prettier from the editor's menu, on Ctrl+Alt+Shift+P, on save and on paste, with the project's own package; its settings where IntelliJ has them; a Plugins page, each on until turned off
 - [Code folding (2026-11-04)](#code-folding-2026-11-04): the language server's folds, or the grammar's where it has none, with IntelliJ's placeholders, chevrons and colours; each keymap's keys
 - [Logging in to remotes (2026-11-08)](#logging-in-to-remotes-2026-11-08): git's and ssh's prompts asked of the page through askpass, as IntelliJ's; its login dialog and SSH dialogs, Remember in the system's keychain, Use credential helper (off by default)
 - [Pushing (2026-11-08)](#pushing-2026-11-08): IntelliJ's Push dialog, from Git → Push… (Ctrl+Shift+K) or the Commit window's Commit and Push…, or the Log's Push All up to Here… (changed 2026-11-11); the remote and the branch there chosen in it, or a remote defined; Push tags; the warning when the remote has diverged, with Fetch and Force Push; the commits and the selected one's files; the checked-out branch to its upstream; Pushing… on the status bar; how it went in a notification
@@ -2058,20 +2058,32 @@ them.
   only what found it, or only its name. A group stands where its first problem would, so the worst
   first; it says how many it has, and shows open until it's folded. **Claude's, open to change:**
   the group's words, and that a problem whose server names neither stays under the file.
-- **Not yet:** the Problems window's Project Errors tab (below); shell
-  scripts' problems, which bash-language-server gets from
-  `shellcheck`, not bundled (a claim, from its documentation): to be the machine's own. Quick fixes have their own entry
-  ("Quick fixes: Alt+Enter").
-- **Project Errors, as IntelliJ's LSP support fills it** (looked into 2026-12-03, `LspProjectErrors.kt`
-  read from its source): the errors servers push for files they don't have open, IntelliJ's tab
-  "Project Errors", empty as "No errors found by the IDE" (`ProblemsViewBundle`). Measured with
-  Cerebro's servers, none open: TypeScript 7's says `workspaceDiagnostics: false` and pushes
-  nothing; basedpyright pushes for every file once its `basedpyright.analysis.diagnosticMode` is
-  `workspace` (a.py's one error, within 15 s), nothing in its default mode. So built as IntelliJ's,
-  the tab would show Python's errors only, never TypeScript's. So TypeScript's are to come from a
-  whole-project check, run when asked for (`tsc --noEmit` on the tsconfig, which WebStorm's
-  TypeScript window offers apart from the Problems window, a claim): decided 2026-12-25 ("What no
-  longer waits for Ido").
+- **Shell scripts' problems are `shellcheck`'s,** the machine's own, found on the PATH by
+  bash-language-server (measured with ShellCheck 0.9.0: its problems in 0.5 s, its fixes in Alt+Enter).
+  None there, none told. They were lost each time a script was saved while they were asked for
+  (fixed 2026-12-25): a file changed on disk is closed in its server, which then sends none for it, and
+  the question waited 30 s for nothing. Now it's closed once they're sent. So for every server that
+  sends problems unasked: basedpyright's too.
+- Quick fixes have their own entry ("Quick fixes: Alt+Enter").
+- **Project Errors** (added 2026-12-25), the window's second tab, as IntelliJ's: every file with errors,
+  of those whose problems are known, its errors alone under it. Check Project for Errors, in the Code
+  menu, Find Action and the tab, asks about every file git doesn't ignore, each language's server; the
+  status bar says how far it is and stops it. The files with errors are then marked in the Project tree
+  too. The tabs say how many they have. Only when asked: this repository's 865 TypeScript files took
+  7 s, ag-charts' 5,262 more than 75 (measured).
+  - **Rejected: `tsc --noEmit`,** what was decided first. Measured (TypeScript 7.0.2): in a project
+    made of references it tells errors there aren't until it's been built (TS6305), it says nothing of
+    a `tsconfig.json` that only lists references, it writes `.tsbuildinfo` files in the project, and
+    `tsc -b --noEmit` refuses. The language server is the same compiler, reads references from their
+    sources, and gives what the editor would.
+  - **Claude's, open to change:** no ESLint or Stylelint, which may take far longer, except for files
+    already opened (Inspect Code has them); a file's errors stay as last told until it's opened or the
+    project's checked again.
+- **IntelliJ's LSP support fills its Project Errors** (looked into 2026-12-03, `LspProjectErrors.kt`
+  read from its source) with the errors servers push for files they don't have open; empty, it says "No
+  errors found by the IDE" (`ProblemsViewBundle`). Rejected here, measured with none open: TypeScript
+  7's says `workspaceDiagnostics: false` and pushes nothing, and basedpyright pushes for every file
+  only with its `basedpyright.analysis.diagnosticMode` at `workspace`. Python's alone would show.
 
 ## Quick fixes: Alt+Enter (2026-11-03)
 
@@ -3261,6 +3273,12 @@ are open to change.
   where there's no Prettier, or it doesn't take the file, the language server formats as before. A
   part of a file is formatted only in the languages Prettier can (JavaScript, TypeScript, JSON: a
   part of a style sheet or of Markdown stays as it is, measured). The plugin API gains `onReformat`.
+- **Run on paste** (added 2026-12-25), the plugin's (its name is from memory, a claim), off to start
+  with: what's pasted into the files Run for files names is formatted, as a change of its own, so undo
+  first gives it as it was copied. Its lines are indented for where they are first, as Prettier starts
+  a part from the indent it has (measured: pasted into a function's body, it stayed at the margin).
+  What Prettier can't format, half a statement say, stays as it was pasted, and nothing's said. The
+  plugin API gains `onPaste`. Claude's, open to change: off, and the two steps of undo.
 - **A plugin, through the plugin API alone** (`prettier-plugin.ts`), with its host half in the host
   (`prettier.format`) until plugins can bring host code of their own. The API gains settings and
   their pages, a file's settings and host, the focused editor (`fileIn`, `formatIn` in `ui-editor`:
@@ -3271,7 +3289,6 @@ are open to change.
   storage, as the settings are. One that failed to start says why, and is tried again when Apply is
   pressed.
 - **Not yet:**
-  - Run on paste.
   - IntelliJ's Prettier status bar widget, and its check of the package's version.
   - The Plugins page's Marketplace tab, a search field, and plugins loaded from disk.
 
@@ -5000,8 +5017,11 @@ committed. Claude's choices, open to change.
 - **Inspect Code in the Project view's menu** (added 2026-12-24) does the same for the files and
   folders selected there, a folder's as Go to File lists them, without what git ignores. Not on the
   worktree itself: that's the whole project.
+- **A file asked about only for this is closed again in its language server** (changed 2026-12-25):
+  left open, this repository's 865 TypeScript files took its server 1.7 GB, against 0.4 GB closed
+  (measured). So with the commit's checks.
 - **Not here:** the scope chosen in a dialog, and the whole project, which is the Problems window's
-  Project Errors tab, to come.
+  Project Errors tab ("Errors and warnings in the editor").
 
 ## Typos (2026-12-24)
 
@@ -6490,9 +6510,10 @@ Claude's assessment of the 17 found, which Ido agreed to ("yes"). What's still t
 `docs/questions.md`.
 
 - **Claude's to build,** as WebStorm parity is ("Phase 1's end", changed 2026-12-23):
-  - project errors: TypeScript's own check over the whole project, only when it's asked for;
+  - project errors: TypeScript's own check over the whole project, only when it's asked for (built
+    2026-12-25, through its language server, not `tsc`: "Errors and warnings in the editor" says why);
   - shell scripts' problems with the machine's own `shellcheck`, where there is one. It isn't
-    bundled: it's under the GPL;
+    bundled: it's under the GPL (built 2026-12-25);
   - "external files": those opened from outside the project, as Ido's first words have it ("files which
     aren't part of the project"). Rejected: IntelliJ's External Libraries, reached by Go to Definition;
   - the hierarchies' tests scope, by the usual test files' names;

@@ -1,7 +1,8 @@
 // Prettier, as IntelliJ's plugin (prettierJS), written as a third party would: through the plugin
 // API alone. Reformat with Prettier formats the focused editor's file, or its selection, with the
 // project's own Prettier (the host runs it): from the editor's context menu, on its key
-// (Ctrl+Alt+Shift+P), and as files are saved, when Run on save is on; wherever Reformat Code runs, in
+// (Ctrl+Alt+Shift+P), and as files are saved, when Run on save is on; what's pasted, when Run on
+// paste is; wherever Reformat Code runs, in
 // the language server's place, unless Run on 'Reformat Code' action is off; and the files and folders
 // selected in the Project view, from its menu and on the same key. Its settings are on the
 // Settings dialog's Languages & Frameworks → JavaScript → Prettier page, where IntelliJ has them.
@@ -90,7 +91,7 @@ export const prettierPlugin: Plugin = {
     context.registerSetting({
       id: 'prettier.files',
       title: 'Run for files',
-      description: 'The files formatted on save and by Reformat Code, as a glob.',
+      description: 'The files formatted on save, on paste and by Reformat Code, as a glob.',
       page: 'languages/javascript/prettier',
       type: 'string',
       default: FILES_DEFAULT,
@@ -99,6 +100,14 @@ export const prettierPlugin: Plugin = {
       id: 'prettier.onSave',
       title: 'Run on save',
       description: 'Each time one of those files is saved, by Save All or on its own.',
+      page: 'languages/javascript/prettier',
+      type: 'boolean',
+      default: false,
+    });
+    context.registerSetting({
+      id: 'prettier.onPaste',
+      title: 'Run on paste',
+      description: 'What’s pasted into one of those files.',
       page: 'languages/javascript/prettier',
       type: 'boolean',
       default: false,
@@ -135,7 +144,7 @@ export const prettierPlugin: Plugin = {
     });
     context.bindKey('Mod+Alt+Shift+P', 'prettier.reformat');
     /** Whether a file is formatted by what the setting `when` turns on. */
-    const runs = (when: 'prettier.onSave' | 'prettier.onReformat', path: string) => {
+    const runs = (when: `prettier.on${'Save' | 'Paste' | 'Reformat'}`, path: string) => {
       const settings = context.settings(path);
       return (
         settings.get(when) === true && matchesGlob(String(settings.get('prettier.files')), path)
@@ -150,6 +159,11 @@ export const prettierPlugin: Plugin = {
       const named = context.settings(file.path).get('prettier.package') !== '';
       return answer.skip || (answer.missing && !named) ? undefined : { refused: answer.refused };
     });
+    // One that can't be formatted, half a statement, is left as it was pasted.
+    context.onPaste(
+      (file) => (runs('prettier.onPaste', file.path) ? format(file) : Promise.resolve(undefined)),
+      WORDS.name,
+    );
     context.beforeSave(async (file) => {
       if (!runs('prettier.onSave', file.path)) return undefined;
       const answer = await format(file);

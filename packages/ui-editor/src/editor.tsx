@@ -104,7 +104,14 @@ import {
   type FoldedPart,
 } from './folding.js';
 import { actionKeys, type EditorAction } from './actions.js';
-import { formattable, formatting, shownFile, type AskFormat } from './format.js';
+import {
+  formattable,
+  formatting,
+  formattingPasted,
+  shownFile,
+  type AskFormat,
+  type AskPasted,
+} from './format.js';
 import { findAndReplace } from './find.js';
 import { historyName, namedHistory, textHistory } from './history.js';
 import { commentByBlock, commentByLine } from './comment.js';
@@ -386,6 +393,8 @@ export interface CodeEditorProps extends Appearance {
    * IntelliJ's, when the document can be edited. None: no Reformat Code.
    */
   format?: AskFormat;
+  /** What's pasted, formatted, when the document can be edited. None: it stays as it was copied. */
+  formatPasted?: AskPasted;
   /**
    * Where the text folds, given it: asked as it opens, and once an edit has settled. Where it says
    * nothing on a line, or with none, the language's grammar says.
@@ -1817,6 +1826,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       props.parameterInfo ? parameterKeys(keys.parameterInfo) : [],
       doc && props.renaming && props.onRename ? renameKeys(keys.rename) : [],
       doc && props.format ? formatting(keys.format, props.format) : [],
+      doc && props.formatPasted ? formattingPasted(props.formatPasted) : [],
       foldKeys(keys),
       own(keys),
       keymap.of([

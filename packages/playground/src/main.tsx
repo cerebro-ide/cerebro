@@ -200,7 +200,7 @@ import { terminalLink, type FilePlace } from './links.js';
 import { setupStackTrace, StackTraceView } from './stack-trace.js';
 import { ChatView, chooseView, showChat, showTerminal, viewOf } from './chat.js';
 import { agentLabels, agentSessions, sessionOf, type SessionGroup } from './agents.js';
-import { onReformat } from './reformatters.js';
+import { formattedPaste, onPaste, onReformat } from './reformatters.js';
 import { setupQuickSwitch } from './quick-switch.js';
 import { barHidden, editorFontSize, editorOnly, setupViewing } from './viewing.js';
 import { setupEditorTabs, shownTip, shownTitle, tabStyle } from './editor-tabs.js';
@@ -979,6 +979,7 @@ const plugins = new PluginRegistry({
     },
     beforeSave: (hook) => ({ dispose: onBeforeSave(hook) }),
     onReformat: (reformat) => ({ dispose: onReformat(reformat) }),
+    onPaste: (format, name) => ({ dispose: onPaste(format, name) }),
   },
   selectedFiles: {
     any: () => tidySelected('format').enabled(undefined),
@@ -3207,6 +3208,8 @@ function Code(props: { path: string; env: string }) {
                   // The whole file as the settings say, a part as the file's indent, as IntelliJ's
                   // (DetectableIndentOptionsProvider.useOnFullReformat); its editor says which as
                   // it opens.
+                  formatPasted: (text: string, range: { from: number; to: number }) =>
+                    formattedPaste({ path: props.path, text, range }),
                   format: (range?: Parameters<AskFormat>[0]) =>
                     navigation.format(
                       { path: props.path, text: state.text.peek().toString() },

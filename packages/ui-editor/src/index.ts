@@ -51,6 +51,7 @@ export {
   reindentIn,
   formattedLines,
   type AskFormat,
+  type AskPasted,
   type FormatEdit,
   type FormatWords,
 } from './format.js';

@@ -5209,6 +5209,15 @@ describe('Reformat Code', () => {
     await userEvent.keyboard('{Control>}{Alt>}l{/Alt}{/Control}');
     await expect.poll(hint).toBe('Prettier: a syntax error');
     expect(host('/r').params('lsp.format')).toHaveLength(before);
+    // What's pasted, once that's turned on.
+    globalSettings.layers.global.set('prettier.onPaste', true);
+    answers.set('prettier.format', { text: '// pasted, tidied\n' });
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', '//pasted');
+    const paste = { clipboardData, bubbles: true, cancelable: true };
+    code()?.dispatchEvent(new ClipboardEvent('paste', paste));
+    await expect.poll(() => code()?.textContent).toContain('// pasted, tidied');
+    globalSettings.layers.global.reset('prettier.onPaste');
     answers.delete('prettier.format');
   });
 });

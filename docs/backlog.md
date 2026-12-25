@@ -38,8 +38,6 @@ longer waits for Ido").
 
 From the decision "What no longer waits for Ido" (2026-12-25), which says what each is to be:
 
-- the Problems window's **Project Errors** tab, TypeScript's from its own check of the whole project;
-- **shell scripts' problems,** with the machine's own `shellcheck`;
 - the hierarchies' **scope,** tests told by their files' names.
 
 ### Several Claude sessions, as tabs (phase 1; approved 2026-12-18)
@@ -312,9 +310,12 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   none was stuck then.
 
 - **Editing:** see "Not yet" in the decision "Editing and saving".
-- **Errors and warnings:** see "Not yet" in the decisions "Errors and warnings in the editor" (the
-  Problems window's Project Errors tab, shell scripts) and "Quick fixes:
-  Alt+Enter" (IntelliJ's own intentions, Fix All).
+- **Errors and warnings:** see "Not yet" in the decision "Quick fixes: Alt+Enter" (IntelliJ's own
+  intentions, Fix All).
+- **Typing over a whole file's highlighted text logs a blocked inline style** (seen 2026-12-25, a shell
+  script starting with a comment, Ctrl+A then typing; not in a plain text file). The text comes out
+  right. A guess: Chromium keeps the style of what's typed over, which the CSP refuses. Harmless as far
+  as seen.
 - **Merge conflicts:** see "Not yet" in the decision "Merge conflicts".
 - **The diff viewer:** see "Not yet" in the decision "The diff viewer, as IntelliJ's".
 - **The e2e run's first app start can take over 5 s on macOS and Windows in CI** (measured
@@ -422,7 +423,7 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   sent, a diff window closed shortly before: reads of the main page answered every 60 ms, then one
   never came back, and closing the app took over 60 s. No dump: a page is ended with one after 20 s
   (`STUCK_MS`), and the test gave up after 15 and began closing the app, after which none was made.
-  To have one the next time, `STUCK_MS` has to be shorter than the tests' 15 s waits.
+  From 2026-12-25 on it's after 10 s, so the next one has a dump.
 - **The editor test "edits its document by real typing, with undo" failed once in CI** (Linux,
   2026-11-04, run 41836677496, on a change to the macOS native module alone): expected `'one'`,
   got `'one '`. Cause not found yet; not reproduced locally.

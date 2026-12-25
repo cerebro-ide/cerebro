@@ -28,6 +28,7 @@ async function setup(answer: unknown = { text: 'formatted' }) {
   });
   let hook: BeforeSave | undefined;
   let reformat: Reformat | undefined;
+  let paste: Reformat | undefined;
   let focused: string | undefined;
   const format = vi.fn<Editors['format']>();
   const selectedFiles = { any: vi.fn(() => false), format: vi.fn<SelectedFiles['format']>() };
@@ -53,6 +54,10 @@ async function setup(answer: unknown = { text: 'formatted' }) {
         reformat = r;
         return { dispose: () => undefined };
       },
+      onPaste: (format) => {
+        paste = format;
+        return { dispose: () => undefined };
+      },
     },
   });
   await plugins.add(prettierPlugin);
@@ -67,6 +72,7 @@ async function setup(answer: unknown = { text: 'formatted' }) {
     selectedFiles,
     hook: () => hook as BeforeSave,
     reformat: () => reformat as Reformat,
+    paste: () => paste as Reformat,
     focus: (path: string | undefined) => {
       focused = path;
     },
@@ -87,6 +93,7 @@ describe('the Prettier plugin', () => {
       'Prettier package',
       'Run for files',
       'Run on save',
+      'Run on paste',
       'Run on ‘Reformat Code’ action',
     ]);
     expect(values.get('prettier.package')).toBe('');
@@ -187,6 +194,18 @@ describe('the Prettier plugin', () => {
     request.mockClear();
     expect(await reformat()(file)).toBeUndefined();
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it('formats what’s pasted once it’s turned on, in the files it’s for', async () => {
+    const { paste, values, request } = await setup();
+    const file = { path: '/r/a.ts', text: 'xy', range: { from: 1, to: 2 } };
+    expect(await paste()(file)).toBeUndefined();
+    values.layers.global.set('prettier.onPaste', true);
+    expect(await paste()({ ...file, path: '/r/a.py' })).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
+    expect(await paste()(file)).toEqual({ text: 'formatted' });
+    const asked = { path: '/r/a.ts', text: 'xy', from: 1, to: 2 };
+    expect(request).toHaveBeenLastCalledWith('prettier.format', asked);
   });
 
   it('saves a file Prettier can’t format as it is', async () => {
