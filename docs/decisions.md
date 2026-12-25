@@ -1033,7 +1033,8 @@ Milestone 2's find file. Choices of Claude's, open to change:
   (changed 2026-12-23): drawing tens of thousands of matches for one letter at once would be slow.
   It used to stop there and count the rest ("N more; type more to narrow them down"), so a big
   file's symbols past 200 couldn't be looked through in File Structure. Up from the first row goes to
-  the last drawn. What's highlighted as a popup opens is scrolled to: File Structure's symbol at
+  the last drawn. Lists that draw only the rows in view aren't built (2026-12-25; Claude's, open to
+  change): this does for lists of thousands. What's highlighted as a popup opens is scrolled to: File Structure's symbol at
   the caret was out of sight past the first rows.
 - **Text search** (the plan's ripgrep) isn't done: shipping ripgrep means a binary for each OS
   (a new dependency), while `git grep` needs none but searches only what git knows about. Ido's to
@@ -1053,6 +1054,12 @@ Choices of Claude's, open to change:
   the editor".)
 - **Colours are theme variables** (`--cerebro-syntax-*`, `--cerebro-editor-*`), taken from
   IntelliJ's dark and light themes, so the editor follows the theme.
+- **The code's colours read from WebStorm** (2026-12-25): from the Light and Dark schemes in the
+  files of a WebStorm 2024.2.1 installed on Ido's machine. The light theme's, from memory until then,
+  were right. Told apart now, as there: a regular expression, a string's escapes, a page's attributes
+  and entities. `true`, `false` and `null` are keywords (from memory, a claim: which colour a
+  language gives them isn't in those files). Comments are in italics only in the light theme, and
+  tags aren't bold. That Islands' own schemes are the same is a claim: 2024.2 is older than they are.
 - **The editor settings apply live:** font size, soft wrap and tab size, per environment.
 - **In a shadow root.** CodeMirror adds its styles with `style-mod`, which uses constructable
   stylesheets inside a shadow root but `<style>` elements in a document (read in its source), and
@@ -8633,7 +8640,8 @@ if text/code is under the scrollbar it's visible. Can we do that too?"
   gets the focus, so a change made in System Settings shows once back (Claude's choice, open to
   change: IntelliJ listens for the system's notice). Before, the page couldn't read it, and a press
   on macOS always paged.
-- **Not yet:** the macOS widening.
+- **Not built:** the macOS widening (2026-12-25; Claude's, open to change): Ido saw only the colour
+  change in his own macOS screenshots, as Cerebro's does.
 
 ## Window buttons in full screen on macOS (2026-10-27)
 
@@ -8800,8 +8808,8 @@ the light theme to it, name the themes as IntelliJ does, and choose them where I
 - **Not in the editor's context menu any more:** it doesn't belong there, as Ido said of the theme
   outside Settings. View → Dark Theme and its shortcut stay.
 - These are Claude's choices, open to change.
-- **Not yet:** IntelliJ's gear beside Sync with OS (which themes to sync to), its "Editor color
-  scheme", and the light theme's syntax colours, which weren't in the screenshot.
+- **Not yet:** IntelliJ's gear beside Sync with OS (which themes to sync to), and its "Editor color
+  scheme".
 
 ## Ready-made keymaps (2026-10-27)
 
