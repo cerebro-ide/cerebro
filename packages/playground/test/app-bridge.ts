@@ -53,6 +53,7 @@ for (const method of [
   'git.shelves',
   'git.stashes',
   'agent.turns',
+  'cards.list',
   'index.definitions',
   'index.usages',
   'index.symbols',

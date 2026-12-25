@@ -23,6 +23,7 @@ export const FORWARDED = [
   'sessions.changed',
   'groups.changed',
   'sessions.transcript',
+  'sessions.turned',
   'askpass.prompt',
   'askpass.done',
   'tests.reported',

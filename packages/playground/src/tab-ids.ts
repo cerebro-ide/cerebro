@@ -98,6 +98,11 @@ export const blankDiffTab = (): Tab => ({
 
 export const isBlankDiff = (tabId: string): boolean => tabId.startsWith('blank-diff:');
 
+/** A project's board (board.tsx), the same in each of its worktrees. */
+export const boardTab = (project: string): Tab => ({ id: `board:${project}`, title: 'Board' });
+
+export const isBoard = (tabId: string): boolean => tabId.startsWith('board:');
+
 /** What a diff tab compares its file with or between, if not with its last commit. */
 export function diffRange(tabId: string): Range | undefined {
   const match = DIFF_ID.exec(tabId);

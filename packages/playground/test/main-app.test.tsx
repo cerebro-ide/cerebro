@@ -99,6 +99,11 @@ const closeTabs = () => {
     for (const tab of group.tabs) env().editor.close(group.id, tab.id);
   }
 };
+/** What matches on the board that shows: each environment has its own of a tab kept open. */
+const onBoard = (selector: string) =>
+  [...document.querySelectorAll<HTMLElement>(`.playground-board ${selector}`)].find((e) =>
+    e.checkVisibility({ visibilityProperty: true }),
+  ) as HTMLElement;
 const row = (key: string) => {
   const rows = [...document.querySelectorAll('.cerebro-tree-row')];
   const keyed = (is: (rowKey: string) => boolean) =>
@@ -1646,7 +1651,13 @@ describe('the Agent Sessions window', () => {
       .toContain('Nothing found');
     await userEvent.keyboard('{Escape}');
     await userEvent.click(row('s'), { button: 'right' });
-    expect(await menuItems()).toEqual(['Open', 'Rename…', 'Move to Group…', 'End Session']);
+    expect(await menuItems()).toEqual([
+      'Open',
+      'Rename…',
+      'Move to Group…',
+      'Put on Board',
+      'End Session',
+    ]);
     await userEvent.keyboard('{Escape}');
     // Still running from before, its tab closed.
     await end();
@@ -1675,6 +1686,68 @@ describe('the Agent Sessions window', () => {
     // Open, kept: closed everywhere.
     await end();
     await userEvent.click(stripe('agentSessions'));
+  });
+
+  it('has a board of the project’s tasks, whose cards start sessions, show them and end them', async () => {
+    closeTabs();
+    answers.set('cards.keep', null);
+    answers.set('agent.changes', []);
+    await userEvent.click(stripe('agentSessions'));
+    await userEvent.click(q('button[aria-label="Board"]'));
+    expect(env().editor.activeGroup.active).toBe('board:/r');
+    await userEvent.click(onBoard('button[aria-label^="New Card"]'));
+    await userEvent.type((await dialog()).querySelector('input') as HTMLInputElement, 'Retry');
+    await press('Create');
+    // Started: its session shows, given the task as its first prompt.
+    const card = () => onBoard('[data-card]');
+    await expect.poll(card).toBeDefined();
+    await userEvent.click(card().querySelector('button') as HTMLElement);
+    const tab = env().editor.activeGroup.active as string;
+    expect(tab).toMatch(/^session:/);
+    const session = tab.slice('session:'.length);
+    await expect
+      .poll(() => host('/r').params('terminal.open').at(-1))
+      .toMatchObject({ key: tab, args: ['--session-id', session, 'Retry'] });
+    expect(host('/r').params('cards.keep').at(-1)).toMatchObject({
+      cards: [{ title: 'Retry', session }],
+    });
+    notify('/r', 'sessions.changed', {
+      id: session,
+      name: 'Retry',
+      cwd: '/r/w',
+      state: 'done',
+      time: 1,
+      since: 1,
+    });
+    // The window follows the session shown, to its worktree, and the board's there too. The
+    // session's tab again, from the card.
+    await expect.poll(() => workspace.activeId).toBe('/r/w');
+    env().editor.activate(env().editor.activeGroup.id, 'board:/r');
+    await expect
+      .poll(() => card().closest('[data-column]')?.getAttribute('data-column'))
+      .toBe('review');
+    await userEvent.dblClick(card());
+    expect(env().editor.activeGroup.active).toBe(tab);
+    // What it changed, in the worktree it's in.
+    env().editor.activate(env().editor.activeGroup.id, 'board:/r');
+    await expect.poll(card).toBeDefined();
+    await userEvent.click(card(), { button: 'right' });
+    await userEvent.click(menuItem('Show Changes'));
+    expect(workspace.activeId).toBe('/r/w');
+    expect(env().editor.activeGroup.active).toContain(session);
+    workspace.activate('/r');
+    env().editor.activate(env().editor.activeGroup.id, 'board:/r');
+    // Done: its agent ended, its tab closed.
+    const closed = host('/r').params('terminal.close').length;
+    await userEvent.click(card(), { button: 'right' });
+    await userEvent.click(menuItem('Done'));
+    await expect.poll(() => host('/r').params('terminal.close').length).toBe(closed + 1);
+    expect(workspace.keptIn(tab)).toBeUndefined();
+    closeTabs();
+    answers.delete('cards.keep');
+    answers.delete('agent.changes');
+    await userEvent.click(stripe('agentSessions'));
+    agentSessions.delete(session);
   });
 
   it('shows what sessions call for: on the status bar, in a balloon, on their tab', async () => {
@@ -6345,6 +6418,29 @@ describe('the window’s projects', () => {
       .poll(() => document.querySelector('.cerebro-popup')?.textContent)
       .toContain('No sessions at work');
     await userEvent.keyboard('{Escape}');
+  });
+
+  it('have a board each, there while another shows, whose cards start in their own', async () => {
+    const shown = document.querySelector('.cerebro-tool-window[data-id="agentSessions"]');
+    if (!shown) await userEvent.click(stripe('agentSessions'));
+    await userEvent.click(q('button[aria-label="Board"]'));
+    shownAgain('/n');
+    await expect.poll(() => env().id).toBe('/n');
+    await userEvent.click(q('button[aria-label="Board"]'));
+    expect(env().editor.activeGroup.active).toBe('board:/n');
+    env().editor.activate(env().editor.activeGroup.id, 'board:/r');
+    const card = () => onBoard('[data-column="todo"] [data-card]');
+    const kept = host('/n').params('cards.keep').length;
+    await userEvent.click(onBoard('button[aria-label^="New Card"]'));
+    await userEvent.type((await dialog()).querySelector('input') as HTMLInputElement, 'Mine');
+    await press('Create');
+    await expect.poll(card).toBeDefined();
+    expect(host('/n').params('cards.keep')).toHaveLength(kept);
+    await userEvent.click(card().querySelector('button') as HTMLElement);
+    expect(env().id).toBe('/r');
+    expect(env().editor.activeGroup.active).toMatch(/^session:/);
+    closeTabs();
+    if (!shown) await userEvent.click(stripe('agentSessions'));
   });
 
   it('have Quick Switch Scheme by its key', async () => {

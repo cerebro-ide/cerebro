@@ -12,11 +12,6 @@ recommends. One that's answered goes from here to where it belongs. Gone through
 2. **Reporting the HTML heading bug to Lezer** (backlog, "Known gaps"): it's public, under your name.
    **Recommended: yes;** the text can be drafted for you first.
 
-## Designs to approve, or correct
-
-1. **The board,** for phase 2: `docs/design-board.md`. The least certain of the designs: to talk over.
-   It ends with its own questions, with a recommendation for each.
-
 ## To do on your machine
 
 1. **Claude on Windows:** to try the fix whole, Claude Code has to be installed and signed in on
