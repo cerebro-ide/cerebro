@@ -736,7 +736,7 @@ body,
   flex-direction: column;
   min-height: 0;
   border-radius: 8px;
-  background: var(--cerebro-panel);
+  background: var(--cerebro-frame);
 }
 
 .playground-board__column--drop {
