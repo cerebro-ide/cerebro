@@ -453,6 +453,11 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   share, as the GPU's: a guess. From #562 on, a page stuck for 20 s in the e2e tests is ended with a
   crash dump, kept with the traces (`dumps/`): its main thread's native stack is what to read next,
   with Electron's symbols.
+  And again on 2026-12-25 (#612, job 159826298691, `agent.test.ts`), 1.5 s after a review note was
+  sent, a diff window closed shortly before: reads of the main page answered every 60 ms, then one
+  never came back, and closing the app took over 60 s. No dump: a page is ended with one after 20 s
+  (`STUCK_MS`), and the test gave up after 15 and began closing the app, after which none was made.
+  To have one the next time, `STUCK_MS` has to be shorter than the tests' 15 s waits.
 - **The editor test "edits its document by real typing, with undo" failed once in CI** (Linux,
   2026-11-04, run 41836677496, on a change to the macOS native module alone): expected `'one'`,
   got `'one '`. Cause not found yet; not reproduced locally.
