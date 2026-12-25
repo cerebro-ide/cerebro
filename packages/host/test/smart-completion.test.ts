@@ -35,7 +35,8 @@ async function fits(source: string, name = 'a.ts') {
   const found = await servers.trying(root, { path: join(root, name), text }, (asked) =>
     smartCompletions(asked, { path: '', ...at } as { line: number; column: number }),
   );
-  return found?.items.sort((a, b) => ((a.sortText as string) < (b.sortText as string) ? -1 : 1));
+  // As the editor's list sorts them, whose locale is never the `C` a shell here may have.
+  return found?.items.sort((a, b) => (a.sortText as string).localeCompare(b.sortText as string));
 }
 const GLOBAL = /^(parse(Int|Float)|eval|(en|de)codeURI(Component)?|(un)?escape|Infinity|NaN)\b/;
 /** Their labels, by name. */

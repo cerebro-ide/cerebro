@@ -173,7 +173,7 @@ export async function smartCompletions(
     const found = completionsOf(
       fits.map(({ item, name, called, errors }, i) => {
         const last = (loose[i] as number[]).every((code) => errors.includes(code));
-        const sorted = { ...item, sortText: `${last ? '~' : ''}${item.sortText ?? item.label}` };
+        const sorted = { ...item, sortText: `${last ? '1' : '0'}${item.sortText ?? item.label}` };
         if (!called) return sorted;
         const takes = errors.some((code) => ARGUMENTS.includes(code));
         const { textEdit } = item;
