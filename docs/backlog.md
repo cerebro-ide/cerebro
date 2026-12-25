@@ -20,7 +20,8 @@ helps a person see and check code and an agent's work first, what does by hand w
 last (the test in "Phase 1's end"). Everything else in this file marked for Ido's word waits for it.
 
 All of it is finished before phase 2 (Ido, 2026-12-25: "If its not too much work I'd rather we finish
-it properly"). Left: partial commits, and plugins loaded from disk.
+it properly"). Left: plugins loaded from disk, and the flaky tests in
+"Known gaps", each to its cause.
 
 ## To fix soon
 

@@ -150,7 +150,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Local History (2026-11-03)](#local-history-2026-11-03): IntelliJ's Show History (a file's or a folder's), Revert and Put Label; records kept as a chain of worktree snapshots
 - [Saving: one save at a time (2026-11-03)](#saving-one-save-at-a-time-2026-11-03): saves run one after another; a file's read while it's saved isn't a change on disk; on Windows, a save waits for git to let go of the file
 - [The shelf and the stash (2026-11-03)](#the-shelf-and-the-stash-2026-11-03): IntelliJ's Shelve and Unshelve, git's stash; Shelf and Stash tabs in the Commit window; the Git menu; Create Patch from the shelf (2026-11-13)
-- [Committing from the Commit tool window (2026-11-02)](#committing-from-the-commit-tool-window-2026-11-02): checkboxes, Amend, the message, `git commit --only`; a file edited listed at once, saved as it's committed (changed 2026-11-11)
+- [Committing from the Commit tool window (2026-11-02)](#committing-from-the-commit-tool-window-2026-11-02): checkboxes, Amend, the message, `git commit --only`; a file edited listed at once, saved as it's committed (changed 2026-11-11); some of a file's changes alone, by a checkbox by each in its diff (2026-12-25)
 - [Phase 1 is WebStorm's functionality (2026-11-03)](#phase-1-is-webstorms-functionality-2026-11-03): phase 1 clones IntelliJ's important parts, phase 2 adds AI features, phase 3 reworks the UI/UX from use; change inspection as IntelliJ's, uncommitted only
 - [Copy Path/Reference on a tab (2026-11-03)](#copy-pathreference-on-a-tab-2026-11-03): absolute path, file name, path from the content root, as IntelliJ's submenu
 - [Paste from History and Paste as Plain Text (2026-12-25)](#paste-from-history-and-paste-as-plain-text-2026-12-25): the last 100 texts copied, in WebStorm's chooser; a paste nothing formats
@@ -1888,8 +1888,9 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
 - **What goes in, by checkboxes** on each uncommitted file, folder and group: tracked files are in
   until taken out, untracked ones out until put in; a folder or group is checked when all its files
   are in, partly when some. Clicking a checkbox, or Space on the selected row, puts its files in, or
-  takes them out when they're all in. A turn's files and ignored files have none. Which files are in
-  is kept per worktree while the app runs, not between runs (Claude's choice, open to change).
+  takes them out when they're all in. A turn's files and ignored files have none. What was
+  chosen is kept per worktree, between runs too since 2026-12-25, while the file's a change (Claude's
+  choice, open to change).
 - **Below the tree:** Amend, the message (a plain text field, "Commit Message" as its placeholder),
   then Commit. The order is a claim about IntelliJ's, from memory.
 - **The message typed is kept between runs** (added 2026-12-04), for each worktree, as IntelliJ
@@ -1983,7 +1984,26 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
     lists: they're kept in the page's storage, by worktree, and not in a file.
   - Names, order and keys are IntelliJ's from memory, a claim. **Not yet:** a list to shelve to or unshelve into; an agent's session given a
     list of its own.
-- **Not yet:** partial commits (lines or chunks).
+- **Some of a file's changes** (added 2026-12-25), as WebStorm's partial commits: an agent's file with
+  one change wanted now and another not. The words are WebStorm's; the rest is Claude's, open to change.
+  - Each change has a checkbox, "Include into commit", in the diff of the file's uncommitted changes
+    (side by side, unified, in a window or a tab), and in the popup of its mark in the editor's gutter.
+    A file partly in has its checkbox in the Commit window partly checked; clicked, all of it goes in.
+  - Include Lines into Commit and Exclude Lines from Commit, in the text's menu in an editor or such a
+    diff, and without a key as WebStorm's: of the lines selected. By the line only where lines were
+    added, or as many changed as there were; elsewhere the whole change they're in.
+  - What's left out is dimmed in the diff, and its mark is hollow in the editor.
+  - What's kept is what's left out, known by its lines as last committed, as those don't move while
+    the file's edited: a change made later goes in, and lines added to one partly in stay out. Once
+    the file's committed by something else, none of it goes in until chosen again, as what was left
+    out can't be told from the rest. After a commit, what it left out stays out of the next.
+  - The commit is made through an index of its own (`GIT_INDEX_FILE`), which `git commit --only` does
+    for whole files; the user's index then has the commit's for those files, and what else was staged
+    stays staged. Staging the lines instead was rejected: a commit refused by a hook would leave them
+    staged. Hooks run on the file as committed in the index, but one that reads the disk sees it all;
+    the checks before the commit (Analyze Code, Run Tests) look at the disk too.
+  - **Not yet:** a new file by the line; Create Patch and Shelve Changes take whole files; one file's
+    changes in different changelists.
 
 ## Generate, Override and Implement Methods (2026-12-25)
 

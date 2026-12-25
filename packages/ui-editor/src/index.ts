@@ -175,6 +175,8 @@ export type { Named } from './markdown.js';
 export type { BookmarkMark } from './bookmarks.js';
 export type { LineCoverage } from './line-coverage.js';
 export { CHANGES_AFTER, changedLines, type ChangedLines, type Committed } from './changed-lines.js';
+export { committedWith, type Committing } from './commit-lines.js';
+export type { CommitProps } from './commit-checks.js';
 export type { LineNote, NoteEvents, NotePlace } from './notes.js';
 export { followLines } from './diff-notes.js';
 export type { DiffNotesProps, NoteDraft } from './diff-notes.js';

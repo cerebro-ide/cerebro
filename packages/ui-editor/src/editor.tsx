@@ -87,10 +87,13 @@ import { bookmarks, showBookmarks, type BookmarkMark } from './bookmarks.js';
 import {
   changeMarkers,
   goingToChange,
+  includingLines,
   rollBackLines,
   showCommitted,
+  showCommitting,
   type Committed,
 } from './changed-lines.js';
+import type { CommitProps } from './commit-checks.js';
 import { addNote, reviewNotes, showNotes, type LineNote, type NoteEvents } from './notes.js';
 import { parameterInfo, parameterKeys, type AskSignatures } from './parameters.js';
 import { renameKeys, renaming, type AskRenaming, type Rename } from './rename.js';
@@ -273,6 +276,8 @@ export interface CodeEditorProps extends Appearance {
   committed?: () => Committed | undefined;
   /** Shows the file's diff at a line, zero-based: Show Diff, over a change. */
   onShowDiff?: (line: number) => void;
+  /** What of the file goes into the next commit: a checkbox over a change, with `committed`. */
+  commit?: CommitProps | undefined;
   /** The review notes, on their lines; what's done with them goes to `noteEvents`. */
   notes?: () => readonly LineNote[];
   noteEvents?: NoteEvents;
@@ -495,6 +500,9 @@ export interface EditorKeys {
   nextChange?: readonly string[];
   previousChange?: readonly string[];
   rollBackLines?: readonly string[];
+  /** Include Lines into Commit and Exclude Lines from Commit: the changed lines selected. */
+  includeLines?: readonly string[];
+  excludeLines?: readonly string[];
   /** Comment with Line Comment and with Block Comment: the lines, or the selection, (un)commented. */
   lineComment?: readonly string[];
   blockComment?: readonly string[];
@@ -597,6 +605,8 @@ export const DEFAULT_KEYS: Required<EditorKeys> = {
   nextChange: ['Mod-Alt-Shift-ArrowDown'],
   previousChange: ['Mod-Alt-Shift-ArrowUp'],
   rollBackLines: ['Mod-Alt-z'],
+  includeLines: [],
+  excludeLines: [],
   lineComment: ['Mod-/'],
   blockComment: ['Mod-Shift-/'],
   moveLineUp: ['Alt-Shift-ArrowUp'],
@@ -1215,6 +1225,20 @@ export const theme = EditorView.theme({
     borderColor: `transparent transparent transparent ${variable('editor-change-deleted')}`,
   },
   '.cerebro-change--below::before': { top: 'auto', bottom: '-4px' },
+  // Left out of the commit: hollow, as IntelliJ's.
+  ...Object.fromEntries(
+    (['inserted', 'modified'] as const).map((kind) => {
+      const colour = variable(`editor-change-${kind}`);
+      return [
+        `.cerebro-change--${kind}.cerebro-change--out`,
+        {
+          backgroundColor: 'transparent',
+          boxShadow: `inset 1px 0 0 ${colour}, inset -1px 0 0 ${colour}`,
+        },
+      ];
+    }),
+  ),
+  '.cerebro-change--deleted.cerebro-change--out::before': { opacity: '0.45' },
   // On the stripe, at the band's left, beside the others' marks.
   '.cerebro-changeMark': { right: 'auto', width: '3px' },
   '.cerebro-changeMark.cerebro-change--deleted': {
@@ -1787,6 +1811,16 @@ export function CodeEditor(props: CodeEditorProps): Node {
             actionKeys('nextChange', keys.nextChange, goingToChange(true, changing)),
             actionKeys('previousChange', keys.previousChange, goingToChange(false, changing)),
             ...(doc ? [actionKeys('rollBackLines', keys.rollBackLines, rollBackLines)] : []),
+            ...(props.commit
+              ? [
+                  actionKeys('includeLines', keys.includeLines, includingLines(true, props.commit)),
+                  actionKeys(
+                    'excludeLines',
+                    keys.excludeLines,
+                    includingLines(false, props.commit),
+                  ),
+                ]
+              : []),
           ]
         : []),
       ...(doc
@@ -1816,6 +1850,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     look: [theme, syntaxHighlighting(highlight)],
     editable: props.document !== undefined,
     onShowDiff: props.onShowDiff,
+    commit: props.commit,
   };
   const actions = () => {
     const keys = { ...DEFAULT_KEYS, ...props.keys?.() };
@@ -2185,6 +2220,10 @@ export function CodeEditor(props: CodeEditorProps): Node {
     if (committed) showCommitted(view, committed());
     return undefined;
   });
+  const committing = effect(() => {
+    if (props.commit) showCommitting(view, props.commit.committing());
+    return undefined;
+  });
   const noting = effect(() => {
     const notes = props.notes?.();
     if (notes) showNotes(view, notes);
@@ -2237,6 +2276,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     bookmarking.dispose();
     noting.dispose();
     marking.dispose();
+    committing.dispose();
     following.dispose();
     elsewhere.dispose();
     view.destroy();

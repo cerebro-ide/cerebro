@@ -1454,7 +1454,27 @@ describe('ignored files and rolling back', () => {
       literal,
       'm',
     );
+    // A part of a file: as it's written, here in UTF-8, as there's none to read.
+    git.mockClear();
+    const answered = git.getMockImplementation() as typeof git;
+    git.mockImplementation((cwd, args) =>
+      args[0] === 'ls-files' && args[1] === '-s'
+        ? Promise.resolve('100644 abc 0\ta.ts\n')
+        : answered(cwd, args),
+    );
+    const part = { path: 'a.ts', text: '', chosen: 'utf-8' };
+    await ui.request('git.commit', { path: '/w', files: ['a.ts'], message: 'm', parts: [part] });
+    expect(git).toHaveBeenCalledWith(
+      '/w',
+      ['hash-object', '-w', '--stdin', '--path=a.ts'],
+      undefined,
+      '',
+    );
+    const whole = { path: '/w', files: ['a.ts'], message: 'm' };
     for (const params of [
+      { ...whole, parts: 'a.ts' },
+      { ...whole, parts: [{ path: 'a.ts' }] },
+      { ...whole, parts: [{ path: 'u.ts', text: '' }] },
       { path: '/w', files: ['a.ts'] },
       { path: '/w', files: 'a.ts', message: 'm' },
       { path: '/w', message: 'm' },

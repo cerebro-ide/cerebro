@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -1223,6 +1224,101 @@ describe('with real git', () => {
     expect(await headText(path, 'm3.txt')).toBe('base');
     expect(await headText(path, 'loose.txt')).toBe('new');
     expect(run(path, 'diff', '--cached', '--name-only')).toBe('m3.txt\n');
+  });
+
+  it('commits a part of a file, the rest left a change, and what else is staged staged', async () => {
+    const path = join(root, 'commit-parts');
+    await addWorktree(repo, { path, branch: 'commit-parts', create: true });
+    const put = (name: string, text: string) => {
+      writeFileSync(join(path, name), text);
+    };
+    put('.gitattributes', 'crlf.txt text eol=crlf\n');
+    put('part.txt', '1\n2\n3\n');
+    put('crlf.txt', '1\r\n2\r\n');
+    put('old.txt', '1\n2\n3\n4\n5\n');
+    put('run.sh', '1\n');
+    run(path, 'add', '.');
+    chmodSync(join(path, 'run.sh'), 0o755);
+    run(path, 'update-index', '--chmod=+x', 'run.sh');
+    run(path, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'base');
+    put('part.txt', 'one\n2\nthree\n');
+    // All of it staged: only the part goes in.
+    run(path, 'add', 'part.txt');
+    put('crlf.txt', 'one\r\n2\r\nthree\r\n');
+    run(path, 'mv', 'old.txt', 'new.txt');
+    put('new.txt', 'one\n2\n3\n4\nfive\n');
+    put('run.sh', 'one\ntwo\n');
+    put('whole.txt', 'new\n');
+    put('ignored.txt', 'ignored\n');
+    put('.gitignore', 'ignored.txt\n');
+    run(path, 'add', '-f', 'ignored.txt');
+    put('staged.txt', 'staged\n');
+    run(path, 'add', 'staged.txt');
+    const changes = (await listChanges(path)).filter(({ path: p }) => p !== 'staged.txt');
+    const parts = [
+      { path: 'part.txt', contents: 'one\n2\n3\n' },
+      { path: 'crlf.txt', contents: 'one\r\n2\r\n' },
+      { path: 'new.txt', contents: 'one\n2\n3\n4\n5\n' },
+      { path: 'run.sh', contents: 'one\n' },
+    ];
+    // Refused, nothing's changed.
+    const before = run(path, 'status', '--porcelain');
+    await expect(commit(path, changes, '', { parts }, as)).rejects.toThrow();
+    expect(run(path, 'status', '--porcelain')).toBe(before);
+    await commit(path, changes, 'Parts', { parts }, as);
+    expect(await headText(path, 'part.txt')).toBe('one\n2\n3\n');
+    // Stored as its attributes say, as when all of it's added.
+    expect(await headText(path, 'crlf.txt')).toBe('one\n2\n');
+    expect(await headText(path, 'new.txt')).toBe('one\n2\n3\n4\n5\n');
+    expect(await headText(path, 'old.txt')).toBe('');
+    expect(await headText(path, 'whole.txt')).toBe('new\n');
+    expect(await headText(path, 'ignored.txt')).toBe('ignored\n');
+    expect(run(path, 'ls-tree', 'HEAD', 'run.sh')).toContain('100755');
+    expect(run(path, 'diff', '--cached', '--name-only')).toBe('staged.txt\n');
+    expect(await listChanges(path)).toEqual([
+      { path: 'crlf.txt', status: 'modified' },
+      { path: 'new.txt', status: 'modified' },
+      { path: 'part.txt', status: 'modified' },
+      { path: 'run.sh', status: 'modified' },
+      { path: 'staged.txt', status: 'added' },
+    ]);
+    expect(readFileSync(join(path, 'part.txt'), 'utf8')).toBe('one\n2\nthree\n');
+    // The rest, into the same commit.
+    const rest = (await listChanges(path)).filter(({ path: p }) => p === 'part.txt');
+    const three = [{ path: 'part.txt', contents: 'one\nthree\n' }];
+    await commit(path, rest, 'Amended', { amend: true, parts: three }, as);
+    expect(run(path, 'log', '--format=%s', '-2')).toBe('Amended\nbase\n');
+    expect(await headText(path, 'part.txt')).toBe('one\nthree\n');
+    expect(await headText(path, 'whole.txt')).toBe('new\n');
+    // One that's gone since has no part of it.
+    rmSync(join(path, 'part.txt'));
+    await expect(commit(path, rest, 'Gone', { parts: three }, as)).rejects.toThrow(
+      'Only all of part.txt can be committed.',
+    );
+  });
+
+  it('commits a part of a file as a merge’s', async () => {
+    const path = join(root, 'commit-merge-parts');
+    await addWorktree(repo, { path, branch: 'commit-merge-parts', create: true });
+    const commitAll = (subject: string) => {
+      run(path, 'add', '.');
+      run(path, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', subject);
+    };
+    writeFileSync(join(path, 'm.txt'), '1\n2\n3\n');
+    commitAll('base');
+    run(path, 'checkout', '-qb', 'commit-merge-parts-theirs');
+    writeFileSync(join(path, 'm.txt'), 'one\n2\n3\n');
+    commitAll('theirs');
+    run(path, 'checkout', '-q', 'commit-merge-parts');
+    writeFileSync(join(path, 'n.txt'), 'n');
+    commitAll('mine');
+    run(path, 'merge', '-q', '--no-commit', 'commit-merge-parts-theirs');
+    writeFileSync(join(path, 'm.txt'), 'one\n2\nthree\n');
+    const parts = [{ path: 'm.txt', contents: 'one\n2\n3\n' }];
+    await commit(path, await listChanges(path), 'Merged', { parts }, as);
+    expect(run(path, 'log', '-1', '--format=%s %p').split(' ')).toHaveLength(3);
+    expect(await headText(path, 'm.txt')).toBe('one\n2\n3\n');
+    expect(await listChanges(path)).toEqual([{ path: 'm.txt', status: 'modified' }]);
   });
 
   it('stages again what it unstaged when a merge’s commit fails', async () => {

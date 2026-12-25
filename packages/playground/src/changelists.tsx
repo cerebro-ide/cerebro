@@ -3,7 +3,7 @@
 // go into the commit unless taken out; another list's only once put in. There's one to start with,
 // Changes. Git knows nothing of them: they're kept in the browser's storage, by worktree.
 
-import { computed, ObservableMap, signal } from '@cerebro-ide/reactive';
+import { batch, computed, ObservableMap, signal } from '@cerebro-ide/reactive';
 import { openDialog, prompt } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
@@ -41,15 +41,26 @@ export class Changelists {
 
   constructor(worktree: string) {
     this.key = `cerebro.changelists:${worktree}`;
+    this.read();
+    // Changed in another window: a diff's has them too, for what goes into the commit.
+    window.addEventListener('storage', ({ key }) => {
+      if (key === this.key) this.read();
+    });
+  }
+
+  private read(): void {
+    let saved: Saved = { lists: [FIRST], active: FIRST.id, files: [] };
     try {
-      const saved = JSON.parse(localStorage.getItem(this.key) ?? 'null') as Saved | null;
-      if (!saved) return;
-      this.lists.set(saved.lists);
-      this.current.set(saved.active);
-      for (const [path, list] of saved.files) this.files.set(path, list);
+      saved = (JSON.parse(localStorage.getItem(this.key) ?? 'null') as Saved | null) ?? saved;
     } catch {
       // Unreadable: the one list there is to start with.
     }
+    batch(() => {
+      this.lists.set(saved.lists);
+      this.current.set(saved.active);
+      this.files.clear();
+      for (const [path, list] of saved.files) this.files.set(path, list);
+    });
   }
 
   /** The lists, the active one first, then by name, as IntelliJ's (from memory, a claim). */
@@ -133,6 +144,18 @@ export class Changelists {
       // Not kept: they're there until the window is reloaded.
     }
   }
+}
+
+const known = new Map<string, Changelists>();
+
+/** A worktree's changelists: the same ones wherever they're asked for. */
+export function changelistsOf(worktree: string): Changelists {
+  let lists = known.get(worktree);
+  if (!lists) {
+    lists = new Changelists(worktree);
+    known.set(worktree, lists);
+  }
+  return lists;
 }
 
 /** What the changelists' commands act on, in the Commit window. */

@@ -144,6 +144,7 @@ import { setupTestsWindow, TestsView } from './tests-window.js';
 import { setupLastRun } from './last-run.js';
 import { onMoved, setupRenameFile } from './rename-file.js';
 import { committedOf, committedText } from './committed.js';
+import { commitOf } from './committing.js';
 import { setupCompareFiles } from './compare-files.js';
 import { setupGoToTest } from './go-to-test.js';
 import { setupRelatedFiles } from './related-files.js';
@@ -3170,6 +3171,7 @@ function Code(props: { path: string; env: string }) {
             {...(marked
               ? {
                   committed: marked.committed,
+                  commit: commitOf(props.env, inside as string),
                   onShowDiff: (line: number) => {
                     openTab(diffTab(inside as string), undefined, line);
                   },
@@ -3414,6 +3416,7 @@ function Diff(props: {
       {...(document ? { document } : { now: () => documentRead(file)?.text.get().toString() })}
       stickyLines={() => stickyLinesMost(settings)}
       swapped={props.range?.swapped}
+      commit={props.range ? undefined : commitOf(props.env, props.path)}
       {...(props.within || !sidesSwapped(props.env, props.path, props.range)
         ? {}
         : { navigation: (button) => button('diff.swapSides') })}

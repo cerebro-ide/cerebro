@@ -170,6 +170,10 @@ describe('the editor’s actions as commands', () => {
       '---',
       '&Rename',
       '&Refactor >',
+      // Each only where its editor has them: one of a file that's committed.
+      '---',
+      'Include Lines into Commit',
+      'Exclude Lines from Commit',
     ]);
     expect(shown('editor/content/goTo')).toEqual([
       '&Declaration or Usages',

@@ -1943,19 +1943,38 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     );
     return listChanges(worktree, git);
   });
-  // Commits the files named, as changed now, with the message given; gives the changes left.
+  // Commits the files named, as changed now, with the message given; gives the changes left. Of a
+  // file in `parts`, the text given, in the encoding it's in (`chosen` for it).
   connection.onRequest('git.commit', async (params) => {
     const worktree = text(params, 'path');
     const message = text(params, 'message');
-    const p = params as { files?: unknown; amend?: unknown; signOff?: unknown; author?: unknown };
+    const p = params as Partial<
+      Record<'files' | 'amend' | 'signOff' | 'author' | 'parts', unknown>
+    >;
     if (!Array.isArray(p.files) || !p.files.every((f) => typeof f === 'string')) {
       throw new ResponseError(ErrorCodes.InvalidParams, 'files must be a list of paths');
     }
     const files = new Set(p.files);
     const changes = (await listChanges(worktree, git)).filter((c) => files.has(c.path));
+    const { parts = [] } = p;
+    if (!Array.isArray(parts)) {
+      throw new ResponseError(ErrorCodes.InvalidParams, 'parts must be a list');
+    }
     const options = {
       amend: p.amend === true,
       signOff: p.signOff === true,
+      parts: await Promise.all(
+        parts.map(async (part: unknown) => {
+          const path = text(part, 'path');
+          const written = (part as { text?: unknown }).text;
+          // Only of a file that's committed; it may be left empty.
+          if (typeof written !== 'string' || !files.has(path)) {
+            throw new ResponseError(ErrorCodes.InvalidParams, 'parts must be texts of the files');
+          }
+          const chosen = encodingOf(part, 'chosen');
+          return { path, contents: await textAsWritten(join(worktree, path), written, chosen) };
+        }),
+      ),
       ...(p.author === undefined ? {} : { author: text(params, 'author') }),
     };
     await commit(worktree, changes, message, options, git);

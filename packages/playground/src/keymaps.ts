@@ -54,6 +54,8 @@ export const EDITOR_ACTIONS = {
   nextChange: 'editor.nextChange',
   previousChange: 'editor.previousChange',
   rollBackLines: 'editor.rollbackLines',
+  includeLines: 'editor.includeLines',
+  excludeLines: 'editor.excludeLines',
   contextActions: 'editor.showContextActions',
   lineComment: 'editor.commentWithLineComment',
   blockComment: 'editor.commentWithBlockComment',
@@ -236,6 +238,9 @@ export const INTELLIJ: KeymapPreset = {
     [EDITOR_ACTIONS.nextChange]: ['Ctrl+Alt+Shift+Down'],
     [EDITOR_ACTIONS.previousChange]: ['Ctrl+Alt+Shift+Up'],
     [EDITOR_ACTIONS.rollBackLines]: ['Ctrl+Alt+Z'],
+    // WebStorm's have none.
+    [EDITOR_ACTIONS.includeLines]: [],
+    [EDITOR_ACTIONS.excludeLines]: [],
     // A Markdown file's layouts: none here; VS Code's keymaps have keys for two.
     'markdown.layout.split': [],
     'markdown.layout.preview': [],
@@ -445,6 +450,8 @@ export const INTELLIJ_MAC: KeymapPreset = {
     [EDITOR_ACTIONS.nextChange]: ['Meta+Alt+Shift+Down'],
     [EDITOR_ACTIONS.previousChange]: ['Meta+Alt+Shift+Up'],
     [EDITOR_ACTIONS.rollBackLines]: ['Meta+Alt+Z'],
+    [EDITOR_ACTIONS.includeLines]: [],
+    [EDITOR_ACTIONS.excludeLines]: [],
     // A Markdown file's layouts: none here; VS Code's keymaps have keys for two.
     'markdown.layout.split': [],
     'markdown.layout.preview': [],

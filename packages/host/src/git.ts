@@ -1,7 +1,9 @@
 // Git, through its command line: the host runs next to the repos, so git is local to them.
 
 import { execFile } from 'node:child_process';
-import { resolve } from 'node:path';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import type { Writable } from 'node:stream';
 import { decodeFile, isBinary } from './encoding.js';
 import { timed } from './slow.js';
@@ -347,13 +349,14 @@ export async function addFiles(
  * change only its message. During a merge, git won't commit some paths alone ("cannot do a partial
  * commit during a merge", measured): as IntelliJ's `GitResetAddStagingAreaStateManager`, what's
  * staged besides is unstaged, the paths staged, the whole index committed, which makes the merge
- * commit, and what was unstaged staged again.
+ * commit, and what was unstaged staged again. Files of which only a part goes in are in `parts`
+ * (`commitParts`).
  */
 export async function commit(
   worktree: string,
   changes: readonly Change[],
   message: string,
-  options: { amend?: boolean; signOff?: boolean; author?: string },
+  options: { amend?: boolean; signOff?: boolean; author?: string; parts?: readonly Part[] },
   run: Git = git,
 ): Promise<void> {
   // Paths as they are, not patterns: a file named `*.ts` is just that file.
@@ -366,9 +369,19 @@ export async function commit(
     // IntelliJ's words, which are git's too, before its hints.
     throw new Error('Committing is not possible because you have unmerged files.');
   }
+  const paths = changes.flatMap((c) => (c.from === undefined ? [c.path] : [c.from, c.path]));
+  const how = [
+    '--file=-',
+    ...(options.amend ? ['--amend'] : []),
+    ...(options.signOff ? ['--signoff'] : []),
+    ...(options.author ? [`--author=${options.author}`] : []),
+  ];
+  if (options.parts?.length) {
+    await commitParts(worktree, paths, options.parts, how, message, run);
+    return;
+  }
   const untracked = changes.filter((c) => c.status === 'untracked').map((c) => c.path);
   if (untracked.length > 0) await run(worktree, ['add', '--', ...untracked], literal);
-  const paths = changes.flatMap((c) => (c.from === undefined ? [c.path] : [c.from, c.path]));
   const besides = merging
     ? (await run(worktree, ['diff', '--cached', '--no-renames', '--name-only', '-z']))
         .split('\0')
@@ -378,16 +391,7 @@ export async function commit(
   try {
     await run(
       worktree,
-      [
-        'commit',
-        merging ? '--include' : '--only',
-        '--file=-',
-        ...(options.amend ? ['--amend'] : []),
-        ...(options.signOff ? ['--signoff'] : []),
-        ...(options.author ? [`--author=${options.author}`] : []),
-        '--',
-        ...paths,
-      ],
+      ['commit', merging ? '--include' : '--only', ...how, '--', ...paths],
       literal,
       message,
     );
@@ -400,6 +404,54 @@ export async function commit(
   } finally {
     if (besides.length > 0) await run(worktree, ['add', '-A', '--', ...besides], literal);
   }
+}
+
+/** A file of which only a part goes into a commit: what the commit has of it. */
+export interface Part {
+  path: string;
+  contents: string | Uint8Array;
+}
+
+/**
+ * Commits `paths`, but of those in `parts` what's given, not what's on disk: through an index of its
+ * own, the last commit's with them put in, as `git commit --only` makes one. The user's index is then
+ * made the commit's for these paths, whose lines left out are changes not staged; what else is staged
+ * stays so. Not committed (a hook refused), nothing has changed.
+ */
+async function commitParts(
+  worktree: string,
+  paths: readonly string[],
+  parts: readonly Part[],
+  how: readonly string[],
+  message: string,
+  run: Git,
+): Promise<void> {
+  const literal = { GIT_LITERAL_PATHSPECS: '1' };
+  const folder = await mkdtemp(join(tmpdir(), 'cerebro-commit-'));
+  const own = { ...literal, GIT_INDEX_FILE: join(folder, 'index') };
+  try {
+    await run(worktree, ['read-tree', 'HEAD'], own);
+    // Whole first, for each one's mode, and a renamed one's old path gone. Forced: one added though
+    // it's ignored isn't in the last commit.
+    await run(worktree, ['add', '-A', '-f', '--', ...paths], own);
+    for (const { path, contents } of parts) {
+      const [mode] = (await run(worktree, ['ls-files', '-s', '--', path], own)).split(' ');
+      // A link's or a submodule's is no text.
+      if (!mode?.startsWith('100')) throw new Error(`Only all of ${path} can be committed.`);
+      // As `git add` would store it: with the line endings its attributes say.
+      const blob = await run(
+        worktree,
+        ['hash-object', '-w', '--stdin', `--path=${path}`],
+        undefined,
+        contents,
+      );
+      await run(worktree, ['update-index', '--cacheinfo', `${mode},${blob.trim()},${path}`], own);
+    }
+    await run(worktree, ['commit', ...how], own, message);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+  await run(worktree, ['reset', '-q', '--', ...paths], literal);
 }
 
 /** The last commit's whole message, for amending it; empty if there's no commit yet. */

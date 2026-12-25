@@ -45,6 +45,8 @@ const LABELS: Readonly<Record<Exclude<EditorAction, 'rename'>, string>> = {
   nextChange: 'Next Change',
   previousChange: 'Previous Change',
   rollBackLines: 'Rollback Lines',
+  includeLines: 'Include Lines into Commit',
+  excludeLines: 'Exclude Lines from Commit',
   contextActions: 'Show Context Actions',
   lineComment: 'Comment with &Line Comment',
   blockComment: 'Comment with &Block Comment',
@@ -158,6 +160,10 @@ export function setupEditorActions(
               return element !== undefined && columnModeIn(element);
             },
           }
+        : {}),
+      // Nothing to say of a file that's not in a commit's diff.
+      ...(action === 'includeLines' || action === 'excludeLines'
+        ? { visible: (context: unknown) => editorHas(action, context) }
         : {}),
       run: (context) => {
         if (!runInEditor(action, context)) elsewhere[action]?.run(context);
@@ -297,6 +303,11 @@ function contributeMenus(menus: MenuRegistry): void {
   });
   // Cerebro's own: where IntelliJ's has nothing for an agent's work.
   add('editor/content', 'addNote', 'a2');
+  // In an editor and in a diff, as WebStorm's: of the lines selected.
+  for (const action of ['includeLines', 'excludeLines'] as const) {
+    add('editor/content', action, 'h-history2');
+    add('diff/content', action, 'a');
+  }
   add('editor/content', 'findUsages', 'b0');
   submenu('editor/content', 'editor/content/goTo', 'Go To', 'b0');
   add('editor/content/goTo', 'goToDefinition', 'a', '&Declaration or Usages');

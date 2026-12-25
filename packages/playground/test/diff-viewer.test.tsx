@@ -49,7 +49,7 @@ const text = original.with(10, 'one').with(30, 'two').with(50, 'three');
 function mount(
   keymap: Keymap | null = new Keymap('other'),
   move?: DiffMove,
-  edits: Pick<DiffViewerProps, 'onEdit'> = {},
+  edits: Pick<DiffViewerProps, 'onEdit' | 'commit' | 'within'> = {},
 ) {
   const loaded = load(keymap, move);
   const { services } = loaded;
@@ -377,6 +377,48 @@ describe('a diff’s toolbar', () => {
     await userEvent.click(button('diff.sideBySide'));
     await expect.poll(() => shadow().querySelector('.cm-diff-b')).not.toBeNull();
     expect(shadow().querySelector('.cm-diff-b')?.textContent).not.toContain('one');
+  });
+
+  it('has a checkbox by each change where they go into a commit, and a menu for the lines', async () => {
+    const onCommitting = vi.fn();
+    const commit = { committing: () => true, onCommitting };
+    const withMenu = ({ services: { commands, menus } }: { services: MenuServices }) => {
+      commands.register({ id: 'include', label: 'Include', run: () => undefined });
+      menus.contribute({ menu: 'diff/content', item: { command: 'include' } });
+    };
+    const menu = () =>
+      [...document.querySelectorAll('.cerebro-menu-item__label')].map((l) => l.textContent);
+    withMenu(mount(undefined, undefined, { commit }));
+    const checks = () =>
+      // But for the gutter's own, never seen, that keeps it as wide.
+      shadow().querySelectorAll('.cm-gutterElement:not([style*="hidden"]) > .cerebro-commitCheck');
+    await expect.poll(() => checks().length).toBeGreaterThan(0);
+    await userEvent.click(checks()[0] as Element);
+    expect(onCommitting).toHaveBeenCalledWith({
+      base: expect.any(String) as unknown,
+      parts: [{ start1: 10, end1: 11, lines: [['one', false]] }],
+    });
+    const line = () => shadow().querySelector('.cm-diff-b .cm-line') as Element;
+    await userEvent.click(line(), { button: 'right' });
+    await expect.poll(menu).toEqual(['Include']);
+    await userEvent.keyboard('{Escape}');
+    // Not the gutter's, which has its own.
+    await userEvent.click(shadow().querySelector('.cm-diff-b .cm-lineNumbers') as Element, {
+      button: 'right',
+    });
+    expect(menu()).toEqual([]);
+    // Within another view too; none where they don't go into one.
+    dispose?.();
+    document.body.replaceChildren();
+    withMenu(mount(undefined, undefined, { commit, within: () => undefined }));
+    await userEvent.click(line(), { button: 'right' });
+    await expect.poll(menu).toEqual(['Include']);
+    await userEvent.keyboard('{Escape}');
+    dispose?.();
+    document.body.replaceChildren();
+    withMenu(mount());
+    await userEvent.click(line(), { button: 'right' });
+    expect([checks().length, menu()]).toEqual([0, []]);
   });
 
   it('starts as before when the toggles can’t be read or kept', () => {
