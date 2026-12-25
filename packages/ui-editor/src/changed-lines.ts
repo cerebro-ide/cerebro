@@ -24,7 +24,16 @@ import {
   type Command,
   type Tooltip,
 } from '@codemirror/view';
+import { untracked } from '@cerebro-ide/reactive';
 import { asking } from './asking.js';
+import { commitCheck, linesOfChange, type CommitProps } from './commit-checks.js';
+import {
+  commitChanges,
+  commitWith,
+  textOf,
+  type CommitLines,
+  type Committing,
+} from './commit-lines.js';
 import { compare, linesOf, type Kind, type LineRange } from './compare.js';
 import { diffTheme } from './diff-theme.js';
 import { historyName } from './history.js';
@@ -58,16 +67,25 @@ interface Mark {
   kind: MarkKind;
   /** Lines gone from the text's end: marked under its last line. */
   below: boolean;
+  /** Left out of a commit others of the file's go into. */
+  out: boolean;
 }
 
 interface Changed {
   committed: Committed | undefined;
+  committing: Committing;
   base: Text;
   marks: readonly Mark[];
   stripe: readonly StripeMark[];
 }
 
-const NONE: Changed = { committed: undefined, base: Text.empty, marks: [], stripe: [] };
+const NONE: Changed = {
+  committed: undefined,
+  committing: true,
+  base: Text.empty,
+  marks: [],
+  stripe: [],
+};
 
 /** The lines changed from `base` to `now`; those whose white space alone did as such, if asked. */
 export function changedLines(base: Text, now: Text, whitespace = false): ChangedLines[] {
@@ -85,8 +103,11 @@ const lineOf = (change: ChangedLines, doc: Text) => Math.min(change.start2, doc.
 /** The line after a change's last. */
 const endOf = (change: ChangedLines, doc: Text) => Math.max(change.end2, lineOf(change, doc) + 1);
 
-function changedIn(base: Text, now: Text, committed: Committed): Changed {
-  const marks = changedLines(base, now, committed.whitespace).map((change): Mark => {
+function changedIn(base: Text, now: Text, committed: Committed, committing: Committing): Changed {
+  // The same changes, each with whether it goes in.
+  const goes = typeof committing === 'object' ? commitChanges(base, now, committing) : [];
+  const changes = changedLines(base, now, committed.whitespace);
+  const whole = changes.map((change): Mark => {
     const from = now.line(lineOf(change, now) + 1).from;
     const gone = change.start2 === change.end2;
     return {
@@ -94,10 +115,20 @@ function changedIn(base: Text, now: Text, committed: Committed): Changed {
       to: gone ? from : now.line(change.end2).to,
       kind: change.kind,
       below: change.start2 === now.lines,
+      out: false,
     };
   });
+  const marks = whole.flatMap((mark, i): Mark[] => {
+    const change = goes[i];
+    if (change?.goes !== undefined || !change) return [{ ...mark, out: change?.goes === false }];
+    // Partly in: each line's own.
+    return change.lines.map((isIn, line) => {
+      const { from, to } = now.line(change.start2 + line + 1);
+      return { ...mark, from, to, out: !isIn };
+    });
+  });
   const stripe = committed.stripe
-    ? marks.map(({ from, to, kind }) => ({
+    ? whole.map(({ from, to, kind }) => ({
         from,
         to,
         className: `cerebro-changeMark cerebro-change--${kind}`,
@@ -105,25 +136,30 @@ function changedIn(base: Text, now: Text, committed: Committed): Changed {
         rank: -1,
       }))
     : [];
-  return { committed, base, marks, stripe };
+  return { committed, committing, base, marks, stripe };
 }
 
 const setCommitted = StateEffect.define<Committed | undefined>();
+const setCommitting = StateEffect.define<Committing>();
 const compareAgain = StateEffect.define();
 
 /** The changes' marks, moved along with edits until they're compared again. */
 const changed = StateField.define<Changed>({
   create: () => NONE,
   update(value, tr) {
+    const { doc } = tr.state;
+    const { committing } = value;
     for (const effect of tr.effects) {
       if (effect.is(setCommitted)) {
         const committed = effect.value;
         return committed
-          ? changedIn(Text.of(committed.text.split(/\r\n?|\n/)), tr.state.doc, committed)
-          : NONE;
+          ? changedIn(textOf(committed.text), doc, committed, committing)
+          : { ...NONE, committing };
       }
-      if (effect.is(compareAgain)) {
-        return value.committed ? changedIn(value.base, tr.state.doc, value.committed) : value;
+      const again = effect.is(setCommitting) ? { ...value, committing: effect.value } : value;
+      if (again !== value || effect.is(compareAgain)) {
+        const { base, committed } = again;
+        return committed ? changedIn(base, doc, committed, again.committing) : again;
       }
     }
     if (!tr.docChanged || value.marks.length === 0) return value;
@@ -140,6 +176,11 @@ export function showCommitted(view: EditorView, committed: Committed | undefined
   view.dispatch({ effects: setCommitted.of(committed) });
 }
 
+/** Shows which of the lines changed are left out of the commit. */
+export function showCommitting(view: EditorView, committing: Committing): void {
+  view.dispatch({ effects: setCommitting.of(committing) });
+}
+
 /** The changes, compared now: the marks may wait for typing to pause. */
 function changesOf(state: EditorState): ChangedLines[] {
   const { committed, base } = state.field(changed);
@@ -151,14 +192,19 @@ class ChangeMarker extends GutterMarker {
     super();
   }
 }
-const markerOf = (name: string) => new ChangeMarker(`cerebro-change cerebro-change--${name}`);
-const MARKERS = {
-  inserted: markerOf('inserted'),
-  modified: markerOf('modified'),
-  whitespace: markerOf('whitespace'),
-  deleted: markerOf('deleted'),
-  below: markerOf('deleted cerebro-change--below'),
+const markersOf = (more = '') => {
+  const markerOf = (name: string) =>
+    new ChangeMarker(`cerebro-change cerebro-change--${name}${more}`);
+  return {
+    inserted: markerOf('inserted'),
+    modified: markerOf('modified'),
+    whitespace: markerOf('whitespace'),
+    deleted: markerOf('deleted'),
+    below: markerOf('deleted cerebro-change--below'),
+  };
 };
+const MARKERS = markersOf();
+const OUT = markersOf(' cerebro-change--out');
 
 const show = StateEffect.define<Tooltip | null>();
 /** The popup: gone once the text or the caret changes. */
@@ -234,13 +280,9 @@ function selectedOf(change: ChangedLines, on: readonly Selected[]): ChangedLines
   return parts;
 }
 
-/**
- * Rollback Lines: the changes the selections are on, or the lines of them that are selected. False
- * where there's none.
- */
-export const rollBackLines: Command = (view) => {
-  const { doc, selection } = view.state;
-  const on = selection.ranges.map(({ from, to, empty }): Selected => {
+/** The lines the selections are on. */
+export const linesSelected = ({ doc, selection }: EditorState): Selected[] =>
+  selection.ranges.map(({ from, to, empty }) => {
     const last = doc.lineAt(to);
     return {
       first: doc.lineAt(from).number - 1,
@@ -249,6 +291,39 @@ export const rollBackLines: Command = (view) => {
       caret: empty,
     };
   });
+
+/** Puts lines into the commit, or takes them out; false where none of them is changed. */
+function include(
+  { state }: EditorView,
+  commit: CommitProps,
+  lines: readonly CommitLines[],
+  goes: boolean,
+): boolean {
+  const { committed, base } = state.field(changed);
+  if (!committed) return false;
+  const committing = untracked(() => commit.committing());
+  commit.onCommitting(commitWith(base, state.doc, committing, lines, goes));
+  return true;
+}
+
+/** Include Lines into Commit and Exclude Lines from Commit, of the lines selected. */
+export const includingLines =
+  (goes: boolean, commit: CommitProps): Command =>
+  (view) =>
+    include(
+      view,
+      commit,
+      linesSelected(view.state).map(({ first, last }) => ({ side: 'b', first, last })),
+      goes,
+    );
+
+/**
+ * Rollback Lines: the changes the selections are on, or the lines of them that are selected. False
+ * where there's none.
+ */
+export const rollBackLines: Command = (view) => {
+  const { doc } = view.state;
+  const on = linesSelected(view.state);
   const changes = changesOf(view.state).flatMap((change) => {
     const here = on.filter(
       ({ first, last }) => lineOf(change, doc) <= last && endOf(change, doc) > first,
@@ -270,6 +345,8 @@ export interface ChangedLinesOptions {
   editable: boolean;
   /** Shows the file's diff at a line, from 0. None: no Show Diff. */
   onShowDiff?: ((line: number) => void) | undefined;
+  /** What of the file goes into the next commit. None: it isn't chosen here. */
+  commit?: CommitProps | undefined;
 }
 
 const UP = 'M8 13V3M4 7l4-4 4 4';
@@ -317,6 +394,22 @@ function popup(
         onShowDiff(lineOf(change, doc));
       }),
     );
+  }
+  const { commit } = options;
+  if (commit) {
+    /** Whether the change goes in, as it is now. */
+    const goes = () =>
+      commitChanges(
+        base,
+        doc,
+        untracked(() => commit.committing()),
+      )[index]?.goes;
+    const check = commitCheck(goes());
+    check.addEventListener('change', () => {
+      // One partly in goes in whole, as a folder's checkbox.
+      include(view, commit, [linesOfChange(change)], check.checked);
+    });
+    toolbar.append(check);
   }
   dom.append(toolbar);
   if (change.kind === 'inserted') return { dom };
@@ -434,7 +527,7 @@ export function changeMarkers(options: ChangedLinesOptions): Extension {
         const mark = view.state
           .field(changed)
           .marks.find(({ from, to }) => from <= line.to && to >= line.from);
-        return mark ? MARKERS[mark.below ? 'below' : mark.kind] : null;
+        return mark ? (mark.out ? OUT : MARKERS)[mark.below ? 'below' : mark.kind] : null;
       },
       lineMarkerChange: (update) =>
         update.startState.field(changed) !== update.state.field(changed),

@@ -87,10 +87,13 @@ import { bookmarks, showBookmarks, type BookmarkMark } from './bookmarks.js';
 import {
   changeMarkers,
   goingToChange,
+  includingLines,
   rollBackLines,
   showCommitted,
+  showCommitting,
   type Committed,
 } from './changed-lines.js';
+import type { CommitProps } from './commit-checks.js';
 import { addNote, reviewNotes, showNotes, type LineNote, type NoteEvents } from './notes.js';
 import { parameterInfo, parameterKeys, type AskSignatures } from './parameters.js';
 import { renameKeys, renaming, type AskRenaming, type Rename } from './rename.js';
@@ -273,6 +276,8 @@ export interface CodeEditorProps extends Appearance {
   committed?: () => Committed | undefined;
   /** Shows the file's diff at a line, zero-based: Show Diff, over a change. */
   onShowDiff?: (line: number) => void;
+  /** What of the file goes into the next commit: a checkbox over a change, with `committed`. */
+  commit?: CommitProps | undefined;
   /** The review notes, on their lines; what's done with them goes to `noteEvents`. */
   notes?: () => readonly LineNote[];
   noteEvents?: NoteEvents;
@@ -468,6 +473,8 @@ export interface EditorKeys {
   replace?: readonly string[];
   /** Basic code completion: what can go at the caret. */
   complete?: readonly string[];
+  /** Type-Matching completion: only what's of the type expected at the caret. */
+  completeMatching?: readonly string[];
   /** Quick Documentation: what the symbol at the caret is. */
   quickDocumentation?: readonly string[];
   /** Quick Definition: where the symbol at the caret is defined, in a popup. */
@@ -493,6 +500,9 @@ export interface EditorKeys {
   nextChange?: readonly string[];
   previousChange?: readonly string[];
   rollBackLines?: readonly string[];
+  /** Include Lines into Commit and Exclude Lines from Commit: the changed lines selected. */
+  includeLines?: readonly string[];
+  excludeLines?: readonly string[];
   /** Comment with Line Comment and with Block Comment: the lines, or the selection, (un)commented. */
   lineComment?: readonly string[];
   blockComment?: readonly string[];
@@ -578,6 +588,7 @@ export const DEFAULT_KEYS: Required<EditorKeys> = {
   find: ['Mod-f'],
   replace: ['Mod-r'],
   complete: ['Ctrl-Space'],
+  completeMatching: ['Ctrl-Shift-Space'],
   quickDocumentation: ['Ctrl-q'],
   quickDefinition: ['Ctrl-Shift-i'],
   parameterInfo: ['Ctrl-p'],
@@ -594,6 +605,8 @@ export const DEFAULT_KEYS: Required<EditorKeys> = {
   nextChange: ['Mod-Alt-Shift-ArrowDown'],
   previousChange: ['Mod-Alt-Shift-ArrowUp'],
   rollBackLines: ['Mod-Alt-z'],
+  includeLines: [],
+  excludeLines: [],
   lineComment: ['Mod-/'],
   blockComment: ['Mod-Shift-/'],
   moveLineUp: ['Alt-Shift-ArrowUp'],
@@ -1199,9 +1212,13 @@ export const theme = EditorView.theme({
   // chevrons, so the text stays where it was; a triangle where lines are gone.
   '.cerebro-changes': { width: '5px', marginLeft: '-5px' },
   '.cerebro-change': { position: 'relative', cursor: 'pointer' },
-  '.cerebro-change--inserted': { backgroundColor: variable('editor-change-inserted') },
-  '.cerebro-change--modified': { backgroundColor: variable('editor-change-modified') },
-  '.cerebro-change--whitespace': { backgroundColor: variable('editor-change-whitespace') },
+  // Over the caret's line's own colour, in the gutter.
+  ...Object.fromEntries(
+    (['inserted', 'modified', 'whitespace'] as const).map((kind) => [
+      `.cerebro-changes .cerebro-change--${kind}, .cerebro-changeMark.cerebro-change--${kind}`,
+      { backgroundColor: variable(`editor-change-${kind}`) },
+    ]),
+  ),
   '.cerebro-change--deleted::before': {
     content: '""',
     position: 'absolute',
@@ -1212,6 +1229,20 @@ export const theme = EditorView.theme({
     borderColor: `transparent transparent transparent ${variable('editor-change-deleted')}`,
   },
   '.cerebro-change--below::before': { top: 'auto', bottom: '-4px' },
+  // Left out of the commit: hollow, as IntelliJ's.
+  ...Object.fromEntries(
+    (['inserted', 'modified'] as const).map((kind) => {
+      const colour = variable(`editor-change-${kind}`);
+      return [
+        `.cerebro-change--${kind}.cerebro-change--out`,
+        {
+          backgroundColor: 'transparent',
+          boxShadow: `inset 1px 0 0 ${colour}, inset -1px 0 0 ${colour}`,
+        },
+      ];
+    }),
+  ),
+  '.cerebro-change--deleted.cerebro-change--out::before': { opacity: '0.45' },
   // On the stripe, at the band's left, beside the others' marks.
   '.cerebro-changeMark': { right: 'auto', width: '3px' },
   '.cerebro-changeMark.cerebro-change--deleted': {
@@ -1219,7 +1250,12 @@ export const theme = EditorView.theme({
   },
   '.cerebro-changeMark::before': { display: 'none' },
   '.cerebro-changed': { fontFamily: variable('font'), fontSize: variable('font-size') },
-  '.cerebro-changed__toolbar': { display: 'flex', gap: '2px', padding: '2px 4px' },
+  '.cerebro-changed__toolbar': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '2px',
+    padding: '2px 4px',
+  },
   '.cerebro-changed__code': {
     maxWidth: '900px',
     maxHeight: '300px',
@@ -1784,6 +1820,16 @@ export function CodeEditor(props: CodeEditorProps): Node {
             actionKeys('nextChange', keys.nextChange, goingToChange(true, changing)),
             actionKeys('previousChange', keys.previousChange, goingToChange(false, changing)),
             ...(doc ? [actionKeys('rollBackLines', keys.rollBackLines, rollBackLines)] : []),
+            ...(props.commit
+              ? [
+                  actionKeys('includeLines', keys.includeLines, includingLines(true, props.commit)),
+                  actionKeys(
+                    'excludeLines',
+                    keys.excludeLines,
+                    includingLines(false, props.commit),
+                  ),
+                ]
+              : []),
           ]
         : []),
       ...(doc
@@ -1813,6 +1859,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     look: [theme, syntaxHighlighting(highlight)],
     editable: props.document !== undefined,
     onShowDiff: props.onShowDiff,
+    commit: props.commit,
   };
   const actions = () => {
     const keys = { ...DEFAULT_KEYS, ...props.keys?.() };
@@ -1820,7 +1867,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
       // Before the find bar's, which has them while it's open.
       keymap.of([{ key: 'F3', run: goingToUsage(true), shift: goingToUsage(false) }]),
       findAndReplace(doc !== undefined, keys),
-      doc && props.completions ? completionKeys(keys.complete) : [],
+      doc && props.completions ? completionKeys(keys.complete, keys.completeMatching) : [],
       props.documentation
         ? documentationKeys(
             props.documentation,
@@ -2182,6 +2229,10 @@ export function CodeEditor(props: CodeEditorProps): Node {
     if (committed) showCommitted(view, committed());
     return undefined;
   });
+  const committing = effect(() => {
+    if (props.commit) showCommitting(view, props.commit.committing());
+    return undefined;
+  });
   const noting = effect(() => {
     const notes = props.notes?.();
     if (notes) showNotes(view, notes);
@@ -2234,6 +2285,7 @@ export function CodeEditor(props: CodeEditorProps): Node {
     bookmarking.dispose();
     noting.dispose();
     marking.dispose();
+    committing.dispose();
     following.dispose();
     elsewhere.dispose();
     view.destroy();

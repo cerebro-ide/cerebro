@@ -28,6 +28,7 @@ import { moveEarlierData } from './data.js';
 import { keepDumps } from './dumps.js';
 import { installMenu } from './menu.js';
 import { installPasswords, PasswordStore } from './passwords.js';
+import { installPlugins, PluginStore } from './plugins.js';
 import { installScrollbars } from './scrollbars.js';
 import { installSpelling } from './spelling.js';
 import { installShell } from './shell.js';
@@ -348,6 +349,7 @@ export function start(userData = process.env['CEREBRO_USER_DATA']): void {
     );
     // Once ready: the keychain isn't known before (safeStorage's documentation).
     installPasswords(new PasswordStore(join(app.getPath('userData'), 'passwords.json')));
+    installPlugins(new PluginStore(join(app.getPath('userData'), 'plugins')));
     windows.start(repo);
   });
 }

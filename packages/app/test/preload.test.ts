@@ -34,6 +34,7 @@ import { EDIT, MENU_COMMAND, SET_MENU } from '../src/menu.js';
 import { PROJECT_ADDED, PROJECT_SHOW, SESSIONS_OTHERS, SESSIONS_SHOWN } from '../src/projects.js';
 import { SESSIONS_NOTIFY } from '../src/system-notifications.js';
 import { PASSWORD_GET, PASSWORD_SET } from '../src/passwords.js';
+import { PLUGINS_INSTALL, PLUGINS_LIST, PLUGINS_READ, PLUGINS_UNINSTALL } from '../src/plugins.js';
 import { SCROLLBARS_JUMP } from '../src/scrollbars.js';
 import { BROWSE, REVEAL, TRASH } from '../src/shell.js';
 
@@ -175,6 +176,10 @@ describe('the preload', () => {
     ]);
     expect(call('passwords', 'get', 'k')).toEqual(['invoke', PASSWORD_GET, 'k']);
     expect(call('passwords', 'set', 'k', 'p')).toEqual(['invoke', PASSWORD_SET, 'k', 'p']);
+    expect(call('plugins', 'list')).toEqual(['invoke', PLUGINS_LIST]);
+    expect(call('plugins', 'read', '/p')).toEqual(['invoke', PLUGINS_READ, '/p']);
+    expect(call('plugins', 'install', '/p')).toEqual(['invoke', PLUGINS_INSTALL, '/p']);
+    expect(call('plugins', 'uninstall', 'a.b')).toEqual(['invoke', PLUGINS_UNINSTALL, 'a.b']);
     expect(call('host', 'request', '/r', 'fs.read', { path: 'a' })).toEqual([
       'invoke',
       HOST_REQUEST,

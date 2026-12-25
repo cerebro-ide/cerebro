@@ -290,7 +290,7 @@ export async function editFiles(
 
 /**
  * How long a save may take, from when it was asked for, before it says on the console where the time
- * went: the e2e test of saving when idle has seen 6 s with the idle time at 1 s (docs/backlog.md).
+ * went: the e2e test of saving when idle has seen 6 s with the idle time at 1 s, behind reads piled up.
  */
 export const SLOW_SAVE = 2000;
 
@@ -475,7 +475,7 @@ export function setupSaving(
   };
   /**
    * Saves when idle, saying so on the console with the files modified then: the e2e test of it has
-   * seen the save come seconds late, no save slow (docs/backlog.md).
+   * seen the save come seconds late, held up behind the changes' reads (`keepRead`).
    */
   const idleSave = () => {
     void opened().then((docs) => {

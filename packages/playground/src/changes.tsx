@@ -26,7 +26,6 @@ import {
   computed,
   effect,
   ObservableMap,
-  ObservableSet,
   signal,
   untracked,
   type Disposable,
@@ -37,7 +36,13 @@ import { openContextMenu, openMenu, type MenuServices } from '@cerebro-ide/ui-me
 import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
-import { diffSource, selectedLines, showHintIn } from '@cerebro-ide/ui-editor';
+import {
+  committedWith,
+  diffSource,
+  selectedLines,
+  showHintIn,
+  type Committing,
+} from '@cerebro-ide/ui-editor';
 import { TreeModel, TreeView, type TreeDrag, type TreeRow } from '@cerebro-ide/ui-tree';
 import { copyPatch, createPatch, patchPaths, type PatchRequest } from './create-patch.js';
 import { showFolderDiffWithRef } from './diff-with-working-tree.js';
@@ -59,7 +64,14 @@ import {
   type Finding,
   type RunPackage,
 } from './commit-checks.js';
-import { Changelists, setupChangelists, type Changelist } from './changelists.js';
+import {
+  changelistsOf,
+  setupChangelists,
+  type Changelist,
+  type Changelists,
+} from './changelists.js';
+import { choose, committingOf, forgetChosen } from './committing.js';
+import { inChosen } from './chosen-encodings.js';
 import { chooseAuthor } from './commit-author.js';
 import { compareRefs } from './compare-branches.js';
 import { sessionOf } from './agents.js';
@@ -67,7 +79,7 @@ import { sessionName, sessionShown } from './sessions.js';
 import { branchName, natural } from './git-refs.js';
 import { isFavorite, repositoryOf } from './branch-favorites.js';
 import { directoryTree } from './directory-tree.js';
-import { BEFORE_SESSION, fileAmong } from './diff-viewer.js';
+import { BEFORE_SESSION, fileAmong, type DiffSides } from './diff-viewer.js';
 import {
   allDiffsOf,
   allDiffsTab,
@@ -330,12 +342,6 @@ interface Changes {
   lists: Changelists;
   /** The untracked files. */
   unversioned: () => readonly Change[];
-  /**
-   * What goes into the next commit, as IntelliJ's: the active changelist's files unless taken out
-   * (`excluded`), another's and untracked files only once put in (`included`).
-   */
-  excluded: ObservableSet<string>;
-  included: ObservableSet<string>;
   /** The commit message being written, and whether it amends the last commit. */
   message: Signal<string>;
   amend: Signal<boolean>;
@@ -464,8 +470,7 @@ export function commitWithMessage(
       return false;
     }
     batch(() => {
-      changes.included.clear();
-      changes.excluded.clear();
+      forgetChosen(worktree);
       changes.message.set(message);
       changes.rebase.set({ message, run: rebase });
     });
@@ -554,7 +559,7 @@ function made(worktree: string): Changes {
             : item.kind === 'turn'
               ? `turn:${item.turn.id}`
               : item.key;
-    const changelists = new Changelists(worktree);
+    const changelists = changelistsOf(worktree);
     const model: TreeModel<Item> = new TreeModel<Item>({
       children: (item) => {
         if (item === undefined) {
@@ -665,6 +670,10 @@ function made(worktree: string): Changes {
       unversioned = readChanges.filter((change) => change.status === 'untracked');
       // A file in conflict keeps its list, for once it's resolved.
       changelists.place([...conflicted, ...tracked].map((change) => change.path));
+      forgetChosen(
+        worktree,
+        readChanges.map((change) => change.path),
+      );
       ignored = ignoredToo ? readIgnored.map((path) => ({ path, status: 'ignored' })) : [];
       setFileStatuses(worktree, readChanges, readIgnored);
       turns = readTurns;
@@ -687,8 +696,6 @@ function made(worktree: string): Changes {
       tracked: () => tracked,
       lists: changelists,
       unversioned: () => unversioned,
-      excluded: new ObservableSet<string>(),
-      included: new ObservableSet<string>(),
       message,
       amend: signal(false),
       author: signal(''),
@@ -941,26 +948,21 @@ function committable(item: Item, changes: Changes): Change[] {
       : [];
 }
 
-/** Whether a file goes into the next commit unless it's taken out: the active changelist's do. */
-function goesIn({ lists }: Changes, { path, status }: Change): boolean {
-  return status !== 'untracked' && lists.isActive(lists.of(path));
-}
+/** What of a file goes into the next commit. */
+const goingIn = (changes: Changes, { path, status }: Change): Committing =>
+  committingOf(changes.path, path, status === 'untracked');
 
-/** Whether a file goes into the next commit. */
-function isIncluded(changes: Changes, change: Change): boolean {
-  return goesIn(changes, change)
-    ? !changes.excluded.has(change.path)
-    : changes.included.has(change.path);
-}
+/** Whether any of a file goes into the next commit. */
+const isIncluded = (changes: Changes, change: Change): boolean =>
+  goingIn(changes, change) !== false;
 
-/** Puts a file into the next commit, or takes it out. */
-function include(changes: Changes, change: Change, isIn: boolean): void {
-  const { path } = change;
-  if (goesIn(changes, change)) {
-    if (isIn) changes.excluded.delete(path);
-    else changes.excluded.add(path);
-  } else if (isIn) changes.included.add(path);
-  else changes.included.delete(path);
+/** Puts files into the next commit, or takes them out. */
+function include(changes: Changes, files: readonly Change[], isIn: boolean): void {
+  choose(
+    changes.path,
+    files.map(({ path, status }) => ({ path, untracked: status === 'untracked' })),
+    isIn,
+  );
 }
 
 /** Tracked files dragged to another changelist: onto its row, or one of its files' or folders'. */
@@ -994,10 +996,7 @@ function betweenLists(changes: Changes): TreeDrag<Item> {
 /** Puts a row's files into the next commit, or takes them out if they're all in, as IntelliJ's. */
 function flipIncluded(changes: Changes, items: readonly Item[]): void {
   const files = items.flatMap((item) => committable(item, changes));
-  const isIn = !files.every((change) => isIncluded(changes, change));
-  batch(() => {
-    for (const change of files) include(changes, change, isIn);
-  });
+  include(changes, files, !files.every((change) => goingIn(changes, change) === true));
 }
 
 /**
@@ -1167,6 +1166,38 @@ async function skippable<T>(work: (going: () => boolean) => Promise<T>, without:
   }
 }
 
+/** Why there's nothing to commit. */
+const NO_FILES = 'Select files to commit';
+
+/**
+ * Of the files put in by their lines, what the commit has of each that isn't all of it, as they are
+ * now on disk; and those `without` anything that goes in after all.
+ */
+async function partsOf(
+  host: Host,
+  changes: Changes,
+  files: readonly Change[],
+): Promise<{ parts: { path: string; text: string }[]; without: Change[] }> {
+  const parts: { path: string; text: string; chosen?: string }[] = [];
+  const without: Change[] = [];
+  for (const change of files) {
+    const { path } = change;
+    const goes = goingIn(changes, change);
+    if (typeof goes !== 'object') continue;
+    const chosen = inChosen(`${changes.path}/${path}`);
+    const sides = (await host.request('git.diff', {
+      path: changes.path,
+      file: path,
+      ...chosen,
+    })) as Extract<DiffSides, { original: string; text: string }>;
+    const text = committedWith(sides.original, sides.text, goes);
+    // A renamed one still goes to its new name.
+    if (text === sides.original && change.from === undefined) without.push(change);
+    else if (text !== sides.text) parts.push({ path, text, ...chosen });
+  }
+  return { parts, without };
+}
+
 /**
  * Commits the files put in, with the message, as IntelliJ's Commit button: it says what's missing
  * first. Amending needs no files: it can change only the message. How it went is a notification,
@@ -1176,7 +1207,7 @@ async function skippable<T>(work: (going: () => boolean) => Promise<T>, without:
  */
 async function commit(changes: Changes): Promise<boolean> {
   if (committing.peek()) return false;
-  const files = [...changes.tracked(), ...changes.unversioned()].filter((change) =>
+  let files = [...changes.tracked(), ...changes.unversioned()].filter((change) =>
     isIncluded(changes, change),
   );
   const message = changes.message.peek();
@@ -1189,7 +1220,7 @@ async function commit(changes: Changes): Promise<boolean> {
       noFiles && noMessage
         ? 'Select files to commit and specify commit message'
         : noFiles
-          ? 'Select files to commit'
+          ? NO_FILES
           : 'Specify commit message',
     );
     return false;
@@ -1212,14 +1243,23 @@ async function commit(changes: Changes): Promise<boolean> {
     const told = sameFound(found, before);
     changes.found.set(found);
     if (found.length > 0 && !told) return false;
-    await hostFor(changes.path)?.request('git.commit', {
+    const { parts, without } = await partsOf(host, changes, files);
+    files = files.filter((change) => !without.includes(change));
+    if (files.length === 0 && !amend) {
+      commitError.set(NO_FILES);
+      return false;
+    }
+    await host.request('git.commit', {
       path: changes.path,
       files: files.map((change) => change.path),
       message,
       amend,
       signOff: globalSettings.get('commit.signOff') === true,
       ...(author === '' ? {} : { author }),
+      ...(parts.length > 0 ? { parts } : {}),
     });
+    // What was left out of a file stays out of the next commit, until it's put in.
+    choose(changes.path, parts, false);
     saveDraft(changes.path, '');
     messagesOf(changes.path).remember(message);
     batch(() => {
@@ -1835,10 +1875,13 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
       const under = (path: string) =>
         at.path === '' || path === at.path || path.startsWith(`${at.path}/`);
       await toCommit(at.worktree, (changes) => {
+        const [chosen, others] = [true, false].map((isIn) =>
+          changes.tracked().filter(({ path }) => under(path) === isIn),
+        ) as [Change[], Change[]];
         batch(() => {
-          changes.included.clear();
-          changes.excluded.clear();
-          for (const change of changes.tracked()) include(changes, change, under(change.path));
+          forgetChosen(at.worktree);
+          include(changes, chosen, true);
+          include(changes, others, false);
         });
         return true;
       });
@@ -2419,7 +2462,13 @@ function row(changes: Changes, item: Item): Node[] {
     <Check
       label="Include in commit"
       total={files.length}
-      count={() => files.filter((change) => isIncluded(changes, change)).length}
+      count={() =>
+        files.reduce((count, change) => {
+          const goes = goingIn(changes, change);
+          // One partly in counts for neither.
+          return count + (typeof goes === 'object' ? 0.5 : Number(goes));
+        }, 0)
+      }
       flip={() => {
         flipIncluded(changes, [item]);
       }}

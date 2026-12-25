@@ -7,7 +7,7 @@ import { prettierPlugin } from './prettier-plugin.js';
 import { lintersIn, setupLinters } from './linters.js';
 import { setupActionsOnSave } from './tidy.js';
 import { formatSelected, setupTidyFiles, tidyingFiles, tidySelected } from './tidy-files.js';
-import { addPlugins } from './plugins-page.js';
+import { addDiskPlugins, addPlugins } from './plugins-page.js';
 import { target, type EditorPopup } from './edit.js';
 import { PluginView } from './plugin-view.js';
 import {
@@ -105,6 +105,7 @@ import { fetchingRemote, pushing, setupPush } from './push.js';
 import { setupUpdate, updating } from './update.js';
 import { fetching, pullingFrom, setupFetchPull } from './fetch-pull.js';
 import { setupFontSize } from './font-size.js';
+import { setupGenerate } from './generate.js';
 import { setupOptimizeImports } from './optimize-imports.js';
 import { activity, lastWords, notifySystem, setupAtWork, showAtWork } from './at-work.js';
 import { annotationFor, setupBlame, type AnnotationActions } from './blame.js';
@@ -143,6 +144,7 @@ import { setupTestsWindow, TestsView } from './tests-window.js';
 import { setupLastRun } from './last-run.js';
 import { onMoved, setupRenameFile } from './rename-file.js';
 import { committedOf, committedText } from './committed.js';
+import { commitOf } from './committing.js';
 import { setupCompareFiles } from './compare-files.js';
 import { setupGoToTest } from './go-to-test.js';
 import { setupRelatedFiles } from './related-files.js';
@@ -721,6 +723,14 @@ setupOptimizeImports(
   tidySelected('imports'),
 );
 setupTidyFiles(services);
+setupGenerate(
+  services,
+  (method, params) => navigation.generating(method, params),
+  (path) => {
+    const { tabs, size } = (indents.get(path) as { indent: Indent }).indent;
+    return tabs ? '\t' : ' '.repeat(size);
+  },
+);
 setupConflicts(services);
 setupMergeRebase(services);
 setupRebase(services);
@@ -997,6 +1007,7 @@ const plugins = new PluginRegistry({
 setupActionsOnSave();
 setupLinters(services, () => activeFile()?.id);
 await addPlugins(plugins, [notesPlugin, prettierPlugin]);
+await addDiskPlugins();
 
 // Find in Files and Replace in Files, through the host: Edit → Find, as IntelliJ's. What's found
 // can go to the Find tool window, which appears the first time, as IntelliJ's.
@@ -3161,6 +3172,7 @@ function Code(props: { path: string; env: string }) {
             {...(marked
               ? {
                   committed: marked.committed,
+                  commit: commitOf(props.env, inside as string),
                   onShowDiff: (line: number) => {
                     openTab(diffTab(inside as string), undefined, line);
                   },
@@ -3225,8 +3237,11 @@ function Code(props: { path: string; env: string }) {
                       tabSizeFor(props.path, settings),
                       range,
                     ),
-                  completions: (text: string, at: { line: number; column: number }) =>
-                    navigation.completions({ path: props.path, text, ...at }),
+                  completions: (
+                    text: string,
+                    at: { line: number; column: number },
+                    matching: boolean,
+                  ) => navigation.completions({ path: props.path, text, ...at }, matching),
                   completionIcon: letterIcon,
                   resolveCompletion: (item: CompletionItem) =>
                     navigation.completionDetails(props.path, item),
@@ -3402,6 +3417,7 @@ function Diff(props: {
       {...(document ? { document } : { now: () => documentRead(file)?.text.get().toString() })}
       stickyLines={() => stickyLinesMost(settings)}
       swapped={props.range?.swapped}
+      commit={props.range ? undefined : commitOf(props.env, props.path)}
       {...(props.within || !sidesSwapped(props.env, props.path, props.range)
         ? {}
         : { navigation: (button) => button('diff.swapSides') })}

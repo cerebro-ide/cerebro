@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Changelists } from '../src/changelists.js';
+import { Changelists, changelistsOf } from '../src/changelists.js';
 
 const KEY = 'cerebro.changelists:/r';
 beforeEach(() => {
@@ -42,6 +42,29 @@ describe('a worktree’s changelists', () => {
     again.activate(0, '');
     again.remove(id);
     expect([names(again), again.of('b.ts')]).toEqual([['Changes', 'Third'], 0]);
+  });
+
+  it('are the same ones for all who ask, changed in another window too', () => {
+    const lists = changelistsOf('/r');
+    expect(changelistsOf('/r')).toBe(lists);
+    expect(changelistsOf('/s')).not.toBe(lists);
+    lists.place(['a.ts', 'b.ts']);
+    lists.move(['a.ts'], lists.add('Agent'));
+    const there = { id: 5, name: 'Theirs' };
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        lists: [{ id: 0, name: 'Changes' }, there],
+        active: 5,
+        files: [['a.ts', 0]],
+      }),
+    );
+    // Another's: nothing to read.
+    window.dispatchEvent(new StorageEvent('storage', { key: 'cerebro.changelists:/s' }));
+    expect(names(lists)).toEqual(['Changes', 'Agent']);
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY }));
+    expect(names(lists)).toEqual(['Theirs', 'Changes']);
+    expect([lists.isActive(5), lists.of('a.ts'), lists.of('b.ts')]).toEqual([true, 0, 5]);
   });
 
   it('start again where what was kept can’t be read, and go on where it can’t be kept', () => {

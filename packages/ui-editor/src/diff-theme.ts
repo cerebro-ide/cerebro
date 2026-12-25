@@ -31,6 +31,10 @@ export const diffTheme = EditorView.theme({
       [`.cm-diff-after-${kind}`, { boxShadow: `inset 0 -1px 0 ${variable(`diff-${kind}`)}` }],
     ]),
   ),
+  // Of a change partly in the commit, the lines that aren't.
+  '.cm-diff-leftOut': { opacity: '0.5' },
+  '.cerebro-commitChecks .cm-gutterElement': { display: 'flex', alignItems: 'center' },
+  '.cerebro-commitCheck': { width: '13px', height: '13px', margin: '0 3px', cursor: 'pointer' },
   '.cm-diff-fold': {
     backgroundColor: variable('diff-separator'),
     // The names of what it's in.

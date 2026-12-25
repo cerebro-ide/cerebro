@@ -71,6 +71,28 @@ async function shown(root: ShadowRoot) {
 }
 
 describe('completions', () => {
+  it('are only of the type expected on Ctrl+Shift+Space, in place of the list shown', async () => {
+    const ask = vi.fn((_text: string, _at: unknown, matching: boolean) =>
+      Promise.resolve(list([{ label: 'fits' }, ...(matching ? [] : [{ label: 'other' }])])),
+    );
+    const { doc, root } = await editing('', { completions: ask });
+    await userEvent.keyboard('{Control>} {/Control}');
+    await shown(root);
+    expect(rows(root)).toEqual([['fits'], ['other']]);
+    await userEvent.keyboard('{Control>}{Shift>} {/Shift}{/Control}');
+    await vi.waitFor(() => {
+      expect(rows(root)).toEqual([['fits']]);
+    });
+    await wait(100);
+    await userEvent.keyboard('{Enter}');
+    expect(doc.content()).toBe('fits');
+    // The next is of all again.
+    await userEvent.keyboard('{Control>} {/Control}');
+    await vi.waitFor(() => {
+      expect(ask.mock.calls.map(([, , matching]) => matching)).toEqual([false, true, false]);
+    });
+  });
+
   it('have their kinds’ icons before their names, which line up where one has none', async () => {
     const item = (label: string, kind?: string) => ({ label, ...(kind ? { kind } : {}) });
     const items = [item('area', 'field'), item('arguments', 'keyword'), item('array')];
@@ -118,7 +140,7 @@ describe('completions', () => {
     ]);
     // Asked once, at the caret: a whole list is filtered as one types.
     expect(ask).toHaveBeenCalledTimes(1);
-    expect(ask).toHaveBeenCalledWith('const x = 1;\nt', { line: 1, column: 1 });
+    expect(ask).toHaveBeenCalledWith('const x = 1;\nt', { line: 1, column: 1 }, false);
     await userEvent.keyboard('{ArrowDown}{Enter}');
     expect(doc.text.peek().toString()).toBe('const x = 1;\ntarget');
     expect(root.querySelector('.cm-tooltip-autocomplete')).toBeNull();
@@ -172,12 +194,12 @@ describe('completions', () => {
     await shown(root);
     // In the server's order, by sortText.
     expect(rows(root)).toEqual([['c'], ['b'], ['a']]);
-    expect(ask).toHaveBeenLastCalledWith('1 ', { line: 0, column: 2 });
+    expect(ask).toHaveBeenLastCalledWith('1 ', { line: 0, column: 2 }, false);
     await userEvent.keyboard('{Escape}');
     expect(root.querySelector('.cm-tooltip-autocomplete')).toBeNull();
     await userEvent.keyboard('x.');
     await shown(root);
-    expect(ask).toHaveBeenLastCalledWith('1 x.', { line: 0, column: 4 });
+    expect(ask).toHaveBeenLastCalledWith('1 x.', { line: 0, column: 4 }, false);
     // Tab chooses too.
     await userEvent.keyboard('{Tab}');
     expect(doc.text.peek().toString()).toBe('1 x.c');
@@ -382,7 +404,7 @@ describe('completions', () => {
     await userEvent.keyboard('{Enter}');
     expect(text()).toBe('x;\nrule(green, "b") {\n    top: ;\n}');
     await vi.waitFor(() => {
-      expect(ask).toHaveBeenLastCalledWith(text(), { line: 2, column: 9 });
+      expect(ask).toHaveBeenLastCalledWith(text(), { line: 2, column: 9 }, false);
     });
     await shown(root);
     await userEvent.keyboard('{Escape}1');

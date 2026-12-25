@@ -65,6 +65,7 @@ npm run e2e     # builds the desktop app and drives it end to end (needs a displ
 | [docs/features.md](docs/features.md) | the feature list, with notes on each |
 | [docs/decisions.md](docs/decisions.md) | what has been decided, and why |
 | [docs/architecture.md](docs/architecture.md) | code principles, packages, host/UI split, UI, indexing, language servers |
+| [docs/plugins.md](docs/plugins.md) | how to write a plugin |
 | [docs/plan-v1.md](docs/plan-v1.md) | the first version's milestones |
 | [docs/spike-multi-worktree.md](docs/spike-multi-worktree.md) | the first experiment: is running many worktrees solvable? (done: yes) |
 | [docs/open-questions.md](docs/open-questions.md) | what is still undecided |

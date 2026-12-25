@@ -58,6 +58,10 @@ import { todoMarks } from './todos.js';
 import { lineCoverage, type FileAmong, type LineCoverage } from './line-coverage.js';
 import { typoMarks, type Misspelled } from './typos.js';
 import { textHistory, TextHistory } from './history.js';
+import { editorActions } from './actions.js';
+import { linesSelected } from './changed-lines.js';
+import { commitChecks, linesOfChange, showChecks, type CommitProps } from './commit-checks.js';
+import { commitChanges, commitWith, type CommitLines } from './commit-lines.js';
 import { readsFile } from './diff-reading.js';
 import { findAndReplace } from './find.js';
 import { fullWidth } from './width.js';
@@ -297,6 +301,37 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
   /** What's edited on the right, for undo: the editor's own would lose its place as it's compared again. */
   const history = new TextHistory(b, rewritten);
   const language = languageFor(props.path);
+  /** Puts lines into the commit, or takes them out. */
+  const include = (commit: CommitProps, lines: readonly CommitLines[], goes: boolean) => {
+    const committing = untracked(() => commit.committing());
+    commit.onCommitting(commitWith(a, b, committing, lines, goes));
+  };
+  const committing = (commit: CommitProps): Extension => {
+    const selected = (goes: boolean) => (shown: EditorView) => {
+      const on = linesSelected(shown.state).flatMap(({ first, last }) =>
+        unified.lines.slice(first, last + 1).flatMap(({ a, b }): CommitLines[] => {
+          // An unchanged one is on both: only what's beside it would go.
+          if (a !== undefined && b !== undefined) return [];
+          const [side, line] =
+            b === undefined ? (['a', a as number] as const) : (['b', b] as const);
+          return [{ side, first: line, last: line }];
+        }),
+      );
+      include(commit, on, goes);
+      return true;
+    };
+    return [
+      editorActions.of({ includeLines: selected(true), excludeLines: selected(false) }),
+      commitChecks((line, goes) => {
+        const on = blocks.peek().filter(({ start }) => start === line);
+        include(
+          commit,
+          on.map(({ change }) => linesOfChange(change)),
+          goes,
+        );
+      }),
+    ];
+  };
   const view = new EditorView({
     root: shadow,
     parent: frame,
@@ -306,6 +341,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
       // First of what's always there: the line numbers, which `gutterObstacle` marks.
       settings.of(configure()),
       props.noteEvents ? diffNotes(props.noteEvents, noteLines) : [],
+      props.commit ? committing(props.commit) : [],
       gutterObstacle,
       fullWidth,
       selection,
@@ -597,6 +633,18 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     return undefined;
   });
   const annotating = annotated.watch(view);
+  const { commit } = props;
+  const checking =
+    commit &&
+    effect(() => {
+      const shows = blocks
+        .get()
+        .map(({ start, change }) => ({ at: start, lines: linesOfChange(change) }));
+      showChecks(view, shows, commitChanges(a, b, commit.committing()), (line) =>
+        unified.lines.findIndex((numbers) => numbers.b === line),
+      );
+      return undefined;
+    });
   let folding: string | undefined;
   const collapsing = effect(() => {
     const collapse = props.collapse?.() ?? false;
@@ -670,6 +718,7 @@ export function UnifiedDiffEditor(props: Omit<DiffEditorProps, 'syncScroll' | 'a
     }
     shownNotes.dispose();
     annotating.dispose();
+    checking?.dispose();
     watch.dispose();
     collapsing.dispose();
     comparing.dispose();

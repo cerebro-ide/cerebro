@@ -27,7 +27,7 @@ import {
   type IgnorePolicy,
   type Place,
 } from '@cerebro-ide/ui-editor';
-import { openMenu, type MenuServices } from '@cerebro-ide/ui-menu';
+import { openContextMenu, openMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { ImageDiff, type ImageDiffMode } from '@cerebro-ide/ui-image';
@@ -444,6 +444,8 @@ export interface DiffViewerProps {
   coverage?: DiffEditorProps['coverage'];
   /** The most sticky lines on that side, read reactively. */
   stickyLines?: (() => number) | undefined;
+  /** What of the file goes into the next commit (`DiffEditorProps`). */
+  commit?: DiffEditorProps['commit'];
   /** The sides' annotations, and their gutters' menu (`DiffEditorProps`). */
   annotations?: Pick<DiffEditorProps, 'annotate' | 'onGutterMenu'> | undefined;
   /**
@@ -583,6 +585,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
       ...(props.stickyLines ? { stickyLines: props.stickyLines } : {}),
       ...props.notes,
       ...props.annotations,
+      commit: props.commit,
     };
     return viewer.get() === 'unified' ? (
       <UnifiedDiffEditor {...shared} />
@@ -595,7 +598,20 @@ export function DiffViewer(props: DiffViewerProps): Node {
       />
     );
   };
-  if (within) return <div class="playground-diff__within">{editors}</div>;
+  /** The text's menu: what to do with its lines, where some may go into the commit. */
+  const textMenu = (event: MouseEvent) => {
+    const inGutter = event
+      .composedPath()
+      .some((e) => e instanceof Element && e.classList.contains('cm-gutters'));
+    if (props.commit && !inGutter) openContextMenu(services, 'diff/content', event);
+  };
+  if (within) {
+    return (
+      <div class="playground-diff__within" on:contextmenu={textMenu}>
+        {editors}
+      </div>
+    );
+  }
   const element = (
     <div class="playground-diff">
       <DiffToolbar
@@ -603,7 +619,7 @@ export function DiffViewer(props: DiffViewerProps): Node {
         control={() => control.get()}
         navigation={props.navigation}
       />
-      <div class="playground-diff__body">
+      <div class="playground-diff__body" on:contextmenu={textMenu}>
         {editors}
         {() => {
           const step = pressAgain.get();
@@ -808,6 +824,8 @@ export function FileDiff(props: {
   now?: () => string | undefined;
   /** The most sticky lines on the document's side, read reactively. */
   stickyLines?: () => number;
+  /** What of the file goes into the next commit, where the diff is of its uncommitted changes. */
+  commit?: DiffViewerProps['commit'];
   /** The sides' annotations, given what's read of them (annotate-diff.ts). */
   annotations?: (
     sides: Extract<DiffSides, { original: string; text: string }>,
@@ -929,6 +947,12 @@ export function FileDiff(props: {
             stickyLines={props.stickyLines}
             within={props.within}
             annotations={props.annotations?.(state)}
+            // By its lines, where it's a file that's committed and is still there.
+            commit={
+              state.original !== '' && untracked(() => document?.text()) !== undefined
+                ? props.commit
+                : undefined
+            }
             {...(props.swapped
               ? { fileSide: 'a' as const }
               : {

@@ -300,7 +300,10 @@ describe('what a language server says of a file', () => {
       'lsp.completionDetails': { edits: [{ text: 'import a;\n' }] },
     };
     expect(await nav.usages(asked)).toEqual([{ from: 0, to: 1, kind: 'read' }]);
-    expect(await nav.completions(asked)).toEqual({ incomplete: false, items: [{ label: 'a' }] });
+    expect(await nav.completions(asked, false)).toEqual({
+      incomplete: false,
+      items: [{ label: 'a' }],
+    });
     expect(await nav.documentation(asked)).toEqual({ text: 'Counts.' });
     expect(host.params('lsp.hover')).toEqual([{ worktree: '/r', ...asked }]);
     expect(await nav.completionDetails('/r/a.ts', { label: 'a', resolve: { data: 1 } })).toEqual({
@@ -326,13 +329,25 @@ describe('what a language server says of a file', () => {
     expect(host.params('lsp.markers')).toEqual([{ worktree: '/r', path: '/r/a.ts', text: 'text' }]);
     answers = {};
     expect(await nav.usages(asked)).toBeNull();
-    expect(await nav.completions(asked)).toBeNull();
+    expect(await nav.completions(asked, false)).toBeNull();
     expect(await nav.documentation(asked)).toBeNull();
     expect(await nav.completionDetails('/r/a.ts', { label: 'a' })).toBeNull();
     expect(await nav.markers('/r/a.ts', 'text')).toBeNull();
     expect(await nav.folds('/r/a.ts', 'text')).toBeNull();
     expect(await nav.problems('/r/a.ts', 'text', () => undefined)).toBeNull();
     expect(await nav.inlays('/r/a.ts', 'text', ['type'])).toBeNull();
+  });
+
+  it('is only what’s of the type expected where asked and it can tell, or else all of it', async () => {
+    const all = { incomplete: false, items: [{ label: 'a' }, { label: 'b' }] };
+    const fitting = { incomplete: false, items: [{ label: 'b' }] };
+    answers = { 'lsp.completions': all, 'lsp.smartCompletions': fitting };
+    expect(await nav.completions(asked, true)).toEqual(fitting);
+    expect(host.params('lsp.smartCompletions')).toEqual([{ worktree: '/r', ...asked }]);
+    expect(host.params('lsp.completions')).toEqual([]);
+    expect(await nav.completions(asked, false)).toEqual(all);
+    answers = { 'lsp.completions': all };
+    expect(await nav.completions(asked, true)).toEqual(all);
   });
 
   it('is the code vision of its definitions, their authors from its blame', async () => {

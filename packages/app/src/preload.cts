@@ -26,6 +26,11 @@ const FULL_SCREEN_CHANGED = 'cerebro:window:fullScreenChanged';
 // Kept in step with passwords.ts.
 const PASSWORD_GET = 'cerebro:passwords:get';
 const PASSWORD_SET = 'cerebro:passwords:set';
+// Kept in step with plugins.ts.
+const PLUGINS_LIST = 'cerebro:plugins:list';
+const PLUGINS_READ = 'cerebro:plugins:read';
+const PLUGINS_INSTALL = 'cerebro:plugins:install';
+const PLUGINS_UNINSTALL = 'cerebro:plugins:uninstall';
 // Kept in step with shell.ts.
 const REVEAL = 'cerebro:shell:reveal';
 const TRASH = 'cerebro:shell:trash';
@@ -108,6 +113,15 @@ electron.contextBridge.exposeInMainWorld('cerebro', {
     browse: (address: string) => {
       electron.ipcRenderer.send(BROWSE, address);
     },
+  },
+  /** The plugins installed from disk. */
+  plugins: {
+    list: (): Promise<unknown> => invoke(PLUGINS_LIST),
+    /** The plugin in a folder, before it's installed; rejects, saying why, where it isn't one. */
+    read: (folder: string): Promise<unknown> => invoke(PLUGINS_READ, folder),
+    /** Installs the plugin in a folder, in place of the one with its id. */
+    install: (folder: string): Promise<unknown> => invoke(PLUGINS_INSTALL, folder),
+    uninstall: (id: string): Promise<unknown> => invoke(PLUGINS_UNINSTALL, id),
   },
   /** The page's spell checker, which only the preload can ask. */
   spelling: {

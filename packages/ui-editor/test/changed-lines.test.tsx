@@ -84,6 +84,24 @@ const WAS = 'one\ntwo\nthree\nfour\nfive\nsix';
 const NOW = 'new\none\nTWO\nthree\nfive';
 
 describe('the lines changed since the last commit', () => {
+  it('are marked on the caret’s line too', async () => {
+    const root = mount({
+      document: new EditorDocument('one\nTWO'),
+      committed: () => committed('one\ntwo'),
+    });
+    const colour = () =>
+      getComputedStyle(root.querySelector('.cerebro-change') as Element).backgroundColor;
+    await expect.poll(() => root.querySelector('.cerebro-change')).not.toBeNull();
+    const elsewhere = colour();
+    await userEvent.keyboard('{ArrowDown}');
+    const mark = root.querySelector('.cerebro-change') as Element;
+    await expect.poll(() => mark.classList).toContain('cm-activeLineGutter');
+    expect(colour()).toBe(elsewhere);
+    // And on the stripe, the same.
+    const onStripe = root.querySelector('.cerebro-changeMark') as Element;
+    expect(getComputedStyle(onStripe).backgroundColor).toBe(elsewhere);
+  });
+
   it('are told by kind; white space alone, as such, if asked', () => {
     expect(changedLines(lines(WAS), lines(NOW)).map((c) => [c.kind, c.start2, c.end2])).toEqual([
       ['inserted', 0, 1],

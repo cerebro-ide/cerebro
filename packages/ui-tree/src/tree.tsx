@@ -126,6 +126,8 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
   const dragging = new Dragging<T>();
   /** Whether a row is pressed. */
   const pressed = signal(false);
+  /** What ends the press just released. */
+  let releasing: ReturnType<typeof setTimeout> | undefined;
   /** The rows drawn, from `first` to before `last`, and how high. */
   let drawn: { rows: readonly TreeRow<T>[]; first: number; last: number; height: number } = {
     rows: [],
@@ -157,11 +159,13 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
   });
   /** A row's pressed until its release has made a click, or it's dragged. */
   const press = () => {
+    // A double click's second, which the first's end would come in the middle of on a busy machine.
+    clearTimeout(releasing);
     pressed.set(true);
     const released = () => {
       for (const type of RELEASES) window.removeEventListener(type, released, true);
       // The click comes within the release's task: a timer runs after it.
-      setTimeout(() => {
+      releasing = setTimeout(() => {
         pressed.set(false);
       });
     };

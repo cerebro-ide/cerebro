@@ -39,6 +39,7 @@ export const EDITOR_ACTIONS = {
   showUsages: 'editor.showUsages',
   highlightUsages: 'editor.highlightUsages',
   complete: 'editor.codeCompletion',
+  completeMatching: 'editor.typeMatchingCompletion',
   quickDocumentation: 'editor.quickDocumentation',
   quickDefinition: 'editor.quickDefinition',
   parameterInfo: 'editor.parameterInfo',
@@ -53,6 +54,8 @@ export const EDITOR_ACTIONS = {
   nextChange: 'editor.nextChange',
   previousChange: 'editor.previousChange',
   rollBackLines: 'editor.rollbackLines',
+  includeLines: 'editor.includeLines',
+  excludeLines: 'editor.excludeLines',
   contextActions: 'editor.showContextActions',
   lineComment: 'editor.commentWithLineComment',
   blockComment: 'editor.commentWithBlockComment',
@@ -218,6 +221,7 @@ export const INTELLIJ: KeymapPreset = {
     [EDITOR_ACTIONS.find]: ['Ctrl+F'],
     [EDITOR_ACTIONS.replace]: ['Ctrl+R'],
     [EDITOR_ACTIONS.complete]: ['Ctrl+Space'],
+    [EDITOR_ACTIONS.completeMatching]: ['Ctrl+Shift+Space'],
     [EDITOR_ACTIONS.quickDocumentation]: ['Ctrl+Q', 'Alt+MiddleClick'],
     [EDITOR_ACTIONS.parameterInfo]: ['Ctrl+P'],
     [EDITOR_ACTIONS.rename]: ['Shift+F6'],
@@ -234,6 +238,9 @@ export const INTELLIJ: KeymapPreset = {
     [EDITOR_ACTIONS.nextChange]: ['Ctrl+Alt+Shift+Down'],
     [EDITOR_ACTIONS.previousChange]: ['Ctrl+Alt+Shift+Up'],
     [EDITOR_ACTIONS.rollBackLines]: ['Ctrl+Alt+Z'],
+    // WebStorm's have none.
+    [EDITOR_ACTIONS.includeLines]: [],
+    [EDITOR_ACTIONS.excludeLines]: [],
     // A Markdown file's layouts: none here; VS Code's keymaps have keys for two.
     'markdown.layout.split': [],
     'markdown.layout.preview': [],
@@ -283,6 +290,9 @@ export const INTELLIJ: KeymapPreset = {
     'editor.decreaseFontSize': ['Alt+Shift+<'],
     [EDITOR_ACTIONS.goToImplementation]: ['Ctrl+Alt+B', 'Ctrl+Alt+Click'],
     [EDITOR_ACTIONS.goToTypeDeclaration]: ['Ctrl+Shift+B', 'Ctrl+Shift+Click'],
+    'code.generate': ['Alt+Insert'],
+    'code.overrideMethods': ['Ctrl+O'],
+    'code.implementMethods': ['Ctrl+I'],
     'code.optimizeImports': ['Ctrl+Alt+O'],
     [EDITOR_ACTIONS.goToSuperMethod]: ['Ctrl+U'],
     'navigate.lastEdit': ['Ctrl+Shift+Backspace'],
@@ -426,6 +436,7 @@ export const INTELLIJ_MAC: KeymapPreset = {
     [EDITOR_ACTIONS.replace]: ['Meta+R'],
     // Its file gives Ctrl+Space, over the swap's Meta+Space.
     [EDITOR_ACTIONS.complete]: ['Ctrl+Space'],
+    [EDITOR_ACTIONS.completeMatching]: ['Ctrl+Shift+Space'],
     [EDITOR_ACTIONS.quickDocumentation]: ['F1', 'Ctrl+J', 'Ctrl+MiddleClick'],
     [EDITOR_ACTIONS.parameterInfo]: ['Meta+P'],
     [EDITOR_ACTIONS.rename]: ['Shift+F6'],
@@ -439,6 +450,8 @@ export const INTELLIJ_MAC: KeymapPreset = {
     [EDITOR_ACTIONS.nextChange]: ['Meta+Alt+Shift+Down'],
     [EDITOR_ACTIONS.previousChange]: ['Meta+Alt+Shift+Up'],
     [EDITOR_ACTIONS.rollBackLines]: ['Meta+Alt+Z'],
+    [EDITOR_ACTIONS.includeLines]: [],
+    [EDITOR_ACTIONS.excludeLines]: [],
     // A Markdown file's layouts: none here; VS Code's keymaps have keys for two.
     'markdown.layout.split': [],
     'markdown.layout.preview': [],
@@ -489,6 +502,9 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'editor.decreaseFontSize': ['Ctrl+Shift+<'],
     [EDITOR_ACTIONS.goToImplementation]: ['Meta+Alt+B', 'Meta+Alt+Click'],
     [EDITOR_ACTIONS.goToTypeDeclaration]: ['Meta+Shift+B', 'Ctrl+Shift+B', 'Meta+Shift+Click'],
+    'code.generate': ['Meta+N', 'Ctrl+Enter'],
+    'code.overrideMethods': ['Ctrl+O'],
+    'code.implementMethods': ['Ctrl+I'],
     'code.optimizeImports': ['Ctrl+Alt+O'],
     [EDITOR_ACTIONS.goToSuperMethod]: ['Meta+U'],
     'navigate.lastEdit': ['Meta+Shift+Backspace'],
@@ -568,6 +584,9 @@ const VSCODE_WINDOWS: KeymapPreset = {
   name: 'VS Code',
   parent: INTELLIJ,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: [],
+    'code.overrideMethods': [],
+    'code.implementMethods': [],
     'editor.reopenClosed': ['Ctrl+Shift+T'],
     'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
@@ -680,6 +699,8 @@ export const VSCODE_MAC: KeymapPreset = {
   name: 'VS Code (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    'code.generate': ['Ctrl+Enter'],
+    'code.overrideMethods': [],
     'editor.reopenClosed': ['Meta+Shift+T'],
     'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
@@ -797,6 +818,9 @@ export const ECLIPSE: KeymapPreset = {
   name: 'Eclipse',
   parent: INTELLIJ,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Alt+Shift+Space'],
+    'code.overrideMethods': [],
+    'code.implementMethods': ['Alt+Shift+P'],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': ['F4'],
     'navigate.nextOccurrence': [],
@@ -874,6 +898,9 @@ export const ECLIPSE_MAC: KeymapPreset = {
   name: 'Eclipse (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Alt+Shift+Space'],
+    'code.overrideMethods': [],
+    'code.implementMethods': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': ['F4'],
     [EDITOR_ACTIONS.codeBlockEnd]: ['Ctrl+]', 'Ctrl+Shift+P'],
@@ -951,6 +978,8 @@ export const EMACS: KeymapPreset = {
   name: 'Emacs',
   parent: INTELLIJ,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Ctrl+Shift+Space', 'Ctrl+Alt+/'],
+    'code.overrideMethods': [],
     // Its file leaves Add Carets to Ends of Selected Lines without keys.
     [EDITOR_ACTIONS.addCaretsToLineEnds]: [],
     [EDITOR_ACTIONS.codeBlockStart]: ['Ctrl+[', 'Ctrl+Alt+['],
@@ -1005,6 +1034,8 @@ export const INTELLIJ_CLASSIC: KeymapPreset = {
   name: 'IntelliJ IDEA Classic (macOS)',
   parent: forMac(INTELLIJ),
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Ctrl+Shift+Space'],
+    'code.generate': ['Ctrl+N', 'Ctrl+Enter'],
     'diff.nextFile': ['Ctrl+Shift+Right'],
     'diff.previousFile': ['Ctrl+Shift+Left'],
     'find.inFiles': ['Ctrl+Shift+F'],
@@ -1065,6 +1096,9 @@ export const MACOS_SYSTEM: KeymapPreset = {
   name: 'macOS System Shortcuts',
   parent: INTELLIJ_MAC,
   bindings: {
+    'code.generate': ['Meta+N'],
+    'code.overrideMethods': ['Ctrl+Shift+O'],
+    'code.implementMethods': ['Ctrl+Shift+I'],
     'diff.nextDifference': ['Meta+]', 'F7'],
     'diff.previousDifference': ['Meta+[', 'Shift+F7'],
     'action.find': ['Meta+Shift+P', 'Meta+Shift+A'],
@@ -1106,6 +1140,9 @@ export const NETBEANS: KeymapPreset = {
   name: 'NetBeans',
   parent: INTELLIJ,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Ctrl+Shift+Space', 'Ctrl+Shift+|'],
+    'code.overrideMethods': [],
+    'code.implementMethods': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': ['Alt+Shift+F12'],
     'navigate.methodHierarchy': [],
@@ -1190,6 +1227,9 @@ export const SUBLIME: KeymapPreset = {
   name: 'Sublime Text',
   parent: INTELLIJ,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: [],
+    'code.overrideMethods': [],
+    'code.implementMethods': [],
     'editor.reopenClosed': ['Ctrl+Shift+T'],
     'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
@@ -1275,6 +1315,9 @@ export const SUBLIME_MAC: KeymapPreset = {
   name: 'Sublime Text (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: [],
+    'code.overrideMethods': [],
+    'code.implementMethods': [],
     'editor.reopenClosed': ['Meta+Shift+T'],
     'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
@@ -1356,6 +1399,9 @@ export const VISUAL_STUDIO: KeymapPreset = {
   name: 'Visual Studio',
   parent: INTELLIJ,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Ctrl+Alt+Space'],
+    'code.overrideMethods': [],
+    'code.implementMethods': ['Ctrl+Shift+I'],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': ['Ctrl+E H', 'Ctrl+E Ctrl+H'],
     'navigate.methodHierarchy': [],
@@ -1446,6 +1492,9 @@ export const VISUAL_STUDIO_MAC: KeymapPreset = {
   name: 'Visual Studio (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    [EDITOR_ACTIONS.completeMatching]: ['Alt+Shift+Space', 'Ctrl+Alt+Space'],
+    'code.generate': ['Ctrl+Meta+N'],
+    'code.overrideMethods': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': ['Meta+E H', 'Meta+E Meta+H'],
     'navigate.methodHierarchy': [],

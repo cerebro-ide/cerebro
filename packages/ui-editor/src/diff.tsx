@@ -77,6 +77,10 @@ import type { AskScopes } from './scopes.js';
 import { stickyLines, type LineNumbers } from './sticky-lines.js';
 import { changesTo } from './document.js';
 import { namedHistory } from './history.js';
+import { editorActions } from './actions.js';
+import { linesSelected } from './changed-lines.js';
+import { commitChecks, linesOfChange, showChecks, type CommitProps } from './commit-checks.js';
+import { commitChanges, commitWith, type CommitLines } from './commit-lines.js';
 import { readsFile, type DiffReading } from './diff-reading.js';
 import { findAndReplace } from './find.js';
 import { fullWidth } from './width.js';
@@ -164,6 +168,11 @@ export interface DiffEditorProps extends Appearance, DiffNotesProps {
    * annotated; read reactively.
    */
   annotate?: (side: Side) => AskAnnotation | undefined;
+  /**
+   * What of the file goes into the next commit, where the diff is of its changes since the last: a
+   * checkbox by each change.
+   */
+  commit?: CommitProps | undefined;
   /** A right-click in the gutter, by a line of this side's; an annotation's is its own menu's. */
   onGutterMenu?: (side: Side, event: MouseEvent) => void;
 }
@@ -464,6 +473,9 @@ export function annotations(ask: () => AskAnnotation | undefined): {
   };
 }
 
+/** The line, from 0, a change's checkbox is by: its first, or where its lines went from. */
+const checkedAt = ({ start2 }: Change, doc: Text) => Math.min(start2, doc.lines - 1);
+
 /** A diff of one file: read-only, or editable on the right to merge, or on both sides. */
 export function DiffEditor(props: DiffEditorProps): Node {
   const container = document.createElement('div');
@@ -508,6 +520,35 @@ export function DiffEditor(props: DiffEditorProps): Node {
     a: annotations(() => props.annotate?.('a')),
     b: annotations(() => props.annotate?.('b')),
   };
+  /** Puts lines into the commit, or takes them out. */
+  const include = (commit: CommitProps, lines: readonly CommitLines[], goes: boolean) => {
+    const committing = untracked(() => commit.committing());
+    const [was, is] = [views.a.state.doc, views.b.state.doc];
+    commit.onCommitting(commitWith(was, is, committing, lines, goes));
+  };
+  const committing = (side: Side, commit: CommitProps): Extension => {
+    const selected = (goes: boolean) => (view: EditorView) => {
+      const on = linesSelected(view.state);
+      include(
+        commit,
+        on.map(({ first, last }) => ({ side, first, last })),
+        goes,
+      );
+      return true;
+    };
+    return [
+      editorActions.of({ includeLines: selected(true), excludeLines: selected(false) }),
+      side === 'a'
+        ? []
+        : commitChecks((line, goes) => {
+            const on = changes
+              .peek()
+              .filter((change) => checkedAt(change, views.b.state.doc) === line)
+              .map(linesOfChange);
+            include(commit, on, goes);
+          }),
+    ];
+  };
   const pane = (side: Side, doc: string, compartment: Compartment, onEdit?: (t: string) => void) =>
     new EditorView({
       doc,
@@ -520,6 +561,8 @@ export function DiffEditor(props: DiffEditorProps): Node {
         compartment.of(configure(side)),
         // Before `onEdit`: told of an edit first, the notes are where they are in the text it gives.
         props.noteEvents ? diffNotes(props.noteEvents, side === 'a' ? OLDER : undefined) : [],
+        // After them, by the text, as IntelliJ's.
+        props.commit ? committing(side, props.commit) : [],
         gutterObstacle,
         fullWidth,
         selection,
@@ -1012,6 +1055,17 @@ export function DiffEditor(props: DiffEditorProps): Node {
     views.b.dispatch({ effects: settings[1].reconfigure(configure('b')) });
     return undefined;
   });
+  const { commit } = props;
+  const checking =
+    commit &&
+    effect(() => {
+      const [was, is] = [views.a.state.doc, views.b.state.doc];
+      const shows = changes
+        .get()
+        .map((change) => ({ at: checkedAt(change, is), lines: linesOfChange(change) }));
+      showChecks(views.b, shows, commitChanges(was, is, commit.committing()), (line) => line);
+      return undefined;
+    });
   const annotating = [annotated.a.watch(views.a), annotated.b.watch(views.b)];
   let folding: string | undefined;
   const collapsing = effect(() => {
@@ -1071,6 +1125,7 @@ export function DiffEditor(props: DiffEditorProps): Node {
         .filter((draft) => draft !== undefined);
     }
     shownNotes.dispose();
+    checking?.dispose();
     for (const watching of annotating) watching.dispose();
     cancelAnimationFrame(frameRequest);
     watch.dispose();

@@ -45,7 +45,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Usages at the caret, and links with Ctrl held (2026-10-28)](#usages-at-the-caret-and-links-with-ctrl-held-2026-10-28): the language server's document highlights, IntelliJ's colours; a word with a definition as a link
 - [Errors and warnings in the editor (2026-11-03)](#errors-and-warnings-in-the-editor-2026-11-03): from the language servers, pulled or pushed; IntelliJ's underlines, error stripe marks, the file's status, F2; the Problems tool window's File and Project Errors tabs; shell scripts' problems from the machine's `shellcheck`; files with errors marked in tabs and the Project tree
 - [Quick fixes: Alt+Enter (2026-11-03)](#quick-fixes-altenter-2026-11-03): the language server's fixes at the caret, listed as IntelliJ's Show Context Actions, made as one edit; each keymap's keys
-- [Code completion (2026-11-03)](#code-completion-2026-11-03): the language server's completions as one types and on Ctrl+Space, an import with them, undone as one; each keymap's keys
+- [Code completion (2026-11-03)](#code-completion-2026-11-03): the language server's completions as one types and on Ctrl+Space, an import with them, undone as one; only those of the type expected on Ctrl+Shift+Space; each keymap's keys
 - [Quick Documentation (2026-11-03)](#quick-documentation-2026-11-03): the language server's hover, on the pointer resting on a symbol and on Ctrl+Q; its Markdown drawn as DOM, the definition highlighted; each keymap's keys; a symbol's link shows its documentation in place; the Documentation tool window, following the caret (changed 2026-12-23)
 - [JSON, CSS and HTML: a language server of Cerebro's own (2026-11-04)](#json-css-and-html-a-language-server-of-cerebros-own-2026-11-04): Microsoft's libraries behind LSP; schemas from the file or SchemaStore; per-file edits for Cerebro's client
 - [Parameter Info (2026-11-04)](#parameter-info-2026-11-04): what's called at the caret, above it, on Ctrl+P and as arguments are typed; Escape passes a list not shown
@@ -150,10 +150,12 @@ Read the index, then the entries that bear on the work at hand.
 - [Local History (2026-11-03)](#local-history-2026-11-03): IntelliJ's Show History (a file's or a folder's), Revert and Put Label; records kept as a chain of worktree snapshots
 - [Saving: one save at a time (2026-11-03)](#saving-one-save-at-a-time-2026-11-03): saves run one after another; a file's read while it's saved isn't a change on disk; on Windows, a save waits for git to let go of the file
 - [The shelf and the stash (2026-11-03)](#the-shelf-and-the-stash-2026-11-03): IntelliJ's Shelve and Unshelve, git's stash; Shelf and Stash tabs in the Commit window; the Git menu; Create Patch from the shelf (2026-11-13)
-- [Committing from the Commit tool window (2026-11-02)](#committing-from-the-commit-tool-window-2026-11-02): checkboxes, Amend, the message, `git commit --only`; a file edited listed at once, saved as it's committed (changed 2026-11-11)
+- [Committing from the Commit tool window (2026-11-02)](#committing-from-the-commit-tool-window-2026-11-02): checkboxes, Amend, the message, `git commit --only`; a file edited listed at once, saved as it's committed (changed 2026-11-11); some of a file's changes alone, by a checkbox by each in its diff (2026-12-25)
 - [Phase 1 is WebStorm's functionality (2026-11-03)](#phase-1-is-webstorms-functionality-2026-11-03): phase 1 clones IntelliJ's important parts, phase 2 adds AI features, phase 3 reworks the UI/UX from use; change inspection as IntelliJ's, uncommitted only
 - [Copy Path/Reference on a tab (2026-11-03)](#copy-pathreference-on-a-tab-2026-11-03): absolute path, file name, path from the content root, as IntelliJ's submenu
 - [Paste from History and Paste as Plain Text (2026-12-25)](#paste-from-history-and-paste-as-plain-text-2026-12-25): the last 100 texts copied, in WebStorm's chooser; a paste nothing formats
+- [Plugins loaded from disk (2026-12-25)](#plugins-loaded-from-disk-2026-12-25): Install Plugin from Disk…, a folder with a manifest, copied and run in the page as Cerebro's own, asked about first; no isolation
+- [Generate, Override and Implement Methods (2026-12-25)](#generate-override-and-implement-methods-2026-12-25): a class's constructor, accessors and inherited members, written from what TypeScript's server answers
 - [Changing keys on the Keymap page (2026-11-01)](#changing-keys-on-the-keymap-page-2026-11-01): any action's shortcuts, as IntelliJ's page; kept per ready-made keymap
 - [Gutter markers: what a member implements or overrides (2026-10-28)](#gutter-markers-what-a-member-implements-or-overrides-2026-10-28): worked out from the servers' symbols, definitions and implementations; IntelliJ's icons
 - [Scrollbars over the content (2026-10-27)](#scrollbars-over-the-content-2026-10-27): Cerebro's own thumbs, as IntelliJ's; the browser's hidden; tracks clear of the corner and the gutters, never drawn, pressed to page
@@ -1166,6 +1168,8 @@ to change:
   make a click only on the same element, and every scroll and every file changed drew all the rows
   anew. On macOS's CI a scroll of 9 px between the two lost a click in the Commit window; a file an
   agent writes would have too. A scroll within the same rows draws none again.
+  A double click's second press counts as its own (2026-12-25): on a busy machine the first's end came in
+  the middle of it, and its click was lost, which left a folder open.
 
 ## Creating and removing worktrees (2026-10-26)
 
@@ -1247,8 +1251,7 @@ Milestone 1's plugin registry and first contribution points: views, commands, me
   (see "No UI framework"). Other kinds of views (editor tabs, status bar items) come later.
 - **A failing activation** removes what the plugin added so far, and its entry records the error
   (state `failed`); the others are unaffected.
-- **Not yet:** loading plugins from disk, manifests, versions, permissions, and running plugins in
-  isolation. Plugins are added in code for now.
+- **From disk** too since 2026-12-25: see "Plugins loaded from disk".
 - **More contribution points** (changed 2026-11-04, for Prettier): settings and their pages, a
   file's settings and host, the editor that has the focus (its file, and formatting it as Reformat
   Code does) and a step before files are saved. See "Prettier, the first plugin".
@@ -1887,8 +1890,9 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
 - **What goes in, by checkboxes** on each uncommitted file, folder and group: tracked files are in
   until taken out, untracked ones out until put in; a folder or group is checked when all its files
   are in, partly when some. Clicking a checkbox, or Space on the selected row, puts its files in, or
-  takes them out when they're all in. A turn's files and ignored files have none. Which files are in
-  is kept per worktree while the app runs, not between runs (Claude's choice, open to change).
+  takes them out when they're all in. A turn's files and ignored files have none. What was
+  chosen is kept per worktree, between runs too since 2026-12-25, while the file's a change (Claude's
+  choice, open to change).
 - **Below the tree:** Amend, the message (a plain text field, "Commit Message" as its placeholder),
   then Commit. The order is a claim about IntelliJ's, from memory.
 - **The message typed is kept between runs** (added 2026-12-04), for each worktree, as IntelliJ
@@ -1982,7 +1986,85 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
     lists: they're kept in the page's storage, by worktree, and not in a file.
   - Names, order and keys are IntelliJ's from memory, a claim. **Not yet:** a list to shelve to or unshelve into; an agent's session given a
     list of its own.
-- **Not yet:** partial commits (lines or chunks).
+- **Some of a file's changes** (added 2026-12-25), as WebStorm's partial commits: an agent's file with
+  one change wanted now and another not. The words are WebStorm's; the rest is Claude's, open to change.
+  - Each change has a checkbox, "Include into commit", in the diff of the file's uncommitted changes
+    (side by side, unified, in a window or a tab), and in the popup of its mark in the editor's gutter.
+    A file partly in has its checkbox in the Commit window partly checked; clicked, all of it goes in.
+  - Include Lines into Commit and Exclude Lines from Commit, in the text's menu in an editor or such a
+    diff, and without a key as WebStorm's: of the lines selected. By the line only where lines were
+    added, or as many changed as there were; elsewhere the whole change they're in.
+  - What's left out is dimmed in the diff, and its mark is hollow in the editor.
+  - What's kept is what's left out, known by its lines as last committed, as those don't move while
+    the file's edited: a change made later goes in, and lines added to one partly in stay out. Once
+    the file's committed by something else, none of it goes in until chosen again, as what was left
+    out can't be told from the rest. After a commit, what it left out stays out of the next.
+  - The commit is made through an index of its own (`GIT_INDEX_FILE`), which `git commit --only` does
+    for whole files; the user's index then has the commit's for those files, and what else was staged
+    stays staged. Staging the lines instead was rejected: a commit refused by a hook would leave them
+    staged. Hooks run on the file as committed in the index, but one that reads the disk sees it all;
+    the checks before the commit (Analyze Code, Run Tests) look at the disk too.
+  - **Not yet:** a new file by the line; Create Patch and Shelve Changes take whole files; one file's
+    changes in different changelists.
+
+## Plugins loaded from disk (2026-12-25)
+
+The last of WebStorm's parity but the flaky tests (Ido: "If its not too much work I'd rather we finish
+it properly"), from the Plugins decision's Not yet. WebStorm's words where it has them (its
+`IdeBundle` and `CoreBundle`, 2024.2.1); the rest is Claude's, open to change. How to write one:
+`plugins.md`.
+
+- **Install Plugin from Disk…** is on Settings → Plugins, a button under the list where WebStorm has it
+  in the page's gear, which here would hold nothing else. It asks for a folder, with a
+  `cerebro-plugin.json` (its id, name and script), not an archive: Cerebro has nothing to unpack one
+  with, and a plugin's maker has the folder.
+- **It's copied into the app's data folder** by the main process, as WebStorm's: what was agreed to is
+  what runs at each start, whatever happens to the folder. Installed again, the copy's replaced.
+  Each install has an address of its own, as a page keeps a module by its address (else the earlier
+  script would go on running).
+- **It runs in the page as Cerebro's own do,** through the same `PluginContext`: measured in the built
+  app, the page can import a script from a file under its Content-Security-Policy, and the files
+  beside it. So it can do all Cerebro can.
+- **So it's asked first,** as WebStorm's Third-Party Plugins Notice, saying who makes it and what it
+  could do. Isolation (a worker or a frame, and permissions) was rejected: a plugin fills DOM elements
+  of the page (decision "No UI framework"), which neither can, WebStorm has none, and permissions
+  without isolation would only look like safety.
+- **Installed and uninstalled at once,** not with the dialog's Apply, and with no restart. Uninstall is
+  by each one's name, and asks. Turned off or uninstalled, all it added through its context goes.
+- **At the start** they're run together, before the layout is restored, so their tool windows are
+  where they were; one that's slow is waited for for a second at most. One that fails says why on the
+  page, and the others go on.
+- An id Cerebro's own plugins have is refused.
+- **Not yet:** the marketplace, updates, which versions of Cerebro a plugin is for, host code of a
+  plugin's own, and other windows open during an install, which have it at their next start. In the
+  dev server's page they fail to load: a page from the network can't import a file.
+
+## Generate, Override and Implement Methods (2026-12-25)
+
+WebStorm's Code → Generate… (Alt+Insert; Cmd+N or Ctrl+Enter on macOS), Override Methods… (Ctrl+O) and
+Implement Methods… (Ctrl+I), in a JavaScript or TypeScript class: one of what was left of parity
+before phase 2 ("If its not too much work I'd rather we finish it properly"). The menus' order, names,
+titles, hints and each keymap's keys are read from an installed WebStorm (2024.2.1). Claude's choices are
+open to change.
+
+- **The host writes it** (`packages/host/src/generate.ts`), from what TypeScript's server answers:
+  it has no request for this (measured, 7.0.2). A class's members are its symbols; what it
+  inherits is what completion offers in its body, each one's signature from its details; whether one's
+  abstract is read at its declaration; the base's constructor's parameters are the signature help in
+  `super()`. Imports and `override` are added where the server's diagnostics say they're missing.
+  Rejected: our own TypeScript analysis (language servers, not home-grown analysis).
+- **The popup,** at the caret: Constructor (not where the class has one), Getter, Setter, Getter and
+  Setter, Implement Methods…, Override Methods…. Then a dialog lists the fields or members under their
+  class; the class stands for all of its own. What must be implemented is selected already; a
+  constructor's has Select None (from memory, a claim).
+- **What's written** follows the file: its indent, its quotes, semicolons or none, types only in
+  TypeScript. It goes in at the caret's blank line, or after the member the caret is in, as one change
+  undo takes back. An implemented member throws "Method not implemented."; an overridden one calls
+  the base's. A field whose accessors would have its name becomes `_name`, private in TypeScript, and
+  the class's own uses of it by `this.` follow. One
+  that says `override` leaves the word to its accessors: they override what it did.
+- **Not yet:** choosing among a base constructor's overloads (the first is taken); toString; the test
+  frameworks' items; outside a class, and in Vue or Svelte files.
 
 ## Paste from History and Paste as Plain Text (2026-12-25)
 
@@ -2255,9 +2337,25 @@ Documentation").
   templates otherwise; TypeScript 7's and basedpyright's sent none with places where tried. CodeMirror
   puts them in, from its own template, which LSP's is turned into. A choice is its first, and a place
   written twice isn't filled in the second time by the first's name (Claude's choices, open to change).
+- **Only what's of the type expected** (added 2026-12-25): WebStorm's Type-Matching (Smart
+  Completion), in Code > Code Completion and on Ctrl+Shift+Space, in place of the list that shows.
+  - **How it's told:** TypeScript 7's server has no request that says which type a place expects. So
+    each completion is tried: the caret's statement is copied before itself once for each, and the
+    server is asked for that text's errors, once. Those whose copy has no error that any value there
+    would have fit. Measured: 1,000 in 60 to 180 ms. The copies are the server's alone.
+  - **A function whose result fits** is offered called, `make()`, the caret between its parentheses
+    where it takes something. One of type `any` fits everywhere, so it comes last.
+  - **Where it can't be told, or nothing fits,** the whole list shows: in JavaScript, in other
+    languages, in a statement with a syntax error. One to import isn't offered, as it can't be tried
+    without its import. A statement so long that its copies pass 2 million characters has the later
+    ones untried (that limit is a guess, not measured).
+  - **Each keymap's keys,** from WebStorm's files (`SmartTypeCompletion`): Ctrl+Shift+Space on macOS
+    too; Eclipse's Alt+Shift+Space; Emacs' also Ctrl+Alt+/; NetBeans' also Ctrl+Shift+|; Visual
+    Studio's Ctrl+Alt+Space, on macOS also Alt+Shift+Space. VS Code's and Sublime Text's have none.
+  - Trying each, and what's offered called or last, are Claude's choices, open to change.
 - **Not yet:** a snippet's choices offered; IntelliJ's ranking
-  (CodeMirror's match score, then the server's order); Smart Completion (Ctrl+Shift+Space);
-  completion in Python's e2e test, which the host's test covers.
+  (CodeMirror's match score, then the server's order); Type-Matching's items to import, and in
+  JavaScript; completion in Python's e2e test, which the host's test covers.
 
 ## Quick Documentation (2026-11-03)
 
@@ -3357,7 +3455,7 @@ are open to change.
   pressed.
 - **Not yet:**
   - IntelliJ's Prettier status bar widget, and its check of the package's version.
-  - The Plugins page's Marketplace tab, a search field, and plugins loaded from disk.
+  - The Plugins page's Marketplace tab, and a search field. (Plugins from disk came on 2026-12-25.)
 
 ## Code folding (2026-11-04)
 

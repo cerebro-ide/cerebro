@@ -163,6 +163,60 @@ export function formatIn(element: Element, ask: AskFormat, words?: FormatWords):
   return view !== undefined;
 }
 
+/** What an editor edits: the file, its text, and the caret in it and on the page. */
+export interface Editing {
+  path: string;
+  text: string;
+  caret: Place;
+  point: { x: number; y: number };
+}
+
+/** What the editor `element` is in edits, if it's one that can be edited. */
+export function editingIn(element: Element): Editing | undefined {
+  const view = editingView(element);
+  if (!view) return undefined;
+  const { state } = view;
+  const { head } = state.selection.main;
+  // CodeMirror draws the caret's line wherever it's scrolled to (measured), so it has a place.
+  const box = view.coordsAtPos(head) as { left: number; bottom: number };
+  const shown = view.scrollDOM.getBoundingClientRect();
+  return {
+    path: state.facet(editedFile) as string,
+    text: state.doc.toString(),
+    caret: placeAt(state, head),
+    // Scrolled out of view, the nearest edge.
+    point: { x: box.left, y: Math.min(Math.max(box.bottom, shown.top), shown.bottom) },
+  };
+}
+
+/**
+ * Makes the text of the editor `element` is in `text`, as one change undo takes back as `name`, the
+ * caret at `at` in it; false if it isn't `before` any more, or no editor's.
+ */
+export function replaceIn(
+  element: Element,
+  before: string,
+  { text, at }: { text: string; at: number },
+  name: string,
+): boolean {
+  const view = editingView(element);
+  if (view?.state.doc.toString() !== before) return false;
+  view.dispatch({
+    changes: changesTo(view.state.doc, text),
+    selection: { anchor: at },
+    scrollIntoView: true,
+    userEvent: 'input',
+    annotations: [isolateHistory.of('full'), historyName.of(name)],
+  });
+  return true;
+}
+
+/** Shows a hint at the caret of the editor `element` is in, if it's one that can be edited. */
+export function hintIn(element: Element, message: string): void {
+  const view = editingView(element);
+  if (view) showHint(view, message);
+}
+
 /**
  * Indents every line of the editor `element` is in again, as its language does with the editor's
  * indent, as one change undo takes back as `name`; returns whether it's in an editor that can be

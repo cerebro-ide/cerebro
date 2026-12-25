@@ -30,6 +30,7 @@ import '@cerebro-ide/ui-popup/styles.css';
 import { MainToolbar } from '@cerebro-ide/ui-toolbar';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { inChosen } from './chosen-encodings.js';
+import { commitOf } from './committing.js';
 import { installAppScrollbars } from './scrollbars.js';
 import type { DiffSpec } from './bridge.js';
 import { agentSessions, type Session } from './agents.js';
@@ -374,6 +375,7 @@ render(
             {...(asIs ? { document: file.document } : { now: () => file.document.text() })}
             stickyLines={() => stickyLinesMost(settings)}
             swapped={range?.swapped}
+            commit={range ? undefined : commitOf(spec.env, path)}
             annotations={annotatingDiff(
               services,
               { worktree: spec.env, path, range },

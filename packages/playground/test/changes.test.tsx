@@ -25,7 +25,9 @@ import {
   toShelve,
   type Turn,
 } from '../src/changes.js';
+import { commitWith, textOf } from '../../ui-editor/src/commit-lines.js';
 import { Changelists } from '../src/changelists.js';
+import { choose } from '../src/committing.js';
 import type { RunPackage } from '../src/commit-checks.js';
 import type { FileFound } from '../src/test-results.js';
 import { allDiffsTab, diffPath, diffRange, diffTab } from '../src/tab-ids.js';
@@ -91,6 +93,8 @@ const git = {
   disk: {} as Record<string, string>,
   /** Files' texts at the last commit, by their path in the worktree. */
   committed: {} as Record<string, string>,
+  /** And as they are now. */
+  texts: {} as Record<string, string>,
   /** Files' problems, by path; and their answers held until it resolves. */
   problems: {} as Record<string, Problem[]>,
   analyzing: undefined as Promise<void> | undefined,
@@ -160,7 +164,10 @@ const host = new FakeHost({
     await git.analyzing;
     return git.problems[path] ?? null;
   },
-  'git.diff': ({ file }: { file: string }) => ({ original: git.committed[file] ?? '', text: '' }),
+  'git.diff': ({ file }: { file: string }) => ({
+    original: git.committed[file] ?? '',
+    text: git.texts[file] ?? '',
+  }),
   'git.commit': async () => {
     fails('git.commit');
     await git.hold;
@@ -2173,6 +2180,85 @@ describe('Commit', () => {
     expect(message().value).toBe('a\nb');
     await userEvent.click(commitButton());
     await expect.poll(() => host.params('git.commit')).toHaveLength(2);
+  });
+
+  describe('of some lines of a file', () => {
+    const APP = 'src/main/app.ts';
+    const GUIDE = 'docs/guide.md';
+    const appRow = `${GROUP}:${APP}`;
+    /** Leaves a line of a file's own out of the commit, as its diff's checkbox does. */
+    const leaveOut = (path: string, line: number) => {
+      const [base, now] = [git.committed[path], git.texts[path]] as [string, string];
+      const lines = { side: 'b' as const, first: line, last: line };
+      const goes = commitWith(textOf(base), textOf(now), true, [lines], false);
+      choose(wt, [{ path }], goes);
+    };
+    beforeEach(() => {
+      git.committed = { [APP]: 'one\ntwo\nthree\n', [GUIDE]: 'guide\nto\nall\n' };
+      git.texts = { [APP]: 'ONE\ntwo\nTHREE\n', [GUIDE]: 'GUIDE\nto\nALL\n' };
+    });
+    afterEach(() => {
+      git.committed = {};
+      git.texts = {};
+    });
+
+    it('shows the file as partly in, all of it put in by a click', async () => {
+      await changesView();
+      await expect.poll(rows).toHaveLength(9);
+      leaveOut(APP, 0);
+      await expect.poll(() => include(appRow).indeterminate).toBe(true);
+      expect(include(GROUP).indeterminate).toBe(true);
+      await userEvent.click(include(appRow));
+      expect([include(appRow).checked, include(appRow).indeterminate]).toEqual([true, false]);
+      expect(include(GROUP).checked).toBe(true);
+    });
+
+    it('commits them, the rest left out of the next too until put in', async () => {
+      await changesView();
+      await expect.poll(rows).toHaveLength(9);
+      leaveOut(APP, 0);
+      await userEvent.type(message(), 'Three{Control>}{Enter}{/Control}');
+      await expect.poll(() => host.params('git.commit')).toHaveLength(1);
+      expect(host.params('git.commit')[0]).toMatchObject({
+        files: [APP, 'src/main/new.ts', 'README.md', GUIDE],
+        parts: [{ path: APP, text: 'one\ntwo\nTHREE\n' }],
+      });
+      await expect.poll(() => message().value).toBe('');
+      await expect.poll(() => include(appRow).checked).toBe(false);
+      expect(include(appRow).indeterminate).toBe(false);
+    });
+
+    it('commits the file whole where what was left out is no longer there', async () => {
+      await changesView();
+      await expect.poll(rows).toHaveLength(9);
+      leaveOut(APP, 0);
+      git.texts[APP] = 'one\ntwo\nTHREE\n';
+      await userEvent.type(message(), 'Three{Control>}{Enter}{/Control}');
+      await expect.poll(() => host.params('git.commit')).toHaveLength(1);
+      expect(host.params('git.commit')[0]).not.toHaveProperty('parts');
+    });
+
+    it('leaves out a file with nothing left to go in, but a renamed one, and says when that’s all', async () => {
+      await changesView();
+      await expect.poll(rows).toHaveLength(9);
+      for (const path of [APP, GUIDE]) leaveOut(path, 0);
+      // The lines that were to go in, put back.
+      git.texts = { [APP]: 'ONE\ntwo\nthree\n', [GUIDE]: 'GUIDE\nto\nall\n' };
+      await userEvent.click(include(`${GROUP}:README.md`));
+      await userEvent.click(include(`${GROUP}:src/main/new.ts`));
+      await userEvent.type(message(), 'Rename{Control>}{Enter}{/Control}');
+      await expect.poll(() => host.params('git.commit')).toHaveLength(1);
+      expect(host.params('git.commit')[0]).toMatchObject({
+        files: [GUIDE],
+        parts: [{ path: GUIDE, text: 'guide\nto\nall\n' }],
+      });
+      // Without it, there's nothing.
+      await expect.poll(() => message().value).toBe('');
+      await userEvent.type(message(), 'Nothing{Control>}{Enter}{/Control}');
+      await expect.poll(error).toBe('Select files to commit');
+      expect(host.params('git.commit')).toHaveLength(1);
+      expect(message().value).toBe('Nothing');
+    });
   });
 
   it('keeps the message typed for the worktree, as IntelliJ’s changelist, till it’s committed', async () => {
