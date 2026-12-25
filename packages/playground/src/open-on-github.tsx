@@ -19,6 +19,7 @@ import { browse } from './markdown.js';
 import { notificationsOf } from './notifications.js';
 import { projectTarget } from './project.js';
 import { stateOf } from './repository-state.js';
+import { copyText } from './paste-history.js';
 import { revisionOf } from './tab-ids.js';
 
 const notifications = notificationsOf('git');
@@ -222,7 +223,7 @@ export function setupOpenOnGitHub(
   // `group.GitHub.Copy.Link.text`). Copying is `GHCopyLinkActionGroup`'s.
   hosted('github.openInBrowser', 'Open on GitHub', 'View in browser', browse);
   hosted('github.copyLink', 'Copy Link to GitHub Repository', 'GitHub Repository URL', (page) =>
-    navigator.clipboard.writeText(page),
+    copyText(page),
   );
   // In a commit's menu, its text there (GithubBundle's `open.on.github.action`), in a group of its
   // own, last.

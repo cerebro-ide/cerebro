@@ -153,6 +153,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Committing from the Commit tool window (2026-11-02)](#committing-from-the-commit-tool-window-2026-11-02): checkboxes, Amend, the message, `git commit --only`; a file edited listed at once, saved as it's committed (changed 2026-11-11)
 - [Phase 1 is WebStorm's functionality (2026-11-03)](#phase-1-is-webstorms-functionality-2026-11-03): phase 1 clones IntelliJ's important parts, phase 2 adds AI features, phase 3 reworks the UI/UX from use; change inspection as IntelliJ's, uncommitted only
 - [Copy Path/Reference on a tab (2026-11-03)](#copy-pathreference-on-a-tab-2026-11-03): absolute path, file name, path from the content root, as IntelliJ's submenu
+- [Paste from History and Paste as Plain Text (2026-12-25)](#paste-from-history-and-paste-as-plain-text-2026-12-25): the last 100 texts copied, in WebStorm's chooser; a paste nothing formats
 - [Changing keys on the Keymap page (2026-11-01)](#changing-keys-on-the-keymap-page-2026-11-01): any action's shortcuts, as IntelliJ's page; kept per ready-made keymap
 - [Gutter markers: what a member implements or overrides (2026-10-28)](#gutter-markers-what-a-member-implements-or-overrides-2026-10-28): worked out from the servers' symbols, definitions and implementations; IntelliJ's icons
 - [Scrollbars over the content (2026-10-27)](#scrollbars-over-the-content-2026-10-27): Cerebro's own thumbs, as IntelliJ's; the browser's hidden; tracks clear of the corner and the gutters, never drawn, pressed to page
@@ -1983,6 +1984,25 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
     list of its own.
 - **Not yet:** partial commits (lines or chunks).
 
+## Paste from History and Paste as Plain Text (2026-12-25)
+
+WebStorm's `PasteGroup` and `Copy.Paste.Special`, half built on 2026-12-04 and parked; finished as Ido
+chose to finish parity before phase 2 ("If its not too much work I'd rather we finish it properly").
+The menus' order, the names and the keys are read from an installed WebStorm (2024.2.1); the rest is
+from IntelliJ's source, read on 2026-12-04. Claude's choices are open to change.
+
+- **Edit → Paste** is a submenu: Paste, Paste from History… (Ctrl+Shift+V, Ctrl+Shift+Insert) and Paste
+  as Plain Text (Ctrl+Alt+Shift+V). The editor's context menu has the last two under Copy / Paste
+  Special, not in a read-only editor. In a terminal Ctrl+Shift+V still pastes.
+- **What's kept:** the last 100 texts copied or cut in the window, newest first, each once, and what the
+  system's clipboard holds as the chooser opens. In memory alone: gone with the window. Never a
+  password field's.
+- **The chooser,** Choose Content to Paste: the texts over a preview. Enter, a double click or Paste
+  pastes those selected, joined by line breaks; a digit pastes that one; Delete takes them out.
+- **Paste as Plain Text** puts the text at the carets as it is: Prettier's on Paste doesn't format it.
+  Outside an editor it's Paste.
+- **Not yet:** Copy as Rich Text: Cerebro copies code as plain text alone.
+
 ## Changing keys on the Keymap page (2026-11-01)
 
 The rest of step 1 of the backlog's "Keymaps" (Ido: "not only should keymapping be configurable"):
@@ -2908,7 +2928,7 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     the same page, copied. Last in Copy Path/Reference (`CopyFileReference`, after Path from
     Content Root), as "GitHub Repository URL", in the editor tab's menu and the Project view's; for
     the tab its menu's opened on, with the lines selected where it's the active editor's. Not yet
-    in the editor's Copy/Paste Special (Cerebro's menu hasn't it).
+    in the editor's Copy/Paste Special (in Cerebro's menu since 2026-12-25, without them).
 - **Create Patch…** (added 2026-11-13), as IntelliJ's (`CreatePatchFromChangesAction`,
   `CreatePatchCommitExecutor`, `CreatePatchConfigurationPanel`, `PatchWriter`, their words in
   `VcsBundle` and `IdeBundle`, read from its source): in a commit's menu after Copy Revision
@@ -6635,8 +6655,8 @@ then decide about it".
 - **Everything else waits for the end of phase 1:** every other backlog item and Not yet list is
   kept, not dropped, and Ido decides about each then. (Changed 2026-12-23, Ido: "I want you to continue
   working on WebStorm parity where you make the decisions": Claude picks from the Not yet lists, by
-  the test above, and decides.) Paste from History, half built, is parked on
-  its branch (`feat/paste-from-history`).
+  the test above, and decides.) Paste from History, half built and parked then, was finished on 2026-12-25, when Ido
+  chose to finish parity before phase 2 (its own decision).)
 - **Phase 2 takes Orca as its inspiration** (Ido): "for phase 2, orca is a great inspiration for
   the AI feature we'd like to support" (https://orca.dev/; backlog, "Features from Orca").
 - **Rejected:** going on through the Not yet lists item by item, which gives no end to phase 1 and
@@ -6802,7 +6822,7 @@ Keymap page didn't list them.
     stays, as IntelliJ's EditorImpl (`myKeepSelectionOnMousePress`). So the menu acts on the word
     clicked. The editor takes the press: Chromium's own let go of a selection pressed in
     (measured).
-- **Not yet:** the editor's context menu's items Cerebro lacks (Copy/Paste Special, Column
+- **Not yet:** the editor's context menu's items Cerebro lacks (Column
   Selection Mode, Generate, Run, Search the Web). A diff window has few
   commands of its own (Jump to Source), so not these; its editors' keys work as before.
 

@@ -350,7 +350,7 @@ describe('the main menu', () => {
       '—',
       'edit.cut',
       'edit.copy',
-      'edit.paste',
+      'main/edit/paste',
       '—',
       'editor.toggleColumnMode',
       'editor.addCaretsToLineEnds',

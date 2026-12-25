@@ -274,7 +274,19 @@ function contributeMenus(menus: MenuRegistry): void {
   for (const action of ['cut', 'copy', 'paste']) {
     menus.contribute({ menu: 'editor/content', item: { command: `edit.${action}` }, group: 'a1' });
   }
-  // After Paste, as IntelliJ's `EditorPopupMenu` has it.
+  // Then IntelliJ's `Copy.Paste.Special`, shown where it can paste. Column Selection Mode after them, as IntelliJ's `EditorPopupMenu` has it.
+  menus.contribute({
+    menu: 'editor/content',
+    item: { submenu: 'editor/content/pasteSpecial', label: 'Copy / Paste Special' },
+    group: 'a1',
+    order: 0.5,
+  });
+  for (const action of ['pastePlain', 'pasteFromHistory']) {
+    menus.contribute({
+      menu: 'editor/content/pasteSpecial',
+      item: { command: `edit.${action}` },
+    });
+  }
   menus.contribute({
     menu: 'editor/content',
     item: { command: EDITOR_ACTIONS.toggleColumnMode },

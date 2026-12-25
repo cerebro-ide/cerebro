@@ -17,8 +17,11 @@ then decide about it" (decision "Phase 1's end"). Phase 1 is this list, in no se
 WebStorm parity goes on from every decision's Not yet list, Claude choosing and deciding (Ido,
 2026-12-23: "I want you to continue working on WebStorm parity where you make the decisions"): what
 helps a person see and check code and an agent's work first, what does by hand what an agent would
-last (the test in "Phase 1's end"). Everything else in this file marked for Ido's word waits for it. Paste from History, half built, is parked on
-`feat/paste-from-history`.
+last (the test in "Phase 1's end"). Everything else in this file marked for Ido's word waits for it.
+
+All of it is finished before phase 2 (Ido, 2026-12-25: "If its not too much work I'd rather we finish
+it properly"). Left: Smart Completion, Generate, the interactive rebase's last items, partial
+commits, and plugins loaded from disk.
 
 ## To fix soon
 

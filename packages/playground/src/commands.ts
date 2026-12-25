@@ -32,6 +32,7 @@ import { terminalIn, type TerminalView } from '@cerebro-ide/ui-terminal';
 import { isTextField, setupEdit, target } from './edit.js';
 import { setupEditorActions, type Elsewhere } from './editor-actions.js';
 import { tidySelected } from './tidy-files.js';
+import { copyText, setupPasteHistory } from './paste-history.js';
 import { projectTarget } from './project.js';
 import { fileIcon } from './file-icons.js';
 import { fileStatusClass } from './file-status.js';
@@ -468,7 +469,7 @@ export function setupCommands(
       id,
       label,
       enabled: (c?: TabContext) => copyOf(text, c) !== undefined,
-      run: (c) => navigator.clipboard.writeText(copyOf(text, c) as string),
+      run: (c) => copyText(copyOf(text, c) as string),
     });
   }
   commands.register({
@@ -566,6 +567,7 @@ export function setupCommands(
     run: () => undefined,
   });
   setupEdit(commands);
+  setupPasteHistory(commands, platform);
   setupEditorActions(commands, menus, {
     format: tidySelected('format'),
     findUsages: navigation.fileUsages,
@@ -577,12 +579,21 @@ export function setupCommands(
       },
     },
   });
-  for (const id of ['undo', 'redo', 'cut', 'copy', 'paste']) {
+  for (const id of ['undo', 'redo', 'cut', 'copy']) {
     menus.contribute({
       menu: 'main/edit',
       item: { command: `edit.${id}` },
       group: id === 'undo' || id === 'redo' ? 'a' : 'b',
     });
+  }
+  // IntelliJ's `PasteGroup`: Paste, Paste from History and Paste as Plain Text.
+  menus.contribute({
+    menu: 'main/edit',
+    item: { submenu: 'main/edit/paste', label: 'Paste' },
+    group: 'b',
+  });
+  for (const id of ['paste', 'pasteFromHistory', 'pastePlain']) {
+    menus.contribute({ menu: 'main/edit/paste', item: { command: `edit.${id}` } });
   }
   // In IntelliJ's EditSmartGroup, after Find.
   for (const id of ['duplicate', 'sortLines', 'reverseLines']) {

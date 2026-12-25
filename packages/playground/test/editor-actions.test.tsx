@@ -158,6 +158,7 @@ describe('the editor’s actions as commands', () => {
       'Cu&t',
       '&Copy',
       '&Paste',
+      'Copy / Paste Special >',
       'Column Selection &Mode',
       '---',
       'Add Review &Note',
