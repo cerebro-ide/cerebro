@@ -453,6 +453,9 @@ describe('TreeView', () => {
     expect(model.selectedKeys).toEqual(['small', 'top.md']);
     await userEvent.keyboard('{ArrowUp}');
     expect(model.selectedKeys).toEqual(['small']);
+    // Find Action's, not the tree's.
+    await userEvent.keyboard('{Control>}{Shift>}a{/Shift}{/Control}');
+    expect(model.selectedKeys).toEqual(['small']);
     await userEvent.keyboard('{Control>}a{/Control}');
     expect(model.selectedKeys).toEqual(['big', 'small', 'top.md']);
     expect(tree.getAttribute('aria-multiselectable')).toBe('true');

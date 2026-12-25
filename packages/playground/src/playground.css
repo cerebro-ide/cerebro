@@ -3087,7 +3087,7 @@ body,
   left: 0;
   padding: 2px 8px;
   border: 1px solid var(--cerebro-border);
-  background: var(--cerebro-popup);
+  background: var(--cerebro-panel);
 }
 
 .playground-rebase__search--none {

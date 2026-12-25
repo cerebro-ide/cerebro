@@ -233,7 +233,13 @@ export function TreeView<T>(props: TreeViewProps<T>): Node {
   const onKey = (event: KeyboardEvent) => {
     const page = Math.max(1, Math.floor(viewport.height / rowHeight()) - 1);
     const extend = event.shiftKey;
-    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'a') {
+    // With Shift it's the app's, as Find Action.
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !extend &&
+      event.key.toLowerCase() === 'a'
+    ) {
       event.preventDefault();
       model.selectAll();
       return;
