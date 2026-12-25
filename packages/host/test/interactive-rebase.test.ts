@@ -295,6 +295,15 @@ describe('git’s editors in an interactive rebase', () => {
     }
   });
 
+  it('takes git’s list with no commits, where none are expected', () => {
+    writeFileSync(file, 'noop\n\n# Rebase aaaa..aaaa onto aaaa\n');
+    const none = { expected: [], todo: 'noop\n', messages: [] };
+    expect(editSequence(file, none, gitDir)).toBeUndefined();
+    expect(readFileSync(file, 'utf8')).toBe('noop\n');
+    writeFileSync(file, 'noop\n');
+    expect(editSequence(file, plan, gitDir)).toBe(COULDNT_START);
+  });
+
   it('gives each message in turn, where git’s starts with the one it replaces', () => {
     writeFileSync(file, 'pick abcdef1\npick 1234567\n');
     editSequence(
