@@ -1,5 +1,6 @@
 export { fuzzyFilter, match, type Filterable, type Match } from './match.js';
 export {
+  highlighted,
   openPicker,
   type PickerHandle,
   type PickerItem,

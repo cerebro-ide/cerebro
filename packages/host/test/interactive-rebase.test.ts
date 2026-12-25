@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  autoSquashes,
   continueOperation,
   COULDNT_START,
   editMessage,
@@ -194,6 +195,51 @@ describe('Interactive Rebase, with real git', () => {
       ),
     ).toBe('conflicts');
     expect(run('ls-files', '-u')).toContain('x.txt');
+  });
+
+  it('rebases a branch as Rebase… chose: without what the base has by another hash; onto another', async () => {
+    run('checkout', '-q', '-B', 'base', second);
+    // The base has three's changes too, in a commit of its own.
+    const moved = commit('moved');
+    run('cherry-pick', third);
+    run('checkout', '-q', 'main');
+    const from = { options: ['--keep-empty'], upstream: 'base' } as const;
+    expect((await rebaseCommits(repo, from, git)).map((c) => c.subject)).toEqual(['four']);
+    const all = { options: [], onto: 'base' } as const;
+    // Every commit of the branch, onto the base: three left out again, as git leaves it.
+    expect((await rebaseCommits(repo, all, git)).map((c) => c.subject)).toEqual(['four']);
+    const entries = [{ action: 'reword', hash: fourth, message: 'four, moved' }] as const;
+    expect(await interactiveRebase(repo, from, [fourth], entries, editor, git)).toBe('done');
+    expect(subjects()).toEqual(['four, moved', 'three', 'moved', 'two', 'one']);
+    // Another branch, onto a new base; its autosquash option made nothing of.
+    run('branch', '-f', 'other', fourth);
+    const onto = {
+      options: ['--autosquash'],
+      upstream: third,
+      onto: moved,
+      branch: 'other',
+    } as const;
+    expect((await rebaseCommits(repo, onto, git)).map((c) => c.hash)).toEqual([fourth]);
+    const pick = [{ action: 'pick', hash: fourth }] as const;
+    expect(await interactiveRebase(repo, onto, [fourth], pick, editor, git)).toBe('done');
+    expect(run('log', '--format=%s', 'other').split('\n')).toEqual(['four', 'moved', 'two', 'one']);
+  });
+
+  it('puts the branch at its base when there are no commits to rebase', async () => {
+    run('checkout', '-q', '-B', 'base', fourth);
+    const ahead = commit('ahead');
+    run('checkout', '-q', 'main');
+    const from = { options: [], upstream: 'base' };
+    expect(await rebaseCommits(repo, from, git)).toEqual([]);
+    expect(await interactiveRebase(repo, from, [], [], editor, git)).toBe('done');
+    expect(run('rev-parse', 'main')).toBe(ahead);
+  });
+
+  it('reads whether git is set to put fixup commits in place', async () => {
+    expect(await autoSquashes(repo, git)).toBe(false);
+    run('config', 'rebase.autoSquash', 'yes');
+    expect(await autoSquashes(repo, git)).toBe(true);
+    run('config', '--unset', 'rebase.autoSquash');
   });
 
   it('does nothing, in IntelliJ’s words, when git’s list isn’t the dialog’s', async () => {

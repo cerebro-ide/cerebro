@@ -17,7 +17,7 @@ import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { commitWithMessage, nothingToCommit } from './changes.js';
 import { saveBeforeGit } from './documents.js';
 import { currentBranch } from './git-fields.js';
-import { interactivelyRebase } from './interactive-rebase.js';
+import { rebaseInteractively } from './interactive-rebase.js';
 import { oneCommit, type LogCommit, type LogCommitContext } from './git-log.js';
 import { shortenText } from './log-paths.js';
 import { withTypos } from './message-typos.js';
@@ -280,13 +280,24 @@ async function rewordCommit(at: LogCommitContext): Promise<void> {
   await reread(at, 'Edit Commit Message', reworded);
 }
 
+/** Interactively Rebase from Here…: the checks, then the commits from it on in the dialog. */
+async function rebaseFrom(at: LogCommitContext, autosquash: boolean): Promise<void> {
+  if ((await checked(at, 'rebase')) === undefined) return;
+  const { host, worktree, commit } = at;
+  await rebaseInteractively({ host, worktree, from: { hash: commit.hash }, autosquash });
+  await reread(at, 'Interactive Rebase');
+}
+
 /**
  * Fixup… and Squash Into…: the checks, then the Commit window with every change going in and the
- * message git's `rebase --autosquash` takes for the commit (IntelliJ's `GitAutoSquashCommitAction`).
+ * message git's `rebase --autosquash` takes for the commit (IntelliJ's `GitAutoSquashCommitAction`);
+ * its Commit and Rebase… then rebases from the commit, those so marked put in place.
  */
 async function autoSquash(at: LogCommitContext, editing: 'fixup' | 'squash'): Promise<void> {
   if ((await checked(at, editing)) === undefined) return;
-  await commitWithMessage(at.worktree, `${editing}! ${at.commit.subject}`);
+  await commitWithMessage(at.worktree, `${editing}! ${at.commit.subject}`, () =>
+    rebaseFrom(at, true),
+  );
 }
 
 /** Where "Don't ask again" before a drop is kept, as IntelliJ's `isShowDropCommitDialog`. */
@@ -518,13 +529,7 @@ export function setupCommitEditing(services: MenuServices): void {
     label: 'Interactively Rebase from Here',
     dialog: true,
     enabled: (at?: LogCommitContext) => oneCommit(at) && resetting.get() === undefined,
-    run: (at: LogCommitContext) =>
-      interactivelyRebase(
-        at,
-        services.keymap?.platform ?? 'other',
-        () => checked(at, 'rebase'),
-        () => reread(at, 'Interactive Rebase'),
-      ),
+    run: (at: LogCommitContext) => rebaseFrom(at, false),
   });
   menus.contribute({
     menu: 'log/commit',

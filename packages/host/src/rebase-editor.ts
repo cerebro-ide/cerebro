@@ -56,6 +56,8 @@ function picked(todo: string): string[] | undefined {
   for (const line of todo.split('\n')) {
     const [command, hash] = line.trim().split(/\s+/);
     if (command === undefined || command === '' || command.startsWith('#')) continue;
+    // No commits to rebase.
+    if (command === 'noop') continue;
     if ((command !== 'pick' && command !== 'p') || hash === undefined) return undefined;
     hashes.push(hash);
   }

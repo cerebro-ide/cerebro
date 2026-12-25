@@ -7193,8 +7193,9 @@ The last of the Git menu's actions the decision "Fetch and Pull" left. From Inte
   recorded in Local History. "Rebase successful" says "Rebased <branch> on <base>" (HEAD when
   detached); at conflicts, the Conflicts dialog, then on, as Continue Rebase. A failure is "Rebase
   failed", git's words under it.
-- **Not yet:** --interactive (IntelliJ's interactive rebase dialog, which the Log's Interactively
-  Rebase from Here… opens: decision "Git → Reset HEAD…"); IntelliJ's checks before
+- **--interactive** (added 2026-12-25) opens the Log's interactive rebase dialog: decision "Git →
+  Reset HEAD…".
+- **Not yet:** IntelliJ's checks before
   starting (Rebase is not possible during a merge or a cherry-pick: git's own words say so now);
   several repositories' Git Root field.
 
@@ -7337,9 +7338,10 @@ run --to-stdin`; none there is fine). Drop Commit's too, a later commit left wit
   left as `Allow`); the first commit asked about.
   - **Claude's choice, open to change:** the Commit window, as Commit File… shows it, where
     IntelliJ opens its modal commit dialog (`CommitChangeListDialog`).
-  - **Not yet:** IntelliJ's "Commit and Rebase…" in that dialog, which rebases with the commits
-    marked for fixup or squash put in place, in its interactive rebase dialog (Interactively Rebase
-    from Here…, below).
+  - **"Commit and Rebase…"** (added 2026-12-25), IntelliJ's button in that dialog, beside Commit
+    and Push… while the message is still the one Fixup… or Squash Into… began: it commits, then
+    opens the interactive rebase's dialog (Interactively Rebase from Here…, below) from the commit
+    it's for, the commits marked for fixup or squash put in place.
 - **The Log's Drop Commit** (added 2026-11-13), in the commit menu after Squash Into…, as IntelliJ's
   (`GitDropLogAction`, `InMemoryRebaseOperations`, `GitInMemoryInteractiveRebaseProcess`,
   `GitObjectRepositoryExtensions`, read from its source). Off for a merge. Edit Commit Message…'s
@@ -7398,8 +7400,15 @@ run --to-stdin`; none there is fine). Drop Commit's too, a later commit left wit
     listed as git's rebase takes them (`git log --reverse --no-merges --topo-order`).
   - **Cerebro's, open to change:** Move Up and Move Down drawn as the diff's arrows; `update-ref`
     rows turned off (IntelliJ shows them).
-  - **Not yet:** the commit's details at the dialog's right; its context menu, with View Git
-    Commands; speed search in the list; the Rebase dialog's --interactive, which opens this list.
+  - **Added 2026-12-25** (Claude's from what's known of IntelliJ's, open to change; the words are
+    WebStorm's): the files and details of the commits selected at the dialog's right, as the Log
+    shows them; the rows' context menu, with the toolbar's actions and View Git Commands (the list
+    as git's given it); typing in the list finds a commit, the arrows then going between those
+    found; and the Rebase dialog's --interactive, which opens this list for the commits git's rebase
+    takes (without those the base has by another hash). There, commits marked for fixup, squash or
+    amend are put in place with --autosquash, or where git's `rebase.autoSquash` is set, as git puts
+    them. With no commits to rebase, IntelliJ's question, whether to put the branch at its base.
+    Not with --rebase-merges or --update-refs, whose rows the list hasn't.
 - **Undo in their notifications** (added 2026-11-13), as IntelliJ's (`GitCommitEditingNotifications`,
   `GitCommitEditingOperationResult.Complete`, GitBundle's words, read from its source): "Commit
   message changed" and "Dropped 1 commit" have Undo, which puts HEAD back where it was before the
@@ -8178,7 +8187,7 @@ operations): the first of the three. Words and behaviour from IntelliJ's source
 - **How the page knows what's under way:** it reads the active worktree's state every 2 seconds, as
   the window gets the focus, and after Cerebro's own git actions, so a merge started in the terminal
   shows (Cerebro's choice, open to change: IntelliJ watches `.git` for changes).
-- **Not yet:** Edit a rebase's todo (interactive rebase). (A cherry-pick's and revert's Abort:
+- **Not yet:** editing the todo of a rebase under way. (A cherry-pick's and revert's Abort:
   decision "Cherry-Pick".)
   (Merge… and Rebase…, which start one: their decisions.)
 

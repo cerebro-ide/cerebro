@@ -341,6 +341,8 @@ interface Changes {
   amend: Signal<boolean>;
   /** Who the next commit is by, `Name <email>`; empty for the user git commits as. */
   author: Signal<string>;
+  /** Commit and Rebase…, for the message Fixup… or Squash Into… began. */
+  rebase: Signal<{ message: string; run: () => Promise<void> } | undefined>;
   /** Amend's message, and the one it replaced: put back if Amend is turned off before an edit. */
   amended: { before: string; message: string } | undefined;
   /** What the last Commit's checks found, for which it didn't: the next one does, if it's the same. */
@@ -444,9 +446,14 @@ export function nothingToCommit(worktree: string): boolean {
 /**
  * The Commit window shown with a worktree's active changelist going in and `message` as the commit's,
  * as IntelliJ's Fixup… and Squash Into… show its commit dialog (`GitAutoSquashCommitAction`);
- * IntelliJ's "Nothing to Commit" where there are none (`showNothingToCommitMessage`).
+ * IntelliJ's "Nothing to Commit" where there are none (`showNothingToCommitMessage`). `rebase` is
+ * what its Commit and Rebase… does after the commit.
  */
-export function commitWithMessage(worktree: string, message: string): Promise<void> {
+export function commitWithMessage(
+  worktree: string,
+  message: string,
+  rebase: () => Promise<void>,
+): Promise<void> {
   return toCommit(worktree, (changes) => {
     if (nothingIn(changes)) {
       openDialog({
@@ -460,6 +467,7 @@ export function commitWithMessage(worktree: string, message: string): Promise<vo
       changes.included.clear();
       changes.excluded.clear();
       changes.message.set(message);
+      changes.rebase.set({ message, run: rebase });
     });
     return true;
   });
@@ -684,6 +692,7 @@ function made(worktree: string): Changes {
       message,
       amend: signal(false),
       author: signal(''),
+      rebase: signal<{ message: string; run: () => Promise<void> } | undefined>(undefined),
       amended: undefined,
       found: signal<readonly Finding[]>([]),
       refresh: (force = false) => (latestRead = read(force)),
@@ -1218,6 +1227,7 @@ async function commit(changes: Changes): Promise<boolean> {
       changes.amend.set(false);
       // For the one commit: the next is the user's own again.
       changes.author.set('');
+      changes.rebase.set(undefined);
       changes.amended = undefined;
       changes.found.set([]);
     });
@@ -1246,6 +1256,18 @@ async function commit(changes: Changes): Promise<boolean> {
 /** Commit and Push…, as IntelliJ's: commits, then opens the Push dialog with what's to push. */
 async function commitAndPush(changes: Changes): Promise<void> {
   if (await commit(changes)) await openPush(changes.path);
+}
+
+/**
+ * What Commit and Rebase… does, while the message is still one that Fixup… or Squash Into… began:
+ * for another commit's message, there's nothing to put in place.
+ */
+function rebaseOf(changes: Changes): (() => Promise<void>) | undefined {
+  const rebase = changes.rebase.get();
+  if (!rebase || changes.amend.get() || !changes.message.get().startsWith(rebase.message)) {
+    return undefined;
+  }
+  return rebase.run;
 }
 
 /**
@@ -2735,6 +2757,22 @@ function CommitPanel(props: { changes: Changes; services: MenuServices }): Node 
         >
           {() => (changes.amend.get() ? 'Amend Commit and Push…' : 'Commit and Push…')}
         </button>
+        {() => {
+          const rebase = rebaseOf(changes);
+          return rebase === undefined ? null : (
+            <button
+              type="button"
+              class="cerebro-dialog__button"
+              disabled={() => committing.get()}
+              on:click={() => {
+                // It says itself what goes wrong.
+                void commit(changes).then((committed) => (committed ? rebase() : undefined));
+              }}
+            >
+              Commit and Rebase…
+            </button>
+          );
+        }}
       </div>
     </div>
   );

@@ -37,6 +37,45 @@ export function messageOf(row: TodoRow): string {
   return row.type === 'reword' ? (row.message as string) : row.commit.message;
 }
 
+/** What `git rebase --autosquash` looks for: once or more, the commit it's for named after. */
+const MARKED = /^(fixup|squash|amend)! +/;
+
+/**
+ * The rows with commits marked for fixup, squash or amend put after the commit they're for, as
+ * `git rebase --autosquash` puts them (`todo_list_rearrange_squash`): one before them with the
+ * subject they name, or the hash, or a subject starting so. Squash puts its message, but the
+ * subject, after the other's; amend, in its place.
+ */
+export function autosquashedRows(commits: readonly TodoCommit[]): TodoRow[] {
+  const groups: TodoRow[][] = [];
+  const before: { commit: TodoCommit; group: TodoRow[] }[] = [];
+  for (const commit of commits) {
+    const kind = MARKED.exec(commit.subject)?.[1];
+    let named = commit.subject;
+    while (MARKED.test(named)) named = named.replace(MARKED, '');
+    const target =
+      kind === undefined
+        ? undefined
+        : (before.find((b) => b.commit.subject === named) ??
+          before.find((b) => /^[0-9a-f]{4,}$/i.test(named) && b.commit.hash.startsWith(named)) ??
+          before.find((b) => b.commit.subject.startsWith(named)));
+    const group = target?.group ?? [];
+    before.push({ commit, group });
+    if (target === undefined) {
+      groups.push(group);
+      group.push({ commit, type: 'pick' });
+      continue;
+    }
+    group.push({ commit, type: 'fixup' });
+    const root = group[0] as TodoRow;
+    const rest = commit.message.split('\n').slice(1).join('\n').trim();
+    if (kind === 'fixup' || rest === '') continue;
+    root.message = kind === 'amend' ? rest : `${messageOf(root).trimEnd()}\n\n\n${rest}`;
+    root.type = 'reword';
+  }
+  return groups.flat();
+}
+
 /** Whether a row is fixed up into the one above (IntelliJ's `UniteChild`). */
 export const isChild = (rows: readonly TodoRow[], index: number) => rows[index]?.type === 'fixup';
 

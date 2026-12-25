@@ -336,6 +336,7 @@ export {
 export { protectedBranchHolding } from './protected-branches.js';
 export { drop, editCheck, reword, squash, undoEdit, type Editing } from './commit-editing.js';
 export {
+  autoSquashes,
   interactiveRebase,
   rebaseCommits,
   type InteractiveResult,

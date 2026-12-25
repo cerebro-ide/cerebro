@@ -15,6 +15,7 @@ import {
   tellName,
   terminalTarget,
 } from '../src/terminals.js';
+import { clipboardHistory } from '../src/paste-history.js';
 import { FakeHost, project } from './fakes.js';
 import { agentSessions } from '../src/agents.js';
 
@@ -115,6 +116,36 @@ describe('a session’s terminal', () => {
     expect(sessionTerminal('n1', '/r/w')).not.toBe(view);
     endSession('n1');
     endSession('k1');
+  });
+});
+
+describe('Copy in a terminal', () => {
+  it('copies as the app does, so Paste from History has it; a refusal loses only the copy', async () => {
+    window.cerebro = bridge;
+    setTerminalKeys(() => false);
+    const view = sessionTerminal('copying', '/r') as NonNullable<
+      ReturnType<typeof sessionTerminal>
+    >;
+    await shown(view.element);
+    const said = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('no'));
+    await expect.poll(() => view.element.textContent).toContain('started');
+    const line = view.element.querySelector('.cerebro-terminal__row') as HTMLElement;
+    const { x, y } = line.getBoundingClientRect();
+    // A double press takes the word.
+    line.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        detail: 2,
+        clientX: x + 10,
+        clientY: y + 5,
+      }),
+    );
+    await userEvent.keyboard('{Control>}{Shift>}c{/Shift}{/Control}');
+    await expect.poll(() => write.mock.calls).toEqual([['started']]);
+    expect(clipboardHistory()[0]).toBe('started');
+    await expect.poll(() => said.mock.calls.length).toBe(1);
+    endSession('copying');
   });
 });
 

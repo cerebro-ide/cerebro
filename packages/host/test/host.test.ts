@@ -3739,6 +3739,21 @@ describe('terminals', () => {
       '0123abc',
     ]);
     expect(rebase?.[2]?.['GIT_SEQUENCE_EDITOR']).toBe(`${defaultRebaseEditorCommand()} sequence`);
+    // As Git → Rebase… chose, in place of a commit.
+    git.mockClear();
+    const from = {
+      ...asked,
+      hash: undefined,
+      options: ['--keep-empty'],
+      upstream: 'main',
+      onto: 'new',
+      branch: 'b',
+    };
+    expect(await ui.request('git.interactiveRebase', from)).toBe('done');
+    expect(git.mock.calls.find(([, args]) => args.includes('--interactive'))?.[1].slice(5)).toEqual(
+      ['--keep-empty', '--no-autosquash', '--onto', 'new', 'main', 'b'],
+    );
+    expect(await ui.request('git.autoSquashes', { path: '/w' })).toBe(false);
     for (const wrong of [
       { expected: 'abc1234' },
       { expected: ['--all'] },

@@ -1,13 +1,14 @@
 import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { setupCommitEditing } from '../src/commit-editing.js';
-import { rebaseDialog } from '../src/interactive-rebase.js';
+import { rebaseDialog, setupInteractiveRebase } from '../src/interactive-rebase.js';
+import { autosquashedRows, initialRows, messageOf } from '../src/rebase-todo.js';
 import { useProjects } from '../src/environments.js';
 import { notifications } from '../src/notifications.js';
 import { setupReset } from '../src/reset.js';
-import { dialog, FakeHost, project } from './fakes.js';
+import { dialog, FakeHost, menuItem, menuItems, project } from './fakes.js';
 
 const commits = [
   { hash: 'aaaa1111', subject: 'One', message: 'One\n\nIts body' },
@@ -18,7 +19,9 @@ const git = {
   check: { head: 'cccc3333' } as { head: string } | { refused: string },
   commits: commits as unknown[] | Error,
   result: 'done' as string | Error,
+  details: undefined as Error | undefined,
 };
+const openDiff = vi.fn();
 const host = new FakeHost({
   'git.editCheck': () => git.check,
   'git.rebaseCommits': () => {
@@ -29,6 +32,17 @@ const host = new FakeHost({
     if (git.result instanceof Error) throw git.result;
     return git.result;
   },
+  'git.commits': (p: { hashes: string[] }) => {
+    if (git.details) throw git.details;
+    return p.hashes.map((hash) => ({
+      ...commit,
+      hash,
+      parents: [`0${hash}`],
+      subject: `Subject of ${hash}`,
+      body: '',
+    }));
+  },
+  'git.changes': () => [{ path: 'a.ts', status: 'modified' }],
   'git.conflicts': () => ({ files: [], yours: 'main' }),
   'git.continue': () => 'done',
   'git.status': () => ({ files: [] }),
@@ -105,9 +119,11 @@ beforeAll(() => {
   useProjects([project('/r', host)]);
   setupReset(services);
   setupCommitEditing(services);
+  setupInteractiveRebase(services, openDiff);
 });
 
 beforeEach(() => {
+  git.details = undefined;
   git.check = { head: 'cccc3333' };
   git.commits = commits;
   git.result = 'done';
@@ -436,10 +452,229 @@ describe('the Log’s Interactively Rebase from Here…, as IntelliJ’s', () =>
   });
 });
 
+describe('the Interactive Rebase dialog’s list', () => {
+  const title = () => top()?.querySelector('.cerebro-dialog__title')?.textContent;
+  const selection = () =>
+    ['aaaa1111', 'bbbb2222', 'cccc3333'].filter(
+      (h) => row(h).getAttribute('aria-selected') === 'true',
+    );
+  const searched = () => document.querySelector('.playground-rebase__search');
+
+  it('has the toolbar’s actions in its context menu, for the rows selected, as IntelliJ’s', async () => {
+    const [done] = await opened();
+    await userEvent.click(row('bbbb2222'), { button: 'right' });
+    expect(await menuItems()).toEqual([
+      'Move Up',
+      'Move Down',
+      'Pick',
+      'Stop to Edit',
+      'Reword',
+      'Squash',
+      'Fixup',
+      'Drop',
+      'View Git Commands',
+    ]);
+    expect(selection()).toEqual(['bbbb2222']);
+    expect(menuItem('Pick').getAttribute('aria-disabled')).toBe('true');
+    await userEvent.click(menuItem('Fixup'));
+    expect(rows()).toEqual(['a:pick', 'b:fixup', 'c:pick']);
+    // On one of several selected: for them all.
+    await userEvent.click(row('aaaa1111'));
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(row('cccc3333'));
+    await userEvent.keyboard('{/Shift}');
+    await userEvent.click(row('bbbb2222'), { button: 'right' });
+    await menuItems();
+    await userEvent.click(menuItem('Drop'));
+    expect(rows()).toEqual(['a:drop', 'b:drop', 'c:drop']);
+    // While a message is edited, the field's own.
+    await userEvent.click(row('aaaa1111'));
+    await userEvent.keyboard('{Alt>}r{/Alt}');
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    row('aaaa1111').querySelector('textarea')?.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    await userEvent.keyboard('{Escape}');
+    await cancel();
+    await done;
+    expect(commands.isEnabled('rebase.drop')).toBe(false);
+  });
+
+  it('shows git’s commands: each action, its hash and subject', async () => {
+    const [done] = await opened();
+    await userEvent.click(button('Drop'));
+    await userEvent.click(row('aaaa1111'), { button: 'right' });
+    await menuItems();
+    await userEvent.click(menuItem('View Git Commands'));
+    await expect.poll(title).toBe('Git Commands');
+    const cells = [...(top()?.querySelectorAll('tr') ?? [])].map((tr) =>
+      [...tr.children].map((cell) => cell.textContent),
+    );
+    expect(cells).toEqual([
+      ['Action', 'Hash', 'Subject'],
+      ['drop', 'aaaa1111', 'One'],
+      ['pick', 'bbbb2222', 'Two'],
+      ['pick', 'cccc3333', 'fixup! One'],
+    ]);
+    await pressTop('OK');
+    await expect.poll(title).toBe('Rebasing Commits');
+    await cancel();
+    await done;
+  });
+
+  it('finds a commit as it’s typed, the arrows going between those found; Escape ends it', async () => {
+    const [done] = await opened();
+    // A space alone types nothing.
+    await userEvent.keyboard(' ');
+    expect(searched()).toBeNull();
+    await userEvent.keyboard('one');
+    expect(searched()?.textContent).toBe('Search for: one');
+    expect(selection()).toEqual(['aaaa1111']);
+    expect(row('cccc3333').querySelector('b')?.textContent).toBe('One');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(selection()).toEqual(['cccc3333']);
+    // None further, either way past the first.
+    await userEvent.keyboard('{ArrowDown}');
+    expect(selection()).toEqual(['cccc3333']);
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}');
+    expect(selection()).toEqual(['aaaa1111']);
+    await userEvent.keyboard('x');
+    expect(searched()?.className).toContain('--none');
+    expect(selection()).toEqual(['aaaa1111']);
+    await userEvent.keyboard('{Backspace}{Delete}{Backspace}{Backspace}');
+    expect(searched()).toBeNull();
+    // Delete drops nothing while it's typed; from the selection on, around to the first.
+    expect(rows()).toEqual(['a:pick', 'b:pick', 'c:pick']);
+    await userEvent.click(row('bbbb2222'));
+    await userEvent.keyboard('one');
+    expect(selection()).toEqual(['cccc3333']);
+    await userEvent.keyboard('{Escape}');
+    expect(searched()).toBeNull();
+    expect(title()).toBe('Rebasing Commits');
+    // Its other keys work, and it ends as the focus goes.
+    await userEvent.keyboard('two{Alt>}d{/Alt}');
+    expect(rows()).toEqual(['a:pick', 'b:drop', 'c:pick']);
+    table().blur();
+    expect(searched()).toBeNull();
+    // With none selected, from the first.
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('bbbb2222'));
+    await userEvent.keyboard('{/Control}one');
+    expect(selection()).toEqual(['aaaa1111']);
+    await cancel();
+    await done;
+  });
+
+  it('shows the files and details of the commits selected at its right; its width dragged', async () => {
+    const [done] = await opened();
+    const details = () => document.querySelector('.playground-rebase__details') as HTMLElement;
+    await expect.poll(() => details().textContent).toContain('Subject of aaaa1111');
+    await expect.poll(() => details().textContent).toContain('a.ts');
+    expect(host.params('git.commits')).toEqual([
+      { worktree: '/r', hashes: ['aaaa1111', 'bbbb2222', 'cccc3333'] },
+    ]);
+    // Its diff, over the dialog.
+    await userEvent.dblClick(details().querySelector('[data-key="a.ts"]') as HTMLElement);
+    expect(openDiff).toHaveBeenCalledOnce();
+    // Several: their files together, the newest's details first.
+    await userEvent.click(row('aaaa1111'));
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(row('bbbb2222'));
+    await userEvent.keyboard('{/Shift}');
+    await expect
+      .poll(() =>
+        [...details().querySelectorAll('.playground-log__details-subject')].map(
+          (p) => p.textContent,
+        ),
+      )
+      .toEqual(['Subject of bbbb2222', 'Subject of aaaa1111']);
+    // None.
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row('aaaa1111'));
+    await userEvent.click(row('bbbb2222'));
+    await userEvent.keyboard('{/Control}');
+    expect(details().textContent).toBe('No commits selected');
+    const width = details().offsetWidth;
+    const line = document.querySelector('.playground-rebase .cerebro-splitter') as HTMLElement;
+    const at = line.getBoundingClientRect();
+    const pointer = (type: string, clientX: number) =>
+      new PointerEvent(type, { bubbles: true, button: 0, buttons: 1, clientX, clientY: at.y + 9 });
+    line.dispatchEvent(pointer('pointerdown', at.x));
+    window.dispatchEvent(pointer('pointermove', at.x - 40));
+    window.dispatchEvent(pointer('pointerup', at.x - 40));
+    expect(details().offsetWidth).toBe(width + 40);
+    await cancel();
+    await done;
+    // Not read: why.
+    git.details = new Error('no git');
+    const [again] = await opened();
+    await expect.poll(() => details().textContent).toBe('no git');
+    await cancel();
+    await again;
+  });
+
+  it('asks when there are no commits to rebase, as IntelliJ’s; OK puts the branch at its base', async () => {
+    git.commits = [];
+    let done = rebase();
+    await dialog();
+    await expect.poll(title).toBe('Git Rebase');
+    expect(top()?.textContent).toContain('There are no commits to rebase');
+    await pressTop('Cancel');
+    await done;
+    expect(host.params('git.interactiveRebase')).toEqual([]);
+    done = rebase();
+    await dialog();
+    await pressTop('OK');
+    await done;
+    expect(host.params('git.interactiveRebase')).toEqual([
+      { path: '/r', hash: 'aaaa1111', expected: [], entries: [] },
+    ]);
+  });
+});
+
+describe('the commits marked for fixup or squash, put in place as git puts them', () => {
+  const list = (...messages: string[]) =>
+    autosquashedRows(
+      messages.map((message, i) => ({
+        hash: `${String(i)}abcdef`,
+        subject: message.split('\n')[0] as string,
+        message,
+      })),
+    ).map((r) => `${r.commit.hash.slice(0, 1)}:${r.type}:${messageOf(r)}`);
+
+  it('are after the commit they name: by its subject, its hash, or how its subject starts', () => {
+    expect(
+      list('One', 'Two', 'fixup! One', 'fixup! Tw', 'fixup! 0abcd', 'fixup! fixup! One'),
+    ).toEqual([
+      '0:pick:One',
+      '2:fixup:fixup! One',
+      '4:fixup:fixup! 0abcd',
+      '5:fixup:fixup! fixup! One',
+      '1:pick:Two',
+      '3:fixup:fixup! Tw',
+    ]);
+  });
+
+  it('stay where they are when what they name isn’t before them', () => {
+    expect(list('fixup! One', 'One', 'fixup! none')).toEqual([
+      '0:pick:fixup! One',
+      '1:pick:One',
+      '2:pick:fixup! none',
+    ]);
+  });
+
+  it('put squash’s message after the commit’s, and amend’s in its place', () => {
+    expect(list('One\n\nwhy\n', 'squash! One\n\nmore\n', 'squash! One\n')[0]).toBe(
+      '0:reword:One\n\nwhy\n\n\nmore',
+    );
+    expect(list('One\n', 'amend! One\n\nBetter\n\nwhy\n')[0]).toBe('0:reword:Better\n\nwhy');
+  });
+});
+
 describe('the Interactive Rebase dialog with no keymap', () => {
   it('names Ctrl+Enter, as on Linux and Windows', async () => {
     const bare: MenuServices = { commands: new CommandRegistry(), menus: new MenuRegistry() };
     setupCommitEditing(bare);
+    setupInteractiveRebase(bare, openDiff);
     const done = Promise.resolve(bare.commands.get('log.interactiveRebase')?.run(context()));
     await dialog();
     await expect.poll(() => rows().length).toBe(3);
@@ -452,8 +687,13 @@ describe('the Interactive Rebase dialog with no keymap', () => {
 });
 
 describe('the Interactive Rebase dialog on macOS', () => {
+  beforeAll(() => {
+    const mac = { commands: new CommandRegistry(), menus: new MenuRegistry() };
+    setupInteractiveRebase({ ...mac, keymap: new Keymap('mac') }, openDiff);
+  });
+
   it('names Cmd+Enter to apply a message', async () => {
-    const result = rebaseDialog(commits, 'mac');
+    const result = rebaseDialog(initialRows(commits), { host, worktree: '/r' });
     await dialog();
     await userEvent.keyboard('{Alt>}r{/Alt}');
     await expect.poll(() => row('aaaa1111').textContent).toContain('Press ⌘↩ to apply changes');

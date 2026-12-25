@@ -3057,10 +3057,57 @@ body,
 }
 
 /* IntelliJ's height: 550 less the toolbar, the title and the buttons. */
-.playground-rebase__list {
+.playground-rebase__panes {
+  position: relative;
+  display: flex;
   height: 400px;
-  overflow: auto;
   border: 1px solid var(--cerebro-border);
+}
+
+.playground-rebase__list {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+
+.playground-rebase__details {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 360px;
+  min-width: 0;
+}
+
+/* What's typed to find a commit, above the list over the toolbar, as IntelliJ's speed search. */
+.playground-rebase__search {
+  position: absolute;
+  z-index: 1;
+  bottom: 100%;
+  left: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--cerebro-border);
+  background: var(--cerebro-popup);
+}
+
+.playground-rebase__search--none {
+  color: var(--cerebro-error);
+}
+
+.playground-rebase__commands {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.playground-rebase__commands table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.playground-rebase__commands :is(th, td) {
+  padding: 2px 8px;
+  text-align: left;
+  white-space: nowrap;
 }
 
 .playground-rebase__table {
