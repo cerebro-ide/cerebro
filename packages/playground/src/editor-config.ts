@@ -6,10 +6,10 @@
 
 import { ObservableMap, untracked } from '@cerebro-ide/reactive';
 import type { Settings } from '@cerebro-ide/settings';
-import type { Indent } from '@cerebro-ide/ui-editor';
+import { languageName, type Indent } from '@cerebro-ide/ui-editor';
 import { onBeforeSave } from './documents.js';
 import { hostFor, worktreeHolding, type Host } from './environments.js';
-import { settingsFor } from './settings.js';
+import { codeStyle, settingsFor } from './settings.js';
 
 /** The host's `editorconfig.of`: what's said of a file, and by the closest file that says any of it. */
 export interface EditorConfig {
@@ -52,15 +52,18 @@ export async function askEditorConfig(
   return editorConfig(path);
 }
 
-/** The indent the settings say, or an `.editorconfig` over them. Read reactively. */
+/** The indent the settings say for the file's language, or an `.editorconfig` over them. Read reactively. */
 export function indentFor(path: string, settings: Settings): Indent {
   const { indentStyle, indentSize } = editorConfig(path, settings) ?? {};
+  const language = languageName(path);
   return {
-    tabs: indentStyle ? indentStyle === 'tab' : (settings.get('editor.useTabCharacter') as boolean),
+    tabs: indentStyle
+      ? indentStyle === 'tab'
+      : (codeStyle(settings, 'editor.useTabCharacter', language) as boolean),
     size:
       indentSize === 'tab'
         ? tabSizeFor(path, settings)
-        : (indentSize ?? (settings.get('editor.indent') as number)),
+        : (indentSize ?? (codeStyle(settings, 'editor.indent', language) as number)),
   };
 }
 
@@ -69,7 +72,9 @@ export function tabSizeFor(path: string, settings: Settings): number {
   const { tabWidth, indentSize } = editorConfig(path, settings) ?? {};
   return (
     tabWidth ??
-    (typeof indentSize === 'number' ? indentSize : (settings.get('editor.tabSize') as number))
+    (typeof indentSize === 'number'
+      ? indentSize
+      : (codeStyle(settings, 'editor.tabSize', languageName(path)) as number))
   );
 }
 

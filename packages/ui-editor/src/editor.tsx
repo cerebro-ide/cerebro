@@ -1611,22 +1611,34 @@ export function textSize(fontSize = 13): Extension {
   return size;
 }
 
-/** Syntax colours, from the theme's variables. */
+/** Syntax colours, from the theme's variables: what WebStorm's schemes tell apart, as they do. */
 export const highlight = HighlightStyle.define([
-  { tag: [tags.keyword, tags.modifier, tags.operatorKeyword], color: variable('syntax-keyword') },
-  { tag: [tags.string, tags.special(tags.string), tags.regexp], color: variable('syntax-string') },
   {
-    tag: [tags.number, tags.bool, tags.null, tags.atom, tags.color],
-    color: variable('syntax-number'),
+    tag: [tags.keyword, tags.modifier, tags.operatorKeyword, tags.bool, tags.null],
+    color: variable('syntax-keyword'),
   },
-  { tag: [tags.comment, tags.meta], color: variable('syntax-comment'), fontStyle: 'italic' },
+  {
+    tag: [tags.string, tags.special(tags.string), tags.attributeValue],
+    color: variable('syntax-string'),
+  },
+  { tag: tags.escape, color: variable('syntax-escape') },
+  { tag: tags.regexp, color: variable('syntax-regexp') },
+  { tag: tags.character, color: variable('syntax-entity') },
+  { tag: [tags.number, tags.atom, tags.color], color: variable('syntax-number') },
+  {
+    tag: [tags.comment, tags.meta],
+    color: variable('syntax-comment'),
+    fontStyle: variable('syntax-comment-style'),
+  },
   {
     tag: [tags.function(tags.variableName), tags.function(tags.propertyName)],
     color: variable('syntax-function'),
   },
   { tag: [tags.typeName, tags.className, tags.namespace], color: variable('syntax-type') },
-  { tag: [tags.propertyName, tags.attributeName], color: variable('syntax-property') },
-  { tag: [tags.tagName, tags.heading], color: variable('syntax-tag'), fontWeight: 'bold' },
+  { tag: tags.propertyName, color: variable('syntax-property') },
+  { tag: tags.attributeName, color: variable('syntax-attribute') },
+  { tag: tags.tagName, color: variable('syntax-tag') },
+  { tag: tags.heading, color: variable('syntax-tag'), fontWeight: 'bold' },
   // A patch's lines.
   { tag: tags.inserted, color: variable('vcs-added') },
   { tag: tags.deleted, color: variable('icon-error') },

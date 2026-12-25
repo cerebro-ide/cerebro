@@ -431,11 +431,11 @@ describe('the status bar’s file items', () => {
     await userEvent.click(menuItem('Enable Indents Detection'));
     await expect.poll(() => item.textContent).toBe('Tab');
     globalSettings.layers.global.reset('editor.detectIndent');
-    // Code Style, in Settings.
+    // The language's Code Style, in Settings.
     await choose('Configure Indents for CSS…');
-    expect(
-      (await dialog()).querySelector('.cerebro-settings__node--selected')?.textContent,
-    ).toContain('Code Style');
+    expect((await dialog()).querySelector('.cerebro-settings__node--selected')?.textContent).toBe(
+      'CSS',
+    );
     await userEvent.keyboard('{Escape}');
     env().editor.open(was);
   });

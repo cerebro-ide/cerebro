@@ -465,6 +465,12 @@ describe('installProjects', () => {
     electron.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] });
     expect(await ask(PROJECT_PICK, undefined)).toBeNull();
     expect(electron.dialog.showOpenDialog.mock.lastCall).toHaveLength(1);
+    electron.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: ['/x/a'] });
+    expect(await ask(PROJECT_PICK, window, true)).toBe('/x/a');
+    expect(electron.dialog.showOpenDialog).toHaveBeenLastCalledWith(window, {
+      title: 'Open File',
+      properties: ['openFile'],
+    });
     electron.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [] });
     expect(await ask(PROJECT_PICK, window)).toBeNull();
   });

@@ -193,6 +193,44 @@ describe('CodeEditor', () => {
     );
   });
 
+  it('tells apart what WebStorm’s schemes do, in either theme', () => {
+    const root = document.documentElement;
+    const was = root.dataset['cerebroTheme'];
+    const code = mount({ path: 'a.ts', text: 'f(true, /a+/, "x\\n"); // why\n' });
+    const page = mount({ path: 'a.html', text: '<a href="up">&amp;</a>' });
+    const shown = (theme: string) => {
+      root.dataset['cerebroTheme'] = theme;
+      const comment = [...code.querySelectorAll('.cm-line span')].at(-1) as Element;
+      return [
+        ...['true', '/a+/', '\\n'].map((text) => colourOf(code, text)),
+        ...['a', 'href', '"up"', '&amp;'].map((text) => colourOf(page, text)),
+        getComputedStyle(comment).fontStyle,
+      ];
+    };
+    expect(shown('dark')).toEqual([
+      'rgb(207, 142, 109)',
+      'rgb(66, 195, 212)',
+      'rgb(207, 142, 109)',
+      'rgb(213, 183, 120)',
+      'rgb(188, 190, 196)',
+      'rgb(106, 171, 115)',
+      'rgb(86, 168, 245)',
+      'normal',
+    ]);
+    expect(shown('light')).toEqual([
+      'rgb(0, 51, 179)',
+      'rgb(38, 78, 255)',
+      'rgb(0, 55, 166)',
+      'rgb(0, 51, 179)',
+      'rgb(23, 74, 212)',
+      'rgb(6, 125, 23)',
+      'rgb(23, 75, 230)',
+      'italic',
+    ]);
+    if (was === undefined) delete root.dataset['cerebroTheme'];
+    else root.dataset['cerebroTheme'] = was;
+  });
+
   it('draws the caret in the theme’s text colour, seen in either theme', async () => {
     const container = mount({ path: 'a.txt', text: 'one\ntwo' });
     await userEvent.click(container.querySelector('.cm-line') as HTMLElement);

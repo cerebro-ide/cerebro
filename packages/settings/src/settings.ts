@@ -27,6 +27,11 @@ interface Common {
    * "Sync with OS" beside its Theme.
    */
   beside?: string;
+  /**
+   * Another setting, of the same type, whose value this one has until it's set, in place of its
+   * default: a language's indent, say, that's every language's until it has its own.
+   */
+  follows?: string;
 }
 
 export type SettingSpec = Common &
@@ -189,11 +194,15 @@ export class Settings {
     });
   }
 
-  /** A setting's value; throws for a setting that isn't registered. */
+  /**
+   * A setting's value, or the one's it follows while nothing sets it; throws for a setting that
+   * isn't registered.
+   */
   get(id: string): SettingValue {
     const spec = this.registry.get(id);
     if (!spec) throw new Error(`Setting "${id}" is not registered`);
     const scope = this.scopeOf(id);
-    return scope === undefined ? spec.default : (this.layers[scope].values.get(id) as SettingValue);
+    if (scope !== undefined) return this.layers[scope].values.get(id) as SettingValue;
+    return spec.follows === undefined ? spec.default : this.get(spec.follows);
   }
 }

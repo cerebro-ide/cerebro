@@ -6331,6 +6331,25 @@ describe('the window’s projects', () => {
     await expect.poll(() => calls).toContainEqual(['open', '/x', 'this', '/r']);
   });
 
+  it('open a file from outside them by Open File, shown under External Files', async () => {
+    const { project } = window.cerebro as NonNullable<Window['cerebro']>;
+    const pick = vi.spyOn(project, 'pick');
+    const openFile = async () => {
+      await doubleShift();
+      await userEvent.keyboard('Open File…');
+      await expect.poll(popupItems).toContain('Open File…');
+      await userEvent.keyboard('{Enter}');
+    };
+    await openFile();
+    await expect.poll(() => pick.mock.calls).toEqual([[true]]);
+    // Windows gives its own slashes.
+    pick.mockResolvedValue('C:\\etc\\outside.txt');
+    await openFile();
+    await expect.poll(() => env().editor.activeGroup.active).toBe('C:/etc/outside.txt');
+    env().editor.close(env().editor.activeGroup.id, 'C:/etc/outside.txt');
+    pick.mockRestore();
+  });
+
   it('take one opened in this window in the active one’s place', async () => {
     shownAgain('/n');
     added({ path: '/m', name: 'm', replaces: '/n' });

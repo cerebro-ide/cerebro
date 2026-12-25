@@ -57,7 +57,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Logging in to remotes (2026-11-08)](#logging-in-to-remotes-2026-11-08): git's and ssh's prompts asked of the page through askpass, as IntelliJ's; its login dialog and SSH dialogs, Remember in the system's keychain, Use credential helper (off by default)
 - [Pushing (2026-11-08)](#pushing-2026-11-08): IntelliJ's Push dialog, from Git → Push… (Ctrl+Shift+K) or the Commit window's Commit and Push…, or the Log's Push All up to Here… (changed 2026-11-11); the remote and the branch there chosen in it, or a remote defined; Push tags; the warning when the remote has diverged, with Fetch and Force Push; the commits and the selected one's files; the checked-out branch to its upstream; Pushing… on the status bar; how it went in a notification
 - [Notifications (2026-11-08)](#notifications-2026-11-08): IntelliJ's balloons and the Notifications tool window's timeline, from its source and theme; a commit says how it went in one
-- [Code Style: the indent (2026-11-08)](#code-style-the-indent-2026-11-08): IntelliJ's options and defaults, a file's indent detected as IntelliJ's, shown on the status bar, with its menu
+- [Code Style: the indent (2026-11-08)](#code-style-the-indent-2026-11-08): IntelliJ's options and defaults, per language too, a file's indent detected as IntelliJ's, shown on the status bar, with its menu
 - [Updating the project (2026-11-09)](#updating-the-project-2026-11-09): IntelliJ's Update Project (Git → Update Project…, Ctrl+T, and the Push banner's Update project…): its dialog, Merge or Rebase; fetch, then merge or rebase, local changes in the way shelved or stashed; Updating… on the status bar; how it went in IntelliJ's words, with View Commits; at conflicts, the Conflicts dialog, then on (changed 2026-11-11)
 - [Merge conflicts (2026-11-09)](#merge-conflicts-2026-11-09): IntelliJ's Conflicts dialog (Accept Yours, Accept Theirs, Merge…) and its merge window, three panes kept level, in its colours; from Git → Resolve Conflicts…, the Commit window's Merge Conflicts group, and Update Project; Resolve Simple Conflicts, Group by directory and undo in the merge window (2026-11-13); the result's problems and typos shown (2026-12-24)
 - [The editor's Git submenu (2026-11-13)](#the-editors-git-submenu-2026-11-13): IntelliJ's `Git.ContextMenu` in the editor's context menu, its tabs' and the Project view's, after Local History: the file's actions, Resolve Conflicts, then the repository's, of the commands Cerebro has
@@ -284,6 +284,7 @@ each stand on their own, with their own tests and no hidden dependency on the re
 the unit tests and coverage, tested only end to end. Ido, asked how far its tests should go: "100%
 like the rest". Every file of its `src/` is now unit-tested in the browser at 100%, with fake hosts
 (`FakeHost`) and a fake desktop bridge (`test/app-bridge.ts`).
+
 - **The page itself** (`main.tsx`, `welcome.tsx`, `boot.ts`) runs as it's imported, so it has a
   test file for each way it starts: in a browser, in the app, on macOS, after a reload.
 - **Why:** the tests found bugs the end-to-end tests hadn't, each test failing without its fix:
@@ -325,15 +326,15 @@ diff and merge views, the reactive core, the JSX runtime, the host's LSP client,
 
 Libraries used, because writing them isn't worth it:
 
-| library | for |
-|---|---|
-| Electron | the app shell |
-| CodeMirror 6 | the editor core |
+| library                                          | for                                                                            |
+| ------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Electron                                         | the app shell                                                                  |
+| CodeMirror 6                                     | the editor core                                                                |
 | xterm.js's headless terminal (`@xterm/headless`) | the terminal emulator's parser and screen state; Cerebro draws it (2026-10-26) |
-| node-pty | terminals in the host |
-| web-tree-sitter and grammars | the shared index |
-| the language servers | precise navigation and diagnostics |
-| ripgrep | text search |
+| node-pty                                         | terminals in the host                                                          |
+| web-tree-sitter and grammars                     | the shared index                                                               |
+| the language servers                             | precise navigation and diagnostics                                             |
+| ripgrep                                          | text search                                                                    |
 
 Rejected: dockview or FlexLayout for docking (Claude's earlier suggestion), since Cerebro builds its
 own.
@@ -392,6 +393,7 @@ Ido chose each of these from options Claude laid out.
   initialised. A subclass calls it again for its own fields.
   - Rejected: an annotation map (MobX's `makeObservable(this, {...})`, each name written twice)
     and signal fields (`wt.branch()`, `wt.branch.set(x)`, noisy at every use).
+
 - **Nested objects are stored as-is.** Assigning a plain object to an observable field makes the
   field observable, not the object's contents. Nested data is observable only when wrapped
   explicitly:
@@ -402,6 +404,7 @@ Ido chose each of these from options Claude laid out.
   Adding keys later needs an observable map.
   - Rejected: deep conversion on assignment, which is implicit and costs time proportional to the
     object's size.
+
 - **Collections have explicit methods.**
   - `ObservableArray` has `get(i)`, `set(i, x)`, `push`, `splice` and iteration; without proxies,
     `arr[i] = x` can't be tracked.
@@ -570,6 +573,7 @@ Built for Ido's requirements in `features.md` ("The window's parts").
 
   Mnemonics in the bar are underlined while a menu is open or Alt is held. Claude first opened a
   separate vertical menu from ☰; Ido pointed to IntelliJ's behaviour instead.
+
 - **Expanded, the hidden bar takes over the whole toolbar row**, as IntelliJ does on Windows, rather
   than sitting beside the toolbar's other items (Ido).
 - **On macOS, the menu belongs in the system menu bar** (Ido's preference): hidden at the top of the
@@ -611,6 +615,7 @@ it gives each project its own window, so the design is Claude's.
 
   Claude's first version had a badge, name and branch per tab and was always shown; Ido pointed to
   IntelliJ's instead.
+
 - **Editor areas** (`EnvironmentEditors`): each open environment's is rendered once and kept, hidden,
   while inactive, so switching back finds its splits, tabs and content exactly as they were.
 - **The toolbar's environment selector** shows the active environment and opens worktrees as
@@ -669,7 +674,7 @@ new UI.
   - shown for a file shown as text once it's read; hidden for a diff, an image, a file that can't
     be read, and no file. Before, they were fixed texts shown for every tab;
   - the position is the caret's `line:column`, with what's selected: `12:5 (10 chars, 1 line
-    break)`, counting code points, as IntelliJ does. Clicking it opens Go to Line on the active
+break)`, counting code points, as IntelliJ does. Clicking it opens Go to Line on the active
     editor, focused or not, as IntelliJ's;
   - the line separator is the file's first: LF, CRLF or CR (a file with only `\r` was read as LF
     before, changed 2026-11-08). Its tooltip is IntelliJ's, `Line Separator: \n`;
@@ -682,7 +687,7 @@ new UI.
   command; a menu's heading can depend on its context, and a command can be left out of a menu
   where it doesn't apply, as IntelliJ's Add BOM for a file that has one):
   - **Line Separator:** IntelliJ's three items, `CRLF - Windows (\r\n)`, `LF - Unix and macOS
-    (\n)` and `CR - Classic Mac OS (\r)`, the file's own disabled. The file is converted and saved
+(\n)` and `CR - Classic Mac OS (\r)`, the file's own disabled. The file is converted and saved
     at once, as IntelliJ's AbstractConvertLineSeparatorsAction writes it (from its source);
   - **File Encoding:** Remove BOM, or Add BOM, whichever applies, saved at once, as IntelliJ's
     RemoveBomAction and AddBomAction; then the encodings (see "Files' encodings");
@@ -712,6 +717,7 @@ new UI.
     toolbar pads its right side by what they take, and its left by 80px on macOS.
 
   Measured on Linux (WSLg) at 1440px: the controls take 113px and the toolbar pads 119px.
+
 - **The page is locked down**: context isolation, the sandbox, no Node. The preload script only
   tells the page it's in the app and on which platform (`window.cerebro`); the page tags `<html>`
   with `cerebro-app` and `cerebro-platform-<platform>` for its CSS. The window opens no other
@@ -755,6 +761,7 @@ new UI.
     claim. Rejected: Electron's Edit roles in the macOS menu, since the page's keymap runs the
     same keys and whether both would run (pasting twice) can't be checked without a Mac. Open to
     change.
+
 - **A Content-Security-Policy** (2026-10-26) in the built page: only the page's own scripts, styles,
   images and fonts (the last two also as data: URLs); no inline scripts or styles, no eval, no
   objects, no `<base>`, no forms. Added by a Vite plugin at build time only, since the dev server
@@ -954,7 +961,7 @@ Claude's, open to change:
   Markdown have nothing to navigate by name, so they aren't indexed. The grammars' native install
   scripts are denied, as for the others.
 - **The working tree counts:** tracked files take their blob hash from git's index (`git ls-files
-  -s`); modified and untracked source files are hashed with `git hash-object` and parsed from disk;
+-s`); modified and untracked source files are hashed with `git hash-object` and parsed from disk;
   deleted ones drop out.
 - **What's stored under a hash is the parse of the content it names** (2026-11-15, from the review
   of that day): a file is listed and hashed first and read later, and an agent writing it in
@@ -1019,7 +1026,7 @@ Claude's, open to change:
 Milestone 2's find file. Choices of Claude's, open to change:
 
 - **The host lists a worktree's files** (`git.files`) with `git ls-files --cached --others
-  --exclude-standard`: tracked files, and untracked ones git doesn't ignore. No new dependency, and
+--exclude-standard`: tracked files, and untracked ones git doesn't ignore. No new dependency, and
   `.gitignore` is honoured as git does it.
 - **Go to File and Search Everywhere** search the active worktree's files in the app (the samples
   in a browser). The list is fetched each time a popup opens, so new files show; the previous list
@@ -1033,7 +1040,8 @@ Milestone 2's find file. Choices of Claude's, open to change:
   (changed 2026-12-23): drawing tens of thousands of matches for one letter at once would be slow.
   It used to stop there and count the rest ("N more; type more to narrow them down"), so a big
   file's symbols past 200 couldn't be looked through in File Structure. Up from the first row goes to
-  the last drawn. What's highlighted as a popup opens is scrolled to: File Structure's symbol at
+  the last drawn. Lists that draw only the rows in view aren't built (2026-12-25; Claude's, open to
+  change): this does for lists of thousands. What's highlighted as a popup opens is scrolled to: File Structure's symbol at
   the caret was out of sight past the first rows.
 - **Text search** (the plan's ripgrep) isn't done: shipping ripgrep means a binary for each OS
   (a new dependency), while `git grep` needs none but searches only what git knows about. Ido's to
@@ -1053,6 +1061,12 @@ Choices of Claude's, open to change:
   the editor".)
 - **Colours are theme variables** (`--cerebro-syntax-*`, `--cerebro-editor-*`), taken from
   IntelliJ's dark and light themes, so the editor follows the theme.
+- **The code's colours read from WebStorm** (2026-12-25): from the Light and Dark schemes in the
+  files of a WebStorm 2024.2.1 installed on Ido's machine. The light theme's, from memory until then,
+  were right. Told apart now, as there: a regular expression, a string's escapes, a page's attributes
+  and entities. `true`, `false` and `null` are keywords (from memory, a claim: which colour a
+  language gives them isn't in those files). Comments are in italics only in the light theme, and
+  tags aren't bold. That Islands' own schemes are the same is a claim: 2024.2 is older than they are.
 - **The editor settings apply live:** font size, soft wrap and tab size, per environment.
 - **In a shadow root.** CodeMirror adds its styles with `style-mod`, which uses constructable
   stylesheets inside a shadow root but `<style>` elements in a document (read in its source), and
@@ -1097,7 +1111,7 @@ to change:
   `.git` isn't listed. Ignored files show, in the ignored colour (changed 2026-10-27, from Ido:
   "the file viewer is missing indication of ignored files (different font color)"): `fs.list`
   marks the entries git ignores, files in an ignored folder too, asking `git check-ignore -z
-  --stdin` (names on its input, so none is quoted and no command line is too long; `-z` works only
+--stdin` (names on its input, so none is quoted and no command line is too long; `-z` works only
   with `--stdin`, measured). The colour is the Commit window's `--cerebro-vcs-ignored`, on the name
   alone.
 - **Every row is as wide as the widest drawn row** (changed 2026-10-27, from Ido: the selection
@@ -1110,6 +1124,12 @@ to change:
   its open folders. Files come from the host in the app, and from the sample paths in a browser.
   Opening a file opens a tab named after it, known by its path; its contents are still the sample
   text until the editor reads files.
+- **External Files** (added 2026-12-25), between the worktree's folder and Scratches and Consoles, while
+  there are any: the files open in the worktree's editor from outside it, by name, each with its folder
+  after it. Select Opened File finds them there. File → Open File… opens one from anywhere, with the
+  system's dialog; it's apart from Open…, as a dialog for both files and folders picks folders alone on
+  Windows and Linux (Electron's documentation). Claude's, open to change: the name, that a file closed
+  leaves the list, and that another worktree's file counts as one from outside.
 - **Under the worktree's folder** (changed 2026-11-14, from Ido: "the project files in intellij
   are under a product virtual "directory" - that opens the door to a few things, like something to
   select for search within all the project files"). IntelliJ's Project view lists, under a root it
@@ -1701,6 +1721,7 @@ Replace in Files, Rollback, an agent's edits) can be compared with and taken bac
     Claude's choice, open to change.
 - **Not yet:** files git ignores, and folders that
   aren't git repositories; one record for a Replace in Files across many files (each file's save is one).
+
 ## Saving: one save at a time (2026-11-03)
 
 A bug fix, seen in CI (#109, the editing e2e test on Linux): a File Cache Conflict over a file
@@ -1893,7 +1914,7 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
 - **How it went is a notification (changed 2026-11-08),** as IntelliJ's: see "Notifications".
 - **Commit and Push (changed 2026-11-08):** see "Pushing".
 - **A file edited shows at once (changed 2026-11-11),** at Ido's request ("when editing a file the
-  *first* save should happen ASAP or refresh it's colour as an edited file and refresh the commit
+  _first_ save should happen ASAP or refresh it's colour as an edited file and refresh the commit
   panel"). Its first edit reads the lists again, and a tracked file edited and not saved yet is
   listed as Modified, before the save that's up to 15 seconds away (saving when idle). That IntelliJ
   lists a file as it's edited, not once it's saved, is a claim, from memory. Saving at the first edit
@@ -1939,7 +1960,21 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   the committer (git's `--author`). Claude's, open to change: a dialog, as menus hold no fields; it's
   shown above the buttons, with Reset, so a commit isn't by someone else unseen; and it's for one
   commit. A name alone is found by git among the authors, or the commit fails, saying so.
-- **Not yet:** partial commits (lines or chunks) and changelists.
+- **Changelists** (added 2026-12-25; Claude's, open to change), as IntelliJ's: the uncommitted changes
+  sorted into named lists, an agent's work apart from the user's, say. There's one to start with, Changes.
+  - One is active, in bold and first, the others after it by name: a file that changes from then on
+    goes in it. The active list's files go into the commit unless taken out; another's, as an
+    untracked one, only once put in. Fixup… and Squash Into… take the active one's.
+  - The Commit window's menu has Move to Another Changelist… (Alt+Shift+M; to a new one too), New
+    Changelist…, Edit Changelist… (its name, which no other may have), Set Active Changelist and Delete
+    Changelist, whose files go to the active one, asked first when it has any.
+  - Files and folders can be dragged to another list too, onto its row or one in it.
+  - A file no longer changed (committed, rolled back) leaves its list. Git knows nothing of the
+    lists: they're kept in the page's storage, by worktree, and not in a file.
+  - Names, order and keys are IntelliJ's from memory, a claim. **Not yet:** a commit message for each
+    list; a list to shelve to or unshelve into; an agent's session given a
+    list of its own.
+- **Not yet:** partial commits (lines or chunks).
 
 ## Changing keys on the Keymap page (2026-11-01)
 
@@ -2279,7 +2314,7 @@ editor, they give more. Claude's choices, open to change.
   "boolean"". A schema's reference to another beside it is resolved against its address. Before
   that fix, one failed with "Unable to load schema from '/nodemon.json'" (measured).
 - **Answered as the client takes them:** the libraries write completions as snippets (`"name":
-  "$1"`), and the CSS fixes as versioned edits, whatever the client says it takes. VS Code takes
+"$1"`), and the CSS fixes as versioned edits, whatever the client says it takes. VS Code takes
   both. The server turns the edits into ones per file, as Cerebro's client takes them. It sends the
   snippets as they are (changed 2026-12-24: they were turned into plain text until Cerebro's editor
   took them).
@@ -2335,7 +2370,7 @@ editor, they give more. Claude's choices, open to change.
   - On this repository a rename takes 1.3 s to ask the first time, the servers starting, and 50 ms
     after (measured).
   - A page's `srcset`s' images, and what a CSS module's class is composed from (`composes: a from
-    './b.css'`), are links too (added 2026-12-24), found by Cerebro's own reading: the libraries don't
+'./b.css'`), are links too (added 2026-12-24), found by Cerebro's own reading: the libraries don't
     give them. One that starts with `@` isn't told of when it goes to no file: `@/` is a bundler's
     usual name for its source folder.
   - **Not yet:** links to a folder.
@@ -2945,7 +2980,7 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   merge, as a shelved list's (decision "The shelf and the stash"), and the Conflicts dialog for what
   conflicts. What fails besides is said in a "Revert Changes" dialog, "Failed to revert changes: "
   and git's words (IntelliJ's, from `VcsBundle`). Recent Changes' Undo This Change Only does the
-  same. Cerebro has no changelists, so
+  same. Changes go in the active changelist, so
   there's no Select Target Changelist dialog, as IntelliJ's without them. Off where History Up to
   Here is. A hunk is matched with one line around it if all of them don't, so it applies where its
   lines moved to: with two, a hunk at a file's first line stays anchored there (measured, git 2.43).
@@ -3068,7 +3103,7 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
   until a parent is there, and the commits keep the keyboard. Of several (a merge's parents, a
   commit's children) IntelliJ's numbered popup, "Select Parent to Navigate" or "Select Child to
   Navigate", at the selected row, each commit as IntelliJ names it (`8f3a2c1d "subject" by author
-  on date at time`, the subject cut to 40 characters with "..."). Off with none to go to. The popup
+on date at time`, the subject cut to 40 characters with "..."). Off with none to go to. The popup
   is a menu, as Select In's, where IntelliJ's is an action list that also filters as one types:
   Claude's choice, open to change. Under a filter, a parent it hides gives way to the row the
   graph joins, as IntelliJ's.
@@ -3216,8 +3251,8 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     last, by Update Project. One that can't be fast-forwarded leaves the others to go on, and is
     named in one "Update failed" for all. Off with a branch that tracks none among them. **Claude's,
     open to change.**
-  **Not yet:** IntelliJ's Show My
-  Branches being off until its log is indexed (there's no index here); its Logs' filter toolbar.
+    **Not yet:** IntelliJ's Show My
+    Branches being off until its log is indexed (there's no index here); its Logs' filter toolbar.
 - **The Log follows the repository** (added 2026-11-12): it reads itself again, with its branches,
   when the refs it shows change, whatever changed them: Cerebro's own Git actions (Fetch, Pull,
   Push, the branches popup's), a terminal, an agent. The repository's state, read every 2 s and as
@@ -3623,7 +3658,16 @@ IndentStatusBarUIContributor). Claude's choices, open to change.
 - **Settings → Editor → Code Style,** with IntelliJ's options and defaults: Use tab character
   (off), Tab size (4), Indent (4), and Detect and use existing file indents for editing (on). The
   tab size moved there from General, and its default went from 2 (a sample's) to IntelliJ's 4.
-  IntelliJ has these per language too; here they're for every file.
+  They're for every language, until one has its own (below).
+- **A page per language under it** (added 2026-12-25; Claude's, open to change), as IntelliJ's: CSS,
+  HTML (Vue and Svelte too), JavaScript, JSON, Less, Markdown, Python, Sass, SCSS, Shell Script,
+  TypeScript (TSX too) and YAML, each with Use tab character, Tab size and Indent.
+  - What isn't set for a language is Code Style's, so one change there still does for every file.
+    IntelliJ's languages don't follow its Other File Types. A setting can now say which one it
+    follows (`follows`, in `packages/settings`).
+  - JSON's, YAML's and a shell script's indent is 2 to start with, and YAML doesn't follow Use tab
+    character, as it doesn't allow tabs: IntelliJ's defaults (from memory, a claim).
+  - Configure Indents for… on the status bar opens the language's page.
 - **Typing indents with them:** Tab, Shift+Tab and new lines indent by the Indent's spaces, or by a
   tab with Use tab character.
 - **A file's own indent, detected as IntelliJ's:** from the first 500 lines that start with code,
@@ -3657,7 +3701,8 @@ IndentStatusBarUIContributor). Claude's choices, open to change.
     language's indentation from its grammar (CodeMirror's `indentRange`), which leaves a line
     alone when its language can't tell.
 - **A project's `.editorconfig` goes over all of it** (added 2026-12-23): decision "EditorConfig".
-- **Not yet:** per-language code style; continuation indent and Keep indents on empty lines.
+- **Not yet:** continuation indent and Keep indents on empty lines; the rest of a language's Code
+  Style (spaces, wrapping), which its language server or Prettier formats by.
 
 ## The editor's Git submenu (2026-11-13)
 
@@ -3742,6 +3787,7 @@ Cerebro has. They act on the active editor's file, as Git → Current File's do.
   - They're looked for as the menu opens, one check for each folder above the file; until that
     answers, only .git/info/exclude is listed.
   - A failure says so in a dialog ("Couldn’t Add to .gitignore"); IntelliJ shows none.
+
 - **Not here, as in IntelliJ** (read from its source): two of `Git.ContextMenu`'s items never show
   in this submenu.
   - Rollback File… (`ChangesView.RevertFiles`, `RollbackFilesAction`) shows only in the Commit
@@ -4089,6 +4135,10 @@ saving").
     goes with it, as Java's doc comment is part of its member; a plain one stays. Lines that are
     part of one statement (an argument's in a call over several lines) move as lines, as IntelliJ's
     `LineMover` does when no mover takes them.
+  - **CSS, SCSS, Less, Sass and Python** (added 2026-12-25; Claude's, open to change): a rule, a
+    declaration or a Python statement moves whole past the next in the same block, and stays in it,
+    the blank lines between staying where they are; those that share a line move together. Not read
+    from IntelliJ. **Not yet:** a Python statement out of its `if` or `for`, or into one.
   - **JSON** (added 2026-11-16): a port of IntelliJ's `JsonLineMover`, checked against its own
     tests' files (`json/backend/tests/testData/mover`, each one a test here). Lines move as Move
     Line's, grown to the whole properties or values they start and end in. The commas are then put
@@ -4128,8 +4178,7 @@ saving").
       rules say it does, and the heading moves inside the paragraph's indent. The test is kept,
       expected to fail, so it says when Lezer is fixed (backlog, "Known gaps").
     - XML isn't a language in Cerebro yet, so `XmlMoverTest`'s XML cases aren't run.
-  - **Other languages** move lines, as Move Line: IntelliJ's movers for them (Python's, CSS's)
-    aren't ported. CSS's isn't in IntelliJ's open source.
+  - **Other languages** (shell, SQL and the rest) move lines, as Move Line.
   - **Their keys,** from IntelliJ's keymap files: Ctrl+Shift+Up and Down (`$default`; Cmd+Shift
     on macOS, and in IntelliJ IDEA Classic), macOS System Shortcuts' Ctrl+Shift; Eclipse's Alt+Up
     and Down (on macOS too), NetBeans' Alt+Shift+Page Up and Down, Visual Studio's Ctrl+Alt+Shift
@@ -4138,7 +4187,7 @@ saving").
     Scroll up and down, so none there; its Windows sheet doesn't use them, so they're kept from
     IntelliJ's; its macOS sheet's modifiers couldn't be read from the PDF, so they're kept there
     too (a claim).
-  - **Not yet:** the other languages' movers; moving a lone `}` to take in the statement after it
+  - **Not yet:** moving a lone `}` to take in the statement after it
     (Java's); one move for each caret.
 
 ## Bookmarks (2026-11-14)
@@ -4323,7 +4372,7 @@ IntelliJ's line bookmarks, which WebStorm has. Claude's choices, open to change.
   before Bookmarks, as IntelliJ's `RenameElement`, and on Rename's key while the view has the focus:
   it's the editor's Rename command, so each keymap's keys and a change to them serve both (measured
   in the app: Shift+F6 in the editor still renames the symbol). It asks in IntelliJ's words (`Rename
-  file 'a.ts' to:`, RefactoringBundle's `rename.0.to`; `File {0} already exists`), saves what's
+file 'a.ts' to:`, RefactoringBundle's `rename.0.to`; `File {0} already exists`), saves what's
   unsaved, and the host renames it (`fs.rename`), never over another. The tabs of what moved follow
   it, in their places (EditorArea's `replaceTab`), and it's selected again. Before a file is
   renamed, what refers to it changes as its language server says (LSP's
@@ -4447,7 +4496,7 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
     whose header names it. Both servers give every subtype, however deep, and the type itself
     (measured with a class and an interface on each; tested with both servers).
   - **In the Navigate menu,** before Call Hierarchy, as "Type &Hierarchy" (ActionsBundle: `Type
-    _Hierarchy`). **Its keys,** from IntelliJ's keymap files: Ctrl+H (IntelliJ's, on macOS too,
+_Hierarchy`). **Its keys,** from IntelliJ's keymap files: Ctrl+H (IntelliJ's, on macOS too,
     and Emacs'), F4 (Eclipse's), Alt+Shift+F12 (NetBeans'), Ctrl+E H and Ctrl+E Ctrl+H (Visual
     Studio's; Cmd on macOS), Ctrl+Alt+H (macOS System Shortcuts'); none in VS Code's and Sublime
     Text's files, which unbind it.
@@ -4473,9 +4522,12 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
   are from memory, a claim), which shows the hierarchy anew with it as the one asked about, the same
   way round; an interface, which has no Class Hierarchy, on its subtypes. Off on the one asked
   about.
-- **Not yet:** the scope (all, project, tests: Cerebro has no named scopes or test roots, and what
-  WebStorm counts as a test file isn't in IntelliJ's open source: to go by the usual names, decided
-  2026-12-25); Expand All
+- **Scope** (added 2026-12-25), at the toolbar's end in all three: All to start with, Production or
+  Tests, kept. What's under a node is only what's in it. What WebStorm counts as a test isn't in
+  IntelliJ's open source, so a test is what Navigate → Test takes for one, by its name. Claude's, open
+  to change: a menu on a button, IntelliJ's a list with its name showing (from memory, a claim), and no
+  This Class.
+- **Not yet:** Expand All
   (a function that calls itself would expand forever, and how IntelliJ stops at a recursive call
   for JavaScript isn't in its open source); Pin, Export to Text File, Close, and its tabs, one per
   hierarchy; and in a method hierarchy, a row's menu, and hiding the types that don't define it.
@@ -4493,7 +4545,7 @@ IntelliJ's View → Quick Definition, which WebStorm has. Claude's choices, open
   closes it.
 - **Its lines are the language server's,** the target of the definition's location link (LSP's
   `targetRange`; measured with TypeScript's: the whole function, lines 0 to 2 of `function f()
-  {…}`), or a plain location's own range. They're read from the file's document, unsaved changes
+{…}`), or a plain location's own range. They're read from the file's document, unsaved changes
   too, as IntelliJ reads its document.
 - **Its keys,** from IntelliJ's keymap files: Ctrl+Shift+I (`$default`); on macOS Alt+Space and
   Cmd+Y; macOS System Shortcuts' Cmd+Y; Sublime Text's on macOS Alt+Space; Visual Studio's
@@ -5229,8 +5281,8 @@ Claude's, open to change.
 - They're kept between runs. **Keys:** Ctrl+Cmd+F for Full Screen on macOS (a claim, from memory);
   VS Code's Ctrl+K Z for Zen Mode in its keymaps; none else, as WebStorm's documentation gives none.
 - **Quick Switch Scheme…** (added 2026-12-24), in View, with IntelliJ's Ctrl+`: a "Switch" popup of
-  Theme, Keymap and View Mode, numbered, what's in use checked. Its words and order are from memory, a
-  claim; IntelliJ's code style and editor colour schemes aren't there, as Cerebro has none. Ctrl+`
+Theme, Keymap and View Mode, numbered, what's in use checked. Its words and order are from memory, a
+claim; IntelliJ's code style and editor colour schemes aren't there, as Cerebro has none. Ctrl+`
   was Dark Theme's until there was this; Dark Theme keeps its keys in VS Code's keymaps.
 - **Tool Window Bars and Status Bar** (added 2026-12-24), under the modes and in Settings →
   Appearance: each hidden or shown on its own, as WebStorm's (their names from memory, a claim). With
@@ -5948,7 +6000,7 @@ folder (2026-12-22): "Move.".
   and where it's shown: the Welcome window's title and name, Help → About, and a dialog's "Cerebro
   IDE can shelve the changes…" (IntelliJ names itself there).
 - **Its data folder moves with it, once:** Electron names it after the app (`~/.config/Cerebro
-  IDE` on Linux), so the earlier name's (`Cerebro`), with the projects, windows, passwords and the
+IDE` on Linux), so the earlier name's (`Cerebro`), with the projects, windows, passwords and the
   page's storage, is moved there as the app starts, before anything reads it. Only when the new
   one holds nothing: Electron makes it, empty, before the app's main script runs (measured on Linux
   and Windows, Electron 44; macOS not measured, a claim), and data there is never moved over. One
@@ -6015,13 +6067,13 @@ sessions belong to the project, many to it, each knowing where it's working now.
   - **Its tooltip** is its name, with its worktree and branch under it (Ido: "it shouldn't be" the
     session's id). So are other tabs' that showed their ids: a diff's and a repository version's
     say their file's path, a comparison's its title.
-  The tab is found by the session's id (`session:<id>`); its name is read as it's shown, through
-  the editor area's `title` (changed 2026-12-22): it was put in a new tab of the same id at each
-  rename, and the editor area made that tab's content again, so a first prompt or a rename emptied
-  a half-typed reply and scrolled the Chat back to its end (measured in main-app).
+    The tab is found by the session's id (`session:<id>`); its name is read as it's shown, through
+    the editor area's `title` (changed 2026-12-22): it was put in a new tab of the same id at each
+    rename, and the editor area made that tab's content again, so a first prompt or a rename emptied
+    a half-typed reply and scrolled the Chat back to its end (measured in main-app).
 - **New Session** (the window's header, +): `claude` in the active worktree, in a new tab, started
   with `--session-id` and an id of Cerebro's (`crypto.randomUUID()`; the flag read from `claude
-  --help`, 2.1.354), so the tab knows its session before any hook. A session the host never heard
+--help`, 2.1.354), so the tab knows its session before any hook. A session the host never heard
   of (no prompt yet) starts again under the same id; once heard of, it resumes.
 - **Follow Session** (point 4; the header's toggle, on by default, kept between runs, as Ido
   asked): choosing a session's tab takes the window to the worktree the session works in (the
@@ -6159,44 +6211,44 @@ sessions belong to the project, many to it, each knowing where it's working now.
     only what changed. 200 more go in above as it's scrolled up, or as many as it takes to reach a
     prompt opened from the tool window. The transcript was read whole at each change:
 
-    | | 70 MB, 3,400 entries | 727 MB, 38,000 entries |
-    |---|---|---|
+    |                                           | 70 MB, 3,400 entries                      | 727 MB, 38,000 entries                                                  |
+    | ----------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------- |
     | the host's reading at each change, before | 1 s, all its other work held up for 0.7 s | failed: longer than a string can be, so Chat and the prompts were empty |
-    | now | 1 ms | 1 ms |
-    | Chat opened, with all its entries | 3.3 s | 24 s, frozen for 9.5 s |
-    | now | 0.6 s | 4.1 s, the first time |
+    | now                                       | 1 ms                                      | 1 ms                                                                    |
+    | Chat opened, with all its entries         | 3.3 s                                     | 24 s, frozen for 9.5 s                                                  |
+    | now                                       | 0.6 s                                     | 4.1 s, the first time                                                   |
 
     That Claude Code only adds to a transcript was seen on 2.1.356, not read in its documentation; one
     that's another file, or shorter, is read again from its start. What's read is kept while the
     project's open (100 MB of memory for the longest). 200 is Claude's choice, open to change.
-  A reply's links open (added 2026-12-22): a web page in the browser, as in a Markdown preview, and
-  a file in its worktree's editor, from the session's folder or the root, at its line when it names
-  one (`a.ts:12`, `a.ts#L12`). A file in no open project doesn't open. In the replies kept on the
-  machine it was built on, most links were to the web, pull requests among them.
-  A file named in a reply's code (`src/a.ts:12`, `chat.tsx`) is a link too (added 2026-12-23), its
-  path on the pointer: the file at that path, or else the one file of the worktree with that end.
-  Of 1,214 such names in the replies on that machine, 237 had a folder, and 183 of those were there
-  from the root; of the 977 bare names, 431 were a single file's. A name several files have isn't a
-  link, nor is a file git ignores: the names are looked up in what Go to File lists. Claude's
-  choices, open to change.
-  A tool call unfolded shows what it was asked as what it is (changed 2026-12-22), not as the JSON it
-  came in, where a command's or a file's line breaks are `\n`: a command and a written file as text,
-  an edit as the lines it takes out and puts in, coloured as a diff's, questions (AskUserQuestion)
-  with their choices as a list, the first being what the folded line says, and the other fields a line
-  each above it. Its result is without the terminal's colours, which showed as `[32m` among the words
-  (583 of 33,826 results on the machine it was built on; 2026-12-23), and one of nothing says "No
-  output"; the files and web addresses in it are links once it's unfolded (a failing test's line, a
-  search's results), looked up as those in a reply. The file a call was given opens in the editor, at
-  the line it was read from. Claude's
-  choice, open to change; that the web app shows edits as diffs is a claim. An edit's code and a written
-  file's are in the editor's colours, by the file's name (added 2026-12-23), coloured once the call
-  is unfolded; each side of an edit is read as a text of its own, so one that starts inside a
-  comment or a string is coloured as code.
-  An edit's lines have their numbers in the file as it was then, and its file opens at the first
-  line changed, as a written file's does (added 2026-12-23): the call's result has the patch it made.
-  An edit whose patch has several hunks has neither, as they can hold what else changed the file: of
-  the 25 edits that could be checked in the transcripts on the machine this was written on, the 22
-  with one hunk were all at its place, and the 3 with two weren't.
+    A reply's links open (added 2026-12-22): a web page in the browser, as in a Markdown preview, and
+    a file in its worktree's editor, from the session's folder or the root, at its line when it names
+    one (`a.ts:12`, `a.ts#L12`). A file in no open project doesn't open. In the replies kept on the
+    machine it was built on, most links were to the web, pull requests among them.
+    A file named in a reply's code (`src/a.ts:12`, `chat.tsx`) is a link too (added 2026-12-23), its
+    path on the pointer: the file at that path, or else the one file of the worktree with that end.
+    Of 1,214 such names in the replies on that machine, 237 had a folder, and 183 of those were there
+    from the root; of the 977 bare names, 431 were a single file's. A name several files have isn't a
+    link, nor is a file git ignores: the names are looked up in what Go to File lists. Claude's
+    choices, open to change.
+    A tool call unfolded shows what it was asked as what it is (changed 2026-12-22), not as the JSON it
+    came in, where a command's or a file's line breaks are `\n`: a command and a written file as text,
+    an edit as the lines it takes out and puts in, coloured as a diff's, questions (AskUserQuestion)
+    with their choices as a list, the first being what the folded line says, and the other fields a line
+    each above it. Its result is without the terminal's colours, which showed as `[32m` among the words
+    (583 of 33,826 results on the machine it was built on; 2026-12-23), and one of nothing says "No
+    output"; the files and web addresses in it are links once it's unfolded (a failing test's line, a
+    search's results), looked up as those in a reply. The file a call was given opens in the editor, at
+    the line it was read from. Claude's
+    choice, open to change; that the web app shows edits as diffs is a claim. An edit's code and a written
+    file's are in the editor's colours, by the file's name (added 2026-12-23), coloured once the call
+    is unfolded; each side of an edit is read as a text of its own, so one that starts inside a
+    comment or a string is coloured as code.
+    An edit's lines have their numbers in the file as it was then, and its file opens at the first
+    line changed, as a written file's does (added 2026-12-23): the call's result has the patch it made.
+    An edit whose patch has several hunks has neither, as they can hold what else changed the file: of
+    the 25 edits that could be checked in the transcripts on the machine this was written on, the 22
+    with one hunk were all at its place, and the 3 with two weren't.
 - **A prompt sent from Chat** (the design: "Chat isn't read-only: it has a prompt field as Claude's
   web app has it"): a field below the conversation, a rounded box with its send button at its end,
   growing with its lines; Enter sends, Shift+Enter breaks the line, as the web app's. It goes into
@@ -6515,9 +6567,11 @@ Claude's assessment of the 17 found, which Ido agreed to ("yes"). What's still t
   - shell scripts' problems with the machine's own `shellcheck`, where there is one. It isn't
     bundled: it's under the GPL (built 2026-12-25);
   - "external files": those opened from outside the project, as Ido's first words have it ("files which
-    aren't part of the project"). Rejected: IntelliJ's External Libraries, reached by Go to Definition;
-  - the hierarchies' tests scope, by the usual test files' names;
-  - a prompt over 30,000 characters on Windows, typed in once Claude has started: a fix.
+    aren't part of the project"). Rejected: IntelliJ's External Libraries, reached by Go to Definition
+    (built 2026-12-25: "The project tree");
+  - the hierarchies' tests scope, by the usual test files' names (built 2026-12-25);
+  - a prompt over 30,000 characters on Windows, typed in once Claude has started: a fix (built
+    2026-12-25, on every system: "Agent status and resuming").
 - **Kept as they are:**
   - Local History and agents' turns have no limit, so nothing of Ido's is deleted: 200 turns of 3
     files took about 10 MB (measured 2026-12-22). IntelliJ keeps 5 working days (a claim);
@@ -7014,6 +7068,7 @@ side, swipe, onion, and even a pixel diff mode which shows which pixels have cha
 
   Claude's choices, open to change: the modes as buttons above the image, the Difference
   colours (not measured from anything: IntelliJ has no such mode), and the "Compare by" name.
+
 - **Another binary file** shows IntelliJ's status line alone, without its contents.
 - **The mode chosen is the next image diff's** (added 2026-11-16), while the app runs; not saved.
   An image added or deleted still shows side by side, and leaves the mode chosen as it was.
@@ -7196,7 +7251,7 @@ The next of the Git menu's actions left by the decision "Fetch and Pull". From I
   IntelliJ's. Not when a protected branch on a remote has the commit (`main` or `master`, as Push's
   and Cherry-Pick's, matched by its name there): "Cannot Undo Commit", "The commit is already pushed
   to protected branch 'origin/main'", and nothing done. The host checks HEAD is still the commit
-  first, as a Log read earlier may be out of date. Cerebro has no changelists, so there's no "Select
+  first, as a Log read earlier may be out of date. They go in the active changelist: there's no "Select
   Target Changelist" dialog, as IntelliJ's without them; the ellipsis stays, as IntelliJ's text.
   **Claude's, open to change:** off for the first commit, which has no parent to go back to (IntelliJ
   asks "Are you sure you want to edit the initial commit?", then takes the parent it hasn't: read
@@ -7230,9 +7285,9 @@ The next of the Git menu's actions left by the decision "Fetch and Pull". From I
     `commit-tree` doesn't read the setting (measured, git 2.43). Drop Commit's are too.
   - **After it** (added 2026-11-13), as IntelliJ's in-memory operations (`copyNotesForRewrite`,
     `runPostRewriteHook`): the notes copied to the commits made again (`git notes copy
-    --for-rewrite=rebase`, which git does only where `notes.rewriteRef` is set), and the
+--for-rewrite=rebase`, which git does only where `notes.rewriteRef` is set), and the
     `post-rewrite` hook run with "rebase", each commit made again from which on its input (`git hook
-    run --to-stdin`; none there is fine). Drop Commit's too, a later commit left with no changes
+run --to-stdin`; none there is fine). Drop Commit's too, a later commit left with no changes
     told as the one before it, as IntelliJ's rebase does. A failure of either is logged, the edit
     done, as IntelliJ's.
   - **Not yet:** the old message replaced by the new one in IntelliJ's last commit message,
@@ -7357,7 +7412,7 @@ The next of the Git menu's actions left by the decision "Fetch and Pull". From I
 - **New Tag… from the Log's commit menu** (added 2026-11-11), as IntelliJ's `GitCreateTagAction`:
   its input dialog, "Create New Tag On {the full hash}" and "Enter the name of new tag", OK only
   while the name has no spaces (nothing said, as IntelliJ's validator says nothing); then `git tag
-  -- <name> <hash>`, through the same request as the dialog's. Nothing said when it's made (IntelliJ
+-- <name> <hash>`, through the same request as the dialog's. Nothing said when it's made (IntelliJ
   says nothing either); "Could not create tag {name}" with git's words when it isn't. The Log is
   read again after either.
 
@@ -7643,7 +7698,7 @@ parts it shares. From IntelliJ's source (`GitMerge`, `GitMergeDialog`, `GitMerge
   remote's HEAD). It starts at the branch merged last in the repository, else the upstream, else the
   first. Its errors in IntelliJ's words: "The merge branch should be selected.", "There is no
   matching branch.", and "Branch 'x' is already merged" once the host says which aren't (`git branch
-  --all --no-merged`, read alongside, as IntelliJ reads them in the background).
+--all --no-merged`, read alongside, as IntelliJ reads them in the background).
 - **Modify options:** Add Merge Options, IntelliJ's `GitMergeOption`: --no-ff, --ff-only, --squash,
   -m, --no-commit, --no-verify, --allow-unrelated-histories, those that can't go with the ones
   chosen greyed. With -m, "Commit message:" and its field under the options; the message goes with
@@ -7743,9 +7798,9 @@ the `Git.Branch` actions, `GitNewBranchDialog`, `GitBrancher`'s operations and t
     source): one tracking another branch isn't taken over: the New Branch dialog, "Checkout
     origin/x", asks for a name. Otherwise the local branch is moved to the remote one and checked
     out (`git checkout -B x origin/x`); when it has commits the remote one hasn't (`git rev-list
-    --count`), IntelliJ's question first: "Local branch 'x' has commits that do not exist in
+--count`), IntelliJ's question first: "Local branch 'x' has commits that do not exist in
     'origin/x'. Rebase 'x' onto 'origin/x', or drop local commits?", with Rebase onto Remote (`git
-    rebase origin/x x`, conflicts as Rebase's, "Rebase successful" as Checkout and Rebase's,
+rebase origin/x x`, conflicts as Rebase's, "Rebase successful" as Checkout and Rebase's,
     open to change), Drop Local Commits, and Cancel.
   - **Open Worktree:** a branch checked out in another worktree (git won't check it out twice)
     opens or shows that worktree's environment instead of checking out (Ido's choice).
@@ -7773,7 +7828,7 @@ the `Git.Branch` actions, `GitNewBranchDialog`, `GitBrancher`'s operations and t
     Branch", "Delete remote branch origin/x?", Delete or Cancel; with "Delete tracking local branch
     y as well" (or "Delete tracking local branches: y, z"), off to start with, when local branches
     other than the current one track it. Then a push of nothing to it (`git push origin
-    :refs/heads/x`, the remote commands' git); a server that says the branch isn't there ("remote
+:refs/heads/x`, the remote commands' git); a server that says the branch isn't there ("remote
     ref does not exist", the words IntelliJ looks for) has the remote's branches pruned instead
     (git's own warns and deletes it here: measured). "Deleted remote branch origin/x", with "Also
     deleted local branch: y" when they went too; "Failed to delete remote branch origin/x" with git's
@@ -7820,7 +7875,7 @@ the `Git.Branch` actions, `GitNewBranchDialog`, `GitBrancher`'s operations and t
     star takes the place of on the row highlighted; before, such a row had no icon. **Push to**
     (added 2026-11-12), one per remote ("Push to origin"), after Merge, as IntelliJ's
     (`GitPushTagsActionGroup`, `GitPushTagAction`, read from their source): the tag alone, `git push
-    origin refs/tags/v1:refs/tags/v1`, asking for a login as a push does, "Pushing…" meanwhile and
+origin refs/tags/v1:refs/tags/v1`, asking for a login as a push does, "Pushing…" meanwhile and
     off while a push runs. How it went in IntelliJ's push words: "Pushed tag v1 to origin",
     "Everything is up to date" (the remote has it there already), "Push rejected" with "Push to
     origin was rejected" (it has it elsewhere: git's "already exists"), or "Push failed" with git's
@@ -7830,7 +7885,7 @@ the `Git.Branch` actions, `GitNewBranchDialog`, `GitBrancher`'s operations and t
   - **Checkout and Rebase onto Current** (added 2026-11-12), after New Branch from, as IntelliJ's
     (`GitCheckoutWithRebaseAction`, read from its source; its words "Checkout and Rebase onto
     'main'"): for a branch that isn't checked out here or in another worktree, not a tag. `git
-    rebase HEAD feature`, as IntelliJ's `rebaseOnCurrent` (measured, git 2.43: feature is checked
+rebase HEAD feature`, as IntelliJ's `rebaseOnCurrent` (measured, git 2.43: feature is checked
     out and rebased onto what HEAD was), local changes stashed as Rebase's. A remote branch's local
     branch is made first, named without its remote and tracking it (`git branch side origin/side`,
     which tracks it by git's `branch.autoSetupMerge`), as IntelliJ's
@@ -7859,7 +7914,7 @@ the `Git.Branch` actions, `GitNewBranchDialog`, `GitBrancher`'s operations and t
     the window's toolbar and a file's menu, as IntelliJ's (`GetVersionActionProvider`,
     `GitLocalCommitCompareInfo.copyChangesFromBranch`, `ReplaceFileConfirmationDialog`, read from
     their source): the selected file made as the branch has it, in the index too (`git restore
-    --source=feature --staged --worktree`, or `git rm` where the branch has none; a renamed one,
+--source=feature --staged --worktree`, or `git rm` where the branch has none; a renamed one,
     the branch's path back in place of this one), recorded in the Local History as "Get from
     feature", then the list read again. A file with local changes, an
     edit not saved yet among them, asks first ("File a.ts has been locally modified.", Overwrite
@@ -7984,7 +8039,7 @@ operations): the second of the three. Words, layout and colours from IntelliJ's 
   storage for every file (IntelliJ keeps them in its settings: Cerebro's choice, open to change).
 - **Show Diff** (added 2026-11-11), as `ShowDiffFromAnnotation`: the line's commit's changes to the
   file, in a diff tab, from the commit before that changed it (`previous` in `git blame
-  --porcelain`), or from the empty tree where the commit added it. The file's path is the one it had
+--porcelain`), or from the empty tree where the commit added it. The file's path is the one it had
   in that commit; a rename's two paths aren't both followed yet (the diff compares one path).
 - **Options** (added 2026-11-11), as `GitToggleAnnotationOptionsActionProvider` and
   `GitAnnotationProvider`: Ignore Whitespaces (`-w`, on by default as in IntelliJ, which Cerebro's
@@ -8258,8 +8313,8 @@ are from its source (`GitUpdateProcess`, `GitMergeUpdater`, `GitRebaseUpdater`,
   - then `git merge --no-stat -v @{upstream}`, or `git rebase @{upstream}`;
   - when git won't start it (untracked files in the way, say), what was saved is put back, and the
     error is git's.
-  Measured on real git (`packages/host/test/update.test.ts`). It's recorded in the Local History, as
-  other git changes are.
+    Measured on real git (`packages/host/test/update.test.ts`). It's recorded in the Local History, as
+    other git changes are.
 - **Updating…** on the status bar while it runs, as IntelliJ's; Update Project can't start another
   meanwhile.
 - **How it went,** in IntelliJ's words: "2 files updated in 1 commit", with View Commits (below);
@@ -8612,7 +8667,8 @@ if text/code is under the scrollbar it's visible. Can we do that too?"
   gets the focus, so a change made in System Settings shows once back (Claude's choice, open to
   change: IntelliJ listens for the system's notice). Before, the page couldn't read it, and a press
   on macOS always paged.
-- **Not yet:** the macOS widening.
+- **Not built:** the macOS widening (2026-12-25; Claude's, open to change): Ido saw only the colour
+  change in his own macOS screenshots, as Cerebro's does.
 
 ## Window buttons in full screen on macOS (2026-10-27)
 
@@ -8779,8 +8835,8 @@ the light theme to it, name the themes as IntelliJ does, and choose them where I
 - **Not in the editor's context menu any more:** it doesn't belong there, as Ido said of the theme
   outside Settings. View → Dark Theme and its shortcut stay.
 - These are Claude's choices, open to change.
-- **Not yet:** IntelliJ's gear beside Sync with OS (which themes to sync to), its "Editor color
-  scheme", and the light theme's syntax colours, which weren't in the screenshot.
+- **Not yet:** IntelliJ's gear beside Sync with OS (which themes to sync to), and its "Editor color
+  scheme".
 
 ## Ready-made keymaps (2026-10-27)
 
@@ -9213,7 +9269,7 @@ The first part of "A basic IDE before git and agent management": any folder, ope
   repository with two worktrees.
 - **Go to File and the index in a folder without git** (changed 2026-11-01; they read git's file
   list, and had nothing there): the folder's files are ripgrep's list (`rg --files
-  --no-require-git --hidden`, which respects `.gitignore` files and skips `.git`), and the index
+--no-require-git --hidden`, which respects `.gitignore` files and skips `.git`), and the index
   hashes them with `git hash-object`, which works outside a repository (measured). Git's list
   stays inside one: it knows what's tracked. Claude's choice, open to change.
 - **The macOS menu bar with several windows** is the focused window's menu (changed 2026-12-22): the
@@ -9265,7 +9321,7 @@ cmd/ctrl+d - or select it from the context menu".
   worktree. Menus got headings for it (`{ heading }` items, which can't be chosen).
 - **Groups, as IntelliJ's:** Changes (tracked files), Unversioned Files (untracked, only when there
   are any), Ignored Files (when shown and there are any: `git ls-files --others --ignored
-  --exclude-standard --directory`, so an ignored folder is one row), then the agent's turns. Grouped
+--exclude-standard --directory`, so an ignored folder is one row), then the agent's turns. Grouped
   by directory, a folder holding only one folder shows as one row (`src/main`), folders first, each
   with its number of files. Groups and folders are expanded when they first show; Ignored Files
   starts closed (a claim about IntelliJ, and open to change).
@@ -9279,7 +9335,7 @@ cmd/ctrl+d - or select it from the context menu".
   the keyboard (otherwise they pass through, to the editor, say); its toolbar and menus pass the
   commands a context saying they come from it.
 - **Ignored files' colour** is a new theme token, `--cerebro-vcs-ignored`, not measured.
-- **Not yet:** shelve and stash, changelists, selecting several files, and other View Options
+- **Not yet:** shelve and stash, selecting several files, and other View Options
   groupings (IntelliJ's module and repository groupings don't apply).
 
 ## Instructions for Claude: rules and skills (2026-10-26)
@@ -9430,9 +9486,15 @@ done, and its session resumes after the app restarts.
     would use Git Bash, or PowerShell where that isn't installed, and a command can't be written for
     both. `cmd.exe` runs the command, which is in the agent's environment (`CEREBRO_HOOK`), so its
     quotes pass through nothing that quotes them again.
-  - **Not yet:** a prompt over about 30,000 characters doesn't start there (Windows' limit for a
-    command: error 206). Not tried with the real Claude Code on Windows, only a pretend one that
-    runs the hooks as documented.
+  - **Not yet:** tried with the real Claude Code on Windows, only a pretend one that runs the hooks
+    as documented.
+- **A prompt over 15,000 characters is typed in** (2026-12-25), pasted once the agent's empty prompt
+  shows, not given as an argument: Windows refuses a command over about 30,000 (error 206), where
+  each quote is written as two, and Linux an argument of 128 KB (measured), so it's the same on every
+  system. Measured with Claude Code 2.1.358 on Linux: 40,000 characters pasted as its prompt was
+  first drawn were taken whole, with its SessionStart hook still running for 4 s more; so were 200,000
+  a few seconds after. Its question whether the folder's trusted isn't an empty prompt, so it waits.
+  Shorter ones stay an argument, which can't be lost.
 - **Shown** as a dot on the environment tabs (pulsing while working) and in the status bar for the
   active worktree; clicking the status bar item opens the Claude tool window. Colours not measured.
   (Changed 2026-12-23: that window and its item are gone, and the dot is of the worktree's sessions:
@@ -9452,7 +9514,7 @@ The POC's second step: the worktree's changed files, each opening its diff in an
 
 - **In the Commit tool window,** as IntelliJ lists changes there: each changed file since the
   worktree's last commit, staged or not, untracked files included (`git status --porcelain=v1 -z
-  --untracked-files=all`), with its name in its status's colour and its folder after. A renamed
+--untracked-files=all`), with its name in its status's colour and its folder after. A renamed
   file shows where it came from.
 - **Read every 2 seconds while it shows,** and when the window gets the focus: an agent changes
   files without telling. The list is redrawn only when it changed, so a row doesn't change under
@@ -9527,7 +9589,7 @@ worktree, and a Claude tool window running `claude`.
   every chunk, 1 ms kept (measured).
 - **node-pty's macOS helper is made executable by the host** before it spawns. node-pty 1.1.0
   publishes `prebuilds/darwin-*/spawn-helper` with mode 0644 (measured: `npm pack node-pty@1.1.0
-  --dry-run --json`), and on macOS every spawn failed with "posix_spawnp failed" (measured: the
+--dry-run --json`), and on macOS every spawn failed with "posix_spawnp failed" (measured: the
   macOS e2e run). A postinstall script was the alternative; the host's fix also covers installs it
   doesn't control.
 - **When the process ends** the view says so; Enter starts it again. Removing a worktree ends its
@@ -9625,7 +9687,7 @@ $0.006, Windows $0.010 and macOS $0.062 (GitHub's billing docs). Choices of Clau
   once. Coverage is 100% per file over all the tests, so each shard keeps its coverage unchecked
   (`--reporter=blob`, the threshold off; beside the default one, as the blob alone says nothing in a
   failing job's log, seen on #526), and `coverage` merges them (`vitest --merge-reports
-  --coverage`) and checks it: measured, two shards of three fail it. Vitest splits files by a
+--coverage`) and checks it: measured, two shards of three fail it. Vitest splits files by a
   hash of their paths, not by time: the end-to-end tests in two shards took 125 s and 45 s, in
   three 59 to 117 s (measured). Measured on #513: the Linux stage done 133 s after it started,
   against 425 s in one job, for 15 billed Linux minutes against 8 (each job's install and
@@ -9705,15 +9767,15 @@ Ido's approach is minimal: no new tools or exotic libraries without a good reaso
 minimal-dependencies rule applies to **runtime** dependencies; development tools are chosen for
 productivity, but still from the mainstream.
 
-| need | choice |
-|---|---|
-| package manager | npm workspaces (built into Node) |
-| type checking, library output | TypeScript 6.0.3, `tsc -b` with project references |
-| bundling the app | Vite (already required by Vitest, as its peer dependency) |
-| unit tests | Vitest: in Node for host packages, browser mode on Playwright's Chromium for DOM packages; coverage thresholds at 100% per file |
-| lint and format | ESLint + typescript-eslint + Prettier |
-| task running | npm scripts and `tsc -b`; no Nx or Turborepo for now |
-| packaging Electron | decided in milestone 3 |
+| need                          | choice                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| package manager               | npm workspaces (built into Node)                                                                                                |
+| type checking, library output | TypeScript 6.0.3, `tsc -b` with project references                                                                              |
+| bundling the app              | Vite (already required by Vitest, as its peer dependency)                                                                       |
+| unit tests                    | Vitest: in Node for host packages, browser mode on Playwright's Chromium for DOM packages; coverage thresholds at 100% per file |
+| lint and format               | ESLint + typescript-eslint + Prettier                                                                                           |
+| task running                  | npm scripts and `tsc -b`; no Nx or Turborepo for now                                                                            |
+| packaging Electron            | decided in milestone 3                                                                                                          |
 
 Why:
 
@@ -9771,7 +9833,7 @@ Result: **Ubuntu 24.04.5**, two upgrades (20.04 → 22.04 → 24.04). Setting up
   22.04 → 24.04 upgrade hung on `snap list`, because `snapd` can't run.
 - **Chromium's system packages installed with `apt`, not `sudo npx playwright install-deps`**
   (Ido: no npm code run as root for a package list). `npx playwright install-deps --dry-run
-  chromium` lists what's missing, without sudo; re-check after each Playwright upgrade. For
+chromium` lists what's missing, without sudo; re-check after each Playwright upgrade. For
   Playwright 1.64 on 24.04:
 
   ```

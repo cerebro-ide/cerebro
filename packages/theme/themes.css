@@ -214,13 +214,19 @@
   --cerebro-agent-working: #548af7;
   --cerebro-agent-waiting: #e5a345;
   --cerebro-agent-done: #5fb865;
+  /* The code's: WebStorm 2024.2's Dark scheme, read from its installed files. */
   --cerebro-syntax-keyword: #cf8e6d;
   --cerebro-syntax-string: #6aab73;
+  --cerebro-syntax-escape: #cf8e6d;
+  --cerebro-syntax-regexp: #42c3d4;
+  --cerebro-syntax-entity: #56a8f5;
   --cerebro-syntax-number: #2aacb8;
   --cerebro-syntax-comment: #7a7e85;
+  --cerebro-syntax-comment-style: normal;
   --cerebro-syntax-function: #56a8f5;
   --cerebro-syntax-type: #bcbec4;
   --cerebro-syntax-property: #c77dbb;
+  --cerebro-syntax-attribute: #bcbec4;
   --cerebro-syntax-tag: #d5b778;
   /* The terminal's 16 named colours (not measured). */
   --cerebro-terminal-ansi-0: #000000;
@@ -451,13 +457,19 @@
   --cerebro-agent-working: #3574f0;
   --cerebro-agent-waiting: #c77d0e;
   --cerebro-agent-done: #208a3c;
+  /* The code's: WebStorm 2024.2's Light scheme, read from its installed files. */
   --cerebro-syntax-keyword: #0033b3;
   --cerebro-syntax-string: #067d17;
+  --cerebro-syntax-escape: #0037a6;
+  --cerebro-syntax-regexp: #264eff;
+  --cerebro-syntax-entity: #174be6;
   --cerebro-syntax-number: #1750eb;
   --cerebro-syntax-comment: #8c8c8c;
+  --cerebro-syntax-comment-style: italic;
   --cerebro-syntax-function: #00627a;
   --cerebro-syntax-type: #000000;
   --cerebro-syntax-property: #871094;
+  --cerebro-syntax-attribute: #174ad4;
   --cerebro-syntax-tag: #0033b3;
   /* The terminal's 16 named colours (not measured). */
   --cerebro-terminal-ansi-0: #000000;

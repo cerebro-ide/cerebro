@@ -38,7 +38,7 @@ import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup'
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { diffSource, selectedLines, showHintIn } from '@cerebro-ide/ui-editor';
-import { TreeModel, TreeView, type TreeRow } from '@cerebro-ide/ui-tree';
+import { TreeModel, TreeView, type TreeDrag, type TreeRow } from '@cerebro-ide/ui-tree';
 import { copyPatch, createPatch, patchPaths, type PatchRequest } from './create-patch.js';
 import { showFolderDiffWithRef } from './diff-with-working-tree.js';
 import { withTypos } from './message-typos.js';
@@ -59,6 +59,7 @@ import {
   type Finding,
   type RunPackage,
 } from './commit-checks.js';
+import { Changelists, setupChangelists, type Changelist } from './changelists.js';
 import { chooseAuthor } from './commit-author.js';
 import { compareRefs } from './compare-branches.js';
 import { sessionOf } from './agents.js';
@@ -117,7 +118,8 @@ type Group = 'conflicts' | 'changes' | 'unversioned' | 'ignored';
  * `range`, if not the last commit; one of a session's changes can be marked as reviewed).
  */
 type Item =
-  | { kind: 'group'; group: Group; count: number }
+  | { kind: 'group'; group: Exclude<Group, 'changes'>; count: number }
+  | { kind: 'group'; group: 'changes'; count: number; list: Changelist; lists: Changelists }
   | { kind: 'folder'; key: string; name: string; count: number; children: Item[] }
   | { kind: 'session'; session: string | undefined; turns: readonly Turn[] }
   | { kind: 'all'; session: string; files: readonly SessionChange[] }
@@ -151,14 +153,18 @@ export function tabIcon(tabId: string): Node {
 /** How often the changes are read again. */
 export const REFRESH_MS = 2000;
 
-const GROUPS: Readonly<Record<Group, string>> = {
+/** The groups' names; the changes' is their changelist's. */
+const GROUPS: Readonly<Record<Exclude<Group, 'changes'>, string>> = {
   conflicts: 'Merge Conflicts',
-  changes: 'Changes',
   unversioned: 'Unversioned Files',
   ignored: 'Ignored Files',
 };
 
 const groupKey = (group: Group) => `\u0000${group}`;
+/** A changelist's group's key: the one there is to start with is the changes'. */
+const listKey = ({ id }: Changelist) => `${groupKey('changes')}${id === 0 ? '' : String(id)}`;
+const keyOfGroup = (item: Extract<Item, { kind: 'group' }>) =>
+  item.group === 'changes' ? listKey(item.list) : groupKey(item.group);
 
 /** The view options, as IntelliJ's View Options menu: kept in the browser's storage. */
 const OPTIONS_KEY = 'cerebro.changes.view';
@@ -320,11 +326,13 @@ interface Changes {
   refresh: (force?: boolean) => Promise<void>;
   /** The uncommitted files that are tracked: what can be rolled back. */
   tracked: () => readonly Change[];
+  /** The changelists they're in. */
+  lists: Changelists;
   /** The untracked files. */
   unversioned: () => readonly Change[];
   /**
-   * What goes into the next commit, as IntelliJ's: every tracked file unless taken out
-   * (`excluded`), untracked files only once put in (`included`).
+   * What goes into the next commit, as IntelliJ's: the active changelist's files unless taken out
+   * (`excluded`), another's and untracked files only once put in (`included`).
    */
   excluded: ObservableSet<string>;
   included: ObservableSet<string>;
@@ -419,19 +427,28 @@ async function toCommit(worktree: string, prepare: (changes: Changes) => boolean
   if (prepare(changes)) showCommit();
 }
 
+/** The files in one of a worktree's changelists. */
+const filesIn = (changes: Pick<Changes, 'tracked' | 'lists'>, { id }: Changelist) =>
+  changes.tracked().filter((change) => changes.lists.of(change.path) === id);
+
+/** Whether a worktree's active changelist has no file. */
+const nothingIn = (changes: Changes) =>
+  filesIn(changes, changes.lists.all[0] as Changelist).length === 0;
+
 /** Whether a worktree's changes, read, have none to commit; not known before they're read. */
 export function nothingToCommit(worktree: string): boolean {
-  return lists.get(worktree)?.tracked().length === 0;
+  const changes = lists.get(worktree);
+  return changes !== undefined && nothingIn(changes);
 }
 
 /**
- * The Commit window shown with all of a worktree's changes going in and `message` as the commit's,
+ * The Commit window shown with a worktree's active changelist going in and `message` as the commit's,
  * as IntelliJ's Fixup… and Squash Into… show its commit dialog (`GitAutoSquashCommitAction`);
  * IntelliJ's "Nothing to Commit" where there are none (`showNothingToCommitMessage`).
  */
 export function commitWithMessage(worktree: string, message: string): Promise<void> {
   return toCommit(worktree, (changes) => {
-    if (changes.tracked().length === 0) {
+    if (nothingIn(changes)) {
       openDialog({
         title: 'Nothing to Commit',
         cancelLabel: 'OK',
@@ -521,7 +538,7 @@ function made(worktree: string): Changes {
     };
     const key = (item: Item) =>
       item.kind === 'group'
-        ? groupKey(item.group)
+        ? keyOfGroup(item)
         : item.kind === 'session'
           ? sessionKey(item.session)
           : item.kind === 'all'
@@ -529,6 +546,7 @@ function made(worktree: string): Changes {
             : item.kind === 'turn'
               ? `turn:${item.turn.id}`
               : item.key;
+    const changelists = new Changelists(worktree);
     const model: TreeModel<Item> = new TreeModel<Item>({
       children: (item) => {
         if (item === undefined) {
@@ -537,7 +555,11 @@ function made(worktree: string): Changes {
             conflicted.length > 0
               ? [{ kind: 'group', group: 'conflicts', count: conflicted.length }]
               : [];
-          groups.push({ kind: 'group', group: 'changes', count: tracked.length });
+          for (const list of changelists.all) {
+            const count = filesIn(these, list).length;
+            groups.push({ kind: 'group', group: 'changes', count, list, lists: changelists });
+            opened(listKey(list));
+          }
           if (unversioned.length > 0) {
             groups.push({ kind: 'group', group: 'unversioned', count: unversioned.length });
           }
@@ -547,10 +569,11 @@ function made(worktree: string): Changes {
           return groups;
         }
         if (item.kind === 'group') {
-          const files = { conflicts: conflicted, changes: tracked, unversioned, ignored }[
-            item.group
-          ];
-          return tree(groupKey(item.group), files, opened);
+          const files =
+            item.group === 'changes'
+              ? filesIn(these, item.list)
+              : { conflicts: conflicted, unversioned, ignored }[item.group];
+          return tree(keyOfGroup(item), files, opened);
         }
         return (item as Extract<Item, { kind: 'folder' }>).children;
       },
@@ -576,7 +599,6 @@ function made(worktree: string): Changes {
       isLeaf: (item) => item.kind === 'change',
     });
     opened(groupKey('conflicts'));
-    opened(groupKey('changes'));
     opened(groupKey('unversioned'));
     // Ignored files can be many: their group starts closed.
     seen.add(groupKey('ignored'));
@@ -633,6 +655,8 @@ function made(worktree: string): Changes {
         (change) => change.status !== 'untracked' && change.status !== 'conflict',
       );
       unversioned = readChanges.filter((change) => change.status === 'untracked');
+      // A file in conflict keeps its list, for once it's resolved.
+      changelists.place([...conflicted, ...tracked].map((change) => change.path));
       ignored = ignoredToo ? readIgnored.map((path) => ({ path, status: 'ignored' })) : [];
       setFileStatuses(worktree, readChanges, readIgnored);
       turns = readTurns;
@@ -653,6 +677,7 @@ function made(worktree: string): Changes {
       agentShown: false,
       empty: () => empty.get(),
       tracked: () => tracked,
+      lists: changelists,
       unversioned: () => unversioned,
       excluded: new ObservableSet<string>(),
       included: new ObservableSet<string>(),
@@ -837,7 +862,11 @@ function filesUnder(item: Item, changes: Changes): Extract<Item, { kind: 'change
     item.kind === 'folder'
       ? item.children
       : item.group === 'changes'
-        ? changes.tracked().map((change): Item => ({ kind: 'change', key: change.path, change }))
+        ? filesIn(changes, item.list).map((change): Item => ({
+            kind: 'change',
+            key: change.path,
+            change,
+          }))
         : [];
   return children.flatMap((child) => filesUnder(child, changes));
 }
@@ -895,33 +924,70 @@ function committable(item: Item, changes: Changes): Change[] {
   }
   if (item.kind === 'folder') return item.children.flatMap((child) => committable(child, changes));
   // A group: a turn's window has no checkboxes, and never asks.
-  const { group } = item as Extract<Item, { kind: 'group' }>;
-  return group === 'changes'
-    ? [...changes.tracked()]
-    : group === 'unversioned'
+  const group = item as Extract<Item, { kind: 'group' }>;
+  return group.group === 'changes'
+    ? filesIn(changes, group.list)
+    : group.group === 'unversioned'
       ? [...changes.unversioned()]
       : [];
 }
 
+/** Whether a file goes into the next commit unless it's taken out: the active changelist's do. */
+function goesIn({ lists }: Changes, { path, status }: Change): boolean {
+  return status !== 'untracked' && lists.isActive(lists.of(path));
+}
+
 /** Whether a file goes into the next commit. */
 function isIncluded(changes: Changes, change: Change): boolean {
-  return change.status === 'untracked'
-    ? changes.included.has(change.path)
-    : !changes.excluded.has(change.path);
+  return goesIn(changes, change)
+    ? !changes.excluded.has(change.path)
+    : changes.included.has(change.path);
+}
+
+/** Puts a file into the next commit, or takes it out. */
+function include(changes: Changes, change: Change, isIn: boolean): void {
+  const { path } = change;
+  if (goesIn(changes, change)) {
+    if (isIn) changes.excluded.delete(path);
+    else changes.excluded.add(path);
+  } else if (isIn) changes.included.add(path);
+  else changes.included.delete(path);
+}
+
+/** Tracked files dragged to another changelist: onto its row, or one of its files' or folders'. */
+function betweenLists(changes: Changes): TreeDrag<Item> {
+  const { lists } = changes;
+  const tracked = (item: Item) =>
+    committable(item, changes).filter((change) => change.status !== 'untracked');
+  /** The list a row's in, or that it is. */
+  const listOf = (item: Item): number | undefined => {
+    if (item.kind === 'group') return item.group === 'changes' ? item.list.id : undefined;
+    const [change] = tracked(item);
+    return change && lists.of(change.path);
+  };
+  return {
+    canDrag: (item) => lists.all.length > 1 && item.kind !== 'group' && tracked(item).length > 0,
+    target: (dragged, over) => {
+      const to = over && listOf(over);
+      const list = lists.all.find(({ id }) => id === to);
+      if (!list || dragged.every((item) => listOf(item) === list.id)) return undefined;
+      return { key: listKey(list), position: 'into' };
+    },
+    drop: (dragged, { key }) => {
+      const list = lists.all.find((one) => listKey(one) === key) as Changelist;
+      const paths = dragged.flatMap(tracked).map((change) => change.path);
+      lists.move(paths, list.id);
+      changes.refresh(true).catch(fail('Couldn’t Read the Changes'));
+    },
+  };
 }
 
 /** Puts a row's files into the next commit, or takes them out if they're all in, as IntelliJ's. */
 function flipIncluded(changes: Changes, items: readonly Item[]): void {
   const files = items.flatMap((item) => committable(item, changes));
-  const include = !files.every((change) => isIncluded(changes, change));
+  const isIn = !files.every((change) => isIncluded(changes, change));
   batch(() => {
-    for (const { path, status } of files) {
-      if (status === 'untracked') {
-        if (include) changes.included.add(path);
-        else changes.included.delete(path);
-      } else if (include) changes.excluded.delete(path);
-      else changes.excluded.add(path);
-    }
+    for (const change of files) include(changes, change, isIn);
   });
 }
 
@@ -1376,6 +1442,18 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
   setupCommitOptions(services, () => current()?.found.set([]));
   /** Whether a command acts on the Commit window. */
   const here = (context: unknown) => viewOf(context) === 'changes';
+  setupChangelists(services, (context) => {
+    const changes = here(context) ? current() : undefined;
+    if (!changes) return undefined;
+    const [item, ...more] = selectedItems(changes);
+    const list = item?.kind === 'group' && item.group === 'changes' ? item.list : undefined;
+    return {
+      lists: changes.lists,
+      list: more.length === 0 ? list : undefined,
+      files: rollbackable(changes).map((change) => change.path),
+      changed: () => changes.refresh(true),
+    };
+  });
   showCommit = () => {
     setup.show();
     requestAnimationFrame(() => {
@@ -1720,9 +1798,7 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
         batch(() => {
           changes.included.clear();
           changes.excluded.clear();
-          for (const change of changes.tracked()) {
-            if (!under(change.path)) changes.excluded.add(change.path);
-          }
+          for (const change of changes.tracked()) include(changes, change, under(change.path));
         });
         return true;
       });
@@ -2238,7 +2314,7 @@ async function reveal(changes: Changes, path: string): Promise<void> {
         return true;
       }
       let key: string;
-      if (item.kind === 'group' && item.group !== 'ignored') key = groupKey(item.group);
+      if (item.kind === 'group' && item.group !== 'ignored') key = keyOfGroup(item);
       // A folder's key ends with its path and a slash.
       else if (item.kind === 'folder' && path.startsWith(item.key.slice(item.key.indexOf(':') + 1)))
         key = item.key;
@@ -2329,11 +2405,19 @@ function agentRow(worktree: string, item: Item): Node[] {
   ];
 }
 
+/** Whether a group is a changelist that isn't the active one, which IntelliJ has in bold. */
+const isInactiveList = (item: Extract<Item, { kind: 'group' }>) =>
+  item.group === 'changes' && !item.lists.isActive(item.list.id);
+
 function content(item: Item): Node[] {
   if (item.kind === 'group') {
     return [
-      <span class={`playground-changes__group playground-changes__group--${item.group}`}>
-        {GROUPS[item.group]}
+      <span
+        class={() =>
+          `playground-changes__group playground-changes__group--${item.group}${isInactiveList(item) ? ' playground-changes__group--inactive' : ''}`
+        }
+      >
+        {item.group === 'changes' ? item.list.name : GROUPS[item.group]}
       </span>,
       <span class="playground-change__folder">{item.count === 0 ? '' : files(item.count)}</span>,
       // As IntelliJ's Merge Conflicts: Resolve, a link on the group's row.
@@ -2695,6 +2779,7 @@ export function ChangesView(props: {
                 model={model}
                 label={`${env.name} changes`}
                 row={(item) => row(changes, item)}
+                drag={betweenLists(changes)}
                 onOpen={(item) => {
                   // Only files open, as IntelliJ's: the diff is Show Diff's.
                   const change = item as Extract<Item, { kind: 'change' }>;

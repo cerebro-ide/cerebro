@@ -94,7 +94,10 @@ class Draft {
     return this.settings.layers[scope].has(id);
   }
 
-  /** The value a setting has at `scope`: set there, or inherited from wider scopes, or the default. */
+  /**
+   * The value a setting has at `scope`: set there, or inherited from wider scopes, or the one's it
+   * follows, or the default.
+   */
   valueAt(spec: SettingSpec, scope: Scope): SettingValue {
     for (const s of SCOPES.slice(SCOPES.indexOf(scope))) {
       const entry = this.entries.get(Draft.key(s, spec.id));
@@ -105,7 +108,8 @@ class Draft {
         return value as SettingValue;
       }
     }
-    return spec.default;
+    const followed = this.settings.registry.get(spec.follows ?? '');
+    return followed ? this.valueAt(followed, scope) : spec.default;
   }
 
   /** The narrowest scope, narrower than `scope`, that sets a setting. */

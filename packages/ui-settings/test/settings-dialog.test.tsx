@@ -245,6 +245,28 @@ describe('openSettings', () => {
     expect(settings.get('editor.fontSize')).toBe(14);
   });
 
+  it('shows one that follows another with its value, the draft’s too, until it’s set', () => {
+    const { registry, layers } = open({ page: 'editor/font' });
+    registry.registerPage({ id: 'editor/css', title: 'CSS', parent: 'editor' });
+    registry.register({
+      id: 'editor.fontSize.css',
+      title: 'Size',
+      page: 'editor/css',
+      type: 'number',
+      default: 1,
+      follows: 'editor.fontSize',
+    });
+    type(input('editor.fontSize'), '15');
+    page('editor/css').click();
+    expect(input('editor.fontSize.css').value).toBe('15');
+    expect(setting('editor.fontSize.css').classList.contains('cerebro-setting--set')).toBe(false);
+    type(input('editor.fontSize.css'), '11');
+    button('Apply').click();
+    expect(layers.global.toJSON()).toEqual({ 'editor.fontSize': 15, 'editor.fontSize.css': 11 });
+    q('[data-setting="editor.fontSize.css"] .cerebro-setting__reset').click();
+    expect(input('editor.fontSize.css').value).toBe('15');
+  });
+
   it('shows a setting beside another on its row, as IntelliJ’s Sync with OS', () => {
     const env = setup();
     env.registry.register({

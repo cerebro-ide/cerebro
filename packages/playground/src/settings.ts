@@ -7,6 +7,7 @@ import {
   SettingsLayer,
   SettingsRegistry,
   type Scope,
+  type SettingSpec,
   type SettingValue,
 } from '@cerebro-ide/settings';
 import type { TabPolicy } from '@cerebro-ide/layout';
@@ -39,7 +40,7 @@ registry.registerPage({
 registry.registerPage({ id: 'editor/smartKeys', title: 'Smart Keys', parent: 'editor/general' });
 registry.registerPage({ id: 'editor/folding', title: 'Code Folding', parent: 'editor/general' });
 registry.registerPage({ id: 'editor/font', title: 'Font', parent: 'editor', order: 2 });
-// IntelliJ's Code Style, for every language (IntelliJ has a page per language too).
+// IntelliJ's Code Style, for every language, with a page for each of some (`STYLED`).
 registry.registerPage({ id: 'editor/codeStyle', title: 'Code Style', parent: 'editor', order: 3 });
 registry.registerPage({ id: 'editor/inlays', title: 'Inlay Hints', parent: 'editor', order: 4 });
 registry.registerPage({
@@ -447,6 +448,65 @@ registry.register({
   max: 16,
   integer: true,
 });
+/**
+ * The languages with a Code Style page of their own, under IntelliJ's names, and the defaults theirs
+ * have there (from memory, a claim): JSON's, YAML's and a shell script's indents are 2, and YAML
+ * isn't indented by tabs, which it doesn't allow. The rest is Code Style's until it's set.
+ */
+const STYLED: Readonly<Record<string, { indent?: number; tabs?: boolean }>> = {
+  CSS: {},
+  HTML: {},
+  JavaScript: {},
+  JSON: { indent: 2 },
+  Less: {},
+  Markdown: {},
+  Python: {},
+  Sass: {},
+  SCSS: {},
+  'Shell Script': { indent: 2 },
+  TypeScript: {},
+  YAML: { indent: 2, tabs: false },
+};
+/** Languages styled as another. */
+const STYLED_AS: Readonly<Record<string, string>> = {
+  'TypeScript JSX': 'TypeScript',
+  Vue: 'HTML',
+  Svelte: 'HTML',
+};
+
+/** The Code Style page of a language, by its name: its own, or every language's. */
+export function codeStylePage(language: string): string {
+  const name = STYLED_AS[language] ?? language;
+  return name in STYLED ? `editor/codeStyle/${name}` : 'editor/codeStyle';
+}
+
+/** One of Code Style's indent settings, for a language by its name. */
+export function codeStyle(
+  settings: Settings,
+  id: 'editor.useTabCharacter' | 'editor.tabSize' | 'editor.indent',
+  language: string,
+): SettingValue {
+  const name = STYLED_AS[language] ?? language;
+  return settings.get(name in STYLED ? `${id}.${name}` : id);
+}
+
+for (const [name, { indent, tabs }] of Object.entries(STYLED)) {
+  const page = codeStylePage(name);
+  registry.registerPage({ id: page, title: name, parent: 'editor/codeStyle' });
+  for (const [id, own] of [
+    ['editor.useTabCharacter', tabs],
+    ['editor.tabSize', undefined],
+    ['editor.indent', indent],
+  ] as const) {
+    const every = registry.get(id) as SettingSpec;
+    registry.register({
+      ...every,
+      id: `${id}.${name}`,
+      page,
+      ...(own === undefined ? { follows: id } : { default: own }),
+    } as SettingSpec);
+  }
+}
 registry.register({
   id: 'editor.detectIndent',
   title: 'Detect and use existing file indents for editing',

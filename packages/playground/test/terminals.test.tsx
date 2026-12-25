@@ -236,6 +236,33 @@ describe('a prompt sent', () => {
     endSession('p1');
   });
 
+  it('is typed in once the agent’s prompt shows, when it’s too long to start with', async () => {
+    window.cerebro = bridge;
+    const before = written().length;
+    const long = 'x'.repeat(15_001);
+    sendPrompt('p3', long);
+    const view = sessionTerminal('p3', '/r') as NonNullable<ReturnType<typeof sessionTerminal>>;
+    expect(await shown(view.element)).toMatchObject({ args: ['--session-id', 'p3'] });
+    await expect.poll(() => view.text()).toBe('started');
+    const id = ids;
+    let at = 0;
+    const output = async (data: string, line: string) => {
+      notify('/r', 'terminal.data', { id, data, at });
+      at += data.length;
+      await expect.poll(() => view.cursorLine()).toBe(line);
+    };
+    // Its question whether the folder's trusted isn't answered with it.
+    await output('\x1b[2J\x1b[H❯ No, exit', '❯ No, exit');
+    expect(written().slice(before)).toEqual([]);
+    await output('\x1b[2J\x1b[H❯ ', '❯');
+    expect(written().slice(before)).toEqual([`${long}\r`]);
+    // Once.
+    await output('\x1b[2J\x1b[Hbusy', 'busy');
+    await output('\x1b[2J\x1b[H❯ ', '❯');
+    expect(written().slice(before)).toHaveLength(1);
+    endSession('p3');
+  });
+
   it('starts one opened on its Chat, its terminal never shown', async () => {
     window.cerebro = bridge;
     const view = sessionTerminal('p2', '/r');

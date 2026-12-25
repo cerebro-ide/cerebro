@@ -13,7 +13,8 @@
 // Hierarchy, Sort Alphabetically (by name, numbers by value: `AlphaComparator`), Refresh,
 // Navigate with Single Click (selecting a node opens it, the focus left in the tree) and Collapse
 // All. Sorting and Navigate with Single Click are off to start with (`HierarchyBrowserManager`'s
-// state) and kept in the browser's storage.
+// state) and kept in the browser's storage. So is Scope: all of what's found, or what's in tests or
+// what isn't, by their files' names.
 // Type Hierarchy, as IntelliJ's `TypeHierarchy` (Ctrl+H; `TypeHierarchyBrowserBase`, read from its
 // source), in the same window: its Class Hierarchy view, "Class {name}", shows the superclasses
 // from the top down to the type, open, and its subtypes under it; Supertypes Hierarchy, what it
@@ -29,11 +30,13 @@
 import { signal, untracked } from '@cerebro-ide/reactive';
 import { effect } from '@cerebro-ide/reactive';
 import { onCleanup } from '@cerebro-ide/jsx';
-import { openContextMenu, type MenuServices } from '@cerebro-ide/ui-menu';
+import { openContextMenu, openMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
+import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { TreeModel, TreeView, type TreeRow } from '@cerebro-ide/ui-tree';
 import { natural } from './compare.js';
 import { active } from './environments.js';
+import { isTest } from './go-to-test.js';
 import { provideOccurrences, treeOccurrences } from './occurrences.js';
 import { icon, symbolIcon } from './icons.js';
 
@@ -131,28 +134,54 @@ export function showHierarchy(hierarchy: Hierarchy): void {
 
 const SETTINGS_KEY = 'cerebro.hierarchy';
 
-/** The toolbar's settings, as kept; IntelliJ's defaults, both off. */
-export function readHierarchySettings(): { alphabetical: boolean; toSource: boolean } {
+/** What's shown under a node: all, what isn't in a test, or what is. */
+type Scope = 'all' | 'production' | 'tests';
+
+interface HierarchySettings {
+  alphabetical: boolean;
+  toSource: boolean;
+  scope: Scope;
+}
+
+/** The toolbar's settings, as kept; IntelliJ's defaults, both off and all shown. */
+export function readHierarchySettings(): HierarchySettings {
   try {
     const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as {
       alphabetical?: unknown;
       toSource?: unknown;
+      scope?: unknown;
     };
-    return { alphabetical: stored.alphabetical === true, toSource: stored.toSource === true };
+    const { scope } = stored;
+    return {
+      alphabetical: stored.alphabetical === true,
+      toSource: stored.toSource === true,
+      scope: scope === 'production' || scope === 'tests' ? scope : 'all',
+    };
   } catch {
-    return { alphabetical: false, toSource: false };
+    return { alphabetical: false, toSource: false, scope: 'all' };
   }
 }
 
 const settings = readHierarchySettings();
 const alphabetical = signal(settings.alphabetical);
 const toSource = signal(settings.toSource);
+const scope = signal(settings.scope);
+
+/** Whether the scope has a file, told by its name in the worktree. */
+const inScope = (worktree: string, path: string) =>
+  scope.peek() === 'all' ||
+  isTest(path.startsWith(`${worktree}/`) ? path.slice(worktree.length + 1) : path) ===
+    (scope.peek() === 'tests');
 
 function saveSettings() {
   try {
     localStorage.setItem(
       SETTINGS_KEY,
-      JSON.stringify({ alphabetical: alphabetical.peek(), toSource: toSource.peek() }),
+      JSON.stringify({
+        alphabetical: alphabetical.peek(),
+        toSource: toSource.peek(),
+        scope: scope.peek(),
+      }),
     );
   } catch {
     // Not kept: it still applies until the page is reloaded.
@@ -188,6 +217,8 @@ interface RowContext {
 
 /** The menu of the tree's rows. */
 const ROW_MENU = 'hierarchy/node';
+/** The toolbar's Scope button's menu. */
+const SCOPE_MENU = 'hierarchy/scope';
 
 /** The toolbar's commands, and the rows' menu's. */
 export function setupCallHierarchy(services: MenuServices): void {
@@ -260,6 +291,22 @@ export function setupCallHierarchy(services: MenuServices): void {
         saveSettings();
       },
     });
+  }
+  for (const [id, label, which] of [
+    ['hierarchy.scope.all', 'All', 'all'],
+    ['hierarchy.scope.production', 'Production', 'production'],
+    ['hierarchy.scope.tests', 'Tests', 'tests'],
+  ] as const) {
+    commands.register({
+      id,
+      label,
+      checked: () => scope.get() === which,
+      run: () => {
+        scope.set(which);
+        saveSettings();
+      },
+    });
+    menus.contribute({ menu: SCOPE_MENU, item: { command: id }, group: 'a' });
   }
   commands.register({
     id: 'hierarchy.refresh',
@@ -410,7 +457,9 @@ function Calls(props: {
         return [first];
       }
       if (node.next) return [node.next];
-      const found = (await ask(node.call)) ?? [];
+      const found = ((await ask(node.call)) ?? []).filter(({ path }) =>
+        inScope(props.hierarchy.worktree, path),
+      );
       const nodes = found.map((call, index) => ({
         key: `${node.key}/${String(index)}`,
         call,
@@ -439,11 +488,12 @@ function Calls(props: {
     isLeaf: () => false,
   });
   shownTree.set({ kind: props.kind, model });
-  // Sorted otherwise: read again, what's expanded and selected kept.
-  let sorting = alphabetical.peek();
-  const resorting = effect(() => {
-    if (alphabetical.get() !== sorting) {
-      sorting = alphabetical.peek();
+  // Sorted otherwise, or another scope: read again, what's expanded and selected kept.
+  const how = () => `${String(alphabetical.get())} ${scope.get()}`;
+  let read = untracked(how);
+  const reading = effect(() => {
+    if (how() !== read) {
+      read = untracked(how);
       void model.refresh();
     }
     return undefined;
@@ -474,7 +524,7 @@ function Calls(props: {
     ),
   );
   onCleanup(() => {
-    resorting.dispose();
+    reading.dispose();
     following.dispose();
     // A tree goes before the next one's made.
     shownTree.set(undefined);
@@ -485,6 +535,23 @@ function Calls(props: {
       {[...VIEWS[props.hierarchy.of], ...TOOLBAR].map(([command, name]) => (
         <ToolbarButton commands={props.services.commands} command={command} icon={icon(name)} />
       ))}
+      <button
+        type="button"
+        class={() =>
+          scope.get() === 'all'
+            ? 'cerebro-toolbar-button'
+            : 'cerebro-toolbar-button cerebro-toolbar-button--pressed'
+        }
+        aria-label="Scope"
+        data-menu={SCOPE_MENU}
+        ref={tooltip({ text: () => 'Scope', placement: 'below' })}
+        on:click={(event) => {
+          const anchor = event.currentTarget as HTMLElement;
+          openMenu(props.services, SCOPE_MENU, { anchor, placement: 'below' }, { owner: anchor });
+        }}
+      >
+        {icon('filter')}
+      </button>
     </div>,
     <div class="playground-occurrences__title">{title}</div>,
     <TreeView

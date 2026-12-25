@@ -119,7 +119,8 @@ describe('the preload', () => {
     expect(call('menu', 'edit', 'undo')).toEqual(['send', EDIT, 'undo']);
     expect(call('project', 'current')).toEqual(['invoke', PROJECT_CURRENT]);
     expect(call('project', 'recent')).toEqual(['invoke', PROJECT_RECENT]);
-    expect(call('project', 'pick')).toEqual(['invoke', PROJECT_PICK]);
+    expect(call('project', 'pick')).toEqual(['invoke', PROJECT_PICK, undefined]);
+    expect(call('project', 'pick', true)).toEqual(['invoke', PROJECT_PICK, true]);
     expect(call('project', 'open', '/r', 'this', '/q')).toEqual([
       'invoke',
       PROJECT_OPEN,

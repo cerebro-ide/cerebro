@@ -12,7 +12,7 @@ import {
   type EditorConfig,
 } from '../src/editor-config.js';
 import { useProjects } from '../src/environments.js';
-import { settingsFor } from '../src/settings.js';
+import { codeStylePage, settingsFor } from '../src/settings.js';
 import { FakeHost, project } from './fakes.js';
 
 const disk = new Map<string, string>();
@@ -75,6 +75,41 @@ describe('what a file’s .editorconfig says', () => {
     settings.layers.worktree.set('editor.editorConfig', false);
     expect(editorConfig(file)).toBeUndefined();
     expect(now()).toEqual([{ tabs: false, size: 4 }, 4, false]);
+  });
+
+  it('goes over the language’s own Code Style, which goes over every language’s', async () => {
+    answer = null;
+    const said = (path: string) => [indentFor(path, settings), tabSizeFor(path, settings)];
+    const { worktree } = settings.layers;
+    expect(['TypeScript JSX', 'JSON', 'Go'].map(codeStylePage)).toEqual([
+      'editor/codeStyle/TypeScript',
+      'editor/codeStyle/JSON',
+      'editor/codeStyle',
+    ]);
+    // IntelliJ's defaults.
+    expect(['/r/b.ts', '/r/a.json', '/r/a.yml', '/r/a.sh', '/r/a.go'].map(said)).toEqual([
+      [{ tabs: false, size: 4 }, 4],
+      [{ tabs: false, size: 2 }, 4],
+      [{ tabs: false, size: 2 }, 4],
+      [{ tabs: false, size: 2 }, 4],
+      [{ tabs: false, size: 4 }, 4],
+    ]);
+    worktree.set('editor.useTabCharacter', true);
+    worktree.set('editor.tabSize', 8);
+    worktree.set('editor.indent', 8);
+    worktree.set('editor.indent.TypeScript', 3);
+    worktree.set('editor.tabSize.HTML', 6);
+    expect(['/r/a.tsx', '/r/a.css', '/r/a.vue', '/r/a.yml', '/r/a.go'].map(said)).toEqual([
+      [{ tabs: true, size: 3 }, 8],
+      [{ tabs: true, size: 8 }, 8],
+      [{ tabs: true, size: 8 }, 6],
+      [{ tabs: false, size: 2 }, 8],
+      [{ tabs: true, size: 8 }, 8],
+    ]);
+    answer = { indentSize: 5 };
+    await askEditorConfig('/r/a.tsx');
+    expect(said('/r/a.tsx')).toEqual([{ tabs: true, size: 5 }, 5]);
+    for (const id of [...worktree.values.keys()]) worktree.reset(id);
   });
 
   it('says how wide a tab is in a view that isn’t its editor, asked for as it shows', async () => {

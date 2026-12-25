@@ -119,7 +119,8 @@ declare global {
         /** The window's projects, in the order they were opened; none in the Welcome window. */
         current(): Promise<Project[]>;
         recent(): Promise<RecentProject[]>;
-        pick(): Promise<string | null>;
+        /** Asks for a folder, or a file, with the system's dialog; null if none was chosen. */
+        pick(file?: true): Promise<string | null>;
         /** From a project's window: as more tabs ('new'), or in the place of `replacing`. */
         open(path: string, where: OpenIn, replacing?: string): Promise<void>;
         /** Closes one of the window's projects; its last closes the window. */

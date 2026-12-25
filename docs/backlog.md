@@ -22,24 +22,6 @@ last (the test in "Phase 1's end"). Everything else in this file marked for Ido'
 
 ## To fix soon
 
-### The project's files under a virtual root, with scratch and external files
-
-From Ido (2026-11-14): "the project files in intellij are under a product virtual "directory" -
-that opens the door to a few things, like something to select for search within all the project
-files, and having files which aren't part of the project like scratch files and external files -
-that's missing and should be implemented as well". IntelliJ's Project view lists the project's
-content under its own node, beside Scratches and Consoles and External Libraries; Find in Files
-can then be scoped to the whole project from it. Done: the worktree's folder at the tree's top
-(decision "The project tree"), and Scratches and Consoles with New Scratch File (decision
-"Scratch files"). Left: "external files": those opened from outside the project (decision "What no
-longer waits for Ido").
-
-### Parity work that no longer waits for Ido
-
-From the decision "What no longer waits for Ido" (2026-12-25), which says what each is to be:
-
-- the hierarchies' **scope,** tests told by their files' names.
-
 ### Several Claude sessions, as tabs (phase 1; approved 2026-12-18)
 
 Raised by Ido (2026-10-26): IntelliJ lets several Claude Code sessions open as tabs. Ido: "that's
@@ -224,8 +206,6 @@ on sticky tabs, the Chat view's prompt and groups are in 2, 3 and 5.
 
 Built (2026-12-22, #547; decision "Agent status and resuming", On Windows). Left:
 
-- **A prompt over about 30,000 characters** doesn't start there: it's over Windows' limit for a command
-  (error 206, measured). To do: typed in once Claude takes it.
 - **The real Claude Code on Windows** hasn't been tried, only a pretend one (`docs/questions.md`).
 
 ### Features from Orca (phase 2)
