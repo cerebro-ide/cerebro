@@ -34,12 +34,6 @@ can then be scoped to the whole project from it. Done: the worktree's folder at 
 "Scratch files"). Left: "external files": those opened from outside the project (decision "What no
 longer waits for Ido").
 
-### Parity work that no longer waits for Ido
-
-From the decision "What no longer waits for Ido" (2026-12-25), which says what each is to be:
-
-- the hierarchies' **scope,** tests told by their files' names.
-
 ### Several Claude sessions, as tabs (phase 1; approved 2026-12-18)
 
 Raised by Ido (2026-10-26): IntelliJ lets several Claude Code sessions open as tabs. Ido: "that's

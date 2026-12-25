@@ -4473,9 +4473,12 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
   are from memory, a claim), which shows the hierarchy anew with it as the one asked about, the same
   way round; an interface, which has no Class Hierarchy, on its subtypes. Off on the one asked
   about.
-- **Not yet:** the scope (all, project, tests: Cerebro has no named scopes or test roots, and what
-  WebStorm counts as a test file isn't in IntelliJ's open source: to go by the usual names, decided
-  2026-12-25); Expand All
+- **Scope** (added 2026-12-25), at the toolbar's end in all three: All to start with, Production or
+  Tests, kept. What's under a node is only what's in it. What WebStorm counts as a test isn't in
+  IntelliJ's open source, so a test is what Navigate → Test takes for one, by its name. Claude's, open
+  to change: a menu on a button, IntelliJ's a list with its name showing (from memory, a claim), and no
+  This Class.
+- **Not yet:** Expand All
   (a function that calls itself would expand forever, and how IntelliJ stops at a recursive call
   for JavaScript isn't in its open source); Pin, Export to Text File, Close, and its tabs, one per
   hierarchy; and in a method hierarchy, a row's menu, and hiding the types that don't define it.
@@ -6516,7 +6519,7 @@ Claude's assessment of the 17 found, which Ido agreed to ("yes"). What's still t
     bundled: it's under the GPL (built 2026-12-25);
   - "external files": those opened from outside the project, as Ido's first words have it ("files which
     aren't part of the project"). Rejected: IntelliJ's External Libraries, reached by Go to Definition;
-  - the hierarchies' tests scope, by the usual test files' names;
+  - the hierarchies' tests scope, by the usual test files' names (built 2026-12-25);
   - a prompt over 30,000 characters on Windows, typed in once Claude has started: a fix.
 - **Kept as they are:**
   - Local History and agents' turns have no limit, so nothing of Ido's is deleted: 200 turns of 3

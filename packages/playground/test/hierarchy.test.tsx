@@ -178,7 +178,37 @@ describe('the Hierarchy tool window', () => {
         ['Refresh', null],
         ['Navigate with Single Click', 'false'],
         ['Collapse All', null],
+        ['Scope', null],
       ]);
+    });
+
+    it('shows what’s in the scope chosen: all, what isn’t in a test, or what is; kept', async () => {
+      const caller = (path: string) => ({ ...call(path, 'function', 1), path: `/r/${path}` });
+      const callers = ['src/a.ts', 'src/a.test.ts', '__tests__/b.ts'].map(caller);
+      showHierarchy({
+        of: 'calls',
+        worktree: '/r',
+        root: call('area', 'function', 0),
+        callers: ({ name }) => Promise.resolve(name === 'area' ? callers : []),
+        callees: () => Promise.resolve([]),
+      });
+      mount();
+      await expect.poll(rows).toHaveLength(4);
+      const scope = async (name: string) => {
+        await userEvent.click(document.querySelector('[aria-label="Scope"]') as HTMLElement);
+        const item = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find(
+          ({ textContent }) => textContent === name,
+        );
+        await userEvent.click(item as HTMLElement);
+      };
+      await scope('Tests');
+      await expect.poll(rows).toEqual(['farea()', 'fsrc/a.test.ts()', 'f__tests__/b.ts()']);
+      expect(readHierarchySettings().scope).toBe('tests');
+      await scope('Production');
+      await expect.poll(rows).toEqual(['farea()', 'fsrc/a.ts()']);
+      expect(readHierarchySettings().scope).toBe('production');
+      await scope('All');
+      await expect.poll(rows).toHaveLength(4);
     });
 
     it('shows what it calls, a callee opening where the one above calls it', async () => {
@@ -339,6 +369,7 @@ describe('a type hierarchy', () => {
       'Refresh',
       'Navigate with Single Click',
       'Collapse All',
+      'Scope',
     ]);
     expect(commands.isEnabled('hierarchy.callers')).toBe(false);
     expect(commands.isEnabled('hierarchy.class')).toBe(true);
@@ -512,9 +543,13 @@ describe('a method hierarchy', () => {
 });
 
 describe('readHierarchySettings', () => {
-  it('starts with IntelliJ’s defaults, both off, when nothing readable is kept', () => {
+  it('starts with IntelliJ’s defaults, both off and all shown, when nothing readable is kept', () => {
     localStorage.setItem('cerebro.hierarchy', '{');
-    expect(readHierarchySettings()).toEqual({ alphabetical: false, toSource: false });
+    expect(readHierarchySettings()).toEqual({
+      alphabetical: false,
+      toSource: false,
+      scope: 'all',
+    });
     localStorage.removeItem('cerebro.hierarchy');
   });
 });
