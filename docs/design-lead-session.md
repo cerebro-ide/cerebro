@@ -1,12 +1,13 @@
 # Cerebro developed in Cerebro, and a session that leads: a design
 
-**Not approved, nothing built.** Claude's proposal (2026-12-25). Ido: "can you help me manage the other
+**Part 1 is built** (Ido, 2026-12-25: "yes"; decision "Two copies of Cerebro at once"). **Part 2 isn't
+approved.** Claude's proposal (2026-12-25). Ido: "can you help me manage the other
 sessions? can we bake it into the app so that I can continue developing cerebro using cerebro?"
 
 Two parts, each of use alone: a copy of Cerebro that's safe to work in, and a session that keeps an eye
 on the others.
 
-## Part 1: a copy to work in
+## Part 1: a copy to work in (built)
 
 ### What was measured (2026-12-25, Linux under WSL)
 
@@ -88,12 +89,7 @@ interrupts the session it's put to.
 
 ## For Ido
 
-1. **Part 1 before the rest?** **Yes:** the lost data and the terminal's bug are there whatever becomes of
-   part 2.
-2. **Should `npm run app` move to a folder of its own?** It's what you run today, so your projects,
-   settings, sessions and cards would stay behind, for the installed copy. **Yes,** and you'd move to the
-   installed copy the same day.
-3. **A lead for each project, or one for all?** **For each project,** as the board and sessions are. One
+1. **A lead for each project, or one for all?** **For each project,** as the board and sessions are. One
    for all could come once that's been used.
-4. **Only proposing cards at first?** **Yes.** Starting them comes when you find you accept nearly all.
-5. **What's it called?** "Lead session" is a working name.
+2. **Only proposing cards at first?** **Yes.** Starting them comes when you find you accept nearly all.
+3. **What's it called?** "Lead session" is a working name.

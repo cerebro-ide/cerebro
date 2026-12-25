@@ -93,6 +93,21 @@ export const UNINHERITED = [
   'CLAUDE_CODE_MESSAGING_TOKEN',
 ] as const;
 
+/**
+ * The host's environment, for a terminal: without those, and without Cerebro's own (`CEREBRO_…`), or
+ * another copy of Cerebro started in it would open this one's project, or use its data. Left out, not
+ * undefined: node-pty gives that as the text "undefined" (measured, 1.1.0: Electron started there
+ * ran as Node).
+ */
+function inherited(): Record<string, string | undefined> {
+  const ours: readonly string[] = UNINHERITED;
+  return Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => !ours.includes(name) && !name.startsWith('CEREBRO_'),
+    ),
+  );
+}
+
 /** The user's shell. */
 export function defaultShell(
   platform: NodeJS.Platform = process.platform,
@@ -127,8 +142,7 @@ export class Terminals {
       cols: options.cols,
       rows: options.rows,
       env: {
-        ...process.env,
-        ...Object.fromEntries(UNINHERITED.map((name) => [name, undefined])),
+        ...inherited(),
         TERM: 'xterm-256color',
         COLORTERM: 'truecolor',
         ...options.env,

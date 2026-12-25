@@ -1,11 +1,11 @@
 // Quitting end to end: closing the app's last window ends its process, as IntelliJ's (on macOS, the
 // last project's window shows the Welcome window first, and closing that quits).
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, it } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 import { ended, launch, processesUnder, shown, type Running } from './app.js';
 
 let running: Running;
@@ -29,6 +29,29 @@ const closeWindow = () =>
   running.app.evaluate(({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0]?.close();
   });
+
+it('shows its window when it’s started again on the same data, the second copy quitting', async () => {
+  const { app } = running;
+  const data = await app.evaluate((electron) => {
+    electron.app.once('second-instance', () => {
+      Object.assign(globalThis, { startedAgain: true });
+    });
+    return electron.app.getPath('userData');
+  });
+  const { spawnfile, spawnargs } = app.process();
+  // As the first was started, but for what Playwright drives it through.
+  const args = spawnargs.slice(1).filter((arg) => !/^--(inspect|remote-debugging)/.test(arg));
+  const second = spawn(spawnfile, args, {
+    env: { ...process.env, TERM: 'xterm', CEREBRO_USER_DATA: data, CEREBRO_REPO: repo },
+    stdio: 'ignore',
+  });
+  const code = await new Promise((resolve) => second.once('exit', resolve));
+  expect(code).toBe(0);
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as { startedAgain?: boolean }).startedAgain))
+    .toBe(true);
+  expect(app.windows()).toHaveLength(1);
+}, 30_000);
 
 it('quits when its last window closes, and its hosts end', { timeout: 30_000 }, async () => {
   const process = running.app.process();

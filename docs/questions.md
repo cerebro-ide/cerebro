@@ -14,11 +14,12 @@ recommends. One that's answered goes from here to where it belongs. Gone through
 
 ## Designs to approve, or correct
 
-1. **Cerebro developed in Cerebro, and a lead session:** `docs/design-lead-session.md`. It ends with its own
-   questions, with a recommendation for each. **Part 1 first:** two copies on one data folder lose data.
+1. **Cerebro developed in Cerebro, and a lead session:** `docs/design-lead-session.md`. Part 1 is
+   built; part 2, the lead session, ends with its own questions, with a recommendation for each.
 2. **An agent that shows you,** walking you through changes, a diagnosis or a plan:
-   `docs/design-walkthrough.md`. **Recommended between the other design's two parts,** as it builds the
-   server the lead session needs.
+   `docs/design-walkthrough.md`. **Recommended before the lead session,** as it builds the server that
+   one needs. Ido (2026-12-25) wants agents in full control by default: its first question is what that
+   leaves out.
 
 ## To do on your machine
 

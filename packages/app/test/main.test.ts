@@ -14,6 +14,7 @@ const electron = vi.hoisted(() => {
   let ids = 0;
   class FakeWindow {
     static getAllWindows = () => windows;
+    static getFocusedWindow = vi.fn((): FakeWindow | null => null);
     static fromWebContents = (contents: { id: number }) =>
       windows.find((w) => w.webContents.id === contents.id) ?? null;
     options: unknown;
@@ -76,6 +77,9 @@ const electron = vi.hoisted(() => {
     quit: vi.fn(),
     setPath: vi.fn(),
     getPath: vi.fn(() => '/nowhere'),
+    name: 'Cerebro IDE',
+    isPackaged: true,
+    requestSingleInstanceLock: vi.fn(() => true),
     whenReady: () => Promise.resolve(),
     commandLine: { appendSwitch: vi.fn() },
   };
@@ -134,7 +138,7 @@ vi.mock('../src/dumps.js', async (actual) => ({
   ...dumps,
 }));
 
-const data = vi.hoisted(() => ({ moveEarlierData: vi.fn() }));
+const data = vi.hoisted(() => ({ moveEarlierData: vi.fn(), useDevData: vi.fn() }));
 vi.mock('../src/data.js', () => data);
 
 const menu = vi.hoisted(() => ({ installMenu: vi.fn() }));
@@ -593,6 +597,51 @@ describe('start', () => {
     expect(data.moveEarlierData.mock.invocationCallOrder[0]).toBeLessThan(
       display.installDisplayScale.mock.invocationCallOrder.at(-1) as number,
     );
+  });
+
+  it('has a data folder of its own when it’s run from its sources', () => {
+    data.moveEarlierData.mockClear();
+    electron.app.isPackaged = false;
+    vi.stubEnv('CEREBRO_USER_DATA', '');
+    start();
+    vi.unstubAllEnvs();
+    electron.app.isPackaged = true;
+    expect(data.useDevData).toHaveBeenCalledOnce();
+    expect(data.moveEarlierData).not.toHaveBeenCalled();
+    expect(data.useDevData.mock.invocationCallOrder[0]).toBeLessThan(
+      electron.app.requestSingleInstanceLock.mock.invocationCallOrder.at(-1) as number,
+    );
+  });
+
+  it('quits when another copy runs on its data, whose window shows', () => {
+    const said = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    host.installHosts.mockClear();
+    electron.app.quit.mockClear();
+    electron.app.requestSingleInstanceLock.mockReturnValueOnce(false);
+    start('/tmp/cerebro-test');
+    expect(electron.app.quit).toHaveBeenCalledOnce();
+    expect(host.installHosts).not.toHaveBeenCalled();
+    expect(said).toHaveBeenCalledWith(expect.stringContaining('already running'));
+    said.mockRestore();
+    // The first copy, told of it: its first window, or the one in use, and nothing with none.
+    start('/tmp/cerebro-test');
+    const second = () => electron.appListeners.get('second-instance')?.();
+    electron.windows.length = 0;
+    second();
+    createWindow(false, undefined);
+    createWindow(false, undefined);
+    const [first, other] = electron.windows as [
+      (typeof electron.windows)[number],
+      (typeof electron.windows)[number],
+    ];
+    first.minimized = true;
+    second();
+    expect(first.restore).toHaveBeenCalledOnce();
+    expect(first.focus).toHaveBeenCalledOnce();
+    electron.BrowserWindow.getFocusedWindow.mockReturnValueOnce(other);
+    second();
+    expect(other.focus).toHaveBeenCalledOnce();
+    expect(other.restore).not.toHaveBeenCalled();
   });
 
   it('zooms its windows as the display scale forced asks', async () => {

@@ -10,7 +10,7 @@ there: the place opens in Cerebro, with what it has to say beside it, a step at 
 ## A walkthrough
 
 An agent hands Cerebro a title and its steps. Each step is **a place** and **a few words about it**. You
-go through them:
+go through them, or it takes you through:
 
 ```
  checkout.ts                                   │ ● Why the total is wrong          2 of 5
@@ -34,30 +34,47 @@ go through them:
 
 ## Who holds the wheel
 
-**You do.** An agent offers a walkthrough; Cerebro moves only when you press Start and Next.
+**The agent, by default** (Ido, 2026-12-25: "it needs to be configurable, but i want agents to have full
+control by default"). Claude had recommended that you press Next. A setting, **Agents Can**, has:
 
-- **An offer is quiet:** a line in the session's Chat and a notification, "Why the total is wrong, 5 steps",
-  with Start. It never takes the keyboard, or changes what you're looking at.
-- **It shows, and does nothing else.** It can't type, press buttons, run commands, change files or settings,
-  or answer a dialog. A tool that could press anything could also approve its own permission requests.
+| Choice                        | What agents do                                                          |
+| ----------------------------- | ----------------------------------------------------------------------- |
+| **Control Cerebro** (default) | open places, go from step to step and run Cerebro's commands themselves |
+| **Show, When I Press Next**   | offer walkthroughs, which you start and step through                    |
+| **Nothing**                   | nothing: they aren't given the tools                                    |
+
+- **By its commands, not by clicks:** an agent opens a place or runs a command by its name, as Find Action
+  does. It's the whole of what Cerebro can do, without guessing where a button is.
+- **You see who's doing it:** while an agent has control, a line over the editor says which session, with
+  **Stop**. Escape stops it too.
+- **You take over by touching:** a key or a click in the window pauses it; Continue gives it back. Otherwise
+  what you type could land where it has just moved to.
+- **One at a time:** a second session that wants control waits, and says so.
 - **Its words look like an agent's:** marked with the session's name, as plain text, so they can't pass for
   Cerebro's own.
-- **Places in the project only.** A step with a file elsewhere, or lines that aren't there, is refused, and the
-  agent is told which.
 
-**Turned down:** letting an agent work the interface freely, by clicks or by any command's name. It can do
-more, but the window would move under your hands, and nothing would keep it from acting as you. More can be
-shown later by adding kinds of places.
+**Recommended to stay yours even so,** whatever the setting:
+
+1. **Answering a permission request,** its own or another session's, and typing in a session's terminal,
+   which comes to the same. An agent that could would have no permissions left to ask for.
+2. **This setting.**
+3. **What can't be undone or leaves your machine:** Push, Roll Back, deleting. It runs them, but Cerebro asks
+   you first, as it does its own dialogs' questions.
+
+That matters as agents read files, pages and other sessions' words, any of which can carry instructions
+that aren't yours.
 
 ## The tools
 
 | Tool               | What it does                                                         |
 | ------------------ | -------------------------------------------------------------------- |
-| `show_walkthrough` | offers one: a title, its steps, and whether it ends with an approval |
+| `show_walkthrough` | shows one: a title, its steps, and whether it ends with an approval  |
 | `change_steps`     | changes the steps not yet reached, or adds some                      |
 | `what_user_sees`   | the file, lines or diff shown and what's selected, when you ask      |
 
-The third lets you say "what's wrong with this?" without saying what "this" is. It's given the project's
+With control, it also has `open_place`, `next_step`, `list_commands` and `run_command`.
+
+`what_user_sees` lets you say "what's wrong with this?" without saying what "this" is. It's given the project's
 files alone, never a terminal's text or another project's.
 
 ## One server, for this and the lead session
@@ -79,14 +96,15 @@ looks like; and how good the steps are that agents make, which decides whether a
 
 ## Built in this order
 
-1. The server, and `show_walkthrough` with files and words. Enough to try with real sessions.
+1. The server, the setting, and `show_walkthrough` with files and words. Enough to try with real sessions.
 2. Diffs as places, Ask about this…, and walkthroughs kept.
-3. Plans with their approval, cards as places, `change_steps` and `what_user_sees`.
+3. Running commands, with what stays yours.
+4. Plans with their approval, cards as places, `change_steps` and `what_user_sees`.
 
 ## For Ido
 
-1. **Does the agent offer and you press Next, or may it move the window by itself?** **You press Next.** If you
-   want it hands-free, a "Follow" button could let it lead until you touch something, as a later step.
+1. **Does full control leave out the three things above?** **Yes,** the first two above all. Without them,
+   any agent could approve anything.
 2. **Where do the words go: beside the code, or in a bar at the bottom?** **Beside it,** at the step's lines,
    where review notes already are. A bar is further from what it's about.
 3. **Before or after the lead session?** **Before:** it's of use with one session, every day, and builds the

@@ -122,6 +122,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
 - [What no longer waits for Ido (2026-12-25)](#what-no-longer-waits-for-ido-2026-12-25): the open questions gone through: what Claude builds, what's left as it is, and what's still Ido's
 - [The board (2026-12-25)](#the-board-2026-12-25): the project's tasks for its agents, a card each, in a tab: started in a session, whose state moves it, until the user says it's done
+- [Two copies of Cerebro at once (2026-12-25)](#two-copies-of-cerebro-at-once-2026-12-25): `npm run app` on a data folder of its own, one copy to a data folder, and terminals without Cerebro's own variables
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
 - [Mouse shortcuts in the keymaps (2026-11-16)](#mouse-shortcuts-in-the-keymaps-2026-11-16): IntelliJ's in each ready-made keymap (Ctrl+click, Ctrl+Alt+click, Back on the mouse's button), run as its dispatcher runs them; Add Mouse Shortcut on the Keymap page; the editor's caret put where they're pressed
@@ -2007,6 +2008,25 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
     the checks before the commit (Analyze Code, Run Tests) look at the disk too.
   - **Not yet:** a new file by the line; Create Patch and Shelve Changes take whole files; one file's
     changes in different changelists.
+
+## Two copies of Cerebro at once (2026-12-25)
+
+So Cerebro can be developed in an installed Cerebro (Ido, 2026-12-25; `docs/design-lead-session.md`, part
+1, with what was measured).
+
+- **A copy run from its sources has a data folder of its own,** "Cerebro IDE Dev" beside the installed app's
+  "Cerebro IDE" (Ido: "yes"). It starts empty: the projects, settings, sessions and cards there were stay
+  with the installed copy. Its windows' titles end in "(Dev)", which the taskbar and the window switcher
+  show: the title bar itself is Cerebro's toolbar.
+- **One copy runs on a data folder** (Electron's `requestSingleInstanceLock`): another started on it quits, and
+  the first one's window comes forward. Two in one folder lost data (measured): each writes its files
+  whole. The lock is taken after the earlier name's folder is moved, as it's kept in the folder.
+- **Terminals don't get Cerebro's own variables** (`CEREBRO_…`), but for those an agent's hooks need: a copy
+  started in one would have opened this one's project. Nor Electron's and Claude Code's, which were meant
+  to be left out: given as undefined, node-pty passed them on as the text "undefined", and Electron ran as
+  Node.
+- **Open to change:** the folder's name, the title, and that a second copy only brings the first forward,
+  where IntelliJ also opens what it was asked to (a claim).
 
 ## The board (2026-12-25)
 
