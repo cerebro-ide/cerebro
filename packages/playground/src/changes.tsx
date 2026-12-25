@@ -38,7 +38,7 @@ import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup'
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { diffSource, selectedLines, showHintIn } from '@cerebro-ide/ui-editor';
-import { TreeModel, TreeView, type TreeRow } from '@cerebro-ide/ui-tree';
+import { TreeModel, TreeView, type TreeDrag, type TreeRow } from '@cerebro-ide/ui-tree';
 import { copyPatch, createPatch, patchPaths, type PatchRequest } from './create-patch.js';
 import { showFolderDiffWithRef } from './diff-with-working-tree.js';
 import { withTypos } from './message-typos.js';
@@ -952,6 +952,34 @@ function include(changes: Changes, change: Change, isIn: boolean): void {
     else changes.excluded.add(path);
   } else if (isIn) changes.included.add(path);
   else changes.included.delete(path);
+}
+
+/** Tracked files dragged to another changelist: onto its row, or one of its files' or folders'. */
+function betweenLists(changes: Changes): TreeDrag<Item> {
+  const { lists } = changes;
+  const tracked = (item: Item) =>
+    committable(item, changes).filter((change) => change.status !== 'untracked');
+  /** The list a row's in, or that it is. */
+  const listOf = (item: Item): number | undefined => {
+    if (item.kind === 'group') return item.group === 'changes' ? item.list.id : undefined;
+    const [change] = tracked(item);
+    return change && lists.of(change.path);
+  };
+  return {
+    canDrag: (item) => lists.all.length > 1 && item.kind !== 'group' && tracked(item).length > 0,
+    target: (dragged, over) => {
+      const to = over && listOf(over);
+      const list = lists.all.find(({ id }) => id === to);
+      if (!list || dragged.every((item) => listOf(item) === list.id)) return undefined;
+      return { key: listKey(list), position: 'into' };
+    },
+    drop: (dragged, { key }) => {
+      const list = lists.all.find((one) => listKey(one) === key) as Changelist;
+      const paths = dragged.flatMap(tracked).map((change) => change.path);
+      lists.move(paths, list.id);
+      changes.refresh(true).catch(fail('Couldn’t Read the Changes'));
+    },
+  };
 }
 
 /** Puts a row's files into the next commit, or takes them out if they're all in, as IntelliJ's. */
@@ -2751,6 +2779,7 @@ export function ChangesView(props: {
                 model={model}
                 label={`${env.name} changes`}
                 row={(item) => row(changes, item)}
+                drag={betweenLists(changes)}
                 onOpen={(item) => {
                   // Only files open, as IntelliJ's: the diff is Show Diff's.
                   const change = item as Extract<Item, { kind: 'change' }>;

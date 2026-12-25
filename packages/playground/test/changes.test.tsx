@@ -1981,6 +1981,37 @@ describe('changelists', () => {
     await expect.poll(() => row(SECOND)).toBeUndefined();
   });
 
+  it('take the files and folders dragged to them, onto a row of theirs too', async () => {
+    const drag = (from: string, to: string) =>
+      userEvent.dragAndDrop(row(from), row(to), { targetPosition: { x: 60, y: 12 } });
+    await changesView();
+    await expect.poll(rows).toHaveLength(9);
+    // Nowhere to go with one list.
+    expect(row(`${GROUP}:README.md`).draggable).toBe(false);
+    await userEvent.click(row(`${GROUP}:README.md`));
+    await move('New Changelist…');
+    await answer('Agent’s');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => row(`${SECOND}:README.md`)).toBeDefined();
+    expect([row(GROUP).draggable, row(`${UNVERSIONED}:notes.txt`).draggable]).toEqual([
+      false,
+      false,
+    ]);
+    await drag(`${GROUP}:src/main/`, SECOND);
+    await expect.poll(() => row(`${SECOND}:src/main/new.ts`)).toBeDefined();
+    await drag(`${SECOND}:README.md`, `${GROUP}:docs/`);
+    await expect.poll(() => row(`${GROUP}:README.md`)).toBeDefined();
+    // Not to where it is, nor to what isn't a list.
+    const were = rows();
+    await drag(`${GROUP}:README.md`, GROUP);
+    await drag(`${GROUP}:README.md`, `${UNVERSIONED}:notes.txt`);
+    await drag(`${GROUP}:README.md`, UNVERSIONED);
+    expect(rows()).toEqual(were);
+    git.failing = 'git.changes';
+    await drag(`${GROUP}:README.md`, SECOND);
+    expect(await dialogText()).toContain('git.changes failed');
+  });
+
   it('stay as they are when what’s asked is cancelled', async () => {
     await two();
     const were = rows();

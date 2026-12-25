@@ -1968,10 +1968,11 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   - The Commit window's menu has Move to Another Changelist… (Alt+Shift+M; to a new one too), New
     Changelist…, Edit Changelist… (its name, which no other may have), Set Active Changelist and Delete
     Changelist, whose files go to the active one, asked first when it has any.
+  - Files and folders can be dragged to another list too, onto its row or one in it.
   - A file no longer changed (committed, rolled back) leaves its list. Git knows nothing of the
     lists: they're kept in the page's storage, by worktree, and not in a file.
   - Names, order and keys are IntelliJ's from memory, a claim. **Not yet:** a commit message for each
-    list; dragging a file to another; a list to shelve to or unshelve into; an agent's session given a
+    list; a list to shelve to or unshelve into; an agent's session given a
     list of its own.
 - **Not yet:** partial commits (lines or chunks).
 
