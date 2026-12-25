@@ -136,6 +136,11 @@ body,
   font-weight: 600;
 }
 
+/* A changelist that isn't the active one. */
+.playground-changes__group--inactive {
+  font-weight: 400;
+}
+
 .playground-rollback__files {
   overflow: auto;
   max-height: 240px;

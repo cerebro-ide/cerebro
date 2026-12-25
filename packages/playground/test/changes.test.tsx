@@ -24,6 +24,7 @@ import {
   toShelve,
   type Turn,
 } from '../src/changes.js';
+import { Changelists } from '../src/changelists.js';
 import type { RunPackage } from '../src/commit-checks.js';
 import type { FileFound } from '../src/test-results.js';
 import { allDiffsTab, diffPath, diffRange, diffTab } from '../src/tab-ids.js';
@@ -47,6 +48,7 @@ import { readState } from '../src/repository-state.js';
 import { notifications } from '../src/notifications.js';
 import { globalSettings, settingsFor } from '../src/settings.js';
 import {
+  answer,
   closeAll,
   dialog,
   dialogText,
@@ -1874,6 +1876,133 @@ describe('what goes into the commit', () => {
     await expect.poll(rows).toHaveLength(7);
     await userEvent.keyboard(' ');
     expect(include(GROUP).checked).toBe(true);
+  });
+});
+
+describe('changelists', () => {
+  const SECOND = `${GROUP}1`;
+  const run = (id: string) => {
+    commands.execute(`changes.${id}`, FROM_VIEW);
+  };
+  const can = (id: string) =>
+    commands.get(`changes.${id}`)?.visible?.(FROM_VIEW) ??
+    commands.isEnabled(`changes.${id}`, FROM_VIEW);
+  const bold = (key: string) =>
+    getComputedStyle(row(key).querySelector('.playground-changes__group') as Element).fontWeight;
+  /** Moves the selected files to a list, by its name in the popup. */
+  const move = async (to: string) => {
+    run('moveToList');
+    await expect.poll(popupItems).toContain(to);
+    await userEvent.keyboard(`${to}{Enter}`);
+  };
+  /** The window with README.md in a second list, Agent's. */
+  const two = async () => {
+    await changesView();
+    await expect.poll(rows).toHaveLength(9);
+    await userEvent.click(row(`${GROUP}:README.md`));
+    await move('New Changelist…');
+    await answer('Agent’s');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => row(`${SECOND}:README.md`)).toBeDefined();
+  };
+
+  it('hold the files moved to them, which go into the commit once put in', async () => {
+    await two();
+    expect(rows().slice(0, 1)).toEqual(['Changes3 files']);
+    expect(row(SECOND).textContent).toContain('Agent’s1 file');
+    expect([bold(GROUP), bold(SECOND)]).toEqual(['600', '400']);
+    expect([include(GROUP).checked, include(SECOND).checked]).toEqual([true, false]);
+    expect(toShelve(undefined)?.chosen.map((c) => c.path)).not.toContain('README.md');
+    await userEvent.click(include(SECOND));
+    expect(toShelve(undefined)?.chosen.map((c) => c.path)).toContain('README.md');
+    await userEvent.click(include(SECOND));
+    expect(include(SECOND).checked).toBe(false);
+    // Commit File… puts it in, from whichever list.
+    activeTab = `${wt}/README.md`;
+    await commands.get('git.file.commit')?.run(undefined);
+    await expect.poll(() => include(SECOND).checked).toBe(true);
+    expect(include(GROUP).checked).toBe(false);
+    // Moved to one there is already, with the list it's in not offered.
+    await userEvent.click(row(`${SECOND}:README.md`));
+    run('moveToList');
+    await expect.poll(popupItems).toEqual(['Changes', 'New Changelist…']);
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => row(`${GROUP}:README.md`)).toBeDefined();
+    expect(row(SECOND).textContent).toContain('Agent’s');
+  });
+
+  it('are made active, new changes then going in, which are what’s committed', async () => {
+    await two();
+    // Neither for the active one, nor for a file.
+    await userEvent.click(row(`${GROUP}:docs/guide.md`));
+    expect([can('activateList'), can('editList'), can('moveToList')]).toEqual([false, false, true]);
+    await userEvent.click(row(GROUP));
+    expect([can('activateList'), can('editList'), can('removeList')]).toEqual([false, true, false]);
+    await userEvent.click(row(SECOND));
+    run('activateList');
+    await expect.poll(() => rows()[0]).toBe('Agent’s1 file');
+    expect([bold(GROUP), bold(SECOND)]).toEqual(['400', '600']);
+    expect([include(GROUP).checked, include(SECOND).checked]).toEqual([false, true]);
+    git.changes = [...CHANGES, { path: 'later.ts', status: 'modified' }];
+    commands.execute('changes.refresh', FROM_VIEW);
+    await expect.poll(() => row(`${SECOND}:later.ts`)).toBeDefined();
+    // Kept: the window's worktree as another run has it.
+    expect(new Changelists(wt).all.map((list) => list.name)).toEqual(['Agent’s', 'Changes']);
+  });
+
+  it('are named, no two alike, and deleted, their files going to the active one', async () => {
+    await two();
+    await userEvent.click(row(SECOND));
+    run('editList');
+    const field = (await dialog()).querySelector('input') as HTMLInputElement;
+    expect(field.value).toBe('Agent’s');
+    await userEvent.fill(field, 'Changes');
+    await expect.poll(dialogText).toContain('There is already a changelist named “Changes”');
+    await userEvent.fill(field, 'Claude’s');
+    await press('OK');
+    await expect.poll(() => row(SECOND).textContent).toContain('Claude’s');
+    // Asked first, as it has files.
+    await userEvent.click(row(SECOND));
+    run('removeList');
+    expect(await dialogText()).toBe('Delete “Claude’s”? Its changes move to “Changes”.');
+    await press('Cancel');
+    await userEvent.click(row(SECOND));
+    run('removeList');
+    await press('Delete');
+    await expect.poll(() => row(SECOND)).toBeUndefined();
+    expect(row(`${GROUP}:README.md`)).toBeDefined();
+    // Not asked about an empty one.
+    run('newList');
+    await answer('Empty');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => row(SECOND)).toBeDefined();
+    await userEvent.click(row(SECOND));
+    run('removeList');
+    await expect.poll(() => row(SECOND)).toBeUndefined();
+  });
+
+  it('stay as they are when what’s asked is cancelled', async () => {
+    await two();
+    const were = rows();
+    for (const id of ['newList', 'editList']) {
+      await userEvent.click(row(SECOND));
+      run(id);
+      await dialog();
+      await press('Cancel');
+    }
+    await userEvent.click(row(`${GROUP}:docs/guide.md`));
+    run('moveToList');
+    await expect.poll(popupItems).toHaveLength(2);
+    await userEvent.keyboard('{Escape}');
+    run('moveToList');
+    await expect.poll(popupItems).toHaveLength(2);
+    await userEvent.keyboard('New{Enter}');
+    await dialog();
+    await press('Cancel');
+    expect(rows()).toEqual(were);
+    // Only the Commit window's.
+    expect(commands.isEnabled('changes.newList', FROM_AGENT)).toBe(false);
+    expect(commands.isEnabled('changes.moveToList', FROM_AGENT)).toBe(false);
   });
 });
 
