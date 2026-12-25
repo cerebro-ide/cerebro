@@ -1,6 +1,6 @@
 # A session's changes in its tab: a proposal
 
-**Not approved, nothing built.** Claude's proposal (2026-12-25). It would replace
+**Not approved, nothing built.** Claude's proposal (2026-12-25), item 1 of `docs/ui-review.md`. It would replace
 `docs/design-agent-changes.md`'s window, and keep what's under it: the snapshots, All changes, the
 reviewed marks and Roll Back.
 
@@ -53,6 +53,10 @@ All turns ▾                               1 of 3 files reviewed
   id, if the hooks give it (to be checked).
 - **A session that moved to another worktree** has turns in each, as they're kept by worktree. Changes
   would show the worktree it's in now, and the menu would list the others' turns under their names.
+
+- **What uses the panel now:** Roll Back, Show All Diffs, the reviewed marks, the annotations' click
+  (`showTurn`), and notes left on a turn's diff. The end-to-end tests of these go through the panel
+  (`agent.test.ts`), and would go through Changes.
 
 ## What would be lost
 

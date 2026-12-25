@@ -11,6 +11,7 @@ recommends. One that's answered goes from here to where it belongs. Gone through
    published yet).
 2. **Reporting the HTML heading bug to Lezer** (backlog, "Known gaps"): it's public, under your name.
    **Recommended: yes;** the text can be drafted for you first.
+3. **Your UI review:** the proposals in `docs/ui-review.md`, each with its questions.
 
 ## To do on your machine
 
