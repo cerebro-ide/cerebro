@@ -468,6 +468,24 @@ describe('Search Everywhere', () => {
     actions = ['Close Widget', 'Undo'];
   });
 
+  it('lists an action first by its abbreviation, typed in full', async () => {
+    const undo = { ...result('Undo'), abbreviations: ['Wi', 'x'] };
+    const given = { ...sources, actions: () => [result('Close Widget'), undo] };
+    for (const [tab, listed] of [
+      ['actions', ['Undo', 'Close Widget']],
+      ['all', ['[Top Hit]', 'Undo', '[Classes]']],
+    ] as const) {
+      const done = searchEverywhere(given, tab);
+      await popupItems();
+      await userEvent.keyboard('w');
+      await expect.poll(rows).not.toContain('Undo');
+      await userEvent.keyboard('i');
+      await expect.poll(() => rows().slice(0, listed.length)).toEqual(listed);
+      await userEvent.keyboard('{Escape}');
+      await done;
+    }
+  });
+
   it('lists the actions as they were when it opened, not as its own field changes them', async () => {
     const { done } = await open('actions');
     // As the Edit commands, which are off once the focus is in the popup's field.

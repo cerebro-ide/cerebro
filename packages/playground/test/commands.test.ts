@@ -13,7 +13,7 @@ import {
 } from '../src/commands.js';
 import { keymapPlatform } from '../src/keymaps.js';
 import { projects, setupEnvironments, useProjects, workspace } from '../src/environments.js';
-import { userKeymaps } from '../src/keymap-page.js';
+import { abbreviations, userKeymaps } from '../src/keymap-page.js';
 import { carets } from '../src/navigation.js';
 import { globalSettings } from '../src/settings.js';
 import { closeAll, dialog, doubleShift, FakeHost, popupItems, press, project } from './fakes.js';
@@ -350,7 +350,7 @@ describe('the main menu', () => {
       '—',
       'edit.cut',
       'edit.copy',
-      'edit.paste',
+      'main/edit/paste',
       '—',
       'editor.toggleColumnMode',
       'editor.addCaretsToLineEnds',
@@ -722,6 +722,16 @@ describe('the keys', () => {
     expect(services.keymap?.shortcutsFor('file.new')).toEqual(['Alt+N', 'Ctrl+N']);
     userKeymaps.set({});
     globalSettings.layers.global.reset('keymap');
+  });
+
+  it('have abbreviations beside them, which Search Everywhere finds a command by', async () => {
+    abbreviations.set({ 'file.new': ['qzx'] });
+    commands().execute('action.find');
+    await popupItems();
+    await userEvent.keyboard('qzx');
+    await expect.poll(popupItems).toEqual(['New File']);
+    await userEvent.keyboard('{Escape}');
+    abbreviations.set({});
   });
 
   it('run the command bound to them, on the active tab', async () => {

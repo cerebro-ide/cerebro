@@ -153,6 +153,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Committing from the Commit tool window (2026-11-02)](#committing-from-the-commit-tool-window-2026-11-02): checkboxes, Amend, the message, `git commit --only`; a file edited listed at once, saved as it's committed (changed 2026-11-11)
 - [Phase 1 is WebStorm's functionality (2026-11-03)](#phase-1-is-webstorms-functionality-2026-11-03): phase 1 clones IntelliJ's important parts, phase 2 adds AI features, phase 3 reworks the UI/UX from use; change inspection as IntelliJ's, uncommitted only
 - [Copy Path/Reference on a tab (2026-11-03)](#copy-pathreference-on-a-tab-2026-11-03): absolute path, file name, path from the content root, as IntelliJ's submenu
+- [Paste from History and Paste as Plain Text (2026-12-25)](#paste-from-history-and-paste-as-plain-text-2026-12-25): the last 100 texts copied, in WebStorm's chooser; a paste nothing formats
 - [Changing keys on the Keymap page (2026-11-01)](#changing-keys-on-the-keymap-page-2026-11-01): any action's shortcuts, as IntelliJ's page; kept per ready-made keymap
 - [Gutter markers: what a member implements or overrides (2026-10-28)](#gutter-markers-what-a-member-implements-or-overrides-2026-10-28): worked out from the servers' symbols, definitions and implementations; IntelliJ's icons
 - [Scrollbars over the content (2026-10-27)](#scrollbars-over-the-content-2026-10-27): Cerebro's own thumbs, as IntelliJ's; the browser's hidden; tracks clear of the corner and the gutters, never drawn, pressed to page
@@ -829,8 +830,13 @@ break)`, counting code points, as IntelliJ does. Clicking it opens Go to Line on
   the reason it isn't shows under the field in the error colour. It replaced the playground's
   `window.prompt` for New Worktree and New Branch.
 - New theme variables: `--cerebro-input`, `--cerebro-input-border`, `--cerebro-error`.
-- **Not yet:** while a dialog is open, the macOS native menu's commands still run, and button
-  mnemonics aren't supported.
+- **Mnemonics** (added 2026-12-25; Claude's, open to change): Alt with a letter presses a button,
+  ticks a checkbox or goes to a field, not on macOS, where Option types characters. A label marks
+  its letter with `&`, as menus' do; inside a dialog's content, `mnemonic()` draws it. The letters are
+  WebStorm's, read from an installed WebStorm's messages (2024.2.1); a label of Cerebro's own, or
+  one WebStorm gives none, has none. They're underlined while Alt is held, as IntelliJ's themes do
+  (a claim, from memory). One that's off or hidden doesn't answer.
+- **Not yet:** while a dialog is open, the macOS native menu's commands still run.
 
 ## Popups (2026-10-25)
 
@@ -1969,12 +1975,33 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
     Changelist…, Edit Changelist… (its name, which no other may have), Set Active Changelist and Delete
     Changelist, whose files go to the active one, asked first when it has any.
   - Files and folders can be dragged to another list too, onto its row or one in it.
+  - Each list has its commit message (added 2026-12-25), as IntelliJ's: making another active puts
+    its own in the field, or its name when none was written (not Changes'). A merge's message stays,
+    and so does an amended commit's, the list's coming back with Amend off.
   - A file no longer changed (committed, rolled back) leaves its list. Git knows nothing of the
     lists: they're kept in the page's storage, by worktree, and not in a file.
-  - Names, order and keys are IntelliJ's from memory, a claim. **Not yet:** a commit message for each
-    list; a list to shelve to or unshelve into; an agent's session given a
+  - Names, order and keys are IntelliJ's from memory, a claim. **Not yet:** a list to shelve to or unshelve into; an agent's session given a
     list of its own.
 - **Not yet:** partial commits (lines or chunks).
+
+## Paste from History and Paste as Plain Text (2026-12-25)
+
+WebStorm's `PasteGroup` and `Copy.Paste.Special`, half built on 2026-12-04 and parked; finished as Ido
+chose to finish parity before phase 2 ("If its not too much work I'd rather we finish it properly").
+The menus' order, the names and the keys are read from an installed WebStorm (2024.2.1); the rest is
+from IntelliJ's source, read on 2026-12-04. Claude's choices are open to change.
+
+- **Edit → Paste** is a submenu: Paste, Paste from History… (Ctrl+Shift+V, Ctrl+Shift+Insert) and Paste
+  as Plain Text (Ctrl+Alt+Shift+V). The editor's context menu has the last two under Copy / Paste
+  Special, not in a read-only editor. In a terminal Ctrl+Shift+V still pastes.
+- **What's kept:** the last 100 texts copied or cut in the window, newest first, each once, and what the
+  system's clipboard holds as the chooser opens. In memory alone: gone with the window. Never a
+  password field's.
+- **The chooser,** Choose Content to Paste: the texts over a preview. Enter, a double click or Paste
+  pastes those selected, joined by line breaks; a digit pastes that one; Delete takes them out.
+- **Paste as Plain Text** puts the text at the carets as it is: Prettier's on Paste doesn't format it.
+  Outside an editor it's Paste.
+- **Not yet:** Copy as Rich Text: Cerebro copies code as plain text alone.
 
 ## Changing keys on the Keymap page (2026-11-01)
 
@@ -2008,7 +2035,12 @@ below, other than following IntelliJ, are Claude's and open to change.
   dialogs; `Keymap.bindingsWith` gives the bindings other user bindings and keymap would.
 - **Mouse shortcuts** are listed with the keys, and Add Mouse Shortcut adds one, since "Mouse
   shortcuts in the keymaps" (2026-11-16).
-- **Not yet:** abbreviations; folding the list's groups; IntelliJ's Find Actions by
+- **Abbreviations** (added 2026-12-25; Claude's, open to change), as IntelliJ's: Add Abbreviation…
+  gives the command a word, shown after its shortcuts, and Remove Abbreviation takes it away. Typed in
+  full in Search Everywhere, in any case, it lists the command first: under Top Hit in All, at the
+  top of Actions. They're the same in every keymap (`cerebro.keymap.abbreviations`), and applied
+  with the page. The words are WebStorm's (its messages, 2024.2.1); Top Hit is from memory, a claim.
+- **Not yet:** folding the list's groups; IntelliJ's Find Actions by
   Shortcut (the search field matches shortcuts as text).
 
 ## Errors and warnings in the editor (2026-11-03)
@@ -2896,7 +2928,7 @@ branches pane, the Branch filter and Refresh; the other filters are left for lat
     the same page, copied. Last in Copy Path/Reference (`CopyFileReference`, after Path from
     Content Root), as "GitHub Repository URL", in the editor tab's menu and the Project view's; for
     the tab its menu's opened on, with the lines selected where it's the active editor's. Not yet
-    in the editor's Copy/Paste Special (Cerebro's menu hasn't it).
+    in the editor's Copy/Paste Special (in Cerebro's menu since 2026-12-25, without them).
 - **Create Patch…** (added 2026-11-13), as IntelliJ's (`CreatePatchFromChangesAction`,
   `CreatePatchCommitExecutor`, `CreatePatchConfigurationPanel`, `PatchWriter`, their words in
   `VcsBundle` and `IdeBundle`, read from its source): in a commit's menu after Copy Revision
@@ -6623,8 +6655,8 @@ then decide about it".
 - **Everything else waits for the end of phase 1:** every other backlog item and Not yet list is
   kept, not dropped, and Ido decides about each then. (Changed 2026-12-23, Ido: "I want you to continue
   working on WebStorm parity where you make the decisions": Claude picks from the Not yet lists, by
-  the test above, and decides.) Paste from History, half built, is parked on
-  its branch (`feat/paste-from-history`).
+  the test above, and decides.) Paste from History, half built and parked then, was finished on 2026-12-25, when Ido
+  chose to finish parity before phase 2 (its own decision).)
 - **Phase 2 takes Orca as its inspiration** (Ido): "for phase 2, orca is a great inspiration for
   the AI feature we'd like to support" (https://orca.dev/; backlog, "Features from Orca").
 - **Rejected:** going on through the Not yet lists item by item, which gives no end to phase 1 and
@@ -6790,7 +6822,7 @@ Keymap page didn't list them.
     stays, as IntelliJ's EditorImpl (`myKeepSelectionOnMousePress`). So the menu acts on the word
     clicked. The editor takes the press: Chromium's own let go of a selection pressed in
     (measured).
-- **Not yet:** the editor's context menu's items Cerebro lacks (Copy/Paste Special, Column
+- **Not yet:** the editor's context menu's items Cerebro lacks (Column
   Selection Mode, Generate, Run, Search the Web). A diff window has few
   commands of its own (Jump to Source), so not these; its editors' keys work as before.
 
@@ -7161,8 +7193,9 @@ The last of the Git menu's actions the decision "Fetch and Pull" left. From Inte
   recorded in Local History. "Rebase successful" says "Rebased <branch> on <base>" (HEAD when
   detached); at conflicts, the Conflicts dialog, then on, as Continue Rebase. A failure is "Rebase
   failed", git's words under it.
-- **Not yet:** --interactive (IntelliJ's interactive rebase dialog, which the Log's Interactively
-  Rebase from Here… opens: decision "Git → Reset HEAD…"); IntelliJ's checks before
+- **--interactive** (added 2026-12-25) opens the Log's interactive rebase dialog: decision "Git →
+  Reset HEAD…".
+- **Not yet:** IntelliJ's checks before
   starting (Rebase is not possible during a merge or a cherry-pick: git's own words say so now);
   several repositories' Git Root field.
 
@@ -7240,7 +7273,6 @@ The next of the Git menu's actions left by the decision "Fetch and Pull". From I
     says and puts them back after, Hard Reset loses them, Don't Reset leaves all as it was.
     IntelliJ's has the same buttons (a claim, from memory). The other modes don't ask: Soft and Mixed
     leave files as they are, and Hard says it loses them.
-  - **Not yet:** the radio buttons' mnemonics (Cerebro's dialogs have none yet).
 - **The Log's Undo Commit…** (added 2026-11-11), in the commit menu after Revert Commit, as
   IntelliJ's Git group (`GitUncommitAction`, `GitSingleCommitEditingAction`,
   `GitCommitEditingActionBase`, `GitProtectedBranches.kt`, read from its source). It's for HEAD's
@@ -7306,9 +7338,10 @@ run --to-stdin`; none there is fine). Drop Commit's too, a later commit left wit
   left as `Allow`); the first commit asked about.
   - **Claude's choice, open to change:** the Commit window, as Commit File… shows it, where
     IntelliJ opens its modal commit dialog (`CommitChangeListDialog`).
-  - **Not yet:** IntelliJ's "Commit and Rebase…" in that dialog, which rebases with the commits
-    marked for fixup or squash put in place, in its interactive rebase dialog (Interactively Rebase
-    from Here…, below).
+  - **"Commit and Rebase…"** (added 2026-12-25), IntelliJ's button in that dialog, beside Commit
+    and Push… while the message is still the one Fixup… or Squash Into… began: it commits, then
+    opens the interactive rebase's dialog (Interactively Rebase from Here…, below) from the commit
+    it's for, the commits marked for fixup or squash put in place.
 - **The Log's Drop Commit** (added 2026-11-13), in the commit menu after Squash Into…, as IntelliJ's
   (`GitDropLogAction`, `InMemoryRebaseOperations`, `GitInMemoryInteractiveRebaseProcess`,
   `GitObjectRepositoryExtensions`, read from its source). Off for a merge. Edit Commit Message…'s
@@ -7367,8 +7400,15 @@ run --to-stdin`; none there is fine). Drop Commit's too, a later commit left wit
     listed as git's rebase takes them (`git log --reverse --no-merges --topo-order`).
   - **Cerebro's, open to change:** Move Up and Move Down drawn as the diff's arrows; `update-ref`
     rows turned off (IntelliJ shows them).
-  - **Not yet:** the commit's details at the dialog's right; its context menu, with View Git
-    Commands; speed search in the list; the Rebase dialog's --interactive, which opens this list.
+  - **Added 2026-12-25** (Claude's from what's known of IntelliJ's, open to change; the words are
+    WebStorm's): the files and details of the commits selected at the dialog's right, as the Log
+    shows them; the rows' context menu, with the toolbar's actions and View Git Commands (the list
+    as git's given it); typing in the list finds a commit, the arrows then going between those
+    found; and the Rebase dialog's --interactive, which opens this list for the commits git's rebase
+    takes (without those the base has by another hash). There, commits marked for fixup, squash or
+    amend are put in place with --autosquash, or where git's `rebase.autoSquash` is set, as git puts
+    them. With no commits to rebase, IntelliJ's question, whether to put the branch at its base.
+    Not with --rebase-merges or --update-refs, whose rows the list hasn't.
 - **Undo in their notifications** (added 2026-11-13), as IntelliJ's (`GitCommitEditingNotifications`,
   `GitCommitEditingOperationResult.Complete`, GitBundle's words, read from its source): "Commit
   message changed" and "Dropped 1 commit" have Undo, which puts HEAD back where it was before the
@@ -7849,8 +7889,8 @@ rebase origin/x x`, conflicts as Rebase's, "Rebase successful" as Checkout and R
     they stay on, and git says why if they fail. Recent is empty then without an error: git can't
     read the reflog of a branch with no commit (measured, git 2.43: "your current branch 'main'
     does not have any commits yet"), which was logged as an error each time the popup opened.
-    **Not yet:** IntelliJ's description saying why ("Creating new branch is not possible before
-    the first commit."), which Cerebro's popups have nowhere to show.
+    A tooltip says why (added 2026-12-25; "Creating new branch is not possible before the first
+    commit.", IntelliJ's words).
   - **Its settings** (added 2026-11-13): a gear at the search field's end, as IntelliJ's
     (`Git.Branches.Popup.Settings`, read from its source: `AllIcons.General.Settings` in the new
     UI), opens a menu below it with Show Actions in Search Results, then Show Recent Branches and
@@ -7861,8 +7901,9 @@ rebase origin/x x`, conflicts as Rebase's, "Rebase successful" as Checkout and R
     it on with the popup open reads the tags again. The settings are kept with the pane's. The
     popup stays open while its menu is used: a click in a menu opened from it isn't outside it.
     The search field keeps the focus, so typing goes on there once the menu closes.
-    **Not yet:** Restore Popup Size from the same menu, and the filters that apply with more than one
-    repository. **Not planned** (2026-12-25): Group by Directory, which the branches pane has.
+    The popup is resized by its right and bottom edges (added 2026-12-25), and opens at that size
+    from then on, until the menu's Restore Popup Size.
+    **Not yet:** the filters that apply with more than one repository. **Not planned** (2026-12-25): Group by Directory, which the branches pane has.
   - **Tags** (added 2026-11-12), a Tags group after Remote, as IntelliJ's (`GitBranchesTreeModel`),
     while the Log's branches pane's Show Tags is on (IntelliJ's one setting for both); where they
     can't be read, the branches show without them. Favorites as the branches' (decision "Branches
@@ -7880,8 +7921,7 @@ origin refs/tags/v1:refs/tags/v1`, asking for a login as a push does, "Pushing�
     "Everything is up to date" (the remote has it there already), "Push rejected" with "Push to
     origin was rejected" (it has it elsewhere: git's "already exists"), or "Push failed" with git's
     words. The remotes are read with the branches; where they can't be, there's no Push to.
-    **Not yet:** IntelliJ's submenu from six remotes on; tags grouped by directory (the popup groups
-    nothing yet).
+    From six remotes on they're in a submenu, Push to, as IntelliJ's (added 2026-12-25).
   - **Checkout and Rebase onto Current** (added 2026-11-12), after New Branch from, as IntelliJ's
     (`GitCheckoutWithRebaseAction`, read from its source; its words "Checkout and Rebase onto
     'main'"): for a branch that isn't checked out here or in another worktree, not a tag. `git
@@ -8147,7 +8187,7 @@ operations): the first of the three. Words and behaviour from IntelliJ's source
 - **How the page knows what's under way:** it reads the active worktree's state every 2 seconds, as
   the window gets the focus, and after Cerebro's own git actions, so a merge started in the terminal
   shows (Cerebro's choice, open to change: IntelliJ watches `.git` for changes).
-- **Not yet:** Edit a rebase's todo (interactive rebase). (A cherry-pick's and revert's Abort:
+- **Not yet:** editing the todo of a rebase under way. (A cherry-pick's and revert's Abort:
   decision "Cherry-Pick".)
   (Merge… and Rebase…, which start one: their decisions.)
 

@@ -17,7 +17,7 @@ import { onCleanup } from '@cerebro-ide/jsx';
 import type { Tab } from '@cerebro-ide/layout';
 import { batch, computed, effect, signal, untracked, type Signal } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
-import { openDialog } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 import { notificationIcon, type NotificationAction } from '@cerebro-ide/ui-notifications';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
@@ -501,7 +501,7 @@ function TagsOption(props: { state: PushState }): Node {
             state.tags.set((event.currentTarget as HTMLInputElement).checked);
           }}
         />
-        Push tags:
+        {mnemonic('Push &tags:')}
       </label>
       <select
         class="playground-push__tag-mode"

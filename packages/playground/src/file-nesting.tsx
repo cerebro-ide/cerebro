@@ -5,7 +5,7 @@
 // level only: a child's own children go under its parent.
 
 import { signal } from '@cerebro-ide/reactive';
-import { openDialog } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 
 /** A parent's suffix, and its children's. */
 export interface NestingRule {
@@ -113,7 +113,7 @@ export function nestingDialog(now: Nesting): Promise<Nesting | undefined> {
               on.set((event.currentTarget as HTMLInputElement).checked);
             }}
           />
-          Show files with the same names as nested
+          {mnemonic('&Show files with the same names as nested')}
         </label>
         <p class="playground-nesting__note">
           A rule a line: a parent file’s suffix, then its children’s, as in “.ts: .js, .js.map”.

@@ -10,7 +10,7 @@
 
 import { signal, untracked } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
-import { openDialog } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 import { formatFileSize } from '@cerebro-ide/ui-image';
 import {
   EditorDocument,
@@ -659,17 +659,17 @@ export async function resolveConflicts(worktree: string, description?: string): 
                 disabled={none}
                 on:click={() => void accept('yours')}
               >
-                Accept Yours
+                {mnemonic('Accept &Yours')}
               </button>
               <button
                 class="cerebro-dialog__button"
                 disabled={none}
                 on:click={() => void accept('theirs')}
               >
-                Accept Theirs
+                {mnemonic('Accept &Theirs')}
               </button>
               <button class="cerebro-dialog__button" disabled={none} on:click={() => void merge()}>
-                Merge…
+                {mnemonic('&Merge…')}
               </button>
             </div>
           </div>

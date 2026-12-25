@@ -514,7 +514,7 @@ async function showSelection(services: MenuServices, target: Selection): Promise
       },
       accept: () => selected.peek() as Revision,
     },
-    cancelLabel: 'Close',
+    cancelLabel: '&Close',
     content: () => (
       <div class="playground-history">
         <Versions
@@ -635,7 +635,7 @@ async function showHistory(services: MenuServices, target: HistoryFile): Promise
       enabled: () => selected.get() !== undefined,
       accept: () => selected.peek() as Revision,
     },
-    cancelLabel: 'Close',
+    cancelLabel: '&Close',
     content: () => (
       <div class="playground-history">
         <div class="playground-history__found">

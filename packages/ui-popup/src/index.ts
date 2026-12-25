@@ -1,10 +1,12 @@
 export { fuzzyFilter, match, type Filterable, type Match } from './match.js';
 export {
+  highlighted,
   openPicker,
   type PickerHandle,
   type PickerItem,
   type PickerOptions,
   type PopupPosition,
+  type PopupSize,
 } from './popup.js';
 export type { Several } from './several.js';
 export {

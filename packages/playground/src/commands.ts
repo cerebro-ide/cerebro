@@ -32,11 +32,12 @@ import { terminalIn, type TerminalView } from '@cerebro-ide/ui-terminal';
 import { isTextField, setupEdit, target } from './edit.js';
 import { setupEditorActions, type Elsewhere } from './editor-actions.js';
 import { tidySelected } from './tidy-files.js';
+import { copyText, setupPasteHistory } from './paste-history.js';
 import { projectTarget } from './project.js';
 import { fileIcon } from './file-icons.js';
 import { fileStatusClass } from './file-status.js';
 import { icon } from './icons.js';
-import { keymapPage, userKeymaps } from './keymap-page.js';
+import { abbreviations, keymapPage, userKeymaps } from './keymap-page.js';
 import { pluginsPage } from './plugins-page.js';
 import { keymapPlatform, PRESETS } from './keymaps.js';
 import { findSettings, type SettingPlace } from './find-setting.js';
@@ -221,7 +222,9 @@ export function setupCommands(
       .filter((c) => !EVERYWHERE.has(c.id) && commands.isEnabled(c.id))
       .map((c): Result => {
         const key = keymap.shortcutsFor(c.id)[0];
+        const words = abbreviations.get()[c.id];
         return {
+          ...(words === undefined ? {} : { abbreviations: words }),
           label: displayText(c.text?.(undefined) ?? c.label, c.dialog),
           group: 'Actions',
           ...(key === undefined ? {} : { shortcut: formatSequence(key, platform) }),
@@ -466,7 +469,7 @@ export function setupCommands(
       id,
       label,
       enabled: (c?: TabContext) => copyOf(text, c) !== undefined,
-      run: (c) => navigator.clipboard.writeText(copyOf(text, c) as string),
+      run: (c) => copyText(copyOf(text, c) as string),
     });
   }
   commands.register({
@@ -564,6 +567,7 @@ export function setupCommands(
     run: () => undefined,
   });
   setupEdit(commands);
+  setupPasteHistory(commands, platform);
   setupEditorActions(commands, menus, {
     format: tidySelected('format'),
     findUsages: navigation.fileUsages,
@@ -575,12 +579,21 @@ export function setupCommands(
       },
     },
   });
-  for (const id of ['undo', 'redo', 'cut', 'copy', 'paste']) {
+  for (const id of ['undo', 'redo', 'cut', 'copy']) {
     menus.contribute({
       menu: 'main/edit',
       item: { command: `edit.${id}` },
       group: id === 'undo' || id === 'redo' ? 'a' : 'b',
     });
+  }
+  // IntelliJ's `PasteGroup`: Paste, Paste from History and Paste as Plain Text.
+  menus.contribute({
+    menu: 'main/edit',
+    item: { submenu: 'main/edit/paste', label: 'Paste' },
+    group: 'b',
+  });
+  for (const id of ['paste', 'pasteFromHistory', 'pastePlain']) {
+    menus.contribute({ menu: 'main/edit/paste', item: { command: `edit.${id}` } });
   }
   // In IntelliJ's EditSmartGroup, after Find.
   for (const id of ['duplicate', 'sortLines', 'reverseLines']) {

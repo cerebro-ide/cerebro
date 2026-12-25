@@ -32,7 +32,7 @@ import {
   type Disposable,
   type Signal,
 } from '@cerebro-ide/reactive';
-import { openDialog } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 import { openContextMenu, openMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
@@ -341,6 +341,8 @@ interface Changes {
   amend: Signal<boolean>;
   /** Who the next commit is by, `Name <email>`; empty for the user git commits as. */
   author: Signal<string>;
+  /** Commit and Rebase…, for the message Fixup… or Squash Into… began. */
+  rebase: Signal<{ message: string; run: () => Promise<void> } | undefined>;
   /** Amend's message, and the one it replaced: put back if Amend is turned off before an edit. */
   amended: { before: string; message: string } | undefined;
   /** What the last Commit's checks found, for which it didn't: the next one does, if it's the same. */
@@ -444,9 +446,14 @@ export function nothingToCommit(worktree: string): boolean {
 /**
  * The Commit window shown with a worktree's active changelist going in and `message` as the commit's,
  * as IntelliJ's Fixup… and Squash Into… show its commit dialog (`GitAutoSquashCommitAction`);
- * IntelliJ's "Nothing to Commit" where there are none (`showNothingToCommitMessage`).
+ * IntelliJ's "Nothing to Commit" where there are none (`showNothingToCommitMessage`). `rebase` is
+ * what its Commit and Rebase… does after the commit.
  */
-export function commitWithMessage(worktree: string, message: string): Promise<void> {
+export function commitWithMessage(
+  worktree: string,
+  message: string,
+  rebase: () => Promise<void>,
+): Promise<void> {
   return toCommit(worktree, (changes) => {
     if (nothingIn(changes)) {
       openDialog({
@@ -460,6 +467,7 @@ export function commitWithMessage(worktree: string, message: string): Promise<vo
       changes.included.clear();
       changes.excluded.clear();
       changes.message.set(message);
+      changes.rebase.set({ message, run: rebase });
     });
     return true;
   });
@@ -684,6 +692,7 @@ function made(worktree: string): Changes {
       message,
       amend: signal(false),
       author: signal(''),
+      rebase: signal<{ message: string; run: () => Promise<void> } | undefined>(undefined),
       amended: undefined,
       found: signal<readonly Finding[]>([]),
       refresh: (force = false) => (latestRead = read(force)),
@@ -1218,6 +1227,7 @@ async function commit(changes: Changes): Promise<boolean> {
       changes.amend.set(false);
       // For the one commit: the next is the user's own again.
       changes.author.set('');
+      changes.rebase.set(undefined);
       changes.amended = undefined;
       changes.found.set([]);
     });
@@ -1249,6 +1259,18 @@ async function commitAndPush(changes: Changes): Promise<void> {
 }
 
 /**
+ * What Commit and Rebase… does, while the message is still one that Fixup… or Squash Into… began:
+ * for another commit's message, there's nothing to put in place.
+ */
+function rebaseOf(changes: Changes): (() => Promise<void>) | undefined {
+  const rebase = changes.rebase.get();
+  if (!rebase || changes.amend.get() || !changes.message.get().startsWith(rebase.message)) {
+    return undefined;
+  }
+  return rebase.run;
+}
+
+/**
  * Turns Amend on or off, as IntelliJ's: on, the last commit's message replaces the one being
  * written; off, that one comes back, unless the message was edited since.
  */
@@ -1272,6 +1294,21 @@ async function flipAmend(changes: Changes): Promise<void> {
   changes.amended = { before, message: last };
   changes.message.set(last);
   messageField()?.focus();
+}
+
+/**
+ * Makes a changelist active: the message being written stays with the list it was for, and this
+ * one's takes its place. A merge's message stays, as it's for whatever's committed; so does the one
+ * being amended, the list's coming back with Amend off.
+ */
+function activateList(changes: Changes, id: number): void {
+  const { amended, lists, message } = changes;
+  const merging = message.peek() === stateOf(changes.path).message;
+  const next = lists.activate(id, merging ? '' : (amended?.before ?? message.peek()));
+  if (merging) return;
+  saveDraft(changes.path, next);
+  if (amended) amended.before = next;
+  else message.set(next);
 }
 
 /** The Commit window's commands, shortcuts and menus. */
@@ -1451,6 +1488,9 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
       lists: changes.lists,
       list: more.length === 0 ? list : undefined,
       files: rollbackable(changes).map((change) => change.path),
+      activate: (id) => {
+        activateList(changes, id);
+      },
       changed: () => changes.refresh(true),
     };
   });
@@ -2196,7 +2236,7 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
     const deleteAdded = signal(false);
     const confirmed = await openDialog<true>({
       title: 'Rollback Changes',
-      ok: { label: 'Rollback', accept: () => true },
+      ok: { label: '&Rollback', accept: () => true },
       width: 480,
       content: () => (
         <div class="playground-rollback">
@@ -2215,7 +2255,7 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
                   deleteAdded.set((event.currentTarget as HTMLInputElement).checked);
                 }}
               />
-              Delete local copies of added files
+              {mnemonic('&Delete local copies of added files')}
             </label>
           ) : null}
         </div>
@@ -2717,6 +2757,22 @@ function CommitPanel(props: { changes: Changes; services: MenuServices }): Node 
         >
           {() => (changes.amend.get() ? 'Amend Commit and Push…' : 'Commit and Push…')}
         </button>
+        {() => {
+          const rebase = rebaseOf(changes);
+          return rebase === undefined ? null : (
+            <button
+              type="button"
+              class="cerebro-dialog__button"
+              disabled={() => committing.get()}
+              on:click={() => {
+                // It says itself what goes wrong.
+                void commit(changes).then((committed) => (committed ? rebase() : undefined));
+              }}
+            >
+              Commit and Rebase…
+            </button>
+          );
+        }}
       </div>
     </div>
   );

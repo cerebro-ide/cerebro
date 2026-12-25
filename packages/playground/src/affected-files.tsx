@@ -43,7 +43,7 @@ export function setupAffectedFiles(
       await openDialog({
         title: `Paths Affected in Revision ${commit.hash.slice(0, 8)}`,
         width: 700,
-        cancelLabel: 'Close',
+        cancelLabel: '&Close',
         content: () => (
           <div class="playground-affected">
             <CommitFiles

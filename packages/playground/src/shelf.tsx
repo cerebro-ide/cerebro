@@ -14,7 +14,7 @@ import { formatSequence } from '@cerebro-ide/commands';
 import type { Environment, Tab } from '@cerebro-ide/layout';
 import { onCleanup, type Child } from '@cerebro-ide/jsx';
 import { computed, ObservableMap, signal, untracked, type Signal } from '@cerebro-ide/reactive';
-import { openDialog } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 import { ToolTabs } from '@cerebro-ide/ui-layout';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
@@ -1004,7 +1004,7 @@ async function stash(): Promise<void> {
           value.set((event.currentTarget as HTMLInputElement).checked);
         }}
       />
-      {label}
+      {mnemonic(label)}
     </label>
   );
   const agreed = await openDialog<true>({
@@ -1014,7 +1014,7 @@ async function stash(): Promise<void> {
     content: () => (
       <div class="playground-rollback">
         <label class="playground-shelf__field">
-          Message:
+          {mnemonic('&Message:')}
           <input
             type="text"
             class="playground-shelf__message-field"
@@ -1024,7 +1024,7 @@ async function stash(): Promise<void> {
             }}
           />
         </label>
-        {option('Keep index', keepIndex)}
+        {option('Keep &index', keepIndex)}
         {option('Include untracked', includeUntracked)}
       </div>
     ),
@@ -1150,7 +1150,7 @@ async function viewStash(path: string, stash: Stash, open: ShelfSetup['openOver'
   await openDialog({
     title: stash.ref,
     width: 560,
-    cancelLabel: 'Close',
+    cancelLabel: '&Close',
     content: () => (
       <div class="playground-unstash__view">
         <TreeView
@@ -1229,7 +1229,7 @@ async function unstash(openOver: ShelfSetup['openOver']): Promise<void> {
           value.set((event.currentTarget as HTMLInputElement).checked);
         }}
       />
-      {label}
+      {mnemonic(label)}
     </label>
   );
   const chosen = await openDialog<true>({
@@ -1275,7 +1275,7 @@ async function unstash(openOver: ShelfSetup['openOver']): Promise<void> {
                 void viewStash(path, selected() as Stash, openOver);
               }}
             >
-              View
+              {mnemonic('&View')}
             </button>
             <button
               type="button"
@@ -1286,7 +1286,7 @@ async function unstash(openOver: ShelfSetup['openOver']): Promise<void> {
                 void drop();
               }}
             >
-              Drop
+              {mnemonic('&Drop')}
             </button>
             <button
               type="button"
@@ -1297,16 +1297,16 @@ async function unstash(openOver: ShelfSetup['openOver']): Promise<void> {
                 void clear();
               }}
             >
-              Clear
+              {mnemonic('&Clear')}
             </button>
           </div>
         </div>
         <div class="playground-unstash__options">
-          {checkbox('Pop stash', pop)}
-          {checkbox('Reinstate index', reinstateIndex)}
+          {checkbox('&Pop stash', pop)}
+          {checkbox('Reinstate &index', reinstateIndex)}
         </div>
         <label class="cerebro-dialog-field">
-          <span class="cerebro-dialog-field__label">As new branch:</span>
+          <span class="cerebro-dialog-field__label">{mnemonic('As new &branch:')}</span>
           <input
             class={() =>
               error() === undefined

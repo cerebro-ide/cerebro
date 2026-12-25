@@ -127,6 +127,36 @@
   overflow-y: auto;
 }
 
+/* Resized by the user: the list takes what the rest leaves. */
+.cerebro-popup--sized .cerebro-popup__list {
+  max-height: none;
+}
+
+/* The edges it's resized by. */
+.cerebro-popup__grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}
+
+.cerebro-popup__grip--right {
+  top: 0;
+  width: 4px;
+  cursor: ew-resize;
+}
+
+.cerebro-popup__grip--bottom {
+  left: 0;
+  height: 4px;
+  cursor: ns-resize;
+}
+
+.cerebro-popup__grip--corner {
+  width: 10px;
+  height: 10px;
+  cursor: nwse-resize;
+}
+
 .cerebro-popup__group {
   padding: 6px 8px 2px;
   color: var(--cerebro-text-muted);

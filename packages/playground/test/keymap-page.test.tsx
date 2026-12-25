@@ -3,7 +3,13 @@ import { render } from '@cerebro-ide/jsx';
 import { signal } from '@cerebro-ide/reactive';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { keymapPage, loadUserKeymaps, userKeymaps } from '../src/keymap-page.js';
+import {
+  abbreviations,
+  keymapPage,
+  loadAbbreviations,
+  loadUserKeymaps,
+  userKeymaps,
+} from '../src/keymap-page.js';
 
 const STORAGE_KEY = 'cerebro.keymap.user';
 let dispose: (() => void) | undefined;
@@ -14,6 +20,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
   userKeymaps.set({});
+  abbreviations.set({});
 });
 
 /** The Keymap page, with Close Tab in the menus, showing the keymap `chosen()` names. */
@@ -88,6 +95,24 @@ describe('the Keymap page', () => {
     });
     chosen.set('intellij');
     await expect.poll(keys).toBe('');
+  });
+
+  it('keeps the abbreviations, the same in every keymap, on Apply', async () => {
+    const custom = page(() => 'intellij');
+    await userEvent.click(document.querySelector('[data-command="editor.close"]') as HTMLElement);
+    await userEvent.click(
+      [...document.querySelectorAll('button')].find(
+        (b) => b.textContent === 'Add Abbreviation…',
+      ) as HTMLElement,
+    );
+    await userEvent.keyboard('ct{Enter}');
+    await expect.poll(keys).toBe('Ctrl+F4, ct');
+    expect(custom.changed()).toBe(true);
+    expect(abbreviations.get()).toEqual({});
+    custom.apply();
+    expect(custom.changed()).toBe(false);
+    expect(abbreviations.get()).toEqual({ 'editor.close': ['ct'] });
+    expect(loadAbbreviations()).toEqual({ 'editor.close': ['ct'] });
   });
 
   it('still applies the keys when they can’t be saved', async () => {

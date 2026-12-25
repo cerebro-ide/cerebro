@@ -2,8 +2,12 @@
 // more actions. The dialog's OK has one (the Push dialog's Force Push), and so may anything else
 // (the Interactive Rebase dialog's Squash, with Fixup).
 
+import { parseLabel } from '@cerebro-ide/commands';
 import type { Child } from '@cerebro-ide/jsx';
 import { signal } from '@cerebro-ide/reactive';
+
+/** A label without its mnemonic, which the list doesn't answer to. */
+const displayed = (label: string) => parseLabel(label).text;
 
 /** An action the arrow lists. */
 export interface OptionItem {
@@ -119,7 +123,7 @@ export function optionButton(
                     choose(item);
                   }}
                 >
-                  {item.label}
+                  {displayed(item.label)}
                 </li>
               ))
             }

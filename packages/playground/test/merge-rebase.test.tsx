@@ -4,7 +4,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { userEvent } from 'vitest/browser';
 import { setupConflicts } from '../src/conflicts.js';
 import { useProjects, workspace } from '../src/environments.js';
+import { setupInteractiveRebase } from '../src/interactive-rebase.js';
 import { setupMergeRebase } from '../src/merge-rebase.js';
+import { setupRebase } from '../src/rebase.js';
 import { notifications } from '../src/notifications.js';
 import { readState } from '../src/repository-state.js';
 import {
@@ -105,6 +107,8 @@ beforeAll(() => {
   useProjects([repository(), project('/s', undefined)]);
   setupConflicts(services);
   setupMergeRebase(services);
+  setupRebase(services);
+  setupInteractiveRebase(services, () => undefined);
 });
 
 beforeEach(() => {
@@ -657,6 +661,68 @@ describe('Rebase…', () => {
     ]);
     // The new base is the one kept.
     expect((await open()).field('Base').value).toBe('main');
+  });
+
+  it('lists the commits first with --interactive, those marked in place when git is set so', async () => {
+    const rows = () =>
+      [...document.querySelectorAll('.playground-rebase__subject')].map((s) => s.textContent);
+    const commit = (hash: string, message: string) => ({ hash, subject: message, message });
+    host.answers['git.rebaseCommits'] = () => [
+      commit('aaaa1111', 'One'),
+      commit('bbbb2222', 'Two'),
+      commit('cccc3333', 'fixup! One'),
+    ];
+    host.answers['git.commits'] = () => [];
+    host.answers['git.interactiveRebase'] = () => 'done';
+    let set = true;
+    host.answers['git.autoSquashes'] = () => set;
+    const { done, type, choose, chips } = await open();
+    await type('Base', 'main');
+    await choose('Edit commits before rebasing');
+    expect(chips()).toEqual(['--interactive']);
+    await press('Rebase');
+    await expect.poll(rows).toEqual(['One', 'fixup! One', 'Two']);
+    await press('Start Rebasing');
+    await done;
+    const from = { path: '/r/feature', options: [], upstream: 'main' };
+    expect(host.params('git.rebaseCommits')).toEqual([from]);
+    expect(host.params('git.interactiveRebase')).toEqual([
+      {
+        ...from,
+        expected: ['aaaa1111', 'bbbb2222', 'cccc3333'],
+        entries: [
+          { action: 'pick', hash: 'aaaa1111' },
+          { action: 'fixup', hash: 'cccc3333' },
+          { action: 'pick', hash: 'bbbb2222' },
+        ],
+      },
+    ]);
+    expect(host.params('git.rebase')).toEqual([]);
+    expect(last()).toMatchObject({ content: 'Rebased feature on main' });
+    // Not set so: as they are, but with --autosquash; never with --no-autosquash.
+    set = false;
+    for (const [option, order] of [
+      [undefined, ['One', 'Two', 'fixup! One']],
+      ['Auto-squash commits marked for fixup or squash', ['One', 'fixup! One', 'Two']],
+    ] as const) {
+      const again = await open();
+      if (option !== undefined) await again.choose(option);
+      await press('Rebase');
+      await expect.poll(rows).toEqual(order);
+      await press('Cancel');
+      await again.done;
+    }
+    set = true;
+    const { choose: change, done: end } = await open();
+    await change(
+      'Auto-squash commits marked for fixup or squash',
+      'Override the Git config setting to disable automatic squashing',
+    );
+    await press('Rebase');
+    await expect.poll(rows).toEqual(['One', 'Two', 'fixup! One']);
+    await press('Cancel');
+    await end;
+    localStorage.clear();
   });
 
   it('rebases from the root, another branch, with the options chosen', async () => {

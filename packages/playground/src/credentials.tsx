@@ -16,7 +16,7 @@
 // Silent prompts (the host's checks of a remote) take only what's kept.
 
 import { effect, signal } from '@cerebro-ide/reactive';
-import { openDialog } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 import { projects } from './environments.js';
 import { globalSettings, save } from './settings.js';
 
@@ -281,7 +281,7 @@ function loginDialog(
     first: boolean,
   ) => (
     <label class="playground-form__row">
-      <span>{label}</span>
+      <span>{mnemonic(label)}</span>
       <input
         class={() =>
           error.get() === undefined
@@ -329,7 +329,7 @@ function loginDialog(
     title: `Log In to ${url.replace(/^[a-z]+:\/\//i, '')}`,
     width: 420,
     ok: {
-      label: 'Log In',
+      label: '&Log In',
       check: () => {
         if (useHelper.peek()) return Promise.resolve(true);
         if (login.peek() === '') loginError.set('Username cannot be empty');
@@ -344,8 +344,8 @@ function loginDialog(
     content: () => (
       <div class="playground-form">
         {helper ? choice('Enter credentials', false) : null}
-        {field('Username:', login, loginError, 'text', loginFirst)}
-        {field('Password:', password, passwordError, 'password', !loginFirst)}
+        {field('&Username:', login, loginError, 'text', loginFirst)}
+        {field('&Password:', password, passwordError, 'password', !loginFirst)}
         <label class="playground-form__check">
           <input
             type="checkbox"
@@ -355,7 +355,7 @@ function loginDialog(
               remember.set((event.currentTarget as HTMLInputElement).checked);
             }}
           />
-          Remember
+          {mnemonic('&Remember')}
         </label>
         {helper ? choice('Use credentials helper', true) : null}
       </div>
@@ -407,7 +407,7 @@ function passwordDialog(
                 remember.set((event.currentTarget as HTMLInputElement).checked);
               }}
             />
-            Remember
+            {mnemonic('&Remember')}
           </label>
         ) : null}
       </div>
@@ -421,8 +421,8 @@ async function confirm(question: string): Promise<boolean> {
   const yes = await openDialog<true>({
     title: 'SSH Confirmation',
     width: 520,
-    ok: { label: 'Yes', accept: () => true },
-    cancelLabel: 'No',
+    ok: { label: '&Yes', accept: () => true },
+    cancelLabel: '&No',
     content: () => <p class="playground-ssh-question">{message}</p>,
   }).result;
   return yes === true;

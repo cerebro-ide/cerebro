@@ -5,7 +5,7 @@
 // commit menu's New Tag… (`GitCreateTagAction`): a name asked for, the commit tagged with it.
 
 import { signal } from '@cerebro-ide/reactive';
-import { openDialog, prompt } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog, prompt } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { saveBeforeGit } from './documents.js';
 import { active, hostFor, type Host } from './environments.js';
@@ -63,7 +63,7 @@ function tagDialog(
       <div class="playground-form">
         {currentBranchRow(worktree)}
         <label class="playground-form__row">
-          <span>Tag Name:</span>
+          <span>{mnemonic('Tag &Name:')}</span>
           <input
             class="cerebro-dialog-field__input"
             type="text"
@@ -93,11 +93,11 @@ function tagDialog(
               force.set((event.currentTarget as HTMLInputElement).checked);
             }}
           />
-          Force
+          {mnemonic('&Force')}
         </label>
         {commit.row()}
         <label class="playground-form__row playground-tag__message">
-          <span>Message:</span>
+          <span>{mnemonic('&Message:')}</span>
           {withTypos(
             (
               <textarea

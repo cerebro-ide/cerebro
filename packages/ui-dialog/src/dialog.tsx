@@ -11,10 +11,11 @@
 
 import { type Child, focusedElement, render } from '@cerebro-ide/jsx';
 import { signal } from '@cerebro-ide/reactive';
+import { mnemonic, pressMnemonic } from './mnemonic.js';
 import { optionButton } from './option-button.js';
 
 export interface DialogOk<T> {
-  /** Default: OK. Read reactively, given as a function: IntelliJ's Unstash's says what it does. */
+  /** Default: OK. `&` marks its mnemonic, as in every button's label. Read reactively, given as a function: IntelliJ's Unstash's says what it does. */
   label?: string | (() => string);
   /** Read reactively: the OK button is disabled, and Enter does nothing, while this is false. */
   enabled?: () => boolean;
@@ -102,11 +103,15 @@ class Dialog<T> implements DialogHandle<T> {
   private readonly element: HTMLElement;
   private readonly restoreFocus: HTMLElement;
   private readonly dispose: () => void;
+  private readonly platform: 'mac' | 'other';
+  /** While Alt is held, the mnemonics are underlined. */
+  private readonly alt = signal(false);
   /** OK and its options. */
   private readonly actions: DialogOption<T>[];
 
   constructor(private readonly options: DialogOptions<T>) {
     const { ok } = options;
+    this.platform = options.platform ?? (navigator.platform.includes('Mac') ? 'mac' : 'other');
     this.actions = ok ? [{ ...ok, label: ok.label ?? 'OK' }, ...(ok.options ?? [])] : [];
     this.result = new Promise((resolve) => {
       this.resolve = resolve;
@@ -128,6 +133,8 @@ class Dialog<T> implements DialogHandle<T> {
     this.center();
     window.addEventListener('resize', this.onResize);
     window.addEventListener('keydown', this.onStrayKey, true);
+    window.addEventListener('keyup', this.onAltUp, true);
+    window.addEventListener('blur', this.onAltUp);
     stack.push(this as Dialog<unknown>);
     this.focusFirst();
   }
@@ -137,6 +144,8 @@ class Dialog<T> implements DialogHandle<T> {
     this.open = false;
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('keydown', this.onStrayKey, true);
+    window.removeEventListener('keyup', this.onAltUp, true);
+    window.removeEventListener('blur', this.onAltUp);
     stack.splice(stack.indexOf(this as Dialog<unknown>), 1);
     this.dispose();
     this.layer.remove();
@@ -158,7 +167,6 @@ class Dialog<T> implements DialogHandle<T> {
 
   /** While an action's check runs. */
   private readonly checking = signal(false);
-  /** Whether OK's options are listed. */
 
   /** What the OK button does: the first action enabled, else OK. Read reactively. */
   private current(): DialogOption<T> | undefined {
@@ -238,6 +246,10 @@ class Dialog<T> implements DialogHandle<T> {
     // Keys stay in the dialog: the app's shortcuts don't run behind it.
     event.stopPropagation();
     if (event.isComposing) return;
+    if (this.platform === 'other') {
+      if (event.key === 'Alt') this.alt.set(true);
+      else if (pressMnemonic(this.element, event)) event.preventDefault();
+    }
     const target = event.target as HTMLElement;
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -270,6 +282,11 @@ class Dialog<T> implements DialogHandle<T> {
     if (stack.at(-1) === this && document.activeElement === document.body) this.onKey(event);
   };
 
+  /** Alt let go, or the window left with it held (Alt+Tab). */
+  private readonly onAltUp = (event: Event) => {
+    if (event.type === 'blur' || (event as KeyboardEvent).key === 'Alt') this.alt.set(false);
+  };
+
   private readonly onDragStart = (down: PointerEvent) => {
     if (down.button !== 0 || (down.target as Element).closest('button')) return;
     down.preventDefault();
@@ -293,8 +310,6 @@ class Dialog<T> implements DialogHandle<T> {
   private view(): Child {
     const { options } = this;
     const { ok } = options;
-    const platform =
-      options.platform ?? (navigator.platform.includes('Mac') ? 'mac' : ('other' as const));
     const okButton = ok ? (
       <button
         type="button"
@@ -305,7 +320,7 @@ class Dialog<T> implements DialogHandle<T> {
           this.accept();
         }}
       >
-        {() => textOf((this.current() as DialogOption<T>).label)}
+        {() => mnemonic(textOf((this.current() as DialogOption<T>).label))}
       </button>
     ) : null;
     const { apply } = options;
@@ -318,7 +333,7 @@ class Dialog<T> implements DialogHandle<T> {
           apply.run();
         }}
       >
-        Apply
+        {mnemonic('&Apply')}
       </button>
     ) : null;
     const cancelButton = (
@@ -329,7 +344,7 @@ class Dialog<T> implements DialogHandle<T> {
           this.cancel();
         }}
       >
-        {options.cancelLabel ?? (ok ? 'Cancel' : 'Close')}
+        {mnemonic(options.cancelLabel ?? (ok ? 'Cancel' : '&Close'))}
       </button>
     );
     const choices = (options.choices ?? []).map((choice) => (
@@ -340,13 +355,15 @@ class Dialog<T> implements DialogHandle<T> {
           this.close(choice.accept());
         }}
       >
-        {choice.label}
+        {mnemonic(choice.label)}
       </button>
     ));
     const titleId = `cerebro-dialog-title-${String(++dialogs)}`;
     return (
       <div
-        class="cerebro-dialog"
+        class={() =>
+          this.alt.get() ? 'cerebro-dialog cerebro-dialog--mnemonics' : 'cerebro-dialog'
+        }
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -378,7 +395,7 @@ class Dialog<T> implements DialogHandle<T> {
         <div class="cerebro-dialog__content">{options.content(this)}</div>
         <div class="cerebro-dialog__buttons">
           {options.footer ? <div class="cerebro-dialog__footer">{options.footer()}</div> : null}
-          {platform === 'mac'
+          {this.platform === 'mac'
             ? [cancelButton, applyButton, ...choices.reverse(), this.withOptions(okButton)]
             : [this.withOptions(okButton), ...choices, cancelButton, applyButton]}
         </div>

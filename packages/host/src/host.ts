@@ -143,7 +143,13 @@ import { createPatch, writePatch, zippedRange } from './patch.js';
 import { protectedBranchHolding } from './protected-branches.js';
 import { resetHead, undoCommit } from './reset.js';
 import { drop, editCheck, reword, squash, undoEdit, type Editing } from './commit-editing.js';
-import { interactiveRebase, rebaseCommits, type RebaseEntry } from './interactive-rebase.js';
+import {
+  autoSquashes,
+  interactiveRebase,
+  rebaseCommits,
+  type RebaseEntry,
+  type RebaseFrom,
+} from './interactive-rebase.js';
 import {
   abortOperation,
   acceptSide,
@@ -1402,13 +1408,33 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
       squash(worktree, hashes, message, head, git),
     );
   });
-  // The Log's Interactive Rebase from Here…: the commits for its dialog, then the rebase.
+  /** What Git → Rebase… chose. */
+  const rebaseParamsOf = (params: unknown): RebaseParams => {
+    const p = params as { onto?: unknown; upstream?: unknown; branch?: unknown };
+    const given = (value: unknown) =>
+      typeof value === 'string' && value !== '' ? value : undefined;
+    const onto = given(p.onto);
+    const upstream = given(p.upstream);
+    const branch = given(p.branch);
+    return {
+      options: chosen(params, REBASE_OPTIONS) as RebaseParams['options'],
+      ...(onto === undefined ? {} : { onto }),
+      ...(upstream === undefined ? {} : { upstream }),
+      ...(branch === undefined ? {} : { branch }),
+    };
+  };
+  /** What an interactive rebase takes: from the Log's commit, or what Git → Rebase… chose. */
+  const rebaseFrom = (params: unknown): RebaseFrom =>
+    (params as { hash?: unknown }).hash === undefined ? rebaseParamsOf(params) : hashOf(params);
+  // The Log's Interactive Rebase from Here… and Git → Rebase…'s --interactive: the commits for
+  // their dialog, then the rebase.
   connection.onRequest('git.rebaseCommits', (params) =>
-    rebaseCommits(text(params, 'path'), hashOf(params), git),
+    rebaseCommits(text(params, 'path'), rebaseFrom(params), git),
   );
+  connection.onRequest('git.autoSquashes', (params) => autoSquashes(text(params, 'path'), git));
   connection.onRequest('git.interactiveRebase', (params) => {
     const worktree = text(params, 'path');
-    const hash = hashOf(params);
+    const from = rebaseFrom(params);
     const p = params as { expected?: unknown; entries?: unknown };
     const hashes = (list: unknown) =>
       Array.isArray(list) &&
@@ -1434,7 +1460,7 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
     return recording(worktree, 'Interactive Rebase', git, () =>
       interactiveRebase(
         worktree,
-        hash,
+        from,
         p.expected as string[],
         entries as RebaseEntry[],
         rebaseEditor,
@@ -1660,19 +1686,8 @@ export function serveOn(connection: Connection, options: HostOptions): () => Pro
   // Git → Rebase…, recorded as IntelliJ's Rebase onto.
   connection.onRequest('git.rebase', (params) => {
     const worktree = text(params, 'path');
-    const p = params as { onto?: unknown; upstream?: unknown; branch?: unknown };
-    const given = (value: unknown) =>
-      typeof value === 'string' && value !== '' ? value : undefined;
-    const onto = given(p.onto);
-    const upstream = given(p.upstream);
-    const branch = given(p.branch);
-    const rebaseParams = {
-      options: chosen(params, REBASE_OPTIONS) as RebaseParams['options'],
-      ...(onto === undefined ? {} : { onto }),
-      ...(upstream === undefined ? {} : { upstream }),
-      ...(branch === undefined ? {} : { branch }),
-    };
-    const base = onto ?? upstream ?? 'its root';
+    const rebaseParams = rebaseParamsOf(params);
+    const base = rebaseParams.onto ?? rebaseParams.upstream ?? 'its root';
     return recording(worktree, `Rebase onto ${base}`, git, () =>
       rebase(worktree, rebaseParams, git),
     );

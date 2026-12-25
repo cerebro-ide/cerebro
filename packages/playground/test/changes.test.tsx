@@ -6,6 +6,7 @@ import { openMenu, visibleEntries, type MenuServices } from '@cerebro-ide/ui-men
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { setupAnnotateFile } from '../src/annotate-file.js';
+import { setupInteractiveRebase } from '../src/interactive-rebase.js';
 import { setupCommitEditing } from '../src/commit-editing.js';
 import {
   AgentChangesView,
@@ -275,6 +276,7 @@ beforeAll(() => {
     revealed++;
   });
   setupCommitEditing(services);
+  setupInteractiveRebase(services, () => undefined);
 });
 
 /** Each test's own worktree, in the project: the window keeps each one's changes, as left. */
@@ -1008,6 +1010,44 @@ describe('the Log’s Fixup… and Squash Into…, through the Commit window', (
       { path: wt, hash: 'abc1234def5678', editing: 'fixup' },
       { path: wt, hash: 'abc1234def5678', editing: 'squash' },
     ]);
+  });
+
+  it('offer Commit and Rebase… for the message they began: the commits after, in place', async () => {
+    await changesView();
+    const button = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('.playground-commit__buttons button')].find(
+        (b) => b.textContent === 'Commit and Rebase…',
+      );
+    expect(button()).toBeUndefined();
+    await commands.get('log.fixup')?.run(at());
+    await expect.poll(button).toBeDefined();
+    // Another message isn't for that commit.
+    await userEvent.clear(message() as HTMLElement);
+    expect(button()).toBeUndefined();
+    await userEvent.type(message() as HTMLElement, 'fixup! Fix the thing');
+    // Not committed: nothing rebased.
+    git.failing = 'git.commit';
+    await userEvent.click(button() as HTMLElement);
+    await expect.poll(() => notifications.all.get(0)?.title).toBe('Commit failed with error');
+    expect(host.params('git.rebaseCommits')).toEqual([]);
+    git.failing = undefined;
+    const todo = (hash: string, subject: string) => ({ hash, subject, message: subject });
+    host.answers['git.rebaseCommits'] = () => [
+      todo('abc1234def5678', 'Fix the thing'),
+      todo('bbbb2222', 'Another'),
+      todo('cccc3333', 'fixup! Fix the thing'),
+    ];
+    host.answers['git.commits'] = () => [];
+    await userEvent.click(button() as HTMLElement);
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll('.playground-rebase__subject')].map((s) => s.textContent),
+      )
+      .toEqual(['Fix the thing', 'fixup! Fix the thing', 'Another']);
+    expect(host.params('git.rebaseCommits')).toEqual([{ path: wt, hash: 'abc1234def5678' }]);
+    await press('Cancel');
+    // Committed: the next message is its own.
+    expect(button()).toBeUndefined();
   });
 
   it('are off with nothing to commit, and say so if it’s gone by then', async () => {
@@ -1955,6 +1995,33 @@ describe('changelists', () => {
     expect(new Changelists(wt).all.map((list) => list.name)).toEqual(['Agent’s', 'Changes']);
   });
 
+  it('have a commit message each, the active one’s in the field', async () => {
+    await two();
+    const field = () =>
+      document.querySelector('.playground-commit__message') as HTMLTextAreaElement;
+    const activate = async (key: string) => {
+      await userEvent.click(row(key));
+      run('activateList');
+      await expect.poll(() => bold(key)).toBe('600');
+    };
+    await userEvent.fill(field(), 'Mine');
+    await activate(SECOND);
+    // Nothing written for it: its name.
+    expect(field().value).toBe('Agent’s');
+    expect(localStorage.getItem(`cerebro.commit.message:${wt}`)).toBe('Agent’s');
+    await userEvent.fill(field(), 'What it did');
+    await activate(GROUP);
+    expect(field().value).toBe('Mine');
+    // The amended commit's stays, the list's coming back once Amend is off.
+    commands.execute('changes.amend', FROM_VIEW);
+    await expect.poll(() => field().value).not.toBe('Mine');
+    const amended = field().value;
+    await activate(SECOND);
+    expect(field().value).toBe(amended);
+    commands.execute('changes.amend', FROM_VIEW);
+    await expect.poll(() => field().value).toBe('What it did');
+  });
+
   it('are named, no two alike, and deleted, their files going to the active one', async () => {
     await two();
     await userEvent.click(row(SECOND));
@@ -2674,6 +2741,19 @@ describe('a merge’s message', () => {
 
   afterEach(() => {
     git.state = { conflicts: false };
+  });
+
+  it('stays when another changelist is made active: it’s for whatever’s committed', async () => {
+    await changesView();
+    commands.execute('changes.newList', FROM_VIEW);
+    await answer('Agent’s');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => row(`${GROUP}1`)).toBeDefined();
+    await merge(MERGING);
+    await userEvent.click(row(`${GROUP}1`));
+    commands.execute('changes.activateList', FROM_VIEW);
+    await expect.poll(() => rows()[0]).toBe('Agent’s');
+    expect(message().value).toBe("Merge branch 'f'\n");
   });
 
   it('is given once, to an empty message, as IntelliJ’s, and taken out unedited when it’s over', async () => {

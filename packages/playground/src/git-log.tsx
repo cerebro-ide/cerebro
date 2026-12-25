@@ -91,6 +91,7 @@ import {
 } from './log-graph.js';
 import { logView, setLogView } from './log-view.js';
 import { SearchHistory } from './search-history.js';
+import { copyText } from './paste-history.js';
 
 const notifications = notificationsOf('git');
 
@@ -2946,7 +2947,7 @@ export function setupLog(services: MenuServices, show: () => void): void {
     label: 'Copy Revision Number',
     enabled: (c) => c !== undefined,
     run: (c) =>
-      navigator.clipboard.writeText(
+      copyText(
         (c as LogCommitContext).commits
           .map((commit) => commit.hash)
           .reverse()

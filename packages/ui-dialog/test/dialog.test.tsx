@@ -2,7 +2,7 @@ import '@cerebro-ide/theme/themes.css';
 import '../src/styles.css';
 import { signal } from '@cerebro-ide/reactive';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { openDialog, type DialogHandle, type DialogOptions } from '../src/index.js';
+import { mnemonic, openDialog, type DialogHandle, type DialogOptions } from '../src/index.js';
 
 const open: DialogHandle<unknown>[] = [];
 
@@ -396,5 +396,98 @@ describe('openDialog', () => {
     expect(await second.result).toBeUndefined();
     expect(first.open).toBe(true);
     expect(document.activeElement).toBe(field);
+  });
+});
+
+describe('mnemonics', () => {
+  const alt = (letter: string, init: KeyboardEventInit = {}) =>
+    key(document.activeElement as Element, letter, { altKey: true, ...init });
+  const underlined = () =>
+    [...element().querySelectorAll('.cerebro-dialog-mnemonic')]
+      .filter((e) => getComputedStyle(e).textDecorationLine === 'underline')
+      .map((e) => e.textContent);
+
+  it('press the buttons, their letters underlined while Alt is held', async () => {
+    const handle = dialog({
+      platform: 'other',
+      ok: { label: '&Load && Go', accept: () => 'load' },
+      choices: [{ label: '&Show Difference', accept: () => 'show' }],
+    });
+    expect(buttons()).toEqual(['Load & Go', 'Show Difference', 'Cancel']);
+    expect(underlined()).toEqual([]);
+    key(element(), 'Alt', { altKey: true });
+    expect(underlined()).toEqual(['L', 'S']);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'l' }));
+    expect(underlined()).toEqual(['L', 'S']);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt' }));
+    expect(underlined()).toEqual([]);
+    key(element(), 'Alt', { altKey: true });
+    window.dispatchEvent(new Event('blur'));
+    expect(underlined()).toEqual([]);
+    // Not with another modifier, without Alt, or a letter nothing has.
+    for (const init of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { altKey: false },
+    ])
+      expect(alt('s', init).defaultPrevented).toBe(false);
+    expect(alt('q').defaultPrevented).toBe(false);
+    expect(alt('ArrowDown').defaultPrevented).toBe(false);
+    expect(handle.open).toBe(true);
+    expect(alt('s').defaultPrevented).toBe(true);
+    expect(await handle.result).toBe('show');
+  });
+
+  it('tick checkboxes and go to fields, not to what’s off or hidden, or taken by an editor', () => {
+    dialog({
+      platform: 'other',
+      ok: { label: '&Tag', enabled: () => false, accept: () => true },
+      content: () => (
+        <div>
+          <label style={{ display: 'none' }}>
+            <input />
+            {mnemonic('&Force')}
+          </label>
+          <label>
+            <input type="checkbox" />
+            {mnemonic('&Force')}
+          </label>
+          <label>
+            {mnemonic('&Tag:')}
+            <input class="tag" />
+          </label>
+          <span>{mnemonic('&Nothing')}</span>
+          <textarea
+            class="editor"
+            on:keydown={(event) => {
+              event.preventDefault();
+            }}
+          />
+        </div>
+      ),
+    });
+    const box = element().querySelector('[type="checkbox"]') as HTMLInputElement;
+    alt('f');
+    expect(box.checked).toBe(true);
+    expect(document.activeElement).toBe(box);
+    alt('F');
+    expect(box.checked).toBe(false);
+    alt('t');
+    expect(document.activeElement).toBe(element().querySelector('.tag'));
+    expect(alt('n').defaultPrevented).toBe(false);
+    const editor = element().querySelector('.editor') as HTMLElement;
+    editor.focus();
+    alt('f');
+    expect(box.checked).toBe(false);
+    expect(document.activeElement).toBe(editor);
+  });
+
+  it('aren’t there on macOS, where Option types characters', () => {
+    const handle = dialog({ platform: 'mac', ok: { label: '&Load', accept: () => true } });
+    key(element(), 'Alt', { altKey: true });
+    expect(underlined()).toEqual([]);
+    expect(alt('l').defaultPrevented).toBe(false);
+    expect(handle.open).toBe(true);
   });
 });

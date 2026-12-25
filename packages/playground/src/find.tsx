@@ -467,7 +467,7 @@ export async function findInFiles(options: FindOptions): Promise<void> {
     const { matches } = result;
     const confirmed = await openDialog<true>({
       title: 'Replace in Files',
-      ok: { label: 'Replace', accept: () => true },
+      ok: { label: '&Replace', accept: () => true },
       content: () => (
         <p>
           Replace {countOf(result)} with “{replacement.peek()}”?

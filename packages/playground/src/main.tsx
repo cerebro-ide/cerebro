@@ -113,6 +113,8 @@ import { looksOf, setupActiveEditor } from './active-editor.js';
 import { setupAnnotateFile } from './annotate-file.js';
 import { setupConflicts } from './conflicts.js';
 import { setupMergeRebase } from './merge-rebase.js';
+import { setupInteractiveRebase } from './interactive-rebase.js';
+import { setupRebase } from './rebase.js';
 import { setupBranches } from './branches.js';
 import { AllDiffs } from './all-diffs.js';
 import { CompareBranches, compareRefs, setupCompare } from './compare-branches.js';
@@ -721,6 +723,8 @@ setupOptimizeImports(
 setupTidyFiles(services);
 setupConflicts(services);
 setupMergeRebase(services);
+setupRebase(services);
+setupInteractiveRebase(services, openOverDialog);
 setupTag(services);
 setupReset(services);
 setupCommitEditing(services);

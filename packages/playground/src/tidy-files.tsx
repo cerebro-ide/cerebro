@@ -7,7 +7,7 @@
 
 import type { Formatter } from '@cerebro-ide/plugin-api';
 import { signal } from '@cerebro-ide/reactive';
-import { openDialog } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import type { Change } from './changes.js';
 import type { TabContext } from './commands.js';
@@ -78,13 +78,13 @@ function ask(
           value.set((event.currentTarget as HTMLInputElement).checked);
         }}
       />
-      {label}
+      {mnemonic(label)}
     </label>
   );
   return openDialog<Asked>({
     title,
     ok: {
-      label: 'Run',
+      label: 'R&un',
       accept: () => ({
         imports: imports.peek(),
         deep: deep.peek(),
@@ -95,12 +95,12 @@ function ask(
       <div class="playground-form">
         <p>{selection(nodes)}</p>
         {nodes.some((node) => node.kind === 'directory')
-          ? check('Include subdirectories', deep)
+          ? check('&Include subdirectories', deep)
           : null}
         {git
           ? check(`Only ${lines ? 'changes' : 'files changed'} since the last commit`, changed)
           : null}
-        {withImports ? check('Optimize imports', imports) : null}
+        {withImports ? check('&Optimize imports', imports) : null}
       </div>
     ),
   }).result;

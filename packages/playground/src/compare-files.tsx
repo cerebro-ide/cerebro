@@ -234,7 +234,7 @@ export function setupCompareFiles(services: MenuServices, setup: CompareSetup): 
       openDialog<never>({
         title: `Clipboard vs ${path.slice(path.lastIndexOf('/') + 1)}`,
         width: 1100,
-        cancelLabel: 'Close',
+        cancelLabel: '&Close',
         content: () => (
           <div class="playground-compare-clipboard">
             <DiffViewer

@@ -33,6 +33,7 @@ import { EMPTY_TREE } from './git-refs.js';
 import { icon } from './icons.js';
 import { stateOf } from './repository-state.js';
 import { sessionName } from './sessions.js';
+import { copyText } from './paste-history.js';
 
 /** The host's `git.blame`. */
 export interface Blame {
@@ -764,7 +765,7 @@ export function setupBlame(services: MenuServices, setup: BlameSetup): void {
     id: 'annotate.copyRevision',
     label: 'Copy Revision Number',
     enabled: onCommit,
-    run: (c) => navigator.clipboard.writeText((c as CommitContext).hash),
+    run: (c) => copyText((c as CommitContext).hash),
   });
   for (const [id, label] of ASPECTS) {
     commands.register({

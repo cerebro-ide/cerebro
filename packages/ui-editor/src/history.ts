@@ -26,6 +26,7 @@ import { signal } from '@cerebro-ide/reactive';
 const NAMES: readonly (readonly [event: string, name: string])[] = [
   ['input.type', 'Typing'],
   ['input.paste', 'Paste'],
+  ['input.plainPaste', 'Paste as Plain Text'],
   ['input.replace', 'Replace'],
   ['input.indent', 'Indent Selection'],
   // Before Duplicate Line or Selection's, whose event it starts with.

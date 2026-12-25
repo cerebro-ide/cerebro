@@ -195,3 +195,9 @@
   min-height: 1.3em;
   color: var(--cerebro-error);
 }
+
+/* The mnemonics' letters, underlined while Alt is held. */
+.cerebro-dialog--mnemonics .cerebro-dialog-mnemonic {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

@@ -14,7 +14,7 @@
 // (SkipOverwriteChoice); Move moves those not in the folder already, and opens every file moved.
 
 import { signal } from '@cerebro-ide/reactive';
-import { openDialog } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import type { EditorArea, Tab } from '@cerebro-ide/layout';
 import { tabFile } from './commands.js';
@@ -93,7 +93,7 @@ export function askCopy(
       <p class="cerebro-selectable">{what('Copy', nodes)}</p>,
       one ? (
         <label class="cerebro-dialog-field">
-          <span class="cerebro-dialog-field__label">New name:</span>
+          <span class="cerebro-dialog-field__label">{mnemonic('&New name:')}</span>
           <input
             class="cerebro-dialog-field__input"
             type="text"
@@ -112,7 +112,7 @@ export function askCopy(
         </label>
       ) : null,
       <label class="cerebro-dialog-field">
-        <span class="cerebro-dialog-field__label">To directory:</span>
+        <span class="cerebro-dialog-field__label">{mnemonic('To &directory:')}</span>
         <input
           class="cerebro-dialog-field__input"
           type="text"
@@ -124,7 +124,7 @@ export function askCopy(
           }}
         />
       </label>,
-      nodes.some((entry) => entry.kind === 'file') ? option('Open in editor', open) : null,
+      nodes.some((entry) => entry.kind === 'file') ? option('&Open in editor', open) : null,
     ],
   }).result;
 }
@@ -147,7 +147,7 @@ function option(label: string, value: ReturnType<typeof signal<boolean>>) {
           value.set((event.currentTarget as HTMLInputElement).checked);
         }}
       />
-      {label}
+      {mnemonic(label)}
     </label>
   );
 }
@@ -166,7 +166,7 @@ export function askMove(
     title: 'Move',
     width: 520,
     ok: {
-      label: 'Refactor',
+      label: '&Refactor',
       enabled: () => typed() !== '',
       // Not where they all are already, in IntelliJ's words, said in the dialog.
       check: () => {
@@ -179,7 +179,7 @@ export function askMove(
     content: () => [
       <p class="cerebro-selectable">{what('Move', nodes)}</p>,
       <label class="cerebro-dialog-field">
-        <span class="cerebro-dialog-field__label">To directory:</span>
+        <span class="cerebro-dialog-field__label">{mnemonic('To &directory:')}</span>
         <input
           class={() =>
             error.get() === undefined
@@ -207,8 +207,8 @@ export function askMove(
           {() => error.get() ?? ''}
         </span>
       </label>,
-      option('Search for references', references),
-      option('Open in editor', open),
+      option('Search for re&ferences', references),
+      option('&Open in editor', open),
     ],
   }).result;
 }

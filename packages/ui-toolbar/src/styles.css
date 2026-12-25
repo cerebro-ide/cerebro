@@ -197,7 +197,7 @@
   border: none;
   border-radius: var(--cerebro-radius);
   background: transparent;
-  color: var(--cerebro-text-secondary);
+  color: var(--cerebro-text-muted);
 }
 
 .cerebro-toolbar-row__more[hidden] {

@@ -7,11 +7,12 @@
 // again. The patch itself is the host's (`git.createPatch`).
 
 import { signal } from '@cerebro-ide/reactive';
-import { openDialog } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 import type { Change } from './changes.js';
 import type { Host } from './environments.js';
 import { notificationsOf } from './notifications.js';
 import { fileManagerLabel } from './select-in.js';
+import { copyText } from './paste-history.js';
 
 const notifications = notificationsOf('shelf');
 
@@ -191,7 +192,7 @@ async function settingsDialog(request: PatchRequest): Promise<Settings | undefin
                 toClipboard.set(false);
               }}
             />
-            To file:
+            {mnemonic('To &file:')}
           </span>
           {field(file, checkFile, 'To file', () => toClipboard.get())}
         </label>
@@ -217,10 +218,10 @@ async function settingsDialog(request: PatchRequest): Promise<Settings | undefin
               toClipboard.set(true);
             }}
           />
-          To clipboard
+          {mnemonic('To &clipboard')}
         </label>
         <label class="playground-form__row">
-          <span>Base path:</span>
+          <span>{mnemonic('&Base path:')}</span>
           {field(base, checkBase, 'Base path')}
         </label>
         <span class="playground-form__row">
@@ -237,7 +238,7 @@ async function settingsDialog(request: PatchRequest): Promise<Settings | undefin
               reverse.set((event.currentTarget as HTMLInputElement).checked);
             }}
           />
-          Reverse patch
+          {mnemonic('&Reverse patch')}
         </label>
       </div>
     ),
@@ -286,7 +287,7 @@ async function created(file: string): Promise<void> {
             },
           },
         }),
-    cancelLabel: 'Close',
+    cancelLabel: '&Close',
     content: () => (
       <div class="playground-question">
         <p>Successfully created patch {file}</p>
@@ -336,7 +337,7 @@ export async function copyPatch(request: PatchRequest): Promise<void> {
       reverse: false,
       ...(request.message === undefined ? {} : { message: request.message }),
     })) as { text: string };
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
     notifications.notify({ title: 'Patch copied to clipboard' });
   } catch (error) {
     notifications.notify({
@@ -361,7 +362,7 @@ export async function createPatch(request: PatchRequest): Promise<void> {
   try {
     if (settings.file === undefined) {
       const { text } = (await request.host.request('git.createPatch', params)) as { text: string };
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       notifications.notify({ title: 'Patch copied to clipboard' });
       return;
     }
