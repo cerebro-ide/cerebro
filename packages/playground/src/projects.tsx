@@ -52,8 +52,8 @@ async function askWhere(): Promise<OpenIn | undefined> {
   const remember = signal(false);
   const where = await openDialog<OpenIn>({
     title: 'Open Project',
-    ok: { label: 'This Window', accept: () => 'this' },
-    choices: [{ label: 'New Window', accept: () => 'new' }],
+    ok: { label: '&This Window', accept: () => 'this' },
+    choices: [{ label: 'New &Window', accept: () => 'new' }],
     content: () => (
       <div class="playground-question">
         <p>Where would you like to open the project?</p>

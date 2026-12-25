@@ -22,8 +22,8 @@ interface Remote {
 async function confirmRemove(remote: Remote): Promise<boolean> {
   const yes = await openDialog<true>({
     title: 'Remove Remote',
-    ok: { label: 'Yes', accept: () => true },
-    cancelLabel: 'No',
+    ok: { label: '&Yes', accept: () => true },
+    cancelLabel: '&No',
     content: () => (
       <p class="cerebro-selectable">{`Remove remote ${remote.name} '${remote.url}'?`}</p>
     ),

@@ -10,7 +10,7 @@
 import { literal } from '@cerebro-ide/commands';
 import type { EnvironmentSpec, Tab } from '@cerebro-ide/layout';
 import { computed, effect, signal, untracked } from '@cerebro-ide/reactive';
-import { openDialog } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 import { openMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { tooltip } from '@cerebro-ide/ui-tooltip';
 import { fuzzyFilter, openPicker, type PickerHandle, type PickerItem } from '@cerebro-ide/ui-popup';
@@ -263,7 +263,7 @@ function branchDialog(
                   checkout.set((event.currentTarget as HTMLInputElement).checked);
                 }}
               />
-              Checkout branch
+              {mnemonic('&Checkout branch')}
             </label>
           ) : null}
           <label class="playground-rollback__option">
@@ -275,7 +275,7 @@ function branchDialog(
                 overwrite.set((event.currentTarget as HTMLInputElement).checked);
               }}
             />
-            Overwrite existing branch
+            {mnemonic('Ove&rwrite existing branch')}
           </label>
         </div>
       ),
@@ -944,7 +944,7 @@ export function setupBranches(
         ...(deleted.unmerged ? { content: 'Unmerged commits were discarded' } : {}),
         actions: [
           {
-            label: 'Restore',
+            label: '&Restore',
             run: () => {
               void restore();
             },
@@ -1020,7 +1020,7 @@ export function setupBranches(
         title: `Deleted Tag: ${name}`,
         actions: [
           {
-            label: 'Restore',
+            label: '&Restore',
             run: () => {
               void operate(`Could not Restore ${name}`, async (h, w) => {
                 await h.request('git.restoreTag', { path: w, name, hash });

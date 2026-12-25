@@ -10,7 +10,7 @@
 // without them.
 
 import { signal } from '@cerebro-ide/reactive';
-import { openDialog } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { setCommitMessage, type Change } from './changes.js';
 import { saveBeforeGit } from './documents.js';
@@ -66,7 +66,7 @@ function resetDialog(host: Host, worktree: string): Promise<Reset | undefined> {
       <div class="playground-form">
         {currentBranchRow(worktree)}
         <label class="playground-form__row">
-          <span>Reset Type:</span>
+          <span>{mnemonic('Reset &Type:')}</span>
           <select
             class="playground-reset__type"
             title={

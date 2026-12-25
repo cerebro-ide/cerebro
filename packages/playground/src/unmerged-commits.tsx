@@ -94,8 +94,8 @@ export async function showUnmergedCommits(
         </div>,
       ];
     },
-    ok: { label: 'Restore', accept: () => true },
-    cancelLabel: 'Close',
+    ok: { label: '&Restore', accept: () => true },
+    cancelLabel: '&Close',
   }).result;
   return restored === true;
 }

@@ -19,9 +19,9 @@ export async function resolveConflict(
       content: () => (
         <p class="cerebro-selectable">Changes have been made to ‘{path}’ in memory and on disk.</p>
       ),
-      ok: { label: 'Load File System Changes', accept: () => 'disk' },
-      choices: [{ label: 'Show Difference', accept: () => 'difference' }],
-      cancelLabel: 'Keep Memory Changes',
+      ok: { label: '&Load File System Changes', accept: () => 'disk' },
+      choices: [{ label: '&Show Difference', accept: () => 'difference' }],
+      cancelLabel: '&Keep Memory Changes',
     }).result;
     if (choice === 'disk') {
       doc.resolve(disk, disk);

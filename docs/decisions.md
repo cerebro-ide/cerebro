@@ -829,8 +829,13 @@ break)`, counting code points, as IntelliJ does. Clicking it opens Go to Line on
   the reason it isn't shows under the field in the error colour. It replaced the playground's
   `window.prompt` for New Worktree and New Branch.
 - New theme variables: `--cerebro-input`, `--cerebro-input-border`, `--cerebro-error`.
-- **Not yet:** while a dialog is open, the macOS native menu's commands still run, and button
-  mnemonics aren't supported.
+- **Mnemonics** (added 2026-12-25; Claude's, open to change): Alt with a letter presses a button,
+  ticks a checkbox or goes to a field, not on macOS, where Option types characters. A label marks
+  its letter with `&`, as menus' do; inside a dialog's content, `mnemonic()` draws it. The letters are
+  WebStorm's, read from an installed WebStorm's messages (2024.2.1); a label of Cerebro's own, or
+  one WebStorm gives none, has none. They're underlined while Alt is held, as IntelliJ's themes do
+  (a claim, from memory). One that's off or hidden doesn't answer.
+- **Not yet:** while a dialog is open, the macOS native menu's commands still run.
 
 ## Popups (2026-10-25)
 
@@ -7240,7 +7245,6 @@ The next of the Git menu's actions left by the decision "Fetch and Pull". From I
     says and puts them back after, Hard Reset loses them, Don't Reset leaves all as it was.
     IntelliJ's has the same buttons (a claim, from memory). The other modes don't ask: Soft and Mixed
     leave files as they are, and Hard says it loses them.
-  - **Not yet:** the radio buttons' mnemonics (Cerebro's dialogs have none yet).
 - **The Log's Undo Commit…** (added 2026-11-11), in the commit menu after Revert Commit, as
   IntelliJ's Git group (`GitUncommitAction`, `GitSingleCommitEditingAction`,
   `GitCommitEditingActionBase`, `GitProtectedBranches.kt`, read from its source). It's for HEAD's

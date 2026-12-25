@@ -296,7 +296,7 @@ export async function showSelectionHistory(
     // IntelliJ's words (`show.history.dialog.title.template`, `action.name.show.history.for.selection`).
     title: 'History for Selection',
     width: 1100,
-    cancelLabel: 'Close',
+    cancelLabel: '&Close',
     content: () => (
       <div class="playground-selection-history">
         <div class="playground-selection-history__diff">{diff}</div>

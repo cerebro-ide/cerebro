@@ -4,7 +4,7 @@
 // gone close as files deleted outside Cerebro do. Only in the desktop app, whose shell has the trash.
 // Safe delete, as WebStorm's (from memory, a claim), looks first for what refers to them.
 
-import { openDialog } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import type { TabContext } from './commands.js';
 import { active } from './environments.js';
@@ -52,8 +52,8 @@ async function deleteUsed(found: Occurrences, show: DeleteSetup['show']): Promis
   const files = new Set(found.matches.map(({ path }) => path)).size;
   const chosen = await openDialog<'view' | 'delete'>({
     title: 'Usages Detected',
-    ok: { label: 'View Usages', accept: () => 'view' },
-    choices: [{ label: 'Delete Anyway', accept: () => 'delete' }],
+    ok: { label: '&View Usages', accept: () => 'view' },
+    choices: [{ label: '&Delete Anyway', accept: () => 'delete' }],
     content: () => (
       <p class="cerebro-selectable">
         {`${found.title}: ${String(found.matches.length)} ${
@@ -130,7 +130,7 @@ export function setupDelete(services: MenuServices, setup: DeleteSetup): void {
                 safely.set((event.currentTarget as HTMLInputElement).checked);
               }}
             />
-            Safe delete (with usage search)
+            {mnemonic('Sa&fe delete (with usage search)')}
           </label>,
         ],
       }).result;

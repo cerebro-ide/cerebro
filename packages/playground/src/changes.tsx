@@ -32,7 +32,7 @@ import {
   type Disposable,
   type Signal,
 } from '@cerebro-ide/reactive';
-import { openDialog } from '@cerebro-ide/ui-dialog';
+import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 import { openContextMenu, openMenu, type MenuServices } from '@cerebro-ide/ui-menu';
 import { fuzzyFilter, openPicker, type PickerItem } from '@cerebro-ide/ui-popup';
 import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
@@ -2196,7 +2196,7 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
     const deleteAdded = signal(false);
     const confirmed = await openDialog<true>({
       title: 'Rollback Changes',
-      ok: { label: 'Rollback', accept: () => true },
+      ok: { label: '&Rollback', accept: () => true },
       width: 480,
       content: () => (
         <div class="playground-rollback">
@@ -2215,7 +2215,7 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
                   deleteAdded.set((event.currentTarget as HTMLInputElement).checked);
                 }}
               />
-              Delete local copies of added files
+              {mnemonic('&Delete local copies of added files')}
             </label>
           ) : null}
         </div>

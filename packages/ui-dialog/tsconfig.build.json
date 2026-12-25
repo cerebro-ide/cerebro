@@ -11,6 +11,9 @@
   "include": ["src"],
   "references": [
     {
+      "path": "../commands/tsconfig.build.json"
+    },
+    {
       "path": "../reactive/tsconfig.build.json"
     },
     {
