@@ -18,8 +18,9 @@
 //   its member.
 // - Lines that aren't whole statements (an argument's in a call over several lines) move as lines.
 // JSON's is `JsonLineMover`'s port (`move-statement-json.ts`), YAML's `YAMLStatementMover`'s
-// (`move-statement-yaml.ts`), HTML's `XmlMover`'s (`move-statement-html.ts`). Other languages'
-// movers aren't ported: their lines move, as Move Line moves them.
+// (`move-statement-yaml.ts`), HTML's `XmlMover`'s (`move-statement-html.ts`). Style sheets' and
+// Python's statements move past one another in their block (`move-statement-siblings.ts`). Other
+// languages' lines move, as Move Line moves them.
 
 import { language } from '@codemirror/language';
 import type { EditorState, TransactionSpec } from '@codemirror/state';
@@ -29,9 +30,11 @@ import { LineMover, type Lines } from './line-mover.js';
 import { moveLine } from './move-line.js';
 import { moveHtmlStatement } from './move-statement-html.js';
 import { moveJsonStatement } from './move-statement-json.js';
+import { moveSiblingStatement } from './move-statement-siblings.js';
 import { moveYamlStatement } from './move-statement-yaml.js';
 
 const SCRIPTS = new Set(['javascript', 'typescript', 'jsx', 'tsx']);
+const SIBLINGS = new Set(['css', 'sass', 'less', 'python']);
 /** What holds statements (or a class's members), each child but its braces one. */
 const CONTAINERS = new Set(['Script', 'Block', 'ClassBody']);
 const FUNCTIONS = new Set([
@@ -263,7 +266,9 @@ export function moveStatement(state: EditorState, up: boolean): TransactionSpec 
           ? moveHtmlStatement(alone, up)
           : SCRIPTS.has(name)
             ? new Mover(alone).move(up)
-            : moveLine(alone, up);
+            : SIBLINGS.has(name)
+              ? moveSiblingStatement(alone, up)
+              : moveLine(alone, up);
   const made = atEachCaret(state, one, !up);
   return (
     made && {

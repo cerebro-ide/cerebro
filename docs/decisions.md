@@ -4134,6 +4134,10 @@ saving").
     goes with it, as Java's doc comment is part of its member; a plain one stays. Lines that are
     part of one statement (an argument's in a call over several lines) move as lines, as IntelliJ's
     `LineMover` does when no mover takes them.
+  - **CSS, SCSS, Less, Sass and Python** (added 2026-12-25; Claude's, open to change): a rule, a
+    declaration or a Python statement moves whole past the next in the same block, and stays in it,
+    the blank lines between staying where they are; those that share a line move together. Not read
+    from IntelliJ. **Not yet:** a Python statement out of its `if` or `for`, or into one.
   - **JSON** (added 2026-11-16): a port of IntelliJ's `JsonLineMover`, checked against its own
     tests' files (`json/backend/tests/testData/mover`, each one a test here). Lines move as Move
     Line's, grown to the whole properties or values they start and end in. The commas are then put
@@ -4173,8 +4177,7 @@ saving").
       rules say it does, and the heading moves inside the paragraph's indent. The test is kept,
       expected to fail, so it says when Lezer is fixed (backlog, "Known gaps").
     - XML isn't a language in Cerebro yet, so `XmlMoverTest`'s XML cases aren't run.
-  - **Other languages** move lines, as Move Line: IntelliJ's movers for them (Python's, CSS's)
-    aren't ported. CSS's isn't in IntelliJ's open source.
+  - **Other languages** (shell, SQL and the rest) move lines, as Move Line.
   - **Their keys,** from IntelliJ's keymap files: Ctrl+Shift+Up and Down (`$default`; Cmd+Shift
     on macOS, and in IntelliJ IDEA Classic), macOS System Shortcuts' Ctrl+Shift; Eclipse's Alt+Up
     and Down (on macOS too), NetBeans' Alt+Shift+Page Up and Down, Visual Studio's Ctrl+Alt+Shift
@@ -4183,7 +4186,7 @@ saving").
     Scroll up and down, so none there; its Windows sheet doesn't use them, so they're kept from
     IntelliJ's; its macOS sheet's modifiers couldn't be read from the PDF, so they're kept there
     too (a claim).
-  - **Not yet:** the other languages' movers; moving a lone `}` to take in the statement after it
+  - **Not yet:** moving a lone `}` to take in the statement after it
     (Java's); one move for each caret.
 
 ## Bookmarks (2026-11-14)
