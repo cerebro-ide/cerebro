@@ -206,8 +206,6 @@ on sticky tabs, the Chat view's prompt and groups are in 2, 3 and 5.
 
 Built (2026-12-22, #547; decision "Agent status and resuming", On Windows). Left:
 
-- **A prompt over about 30,000 characters** doesn't start there: it's over Windows' limit for a command
-  (error 206, measured). To do: typed in once Claude takes it.
 - **The real Claude Code on Windows** hasn't been tried, only a pretend one (`docs/questions.md`).
 
 ### Features from Orca (phase 2)

@@ -6527,7 +6527,8 @@ Claude's assessment of the 17 found, which Ido agreed to ("yes"). What's still t
     aren't part of the project"). Rejected: IntelliJ's External Libraries, reached by Go to Definition
     (built 2026-12-25: "The project tree");
   - the hierarchies' tests scope, by the usual test files' names (built 2026-12-25);
-  - a prompt over 30,000 characters on Windows, typed in once Claude has started: a fix.
+  - a prompt over 30,000 characters on Windows, typed in once Claude has started: a fix (built
+    2026-12-25, on every system: "Agent status and resuming").
 - **Kept as they are:**
   - Local History and agents' turns have no limit, so nothing of Ido's is deleted: 200 turns of 3
     files took about 10 MB (measured 2026-12-22). IntelliJ keeps 5 working days (a claim);
@@ -9440,9 +9441,15 @@ done, and its session resumes after the app restarts.
     would use Git Bash, or PowerShell where that isn't installed, and a command can't be written for
     both. `cmd.exe` runs the command, which is in the agent's environment (`CEREBRO_HOOK`), so its
     quotes pass through nothing that quotes them again.
-  - **Not yet:** a prompt over about 30,000 characters doesn't start there (Windows' limit for a
-    command: error 206). Not tried with the real Claude Code on Windows, only a pretend one that
-    runs the hooks as documented.
+  - **Not yet:** tried with the real Claude Code on Windows, only a pretend one that runs the hooks
+    as documented.
+- **A prompt over 15,000 characters is typed in** (2026-12-25), pasted once the agent's empty prompt
+  shows, not given as an argument: Windows refuses a command over about 30,000 (error 206), where
+  each quote is written as two, and Linux an argument of 128 KB (measured), so it's the same on every
+  system. Measured with Claude Code 2.1.358 on Linux: 40,000 characters pasted as its prompt was
+  first drawn were taken whole, with its SessionStart hook still running for 4 s more; so were 200,000
+  a few seconds after. Its question whether the folder's trusted isn't an empty prompt, so it waits.
+  Shorter ones stay an argument, which can't be lost.
 - **Shown** as a dot on the environment tabs (pulsing while working) and in the status bar for the
   active worktree; clicking the status bar item opens the Claude tool window. Colours not measured.
   (Changed 2026-12-23: that window and its item are gone, and the dot is of the worktree's sessions:

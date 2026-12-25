@@ -151,17 +151,19 @@ export function sessionTerminal(id: string, worktree: string): TerminalView | un
       command: 'claude',
       args: () => {
         const prompt = first.get(id);
-        first.delete(id);
+        const short = prompt !== undefined && prompt.length <= LONGEST;
+        if (short) first.delete(id);
         const name = agentSessions.get(id)?.given;
         if (name !== undefined) told.set(id, name);
         return [
           ...(agentSessions.has(id) ? ['--resume', id] : ['--session-id', id]),
           ...(name === undefined ? [] : ['--name', name]),
-          ...(prompt === undefined ? [] : [prompt]),
+          ...(short ? [prompt] : []),
         ];
       },
       agent: true,
       onOutput: () => {
+        typeFirst(id);
         tellName(id);
       },
       // It moves: into a worktree it makes, say.
@@ -179,9 +181,15 @@ export function sessionRunning(id: string): boolean {
 /**
  * The prompt a session's agent is to start with, as its argument: typed in once it runs, one can
  * come before it reads any, and is lost (measured on 2.1.355, at its SessionStart hook), or meet its
- * question whether the folder's trusted.
+ * question whether the folder's trusted. One too long for an argument waits here (`typeFirst`).
  */
 const first = new Map<string, string>();
+
+/**
+ * The longest prompt given as an argument. Windows refuses a command over about 30,000 characters,
+ * where a quote is written as two, and Linux an argument of 128 KB (measured).
+ */
+const LONGEST = 15_000;
 
 /**
  * Sends a prompt to a session's agent, from its Chat or a review: as typed in its terminal, or, when
@@ -203,6 +211,19 @@ const told = new Map<string, string>();
 
 /** Claude Code's prompt with nothing typed in it, its hint dim (measured on 2.1.357). */
 const EMPTY_PROMPT = '❯';
+
+/**
+ * Types in the prompt a session's agent is to start with that was too long to be its argument, once
+ * its empty prompt shows, which it's taken from (measured on 2.1.358, 40,000 characters pasted as
+ * it's first drawn, while its SessionStart hook still ran).
+ */
+function typeFirst(id: string): void {
+  const prompt = first.get(id);
+  const view = views.get(`session:${id}`);
+  if (prompt === undefined || view?.cursorLine() !== EMPTY_PROMPT) return;
+  first.delete(id);
+  view.submit(prompt);
+}
 
 /**
  * Tells a session's agent, running in its tab, the name given to the session here, with `/rename`,
