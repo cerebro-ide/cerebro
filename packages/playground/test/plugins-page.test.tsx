@@ -43,6 +43,7 @@ function registry() {
         format: () => undefined,
         beforeSave: () => ({ dispose: () => undefined }),
         onReformat: () => ({ dispose: () => undefined }),
+        onPaste: () => ({ dispose: () => undefined }),
       },
     }),
   };

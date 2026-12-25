@@ -15,6 +15,7 @@ import {
   type FormatWords,
   historyNamesIn,
   type AskFormat,
+  type AskPasted,
   type CodeEditorProps,
 } from '../src/index.js';
 
@@ -197,5 +198,85 @@ describe('Reformat Code', () => {
       clock.mockRestore();
     }
     expect(doc.text.peek().toString()).not.toContain('\t');
+  });
+});
+
+describe('what’s pasted', () => {
+  /** An editor that asks `ask`, the caret at its end, and what pastes text there. */
+  const pasting = async (ask: AskPasted, text = 'a;\n') => {
+    const doc = new EditorDocument(text);
+    const root = mount({ document: doc, formatPasted: ask });
+    const content = root.querySelector('.cm-content') as HTMLElement;
+    await userEvent.click(content);
+    await userEvent.keyboard('{Control>}{End}{/Control}');
+    const paste = (text: string) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', text);
+      const init = { clipboardData, bubbles: true, cancelable: true };
+      content.dispatchEvent(new ClipboardEvent('paste', init));
+    };
+    return { doc, content, paste };
+  };
+
+  it('is formatted, as a change of its own: undo gives it as it was, then takes it away', async () => {
+    const ask = vi.fn<AskPasted>((text) =>
+      Promise.resolve({ text: text.replaceAll(' ', ''), name: 'Tidy' }),
+    );
+    const { doc, content, paste } = await pasting(ask);
+    paste('b ( c );');
+    await expect.poll(() => doc.text.peek().toString()).toBe('a;\nb(c);');
+    expect(ask).toHaveBeenCalledExactlyOnceWith('a;\nb ( c );', { from: 3, to: 11 });
+    expect(historyNamesIn(content)?.undo).toBe('Tidy');
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(doc.text.peek().toString()).toBe('a;\nb ( c );');
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(doc.text.peek().toString()).toBe('a;\n');
+    // Typed, nothing's asked.
+    await userEvent.keyboard('x y');
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('is given as its lines are indented where it is, but one it’s in the middle of', async () => {
+    const ask = vi.fn<AskPasted>((text) => Promise.resolve({ text, name: 'Tidy' }));
+    const { doc, content, paste } = await pasting(ask, 'function f() {\n');
+    paste('if (x) {\ny();\n}');
+    const indented = 'function f() {\n    if (x) {\n        y();\n    }';
+    await expect.poll(() => doc.text.peek().toString()).toBe(indented);
+    expect(ask).toHaveBeenLastCalledWith(indented, { from: 15, to: indented.length });
+    await userEvent.keyboard('{Enter}z(');
+    const before = doc.text.peek().toString();
+    paste('() => {\n1;\n}');
+    await expect.poll(() => ask.mock.calls.length).toBe(2);
+    expect(ask.mock.lastCall?.[0].startsWith(`${before}() => {\n        1;`)).toBe(true);
+    expect(content.textContent).toContain('z(() =>');
+  });
+
+  it('stays as it was copied where it can’t be formatted, needn’t be, or was typed after', async () => {
+    let answer: (formatted: { text: string; name: string } | undefined) => void = () => undefined;
+    const ask = vi.fn<AskPasted>(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const { doc, content, paste } = await pasting(ask);
+    paste('b ;');
+    answer(undefined);
+    await Promise.resolve();
+    expect(doc.text.peek().toString()).toBe('a;\nb ;');
+    paste('c');
+    answer({ text: 'a;\nb ;c', name: 'Tidy' });
+    await Promise.resolve();
+    expect(historyNamesIn(content)?.undo).toBe('Paste');
+    paste(' d');
+    await userEvent.keyboard('!');
+    answer({ text: 'a;', name: 'Tidy' });
+    await Promise.resolve();
+    expect(doc.text.peek().toString()).toBe('a;\nb ;c d!');
+    // Pasting nothing over a selection takes it away: there's nothing to format.
+    await userEvent.keyboard('{Control>}a{/Control}');
+    const asked = ask.mock.calls.length;
+    paste('');
+    expect(ask).toHaveBeenCalledTimes(asked);
   });
 });

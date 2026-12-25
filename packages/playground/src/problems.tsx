@@ -1,6 +1,7 @@
-// The Problems tool window's File tab, as IntelliJ's: the active file's errors and warnings as its
-// language server last gave them, in a tree under the file, the worst first. Double-click, Enter or
-// F4 (Jump to Source) goes to one. The files with errors are marked in their tabs and in the
+// The Problems tool window, as IntelliJ's. Its File tab: the active file's errors and warnings as its
+// language server last gave them, in a tree under the file, the worst first. Its Project Errors tab:
+// every file's errors, of those known, all of them once the project's been checked
+// (project-errors.ts). Double-click, Enter or F4 (Jump to Source) goes to one. The files with errors are marked in their tabs and in the
 // Project tree, as IntelliJ marks problem files: their names underlined with the error's wave.
 //
 // IntelliJ's wording and rows, from its source (`ProblemsViewBundle.properties`, `ProblemNode.kt`,
@@ -32,9 +33,11 @@ import {
   type Problem,
   type SoFar,
 } from '@cerebro-ide/ui-editor';
-import { Splitter } from '@cerebro-ide/ui-layout';
+import { Splitter, ToolTabs } from '@cerebro-ide/ui-layout';
+import { ToolbarButton } from '@cerebro-ide/ui-toolbar';
 import { TreeModel, TreeView, type TreeSource } from '@cerebro-ide/ui-tree';
 import { documentFor } from './documents.js';
+import { active, worktreeHolding } from './environments.js';
 import { fileIcon } from './file-icons.js';
 import { icon } from './icons.js';
 import { natural } from './compare.js';
@@ -69,16 +72,35 @@ export async function askProblems(
   }
 }
 
+/**
+ * Each worktree's check of all its files: under way, or how many had a language server, and whether
+ * it was stopped.
+ */
+export const projectChecks = new ObservableMap<
+  string,
+  'going' | { files: number; stopped: boolean }
+>();
+
+/** A worktree's files with errors, of those whose problems are known, in their paths' order. */
+export function filesWithErrors(worktree: string): string[] {
+  return [...fileProblems]
+    .filter(([path, problems]) => anyError(problems) && worktreeHolding(path) === worktree)
+    .map(([path]) => path)
+    .sort(natural);
+}
+
+const anyError = (problems: readonly Problem[]) => problems.some((p) => p.severity === 'error');
+
 /** Whether a file has errors: warnings don't mark it, as IntelliJ's problem files. */
 export function hasErrors(path: string): boolean {
-  return fileProblems.get(path)?.some((p) => p.severity === 'error') ?? false;
+  return anyError(fileProblems.get(path) ?? []);
 }
 
 /** Whether a folder has a file with errors in it, at any depth: IntelliJ marks it too. */
 export function hasErrorsBeneath(folder: string): boolean {
   const prefix = `${folder}/`;
   for (const [path, problems] of fileProblems) {
-    if (path.startsWith(prefix) && problems.some((p) => p.severity === 'error')) return true;
+    if (path.startsWith(prefix) && anyError(problems)) return true;
   }
   return false;
 }
@@ -205,14 +227,15 @@ export function compareProblems(
 
 /**
  * A file's problems as rows: errors, warnings and weak warnings, as the View Options show and
- * sort them. A row's key is what it says, so a new answer keeps the same problem selected.
+ * sort them, or its errors alone. A row's key is what it says, so a new answer keeps the same
+ * problem selected.
  */
-function rowsOf(path: string): ProblemRow[] {
+function rowsOf(path: string, errorsOnly: boolean): ProblemRow[] {
   const keys = new Set<string>();
   const by = { severity: sortBySeverity.get(), name: sortByName.get() };
   return (fileProblems.get(path) ?? [])
     .filter((p): p is Problem & { severity: ProblemRow['severity'] } => p.severity !== 'hint')
-    .filter((p) => p.severity === 'error' || !hidden.has(p.severity))
+    .filter((p) => p.severity === 'error' || (!errorsOnly && !hidden.has(p.severity)))
     .map((p) => ({
       severity: p.severity,
       message: p.message,
@@ -239,8 +262,8 @@ function inspectionOf({ source = '', code = '' }: Problem): string {
  * What's under the file: its problems, or their inspections' groups, each where its first problem
  * would be (so the worst first, sorted by severity). A problem without one stays under the file.
  */
-function underFile(path: string): Row[] {
-  const problems = rowsOf(path);
+function underFile(path: string, errorsOnly: boolean): Row[] {
+  const problems = rowsOf(path, errorsOnly);
   if (!byInspection.get()) return problems;
   const seen = new Set<string>();
   return problems.flatMap((row): Row[] => {
@@ -252,8 +275,8 @@ function underFile(path: string): Row[] {
   });
 }
 
-const inGroup = (path: string, inspection: string) =>
-  rowsOf(path).filter((row) => row.inspection === inspection);
+const inGroup = (path: string, inspection: string, errorsOnly: boolean) =>
+  rowsOf(path, errorsOnly).filter((row) => row.inspection === inspection);
 
 const problemCount = (count: number) => (
   <span class="playground-change__folder">
@@ -339,7 +362,45 @@ export function setupProblems(services: MenuServices, setup: ProblemsSetup): voi
 /** The View Options' menu. */
 const VIEW_MENU = 'problems/view';
 
-/** The File tab: the active file's problems, in a tree under the file. */
+/** The window's tab shown. */
+type Tab = 'file' | 'project';
+const shownTab = signal<Tab>('file');
+
+/** Shows a tab of the Problems window's. */
+export function showProblemsTab(tab: Tab): void {
+  shownTab.set(tab);
+}
+
+/** The Problems window's tabs, in its header, each with how many it has, as IntelliJ's. */
+export function ProblemsTabs(props: { file: () => string | undefined }): Node {
+  const inFile = computed(() => {
+    const path = props.file();
+    return path === undefined ? 0 : rowsOf(path, false).length;
+  });
+  const inProject = computed(() => {
+    const env = active();
+    if (!env) return 0;
+    return filesWithErrors(env.id).reduce((sum, path) => sum + rowsOf(path, true).length, 0);
+  });
+  const tab = (id: Tab, name: string, count: number) => ({
+    id,
+    title: count > 0 ? `${name} ${String(count)}` : name,
+    active: shownTab.get() === id,
+    select: () => {
+      showProblemsTab(id);
+    },
+  });
+  return (
+    <ToolTabs
+      tabs={() => [
+        tab('file', 'File', inFile.get()),
+        tab('project', 'Project Errors', inProject.get()),
+      ]}
+    />
+  );
+}
+
+/** The window: a file's problems, or the project's errors, in a tree under their files. */
 export function ProblemsView(props: {
   services: MenuServices;
   /** The active editor tab's file, if one is open. */
@@ -398,9 +459,19 @@ export function ProblemsView(props: {
         >
           {icon('previewDetails')}
         </button>
+        {() =>
+          shownTab.get() === 'project' ? (
+            <ToolbarButton
+              commands={props.services.commands}
+              command="problems.checkProject"
+              icon={icon('refresh')}
+            />
+          ) : null
+        }
       </div>
       <div class="playground-problems__file">
         {() => {
+          if (shownTab.get() === 'project') return untracked(() => <ProjectView {...props} />);
           const path = props.file();
           if (path === undefined) {
             return <p class="playground-project__empty">Open file in editor to see problems</p>;
@@ -412,19 +483,60 @@ export function ProblemsView(props: {
   );
 }
 
-/** A file's problems, or why there are none: drawn again only when that changes. */
-function FileView(props: {
-  path: string;
+/** What a tab's tree needs, of the window's. */
+interface TreeProps {
   services: MenuServices;
   openAt: (at: { path: string; line: number; column: number }) => void;
   vertical: () => boolean;
   /** Asks a file's server for its problems, as its tab does. */
   problems: (path: string, text: string) => Promise<readonly Problem[] | null>;
-}): Node {
+}
+
+/** The project's errors, or that none are known, and how many files were looked at if they were. */
+function ProjectView(props: TreeProps): Node {
+  const files = computed(() => {
+    const env = active();
+    return env ? filesWithErrors(env.id) : [];
+  });
+  const any = computed(() => files.get().length > 0);
+  const { commands } = props.services;
+  return (
+    <>
+      {() => {
+        if (any.get()) {
+          return untracked(() => <ProblemTree {...props} files={() => files.get()} errorsOnly />);
+        }
+        const env = active();
+        const checked = env && projectChecks.get(env.id);
+        if (checked === 'going') return <p class="playground-project__empty">Analyzing…</p>;
+        return (
+          <p class="playground-project__empty">
+            {checked
+              ? `No errors in ${checked.stopped ? 'the first ' : ''}${checked.files.toLocaleString('en')} ${checked.files === 1 ? 'file' : 'files'}`
+              : 'No errors found by the IDE'}
+            <br />
+            <button
+              type="button"
+              class="playground-link"
+              on:click={() => {
+                commands.execute('problems.checkProject');
+              }}
+            >
+              Check Project for Errors
+            </button>
+          </p>
+        );
+      }}
+    </>
+  );
+}
+
+/** A file's problems, or why there are none: drawn again only when that changes. */
+function FileView(props: TreeProps & { path: string }): Node {
   const { path } = props;
   const state = computed(() => {
     if (!fileProblems.has(path) && analyzing.has(path)) return 'analyzing';
-    return rowsOf(path).length === 0 ? 'none' : 'some';
+    return rowsOf(path, false).length === 0 ? 'none' : 'some';
   });
   return (
     <>
@@ -448,40 +560,39 @@ function FileView(props: {
             </p>
           );
         }
-        return untracked(() => <FileProblems {...props} />);
+        return untracked(() => <ProblemTree {...props} files={() => [path]} errorsOnly={false} />);
       }}
     </>
   );
 }
 
-function FileProblems(props: {
-  path: string;
-  services: MenuServices;
-  openAt: (at: { path: string; line: number; column: number }) => void;
-  vertical: () => boolean;
-  /** Asks a file's server for its problems, as its tab does. */
-  problems: (path: string, text: string) => Promise<readonly Problem[] | null>;
-}): Node {
-  const { path } = props;
+/** Files' problems, or their errors alone, in a tree under each. */
+function ProblemTree(
+  props: TreeProps & { files: () => readonly string[]; errorsOnly: boolean },
+): Node {
+  const { files, errorsOnly } = props;
   const source: TreeSource<Row> = {
     children: (node) => {
-      if (node === undefined) return [{ kind: 'file', key: path, path }];
-      return node.kind === 'group' ? inGroup(path, node.inspection) : underFile(path);
+      if (node === undefined) return files().map((path) => ({ kind: 'file', key: path, path }));
+      const { path } = node;
+      return node.kind === 'group'
+        ? inGroup(path, node.inspection, errorsOnly)
+        : underFile(path, errorsOnly);
     },
     key: (node) => node.key,
     isLeaf: (node) => node.kind === 'problem',
   };
   const model = new TreeModel(source);
-  // The file shows open, as IntelliJ's.
-  model.expanded.add(path);
-  /** The groups that have shown: a new one shows open, one folded since stays so. */
+  /** The files and groups that have shown: a new one shows open, one folded since stays so. */
   const shown = new Set<string>();
   // New answers, and the View Options, show as they come, the selection kept where it was.
   const watch = effect(() => {
-    const under = underFile(path);
+    const paths = files();
+    const groups = paths.flatMap((path) => underFile(path, errorsOnly));
     untracked(() => {
-      for (const { kind, key } of under) {
-        if (kind !== 'group' || shown.has(key)) continue;
+      const keys = groups.filter(({ kind }) => kind === 'group').map(({ key }) => key);
+      for (const key of [...paths, ...keys]) {
+        if (shown.has(key)) continue;
         shown.add(key);
         model.expanded.add(key);
       }
@@ -497,7 +608,7 @@ function FileProblems(props: {
   });
   // Only a problem is opened: the file's row, and a group's, fold.
   const go = (row: Row) => {
-    const { line, column } = row as ProblemRow;
+    const { path, line, column } = row as ProblemRow;
     props.openAt({ path, line, column });
   };
   const { vertical } = props;
@@ -523,11 +634,14 @@ function FileProblems(props: {
               <span class="playground-change__folder">
                 {row.path.split('/').slice(0, -1).join('/')}
               </span>,
-              () => problemCount(rowsOf(row.path).length),
+              () => problemCount(rowsOf(row.path, errorsOnly).length),
             ];
           }
           if (row.kind === 'group') {
-            return [row.inspection, () => problemCount(inGroup(row.path, row.inspection).length)];
+            return [
+              row.inspection,
+              () => problemCount(inGroup(row.path, row.inspection, errorsOnly).length),
+            ];
           }
           return [
             <span class="playground-problems__icon">{problemIcon(row.severity)}</span>,
@@ -555,8 +669,8 @@ function FileProblems(props: {
   });
   /** The row selected: what the preview shows. */
   const chosen = computed(() => model.rows[model.selectedIndex]?.node);
-  // Nothing selected, nothing shown (IntelliJ's preview closes); else the same editor stays.
-  const any = computed(() => chosen.get() !== undefined);
+  // Nothing selected, nothing shown (IntelliJ's preview closes); else a file's same editor stays.
+  const previewed = computed(() => chosen.get()?.path);
   return (
     <div
       class={() =>
@@ -586,17 +700,18 @@ function FileProblems(props: {
               }}
             />
             <div class="playground-problems__preview">
-              {() =>
-                any.get()
-                  ? untracked(() => (
+              {() => {
+                const path = previewed.get();
+                return path === undefined
+                  ? null
+                  : untracked(() => (
                       <ProblemPreview
                         path={path}
                         row={() => chosen.get()}
                         problems={props.problems}
                       />
-                    ))
-                  : null
-              }
+                    ));
+              }}
             </div>
           </>
         ) : null

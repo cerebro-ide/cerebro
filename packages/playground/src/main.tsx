@@ -90,7 +90,15 @@ import {
   type FileNode,
 } from './project.js';
 import { fileStatusClass } from './file-status.js';
-import { askProblems, hasErrors, ProblemsView, setupProblems } from './problems.js';
+import {
+  askProblems,
+  hasErrors,
+  ProblemsTabs,
+  ProblemsView,
+  setupProblems,
+  showProblemsTab,
+} from './problems.js';
+import { setupProjectErrors } from './project-errors.js';
 import { fileManagerLabel, fileManagerName, setupSelectIn } from './select-in.js';
 import { CommitTabs, CommitWindow, setupShelf, showCommitTab } from './shelf.js';
 import { fetchingRemote, pushing, setupPush } from './push.js';
@@ -192,7 +200,7 @@ import { terminalLink, type FilePlace } from './links.js';
 import { setupStackTrace, StackTraceView } from './stack-trace.js';
 import { ChatView, chooseView, showChat, showTerminal, viewOf } from './chat.js';
 import { agentLabels, agentSessions, sessionOf, type SessionGroup } from './agents.js';
-import { onReformat } from './reformatters.js';
+import { formattedPaste, onPaste, onReformat } from './reformatters.js';
 import { setupQuickSwitch } from './quick-switch.js';
 import { barHidden, editorFontSize, editorOnly, setupViewing } from './viewing.js';
 import { setupEditorTabs, shownTip, shownTitle, tabStyle } from './editor-tabs.js';
@@ -971,6 +979,7 @@ const plugins = new PluginRegistry({
     },
     beforeSave: (hook) => ({ dispose: onBeforeSave(hook) }),
     onReformat: (reformat) => ({ dispose: onReformat(reformat) }),
+    onPaste: (format, name) => ({ dispose: onPaste(format, name) }),
   },
   selectedFiles: {
     any: () => tidySelected('format').enabled(undefined),
@@ -1004,6 +1013,10 @@ setupStackTrace(services, () => {
 });
 setupInspectCode(services, (found) => {
   inFindWindow(found, false);
+});
+setupProjectErrors(services, () => {
+  showProblemsTab('project');
+  layout.toolWindows.show('problems');
 });
 /** Find Usages: in the Find window, or why there are none, at the caret. */
 const findUsages = async (name: string, asked: Asked) => {
@@ -3195,6 +3208,8 @@ function Code(props: { path: string; env: string }) {
                   // The whole file as the settings say, a part as the file's indent, as IntelliJ's
                   // (DetectableIndentOptionsProvider.useOnFullReformat); its editor says which as
                   // it opens.
+                  formatPasted: (text: string, range: { from: number; to: number }) =>
+                    formattedPaste({ path: props.path, text, range }),
                   format: (range?: Parameters<AskFormat>[0]) =>
                     navigation.format(
                       { path: props.path, text: state.text.peek().toString() },
@@ -3251,6 +3266,7 @@ function Code(props: { path: string; env: string }) {
                       soFar,
                     ),
                   onShowProblems: () => {
+                    showProblemsTab('file');
                     layout.toolWindows.show('problems');
                   },
                 }
@@ -3668,6 +3684,8 @@ render(
           <GitTabs services={services} />
         ) : id === 'todo' ? (
           <TodoTabs />
+        ) : id === 'problems' ? (
+          <ProblemsTabs file={() => editor()?.activeGroup.active} />
         ) : id === 'find' ? (
           <FindTabs
             contextMenu={(event, tab) => {

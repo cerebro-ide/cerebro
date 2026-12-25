@@ -952,6 +952,8 @@ export class LanguageServer {
   readonly #pushed = new Map<string, { version: number; diagnostics: unknown[] }>();
   /** Who waits for a file's problems to be sent. */
   readonly #waiting = new Map<string, Set<() => void>>();
+  /** The changes on disk of files whose problems are waited for, told of once they're sent. */
+  readonly #held = new Map<string, FileChange>();
   /** Whether it answers when asked for a file's problems; if not, it sends them as they change. */
   #pulls = false;
   /** Whether it tells more of a completion when asked about it (`CompletionDetails`). */
@@ -1011,6 +1013,13 @@ export class LanguageServer {
       const latest = this.#documents.get(uri)?.version ?? 0;
       this.#pushed.set(uri, { version: version ?? latest, diagnostics });
       for (const wake of this.#waiting.get(uri) ?? []) wake();
+      const held = this.#held.get(uri);
+      if (!held || this.#waiting.has(uri)) return;
+      this.#held.delete(uri);
+      // After what's asked next with them: a fix for one of them.
+      setImmediate(() => {
+        this.changed([held]);
+      });
     });
     const folders = [{ uri: uriOf(root), name: root.slice(root.lastIndexOf('/') + 1) }];
     this.#connection.onRequest('workspace/workspaceFolders', () => folders);
@@ -1124,18 +1133,22 @@ export class LanguageServer {
    * Tells the server of files changed on disk (`workspace/didChangeWatchedFiles`, which TypeScript's
    * takes undeclared: measured). One it has open is closed first (`didClose`), so it reads the
    * disk: an open file's text is the client's to give, and the server stops reading it (LSP). A
-   * file with unsaved edits is sent again with the next question about it.
+   * file with unsaved edits is sent again with the next question about it. One whose problems are
+   * waited for is left open until they're sent, then told of: closed, it'd have none sent (measured:
+   * bash-language-server's, a script saved within the half second shellcheck takes).
    */
-  changed(changes: readonly FileChange[]): void {
+  changed(all: readonly FileChange[]): void {
     void this.ready.then(
       // A server gone meanwhile is told nothing: its connection is closed.
       () => {
-        for (const { path } of changes) {
-          const uri = uriOf(path);
-          if (!this.#documents.delete(uri)) continue;
-          this.#pushed.delete(uri);
-          this.#connection.notify('textDocument/didClose', { textDocument: { uri } });
-        }
+        const changes = all.filter((change) => {
+          const uri = uriOf(change.path);
+          const waited = this.#documents.has(uri) && this.#waiting.has(uri);
+          if (waited) this.#held.set(uri, change);
+          return !waited;
+        });
+        if (changes.length === 0) return;
+        for (const { path } of changes) this.#close(uriOf(path));
         this.#connection.notify('workspace/didChangeWatchedFiles', {
           changes: changes.map(({ path, type }) => ({
             uri: uriOf(path),
@@ -1145,6 +1158,13 @@ export class LanguageServer {
       },
       () => undefined,
     );
+  }
+
+  /** Closes a file in the server, if it's open there. */
+  #close(uri: string): void {
+    if (!this.#documents.delete(uri)) return;
+    this.#pushed.delete(uri);
+    this.#connection.notify('textDocument/didClose', { textDocument: { uri } });
   }
 
   /** Opens a file in the server, or gives it the file's text as it is now. */
@@ -1428,9 +1448,17 @@ export class LanguageServer {
     return completionDetailsOf(answer as CompletionItem, languageId);
   }
 
-  /** A file's problems, as it is now. */
-  async problems(file: OpenFile, languageId: string): Promise<Problem[]> {
-    return problemsOf(await this.#diagnostics(file, languageId));
+  /**
+   * A file's problems, as it is now. Asked `once`, of one of many files, it's closed again after
+   * unless it was open: left open, a project's 865 files took TypeScript's server 1.7 GB, against
+   * 0.4 GB (measured, this repository's, 7 to 10 s either way).
+   */
+  async problems(file: OpenFile, languageId: string, once = false): Promise<Problem[]> {
+    const uri = uriOf(file.path);
+    const open = this.#documents.has(uri);
+    const found = problemsOf(await this.#diagnostics(file, languageId));
+    if (once && !open && !this.#waiting.has(uri)) this.#close(uri);
+    return found;
   }
 
   /**
@@ -1500,6 +1528,7 @@ export class LanguageServer {
           const diagnostics = sent();
           if (!diagnostics) return;
           waiting.delete(wake);
+          if (waiting.size === 0) this.#waiting.delete(uri);
           resolve(diagnostics);
         };
         waiting.add(wake);
@@ -1706,20 +1735,23 @@ export class LanguageServers {
     );
   }
 
-  /** A file's problems, from its server; null when there's none, or no answer in time. */
-  async problems(worktree: string, file: OpenFile): Promise<Problem[] | null> {
+  /**
+   * A file's problems, from its server; null when there's none, or no answer in time. `once` for
+   * one of many files gone through, which isn't kept open in the server.
+   */
+  async problems(worktree: string, file: OpenFile, once = false): Promise<Problem[] | null> {
     const patience = this.options.problemsPatience ?? PROBLEMS_PATIENCE;
     const [own, inside] = await Promise.all([
       this.#ask(
         worktree,
         file.path,
-        (server, languageId) => server.problems(file, languageId),
+        (server, languageId) => server.problems(file, languageId, once),
         patience,
       ),
       this.#answered(async () => {
         const found = await this.#embedded(worktree, file);
         if (!found) return undefined;
-        const problems = await found.server.problems(found.file, found.languageId);
+        const problems = await found.server.problems(found.file, found.languageId, once);
         return problems.filter((problem) => found.embedded.shows(problem));
       }, patience),
     ]);

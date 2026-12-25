@@ -2,7 +2,8 @@
 // (the file's language server, in the app), as one change undo takes back. A hint at the caret says
 // how many lines changed, in IntelliJ's words, or why it wasn't formatted. A plugin's formatter
 // (Reformat with Prettier) formats an editor the same way, through `formatIn`. Reindent File, as
-// IntelliJ's (from the status bar's indent), indents every line again, through `reindentIn`.
+// IntelliJ's (from the status bar's indent), indents every line again, through `reindentIn`. What's
+// pasted is formatted by what's given for that, if anything.
 
 import { isolateHistory } from '@codemirror/commands';
 import { forceParsing, indentRange } from '@codemirror/language';
@@ -182,6 +183,47 @@ export function reindentIn(element: Element, name: string): boolean {
     annotations: [isolateHistory.of('full'), historyName.of(name)],
   });
   return true;
+}
+
+/**
+ * Asks for the text once `range` of it, just pasted, is formatted; undefined to leave it as it is.
+ */
+export type AskPasted = (
+  text: string,
+  range: { from: number; to: number },
+) => Promise<{ text: string; name: string } | undefined>;
+
+/**
+ * Formats what's pasted through `ask`, if the text's the same once it answers: a change of its own,
+ * so undo gives what was pasted first, then takes that away. Nothing's said where it isn't.
+ */
+export function formattingPasted(ask: AskPasted): Extension {
+  return EditorView.updateListener.of(({ view, transactions, changes, state }) => {
+    const { doc } = state;
+    if (!transactions.some((tr) => tr.isUserEvent('input.paste'))) return;
+    let [from, to] = [doc.length, 0];
+    changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+      from = Math.min(from, fromB);
+      to = Math.max(to, toB);
+    });
+    if (from >= to) return;
+    // Its lines indented for where they are first: a formatter of a part starts from the indent the
+    // part has (Prettier's, measured). Not a line it was pasted into the middle of.
+    const { from: line, to: end } = doc.lineAt(from);
+    const first = /\S/.test(doc.sliceString(line, from)) ? end + 1 : from;
+    const indented = first < to ? indentRange(state, first, to) : ChangeSet.empty(doc.length);
+    const range = { from: indented.mapPos(from, -1), to: indented.mapPos(to, 1) };
+    void ask(indented.apply(doc).toString(), range).then((answer) => {
+      if (!answer || view.state.doc !== doc) return;
+      const formatted = changesTo(doc, answer.text);
+      if (formatted.length === 0) return;
+      view.dispatch({
+        changes: formatted,
+        userEvent: 'input.format',
+        annotations: [isolateHistory.of('full'), historyName.of(answer.name)],
+      });
+    });
+  });
 }
 
 /** Reformat Code on `keys`, through `ask`. */
