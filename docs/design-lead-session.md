@@ -69,7 +69,8 @@ should I look at first?", "split this into tasks".
 ### How
 
 Cerebro's host gives the lead session a few tools through Claude Code's `--mcp-config`, a flag of its CLI
-(2.1.358); the other sessions don't get them. They answer from what the host has already: the sessions,
+(2.1.358); the other sessions don't get them. The server is the one in `docs/design-walkthrough.md`, which
+would be built first. They answer from what the host has already: the sessions,
 their transcripts, their changes and the cards. That a session resumed gets the tools again is to be
 measured, as is what the tools cost in context.
 

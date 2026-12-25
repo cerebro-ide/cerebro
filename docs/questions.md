@@ -16,6 +16,9 @@ recommends. One that's answered goes from here to where it belongs. Gone through
 
 1. **Cerebro developed in Cerebro, and a lead session:** `docs/design-lead-session.md`. It ends with its own
    questions, with a recommendation for each. **Part 1 first:** two copies on one data folder lose data.
+2. **An agent that shows you,** walking you through changes, a diagnosis or a plan:
+   `docs/design-walkthrough.md`. **Recommended between the other design's two parts,** as it builds the
+   server the lead session needs.
 
 ## To do on your machine
 
