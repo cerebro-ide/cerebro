@@ -311,6 +311,23 @@ describe('TreeView', () => {
     expect(tree.scrollTop).toBe(1200);
   });
 
+  it('keeps the rows drawn through a double click’s second press, begun before the first is let go of', async () => {
+    const { model, row } = await mount(3);
+    const small = row('small');
+    const pointer = (type: string) =>
+      small.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+    // On a busy machine the second press comes before the timer that ends the first.
+    pointer('pointerdown');
+    pointer('pointerup');
+    pointer('pointerdown');
+    await new Promise((done) => setTimeout(done, 20));
+    model.expand({ path: 'small', folder: true });
+    await settle();
+    expect(row('small')).toBe(small);
+    pointer('pointerup');
+    await expect.poll(() => row('small/a.ts')).not.toBeNull();
+  });
+
   it('takes a click on a row while it’s scrolled and its rows change, then draws them', async () => {
     const { model, tree, row } = await mount(100);
     model.expand({ path: 'big', folder: true });

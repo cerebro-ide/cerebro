@@ -20,8 +20,8 @@ helps a person see and check code and an agent's work first, what does by hand w
 last (the test in "Phase 1's end"). Everything else in this file marked for Ido's word waits for it.
 
 All of it is finished before phase 2 (Ido, 2026-12-25: "If its not too much work I'd rather we finish
-it properly"). Left: the flaky tests in "Known gaps", each to its
-cause.
+it properly"). Built by 2026-12-25; what's left of the flaky tests is in "Known gaps", waiting to be
+seen again.
 
 ## To fix soon
 
@@ -260,9 +260,6 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   asked for the mock's exports (`getFactoryModule`, read in its source); why it was served without
   asking isn't known. Not reproduced in 30 runs of the four boot tests (`boot-*`), which each mock
   it, on an otherwise busy machine.
-- **A double click on a folder left it open in one full local run** (2026-12-24, `ui-tree`'s
-  `tree.test.tsx`, "opens and closes a folder on each plain click…"), two halves of the tests running
-  at once: it should have opened and closed it. Cause not found.
 - **Two hover tooltips at once, in one full e2e run** (2026-11-18, fix/tab-switch-flicker): the
   Ctrl+Q test found `module "./lib"` beside its own; not seen in two more runs, nor in the app
   switching tabs by mouse or Ctrl+Tab with a hover showing (each closed it). The test now looks at
@@ -275,22 +272,17 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   to fail). To report to Lezer, at Ido's word (it's outward-facing).
 
 - **Browser test files that sometimes don't load in a full local run** (2026-11-16, #432's check
-  in a worktree, 240 files): four files (playground's `git-log`, `main-app`; ui-editor's `editor`,
-  `completions`) failed with "Vitest failed to find the runner" / "the current suite", or "The
-  iframe … did not become ready within 60000ms". Rerun alone, all four passed. No container was
-  running, and `ip monitor address` showed no change in 20 s, but only after the run, so the
-  testing rule's measured cause (Chrome's `ERR_NETWORK_CHANGED`) isn't ruled out. Next time: run
-  `ip monitor address` with timestamps through the run, and Chrome's `--log-net-log`.
+  in a worktree, 240 files): four files failed with "Vitest failed to find the runner", or "The
+  iframe … did not become ready within 60000ms", and passed alone. In CI the same had a cause
+  (2026-12-23, jobs 158756228237 and 158756228246): Vite's scan of the dependencies failed on an
+  import it couldn't find (`react/jsx-dev-runtime`, in `file-icons.tsx`), so it bundled them during the
+  run and reloaded the pages. Fixed that day (`800e86a5`), and not seen since; a run with an empty
+  cache passes. That November's was the same is a claim.
 
-- **The host's shelf and stash test once ran past its 5 s on Linux in CI** (#568, job 158180233733,
-  2026-12-23, `host.test.ts` "shelves, lists, unshelves and deletes shelved changes, and stashes"):
-  one of its steps was stuck for over 3 s. It takes 0.7 to 1.8 s in 14 other CI runs, and the rest of
-  the file took no longer than usual in this one. Not reproduced in about 140 runs here, six at once
-  (1.3 s at most). Since #569, a failing test of that file prints git's last commands and whether each
-  had ended.
-
-  Once locally too, in a full check on 2026-12-23 (5,067 ms): the commands printed had all ended, so
-  none was stuck then.
+- **The host's shelf and stash test ran past its 5 s** once in CI (#568, job 158180233733,
+  2026-12-23, one step stuck for over 3 s) and twice locally with a full check beside it (5,067 and
+  5,117 ms; 1 s alone). It's two tests since 2026-12-24, each about half as long, and not seen since;
+  one that fails prints git's last commands.
 
 - **Editing:** see "Not yet" in the decision "Editing and saving".
 - **Errors and warnings:** see "Not yet" in the decision "Quick fixes: Alt+Enter" (IntelliJ's own
@@ -316,70 +308,9 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   failed. What holds them up isn't known; that it's the machine, as separate processes stall in one
   run, is a claim. The other jobs of both runs passed.
 - **Closing the app after host.test ran past the 60 s hook** (2026-11-16, a local full run under
-  xvfb on #406's branch, other tests running beside it): all 23 of its tests passed, then its
-  `afterAll` timed out. Which step (saving the trace, or the app's close) isn't known; each now
-  says if it's still running after 20 s. The next time, that line shows which. A ui-tree test failed
-  once beside it as well ("selects the row clicked when the click focuses it, scrolled": its row
-  not drawn 20 ms after the scroll), and passed 5 of 5 alone; that the load was why is a claim.
+  xvfb, other tests running beside it): all 23 of its tests passed, then its `afterAll` timed out.
+  Which step isn't known; each now says if it's still running after 20 s. Not seen since.
 
-  And on 2026-12-24 (5,117 ms), with a full check, an e2e run and other tests at once; alone it took
-  1 s. It's two tests since, the shelf's and the stash's, each about half as long.
-
-- **Find Action didn't list "Unstash Changes" once in a full local e2e run** (2026-11-11,
-  feat/diff-window: the shelf test "unstashes the stash chosen", right after the test before it
-  closed a diff window; the file alone passed five times). The trace was overwritten before it was
-  read. `findAction` now prints the popup's field, its items and the focus when it fails.
-- **The e2e test of saving when idle saved late again** (#186, run 43084558097, Linux, 2026-11-11;
-  on time on all three OSes in #181's runs before): saved 5.3 s after the edit with the idle time
-  at 1 s, the editor focused, no key, pointer or wheel event after the last key and no long task;
-  no save of the file was slow (over 2 s from asked to written), so it was asked for late, or an
-  earlier one found nothing to save. The page now logs each idle save as it starts, with the files
-  modified then, which the test prints when it fails.
-- **The agent's e2e test "lists its turn … and shows its diff" failed once in five runs**
-  (2026-11-11, on the diff viewer's branch, in a full local run; the file alone passed four times):
-  which assertion wasn't kept. The next failure's message will say. On macOS in CI (#169, run 43007945845) it counted one "Write a file" turn in 15 s, not the two of the runs before and after
-  the restart; it now prints the rows, the status bar, the agent's terminal and the app's standard
-  error when that fails. Again on macOS (#184, run 43081109016): one turn, the status bar "Claude is
-  done", the terminal "pretend claude: --resume fake-session" (the second run started), nothing in
-  the standard error. Whether its hooks ran isn't shown: the pretend claude now prints each hook's
-  end, how long it took, or its error.
-  Again on macOS (#213, run 43207833335, 2026-11-12): one turn; the second run's hooks both ran
-  (UserPromptSubmit in 1274 ms, Stop in 324 ms), so the turn was lost after them. A candidate, not
-  measured: the host tells the UI "done" before it takes the turn's last snapshot and writes its
-  ref, and the first test restarts the app as soon as "done" shows, which kills the host. Locally
-  the ref was written by then in 4 runs of 4, but in one of them 6 ms before "done" was seen. The test now prints the turns' refs when the first
-  run was done and when it fails (each id starts with the time it was kept), which tells which
-  turn is missing. Since 2026-11-15 the app ends the host's input and the host finishes the
-  snapshots under way before it stops (decision "The protocol and the host"): if the candidate was
-  the cause, this doesn't happen again. That it was is still a claim.
-- **The CSP test's click on New Branch… found it "not visible" on macOS in CI** (#168, run
-  42993777988, 2026-11-11): the trace's screencast shows the branches popup open with the item
-  highlighted 10 ms before the click. The popup closes when the window loses the focus or is
-  resized; that either happened isn't known. The test now prints the popups, their items' boxes,
-  the focus and the window's size when the click fails. The same click failed the same way in
-  `app.test.ts` on Linux in CI (#181, 2026-11-11), with no frame report: every page now also says
-  when its window is resized or loses focus, printed as each e2e file ends. In #181's passing run
-  (43076863326) Linux's window had none; macOS's resizes came from the full-screen test alone.
-- **The page stopped taking clicks for the rest of `editing.test.ts` on Linux in CI** (once, on
-  2026-11-11, #166, run 43003358765): a click on System Settings' Global waited "performing click
-  action" until it timed out, and every test after failed. The app now reports a page held up over
-  2 s with the call stack it was running, and every e2e file prints these reports as it ends.
-  (The "stall" in "commits a merge started elsewhere", thought to be the same, wasn't one: the
-  test pressed Ctrl+Enter before the Commit window listed the resolved file, and Commit said
-  "Select files to commit", as IntelliJ's; it now waits for the file to be put in.)
-- **The HTTP login e2e test was never asked to log in, on macOS in CI** (#233, run 43309706008,
-  2026-11-12; passed on #233's two runs before, and on Linux and Windows in the same run; the only
-  such failure in the last 60 failed runs): after Push was clicked, no "Log In to" dialog in 15 s,
-  and the tests after it timed out as if Push stayed busy, then the repository was left mid-merge.
-  Whether git reached the test's server, or asked and the page never showed it, wasn't printed.
-  The test now prints the window, the server's requests and their answers, and whether the login
-  was asked within a minute after.
-- **Push's e2e test "says why a push failed" found no Push dialog on Windows in CI** (twice in a
-  row on 2026-11-09, PR #157, runs 42630517881 and 42632719305; passed on the next run and on
-  Linux and macOS): Ctrl+Shift+K opened no dialog (none in the page), the commit there and its
-  balloons as expected. That a push still under way had Push turned off is a claim: in the run
-  after, Pushing… had already gone when the test before it ended. The test now prints the dialogs,
-  balloons, log and status bar when it fails.
 - **Commit and Push's e2e test failed on Windows in CI, and every push after it** (once, on
   2026-12-22, #515, job 157588857527; the only one in the last 30 Windows runs): "commits and
   pushes" failed after 12.1 s, the eight tests after it failed too, mostly at their 30 s, and
@@ -407,9 +338,6 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   never came back, and closing the app took over 60 s. No dump: a page is ended with one after 20 s
   (`STUCK_MS`), and the test gave up after 15 and began closing the app, after which none was made.
   From 2026-12-25 on it's after 10 s, so the next one has a dump.
-- **The editor test "edits its document by real typing, with undo" failed once in CI** (Linux,
-  2026-11-04, run 41836677496, on a change to the macOS native module alone): expected `'one'`,
-  got `'one '`. Cause not found yet; not reproduced locally.
 - **A Log e2e test sometimes finds its toolbar's » hidden in a full local run** (WSLg; never alone,
   never in CI). Most of these failures were the test resizing the window after launch, before
   WSLg's window manager placed it, which undid the size (measured 2026-11-09: 1024×768, then back to
@@ -424,27 +352,19 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   full local run), another way: nothing printed, so the » showed when checked, then hover found it
   hidden ("Element is not visible"): the row's fit changed between the two. What changed it isn't
   known yet.
-- **The Python e2e test's go to definition sometimes fails on Windows in CI** (#78 twice, #82 once):
-  Ctrl+B never reaches lib.py in 30 s, while the host, asked directly then, answers the definition
-  in 1 ms. The test now also prints where the page is (tab, line, focus, popup) when it fails.
-  #103's run showed it in lib.py at the definition, under a name-match popup: the answer came after
-  the test's check, and the test pressed Ctrl+B again from there. The test now checks before
-  pressing again (2026-11-02); that this was the whole cause is a claim until Windows runs stay
-  green. #104's run showed the other side of it: a second press's late answer took the next test
-  back to lib.sh. After more than one press, the test now waits out the host's 3 s (2026-11-03).
-  #111's run (and one of #109's) failed every test after the shell one on Windows: Go to File
-  never showed, after the shell test pressed Ctrl+B more than once. That a late name-match popup
-  was left open is a claim; the tests now print and close a popup left open before Go to File.
-  #115's run failed one step later: Ctrl+B reached lib.py, then Alt+F7 there never showed "Usages
-  of walk" in 30 s (not reproduced in 3 runs on a local Windows machine). That step now prints
-  the page and the host's answer too (2026-11-03).
-- **Find Usages showed no name matches once on macOS in CI** (#326's run, 2026-11-14): host.test's
-  "goes to a definition with Ctrl+click, and finds usages with Alt+F7" reached `export class Shape`
-  in shape.ts, then Alt+F7 showed no popup in 5 s. The cause isn't known (the run printed nothing
-  more); the test now prints the focus, the caret's line, the popups and the balloons when it
-  happens again. #361's run showed the same (focus in the editor on that line, no popup or
-  balloon); the test now also waits 25 s more and prints whether, and when, the list showed.
-- **The e2e completion test once showed no list on Windows** (CI on #121, 2026-11-04): after
-  `shape.wi` was typed, with the editor focused and no popup open, the list never showed. The cause
-  isn't found. The test's output asked the server again with the file as on disk, not as typed, so
-  it showed nothing useful. It now asks with the editor's text (checked locally: `width`).
+- **Failures of November not seen since** (the logs of the 256 jobs that failed from 2026-11-10 to
+  2026-12-25 read, 2026-12-25). No cause was found for them; each test prints what it lacked if it
+  fails again, and what was seen then is in this file's history (before 2026-12-25):
+  - the agent's "lists its turn" counting one turn, on macOS (last 2026-11-12);
+  - New Branch… "not visible" as it's clicked in the branches popup (2026-11-12);
+  - the page taking no clicks for the rest of `editing.test.ts` (2026-11-11);
+  - no login asked for, or no Push dialog, in `commit.test.ts` (2026-11-12);
+  - no completion list on Windows (2026-11-12), "Unstash Changes" not listed by Find Action
+    (2026-11-11), and a space left by "edits its document by real typing" (2026-11-04).
+
+  Those that came again in December had causes, each fixed: the save when idle that came late (the
+  window's focus started a read of the changes each time, and the save waited behind hundreds:
+  `0bb77cb6`), Find Usages with no matches (the caret lost to the text's start as a popup gave the
+  focus back: `b166608d`), Parameter Info gone as an argument's typed (`a4ea3582`), Ctrl+Z before a
+  rename was saved (`599be73b`), and a click lost in the Commit window as its rows were drawn again
+  (`4cabcb26`; a double click's second still could be, until 2026-12-25).

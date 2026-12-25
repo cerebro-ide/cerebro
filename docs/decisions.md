@@ -1168,6 +1168,8 @@ to change:
   make a click only on the same element, and every scroll and every file changed drew all the rows
   anew. On macOS's CI a scroll of 9 px between the two lost a click in the Commit window; a file an
   agent writes would have too. A scroll within the same rows draws none again.
+  A double click's second press counts as its own (2026-12-25): on a busy machine the first's end came in
+  the middle of it, and its click was lost, which left a folder open.
 
 ## Creating and removing worktrees (2026-10-26)
 
