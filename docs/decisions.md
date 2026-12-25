@@ -154,6 +154,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Phase 1 is WebStorm's functionality (2026-11-03)](#phase-1-is-webstorms-functionality-2026-11-03): phase 1 clones IntelliJ's important parts, phase 2 adds AI features, phase 3 reworks the UI/UX from use; change inspection as IntelliJ's, uncommitted only
 - [Copy Path/Reference on a tab (2026-11-03)](#copy-pathreference-on-a-tab-2026-11-03): absolute path, file name, path from the content root, as IntelliJ's submenu
 - [Paste from History and Paste as Plain Text (2026-12-25)](#paste-from-history-and-paste-as-plain-text-2026-12-25): the last 100 texts copied, in WebStorm's chooser; a paste nothing formats
+- [Generate, Override and Implement Methods (2026-12-25)](#generate-override-and-implement-methods-2026-12-25): a class's constructor, accessors and inherited members, written from what TypeScript's server answers
 - [Changing keys on the Keymap page (2026-11-01)](#changing-keys-on-the-keymap-page-2026-11-01): any action's shortcuts, as IntelliJ's page; kept per ready-made keymap
 - [Gutter markers: what a member implements or overrides (2026-10-28)](#gutter-markers-what-a-member-implements-or-overrides-2026-10-28): worked out from the servers' symbols, definitions and implementations; IntelliJ's icons
 - [Scrollbars over the content (2026-10-27)](#scrollbars-over-the-content-2026-10-27): Cerebro's own thumbs, as IntelliJ's; the browser's hidden; tracks clear of the corner and the gutters, never drawn, pressed to page
@@ -1983,6 +1984,32 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
   - Names, order and keys are IntelliJ's from memory, a claim. **Not yet:** a list to shelve to or unshelve into; an agent's session given a
     list of its own.
 - **Not yet:** partial commits (lines or chunks).
+
+## Generate, Override and Implement Methods (2026-12-25)
+
+WebStorm's Code → Generate… (Alt+Insert; Cmd+N or Ctrl+Enter on macOS), Override Methods… (Ctrl+O) and
+Implement Methods… (Ctrl+I), in a JavaScript or TypeScript class: one of what was left of parity
+before phase 2 ("If its not too much work I'd rather we finish it properly"). The menus' order, names,
+titles, hints and each keymap's keys are read from an installed WebStorm (2024.2.1). Claude's choices are
+open to change.
+
+- **The host writes it** (`packages/host/src/generate.ts`), from what TypeScript's server answers:
+  it has no request for this (measured, 7.0.2). A class's members are its symbols; what it
+  inherits is what completion offers in its body, each one's signature from its details; whether one's
+  abstract is read at its declaration; the base's constructor's parameters are the signature help in
+  `super()`. Imports and `override` are added where the server's diagnostics say they're missing.
+  Rejected: our own TypeScript analysis (language servers, not home-grown analysis).
+- **The popup,** at the caret: Constructor (not where the class has one), Getter, Setter, Getter and
+  Setter, Implement Methods…, Override Methods…. Then a dialog lists the fields or members under their
+  class; the class stands for all of its own. What must be implemented is selected already; a
+  constructor's has Select None (from memory, a claim).
+- **What's written** follows the file: its indent, its quotes, semicolons or none, types only in
+  TypeScript. It goes in at the caret's blank line, or after the member the caret is in, as one change
+  undo takes back. An implemented member throws "Method not implemented."; an overridden one calls
+  the base's. A field whose accessors would have its name becomes `_name`, private in TypeScript, and
+  the class's own uses of it by `this.` follow.
+- **Not yet:** choosing among a base constructor's overloads (the first is taken); toString; the test
+  frameworks' items; outside a class, and in Vue or Svelte files.
 
 ## Paste from History and Paste as Plain Text (2026-12-25)
 

@@ -105,6 +105,7 @@ import { fetchingRemote, pushing, setupPush } from './push.js';
 import { setupUpdate, updating } from './update.js';
 import { fetching, pullingFrom, setupFetchPull } from './fetch-pull.js';
 import { setupFontSize } from './font-size.js';
+import { setupGenerate } from './generate.js';
 import { setupOptimizeImports } from './optimize-imports.js';
 import { activity, lastWords, notifySystem, setupAtWork, showAtWork } from './at-work.js';
 import { annotationFor, setupBlame, type AnnotationActions } from './blame.js';
@@ -721,6 +722,14 @@ setupOptimizeImports(
   tidySelected('imports'),
 );
 setupTidyFiles(services);
+setupGenerate(
+  services,
+  (method, params) => navigation.generating(method, params),
+  (path) => {
+    const { tabs, size } = (indents.get(path) as { indent: Indent }).indent;
+    return tabs ? '\t' : ' '.repeat(size);
+  },
+);
 setupConflicts(services);
 setupMergeRebase(services);
 setupRebase(services);

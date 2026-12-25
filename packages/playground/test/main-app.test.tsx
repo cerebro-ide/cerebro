@@ -5246,6 +5246,38 @@ describe('Optimize Imports', () => {
   });
 });
 
+describe('Generate', () => {
+  it('asks for the class at the caret on Alt+Insert, and has what’s written indented as the file', async () => {
+    answers.set('lsp.class', { name: 'A', constructed: false, inherits: false, fields: [] });
+    for (const [name, indent] of [
+      ['spaces', '  '],
+      ['tabs', '\t'],
+    ] as const) {
+      const path = `/r/src/${name}.ts`;
+      const text = `class A {\n${indent}a() {\n${indent}${indent}b();\n${indent}}\n}\n`;
+      answers.set('fs.read', (asked: { path: string }) => ({
+        text: asked.path === path ? text : `// ${asked.path}\nconst a = 1;\n`,
+      }));
+      answers.set('lsp.generate', { text: `// Made ${name}\n`, at: 0 });
+      env().editor.open({ id: path, title: `${name}.ts` });
+      await expect.poll(() => code()?.textContent).toContain('b();');
+      await userEvent.click(code() as HTMLElement);
+      await userEvent.keyboard('{Alt>}{Insert}{/Alt}');
+      await expect.poll(menuItems).toContain('Constructor');
+      await userEvent.click(menuItem('Constructor'));
+      await expect.poll(() => code()?.textContent).toBe(`// Made ${name}`);
+      expect(host('/r').params('lsp.generate').at(-1)).toMatchObject({
+        worktree: '/r',
+        path,
+        text,
+        what: 'constructor',
+        names: [],
+        indent,
+      });
+    }
+  });
+});
+
 describe('Reformat Code’s indent', () => {
   it('is the settings’ for the whole file, the file’s own for a part, as IntelliJ’s', async () => {
     // Other files as they are, or they'd have changed on disk.

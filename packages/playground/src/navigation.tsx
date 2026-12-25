@@ -817,6 +817,11 @@ export function setupNavigation(editor: () => EditorArea | undefined) {
       return answer ?? { refused: 'No language server answered.' };
     },
 
+    /** What Generate asks of a class (generate.tsx); null without a server. */
+    generating<T>(method: string, params: object): Promise<T | null> {
+      return ask<T>(method, params);
+    },
+
     /** The edits that organize a file's imports, from its language server; why not, if none. */
     async organizeImports(file: {
       path: string;

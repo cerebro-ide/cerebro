@@ -6,11 +6,14 @@ import { userEvent } from 'vitest/browser';
 import {
   ALREADY_FORMATTED,
   CodeEditor,
+  editingIn,
   EditorDocument,
   fileIn,
   formatIn,
+  hintIn,
   formattedLines,
   reindentIn,
+  replaceIn,
   shownIn,
   type FormatWords,
   historyNamesIn,
@@ -278,5 +281,43 @@ describe('what’s pasted', () => {
     const asked = ask.mock.calls.length;
     paste('');
     expect(ask).toHaveBeenCalledTimes(asked);
+  });
+});
+
+describe('a text written for an editor', () => {
+  it('replaces its own, as one change undo names and takes back, the caret where it’s said', async () => {
+    const { doc, root } = await editing(() => Promise.resolve([]));
+    const content = root.querySelector('.cm-content') as HTMLElement;
+    const now = editingIn(content);
+    expect(now).toMatchObject({ path: 'a.ts', text: TEXT, caret: at(5, 0) });
+    expect(now?.point.y).toBeGreaterThan(content.getBoundingClientRect().top);
+    expect(replaceIn(content, TEXT, { text: `${TEXT}h();\n`, at: TEXT.length + 2 }, 'Write')).toBe(
+      true,
+    );
+    expect(doc.content()).toBe(`${TEXT}h();\n`);
+    expect(editingIn(content)?.caret).toEqual(at(5, 2));
+    expect(historyNamesIn(content)?.undo).toBe('Write');
+    // Changed since.
+    expect(replaceIn(content, TEXT, { text: '', at: 0 }, 'Write')).toBe(false);
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(doc.content()).toBe(TEXT);
+    hintIn(content, 'None');
+    await expect.poll(() => hint(root)).toBe('None');
+  });
+
+  it('is only for one that edits a file; a caret out of view is at its edge', async () => {
+    expect(editingIn(document.body)).toBeUndefined();
+    expect(replaceIn(document.body, '', { text: '', at: 0 }, 'Write')).toBe(false);
+    hintIn(document.body, 'None');
+    const { root } = await editing(
+      () => Promise.resolve([]),
+      new EditorDocument('x\n'.repeat(2000)),
+    );
+    const scroller = root.querySelector('.cm-scroller') as HTMLElement;
+    scroller.scrollTop = 0;
+    const content = root.querySelector('.cm-content') as HTMLElement;
+    await expect
+      .poll(() => editingIn(content)?.point.y)
+      .toBe(scroller.getBoundingClientRect().bottom);
   });
 });

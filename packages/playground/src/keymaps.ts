@@ -283,6 +283,9 @@ export const INTELLIJ: KeymapPreset = {
     'editor.decreaseFontSize': ['Alt+Shift+<'],
     [EDITOR_ACTIONS.goToImplementation]: ['Ctrl+Alt+B', 'Ctrl+Alt+Click'],
     [EDITOR_ACTIONS.goToTypeDeclaration]: ['Ctrl+Shift+B', 'Ctrl+Shift+Click'],
+    'code.generate': ['Alt+Insert'],
+    'code.overrideMethods': ['Ctrl+O'],
+    'code.implementMethods': ['Ctrl+I'],
     'code.optimizeImports': ['Ctrl+Alt+O'],
     [EDITOR_ACTIONS.goToSuperMethod]: ['Ctrl+U'],
     'navigate.lastEdit': ['Ctrl+Shift+Backspace'],
@@ -489,6 +492,9 @@ export const INTELLIJ_MAC: KeymapPreset = {
     'editor.decreaseFontSize': ['Ctrl+Shift+<'],
     [EDITOR_ACTIONS.goToImplementation]: ['Meta+Alt+B', 'Meta+Alt+Click'],
     [EDITOR_ACTIONS.goToTypeDeclaration]: ['Meta+Shift+B', 'Ctrl+Shift+B', 'Meta+Shift+Click'],
+    'code.generate': ['Meta+N', 'Ctrl+Enter'],
+    'code.overrideMethods': ['Ctrl+O'],
+    'code.implementMethods': ['Ctrl+I'],
     'code.optimizeImports': ['Ctrl+Alt+O'],
     [EDITOR_ACTIONS.goToSuperMethod]: ['Meta+U'],
     'navigate.lastEdit': ['Meta+Shift+Backspace'],
@@ -568,6 +574,8 @@ const VSCODE_WINDOWS: KeymapPreset = {
   name: 'VS Code',
   parent: INTELLIJ,
   bindings: {
+    'code.overrideMethods': [],
+    'code.implementMethods': [],
     'editor.reopenClosed': ['Ctrl+Shift+T'],
     'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
@@ -680,6 +688,8 @@ export const VSCODE_MAC: KeymapPreset = {
   name: 'VS Code (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    'code.generate': ['Ctrl+Enter'],
+    'code.overrideMethods': [],
     'editor.reopenClosed': ['Meta+Shift+T'],
     'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
@@ -797,6 +807,8 @@ export const ECLIPSE: KeymapPreset = {
   name: 'Eclipse',
   parent: INTELLIJ,
   bindings: {
+    'code.overrideMethods': [],
+    'code.implementMethods': ['Alt+Shift+P'],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': ['F4'],
     'navigate.nextOccurrence': [],
@@ -874,6 +886,8 @@ export const ECLIPSE_MAC: KeymapPreset = {
   name: 'Eclipse (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    'code.overrideMethods': [],
+    'code.implementMethods': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': ['F4'],
     [EDITOR_ACTIONS.codeBlockEnd]: ['Ctrl+]', 'Ctrl+Shift+P'],
@@ -951,6 +965,7 @@ export const EMACS: KeymapPreset = {
   name: 'Emacs',
   parent: INTELLIJ,
   bindings: {
+    'code.overrideMethods': [],
     // Its file leaves Add Carets to Ends of Selected Lines without keys.
     [EDITOR_ACTIONS.addCaretsToLineEnds]: [],
     [EDITOR_ACTIONS.codeBlockStart]: ['Ctrl+[', 'Ctrl+Alt+['],
@@ -1005,6 +1020,7 @@ export const INTELLIJ_CLASSIC: KeymapPreset = {
   name: 'IntelliJ IDEA Classic (macOS)',
   parent: forMac(INTELLIJ),
   bindings: {
+    'code.generate': ['Ctrl+N', 'Ctrl+Enter'],
     'diff.nextFile': ['Ctrl+Shift+Right'],
     'diff.previousFile': ['Ctrl+Shift+Left'],
     'find.inFiles': ['Ctrl+Shift+F'],
@@ -1065,6 +1081,9 @@ export const MACOS_SYSTEM: KeymapPreset = {
   name: 'macOS System Shortcuts',
   parent: INTELLIJ_MAC,
   bindings: {
+    'code.generate': ['Meta+N'],
+    'code.overrideMethods': ['Ctrl+Shift+O'],
+    'code.implementMethods': ['Ctrl+Shift+I'],
     'diff.nextDifference': ['Meta+]', 'F7'],
     'diff.previousDifference': ['Meta+[', 'Shift+F7'],
     'action.find': ['Meta+Shift+P', 'Meta+Shift+A'],
@@ -1106,6 +1125,8 @@ export const NETBEANS: KeymapPreset = {
   name: 'NetBeans',
   parent: INTELLIJ,
   bindings: {
+    'code.overrideMethods': [],
+    'code.implementMethods': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': ['Alt+Shift+F12'],
     'navigate.methodHierarchy': [],
@@ -1190,6 +1211,8 @@ export const SUBLIME: KeymapPreset = {
   name: 'Sublime Text',
   parent: INTELLIJ,
   bindings: {
+    'code.overrideMethods': [],
+    'code.implementMethods': [],
     'editor.reopenClosed': ['Ctrl+Shift+T'],
     'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
@@ -1275,6 +1298,8 @@ export const SUBLIME_MAC: KeymapPreset = {
   name: 'Sublime Text (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    'code.overrideMethods': [],
+    'code.implementMethods': [],
     'editor.reopenClosed': ['Meta+Shift+T'],
     'navigate.test': [],
     // Type Hierarchy, as its keymap file has it.
@@ -1356,6 +1381,8 @@ export const VISUAL_STUDIO: KeymapPreset = {
   name: 'Visual Studio',
   parent: INTELLIJ,
   bindings: {
+    'code.overrideMethods': [],
+    'code.implementMethods': ['Ctrl+Shift+I'],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': ['Ctrl+E H', 'Ctrl+E Ctrl+H'],
     'navigate.methodHierarchy': [],
@@ -1446,6 +1473,8 @@ export const VISUAL_STUDIO_MAC: KeymapPreset = {
   name: 'Visual Studio (macOS)',
   parent: INTELLIJ_MAC,
   bindings: {
+    'code.generate': ['Ctrl+Meta+N'],
+    'code.overrideMethods': [],
     // Type Hierarchy, as its keymap file has it.
     'navigate.typeHierarchy': ['Meta+E H', 'Meta+E Meta+H'],
     'navigate.methodHierarchy': [],

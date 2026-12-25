@@ -722,6 +722,9 @@ describe('the main menu', () => {
     await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}');
     await expect.poll(menuItems).toContain('Folding');
     expect(await menuItems()).toEqual([
+      'Override Methods…',
+      'Implement Methods…',
+      'Generate…',
       'Code Completion',
       'Folding',
       'Comment with Line Comment',

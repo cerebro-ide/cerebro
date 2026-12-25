@@ -3602,6 +3602,17 @@ body,
 
 /* Paste from History's chooser, as IntelliJ's `ContentChooser`: the list over the preview, three
    tenths of the height, its numbers greyed. */
+/* Generate's fields or members to choose. */
+.playground-generate {
+  display: flex;
+  height: 320px;
+  border: 1px solid var(--cerebro-border);
+}
+
+.playground-generate .cerebro-tree {
+  flex: 1;
+}
+
 .playground-paste {
   display: flex;
   flex-direction: column;
