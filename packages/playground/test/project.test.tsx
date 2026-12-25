@@ -301,6 +301,39 @@ describe('Scratches and Consoles', () => {
   });
 });
 
+describe('External Files', () => {
+  it('lists the files open from outside the worktree, while there are any, and selects one', async () => {
+    const env = workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });
+    mount();
+    await expect.poll(rows).toContain('Scratches and Consoles');
+    expect(rows()).not.toContain('External Files');
+    const closeAll = () => {
+      const { id, tabs } = env.editor.activeGroup;
+      for (const tab of [...tabs]) env.editor.close(id, tab.id);
+    };
+    // Not one of the worktree's, a scratch file, nor a tab of anything but a file.
+    for (const id of ['/r/README.md', '/data/scratches/scratch.ts', 'untitled-1', '/etc/hosts']) {
+      env.editor.open({ id, title: id });
+    }
+    await expect.poll(() => rows().slice(-2)).toEqual(['External Files', 'Scratches and Consoles']);
+    await userEvent.dblClick(row('external-files'));
+    await expect.poll(rows).toContain('hosts/etc');
+    env.editor.open({ id: 'C:/notes.txt', title: 'notes.txt' });
+    expect(await selectInTree('C:/notes.txt', SAMPLES)).toBe(true);
+    await expect.poll(() => selected('C:/notes.txt')).toBe('true');
+    expect(rows()).toContain('notes.txtC:');
+    await userEvent.dblClick(row('/etc/hosts'));
+    expect(opened).toEqual([{ id: '/etc/hosts', title: 'hosts' }]);
+    host.answers['scratches.folder'] = () => null;
+    closeAll();
+    await expect.poll(rows).not.toContain('External Files');
+    env.editor.open({ id: '/etc/hosts', title: 'hosts' });
+    await expect.poll(rows).toContain('External Files');
+    closeAll();
+    host.answers['scratches.folder'] = () => '/data/scratches';
+  });
+});
+
 describe('selecting a file in the tree', () => {
   it('opens the folders down to it, in the app or the samples', async () => {
     workspace.openOrActivate({ id: '/r', name: 'r', branch: 'main' });

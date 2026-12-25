@@ -1110,6 +1110,12 @@ to change:
   its open folders. Files come from the host in the app, and from the sample paths in a browser.
   Opening a file opens a tab named after it, known by its path; its contents are still the sample
   text until the editor reads files.
+- **External Files** (added 2026-12-25), between the worktree's folder and Scratches and Consoles, while
+  there are any: the files open in the worktree's editor from outside it, by name, each with its folder
+  after it. Select Opened File finds them there. File → Open File… opens one from anywhere, with the
+  system's dialog; it's apart from Open…, as a dialog for both files and folders picks folders alone on
+  Windows and Linux (Electron's documentation). Claude's, open to change: the name, that a file closed
+  leaves the list, and that another worktree's file counts as one from outside.
 - **Under the worktree's folder** (changed 2026-11-14, from Ido: "the project files in intellij
   are under a product virtual "directory" - that opens the door to a few things, like something to
   select for search within all the project files"). IntelliJ's Project view lists, under a root it
@@ -6518,7 +6524,8 @@ Claude's assessment of the 17 found, which Ido agreed to ("yes"). What's still t
   - shell scripts' problems with the machine's own `shellcheck`, where there is one. It isn't
     bundled: it's under the GPL (built 2026-12-25);
   - "external files": those opened from outside the project, as Ido's first words have it ("files which
-    aren't part of the project"). Rejected: IntelliJ's External Libraries, reached by Go to Definition;
+    aren't part of the project"). Rejected: IntelliJ's External Libraries, reached by Go to Definition
+    (built 2026-12-25: "The project tree");
   - the hierarchies' tests scope, by the usual test files' names (built 2026-12-25);
   - a prompt over 30,000 characters on Windows, typed in once Claude has started: a fix.
 - **Kept as they are:**

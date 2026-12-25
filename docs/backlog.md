@@ -31,8 +31,8 @@ that's missing and should be implemented as well". IntelliJ's Project view lists
 content under its own node, beside Scratches and Consoles and External Libraries; Find in Files
 can then be scoped to the whole project from it. Done: the worktree's folder at the tree's top
 (decision "The project tree"), and Scratches and Consoles with New Scratch File (decision
-"Scratch files"). Left: "external files": those opened from outside the project (decision "What no
-longer waits for Ido").
+"Scratch files"), and External Files, those opened from outside the project (decision "The project
+tree").
 
 ### Several Claude sessions, as tabs (phase 1; approved 2026-12-18)
 

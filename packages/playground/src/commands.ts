@@ -496,6 +496,18 @@ export function setupCommands(
     // In the app, a folder to open as a project, as IntelliJ's; in a browser, a sample file.
     run: () => (window.cerebro ? openFolder() : commands.execute('file.goTo')),
   });
+  // One from anywhere: the Project view shows one from outside the project under External Files.
+  if (window.cerebro) {
+    commands.register({
+      id: 'file.openFile',
+      label: 'Open &File',
+      dialog: true,
+      run: async () => {
+        const path = await window.cerebro?.project.pick(true);
+        if (path) navigation.open(tabOf(path.replaceAll('\\', '/')));
+      },
+    });
+  }
   // The app lists recent projects there instead (projects.tsx).
   if (!window.cerebro)
     files.forEach((path, i) => {
@@ -706,6 +718,7 @@ export function setupCommands(
   add('main/file', 'file.newScratch', 'a');
   add('main/file', 'file.scratchFromSelection', 'a');
   add('main/file', 'file.open', 'a');
+  if (window.cerebro) add('main/file', 'file.openFile', 'a');
   menus.contribute({
     menu: 'main/file',
     item: { submenu: 'main/file/recent', label: 'Open &Recent' },

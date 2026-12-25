@@ -140,7 +140,7 @@ electron.contextBridge.exposeInMainWorld('cerebro', {
     /** The projects opened recently, the latest first, each saying whether it's still there. */
     recent: (): Promise<unknown> => invoke(PROJECT_RECENT),
     /** Asks for a folder with the system's dialog; null if none was chosen. */
-    pick: (): Promise<unknown> => invoke(PROJECT_PICK),
+    pick: (file?: true): Promise<unknown> => invoke(PROJECT_PICK, file),
     /**
      * Opens a project from this window: as more tabs ('new'), or in the place of its project
      * `replacing` ('this').

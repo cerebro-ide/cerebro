@@ -12,13 +12,14 @@
 // Appearance's and Sort By's (project-view.ts).
 
 import { onCleanup } from '@cerebro-ide/jsx';
-import type { EditorArea, Tab } from '@cerebro-ide/layout';
-import { effect, signal, untracked } from '@cerebro-ide/reactive';
+import type { EditorArea, Environment, Tab } from '@cerebro-ide/layout';
+import { computed, effect, signal, untracked } from '@cerebro-ide/reactive';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
 import { TreeModel, TreeView, type TreeSource } from '@cerebro-ide/ui-tree';
 import { formatCommitDate } from './dates.js';
 import { RELOAD_EVERY } from './documents.js';
 import { target } from './edit.js';
+import { natural } from './compare.js';
 import { active, currentHost, hostFor, type Host } from './environments.js';
 import { fileIcon, folderIcon } from './file-icons.js';
 import { nestingDialog } from './file-nesting.js';
@@ -58,6 +59,8 @@ export interface FileNode {
   /** A file's size and when it last changed, where the view's choices need them. */
   size?: number;
   modified?: number;
+  /** Open from outside the worktree, under External Files. */
+  external?: true;
   /** The files shown under this one, by the nesting rules (file-nesting.tsx). */
   nested?: readonly FileNode[];
 }
@@ -110,23 +113,55 @@ const SCRATCHES_AND_CONSOLES: FileNode = {
   kind: 'group',
 };
 
+/** The files open from outside the worktree, after its folder, while there are any. */
+const EXTERNAL_FILES: FileNode = { path: 'external-files', name: 'External Files', kind: 'group' };
+
+/** The files open in a worktree's editor from outside it, scratch files too, by their paths. */
+function openedOutside({ id, editor }: Environment): string[] {
+  const open = editor.groups.flatMap((group) => group.tabs.map((tab) => tab.id));
+  // A tab of anything else isn't known by a full path.
+  return [...new Set(open)]
+    .filter((path) => /^([a-z]:)?\//i.test(path) && !path.startsWith(`${id}/`))
+    .sort(natural);
+}
+
 /**
- * A worktree's tree through its host: its folder, then Scratches and Consoles, with Scratches in it
- * once the app's folder of them has one, as IntelliJ shows it.
+ * A worktree's tree through its host: its folder, the files open from outside it, then Scratches
+ * and Consoles, with Scratches in it once the app's folder of them has one, as IntelliJ shows it.
  */
-function hostSource(host: Host, root: FileNode): TreeSource<FileNode> {
+function hostSource(host: Host, root: FileNode, env: Environment): TreeSource<FileNode> {
   const list = async (path: string) =>
     (await host.request('fs.list', {
       path,
       ...(needsDetails() ? { details: true } : {}),
       ...(compactFolders.peek() ? { compact: true } : {}),
     })) as FileNode[];
+  const scratches = () => host.request('scratches.folder') as Promise<string | null>;
+  const external = async (): Promise<FileNode[]> => {
+    const paths = untracked(() => openedOutside(env));
+    const folder = paths.length > 0 ? await scratches() : null;
+    return paths
+      .filter((path) => folder === null || !path.startsWith(`${folder}/`))
+      .map((path) => ({
+        path,
+        name: path.slice(path.lastIndexOf('/') + 1),
+        kind: 'file',
+        external: true,
+      }));
+  };
   return {
     children: async (node) => {
-      if (!node) return showScratches.peek() ? [root, SCRATCHES_AND_CONSOLES] : [root];
+      if (!node) {
+        return [
+          root,
+          ...((await external()).length > 0 ? [EXTERNAL_FILES] : []),
+          ...(showScratches.peek() ? [SCRATCHES_AND_CONSOLES] : []),
+        ];
+      }
       if (node.nested) return node.nested;
+      if (node === EXTERNAL_FILES) return external();
       if (node !== SCRATCHES_AND_CONSOLES) return arrange(await list(node.path));
-      const folder = (await host.request('scratches.folder')) as string | null;
+      const folder = await scratches();
       if (folder === null || (await list(folder)).length === 0) return [];
       return [{ path: folder, name: 'Scratches', kind: 'group' }];
     },
@@ -139,16 +174,13 @@ function hostSource(host: Host, root: FileNode): TreeSource<FileNode> {
  * An environment's tree: its worktree's folder, as IntelliJ's Project view shows a project's content
  * root, opened; its files through the host, else the samples.
  */
-function modelFor(
-  env: { id: string; name: string },
-  samples: readonly string[],
-): TreeModel<FileNode> {
+function modelFor(env: Environment, samples: readonly string[]): TreeModel<FileNode> {
   let model = models.get(env.id);
   if (!model) {
     const host = hostFor(env.id);
     const root: FileNode = { path: env.id, name: env.name, kind: 'directory' };
     const source: TreeSource<FileNode> = host
-      ? hostSource(host, root)
+      ? hostSource(host, root, env)
       : sampleSource(root, samples);
     model = new TreeModel(source);
     model.expand(root);
@@ -287,7 +319,14 @@ export async function selectInTree(path: string, samples: readonly string[]): Pr
   if (!env) return false;
   const app = currentHost() !== undefined;
   const root = app ? `${env.id}/` : '';
-  if (!path.startsWith(root)) return false;
+  // One from outside the worktree is under External Files, if it's open; a scratch file isn't.
+  if (!path.startsWith(root)) {
+    if (!app) return false;
+    const model = modelFor(env, samples);
+    // Just opened, it may not be listed yet.
+    await model.refresh();
+    return model.reveal([EXTERNAL_FILES.path, path]);
+  }
   const parts = path.slice(root.length).split('/');
   const keys = [env.id, ...parts.map((_, i) => root + parts.slice(0, i + 1).join('/'))];
   const model = modelFor(env, samples);
@@ -435,8 +474,19 @@ export function ProjectTree(props: {
           }, OPEN_DELAY);
           return undefined;
         });
+        // One opened from outside the worktree, or closed, shows at once.
+        const outside = computed(() => openedOutside(env).join('\n'));
+        let shown = untracked(() => outside.get());
+        const listing = effect(() => {
+          if (outside.get() !== shown) {
+            shown = outside.peek();
+            refresh();
+          }
+          return undefined;
+        });
         onCleanup(() => {
           following.dispose();
+          listing.dispose();
         });
         return (
           <TreeView
@@ -474,6 +524,12 @@ export function ProjectTree(props: {
               // The worktree's folder: its name in bold, then where it is, as IntelliJ's.
               node.path === env.id && hostFor(env.id) && (
                 <span class="playground-project__location">{node.path}</span>
+              ),
+              // One from outside it: its folder.
+              node.external && (
+                <span class="playground-project__location">
+                  {node.path.slice(0, node.path.lastIndexOf('/'))}
+                </span>
               ),
               () => {
                 const share = coverageShare(env.id, node.path);

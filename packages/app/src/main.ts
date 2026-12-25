@@ -250,11 +250,13 @@ export function installProjects(
   handle(PROJECT_RECENT, () =>
     store.recent.map((recent) => ({ ...recent, exists: isFolder(recent.path) })),
   );
-  handle(PROJECT_PICK, async (event) => {
+  handle(PROJECT_PICK, async (event, file: unknown) => {
     const owner = BrowserWindow.fromWebContents(event.sender);
     const options: OpenDialogOptions = {
-      title: 'Open',
-      properties: ['openDirectory', 'createDirectory'],
+      title: file === true ? 'Open File' : 'Open',
+      // One or the other: a dialog for both picks folders only on Windows and Linux (Electron's
+      // documentation of `showOpenDialog`).
+      properties: file === true ? ['openFile'] : ['openDirectory', 'createDirectory'],
     };
     const picked = owner
       ? await dialog.showOpenDialog(owner, options)
