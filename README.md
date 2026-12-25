@@ -53,7 +53,7 @@ npm run app
 ```
 
 It keeps its data apart from an installed Cerebro's, in "Cerebro IDE Dev", so both can run at once: work in
-the installed one, which `npm run installer -w @cerebro-ide/app` makes, and try changes in this one.
+the installed one, which `npm run installer` makes, and try changes in this one.
 
 ## Test it
 
