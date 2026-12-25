@@ -31,9 +31,16 @@ that's missing and should be implemented as well". IntelliJ's Project view lists
 content under its own node, beside Scratches and Consoles and External Libraries; Find in Files
 can then be scoped to the whole project from it. Done: the worktree's folder at the tree's top
 (decision "The project tree"), and Scratches and Consoles with New Scratch File (decision
-"Scratch files"). Left: "external files", which needs Ido's word on what it means here: IntelliJ's
-External Libraries (for WebStorm, Node's own declarations and a project's `@types`), or files
-opened from outside the project.
+"Scratch files"). Left: "external files": those opened from outside the project (decision "What no
+longer waits for Ido").
+
+### Parity work that no longer waits for Ido
+
+From the decision "What no longer waits for Ido" (2026-12-25), which says what each is to be:
+
+- the Problems window's **Project Errors** tab, TypeScript's from its own check of the whole project;
+- **shell scripts' problems,** with the machine's own `shellcheck`;
+- the hierarchies' **scope,** tests told by their files' names.
 
 ### Several Claude sessions, as tabs (phase 1; approved 2026-12-18)
 
@@ -220,7 +227,7 @@ on sticky tabs, the Chat view's prompt and groups are in 2, 3 and 5.
 Built (2026-12-22, #547; decision "Agent status and resuming", On Windows). Left:
 
 - **A prompt over about 30,000 characters** doesn't start there: it's over Windows' limit for a command
-  (error 206, measured). Proposed: typed in once Claude takes it.
+  (error 206, measured). To do: typed in once Claude takes it.
 - **The real Claude Code on Windows** hasn't been tried, only a pretend one (`docs/questions.md`).
 
 ### Features from Orca (phase 2)
@@ -231,28 +238,6 @@ Ido (2026-12-17): "for phase 2, orca is a great inspiration for the AI feature w
 support".
 Approved in outline (2026-12-22): `docs/phase-2-proposal.md`; the first piece, being built:
 `docs/design-review-notes.md`.
-
-### A popup that holds controls (proposed: a reshaping, for Ido's word)
-
-IntelliJ shows some choosers as popups with controls of their own, at the caret: Toggle Bookmark
-Mnemonic's grid and description field (`BookmarkTypeChooser`), say, and Go to Mnemonic's tree,
-centred, with no search field. Cerebro's popups are lists (the picker, the Switcher), each drawing
-its own frame, so the mnemonic chooser is a dialog with OK and Cancel for now, and Go to Mnemonic
-the picker at the top (decision "Bookmarks"). The Keymap page's Find Actions by Shortcut waits on it
-too (found 2026-11-16): IntelliJ's opens a Find Shortcut popup under the search field
-(`ShortcutFilteringPanel`, read from its source), a stroke field, Second stroke and its field, and
-a mouse pad, the list filtered as a shortcut is pressed, which a modal dialog would hide. A popup
-shell they'd share, with a title, a place and
-the focus handled once, taking any content, would let it be IntelliJ's popup. Proposed before
-doing it, as it reshapes the picker and the Switcher (CLAUDE.md).
-
-### Scripts changed on disk, for bash-language-server (proposed: a special case, for Ido's word)
-
-bash-language-server 5.8.1 doesn't take `workspace/didChangeWatchedFiles` (measured 2026-11-15;
-decision "Language servers, first part"): a script changed or made on disk after it starts isn't
-seen until it's restarted, so usages miss them. Opening each changed script in it and closing it
-again would give it the text (its `onDidClose` keeps what it analysed: read from its code, not
-measured). It's a special case for one server, so it's proposed before it's done.
 
 ### Several rows selected in a tree: the rest of the actions
 
@@ -265,22 +250,9 @@ hierarchies, Problems and the Find window.
 In the Log, Copy Revision Number takes them all, and the actions for one commit are off with
 several; Cherry-Pick, Revert and Drop take them all, and Squash Commits makes them one. Since
 2026-12-22, so do the rest of a commit's files' actions, the shelf's Show Diff, Problems' Jump to
-Source and Agent Sessions' menu, which was every tree with an action left. Left, the one below,
-for Ido's word.
-
-Agent Changes' Show Diff with files of several turns selected goes through the first one's turn's
-alone (2026-11-29): the diff window's chain is a list of paths, all shown against one range.
-Through every turn's needs each entry to carry its range: the chain is typed as paths in about 15
-places (the Log, the shelf, branches, Compare Branches, the app's IPC), so it's proposed first, as
-a reshaping (CLAUDE.md).
-
-### Group by Directory in the branches popup (proposed: a reshaping, for Ido's word)
-
-Found 2026-12-04, for the Branches decision's Not yet. IntelliJ's popup settings have Group by
-Directory after the filter, the branches pane's own action, so one setting groups both
-(`Git.Branches.Popup.Settings`'s `git.branches.group.by.directory`, `GitGroupBranchByDirectoryAction`,
-read from its source). IntelliJ's popup is a tree; Cerebro's is a searchable list (`openPicker`), so
-folders there need the popup built as a tree, with search over it: proposed first.
+Source and Agent Sessions' menu, which was every tree with an action left. Agent Changes' Show
+Diff with files of several turns stays as it is, through the first one's turn's alone (decision "What
+no longer waits for Ido").
 
 ### Find's e2e test types beside its field on macOS, cause not found
 

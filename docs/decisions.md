@@ -120,6 +120,7 @@ Read the index, then the entries that bear on the work at hand.
 - [npm scripts (2026-12-24)](#npm-scripts-2026-12-24): run from a `package.json`'s gutter or Run npm Script…, each in a tab of the Terminal
 - [Paired brackets and quotes (2026-12-24)](#paired-brackets-and-quotes-2026-12-24): the closing one put in as the opening one is typed, by Settings → Smart Keys
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
+- [What no longer waits for Ido (2026-12-25)](#what-no-longer-waits-for-ido-2026-12-25): the open questions gone through: what Claude builds, what's left as it is, and what's still Ido's
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
 - [Mouse shortcuts in the keymaps (2026-11-16)](#mouse-shortcuts-in-the-keymaps-2026-11-16): IntelliJ's in each ready-made keymap (Ctrl+click, Ctrl+Alt+click, Back on the mouse's button), run as its dispatcher runs them; Add Mouse Shortcut on the Keymap page; the editor's caret put where they're pressed
@@ -1699,8 +1700,7 @@ Replace in Files, Rollback, an agent's edits) can be compared with and taken bac
     again, the undoing first in it ("Rollback"), so it can be undone as well. Its name and place are
     Claude's choice, open to change.
 - **Not yet:** files git ignores, and folders that
-  aren't git repositories; a limit on how long records are kept (IntelliJ: 5 working days, a
-  claim); one record for a Replace in Files across many files (each file's save is one).
+  aren't git repositories; one record for a Replace in Files across many files (each file's save is one).
 ## Saving: one save at a time (2026-11-03)
 
 A bug fix, seen in CI (#109, the editing e2e test on Linux): a File Cache Conflict over a file
@@ -2058,9 +2058,9 @@ them.
   only what found it, or only its name. A group stands where its first problem would, so the worst
   first; it says how many it has, and shows open until it's folded. **Claude's, open to change:**
   the group's words, and that a problem whose server names neither stays under the file.
-- **Not yet:** the Problems window's Project Errors tab, which waits for Ido (below); shell
+- **Not yet:** the Problems window's Project Errors tab (below); shell
   scripts' problems, which bash-language-server gets from
-  `shellcheck`, not bundled (a claim, from its documentation). Quick fixes have their own entry
+  `shellcheck`, not bundled (a claim, from its documentation): to be the machine's own. Quick fixes have their own entry
   ("Quick fixes: Alt+Enter").
 - **Project Errors, as IntelliJ's LSP support fills it** (looked into 2026-12-03, `LspProjectErrors.kt`
   read from its source): the errors servers push for files they don't have open, IntelliJ's tab
@@ -2068,9 +2068,10 @@ them.
   Cerebro's servers, none open: TypeScript 7's says `workspaceDiagnostics: false` and pushes
   nothing; basedpyright pushes for every file once its `basedpyright.analysis.diagnosticMode` is
   `workspace` (a.py's one error, within 15 s), nothing in its default mode. So built as IntelliJ's,
-  the tab would show Python's errors only, never TypeScript's. **For Ido:** that as it is; or also
-  TypeScript's from a whole-project check (`tsc --noEmit` on the tsconfig, which WebStorm's
-  TypeScript window offers apart from the Problems window, a claim); or wait.
+  the tab would show Python's errors only, never TypeScript's. So TypeScript's are to come from a
+  whole-project check, run when asked for (`tsc --noEmit` on the tsconfig, which WebStorm's
+  TypeScript window offers apart from the Problems window, a claim): decided 2026-12-25 ("What no
+  longer waits for Ido").
 
 ## Quick fixes: Alt+Enter (2026-11-03)
 
@@ -4456,7 +4457,8 @@ IntelliJ's Navigate → Call Hierarchy, which WebStorm has. Claude's choices, op
   way round; an interface, which has no Class Hierarchy, on its subtypes. Off on the one asked
   about.
 - **Not yet:** the scope (all, project, tests: Cerebro has no named scopes or test roots, and what
-  WebStorm counts as a test file isn't in IntelliJ's open source, so it waits for Ido); Expand All
+  WebStorm counts as a test file isn't in IntelliJ's open source: to go by the usual names, decided
+  2026-12-25); Expand All
   (a function that calls itself would expand forever, and how IntelliJ stops at a recursive call
   for JavaScript isn't in its open source); Pin, Export to Text File, Close, and its tabs, one per
   hierarchy; and in a method hierarchy, a row's menu, and hiding the types that don't define it.
@@ -4726,7 +4728,7 @@ trees take several rows, and `ui-tree` took one.
 - **Agent Changes' Show Diff** (changed 2026-11-29) goes through the selected files of the first
   one's turn: a diff window shows one range, its chain being of paths, so another turn's files
   showed against the first's range (found 2026-11-29). Through several turns, each file against
-  its own turn, needs the chain to carry each file's range (backlog).
+  its own turn, needs the chain to carry each file's range: not planned (2026-12-25).
 - **The Project view's Delete takes them all,** without what's inside another of them (IntelliJ's
   `PsiTreeUtil.filterAncestors`), asked in DeleteUtil's words: "Delete 2 files and 1 directory?",
   with the warning for directories ("in the selected directory(s)"), files counted first (Claude's
@@ -4999,7 +5001,7 @@ committed. Claude's choices, open to change.
   folders selected there, a folder's as Go to File lists them, without what git ignores. Not on the
   worktree itself: that's the whole project.
 - **Not here:** the scope chosen in a dialog, and the whole project, which is the Problems window's
-  Project Errors tab and waits for Ido.
+  Project Errors tab, to come.
 
 ## Typos (2026-12-24)
 
@@ -6207,7 +6209,7 @@ sessions belong to the project, many to it, each knowing where it's working now.
   driving them unseen by their screen would break with any change of it. In a conversation under
   way the model's asks again first ("Switch model?", as the whole history is read anew), which
   needs an answer there too. So the choice isn't made in
-  Chat itself, as the design has it: Claude's choice, open to change (`docs/questions.md`). A model
+  Chat itself, as the design has it: kept so (Ido, 2026-12-25). A model
   switched is told by the PostModelSwitch hook at once (from 2.1.251 on; an earlier one isn't given
   it, as it warns of hooks it doesn't know); the effort has no hook of its own, so Chat shows a new
   one from the session's next hook that tells it.
@@ -6480,6 +6482,37 @@ session tabs".
   - Close All Tabs still closes them all. Its action leaves none out in IntelliJ; whether the window
     that closes them asks first wasn't read.
 - **Not yet:** a mark on a kept tab (IntelliJ's pins show one).
+
+## What no longer waits for Ido (2026-12-25)
+
+Ido: "go over everything that needs a decision from me and estimate if that's still the case".
+Claude's assessment of the 17 found, which Ido agreed to ("yes"). What's still theirs is in
+`docs/questions.md`.
+
+- **Claude's to build,** as WebStorm parity is ("Phase 1's end", changed 2026-12-23):
+  - project errors: TypeScript's own check over the whole project, only when it's asked for;
+  - shell scripts' problems with the machine's own `shellcheck`, where there is one. It isn't
+    bundled: it's under the GPL;
+  - "external files": those opened from outside the project, as Ido's first words have it ("files which
+    aren't part of the project"). Rejected: IntelliJ's External Libraries, reached by Go to Definition;
+  - the hierarchies' tests scope, by the usual test files' names;
+  - a prompt over 30,000 characters on Windows, typed in once Claude has started: a fix.
+- **Kept as they are:**
+  - Local History and agents' turns have no limit, so nothing of Ido's is deleted: 200 turns of 3
+    files took about 10 MB (measured 2026-12-22). IntelliJ keeps 5 working days (a claim);
+  - the model and the effort, clicked in Chat, open Claude Code's own lists: typed, either would
+    change every new session's default, and only those lists know the account's models.
+- **Not built:**
+  - Group by Directory in the branches popup: it needs the popup built as a tree, and the branches
+    pane has it;
+  - Show Diff through files of several turns: about 15 places change, and All changes shows a
+    session's files as one;
+  - telling bash-language-server of scripts changed on disk, a special case for one server: 5.8.1
+    doesn't take `workspace/didChangeWatchedFiles` (measured 2026-11-15), so usages miss them until
+    it's restarted.
+- **Until something else needs it:** a popup that holds controls, and with it the Keymap page's Find
+  Actions by Shortcut and IntelliJ's own popups for a bookmark's mnemonic (`BookmarkTypeChooser`,
+  `ShortcutFilteringPanel`). It reshapes the picker and the Switcher, so it's proposed first then.
 
 ## Phase 1's end (2026-12-17)
 
@@ -7752,8 +7785,8 @@ the `Git.Branch` actions, `GitNewBranchDialog`, `GitBrancher`'s operations and t
     it on with the popup open reads the tags again. The settings are kept with the pane's. The
     popup stays open while its menu is used: a click in a menu opened from it isn't outside it.
     The search field keeps the focus, so typing goes on there once the menu closes.
-    **Not yet:** Group by Directory and Restore Popup Size from the same menu, and the filters that
-    apply with more than one repository.
+    **Not yet:** Restore Popup Size from the same menu, and the filters that apply with more than one
+    repository. **Not planned** (2026-12-25): Group by Directory, which the branches pane has.
   - **Tags** (added 2026-11-12), a Tags group after Remote, as IntelliJ's (`GitBranchesTreeModel`),
     while the Log's branches pane's Show Tags is on (IntelliJ's one setting for both); where they
     can't be read, the branches show without them. Favorites as the branches' (decision "Branches
