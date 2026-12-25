@@ -220,6 +220,12 @@ support".
 Approved in outline (2026-12-22): `docs/phase-2-proposal.md`; the first piece, being built:
 `docs/design-review-notes.md`.
 
+Proposed (2026-12-25), waiting for Ido:
+
+- `docs/design-session-changes.md`: a session's changes in its tab, in place of the Agent Changes window.
+- `docs/design-chat-model.md`: the model changed without leaving Chat; and a bug, what's sent to a
+  session goes out with any unsent text in its terminal.
+
 ### Several rows selected in a tree: the rest of the actions
 
 Ido approved it (2026-11-23); `ui-tree` takes several rows, and the Commit window's Show Diff,
