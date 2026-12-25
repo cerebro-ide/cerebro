@@ -7401,6 +7401,18 @@ offers on webstorm". This is the first part: the viewer itself. Measured from In
   - Compared as IntelliJ's `ComparisonManagerImpl`: by lines first, equal under the ignore policy,
     then each changed block's text. CodeMirror's `diff` does the comparing, lines and words each
     encoded as one character, so it finds the fewest changes of whole lines, then whole words.
+  - **Large rewrites don't freeze the window** (added 2026-12-25; Ido: a limit alone "would leave
+    something broken"). Finding the fewest changes took 5 to 23 s for a diff, and over 50 s for an
+    open file read again, where a large file had little in common with what it was (measured on three
+    in ag-charts' history: a lock file in a new format, data files written anew on one line). `diff`
+    now gives up 5,000 changes deep, and what it leaves as one change is cut at the lines, or words,
+    there's one of on both sides in the same order, and compared piece by piece, as git's patience
+    diff (`sequences.ts`, for the diff, the merge and a file read again). The same files take under
+    0.5 s, and 1.5 s at most to read again; 11,200 ordinary changed files came out as before. With
+    nothing to cut at, a block stays one change: coarser, never wrong. Rejected: a worker, which
+    would have kept the wait; 99 in 100 diffs take under 8 ms (measured), so it isn't needed.
+  - **Any number of different lines** (2026-12-25): past 55,000 in a merge, and 63,000 in a diff,
+    different lines could count as the same, so a change could be missed.
     Words are IntelliJ's `ByWord` tokens: runs of letters, digits and `_`; runs of white space;
     each other character. That they give IntelliJ's results on every text is a claim: its own
     algorithm (`ByWord`'s inner-fragment matching) isn't reproduced.
