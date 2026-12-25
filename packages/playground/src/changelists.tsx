@@ -11,6 +11,8 @@ import { fuzzyFilter, openPicker } from '@cerebro-ide/ui-popup';
 export interface Changelist {
   id: number;
   name: string;
+  /** The commit message being written when another was made active, for when it's active again. */
+  message?: string;
 }
 
 /** The list there is to start with. */
@@ -85,13 +87,21 @@ export class Changelists {
   }
 
   rename(id: number, name: string): void {
-    this.lists.set(this.lists.peek().map((list) => (list.id === id ? { id, name } : list)));
+    this.lists.set(this.lists.peek().map((list) => (list.id === id ? { ...list, name } : list)));
     this.save();
   }
 
-  activate(id: number): void {
+  /**
+   * Makes a list active, `message` being the commit's as written for the one that was. Gives the
+   * message for this one: what was written for it, else its name, as IntelliJ's; but for the first.
+   */
+  activate(id: number, message: string): string {
+    const was = this.current.peek();
+    this.lists.set(this.lists.peek().map((l) => (l.id === was ? { ...l, message } : l)));
     this.current.set(id);
     this.save();
+    const { message: written, name } = this.lists.peek().find((l) => l.id === id) as Changelist;
+    return written?.trim() ? written : id === FIRST.id ? '' : name;
   }
 
   /** Takes a list out, its files going to the active one: not the active one itself. */
@@ -132,6 +142,8 @@ export interface ChangelistsHere {
   list: Changelist | undefined;
   /** The tracked files the selected rows stand for. */
   files: readonly string[];
+  /** Makes a list the active one, with its commit message. */
+  activate: (id: number) => void;
   /** Shows the lists as they are now. */
   changed: () => Promise<void>;
 }
@@ -193,8 +205,8 @@ export function setupChangelists(
     label: 'Set Active Changelist',
     visible: inactive,
     run: async (c) => {
-      const { lists, changed } = there(c);
-      lists.activate(listOf(c).id);
+      const { activate, changed } = there(c);
+      activate(listOf(c).id);
       await changed();
     },
   });

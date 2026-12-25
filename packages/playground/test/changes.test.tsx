@@ -1955,6 +1955,33 @@ describe('changelists', () => {
     expect(new Changelists(wt).all.map((list) => list.name)).toEqual(['Agent’s', 'Changes']);
   });
 
+  it('have a commit message each, the active one’s in the field', async () => {
+    await two();
+    const field = () =>
+      document.querySelector('.playground-commit__message') as HTMLTextAreaElement;
+    const activate = async (key: string) => {
+      await userEvent.click(row(key));
+      run('activateList');
+      await expect.poll(() => bold(key)).toBe('600');
+    };
+    await userEvent.fill(field(), 'Mine');
+    await activate(SECOND);
+    // Nothing written for it: its name.
+    expect(field().value).toBe('Agent’s');
+    expect(localStorage.getItem(`cerebro.commit.message:${wt}`)).toBe('Agent’s');
+    await userEvent.fill(field(), 'What it did');
+    await activate(GROUP);
+    expect(field().value).toBe('Mine');
+    // The amended commit's stays, the list's coming back once Amend is off.
+    commands.execute('changes.amend', FROM_VIEW);
+    await expect.poll(() => field().value).not.toBe('Mine');
+    const amended = field().value;
+    await activate(SECOND);
+    expect(field().value).toBe(amended);
+    commands.execute('changes.amend', FROM_VIEW);
+    await expect.poll(() => field().value).toBe('What it did');
+  });
+
   it('are named, no two alike, and deleted, their files going to the active one', async () => {
     await two();
     await userEvent.click(row(SECOND));
@@ -2674,6 +2701,19 @@ describe('a merge’s message', () => {
 
   afterEach(() => {
     git.state = { conflicts: false };
+  });
+
+  it('stays when another changelist is made active: it’s for whatever’s committed', async () => {
+    await changesView();
+    commands.execute('changes.newList', FROM_VIEW);
+    await answer('Agent’s');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => row(`${GROUP}1`)).toBeDefined();
+    await merge(MERGING);
+    await userEvent.click(row(`${GROUP}1`));
+    commands.execute('changes.activateList', FROM_VIEW);
+    await expect.poll(() => rows()[0]).toBe('Agent’s');
+    expect(message().value).toBe("Merge branch 'f'\n");
   });
 
   it('is given once, to an empty message, as IntelliJ’s, and taken out unedited when it’s over', async () => {

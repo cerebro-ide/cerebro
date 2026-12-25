@@ -26,7 +26,7 @@ describe('a worktree’s changelists', () => {
     const id = lists.add('Agent');
     lists.add('Third');
     lists.move(['b.ts'], id);
-    lists.activate(id);
+    expect(lists.activate(id, 'Mine')).toBe('Agent');
     lists.place(['a.ts', 'b.ts', 'c.ts']);
     const again = new Changelists('/r');
     expect(names(again)).toEqual(['Agent', 'Changes', 'Third']);
@@ -35,7 +35,11 @@ describe('a worktree’s changelists', () => {
     again.place(['b.ts', 'c.ts']);
     again.place(['a.ts', 'b.ts', 'c.ts']);
     expect(again.of('a.ts')).toBe(id);
-    again.activate(0);
+    expect(again.activate(0, ' ')).toBe('Mine');
+    expect(again.activate(id, '')).toBe('Agent');
+    expect(again.activate(0, 'Its')).toBe('');
+    expect(again.activate(id, '')).toBe('Its');
+    again.activate(0, '');
     again.remove(id);
     expect([names(again), again.of('b.ts')]).toEqual([['Changes', 'Third'], 0]);
   });

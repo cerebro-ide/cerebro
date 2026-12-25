@@ -1974,10 +1974,12 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
     Changelist…, Edit Changelist… (its name, which no other may have), Set Active Changelist and Delete
     Changelist, whose files go to the active one, asked first when it has any.
   - Files and folders can be dragged to another list too, onto its row or one in it.
+  - Each list has its commit message (added 2026-12-25), as IntelliJ's: making another active puts
+    its own in the field, or its name when none was written (not Changes'). A merge's message stays,
+    and so does an amended commit's, the list's coming back with Amend off.
   - A file no longer changed (committed, rolled back) leaves its list. Git knows nothing of the
     lists: they're kept in the page's storage, by worktree, and not in a file.
-  - Names, order and keys are IntelliJ's from memory, a claim. **Not yet:** a commit message for each
-    list; a list to shelve to or unshelve into; an agent's session given a
+  - Names, order and keys are IntelliJ's from memory, a claim. **Not yet:** a list to shelve to or unshelve into; an agent's session given a
     list of its own.
 - **Not yet:** partial commits (lines or chunks).
 

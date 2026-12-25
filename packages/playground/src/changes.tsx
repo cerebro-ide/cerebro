@@ -1274,6 +1274,21 @@ async function flipAmend(changes: Changes): Promise<void> {
   messageField()?.focus();
 }
 
+/**
+ * Makes a changelist active: the message being written stays with the list it was for, and this
+ * one's takes its place. A merge's message stays, as it's for whatever's committed; so does the one
+ * being amended, the list's coming back with Amend off.
+ */
+function activateList(changes: Changes, id: number): void {
+  const { amended, lists, message } = changes;
+  const merging = message.peek() === stateOf(changes.path).message;
+  const next = lists.activate(id, merging ? '' : (amended?.before ?? message.peek()));
+  if (merging) return;
+  saveDraft(changes.path, next);
+  if (amended) amended.before = next;
+  else message.set(next);
+}
+
 /** The Commit window's commands, shortcuts and menus. */
 /**
  * IntelliJ's popup for Compare with Branch or Tag (`GitCompareWithBranchPopup`, read in its
@@ -1451,6 +1466,9 @@ export function setupChanges(services: MenuServices, setup: ChangesSetup): void 
       lists: changes.lists,
       list: more.length === 0 ? list : undefined,
       files: rollbackable(changes).map((change) => change.path),
+      activate: (id) => {
+        activateList(changes, id);
+      },
       changed: () => changes.refresh(true),
     };
   });
