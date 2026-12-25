@@ -35,7 +35,12 @@ export const ALL_LIMIT = 8;
 export const MORE = 15;
 
 /** A result: what choosing it does, and the place its preview shows, if it has one. */
-export type Result = PickerItem & { run: () => void; at?: Place };
+export type Result = PickerItem & {
+  run: () => void;
+  at?: Place;
+  /** An action's, as the Keymap page has them: one typed in full lists it first. */
+  abbreviations?: readonly string[];
+};
 
 export interface SearchSources {
   /** The project's files, for the query to filter. */
@@ -231,7 +236,16 @@ export async function searchEverywhere(
     });
   };
   /** The actions, then the settings: Find Action's, as IntelliJ's. */
-  const doing = (q: string) => [...fuzzyFilter(actions, q), ...sources.settings(q)];
+  const doing = (q: string) => {
+    const hits = abbreviated(q);
+    const rest = fuzzyFilter(actions, q).filter((action) => !hits.includes(action));
+    return [...hits, ...rest, ...sources.settings(q)];
+  };
+  /** The actions with the abbreviation typed: All's Top Hit, as IntelliJ's. */
+  const abbreviated = (q: string) => {
+    const word = q.trim().toLowerCase();
+    return actions.filter((a) => a.abbreviations?.some((w) => w.toLowerCase() === word));
+  };
   const items = (q: string): Result[] => {
     switch (tab.get()) {
       case 'classes':
@@ -253,6 +267,7 @@ export async function searchEverywhere(
         // A symbol's shortcut is its kind.
         const others = symbols.get().filter((s) => !CLASS_KINDS.includes(s.shortcut as string));
         return [
+          ...grouped(abbreviated(q), 'Top Hit'),
           ...(listed('all', 'Classes') ? some(classes.get(), 'Classes') : []),
           ...(listed('all', 'Files') ? some(files(q), typed ? 'Files' : 'Recent Files') : []),
           ...(listed('all', 'Symbols') ? some(others, 'Symbols') : []),

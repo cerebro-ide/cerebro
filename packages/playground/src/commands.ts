@@ -36,7 +36,7 @@ import { projectTarget } from './project.js';
 import { fileIcon } from './file-icons.js';
 import { fileStatusClass } from './file-status.js';
 import { icon } from './icons.js';
-import { keymapPage, userKeymaps } from './keymap-page.js';
+import { abbreviations, keymapPage, userKeymaps } from './keymap-page.js';
 import { pluginsPage } from './plugins-page.js';
 import { keymapPlatform, PRESETS } from './keymaps.js';
 import { findSettings, type SettingPlace } from './find-setting.js';
@@ -221,7 +221,9 @@ export function setupCommands(
       .filter((c) => !EVERYWHERE.has(c.id) && commands.isEnabled(c.id))
       .map((c): Result => {
         const key = keymap.shortcutsFor(c.id)[0];
+        const words = abbreviations.get()[c.id];
         return {
+          ...(words === undefined ? {} : { abbreviations: words }),
           label: displayText(c.text?.(undefined) ?? c.label, c.dialog),
           group: 'Actions',
           ...(key === undefined ? {} : { shortcut: formatSequence(key, platform) }),

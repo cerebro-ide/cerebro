@@ -1,8 +1,9 @@
 // The keymap editor, as IntelliJ's Keymap page: every command with its shortcuts, under the main
 // menu's menus as they're nested and Other for the rest, with a search field over them. A command
 // the user changed shows in the accent colour. Under the list, what can be done to the selected
-// command, as IntelliJ's popup on an action offers it: Add Keyboard Shortcut, Add Mouse Shortcut,
-// Remove each of its shortcuts, Reset Shortcuts. Enter or a double click adds a keyboard shortcut.
+// command, as IntelliJ's popup on an action offers it: Add Keyboard Shortcut, Add Mouse Shortcut, Add
+// Abbreviation (a word Search Everywhere finds the command by), Remove each of them, Reset Shortcuts.
+// Enter or a double click adds a keyboard shortcut.
 
 import {
   displayText,
@@ -11,12 +12,18 @@ import {
   type MenuRegistry,
   type Platform,
 } from '@cerebro-ide/commands';
-import { signal } from '@cerebro-ide/reactive';
+import { signal, type Signal } from '@cerebro-ide/reactive';
+import { prompt } from '@cerebro-ide/ui-dialog';
 import type { KeymapDraft } from './draft.js';
 import { askConflict, askMouseShortcut, askShortcut } from './shortcut-dialog.js';
 
+/** The words the user gave commands, by the command's id: the same in every keymap. */
+export type Abbreviations = Readonly<Record<string, readonly string[]>>;
+
 export interface KeymapEditorProps {
   draft: KeymapDraft;
+  /** As edited, before Apply. */
+  abbreviations: Signal<Abbreviations>;
   commands: CommandRegistry;
   menus: MenuRegistry;
   platform: Platform;
@@ -27,13 +34,14 @@ export type KeymapRow =
 
 /** The rows of the commands under the main menu's menus, then Other; `query` keeps those matching. */
 export function keymapRows(props: KeymapEditorProps, query = ''): KeymapRow[] {
-  const { commands, menus, draft, platform } = props;
+  const { abbreviations, commands, menus, draft, platform } = props;
   const wanted = query.trim().toLowerCase();
   const seen = new Set<string>();
   const label = (id: string) => commandName(commands, id);
   const matches = (id: string) =>
     wanted === '' ||
     label(id).toLowerCase().includes(wanted) ||
+    abbreviations.get()[id]?.some((word) => word.toLowerCase().includes(wanted)) ||
     draft
       .shortcutsFor(id)
       .some((key) => formatSequence(key, platform).toLowerCase().includes(wanted));
@@ -68,7 +76,7 @@ function commandName(commands: CommandRegistry, id: string): string {
 }
 
 export function KeymapEditor(props: KeymapEditorProps): Node {
-  const { draft, commands, platform } = props;
+  const { abbreviations, draft, commands, platform } = props;
   const query = signal('');
   const selected = signal<string | undefined>(undefined);
   const rows = () => keymapRows(props, query.get());
@@ -85,6 +93,21 @@ export function KeymapEditor(props: KeymapEditorProps): Node {
       if (choice === 'remove') draft.removeFromOthers(sequence, command);
     }
     draft.add(command, sequence);
+  };
+
+  const abbreviationsOf = (id: string) => abbreviations.get()[id] ?? [];
+  const setAbbreviations = (id: string, words: readonly string[]) => {
+    const others = Object.entries(abbreviations.peek()).filter(([other]) => other !== id);
+    abbreviations.set(Object.fromEntries(words.length === 0 ? others : [...others, [id, words]]));
+  };
+  const addAbbreviation = async (id: string) => {
+    const word = await prompt({
+      title: 'Abbreviation',
+      label: 'Enter new abbreviation:',
+      platform,
+    });
+    if (word === undefined || abbreviationsOf(id).includes(word)) return;
+    setAbbreviations(id, [...abbreviationsOf(id), word]);
   };
 
   const Row = (p: { row: KeymapRow }) => {
@@ -123,10 +146,10 @@ export function KeymapEditor(props: KeymapEditorProps): Node {
         <span class="cerebro-keymap__label">{row.label}</span>
         <span class="cerebro-keymap__keys">
           {() =>
-            draft
-              .shortcutsFor(id)
-              .map((key) => formatSequence(key, platform))
-              .join(', ')
+            [
+              ...draft.shortcutsFor(id).map((key) => formatSequence(key, platform)),
+              ...abbreviationsOf(id),
+            ].join(', ')
           }
         </span>
       </div>
@@ -209,6 +232,15 @@ export function KeymapEditor(props: KeymapEditorProps): Node {
             >
               Add Mouse Shortcut…
             </button>,
+            <button
+              type="button"
+              class="cerebro-keymap__action"
+              on:click={() => {
+                void addAbbreviation(id);
+              }}
+            >
+              Add Abbreviation…
+            </button>,
             ...draft.shortcutsFor(id).map((key) => (
               <button
                 type="button"
@@ -218,6 +250,20 @@ export function KeymapEditor(props: KeymapEditorProps): Node {
                 }}
               >
                 Remove {formatSequence(key, platform)}
+              </button>
+            )),
+            ...abbreviationsOf(id).map((word) => (
+              <button
+                type="button"
+                class="cerebro-keymap__action"
+                on:click={() => {
+                  setAbbreviations(
+                    id,
+                    abbreviationsOf(id).filter((w) => w !== word),
+                  );
+                }}
+              >
+                Remove Abbreviation '{word}'
               </button>
             )),
             <button

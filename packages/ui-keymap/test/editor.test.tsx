@@ -3,9 +3,16 @@ import '@cerebro-ide/ui-dialog/styles.css';
 import '../src/styles.css';
 import { CommandRegistry, Keymap, MenuRegistry } from '@cerebro-ide/commands';
 import { render } from '@cerebro-ide/jsx';
+import { signal } from '@cerebro-ide/reactive';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { KeymapDraft, KeymapEditor, keymapRows, type KeymapEditorProps } from '../src/index.js';
+import {
+  KeymapDraft,
+  KeymapEditor,
+  keymapRows,
+  type Abbreviations,
+  type KeymapEditorProps,
+} from '../src/index.js';
 
 let dispose: (() => void) | undefined;
 
@@ -50,7 +57,8 @@ function setup(): KeymapEditorProps {
   // A plugin's command, not registered now: named by its id.
   keymap.bindDefault('F7', 'plugin.gone');
   const draft = new KeymapDraft([], (u) => keymap.bindingsWith(u, undefined), 'other');
-  return { draft, commands, menus, platform: 'other' };
+  const abbreviations = signal<Abbreviations>({});
+  return { draft, abbreviations, commands, menus, platform: 'other' };
 }
 
 const rowsText = (props: KeymapEditorProps, query?: string) =>
@@ -120,6 +128,7 @@ describe('KeymapEditor', () => {
     expect(actions()).toEqual([
       'Add Keyboard Shortcut…',
       'Add Mouse Shortcut…',
+      'Add Abbreviation…',
       'Remove Ctrl+S',
       'Reset Shortcuts',
     ]);
@@ -131,6 +140,25 @@ describe('KeymapEditor', () => {
     await userEvent.click(button('Reset Shortcuts'));
     expect(keys('file.save')).toBe('Ctrl+S');
     expect(row('file.save').classList.contains('cerebro-keymap__row--modified')).toBe(false);
+  });
+
+  it('adds abbreviations, shown after the shortcuts and searched, and removes them', async () => {
+    const props = mount();
+    await userEvent.click(row('file.save'));
+    for (const word of ['sa', 'All', 'sa', undefined]) {
+      await userEvent.click(button('Add Abbreviation…'));
+      expect(dialogTitle()).toEqual(['Abbreviation']);
+      await userEvent.keyboard(word === undefined ? '{Escape}' : `${word}{Enter}`);
+    }
+    await expect.poll(() => keys('file.save')).toBe('Ctrl+S, sa, All');
+    expect(props.abbreviations.get()).toEqual({ 'file.save': ['sa', 'All'] });
+    expect(rowsText(props, 'aLL')).toEqual(['0 [Main Menu]', '1 [File]', '2 Save All']);
+    props.abbreviations.set({ ...props.abbreviations.get(), 'tab.pin': ['zq'] });
+    expect(rowsText(props, 'zq')).toEqual(['0 [Other]', '1 Pin Tab']);
+    await userEvent.click(button("Remove Abbreviation 'sa'"));
+    expect(keys('file.save')).toBe('Ctrl+S, All');
+    await userEvent.click(button("Remove Abbreviation 'All'"));
+    expect(props.abbreviations.get()).toEqual({ 'tab.pin': ['zq'] });
   });
 
   it('moves the selection with the arrows, and Enter adds a shortcut', async () => {

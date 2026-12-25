@@ -2013,7 +2013,12 @@ below, other than following IntelliJ, are Claude's and open to change.
   dialogs; `Keymap.bindingsWith` gives the bindings other user bindings and keymap would.
 - **Mouse shortcuts** are listed with the keys, and Add Mouse Shortcut adds one, since "Mouse
   shortcuts in the keymaps" (2026-11-16).
-- **Not yet:** abbreviations; folding the list's groups; IntelliJ's Find Actions by
+- **Abbreviations** (added 2026-12-25; Claude's, open to change), as IntelliJ's: Add Abbreviation…
+  gives the command a word, shown after its shortcuts, and Remove Abbreviation takes it away. Typed in
+  full in Search Everywhere, in any case, it lists the command first: under Top Hit in All, at the
+  top of Actions. They're the same in every keymap (`cerebro.keymap.abbreviations`), and applied
+  with the page. The words are WebStorm's (its messages, 2024.2.1); Top Hit is from memory, a claim.
+- **Not yet:** folding the list's groups; IntelliJ's Find Actions by
   Shortcut (the search field matches shortcuts as text).
 
 ## Errors and warnings in the editor (2026-11-03)
