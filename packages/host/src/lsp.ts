@@ -952,6 +952,8 @@ export class LanguageServer {
   readonly #pushed = new Map<string, { version: number; diagnostics: unknown[] }>();
   /** Who waits for a file's problems to be sent. */
   readonly #waiting = new Map<string, Set<() => void>>();
+  /** The changes on disk of files whose problems are waited for, told of once they're sent. */
+  readonly #held = new Map<string, FileChange>();
   /** Whether it answers when asked for a file's problems; if not, it sends them as they change. */
   #pulls = false;
   /** Whether it tells more of a completion when asked about it (`CompletionDetails`). */
@@ -1011,6 +1013,13 @@ export class LanguageServer {
       const latest = this.#documents.get(uri)?.version ?? 0;
       this.#pushed.set(uri, { version: version ?? latest, diagnostics });
       for (const wake of this.#waiting.get(uri) ?? []) wake();
+      const held = this.#held.get(uri);
+      if (!held || this.#waiting.has(uri)) return;
+      this.#held.delete(uri);
+      // After what's asked next with them: a fix for one of them.
+      setImmediate(() => {
+        this.changed([held]);
+      });
     });
     const folders = [{ uri: uriOf(root), name: root.slice(root.lastIndexOf('/') + 1) }];
     this.#connection.onRequest('workspace/workspaceFolders', () => folders);
@@ -1124,12 +1133,21 @@ export class LanguageServer {
    * Tells the server of files changed on disk (`workspace/didChangeWatchedFiles`, which TypeScript's
    * takes undeclared: measured). One it has open is closed first (`didClose`), so it reads the
    * disk: an open file's text is the client's to give, and the server stops reading it (LSP). A
-   * file with unsaved edits is sent again with the next question about it.
+   * file with unsaved edits is sent again with the next question about it. One whose problems are
+   * waited for is left open until they're sent, then told of: closed, it'd have none sent (measured:
+   * bash-language-server's, a script saved within the half second shellcheck takes).
    */
-  changed(changes: readonly FileChange[]): void {
+  changed(all: readonly FileChange[]): void {
     void this.ready.then(
       // A server gone meanwhile is told nothing: its connection is closed.
       () => {
+        const changes = all.filter((change) => {
+          const uri = uriOf(change.path);
+          const waited = this.#documents.has(uri) && this.#waiting.has(uri);
+          if (waited) this.#held.set(uri, change);
+          return !waited;
+        });
+        if (changes.length === 0) return;
         for (const { path } of changes) {
           const uri = uriOf(path);
           if (!this.#documents.delete(uri)) continue;
@@ -1500,6 +1518,7 @@ export class LanguageServer {
           const diagnostics = sent();
           if (!diagnostics) return;
           waiting.delete(wake);
+          if (waiting.size === 0) this.#waiting.delete(uri);
           resolve(diagnostics);
         };
         waiting.add(wake);

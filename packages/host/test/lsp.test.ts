@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
+  bashServer,
   pythonServer,
   ruffServer,
   typescriptServer,
@@ -340,6 +341,30 @@ describe('files changed on disk', () => {
     await expect.poll(() => sent('workspace/didChangeWatchedFiles')).toHaveLength(4);
     await servers.dispose();
     expect(made[0]?.closed).toBe(true);
+  });
+
+  it('are told once the file’s problems are sent, when they’re waited for', async () => {
+    rmSync(log, { force: true });
+    const { made, watch } = watching();
+    const servers = pool([fake('pushes')], { watch, changesAfter: 1, problemsPatience: 2000 });
+    await servers.problems(root, file);
+    const { tell } = made[0] as (typeof made)[0];
+    // Saved as they're asked for, and before a fix for one of them is.
+    const late = { ...file, text: 'late' };
+    const asked = [servers.problems(root, late), servers.problems(root, late)];
+    const fixes = servers.contextActions(root, late, at(0, 0));
+    writeFileSync(`${root}/new.fake`, 'n');
+    tell('change', 'a.fake');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    tell('change', 'new.fake');
+    // Of another file, it's told at once.
+    await expect.poll(() => sent('workspace/didChangeWatchedFiles')).toHaveLength(1);
+    expect(sent('textDocument/didClose')).toEqual([]);
+    const messages = (await Promise.all(asked)).map((found) => found?.[0]?.message);
+    expect(messages).toEqual(['late', 'late']);
+    expect((await fixes)?.map((fix) => fix.title)).toEqual(['late']);
+    await expect.poll(() => sent('workspace/didChangeWatchedFiles')).toHaveLength(2);
+    expect(sent('textDocument/didClose')).toEqual([{ textDocument: { uri: uriOf(file.path) } }]);
   });
 
   it('stop being watched once the worktree has no server running', async () => {
@@ -2512,6 +2537,74 @@ describe('bash-language-server, for shell scripts', () => {
     const servers = pool(undefined, { patience: 60_000 });
     const found = await servers.highlights(project, main, at(2, 1));
     expect(found?.map((h) => h.from.line)).toEqual([2, 3]);
+  }, 60_000);
+});
+
+describe('shellcheck, for shell scripts’ problems', () => {
+  it('is the PATH’s: its problems are told, and its fixes offered', async () => {
+    const project = `${root}/shellcheck`;
+    mkdirSync(`${project}/bin`, { recursive: true });
+    // What ShellCheck 0.9.0 says of `echo $x`, by its own `--format=json1` (measured).
+    const said = {
+      comments: [
+        {
+          file: '-',
+          line: 3,
+          endLine: 3,
+          column: 6,
+          endColumn: 8,
+          level: 'info',
+          code: 2086,
+          message: 'Double quote to prevent globbing and word splitting.',
+          fix: {
+            replacements: [
+              {
+                line: 3,
+                endLine: 3,
+                column: 6,
+                endColumn: 6,
+                insertionPoint: 'afterEnd',
+                precedence: 7,
+                replacement: '"',
+              },
+              {
+                line: 3,
+                endLine: 3,
+                column: 8,
+                endColumn: 8,
+                insertionPoint: 'beforeStart',
+                precedence: 7,
+                replacement: '"',
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const script = `#!/bin/sh\ncat > /dev/null\ncat <<'EOF'\n${JSON.stringify(said)}\nEOF\nexit 1\n`;
+    writeFileSync(`${project}/bin/shellcheck`, script, { mode: 0o755 });
+    const path = `${project}/bin:/usr/bin:/bin`;
+    const servers = pool([bashServer(undefined, undefined, path)], { patience: 60_000 });
+    const main = { path: `${project}/main.sh`, text: '#!/bin/bash\nx=$1\necho $x\n' };
+    writeFileSync(main.path, main.text);
+    expect(await servers.problems(project, main)).toEqual([
+      expect.objectContaining({
+        from: { line: 2, column: 5 },
+        to: { line: 2, column: 7 },
+        severity: 'weak',
+        source: 'shellcheck',
+        code: 'SC2086',
+        message: 'Double quote to prevent globbing and word splitting.',
+      }),
+    ]);
+    const fixes = await servers.contextActions(project, main, at(2, 6));
+    expect(fixes?.[0]).toMatchObject({
+      title: 'Apply fix for SC2086',
+      edits: [
+        { from: { line: 2, column: 7 }, text: '"' },
+        { from: { line: 2, column: 5 }, text: '"' },
+      ],
+    });
   }, 60_000);
 });
 

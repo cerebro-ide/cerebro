@@ -6,8 +6,11 @@
 
 import { app, crashReporter, type WebContents } from 'electron';
 
-/** How long a page doesn't answer before it's taken for stuck: past the tests' own waits. */
-export const STUCK_MS = 20_000;
+/**
+ * How long a page doesn't answer before it's taken for stuck: shorter than the tests' waits of 15 s, after
+ * which they close the app, and no dump is made (measured in CI, #612).
+ */
+export const STUCK_MS = 10_000;
 
 /** Keeps the crash dumps of the app's processes in `folder`; sent nowhere. Before the app is ready. */
 export function keepDumps(folder: string): void {

@@ -21,9 +21,11 @@
 
 import { Buffer } from 'node:buffer';
 import { appendFileSync } from 'node:fs';
-import { setTimeout } from 'node:timers';
+import { clearTimeout, setTimeout } from 'node:timers';
 
 const [mode, log] = process.argv.slice(2);
+/** What's sent late, unless its file's closed first. */
+let late;
 if (mode === 'exit') process.exit(1);
 
 let buffer = Buffer.alloc(0);
@@ -90,13 +92,16 @@ const handle = (message) => {
         method: 'textDocument/publishDiagnostics',
         params: { uri, version: version - 1, diagnostics: [] },
       });
-      setTimeout(
+      late = setTimeout(
         () => send({ method: 'textDocument/publishDiagnostics', params: { uri, diagnostics } }),
         100,
       );
     } else {
       send({ method: 'textDocument/publishDiagnostics', params: { uri, version, diagnostics } });
     }
+  } else if (method === 'textDocument/didClose') {
+    // A file closed is looked into no more, as bash-language-server's.
+    clearTimeout(late);
   } else if (method === 'textDocument/completion') {
     if (mode !== 'completes') {
       send({ id, result: null });
