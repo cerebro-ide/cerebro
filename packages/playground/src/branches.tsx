@@ -98,6 +98,10 @@ const branches = signal<Branches>({
 /** The popup's settings menu, from the button at its search field's end. */
 const SETTINGS_MENU = 'git/branches/settings';
 
+/** A tag's Push to, one per remote: a submenu once there are more than these, as IntelliJ's. */
+const REMOTES_BESIDE = 5;
+const PUSH_TAG_MENU = 'git/branch/push';
+
 /** Reads the active worktree's branches. */
 async function readBranches(host: Host, worktree: string): Promise<void> {
   const [list, head, checkouts, tags, remotes] = await Promise.all([
@@ -430,6 +434,9 @@ export function setupBranches(
    * IntelliJ's New Branch: from HEAD, or `from`; the branches read first, which the dialog checks
    * the name against, as IntelliJ's reads the repository's (the popup may not have read them).
    */
+  /** Why New Branch… and Checkout Tag or Revision… are off, in IntelliJ's words. */
+  const notWhenFresh = (what: string) =>
+    branches.get().fresh ? `${what} is not possible before the first commit.` : undefined;
   const newBranch = (from: string | undefined, title = 'Create New Branch', value = '') =>
     operate(`Could not create new branch`, async (host, worktree) => {
       // Read as it shows, not before: the name is checked against them once they're in, and
@@ -452,6 +459,7 @@ export function setupBranches(
     dialog: true,
     // Not before the first commit, as IntelliJ's (`DvcsUtil.disableActionIfAnyRepositoryIsFresh`).
     enabled: () => target() !== undefined && !branches.get().fresh,
+    whyDisabled: () => notWhenFresh('Creating new branch'),
     run: () => newBranch(undefined),
   });
   commands.register<BranchRef>({
@@ -572,6 +580,7 @@ export function setupBranches(
     label: 'Checkout Tag or Revision',
     dialog: true,
     enabled: () => target() !== undefined && !branches.get().fresh,
+    whyDisabled: () => notWhenFresh('Checkout'),
     run: async () => {
       const at = target() as NonNullable<ReturnType<typeof target>>;
       // The tags as well as the branches, read first (IntelliJ reads them as the dialog opens).
@@ -944,7 +953,7 @@ export function setupBranches(
         ...(deleted.unmerged ? { content: 'Unmerged commits were discarded' } : {}),
         actions: [
           {
-            label: '&Restore',
+            label: 'Restore',
             run: () => {
               void restore();
             },
@@ -1020,7 +1029,7 @@ export function setupBranches(
         title: `Deleted Tag: ${name}`,
         actions: [
           {
-            label: '&Restore',
+            label: 'Restore',
             run: () => {
               void operate(`Could not Restore ${name}`, async (h, w) => {
                 await h.request('git.restoreTag', { path: w, name, hash });
@@ -1239,6 +1248,11 @@ export function setupBranches(
   }
   // A tag's Push to, one per remote, after the branch operations, as IntelliJ's
   // (`GitPushTagsActionGroup`, `GitPushTagAction`); registered again when the remotes change.
+  menus.contribute({
+    menu: 'git/branch',
+    item: { submenu: PUSH_TAG_MENU, label: 'Push to' },
+    group: 'bc',
+  });
   const remotes = computed(() => branches.get().remotes.join('\n'));
   effect(() => {
     const names = remotes.get().split('\n').filter(Boolean);
@@ -1258,7 +1272,11 @@ export function setupBranches(
               return pushTag(host, worktree, b.name, remote);
             },
           }),
-          menus.contribute({ menu: 'git/branch', item: { command: id }, group: 'bc' }),
+          menus.contribute(
+            names.length > REMOTES_BESIDE
+              ? { menu: PUSH_TAG_MENU, item: { command: id } }
+              : { menu: 'git/branch', item: { command: id }, group: 'bc' },
+          ),
         ];
       }),
     );
@@ -1369,6 +1387,7 @@ export function setupBranches(
       ),
       position: button ? { below: button } : 'top',
       ...(button ? { owner: button } : {}),
+      size: paneSettings.popupSize,
       // Space marks the branch highlighted a favorite, or not, as IntelliJ's; the search takes none.
       onKey: (event) => {
         if (event.key !== ' ') return false;
@@ -1386,7 +1405,9 @@ export function setupBranches(
               ] as const
             ).map(([label, command]) => ({
               label,
-              disabled: !commands.isEnabled(command),
+              ...(commands.isEnabled(command)
+                ? {}
+                : { disabled: true, title: commands.get(command)?.whyDisabled?.(undefined) }),
               run: () => commands.execute(command),
             })),
           ].filter(() => query.trim() === '' || paneSettings.actionsInSearch.get()),
@@ -1421,6 +1442,8 @@ export function setupBranches(
     });
     void handle.result.then((choice) => {
       tagging.dispose();
+      // The size it was given, for the next time.
+      savePaneSettings();
       choice?.run?.();
     });
     return handle;
@@ -1455,10 +1478,23 @@ export function setupBranches(
       },
     });
   }
+  commands.register({
+    id: 'git.branches.restoreSize',
+    label: 'Restore Popup Size',
+    enabled: () => paneSettings.popupSize.get() !== undefined,
+    run: () => {
+      paneSettings.popupSize.set(undefined);
+    },
+  });
   menus.contribute({
     menu: SETTINGS_MENU,
     item: { command: 'git.branches.actionsInSearch' },
     group: 'a',
+  });
+  menus.contribute({
+    menu: SETTINGS_MENU,
+    item: { command: 'git.branches.restoreSize' },
+    group: 'c',
   });
   for (const command of ['git.branches.showRecent', 'log.branches.showTags']) {
     menus.contribute({ menu: SETTINGS_MENU, item: { command }, group: 'b' });

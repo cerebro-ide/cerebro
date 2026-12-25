@@ -9,6 +9,7 @@ import {
   type PickerHandle,
   type PickerItem,
   type PickerOptions,
+  type PopupSize,
 } from '../src/index.js';
 
 const open: PickerHandle<unknown>[] = [];
@@ -623,6 +624,45 @@ describe('openPicker', () => {
     key('ArrowDown');
     key('Enter');
     expect(await handle.result).toEqual({ label: 'main' });
+  });
+
+  it('says why an action is greyed', () => {
+    picker({ items: () => [{ label: 'New', disabled: true, title: 'Not yet' }] });
+    expect(document.querySelector<HTMLElement>('.cerebro-popup-item')?.title).toBe('Not yet');
+  });
+
+  it('is resized by its right and bottom edges, within the window, keeping the size', () => {
+    const size = signal<PopupSize | undefined>(undefined);
+    picker({ size });
+    const own = popup().getBoundingClientRect();
+    const drag = (edge: string, x: number, y: number, button = 0) => {
+      const grip = popup().querySelector(`.cerebro-popup__grip--${edge}`) as HTMLElement;
+      // The pointer isn't a real one.
+      vi.spyOn(grip, 'setPointerCapture').mockImplementation(() => undefined);
+      const send = (type: string, clientX: number, clientY: number) =>
+        grip.dispatchEvent(
+          new PointerEvent(type, { clientX, clientY, button, bubbles: true, cancelable: true }),
+        );
+      send('pointerdown', 100, 100);
+      send('pointermove', 100 + x, 100 + y);
+      send('lostpointercapture', 0, 0);
+      send('pointermove', 0, 0);
+      const { width, height } = popup().getBoundingClientRect();
+      return [width, height];
+    };
+    expect(drag('right', 30, 50, 2)).toEqual([own.width, own.height]);
+    expect(size.get()).toBeUndefined();
+    const height = Math.round(own.height);
+    // The least it can be, one side at a time.
+    expect(drag('right', -30, 50)).toEqual([own.width - 30, Math.max(height, 120)]);
+    expect(drag('bottom', 50, 90)).toEqual([own.width - 30, Math.max(height, 120) + 90]);
+    expect(drag('corner', -9000, -9000)).toEqual([200, 120]);
+    drag('corner', 9000, 9000);
+    expect(popup().getBoundingClientRect().right).toBe(window.innerWidth - 4);
+    expect(document.activeElement).toBe(search());
+    size.set(undefined);
+    expect(popup().getBoundingClientRect().height).toBe(own.height);
+    expect(popup().getBoundingClientRect().width).toBe(own.width);
   });
 
   it('closes an item with its close button, keeping the popup open', async () => {

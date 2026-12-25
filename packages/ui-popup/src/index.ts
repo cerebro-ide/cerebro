@@ -5,6 +5,7 @@ export {
   type PickerItem,
   type PickerOptions,
   type PopupPosition,
+  type PopupSize,
 } from './popup.js';
 export type { Several } from './several.js';
 export {

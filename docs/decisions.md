@@ -7860,8 +7860,8 @@ rebase origin/x x`, conflicts as Rebase's, "Rebase successful" as Checkout and R
     they stay on, and git says why if they fail. Recent is empty then without an error: git can't
     read the reflog of a branch with no commit (measured, git 2.43: "your current branch 'main'
     does not have any commits yet"), which was logged as an error each time the popup opened.
-    **Not yet:** IntelliJ's description saying why ("Creating new branch is not possible before
-    the first commit."), which Cerebro's popups have nowhere to show.
+    A tooltip says why (added 2026-12-25; "Creating new branch is not possible before the first
+    commit.", IntelliJ's words).
   - **Its settings** (added 2026-11-13): a gear at the search field's end, as IntelliJ's
     (`Git.Branches.Popup.Settings`, read from its source: `AllIcons.General.Settings` in the new
     UI), opens a menu below it with Show Actions in Search Results, then Show Recent Branches and
@@ -7872,8 +7872,9 @@ rebase origin/x x`, conflicts as Rebase's, "Rebase successful" as Checkout and R
     it on with the popup open reads the tags again. The settings are kept with the pane's. The
     popup stays open while its menu is used: a click in a menu opened from it isn't outside it.
     The search field keeps the focus, so typing goes on there once the menu closes.
-    **Not yet:** Restore Popup Size from the same menu, and the filters that apply with more than one
-    repository. **Not planned** (2026-12-25): Group by Directory, which the branches pane has.
+    The popup is resized by its right and bottom edges (added 2026-12-25), and opens at that size
+    from then on, until the menu's Restore Popup Size.
+    **Not yet:** the filters that apply with more than one repository. **Not planned** (2026-12-25): Group by Directory, which the branches pane has.
   - **Tags** (added 2026-11-12), a Tags group after Remote, as IntelliJ's (`GitBranchesTreeModel`),
     while the Log's branches pane's Show Tags is on (IntelliJ's one setting for both); where they
     can't be read, the branches show without them. Favorites as the branches' (decision "Branches
@@ -7891,8 +7892,7 @@ origin refs/tags/v1:refs/tags/v1`, asking for a login as a push does, "Pushingâ€
     "Everything is up to date" (the remote has it there already), "Push rejected" with "Push to
     origin was rejected" (it has it elsewhere: git's "already exists"), or "Push failed" with git's
     words. The remotes are read with the branches; where they can't be, there's no Push to.
-    **Not yet:** IntelliJ's submenu from six remotes on; tags grouped by directory (the popup groups
-    nothing yet).
+    From six remotes on they're in a submenu, Push to, as IntelliJ's (added 2026-12-25).
   - **Checkout and Rebase onto Current** (added 2026-11-12), after New Branch from, as IntelliJ's
     (`GitCheckoutWithRebaseAction`, read from its source; its words "Checkout and Rebase onto
     'main'"): for a branch that isn't checked out here or in another worktree, not a tag. `git

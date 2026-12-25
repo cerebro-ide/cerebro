@@ -7,7 +7,7 @@
 // the order of names (the system's, case and numbers aside), and the groups starting expanded.
 
 import { signal } from '@cerebro-ide/reactive';
-import { match, type Match } from '@cerebro-ide/ui-popup';
+import { match, type Match, type PopupSize } from '@cerebro-ide/ui-popup';
 import { TreeModel, TreeView } from '@cerebro-ide/ui-tree';
 import { isFavorite, repositoryOf } from './branch-favorites.js';
 import type { Host } from './environments.js';
@@ -191,6 +191,7 @@ export function readPaneSettings(): {
   showTags: boolean;
   showRecent: boolean;
   actionsInSearch: boolean;
+  popupSize: PopupSize | undefined;
 } {
   try {
     const stored = JSON.parse(localStorage.getItem(SETTINGS) ?? '{}') as Record<string, unknown>;
@@ -201,6 +202,7 @@ export function readPaneSettings(): {
       showTags: stored.showTags !== false,
       showRecent: stored.showRecent !== false,
       actionsInSearch: stored.actionsInSearch !== false,
+      popupSize: stored.popupSize as PopupSize | undefined,
     };
   } catch {
     return {
@@ -209,6 +211,7 @@ export function readPaneSettings(): {
       showTags: true,
       showRecent: true,
       actionsInSearch: true,
+      popupSize: undefined,
     };
   }
 }
@@ -220,6 +223,8 @@ export const paneSettings = {
   showTags: signal(settings.showTags),
   showRecent: signal(settings.showRecent),
   actionsInSearch: signal(settings.actionsInSearch),
+  /** The branches popup's, once it's resized. */
+  popupSize: signal(settings.popupSize),
 };
 
 /** Keeps the pane's settings as they are now. */
@@ -233,6 +238,7 @@ export function savePaneSettings(): void {
         showTags: paneSettings.showTags.peek(),
         showRecent: paneSettings.showRecent.peek(),
         actionsInSearch: paneSettings.actionsInSearch.peek(),
+        popupSize: paneSettings.popupSize.peek(),
       }),
     );
   } catch {

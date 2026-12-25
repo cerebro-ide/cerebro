@@ -331,6 +331,12 @@ describe('the branches popup', () => {
       );
     await expect.poll(off).toEqual([true, true]);
     expect(await popupItems()).toEqual(['New Branch…', 'Checkout Tag or Revision…']);
+    expect(
+      [...document.querySelectorAll<HTMLElement>('.cerebro-popup-item')].map((item) => item.title),
+    ).toEqual([
+      'Creating new branch is not possible before the first commit.',
+      'Checkout is not possible before the first commit.',
+    ]);
     expect(commands.isEnabled('git.newBranch')).toBe(false);
     expect(commands.isEnabled('git.checkoutRevision')).toBe(false);
     // Chosen: nothing, and the popup stays.
@@ -414,8 +420,9 @@ describe('the branches popup', () => {
       'Show Actions in Search Results',
       'Show Recent Branches',
       'Show Tags',
+      'Restore Popup Size',
     ]);
-    expect(document.querySelectorAll('.cerebro-menu-separator')).toHaveLength(1);
+    expect(document.querySelectorAll('.cerebro-menu-separator')).toHaveLength(2);
     await userEvent.keyboard('{Escape}');
     // Recent off: no Recent group, its branches under Local; the popup stays open.
     expect(
@@ -448,6 +455,38 @@ describe('the branches popup', () => {
     expect(document.querySelector('.cerebro-popup')).not.toBeNull();
     paneSettings.showRecent.set(true);
     paneSettings.actionsInSearch.set(true);
+  });
+
+  it('opens at the size it was given, until Restore Popup Size', async () => {
+    await popup();
+    const element = () => document.querySelector('.cerebro-popup') as HTMLElement;
+    const own = element().getBoundingClientRect().width;
+    expect(commands.isEnabled('git.branches.restoreSize')).toBe(false);
+    paneSettings.popupSize.set({ width: own + 90, height: 300 });
+    await closeAll();
+    await expect.poll(() => readPaneSettings().popupSize).toEqual({ width: own + 90, height: 300 });
+    await popup();
+    expect(element().getBoundingClientRect().width).toBe(own + 90);
+    commands.execute('git.branches.restoreSize');
+    expect(element().getBoundingClientRect().width).toBe(own);
+    await closeAll();
+    await expect.poll(() => readPaneSettings().popupSize).toBeUndefined();
+  });
+
+  it('has a tag’s Push to in a submenu from six remotes on, as IntelliJ’s', async () => {
+    const before = git.remoteNames;
+    git.remoteNames = ['a', 'b', 'c', 'd', 'e', 'f'];
+    await popup();
+    await branchMenu('v1');
+    await expect.poll(menuItems).toContain('Push to');
+    expect(await menuItems()).not.toContain('Push to a');
+    await userEvent.click(menuItem('Push to'));
+    await expect.poll(menuItems).toContain('Push to f');
+    await closeAll();
+    // Not a branch's.
+    await popup();
+    expect(await branchMenu('side')).not.toContain('Push to');
+    git.remoteNames = before;
   });
 
   it('lists the tags while Show Tags is on, as IntelliJ’s; without them where they can’t be read', async () => {

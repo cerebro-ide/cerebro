@@ -8,7 +8,7 @@
 // hand, the host for a repo's files). Items may be grouped, with a header over each group.
 
 import { type Child, focusedElement, onCleanup, render } from '@cerebro-ide/jsx';
-import { computed, makeObservable, signal, type Signal } from '@cerebro-ide/reactive';
+import { computed, effect, makeObservable, signal, type Signal } from '@cerebro-ide/reactive';
 import { takeStrayKeys } from './keys.js';
 import { SearchHistoryButton, showSearchHistory, showsHistory } from './history.js';
 import { PAGE, rangeEnd, rangeOf, type Several, toggled } from './several.js';
@@ -65,6 +65,8 @@ export interface PickerItem {
    * that can't be done here (the branches popup's New Branch… before the first commit).
    */
   disabled?: boolean;
+  /** Its tooltip: why it's greyed. */
+  title?: string | undefined;
 }
 
 /**
@@ -75,6 +77,11 @@ export type PopupPosition =
   | { below: Pick<Element, 'getBoundingClientRect'> }
   | { above: Pick<Element, 'getBoundingClientRect'> }
   | 'top';
+
+export interface PopupSize {
+  width: number;
+  height: number;
+}
 
 export interface PickerOptions<T extends PickerItem> {
   /** What is being chosen, for screen readers. */
@@ -87,6 +94,11 @@ export interface PickerOptions<T extends PickerItem> {
   query?: string;
   /** Default: 600 at the top, 360 below an element. */
   width?: number;
+  /**
+   * Lets the popup be resized by its right and bottom edges, as IntelliJ's: the size it was given,
+   * undefined for its own. For one at the top or below an element.
+   */
+  size?: Signal<PopupSize | undefined>;
   /** Shown when nothing matches. Default: Nothing found. */
   empty?: string;
   /**
@@ -147,6 +159,9 @@ export interface PickerHandle<T> {
  * would be slow to draw at once.
  */
 const DRAWN = 200;
+
+/** The smallest a popup can be resized to. */
+const LEAST: PopupSize = { width: 200, height: 120 };
 
 /** The space between a popup and the window's top edge, or the element it opens below. */
 const GAP = 4;
@@ -216,6 +231,7 @@ function rowKey(item: PickerItem): string {
     item.submenu !== undefined,
     item.option?.checked,
     item.disabled,
+    item.title,
   ]);
 }
 
@@ -293,11 +309,21 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
     this.element.setAttribute('aria-label', options.label);
     if (options.altKeys) this.element.dataset['altKeys'] = options.altKeys;
     const top = options.position === 'top';
-    this.element.style.width = `${String(options.width ?? (top ? 600 : 360))}px`;
+    const width = options.width ?? (top ? 600 : 360);
+    this.element.style.width = `${String(width)}px`;
     document.body.append(this.element);
     const handle = render(() => this.view(), this.element);
+    const { size } = options;
+    const sizing = effect(() => {
+      const given = size?.get();
+      this.element.style.width = `${String(given?.width ?? width)}px`;
+      this.element.style.height = given ? `${String(given.height)}px` : '';
+      this.element.classList.toggle('cerebro-popup--sized', given !== undefined);
+      return undefined;
+    });
     this.dispose = () => {
       handle.dispose();
+      sizing.dispose();
     };
     this.list = this.element.querySelector('.cerebro-popup__list') as HTMLElement;
     this.place();
@@ -379,6 +405,30 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
     style.left = inside(left);
     style.top = px(top);
     style.maxHeight = px(window.innerHeight - top - GAP);
+  }
+
+  /** Resizes the popup from an edge, or both from the corner, until the pointer lets go. */
+  private startResize(down: PointerEvent, edge: 'right' | 'bottom' | 'corner'): void {
+    // Keeps the focus in the search field.
+    down.preventDefault();
+    if (down.button !== 0) return;
+    const size = this.options.size as NonNullable<PickerOptions<T>['size']>;
+    const from = this.element.getBoundingClientRect();
+    const grip = down.currentTarget as HTMLElement;
+    grip.setPointerCapture(down.pointerId);
+    grip.onpointermove = (event) => {
+      const wider = edge === 'bottom' ? 0 : event.clientX - down.clientX;
+      const taller = edge === 'right' ? 0 : event.clientY - down.clientY;
+      const within = (length: number, least: number, most: number) =>
+        Math.round(Math.max(least, Math.min(length, most)));
+      size.set({
+        width: within(from.width + wider, LEAST.width, window.innerWidth - from.left - GAP),
+        height: within(from.height + taller, LEAST.height, window.innerHeight - from.top - GAP),
+      });
+    };
+    grip.onlostpointercapture = () => {
+      grip.onpointermove = null;
+    };
   }
 
   private readonly onBlur = () => {
@@ -567,6 +617,7 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
           }
           role="option"
           {...(item.disabled ? { 'aria-disabled': 'true' } : {})}
+          {...(item.title === undefined ? {} : { title: item.title })}
           aria-selected={() => String(shown())}
           data-index={() => index.get()}
           on:pointermove={(event) => {
@@ -760,6 +811,14 @@ class Picker<T extends PickerItem> implements PickerHandle<T> {
         </div>
       ) : null,
       options.ad === undefined ? null : <div class="cerebro-popup__ad">{options.ad}</div>,
+      ...(options.size ? (['right', 'bottom', 'corner'] as const) : []).map((edge) => (
+        <div
+          class={`cerebro-popup__grip cerebro-popup__grip--${edge}`}
+          on:pointerdown={(event) => {
+            this.startResize(event, edge);
+          }}
+        />
+      )),
     ];
   }
 }

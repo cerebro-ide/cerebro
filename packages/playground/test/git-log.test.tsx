@@ -2338,6 +2338,7 @@ describe('the branches’ toolbar', () => {
       showTags: true,
       showRecent: true,
       actionsInSearch: true,
+      popupSize: undefined,
     });
     localStorage.setItem('cerebro.log.branchesPane', 'not JSON');
     expect(readPaneSettings()).toEqual({
@@ -2346,6 +2347,7 @@ describe('the branches’ toolbar', () => {
       showTags: true,
       showRecent: true,
       actionsInSearch: true,
+      popupSize: undefined,
     });
     localStorage.removeItem('cerebro.log.branchesPane');
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
