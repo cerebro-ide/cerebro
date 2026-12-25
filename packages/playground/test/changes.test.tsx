@@ -1938,6 +1938,11 @@ describe('changelists', () => {
     expect([can('activateList'), can('editList'), can('moveToList')]).toEqual([false, false, true]);
     await userEvent.click(row(GROUP));
     expect([can('activateList'), can('editList'), can('removeList')]).toEqual([false, true, false]);
+    // Nor for several rows.
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row(SECOND));
+    await userEvent.keyboard('{/Control}');
+    expect([can('activateList'), can('editList')]).toEqual([false, false]);
     await userEvent.click(row(SECOND));
     run('activateList');
     await expect.poll(() => rows()[0]).toBe('Agent’s1 file');
