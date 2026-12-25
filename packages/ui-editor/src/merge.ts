@@ -1,13 +1,12 @@
 // Three-way merge, as IntelliJ's merge window computes it (`ComparisonMergeUtil`): the changes
-// yours and theirs made to the base, by whole lines, as IntelliJ compares lines first. CodeMirror's
-// diff, on characters, could join two changes across an unchanged line between them, so it's given
-// the lines, each distinct one as a character of its own. Changes that touch or overlap combine
-// into one: a conflict, unless both made the same change. The rest are one side's, and merge on
-// their own.
+// yours and theirs made to the base, by whole lines, as IntelliJ compares lines first. A diff of
+// characters could join two changes across an unchanged line between them, so it's of the lines.
+// Changes that touch or overlap combine into one: a conflict, unless both made the same change. The
+// rest are one side's, and merge on their own.
 
-import { diff } from '@codemirror/merge';
 import type { Text } from '@codemirror/state';
 import type { LineRange } from './compare.js';
+import { changesBetween } from './sequences.js';
 
 /** Lines of a text, zero-based, the end excluded. */
 export interface Lines {
@@ -49,31 +48,14 @@ function span(
   return { from: from + prior, to: to + prior + shift(changes.slice(first, last)) };
 }
 
-/** A character for each distinct line, past the ASCII ones and short of the surrogates. */
-const FIRST = 0x100;
-const LAST = 0xd7ff;
-
-/** The lines a side changed in the base, by a diff of the lines as characters. */
+/** The lines a side changed in the base, by a diff of whole lines. */
 export function lineChanges(base: Text, side: Text): LineRange[] {
   return changesOf(base.toJSON(), side.toJSON());
 }
 
-/** What a side changed in the base's pieces (lines, or words), by a diff of each as a character. */
+/** What a side changed in the base's pieces (lines, or words). */
 function changesOf(base: readonly string[], side: readonly string[]): LineRange[] {
-  const codes = new Map<string, string>();
-  const encode = (pieces: readonly string[]) =>
-    pieces
-      .map((line) => {
-        let code = codes.get(line);
-        if (code === undefined) {
-          // Past the characters there are, lines alike share one: the diff is coarser, not wrong.
-          code = String.fromCharCode(Math.min(FIRST + codes.size, LAST));
-          codes.set(line, code);
-        }
-        return code;
-      })
-      .join('');
-  return diff(encode(base), encode(side)).map((c) => ({
+  return changesBetween(base, side).map((c) => ({
     start1: c.fromA,
     end1: c.toA,
     start2: c.fromB,

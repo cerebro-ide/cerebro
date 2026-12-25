@@ -3,12 +3,10 @@
 // policy. IntelliJ's names and defaults (`IgnorePolicy`, `HighlightPolicy`): ignore nothing,
 // highlight words.
 //
-// CodeMirror's `diff` does the comparing. Lines and words are compared as sequences, each one a
-// character standing for its text, so the same algorithm finds the fewest changes of whole lines,
-// then of whole words.
+// Lines and words are compared as sequences (`sequences.ts`), by the same algorithm.
 
-import { diff } from '@codemirror/merge';
 import { Text } from '@codemirror/state';
+import { changesBetween, characterChanges, wordChanges } from './sequences.js';
 
 /** What's not a difference, as IntelliJ's Ignore Differences. */
 export const IGNORE_POLICIES = ['none', 'trim', 'whitespaces', 'whitespacesAndEmptyLines'] as const;
@@ -46,22 +44,6 @@ export interface Change extends LineRange {
 export const kindOf = (left: boolean, right: boolean): Kind =>
   !left ? 'inserted' : !right ? 'deleted' : 'modified';
 
-/** Each item as one character, the same for items with the same key: for `diff`. */
-function encode(a: readonly string[], b: readonly string[]): [string, string] {
-  const codes = new Map<string, string>();
-  const code = (key: string) => {
-    let found = codes.get(key);
-    if (found === undefined) {
-      // Past the surrogates, so each stays one unit of the string: 63,000 different items.
-      const n = codes.size + 0x100;
-      found = String.fromCharCode(n < 0xd800 ? n : n + 0x800);
-      codes.set(key, found);
-    }
-    return found;
-  };
-  return [a.map(code).join(''), b.map(code).join('')];
-}
-
 /** A line's text as the policy compares it. */
 function lineKey(line: string, ignore: IgnorePolicy): string {
   if (ignore === 'none') return line;
@@ -71,33 +53,10 @@ function lineKey(line: string, ignore: IgnorePolicy): string {
 
 const blank = (line: string) => line.trim() === '';
 
-/** Words, runs of white space, and each other character, as IntelliJ's `ByWord` splits text. */
-const TOKENS = /[\p{L}\p{N}_]+|\s+|[^]/gu;
-
 /** The changed text of a block, by tokens or characters. */
 function parts(a: string, b: string, highlight: HighlightPolicy, ignore: IgnorePolicy): Part[] {
-  let found: Part[];
-  if (highlight === 'characters') {
-    found = diff(a, b).map(({ fromA, toA, fromB, toB }) => ({ fromA, toA, fromB, toB }));
-  } else {
-    const tokensA = a.match(TOKENS) ?? [];
-    const tokensB = b.match(TOKENS) ?? [];
-    // Pushed to, not copied at each token: a rewritten block of 2,000 lines took seconds.
-    const starts = (tokens: readonly string[]) => {
-      const at = [0];
-      let end = 0;
-      for (const token of tokens) at.push((end += token.length));
-      return at;
-    };
-    const [atA, atB] = [starts(tokensA), starts(tokensB)];
-    found = diff(...encode(tokensA, tokensB)).map((c) => ({
-      fromA: atA[c.fromA] as number,
-      toA: atA[c.toA] as number,
-      fromB: atB[c.fromB] as number,
-      toB: atB[c.toB] as number,
-    }));
-  }
-  found = found.flatMap((p) => spaced(p, a, b));
+  const changed = highlight === 'characters' ? characterChanges : wordChanges;
+  const found = changed(a, b).flatMap((p) => spaced(p, a, b));
   if (ignore === 'none') return found;
   // White space ignored: a change of white space alone isn't one; trimmed, only at a line's ends.
   const space = (text: string) => /^\s*$/.test(text);
@@ -188,12 +147,9 @@ export function compare(
   if (highlight === 'none') return [];
   const linesA = Array.from({ length: a.lines }, (_, i) => a.line(i + 1).text);
   const linesB = Array.from({ length: b.lines }, (_, i) => b.line(i + 1).text);
-  const [keysA, keysB] = encode(
-    linesA.map((l) => lineKey(l, ignore)),
-    linesB.map((l) => lineKey(l, ignore)),
-  );
+  const keys = (lines: readonly string[]) => lines.map((line) => lineKey(line, ignore));
   const changes: Change[] = [];
-  for (const c of diff(keysA, keysB)) {
+  for (const c of changesBetween(keys(linesA), keys(linesB))) {
     const block = { start1: c.fromA, end1: c.toA, start2: c.fromB, end2: c.toB };
     // Blank lines alone aren't a change when they're ignored too.
     const lines = [...linesA.slice(c.fromA, c.toA), ...linesB.slice(c.fromB, c.toB)];

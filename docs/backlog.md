@@ -307,13 +307,6 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   asked for the mock's exports (`getFactoryModule`, read in its source); why it was served without
   asking isn't known. Not reproduced in 30 runs of the four boot tests (`boot-*`), which each mock
   it, on an otherwise busy machine.
-- **A bookmark moves up a line in some full local runs** (twice on 2026-12-24, `main-app.test.tsx`,
-  "are gone through in the focused editor's file alone…"; the mnemonics' test after it then fails for
-  the bookmarks left). What the test tells as it fails shows how: `a.ts`'s document still held
-  another text (a `package.json`'s) as the bookmark was put on its second line, and the file's own
-  text came once it was opened, in place of all of it, which moved the bookmark to the first. To fix
-  in the test: wait for the file's own text before the bookmark is put. Which earlier test leaves the
-  other text isn't known.
 - **A double click on a folder left it open in one full local run** (2026-12-24, `ui-tree`'s
   `tree.test.tsx`, "opens and closes a folder on each plain click…"), two halves of the tests running
   at once: it should have opened and closed it. Cause not found.

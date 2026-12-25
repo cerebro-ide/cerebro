@@ -9,12 +9,12 @@
 // modified until it's saved.
 
 import { historyField } from '@codemirror/commands';
-import { diff } from '@codemirror/merge';
 import { ChangeSet, Text, type StateEffect } from '@codemirror/state';
 import { computed, signal, type Computed, type Signal } from '@cerebro-ide/reactive';
 import type { FoldedPart } from './folding.js';
 import { historyNames } from './history.js';
 import { notesField } from './notes.js';
+import { characterChanges } from './sequences.js';
 import type { Place } from './usages.js';
 
 /**
@@ -189,7 +189,7 @@ export function changesTo(
   content: string,
 ): { from: number; to: number; insert: string }[] {
   const after = textOf(content).toString();
-  return diff(text.toString(), after).map((c) => ({
+  return characterChanges(text.toString(), after).map((c) => ({
     from: c.fromA,
     to: c.toA,
     insert: after.slice(c.fromB, c.toB),
