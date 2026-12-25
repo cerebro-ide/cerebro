@@ -79,6 +79,8 @@ it('commits the rest once its lines are put in from the editor', async () => {
   await page().keyboard.press('F4');
   const line = page().locator('.cerebro-editor-code:visible .cm-line', { hasText: 'first' });
   await line.click();
+  // Once the file as committed is read: its changes are known by it.
+  await page().locator('.cerebro-editor-code:visible .cerebro-change').first().waitFor();
   await findAction(page(), 'Include Lines into Commit');
   await expect.poll(() => row().locator('.playground-changes__include').isChecked()).toBe(true);
   await commit('And first');

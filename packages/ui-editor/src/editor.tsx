@@ -1212,9 +1212,13 @@ export const theme = EditorView.theme({
   // chevrons, so the text stays where it was; a triangle where lines are gone.
   '.cerebro-changes': { width: '5px', marginLeft: '-5px' },
   '.cerebro-change': { position: 'relative', cursor: 'pointer' },
-  '.cerebro-change--inserted': { backgroundColor: variable('editor-change-inserted') },
-  '.cerebro-change--modified': { backgroundColor: variable('editor-change-modified') },
-  '.cerebro-change--whitespace': { backgroundColor: variable('editor-change-whitespace') },
+  // Over the caret's line's own colour, in the gutter.
+  ...Object.fromEntries(
+    (['inserted', 'modified', 'whitespace'] as const).map((kind) => [
+      `.cerebro-changes .cerebro-change--${kind}, .cerebro-changeMark.cerebro-change--${kind}`,
+      { backgroundColor: variable(`editor-change-${kind}`) },
+    ]),
+  ),
   '.cerebro-change--deleted::before': {
     content: '""',
     position: 'absolute',
@@ -1246,7 +1250,12 @@ export const theme = EditorView.theme({
   },
   '.cerebro-changeMark::before': { display: 'none' },
   '.cerebro-changed': { fontFamily: variable('font'), fontSize: variable('font-size') },
-  '.cerebro-changed__toolbar': { display: 'flex', gap: '2px', padding: '2px 4px' },
+  '.cerebro-changed__toolbar': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '2px',
+    padding: '2px 4px',
+  },
   '.cerebro-changed__code': {
     maxWidth: '900px',
     maxHeight: '300px',

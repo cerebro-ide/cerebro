@@ -227,6 +227,19 @@ describe('what goes into the commit, in an editor', () => {
     expect(hollow(root)).toEqual([false, false, false, false, false]);
   });
 
+  it('is shown by the line of a change partly in', () => {
+    committing.set(true);
+    // Three lines added after the first.
+    const { root, content } = mount(() => ({
+      ...text,
+      text: NOW.split('\n').toSpliced(1, 3).join('\n'),
+    }));
+    expect(hollow(root)).toEqual([false, false, false]);
+    select(content, 3, 3);
+    runEditorAction(content, 'excludeLines');
+    expect(hollow(root)).toEqual([false, true, false]);
+  });
+
   it('is the lines selected, once the file as committed is known', () => {
     committing.set(true);
     const known = signal(false);

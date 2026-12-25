@@ -106,7 +106,8 @@ const endOf = (change: ChangedLines, doc: Text) => Math.max(change.end2, lineOf(
 function changedIn(base: Text, now: Text, committed: Committed, committing: Committing): Changed {
   // The same changes, each with whether it goes in.
   const goes = typeof committing === 'object' ? commitChanges(base, now, committing) : [];
-  const marks = changedLines(base, now, committed.whitespace).map((change, i): Mark => {
+  const changes = changedLines(base, now, committed.whitespace);
+  const whole = changes.map((change): Mark => {
     const from = now.line(lineOf(change, now) + 1).from;
     const gone = change.start2 === change.end2;
     return {
@@ -114,11 +115,20 @@ function changedIn(base: Text, now: Text, committed: Committed, committing: Comm
       to: gone ? from : now.line(change.end2).to,
       kind: change.kind,
       below: change.start2 === now.lines,
-      out: goes[i]?.goes === false,
+      out: false,
     };
   });
+  const marks = whole.flatMap((mark, i): Mark[] => {
+    const change = goes[i];
+    if (change?.goes !== undefined || !change) return [{ ...mark, out: change?.goes === false }];
+    // Partly in: each line's own.
+    return change.lines.map((isIn, line) => {
+      const { from, to } = now.line(change.start2 + line + 1);
+      return { ...mark, from, to, out: !isIn };
+    });
+  });
   const stripe = committed.stripe
-    ? marks.map(({ from, to, kind }) => ({
+    ? whole.map(({ from, to, kind }) => ({
         from,
         to,
         className: `cerebro-changeMark cerebro-change--${kind}`,
