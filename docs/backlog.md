@@ -211,6 +211,11 @@ Built (2026-12-22, #547; decision "Agent status and resuming", On Windows). Left
 
 - **The real Claude Code on Windows** hasn't been tried, only a pretend one (`docs/questions.md`).
 
+### Ido's notes on phase 2 (2026-12-28)
+
+`docs/phase-2-notes.md`: a manager agent, the board, GitHub, Jira, and the window itself. Not to be built
+before Ido says so.
+
 ### Features from Orca (phase 2)
 
 Ido (2026-11-23): "I like some of the features in https://orca.dev/ - we should look into

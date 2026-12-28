@@ -1,7 +1,8 @@
 # Cerebro developed in Cerebro, and a session that leads: a design
 
 **Part 1 is built** (Ido, 2026-12-25: "yes"; decision "Two copies of Cerebro at once"). **Part 2 isn't
-approved.** Claude's proposal (2026-12-25). Ido: "can you help me manage the other
+approved,** and is to be rewritten: Ido (2026-12-28) wants one manager agent for each project, in charge of
+the others (`phase-2-notes.md`, note 1). Claude's proposal (2026-12-25). Ido: "can you help me manage the other
 sessions? can we bake it into the app so that I can continue developing cerebro using cerebro?"
 
 Two parts, each of use alone: a copy of Cerebro that's safe to work in, and a session that keeps an eye

@@ -12,14 +12,12 @@ recommends. One that's answered goes from here to where it belongs. Gone through
 2. **Reporting the HTML heading bug to Lezer** (backlog, "Known gaps"): it's public, under your name.
    **Recommended: yes;** the text can be drafted for you first.
 
-## Designs to approve, or correct
+## Phase 2, when you come back to it
 
-1. **Cerebro developed in Cerebro, and a lead session:** `docs/design-lead-session.md`. Part 1 is
-   built; part 2, the lead session, ends with its own questions, with a recommendation for each.
-2. **An agent that shows you,** walking you through changes, a diagnosis or a plan:
-   `docs/design-walkthrough.md`. **Recommended before the lead session,** as it builds the server that
-   one needs. Ido (2026-12-25) wants agents in full control by default: its first question is what that
-   leaves out.
+Your notes of 2026-12-28 are in `docs/phase-2-notes.md`, each with what's to decide. The manager agent
+(note 1) takes the place of the lead session and of the walkthroughs any agent could offer
+(`docs/design-lead-session.md`, part 2, and `docs/design-walkthrough.md`), which no longer wait for you as
+they are.
 
 ## To do on your machine
 

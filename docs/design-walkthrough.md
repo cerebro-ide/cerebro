@@ -1,6 +1,7 @@
 # An agent that shows you: a design
 
-**Not approved, nothing built.** Claude's proposal (2026-12-25). Ido: "I also want to have some sort of a
+**Not approved, nothing built,** and to be rewritten with the lead session: Ido (2026-12-28) wants only a
+project's manager agent to control Cerebro (`phase-2-notes.md`, note 1). Claude's proposal (2026-12-25). Ido: "I also want to have some sort of a
 built in mcp that will allow agents to puppeter the gui of cerebro to walk the user through changes, an
 inspection, diagnosis, a proposal/plan, and such".
 
