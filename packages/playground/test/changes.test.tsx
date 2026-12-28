@@ -13,6 +13,7 @@ import {
   type Change,
   CHECKS_SHOWN_AFTER,
   commitTarget,
+  deletable,
   ChangesView,
   fileTab,
   readOptions,
@@ -593,6 +594,8 @@ describe('the Commit window', () => {
     // Nothing of them goes into a commit, nor opens.
     expect(row(`${IGNORED}:dist/`).querySelector('input')).toBeNull();
     await userEvent.dblClick(row(`${IGNORED}:dist/`));
+    // Delete takes them, a folder whole.
+    expect(deletable(FROM_VIEW)).toEqual([{ path: `${wt}/dist`, name: 'dist', kind: 'directory' }]);
     await userEvent.click(row(`${IGNORED}:debug.log`));
     expect(commands.isEnabled('changes.showDiff', FROM_VIEW)).toBe(false);
     expect(opened).toEqual([]);
@@ -1787,6 +1790,36 @@ describe('a file edited, not saved yet', () => {
     expect(git.disk[`${wt}/b.ts`]).toBe('xb');
     expect(doc.modified.peek()).toBe(false);
     expect(unsavedFiles()).not.toContain(`${wt}/b.ts`);
+  });
+});
+
+describe('what Delete takes in the Commit window', () => {
+  const paths = (context?: unknown) =>
+    deletable(context)?.map(({ path, kind }) => [path.slice(wt.length + 1), kind]);
+
+  it('is every file selected, a folder’s or a group’s once, but those gone already', async () => {
+    await changesView();
+    await expect.poll(rows).toHaveLength(9);
+    await userEvent.click(row(`${GROUP}:src/main/`));
+    await userEvent.keyboard('{Control>}');
+    await userEvent.click(row(`${GROUP}:src/main/app.ts`));
+    await userEvent.click(row(`${GROUP}:README.md`));
+    await userEvent.click(row(UNVERSIONED));
+    await userEvent.keyboard('{/Control}');
+    expect(paths(FROM_VIEW)).toEqual([
+      ['src/main/app.ts', 'file'],
+      ['src/main/new.ts', 'file'],
+      ['notes.txt', 'file'],
+    ]);
+  });
+
+  it('is nothing from another window, or with the keyboard elsewhere', async () => {
+    await changesView();
+    await userEvent.click(row(`${UNVERSIONED}:notes.txt`));
+    expect(paths()).toEqual([['notes.txt', 'file']]);
+    expect(paths(FROM_AGENT)).toBeUndefined();
+    await userEvent.click(document.querySelector('.playground-commit__message') as Element);
+    expect(paths()).toBeUndefined();
   });
 });
 

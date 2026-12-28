@@ -53,7 +53,7 @@ import { documentFor, onEdited, saveBeforeGit, saveFiles, unsavedFiles } from '.
 import { active, currentHost, gitRepository, hostFor, type Host } from './environments.js';
 import { target } from './edit.js';
 import type { TabContext } from './commands.js';
-import { projectTarget, projectTargets } from './project.js';
+import { projectTarget, projectTargets, type FileNode } from './project.js';
 import { formatBriefDate, formatCommitDate } from './dates.js';
 import type { LogCommit } from './git-log.js';
 import {
@@ -930,6 +930,32 @@ function rollbackable(changes: Changes | undefined): Change[] {
         !item.range && item.change.status !== 'untracked' && item.change.status !== 'ignored',
     )
     .map((item) => item.change);
+}
+
+/**
+ * What Delete acts on in the Commit window, as IntelliJ's `ChangesListView` gives it: every file the
+ * selection stands for, tracked or not, but those gone already. From the window's menu, or with the
+ * keyboard in its tree: in the message, Delete is the text's. Undefined from elsewhere.
+ */
+export function deletable(context: unknown): FileNode[] | undefined {
+  const fromMenu = (context as { source?: string } | undefined)?.source !== undefined;
+  const changes = current();
+  if (!changes || viewOf(context) !== 'changes') return undefined;
+  if (!fromMenu && !target()?.closest('.cerebro-tree')) return undefined;
+  const files = selectedItems(changes).flatMap((item) =>
+    item.kind === 'group' && item.group === 'unversioned'
+      ? changes.unversioned()
+      : filesUnder(item, changes).map(({ change }) => change),
+  );
+  const there = new Map(files.filter((f) => f.status !== 'deleted').map((f) => [f.path, f]));
+  return [...there.values()].map((change) => {
+    const path = change.path.replace(/\/$/, '');
+    return {
+      path: `${changes.path}/${path}`,
+      name: path.slice(path.lastIndexOf('/') + 1),
+      kind: isDirectory(change) ? 'directory' : 'file',
+    };
+  });
 }
 
 /** The files a row's checkbox stands for: uncommitted ones, not a turn's or ignored ones. */

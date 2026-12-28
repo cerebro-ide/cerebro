@@ -4984,6 +4984,14 @@ trees take several rows, and `ui-tree` took one.
   with the warning for directories ("in the selected directory(s)"), files counted first (Claude's
   choice: IntelliJ's order is a hash map's). Each goes to the trash in turn; one the trash won't
   take stops the rest, said so, and the view is read again all the same.
+- **Delete in the Commit window** (added 2026-12-28, Ido's report): the same command, key and
+  question as the Project view's, as IntelliJ has one action in both (`$Delete`, in its
+  `ChangesViewPopupMenu`; `ChangesListView` gives it a `VirtualFileDeleteProvider` for whatever's
+  selected, read from its source). It takes every file selected, unversioned, changed or ignored, a
+  folder's or a group's with it, but those deleted already. In the commit message, Delete is the
+  text's. Claude's choices, open to change: the Project view's words and Safe delete rather than that
+  provider's own ("Are you sure you want to delete 2 selected files?"), and the Ignored Files group's
+  own row, which can stand for all of `node_modules`, takes nothing.
 - **The Project view's Cut, Copy and Paste take them all** (added 2026-12-04), as Delete picks
   them, read from IntelliJ's `CopyFilesOrDirectoriesDialog`, `MoveFilesOrDirectoriesDialog`,
   `CopyFilesOrDirectoriesHandler.copyImpl`, `MoveFilesOrDirectoriesUtil.doMove` and
