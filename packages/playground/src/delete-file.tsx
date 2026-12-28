@@ -1,4 +1,5 @@
-// Delete in the Project view's menu, and its key, as IntelliJ's ($Delete, DeleteHandler): asked
+// Delete in the Project view's and the Commit window's menus, and its key, as IntelliJ's one action in
+// both ($Delete, given what to delete by the view it's in; DeleteHandler): asked
 // first in IntelliJ's words (DeleteUtil's message), then moved to the system's trash, as IntelliJ
 // does by default (GeneralSettings' `deleteToBin`). The view is read again, and the tabs of what's
 // gone close as files deleted outside Cerebro do. Only in the desktop app, whose shell has the trash.
@@ -6,6 +7,7 @@
 
 import { mnemonic, openDialog } from '@cerebro-ide/ui-dialog';
 import type { MenuServices } from '@cerebro-ide/ui-menu';
+import { deletable, refreshChanges } from './changes.js';
 import type { TabContext } from './commands.js';
 import { active } from './environments.js';
 import { notificationsOf } from './notifications.js';
@@ -98,13 +100,13 @@ export function deleteQuestion(nodes: readonly FileNode[]): string[] {
 }
 
 /**
- * Delete, for the Project view's selection while it has the focus, every row of it: not with the
- * worktree itself among them.
+ * Delete, for the Project view's or the Commit window's selection, whichever has the focus, every
+ * row of it: not with the worktree itself among them.
  */
 export function setupDelete(services: MenuServices, setup: DeleteSetup): void {
   const { commands, menus, keymap } = services;
   const target = (context: unknown) => {
-    const nodes = projectTargets(context as TabContext | undefined);
+    const nodes = deletable(context) ?? projectTargets(context as TabContext | undefined);
     const env = active();
     const fine = nodes && nodes.length > 0 && !nodes.some((node) => node.path === env?.id);
     return fine && window.cerebro ? nodes : undefined;
@@ -151,6 +153,7 @@ export function setupDelete(services: MenuServices, setup: DeleteSetup): void {
         });
       }
       await refreshTree(worktree);
+      await refreshChanges(worktree);
       await setup.reload();
     },
   });
@@ -162,4 +165,6 @@ export function setupDelete(services: MenuServices, setup: DeleteSetup): void {
     group: 'd-bookmarks',
     order: 1,
   });
+  // On its own after Rollback and the patches, before the changelists' (group 'bb').
+  menus.contribute({ menu: 'changes/item', item: { command: 'project.delete' }, group: 'ba' });
 }

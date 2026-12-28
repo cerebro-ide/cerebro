@@ -4025,6 +4025,55 @@ describe('the Project view’s menu', () => {
     if (!shown) await userEvent.click(stripe('project'));
   });
 
+  it('deletes what’s selected in the Commit window too, but not from its message', async () => {
+    const trashed = () => calls.filter((call) => call[0] === 'trash').map((call) => call[1]);
+    const before = trashed().length;
+    const box = () => document.querySelector('.cerebro-dialog');
+    const list = () => document.querySelector('.playground-changes .cerebro-tree');
+    const shownRow = (path: string) =>
+      [...(list()?.querySelectorAll<HTMLElement>('.cerebro-tree-row') ?? [])].find((r) =>
+        r.getAttribute('data-key')?.endsWith(`:${path}`),
+      );
+    answers.set('git.changes', [
+      { path: 'src/a.ts', status: 'modified' },
+      { path: 'one.txt', status: 'untracked' },
+      { path: 'two.txt', status: 'untracked' },
+      { path: 'was.ts', status: 'deleted' },
+    ]);
+    if (!list()) await userEvent.click(stripe('commit'));
+    await userEvent.click(
+      document.querySelector('.playground-changes [aria-label="Refresh"]') as Element,
+    );
+    await userEvent.click(await vi.waitUntil(() => shownRow('one.txt')));
+    // In the message, the key is the text's.
+    await userEvent.click(document.querySelector('.playground-commit__message') as Element);
+    await userEvent.keyboard('{Delete}');
+    expect(box()).toBeNull();
+    // A file that's gone already has nothing to delete.
+    await userEvent.click(shownRow('was.ts') as Element);
+    await userEvent.keyboard('{Delete}');
+    expect(box()).toBeNull();
+    // Several, with the key.
+    await userEvent.click(shownRow('one.txt') as Element);
+    await userEvent.keyboard('{Shift>}');
+    await userEvent.click(shownRow('two.txt') as Element);
+    await userEvent.keyboard('{/Shift}{Delete}');
+    await vi.waitUntil(box);
+    expect(box()?.querySelector('p')?.textContent).toBe('Delete 2 files?');
+    answers.set('git.changes', [{ path: 'src/a.ts', status: 'modified' }]);
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => trashed().slice(before)).toEqual(['/r/one.txt', '/r/two.txt']);
+    // The list is read again at once, and a tracked file goes the same way, from the menu.
+    await expect.poll(() => shownRow('one.txt')).toBeUndefined();
+    await userEvent.click(shownRow('src/a.ts') as Element, { button: 'right' });
+    await userEvent.click(menuItem('Delete…'));
+    await vi.waitUntil(box);
+    expect(box()?.querySelector('p')?.textContent).toBe('Delete file "a.ts"?');
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(box).toBeNull();
+    answers.delete('git.changes');
+  });
+
   it('finds the usages of the file or folder it’s opened on, asked before it’s deleted too', async () => {
     const entry = (name: string, kind = 'file') => ({ path: `/r/${name}`, name, kind });
     let entries = [entry('old', 'directory'), entry('a.ts'), entry('b.ts')];
