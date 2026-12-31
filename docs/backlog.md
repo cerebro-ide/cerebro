@@ -257,6 +257,14 @@ failed once in a full local run on a busy machine (2026-12-22); its message wasn
 again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints what was written
 (`fs.write`'s requests), so the next one's log says more: keep it.
 
+### The status bar's tooltips test is slow in some full runs, cause not found
+
+`main-browser.test.tsx`, "says what each item on the status bar is" (2026-12-31, while #620 was made): in
+five full local runs with its change it took 16 (out of time), 8.3, 9.2, 2.6 and 2.5 s; in five of `main`,
+2.4 to 2.9. In the first, everything was about 1.3 times slower; in the second, nearly this file alone. It
+wasn't seen again in shorter runs, six of each, beside other browser tests: 1.1 to 1.2 s with the change,
+1.1 to 1.3 without. Over 5 s, it now prints each step's time and the frames drawn: keep that log.
+
 ## Known gaps
 
 - **The boot test "shows the IDE in a window with projects" failed once in a full local run**
@@ -311,7 +319,9 @@ again: 66 runs of 66 passed, six at a time at a load of 14. Its failure prints w
   failed. In the same run `git.rebase` took 5.9 s and `history.record` 5.7 and 6.6 s, each in
   another process; `history.record` took 10.2 s in #515's (job 157588857527), whose pushes all
   failed. What holds them up isn't known; that it's the machine, as separate processes stall in one
-  run, is a claim. The other jobs of both runs passed.
+  run, is a claim. The other jobs of both runs passed. In #620's (2026-12-31, job for `13c02aa3`),
+  `git ls-files -d` took over 5 s as language-servers.test began, and `index.definitions` up to 80.8 s:
+  "follows a Markdown link to its heading" gave up after its 30 s.
 - **Closing the app after host.test ran past the 60 s hook** (2026-11-16, a local full run under
   xvfb, other tests running beside it): all 23 of its tests passed, then its `afterAll` timed out.
   Which step isn't known; each now says if it's still running after 20 s. Not seen since.

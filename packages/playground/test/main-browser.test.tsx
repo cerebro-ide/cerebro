@@ -169,12 +169,35 @@ describe('the page in a browser', () => {
 
   it('says what each item on the status bar is', async () => {
     const tips: (string | undefined)[] = [];
-    for (const item of document.querySelectorAll('.cerebro-statusbar__item:not([hidden])')) {
-      await userEvent.hover(item);
-      await expect.poll(tooltipText).toBeDefined();
-      tips.push(tooltipText());
-      await userEvent.unhover(item);
-      await expect.poll(tooltipText).toBeUndefined();
+    // Seconds in some full runs, one of which ran out of time, and one alone (the backlog): each
+    // step's time and the frames drawn meanwhile say what's slow.
+    const started = performance.now();
+    const steps: string[] = [];
+    let frames = 0;
+    let frame = requestAnimationFrame(function count() {
+      frames++;
+      frame = requestAnimationFrame(count);
+    });
+    const timed = async (name: string, step: () => Promise<unknown>) => {
+      const [from, before] = [performance.now(), frames];
+      try {
+        await step();
+      } finally {
+        const took = Math.round(performance.now() - from);
+        steps.push(`${name} ${String(took)} ms, ${String(frames - before)} frames`);
+      }
+    };
+    try {
+      for (const item of document.querySelectorAll('.cerebro-statusbar__item:not([hidden])')) {
+        await timed('hover', () => userEvent.hover(item));
+        await timed('shown', () => expect.poll(tooltipText).toBeDefined());
+        tips.push(tooltipText());
+        await timed('unhover', () => userEvent.unhover(item));
+        await timed('gone', () => expect.poll(tooltipText).toBeUndefined());
+      }
+    } finally {
+      cancelAnimationFrame(frame);
+      if (performance.now() - started > 5000) console.log(`Slow tooltips:\n${steps.join('\n')}`);
     }
     expect(tips).toEqual([
       'Environment: worktree and branch (sample)',
