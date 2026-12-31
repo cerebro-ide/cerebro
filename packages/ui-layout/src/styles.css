@@ -109,17 +109,74 @@
 /*
  * Islands, as WebStorm's Islands theme: the editor and each tool window is a rounded panel on the
  * window's frame, with a gap between them.
+ *
+ * The corners are drawn over it, in the frame's colour, not cut with border-radius: what scrolls in a
+ * box cut round is drawn again whole for each frame, and scrolls on the page's own thread. Measured
+ * without a GPU: 77ms a frame in the editor (decision "Smooth scrolling").
  */
+.cerebro-shell__editor,
+.cerebro-tool-window {
+  position: relative;
+}
+
+.cerebro-shell__editor::before,
+.cerebro-shell__editor::after,
+.cerebro-tool-window::before,
+.cerebro-tool-window::after {
+  --corner:
+    transparent calc(var(--cerebro-island-radius) - 0.5px),
+    var(--cerebro-frame) calc(var(--cerebro-island-radius) + 0.5px);
+
+  content: '';
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  left: 0;
+  height: var(--cerebro-island-radius);
+  background-position: left, right;
+  background-repeat: no-repeat;
+  background-size: var(--cerebro-island-radius) 100%;
+  pointer-events: none;
+}
+
+/* Its edge goes round the corner too. */
+.cerebro-shell__editor::before,
+.cerebro-shell__editor::after {
+  --corner:
+    transparent calc(var(--cerebro-island-radius) - 1.5px),
+    var(--cerebro-panel) calc(var(--cerebro-island-radius) - 1px)
+      calc(var(--cerebro-island-radius) - 0.5px),
+    var(--cerebro-frame) calc(var(--cerebro-island-radius) + 0.5px);
+}
+
+.cerebro-shell__editor::before,
+.cerebro-tool-window::before {
+  top: 0;
+  background-image:
+    radial-gradient(circle at 100% 100%, var(--corner)),
+    radial-gradient(circle at 0 100%, var(--corner));
+}
+
+.cerebro-shell__editor::after,
+.cerebro-tool-window::after {
+  bottom: 0;
+  background-image:
+    radial-gradient(circle at 100% 0, var(--corner)), radial-gradient(circle at 0 0, var(--corner));
+}
+
 .cerebro-shell__editor {
   flex: 1;
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  /* No top edge: the tab strip there is the edge's colour, and as tall as WebStorm's with it. */
-  border: 1px solid var(--cerebro-panel);
-  border-top: none;
-  border-radius: var(--cerebro-island-radius);
-  background: var(--cerebro-background);
+  /*
+   * Its edge, as padding: a border is outside what the corners can be drawn over. None at the top:
+   * the tab strip there is the edge's colour, and as tall as WebStorm's with it.
+   */
+  padding: 0 1px 1px;
+  background:
+    linear-gradient(var(--cerebro-background), var(--cerebro-background)) content-box,
+    var(--cerebro-panel);
 }
 
 /* Stripes: the tool window buttons, on the left and on the right. */
@@ -262,7 +319,6 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border-radius: var(--cerebro-island-radius);
   background: var(--cerebro-panel);
 }
 

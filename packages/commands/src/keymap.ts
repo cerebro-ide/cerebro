@@ -118,6 +118,11 @@ export class Keymap {
       .filter((b) => b.command === command && isMouseChord(b.key))
       .map((b) => b.key);
   }
+
+  /** Whether a turn of the wheel runs anything (`Ctrl+WheelUp`). */
+  get usesWheel(): boolean {
+    return this.bindings.some((b) => /(^|\+)Wheel(Up|Down)$/.test(b.key));
+  }
 }
 
 export type KeyResult = 'handled' | 'pending' | 'unhandled';
