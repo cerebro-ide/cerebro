@@ -122,6 +122,7 @@ Read the index, then the entries that bear on the work at hand.
 - [Tabs kept open when switching (2026-12-22)](#tabs-kept-open-when-switching-2026-12-22): Keep Open When Switching in a tab's menu: the tab in every worktree's editor area, its content its own worktree's
 - [What no longer waits for Ido (2026-12-25)](#what-no-longer-waits-for-ido-2026-12-25): the open questions gone through: what Claude builds, what's left as it is, and what's still Ido's
 - [The board (2026-12-25)](#the-board-2026-12-25): the project's tasks for its agents, a card each, in a tab: started in a session, whose state moves it, until the user says it's done
+- [Smooth scrolling (2026-12-31)](#smooth-scrolling-2026-12-31): what made it lag, measured; the islands' corners drawn over them, not cut round; no listener that holds up the wheel; Electron kept
 - [Two copies of Cerebro at once (2026-12-25)](#two-copies-of-cerebro-at-once-2026-12-25): `npm run app` on a data folder of its own, one copy to a data folder, and terminals without Cerebro's own variables
 - [Phase 1's end (2026-12-17)](#phase-1s-end-2026-12-17): phase 1 ends at the inspection work: the Log's graph as IntelliJ's, a file's history in its own tab, AI sessions in a side panel as tabs, a release, and the gaps in daily use; everything else waits for Ido's word at the end; phase 2 takes Orca as its inspiration
 - [Code vision (2026-12-03)](#code-vision-2026-12-03): IntelliJ's line above each definition, its usages (from the language server) and its author (from git blame); a click finds the usages or annotates
@@ -2008,6 +2009,43 @@ committing from the Commit tool window, as IntelliJ's non-modal commit does.
     the checks before the commit (Analyze Code, Run Tests) look at the disk too.
   - **Not yet:** a new file by the line; Create Patch and Shelve Changes take whole files; one file's
     changes in different changelists.
+
+## Smooth scrolling (2026-12-31)
+
+Ido: "In some cases the scroll isn't as smooth and as responsive as I would like it to be. I'm willing to
+look into anything at this point, including replacing Electron [...] I want it backed with measurements".
+
+- **How it's measured:** the built app at 3840 by 2160, a wheel turned about 60 times a second for 2.5
+  seconds, and Chromium's own trace: the frames drawn, and the time from a turn to its frame (the median).
+- **Under WSL, Chromium draws all of it on the processor:** by default it gets no GPU there (its own
+  feature status says so). Two things of Cerebro's made that far worse, or held the scroll up anywhere:
+
+  |        | delay before | after | frames a second before | after |
+  | ------ | ------------ | ----- | ---------------------- | ----- |
+  | editor | 1,006 ms     | 52 ms | 13                     | 58    |
+  | tree   | 138 ms       | 48 ms | 60                     | 60    |
+  | Log    | 152 ms       | 40 ms | 58                     | 60    |
+
+  One run each, on a virtual display (Xvfb), without WSLg's own part.
+
+- **The islands' corners are drawn over them,** in the frame's colour, not cut with `border-radius`. What
+  scrolls in a box cut round was drawn again whole for each frame: 75 ms of the editor's, 9 now. It also
+  kept scrolling on the page's own thread. They look the same: within 10 of 255 in the pixels at their
+  edges. So a box that something large scrolls in has no `border-radius` with `overflow` hidden.
+- **The window listens for the wheel's shortcuts only while the keymap has one.** None of the ready-made
+  keymaps do. A `wheel` listener that can stop a scroll makes every scroll wait for the page's scripts.
+- **Scrolling now goes ahead of the page's scripts,** which draw the rows in view. No blank rows were seen,
+  at up to 3,000 pixels a turn in the editor and 1,000 in the Log: the frames had no more empty room than
+  before.
+- **Rejected: another shell than Electron.** On Windows, with the GPU, a bare page of text in Electron took
+  43 ms and Cerebro 75, before these changes: there's little for another shell to win.
+- **Rejected: the GPU under WSL** (Mesa's D3D12 driver, `--ignore-gpu-blocklist`). It works, but the tree
+  and the Log took 6 to 7 times longer to respond, and the editor hardly less.
+- **Rejected: a highlighter in WebAssembly, for this.** Scripts were about a tenth of the time while the
+  editor scrolled.
+- **Not yet:** the window on Windows with its host in WSL (`plan-v1.md`, part 3), which gets the GPU;
+  the terminal's own `wheel` listener; the Log writing each date anew, and the tree measuring its rows,
+  as they scroll (186 and 293 ms of 2.5 seconds). Not measured: macOS, typing, Chat and diffs.
 
 ## Two copies of Cerebro at once (2026-12-25)
 

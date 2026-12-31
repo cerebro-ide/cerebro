@@ -805,7 +805,13 @@ describe('Back and Forward', () => {
 
   it('go by the wheel where the keymap says, with a modifier held, and leave a bare turn alone', async () => {
     const keymap = globalSettings.get('keymap') as string;
+    // Listened for only while there's one: the page's scripts would hold up every scroll.
+    const listened = vi.spyOn(window, 'addEventListener');
+    const left = vi.spyOn(window, 'removeEventListener');
+    const wheels = (spy: { mock: { calls: unknown[][] } }) =>
+      spy.mock.calls.filter(([type]) => type === 'wheel').length;
     userKeymaps.set({ [keymap]: [{ key: 'Ctrl+WheelUp', command: 'navigate.back' }] });
+    expect([wheels(listened), wheels(left)]).toEqual([1, 0]);
     /** Turns the wheel up: whether the turn was taken (no scroll, no zoom). */
     const turn = (ctrlKey: boolean) => {
       const wheel = new WheelEvent('wheel', { deltaY: -100, ctrlKey, cancelable: true });
@@ -822,6 +828,9 @@ describe('Back and Forward', () => {
     expect(turn(true)).toBe(true);
     await expect.poll(line).not.toBe(39);
     userKeymaps.set({});
+    expect([wheels(listened), wheels(left)]).toEqual([1, 1]);
+    listened.mockRestore();
+    left.mockRestore();
   });
 
   it('Last Edit Location goes back to where the text was changed, and Next on again', async () => {

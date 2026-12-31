@@ -251,6 +251,33 @@ describe('opening and closing', () => {
     expect($('.cerebro-area--bottom .cerebro-splitter--vertical')).not.toBeNull();
   });
 
+  it('draws the islands’ corners over them, not cutting round what scrolls in them', () => {
+    const { tools, $ } = mount();
+    tools.show('project');
+    for (const inside of [$('.test-editor'), $('.test-content')]) {
+      for (let box = inside.parentElement; box; box = box.parentElement) {
+        const { overflowX, borderTopLeftRadius } = getComputedStyle(box);
+        expect([box.className, overflowX === 'visible' || borderTopLeftRadius === '0px']).toEqual([
+          box.className,
+          true,
+        ]);
+      }
+    }
+    for (const island of [$('.cerebro-shell__editor'), $('.cerebro-tool-window')]) {
+      for (const end of ['::before', '::after']) {
+        const corners = getComputedStyle(island, end);
+        expect(corners.backgroundImage.match(/radial-gradient/g)).toHaveLength(2);
+        // In the way of nothing: a press goes to what's under them.
+        expect([corners.height, corners.pointerEvents]).toEqual(['8px', 'none']);
+      }
+      // Drawn past the edge, they aren't something to scroll to.
+      expect([island.scrollWidth, island.scrollHeight]).toEqual([
+        island.clientWidth,
+        island.clientHeight,
+      ]);
+    }
+  });
+
   it('places the editor and areas', () => {
     const { tools, $ } = mount();
     tools.show('project');
@@ -677,7 +704,7 @@ describe('with the editor alone', () => {
     expect(box().width).toBeGreaterThan(200);
     only.set('editor');
     expect(seen()).toEqual([false, false, true]);
-    expect($('.cerebro-shell__editor').clientWidth).toBe(200);
+    expect($('.test-editor').getBoundingClientRect().width).toBe(200);
     expect(Math.abs((box().left + box().right) / 2 - innerWidth / 2)).toBeLessThan(1);
     expect(box().top).toBeGreaterThan(0);
     only.set('bare');

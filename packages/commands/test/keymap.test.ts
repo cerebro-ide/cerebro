@@ -188,4 +188,14 @@ describe('mouse shortcuts', () => {
     expect(keymap.mouseShortcutsFor('goTo')).toEqual(['Meta+Click']);
     expect(keymap.commandsFor('Meta+Click')).toEqual(['goTo']);
   });
+
+  it('say whether any is the wheel’s', () => {
+    const keymap = new Keymap('other');
+    keymap.bindDefault('Ctrl+Click', 'goTo');
+    expect(keymap.usesWheel).toBe(false);
+    keymap.setUser([{ key: 'Ctrl+WheelUp', command: 'goTo' }]);
+    expect(keymap.usesWheel).toBe(true);
+    keymap.setUser([]);
+    expect(keymap.usesWheel).toBe(false);
+  });
 });
